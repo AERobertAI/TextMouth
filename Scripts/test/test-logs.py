@@ -18,9 +18,16 @@ Standard library only. Logs may be large, so they are read line by line.
 """
 
 import argparse
+import os
 import re
 import sys
 from collections import defaultdict, namedtuple
+
+# The reader of each test bundle's own result (TL43) lives beside the agents' scripts; this script runs with
+# `python3 -I`, which leaves the folders out of the path, and importing must leave no __pycache__ folder.
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), os.pardir, "agents"))
+import test_bundles  # noqa: E402
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -34,7 +41,8 @@ PASSED, FAILED, SKIPPED = "passed", "failed", "skipped"
 Result = namedtuple("Result", "outcome seconds runs history")
 
 # What parse_log returns: the results by "Class.test", plus the log's last
-# "Executed N tests, ..." line (None when the run stopped before printing one).
+# "Executed N tests, ..." line (None when the run stopped before printing one);
+# for a run of several test bundles, their Executed lines added up.
 ParsedLog = namedtuple("ParsedLog", "results executed")
 
 # `Test Case '-[TextMouthProductionTests.FooTests testBar]' passed (0.123 seconds).`
@@ -88,10 +96,14 @@ def parse_lines(lines):
 
     A test that appears more than once keeps its LAST result; `runs` counts the
     appearances and `history` lists every outcome in order. Raises UsageProblem
-    when no `Test Case ... passed/failed/skipped` line is found.
+    when no `Test Case ... passed/failed/skipped` line is found. A run of
+    several test bundles prints an Executed line for each and none for the run,
+    so there the log's line adds them up (test_bundles.py), from the suite and
+    Executed lines kept on the way (a few beside the test lines).
     """
     results = {}
     executed = None
+    totals_lines = []
     for line in lines:
         # Cheap substring checks first: a 50 MB log is mostly other output.
         if "Test Case '" in line:
@@ -109,9 +121,12 @@ def parse_lines(lines):
             m = EXECUTED_RE.search(line)
             if m is not None:
                 executed = m.group(0)
+            totals_lines.append(line)
+        elif "Test Suite '" in line:
+            totals_lines.append(line)
     if not results:
         raise UsageProblem(NOT_A_LOG)
-    return ParsedLog(results, executed)
+    return ParsedLog(results, test_bundles.run_executed_line(totals_lines, executed))
 
 
 def parse_log(path):
@@ -423,6 +438,23 @@ def selftest():
     check("a started line alone is no result", parse_lines(
         ["Test Case '-[M.C t]' started.", "Test Case '-[M.C t]' passed (1 seconds)."]).results["C.t"].runs, 1)
     check("no Executed line", parse_lines(["Test Case '-[M.C t]' passed (1.5 seconds)."]).executed, None)
+    # A run of two bundles (TL43): each bundle's suite closes with its own Executed line, and none totals the run.
+    two_bundles = [
+        "Test Case '-[TextMouthModuleTests.M t]' passed (0.5 seconds).",
+        "Test Suite 'TextMouthModuleTests.xctest' passed at 2026-12-04 20:15:41.621.",
+        "\t Executed 1 test, with 0 failures (0 unexpected) in 0.5 (0.6) seconds",
+        "Test Suite 'Selected tests' passed at 2026-12-04 20:15:41.621.",
+        "\t Executed 1 test, with 0 failures (0 unexpected) in 0.5 (0.7) seconds",
+        "Test Case '-[TextMouthProductionTests.H t]' failed (1.5 seconds).",
+        "Test Suite 'TextMouthProductionTests.xctest' failed at 2026-12-04 20:15:42.434.",
+        "\t Executed 1 test, with 1 failure (0 unexpected) in 1.5 (1.6) seconds",
+        "Test Suite 'Selected tests' failed at 2026-12-04 20:15:42.434.",
+        "\t Executed 1 test, with 1 failure (0 unexpected) in 1.5 (1.7) seconds",
+    ]
+    check("two bundles: the Executed line adds up both bundles' lines", parse_lines(two_bundles).executed,
+          "Executed 2 tests, with 0 tests skipped and 1 failures (0 unexpected) in 2.000 (2.200) seconds")
+    check("one bundle: the last Executed line, as printed", parse_lines(two_bundles[:5]).executed,
+          "Executed 1 test, with 0 failures (0 unexpected) in 0.5 (0.7) seconds")
 
     # The refusal for a file that is not a test log.
     try:

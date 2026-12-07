@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 
 /// Preserves a library index that TextMouth could not use, as a sibling file
 /// named like `library.json.unreadable-20260929T142233Z`, before anything else
@@ -19,8 +20,9 @@ import Foundation
 /// atomic rename.
 enum LibraryIndexQuarantine {
     /// Separates the index's own name from the timestamp in a copy's name,
-    /// unless a caller passes a marker of its own.
-    static let nameMarker = ".unreadable-"
+    /// unless a caller passes a marker of its own
+    /// (`PackageFileNames.unreadableCopyMarker`, with the parsers).
+    static let nameMarker = PackageFileNames.unreadableCopyMarker
 
     /// How many names to try for copies made within the same second.
     private static let maxNameAttempts = 100

@@ -1,6 +1,7 @@
 import AVFoundation
 import os
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// A speech synthesizer for the speech export's tests (FMT43) that never
 /// runs a real synthesizer and never makes a sound.

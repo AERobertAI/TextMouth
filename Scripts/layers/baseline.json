@@ -1,0 +1,4 @@
+{
+  "about": "Scripts/layers/check_layers.py: each violation of the layering in Scripts/layers/layers.conf, by file and the name it borrows from a higher layer or the app. The check fails only on one this list lacks. --update-baseline drops the entries that have gone and never adds one.",
+  "violations": {}
+}

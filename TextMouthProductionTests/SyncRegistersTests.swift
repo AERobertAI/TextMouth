@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The registers' merge (FR43): each key keeps its highest entry, in any order.
 final class SyncRegistersTests: XCTestCase {

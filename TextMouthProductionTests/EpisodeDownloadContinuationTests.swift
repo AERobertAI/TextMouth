@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// A feed's episode that ends goes on to the next *listed* episode, whether
 /// or not its file is here (FR19, task B3): when it is not, the reader

@@ -2,7 +2,7 @@ import AppKit
 import CoreText
 import PDFKit
 import XCTest
-@testable import TextMouth
+@testable import TextMouthParsers
 
 /// Small PDFs built in code for the PDF parser's tests: pages drawn with
 /// Quartz (real embedded text, and pictures whose words exist only as

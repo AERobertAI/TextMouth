@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The advice for the formats TextMouth refuses (FMT02): one table of
 /// extensions and sentences, pinned word for word, used for a single file

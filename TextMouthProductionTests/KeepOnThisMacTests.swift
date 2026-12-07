@@ -2,6 +2,9 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Keep on This Mac (FR02 polish): the set of books this Mac keeps
 /// downloaded is this Mac's own, saved in its own folder and never in the

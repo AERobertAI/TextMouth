@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Files the app saves from outside the storage work (the substitution rules
 /// from the rules editor, the listening statistics on their own queue) while

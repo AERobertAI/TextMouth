@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Reads and writes a book's picture descriptions, descriptions.json in its
 /// package (`PictureDescriptionRecord`), as `TranscriptStore` reads and

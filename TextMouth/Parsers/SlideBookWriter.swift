@@ -26,13 +26,13 @@ import Foundation
 ///   wrote itself ("Description automatically generated") is left out;
 /// - the speaker's notes follow the slide's own text, after the line
 ///   "Speaker notes:", so that the next heading skips them.
-enum SlideBookWriter {
+package enum SlideBookWriter {
 
     /// The HTML document of `deck`.
     /// - Parameter includesPages: whether each slide begins a page. No page
     ///   is written for a deck with more slides than a book may have pages
     ///   (`TextutilPageBreaks.maximumPages`).
-    static func html(of deck: SlideDeck, includesPages: Bool) -> String {
+    package static func html(of deck: SlideDeck, includesPages: Bool) -> String {
         let shown = deck.slides.filter { !$0.isHidden }
         var document = RTFDocument()
         document.title = tidied(deck.title)
@@ -97,14 +97,14 @@ enum SlideBookWriter {
     // MARK: Words
 
     /// What parts the cells of a table's row, as a spreadsheet's are parted.
-    static let cellSeparator = ", "
+    package static let cellSeparator = ", "
 
     /// Adds `words`, a paragraph of a table's cell, to `cell`, the words of
     /// the cell so far, a space apart; nothing when no cell is open. The
     /// words are appended in place: a new string for each paragraph copies
     /// the whole cell again, and a cell of 200,000 paragraphs then takes
     /// seconds, and one of two million, minutes.
-    static func add(_ words: String, toCell cell: inout String?) {
+    package static func add(_ words: String, toCell cell: inout String?) {
         guard cell != nil else { return }
         if cell?.isEmpty == false { cell?.append(" ") }
         cell?.append(words)
@@ -129,7 +129,7 @@ enum SlideBookWriter {
     /// it, and whatever follows the note: the listener hears the picture's
     /// description, and not the same sentence after every picture of a deck.
     /// A description that is only the note says nothing.
-    static func withoutMachineNote(_ description: String) -> String {
+    package static func withoutMachineNote(_ description: String) -> String {
         // The first note found, whichever it is, ends the description.
         let starts = machineNotes.compactMap { description.range(of: $0, options: .caseInsensitive)?.lowerBound }
         guard let noteStart = starts.min() else { return description }
@@ -139,7 +139,7 @@ enum SlideBookWriter {
     /// `text` with every run of white space (line breaks, tabs, and the
     /// vertical tab PowerPoint keeps for a line break within a title) made
     /// one space, and none at its ends.
-    static func tidied(_ text: String) -> String {
+    package static func tidied(_ text: String) -> String {
         text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
 }

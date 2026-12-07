@@ -17,7 +17,7 @@ import Foundation
 /// `OfficeXMLReader`. A deck whose content is damaged is refused
 /// (`SlideDeckError.unreadable`); damaged metadata loses the title and the
 /// author and nothing else, and is logged.
-enum ODPDeckReader {
+package enum ODPDeckReader {
     /// The parts of a package this reader reads.
     private enum Part {
         static let content = "content.xml"
@@ -33,7 +33,7 @@ enum ODPDeckReader {
     ///   presentation or is damaged, `SlideDeckError.tooManySlides`,
     ///   `DocumentTooLargeError` past the budget, and `ImportCancelled`
     ///   when the import is cancelled.
-    static func deck(in package: ODTDocumentReader.Package, budget: SlideReadingBudget) throws -> SlideDeck? {
+    package static func deck(in package: ODTDocumentReader.Package, budget: SlideReadingBudget) throws -> SlideDeck? {
         guard let content = try package.part(Part.content) else { return nil }
         // The package was opened as any ZIP package, before its kind was
         // known, so its media type is checked here.
@@ -51,7 +51,7 @@ enum ODPDeckReader {
     /// The title and author the package's `meta.xml` names, each empty when
     /// it names none, or when the part is missing or damaged (which is
     /// logged): a deck is never refused for its metadata.
-    static func names(in package: ODTDocumentReader.Package) -> (title: String, author: String) {
+    package static func names(in package: ODTDocumentReader.Package) -> (title: String, author: String) {
         do {
             guard let meta = try package.part(Part.meta) else { return ("", "") }
             let reader = ODTMetadataReader(data: meta, file: Part.meta, unreadable: SlideDeckError.unreadable)
@@ -68,7 +68,7 @@ enum ODPDeckReader {
     /// The deck the flat document `data` holds, with the title and author
     /// its own head names.
     /// - Throws: as `deck(in:budget:)`.
-    static func deck(ofFlatDocument data: Data, budget: SlideReadingBudget) throws -> SlideDeck {
+    package static func deck(ofFlatDocument data: Data, budget: SlideReadingBudget) throws -> SlideDeck {
         try budget.spend(part: data)
         let reader = ODPContentReader(data: data, file: "the document", budget: budget) // l10n: no (a parser's damage reason)
         try reader.read()
@@ -78,7 +78,7 @@ enum ODPDeckReader {
     /// The title and author the flat document `data` names, read from its
     /// head alone: the reading ends where the body begins. Each is empty
     /// when the document names none or cannot be read.
-    static func names(ofFlatDocument data: Data) -> (title: String, author: String) {
+    package static func names(ofFlatDocument data: Data) -> (title: String, author: String) {
         let reader = ODPContentReader(
             data: data, file: "the document", budget: SlideReadingBudget(), readsNamesOnly: true // l10n: no (a parser's damage reason)
         )
@@ -125,9 +125,9 @@ enum ODPDeckReader {
 /// they stand, as the PowerPoint reader leaves out a slide-number field:
 /// the number is the book's page, and a program may write only a stand-in
 /// for it ("<number>").
-final class ODPContentReader: ODTXMLReader {
+package final class ODPContentReader: ODTXMLReader {
     /// The title and author a flat document's head names.
-    private(set) var names = OpenDocumentNames()
+    package private(set) var names = OpenDocumentNames()
 
     private let budget: SlideReadingBudget
     /// Whether the reading ends where the body begins (`ODPDeckReader.names`).
@@ -194,7 +194,7 @@ final class ODPContentReader: ODTXMLReader {
     private var table = SlideTableAccumulator()
 
     /// Prepares to read `data`, the content at `file`.
-    init(data: Data, file: String, budget: SlideReadingBudget, readsNamesOnly: Bool = false) {
+    package init(data: Data, file: String, budget: SlideReadingBudget, readsNamesOnly: Bool = false) {
         self.budget = budget
         self.readsNamesOnly = readsNamesOnly
         super.init(data: data, file: file, unreadable: SlideDeckError.unreadable)
@@ -206,7 +206,7 @@ final class ODPContentReader: ODTXMLReader {
     /// document's head gave.
     /// - Throws: `SlideDeckError.unreadable` for a document whose body is
     ///   not a presentation.
-    func finish() throws -> SlideDeck {
+    package func finish() throws -> SlideDeck {
         guard sawPresentation else { throw SlideDeckError.unreadable }
         return SlideDeck(title: names.title, author: names.author, slides: slides)
     }
@@ -217,7 +217,7 @@ final class ODPContentReader: ODTXMLReader {
     // MARK: Elements
 
     /// An element starts.
-    override func startElement(_ name: String, attributes: [String: String]) {
+    package override func startElement(_ name: String, attributes: [String: String]) {
         guard inPresentation else {
             startOutsidePresentation(name, attributes: attributes)
             return
@@ -286,7 +286,7 @@ final class ODPContentReader: ODTXMLReader {
     }
 
     /// An element ends.
-    override func endElement(_ name: String) {
+    package override func endElement(_ name: String) {
         guard inPresentation else {
             if name == "style:style" { openStyle = nil }
             names.endElement(name)
@@ -325,7 +325,7 @@ final class ODPContentReader: ODTXMLReader {
     }
 
     /// Text inside the element open now.
-    override func characters(_ text: String) {
+    package override func characters(_ text: String) {
         guard inPresentation else {
             names.characters(text)
             return

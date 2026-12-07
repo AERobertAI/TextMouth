@@ -1,6 +1,9 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// RAR archives in the app (FMT58): the ZIP archive that stands in for one
 /// (`ArchiveStandIn`), a comic kept in one (.cbr), a protected one through the

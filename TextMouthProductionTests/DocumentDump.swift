@@ -1,5 +1,6 @@
 import Foundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The facts a person would check about an imported document, in a form that
 /// is written to a small text file (a golden) and compared with the dump of

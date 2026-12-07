@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 // MARK: - The Launch Waits for Each Feed's Index
 

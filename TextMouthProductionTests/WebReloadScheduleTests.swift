@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// Phase 2 of Add from URL… from end to end (FR69): scheduled reloads (due
 /// and not due, a book in use passed over, a network that puts the work off,

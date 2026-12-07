@@ -1,6 +1,7 @@
 import Foundation
 import cmark_gfm
 import cmark_gfm_extensions
+import TextMouthBase
 
 // MARK: - A Markdown Text as cmark Parses It
 
@@ -14,7 +15,7 @@ import cmark_gfm_extensions
 /// The parse here is the one swift-markdown made, option for option, so the
 /// tree is the same tree; `MarkdownWalkCorpusTests` holds the records that
 /// prove every text reads as it did.
-enum MarkdownTree {
+package enum MarkdownTree {
     /// The options swift-markdown 0.9.0 parsed with (`MarkupParser.parseString`
     /// with no `ParseOptions`), kept exactly:
     /// - table spans, so a cell of `^` or an empty cell after `||` joins the
@@ -42,7 +43,7 @@ enum MarkdownTree {
     ///   read as smart punctuation. Every walk of the app reads with it, as
     ///   TextMouth always has; only a check of how another program would read
     ///   a Markdown file turns it off.
-    static func read<Result>(
+    package static func read<Result>(
         _ markdown: String,
         smartPunctuation: Bool = true,
         _ body: (MarkdownNode) throws -> Result
@@ -94,7 +95,7 @@ enum MarkdownTree {
     ///     adds none.
     /// - Throws: `MarkupRefusal.nestedTooDeeply` when the text nests past a
     ///   layer's limit, and whatever `body` throws.
-    static func read<Result>(
+    package static func read<Result>(
         _ markdown: String,
         within limits: MarkupGuard.Limits,
         insideLevel level: Int = 1,
@@ -120,10 +121,10 @@ enum MarkdownTree {
 /// One node of a tree `MarkdownTree.read` parsed: a block or an inline of the
 /// Markdown, with what the walks read from it. It is a view of cmark's node,
 /// valid only inside the `read` that gave it.
-struct MarkdownNode {
+package struct MarkdownNode {
     /// What a node is. The names are swift-markdown's where it had one, so
     /// the walks read as they did.
-    enum Kind {
+    package enum Kind: String, NamedCase {
         case document, blockQuote, list, listItem, codeBlock, htmlBlock, paragraph, heading, thematicBreak
         /// A table, its header row (always its first child), a body row, and a cell of either.
         case table, tableHeader, tableRow, tableCell
@@ -148,7 +149,7 @@ struct MarkdownNode {
     /// extensions (the table's parts and strikethrough) get their numbers when
     /// the extensions are registered, so they are told by name, as
     /// swift-markdown told every kind. A task-list item is a list item.
-    var kind: Kind {
+    package var kind: Kind {
         switch cmark_node_get_type(pointer) {
         case CMARK_NODE_TEXT: return .text
         case CMARK_NODE_PARAGRAPH: return .paragraph
@@ -184,27 +185,27 @@ struct MarkdownNode {
     ]
 
     /// The node's first child, or nil for a node without children.
-    var firstChild: MarkdownNode? {
+    package var firstChild: MarkdownNode? {
         cmark_node_first_child(pointer).map(MarkdownNode.init)
     }
 
     /// The node after this one under the same parent, or nil for the last.
-    var next: MarkdownNode? {
+    package var next: MarkdownNode? {
         cmark_node_next(pointer).map(MarkdownNode.init)
     }
 
     /// The node's children, in order.
-    var children: Children {
+    package var children: Children {
         Children(upcoming: firstChild)
     }
 
     /// A node's children, one after another: each is asked of the one before,
     /// so nothing is built to list them.
-    struct Children: Sequence, IteratorProtocol {
+    package struct Children: Sequence, IteratorProtocol {
         /// The child `next()` gives next.
         fileprivate var upcoming: MarkdownNode?
 
-        mutating func next() -> MarkdownNode? {
+        package mutating func next() -> MarkdownNode? {
             defer { upcoming = upcoming?.next }
             return upcoming
         }
@@ -214,35 +215,35 @@ struct MarkdownNode {
     /// text's characters, an inline code's or a code block's code, or raw
     /// HTML as the Markdown has it. No bytes for any other node. The bytes
     /// are cmark's, valid as long as the tree is.
-    var literalBytes: UnsafeRawBufferPointer {
+    package var literalBytes: UnsafeRawBufferPointer {
         guard let text = cmark_node_get_literal(pointer) else { return UnsafeRawBufferPointer(start: nil, count: 0) }
         return UnsafeRawBufferPointer(start: text, count: strlen(text))
     }
 
     /// The node's text as a string (`literalBytes`).
-    var literal: String {
+    package var literal: String {
         String(decoding: literalBytes, as: UTF8.self)
     }
 
     /// A heading's level, 1 to 6; 0 for any other node.
-    var headingLevel: Int {
+    package var headingLevel: Int {
         Int(cmark_node_get_heading_level(pointer))
     }
 
     /// Whether a list item is a task: its text began with `[ ]` or `[x]`,
     /// which cmark keeps as the item's checkbox and out of its words. Every
     /// walk reads a task as the list item it is.
-    var isTaskListItem: Bool {
+    package var isTaskListItem: Bool {
         kind == .listItem && strcmp(cmark_node_get_type_string(pointer), "tasklist") == 0
     }
 
     /// Whether a list numbers its items.
-    var isOrderedList: Bool {
+    package var isOrderedList: Bool {
         cmark_node_get_list_type(pointer) == CMARK_ORDERED_LIST
     }
 
     /// The number an ordered list starts at; 0 for any other node.
-    var listStart: Int {
+    package var listStart: Int {
         Int(cmark_node_get_list_start(pointer))
     }
 
@@ -261,7 +262,7 @@ struct MarkdownNode {
     /// is never walked for more than the limit allows. The count is exact up
     /// to `limit` and more than `limit` beyond it.
     /// - Parameter limit: The depth the caller refuses past.
-    func levels(stopAbove limit: Int) -> Int {
+    package func levels(stopAbove limit: Int) -> Int {
         guard let iterator = cmark_iter_new(pointer) else { return 0 }
         defer { cmark_iter_free(iterator) }
         // The containers entered and not left, outermost first. The iterator
@@ -291,7 +292,7 @@ struct MarkdownNode {
 
     /// The node's level in its tree, the root at 1: how many nodes there are
     /// from the root down to it, itself included.
-    var level: Int {
+    package var level: Int {
         var level = 1
         var ancestor = cmark_node_parent(pointer)
         while let above = ancestor {
@@ -307,7 +308,7 @@ struct MarkdownNode {
     }
 
     /// A link's address or an image's source, or nil when it has none.
-    var destination: String? {
+    package var destination: String? {
         guard let address = cmark_node_get_url(pointer), address.pointee != 0 else { return nil }
         return String(cString: address)
     }

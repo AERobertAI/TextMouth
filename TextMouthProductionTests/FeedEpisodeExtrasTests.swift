@@ -1,6 +1,8 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
+@testable import TextMouthParsers
 
 /// A podcast episode's own transcript and chapters, fetched with its download
 /// (FMT25, `FeedEpisodeExtras`): which links are fetched and in what order,

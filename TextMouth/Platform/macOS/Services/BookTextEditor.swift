@@ -1,4 +1,5 @@
 import AppKit
+import TextMouthBase
 import UniformTypeIdentifiers
 
 /// Edit Text in Default Editor and Edit Text With… (FR05): a text book's

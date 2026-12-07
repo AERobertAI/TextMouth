@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// How the kind of file a web address answered with is decided (FR67,
 /// `WebContentType`): by its Content-Type, then its Content-Disposition,

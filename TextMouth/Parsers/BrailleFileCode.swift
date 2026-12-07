@@ -13,11 +13,11 @@ import Foundation
 /// one table of data: the reader and the writer look cells up in it, and a
 /// code's own reading rules (North American Braille ASCII's lowercase,
 /// Eurobraille's capitals and DEL) are its aliases, never the reader's.
-struct SevenBitBrailleTable: Equatable, Sendable {
+package struct SevenBitBrailleTable: Equatable, Sendable {
     /// The byte the code writes for each six-dot cell, at the cell's dot
     /// value 0 to 63 (dot 1 counts 1, dot 6 counts 32): 64 distinct printable
     /// ASCII bytes, the blank cell's first.
-    let bytes: [UInt8]
+    package let bytes: [UInt8]
 
     /// For each of the 256 byte values, the dot value of the cell it is read
     /// as, or `noCell`: one lookup for each byte a file holds, with no branch
@@ -36,7 +36,7 @@ struct SevenBitBrailleTable: Equatable, Sendable {
     /// distinct bytes `BrailleFileCodeTests` pins, against liblouis's own
     /// files. A byte that repeats takes its last cell, and an alias whose
     /// target is no cell reads as no cell.
-    init(characters: String, readingAliases: [UInt8: UInt8]) {
+    package init(characters: String, readingAliases: [UInt8: UInt8]) {
         bytes = Array(characters.utf8)
         var dots = [UInt8](repeating: Self.noCell, count: 256)
         for (value, byte) in bytes.enumerated() where value < 64 {
@@ -52,7 +52,7 @@ struct SevenBitBrailleTable: Equatable, Sendable {
     /// The dot value of the cell `byte` stands for (an alias reads as its
     /// target), or nil for a byte that is no cell in this code: a control
     /// character, or a byte past ASCII, or one the code does not use.
-    func dots(forByte byte: UInt8) -> UInt8? {
+    package func dots(forByte byte: UInt8) -> UInt8? {
         let dots = dotsByByte[Int(byte)]
         return dots == Self.noCell ? nil : dots
     }
@@ -60,21 +60,21 @@ struct SevenBitBrailleTable: Equatable, Sendable {
     /// The byte this code writes for the six-dot cell of `dots`, of which
     /// only the low six bits (dots 1 to 6) count. An index past `bytes`,
     /// which neither of TextMouth's tables has, gives the space, never a trap.
-    func byte(forDots dots: UInt8) -> UInt8 {
+    package func byte(forDots dots: UInt8) -> UInt8 {
         let index = Int(dots & 0x3F)
         return index < bytes.count ? bytes[index] : UInt8(ascii: " ")
     }
 
     /// The braille pattern, U+2800 plus the dots, of the cell `byte` stands
     /// for, or nil for a byte that is no cell in this code.
-    func cell(forByte byte: UInt8) -> Unicode.Scalar? {
+    package func cell(forByte byte: UInt8) -> Unicode.Scalar? {
         dots(forByte: byte).flatMap { Unicode.Scalar(0x2800 + UInt32($0)) }
     }
 
     /// The byte this code writes for the six-dot braille pattern `cell`,
     /// U+2800 to U+283F; nil for any other scalar, an eight-dot cell or a
     /// letter.
-    func byte(forCell cell: Unicode.Scalar) -> UInt8? {
+    package func byte(forCell cell: Unicode.Scalar) -> UInt8? {
         guard BrailleCells.isPattern(cell), !BrailleCells.usesEightDots(cell) else { return nil }
         return byte(forDots: UInt8(truncatingIfNeeded: cell.value))
     }
@@ -92,7 +92,7 @@ struct SevenBitBrailleTable: Equatable, Sendable {
     /// read as its capital, and `` ` { | } ~ `` as `@ [ \ ] ^` (in eight-dot
     /// computer braille the two differ only by dot 7, which a six-dot file
     /// has not got). liblouis's `text_nabcc.dis` agrees on all 31.
-    static let northAmerican: SevenBitBrailleTable = {
+    package static let northAmerican: SevenBitBrailleTable = {
         var aliases: [UInt8: UInt8] = [:]
         // Lowercase, 0x60 to 0x7E, reads as the character 0x20 below.
         for byte in UInt8(0x60)...UInt8(0x7E) {
@@ -120,7 +120,7 @@ struct SevenBitBrailleTable: Equatable, Sendable {
     /// - DEL, 0x7F, as `_` (dots 4-5-6): the standard writes that cell as
     ///   DEL, and the table as `_`, which its author found "more convenient
     ///   and used more widely".
-    static let eurobraille: SevenBitBrailleTable = {
+    package static let eurobraille: SevenBitBrailleTable = {
         var aliases: [UInt8: UInt8] = [:]
         // The capitals A to Z read as the letters a to z.
         for byte in UInt8(ascii: "A")...UInt8(ascii: "Z") {
@@ -154,9 +154,9 @@ struct SevenBitBrailleTable: Equatable, Sendable {
 ///
 /// A code is data in one catalog (`all`): adding one is an entry, a test,
 /// and a line in the documents, never a new branch in the reader.
-struct BrailleFileCode: Identifiable, Hashable, Sendable {
+package struct BrailleFileCode: Identifiable, Hashable, Sendable {
     /// How a code writes cells.
-    enum Kind: Equatable, Sendable {
+    package enum Kind: Equatable, Sendable {
         /// One printable ASCII character for each six-dot cell, by a table.
         case sevenBit(SevenBitBrailleTable)
         /// Unicode braille patterns, U+2800 to U+28FF, in UTF-8: the cell's
@@ -167,30 +167,30 @@ struct BrailleFileCode: Identifiable, Hashable, Sendable {
     /// The code's identity: lowercase, permanent, and never reused, since
     /// books, their records and removal markers, and config.json store it. A
     /// corrected table gets a new id.
-    let id: String
+    package let id: String
     /// The name the pop-ups list and VoiceOver speaks, such as "North
     /// American Braille ASCII".
-    let name: String
+    package let name: String
     /// What the reader's refusal calls this code's characters, after "which
     /// is not": "Line 3 holds “é”, which is not braille ASCII."
-    let characterName: String
+    package let characterName: String
     /// How the code writes cells.
-    let kind: Kind
+    package let kind: Kind
 
     /// The code's seven-bit table, or nil for Unicode braille patterns.
-    var sevenBitTable: SevenBitBrailleTable? {
+    package var sevenBitTable: SevenBitBrailleTable? {
         guard case .sevenBit(let table) = kind else { return nil }
         return table
     }
 
     /// Two codes are the same code when their ids are: an id names one table
     /// forever.
-    static func == (lhs: BrailleFileCode, rhs: BrailleFileCode) -> Bool {
+    package static func == (lhs: BrailleFileCode, rhs: BrailleFileCode) -> Bool {
         lhs.id == rhs.id
     }
 
     /// Hashes the id alone, as `==` compares it.
-    func hash(into hasher: inout Hasher) {
+    package func hash(into hasher: inout Hasher) {
         hasher.combine(id)
     }
 }
@@ -200,7 +200,7 @@ struct BrailleFileCode: Identifiable, Hashable, Sendable {
 extension BrailleFileCode {
     /// North American Braille ASCII: the default, the code of nearly every
     /// braille file, and of every book that records no code.
-    static let northAmerican = BrailleFileCode(
+    package static let northAmerican = BrailleFileCode(
         id: "ascii-na",
         name: "North American Braille ASCII", // l10n: no (a braille code's own name, like a table's, which is never translated)
         characterName: "braille ASCII", // l10n: no (inside the English damage reasons of BrailleFileReader, question 3)
@@ -208,7 +208,7 @@ extension BrailleFileCode {
     )
 
     /// Eurobraille, six-dot, of German-speaking Europe (SBS Zürich's table).
-    static let eurobraille = BrailleFileCode(
+    package static let eurobraille = BrailleFileCode(
         id: "ascii-eurobraille",
         name: "Eurobraille, six-dot (German-speaking countries)", // l10n: no (a braille code's own name, like a table's, which is never translated)
         characterName: "Eurobraille", // l10n: no (inside the English damage reasons of BrailleFileReader, question 3)
@@ -217,7 +217,7 @@ extension BrailleFileCode {
 
     /// Unicode braille patterns, as a PEF's rows and eBraille hold them: the
     /// one code a file can be known to use by its bytes alone.
-    static let unicode = BrailleFileCode(
+    package static let unicode = BrailleFileCode(
         id: "unicode",
         name: "Unicode braille patterns", // l10n: no (a braille code's own name, like a table's, which is never translated)
         characterName: "a Unicode braille pattern", // l10n: no (inside the English damage reasons of BrailleFileReader, question 3)
@@ -226,7 +226,7 @@ extension BrailleFileCode {
 
     /// Every code this TextMouth reads and writes, in the order every pop-up
     /// lists them.
-    static let all: [BrailleFileCode] = [northAmerican, eurobraille, unicode]
+    package static let all: [BrailleFileCode] = [northAmerican, eurobraille, unicode]
 
     /// The codes the Braille setting may choose for an import to read a BRF
     /// or BRL with: the seven-bit codes, in the pop-ups' order. Unicode
@@ -236,20 +236,20 @@ extension BrailleFileCode {
     /// (`BrailleFileReader.certainCode(of:)` skips exactly the bytes that
     /// reader treats as blank or structure), so choosing it would only
     /// refuse every other file. Export's own pop-up still offers all three.
-    static let importChoices: [BrailleFileCode] = all.filter { $0.sevenBitTable != nil }
+    package static let importChoices: [BrailleFileCode] = all.filter { $0.sevenBitTable != nil }
 
     /// The code of `importChoices` whose id is exactly `id`, or nil: the one
     /// test the setting, config.json, and the settings model apply.
-    static func importChoice(withID id: String) -> BrailleFileCode? {
+    package static func importChoice(withID id: String) -> BrailleFileCode? {
         importChoices.first { $0.id == id }
     }
 
     /// The code a book that records none is read in, and the setting's
     /// default.
-    static let defaultCode = northAmerican
+    package static let defaultCode = northAmerican
 
     /// The code of `all` whose id is exactly `id` (ids are lowercase), or nil.
-    static func code(withID id: String) -> BrailleFileCode? {
+    package static func code(withID id: String) -> BrailleFileCode? {
         all.first { $0.id == id }
     }
 
@@ -258,7 +258,7 @@ extension BrailleFileCode {
     /// TextMouth does not know, such as a later TextMouth's. Such a book is
     /// refused by name, never read as another code, which would give wrong
     /// text with no error.
-    static func code(forStored stored: String?) -> BrailleFileCode? {
+    package static func code(forStored stored: String?) -> BrailleFileCode? {
         guard let stored, !stored.isEmpty else { return defaultCode }
         return code(withID: stored)
     }

@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The books already in the library have their Ogg audio converted to AAC
 /// once (B06, item 3), each committed on its own with its places kept, while

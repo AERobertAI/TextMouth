@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Central path manager for the ~/.TextMouth directory structure.
 /// The location is configurable — stored in the preferences as the bootstrap
@@ -309,58 +311,47 @@ enum TextMouthPaths {
         tmbDir.appendingPathComponent(originalFileName)
     }
 
-    /// Name of a package's record, which holds its book's metadata, state,
-    /// and bookmarks. See `BookInfo`.
-    static let bookInfoFileName = "bookInfo.json"
+    /// `PackageFileNames.bookInfoFileName`.
+    static let bookInfoFileName = PackageFileNames.bookInfoFileName
 
     /// Path to bookInfo.json inside a .tmb package
     static func bookInfoPath(in tmbDir: URL) -> URL {
         tmbDir.appendingPathComponent(bookInfoFileName)
     }
 
-    /// Name of the file holding a package's content index (PERF15), beside
-    /// bookInfo.json, which no longer holds it. See `BookInfo`.
-    static let contentIndexFileName = "contentIndex.json"
+    /// `PackageFileNames.contentIndexFileName`.
+    static let contentIndexFileName = PackageFileNames.contentIndexFileName
 
     /// Path to the content index inside a .tmb package
     static func contentIndexPath(in tmbDir: URL) -> URL {
         tmbDir.appendingPathComponent(contentIndexFileName)
     }
 
-    /// Name of the marker recording that a package's book was removed from
-    /// the library while the package stayed on disk. See
-    /// `RemovedFromLibraryMarker`.
-    static let removedFromLibraryMarkerName = "removedFromLibrary.json"
+    /// `PackageFileNames.removedFromLibraryMarkerName`.
+    static let removedFromLibraryMarkerName = PackageFileNames.removedFromLibraryMarkerName
 
     /// Path to that removal marker inside a .tmb package
     static func removedFromLibraryMarkerPath(in tmbDir: URL) -> URL {
         tmbDir.appendingPathComponent(removedFromLibraryMarkerName)
     }
 
-    /// Name of a package's text as the reader reads it: a text book's
-    /// cached Markdown, or a transcribed audiobook's transcript text.
-    static let contentMarkdownFileName = "content.md"
+    /// `PackageFileNames.contentMarkdownFileName`.
+    static let contentMarkdownFileName = PackageFileNames.contentMarkdownFileName
 
     /// Path to the cached Markdown content file inside a .tmb package
     static func contentMarkdownPath(in tmbDir: URL) -> URL {
         tmbDir.appendingPathComponent(contentMarkdownFileName)
     }
 
-    /// Name of a transcribed audiobook's transcript inside its package
-    /// (FR05). See `Transcript` and `TranscriptStore`.
-    static let transcriptFileName = "transcript.json"
+    /// `PackageFileNames.transcriptFileName`.
+    static let transcriptFileName = PackageFileNames.transcriptFileName
 
-    /// The marker between content.md's name and the time in the name of a
-    /// copy Edit Text keeps of the user's edited text beside it (FR05), as
-    /// in "content.md.edited-20261004T123012Z" (`BookTextEditSessions`).
-    /// Such a copy is TextMouth's own file, never part of the book
-    /// (`FileImportService.isPackageContentName`).
-    static let keptTextCopyMarker = ".edited-"
+    /// `PackageFileNames.keptTextCopyMarker`.
+    static let keptTextCopyMarker = PackageFileNames.keptTextCopyMarker
 
-    /// Whether `name`, an entry at the top of a package, is a copy Edit Text
-    /// kept of the user's edited text (`keptTextCopyMarker`).
+    /// `PackageFileNames.isKeptTextCopy(_:)`.
     static func isKeptTextCopy(_ name: String) -> Bool {
-        name.hasPrefix(contentMarkdownFileName + keptTextCopyMarker)
+        PackageFileNames.isKeptTextCopy(name)
     }
 
     /// Path to the transcript inside a .tmb package
@@ -368,28 +359,24 @@ enum TextMouthPaths {
         tmbDir.appendingPathComponent(transcriptFileName)
     }
 
-    /// Name of the transcript a cleanup replaced, kept beside it so Undo
-    /// Cleanup can put it back (FR05, `TranscriptStore.cleanUp`).
-    static let transcriptBeforeCleanupFileName = transcriptFileName + ".before-cleanup"
+    /// `PackageFileNames.transcriptBeforeCleanupFileName`.
+    static let transcriptBeforeCleanupFileName = PackageFileNames.transcriptBeforeCleanupFileName
 
     /// Path to the transcript kept before a cleanup inside a .tmb package
     static func transcriptBeforeCleanupPath(in tmbDir: URL) -> URL {
         tmbDir.appendingPathComponent(transcriptBeforeCleanupFileName)
     }
 
-    /// Name of a book's picture descriptions inside its package. See
-    /// `PictureDescriptionRecord` and `PictureDescriptionStore`.
-    static let pictureDescriptionsFileName = "descriptions.json"
+    /// `PackageFileNames.pictureDescriptionsFileName`.
+    static let pictureDescriptionsFileName = PackageFileNames.pictureDescriptionsFileName
 
     /// Path to the picture descriptions inside a .tmb package
     static func pictureDescriptionsPath(in tmbDir: URL) -> URL {
         tmbDir.appendingPathComponent(pictureDescriptionsFileName)
     }
 
-    /// Name of the picture descriptions that describing a book again
-    /// replaced, kept beside them so that it can be undone
-    /// (`PictureDescriptionStore.write(_:into:keepingPrevious:)`).
-    static let pictureDescriptionsBeforeDescribingFileName = pictureDescriptionsFileName + ".before-describing"
+    /// `PackageFileNames.pictureDescriptionsBeforeDescribingFileName`.
+    static let pictureDescriptionsBeforeDescribingFileName = PackageFileNames.pictureDescriptionsBeforeDescribingFileName
 
     /// Path to the picture descriptions kept before the book was described
     /// again inside a .tmb package
@@ -397,33 +384,18 @@ enum TextMouthPaths {
         tmbDir.appendingPathComponent(pictureDescriptionsBeforeDescribingFileName)
     }
 
-    /// Whether `name`, an entry at the top of a package, is the book's
-    /// picture descriptions, the descriptions kept before it was described
-    /// again, or a copy kept beside them of ones that could not be used
-    /// (`PictureDescriptionStore`, as in
-    /// "descriptions.json.unreadable-20261128T101500Z"): TextMouth's own
-    /// files, never part of the book (`FileImportService.isPackageContentName`).
+    /// `PackageFileNames.isPictureDescriptionsFile(_:)`.
     static func isPictureDescriptionsFile(_ name: String) -> Bool {
-        name == pictureDescriptionsFileName || name == pictureDescriptionsBeforeDescribingFileName
-            || name.hasPrefix(pictureDescriptionsFileName + LibraryIndexQuarantine.nameMarker)
+        PackageFileNames.isPictureDescriptionsFile(name)
     }
 
-    /// Whether `name`, an entry at the top of a package, is the audiobook's
-    /// transcript, the transcript kept before its cleanup, or a copy kept
-    /// beside it of one that could not be used (`TranscriptStore`, as in
-    /// "transcript.json.unreadable-20261004T101500Z"): TextMouth's own
-    /// files, never part of the book (`FileImportService.isPackageContentName`).
+    /// `PackageFileNames.isTranscriptFile(_:)`.
     static func isTranscriptFile(_ name: String) -> Bool {
-        name == transcriptFileName || name == transcriptBeforeCleanupFileName
-            || name.hasPrefix(transcriptFileName + LibraryIndexQuarantine.nameMarker)
+        PackageFileNames.isTranscriptFile(name)
     }
 
-    /// Name of a podcast episode's chapters, kept beside its audio in its
-    /// package by its download (FMT25), in the normalized form
-    /// `PodcastChapters.normalizedJSON()` writes, and read when the audio is
-    /// analyzed (`BookContentAnalysisService.analyzeAudio`). TextMouth's own
-    /// file, never part of the book (`FileImportService.isPackageContentName`).
-    static let podcastChaptersFileName = "podcastChapters.json"
+    /// `PackageFileNames.podcastChaptersFileName`.
+    static let podcastChaptersFileName = PackageFileNames.podcastChaptersFileName
 
     /// Path to a podcast episode's chapters inside a .tmb package
     static func podcastChaptersPath(in tmbDir: URL) -> URL {
@@ -446,10 +418,8 @@ enum TextMouthPaths {
         tmbDir.appendingPathComponent(podcastChaptersSetAsideFileName)
     }
 
-    /// The name of the folder inside a .tmb package holding the speech
-    /// prepared for the book (`cachedAudioDir(in:)`). Packages on disk use
-    /// it, so it never changes.
-    static let cachedAudioFolderName = "cachedAudio"
+    /// `PackageFileNames.cachedAudioFolderName`.
+    static let cachedAudioFolderName = PackageFileNames.cachedAudioFolderName
 
     /// Path to the per-book cached audio directory inside a .tmb package
     static func cachedAudioDir(in tmbDir: URL) -> URL {

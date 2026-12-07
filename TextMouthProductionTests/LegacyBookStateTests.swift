@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Production-backed replacements for the legacy copied `BookState` tests.
 final class LegacyBookStateTests: XCTestCase {

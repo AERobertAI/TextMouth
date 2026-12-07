@@ -8,7 +8,7 @@ import Foundation
 /// reader (`MarkdownDocParser`) and the exporters (`ExportDocumentWalker`)
 /// find exactly the same markers in exactly the same places, including a
 /// line that holds markers followed by words (ST05).
-enum MarkdownMarker {
+package enum MarkdownMarker {
     /// A heading annotation: a navigation destination that is no heading.
     case heading(MarkdownHeadingAnnotation)
     /// The start of a page.
@@ -17,7 +17,7 @@ enum MarkdownMarker {
     case picture(MarkdownPictureMarker)
 
     /// The marker a complete comment holds, or nil for any other text.
-    static func decode(_ comment: String) -> MarkdownMarker? {
+    package static func decode(_ comment: String) -> MarkdownMarker? {
         if let annotation = MarkdownHeadingAnnotation.decode(comment) {
             return .heading(annotation)
         }
@@ -38,7 +38,7 @@ enum MarkdownMarker {
     /// indented up to three spaces, as CommonMark allows. The markers are
     /// peeled in a loop, never by recursion, so a line of ten thousand of
     /// them cannot deepen the stack.
-    static func leading(of rawHTML: String) -> (markers: [MarkdownMarker], rest: Substring)? {
+    package static func leading(of rawHTML: String) -> (markers: [MarkdownMarker], rest: Substring)? {
         var rest = Substring(rawHTML)
         // At most three leading spaces precede an HTML block's first character.
         var indent = 0

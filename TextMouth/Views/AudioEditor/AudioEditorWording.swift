@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words of the audio editor window (FR04), shared by its controls,
 /// VoiceOver's announcements, the braille display, and the tests, so each

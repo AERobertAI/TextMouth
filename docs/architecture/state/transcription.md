@@ -127,7 +127,7 @@ A transcript's cleanup (FR05, experimental): the Clean Up sheet, and what it wou
   A feed episode's sheet has one more line after the experimental line (feedNoteLine: TranscriptionWording.feedEpisodeTranscriptNote).
   A cleanup or an undo saved reaches the book's readers through LibraryBookUpdates.transcriptReplaced, and VoiceOver hears it from the sheet's window.
 ## Transcript cleanup rules
-<!-- id: transcript-cleanup-rules; keys: rules file, custom rules, bundled rules, JSON format, accuracy measurement; src: TextMouth/Services/TranscriptCleanupRuleFile.swift, TextMouth/Models/TranscriptCleanupRules.swift, TextMouth/Resources/transcript-cleanup.json, TextMouthProductionTests/TranscriptAccuracy.swift, TextMouthProductionTests/TranscriptAccuracyMeasurementTests.swift, TextMouth/Services/SavedFile.swift, TextMouth/Services/TextMouthPaths.swift -->
+<!-- id: transcript-cleanup-rules; keys: rules file, custom rules, bundled rules, JSON format, accuracy measurement; src: TextMouth/Services/TranscriptCleanupRuleFile.swift, TextMouth/Models/TranscriptCleanupRules.swift, TextMouth/Resources/transcript-cleanup.json, TextMouthProductionTests/TranscriptAccuracy.swift, TextMouthProductionTests/TranscriptAccuracyMeasurementTests.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/Services/TextMouthPaths.swift -->
 
 Transcript cleanup rules (FR05, experimental): TextMouth's own, and the user's copy.
 
@@ -155,10 +155,10 @@ Transcript cleanup rules (FR05, experimental): TextMouth's own, and the user's c
 A transcript that comes from a file (FMT23, FMT25; 0.4.2): a WebVTT or SubRip file, or a podcast's own transcript, instead of recognition.
 
 ### Where a file transcript is kept
-<!-- id: where-file-transcript-kept; keys: cue limits, transcript.json, TranscriptSource, speaker voice, size caps; src: TextMouth/Models/TimedText.swift, TextMouth/Services/OutsideTranscript.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Models/Transcript.swift, TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/TimedTextMarkup.swift -->
+<!-- id: where-file-transcript-kept; keys: cue limits, transcript.json, TranscriptSource, speaker voice, size caps; src: TextMouth/Parsers/TimedText.swift, TextMouth/Services/OutsideTranscript.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Parsers/Transcript.swift, TextMouth/Parsers/TimedTextReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/TimedTextMarkup.swift -->
 
 Owner: TranscriptStore keeps it as it keeps recognition's, in transcript.json.
-It records where it came from in a TranscriptSource (Models/Transcript.swift): an Origin of attached, imported, or podcast, the file's name, a TimedTextFormat, and, since 0.4.3, formats.
+It records where it came from in a TranscriptSource (Parsers/Transcript.swift): an Origin of attached, imported, or podcast, the file's name, a TimedTextFormat, and, since 0.4.3, formats.
 The formats are the raw values of every format the files were of, each once, in the order they were read, when files of more than one format were read (01.vtt beside one track and 02.srt beside another).
 Otherwise it is nil, as in every transcript an earlier TextMouth wrote, which cannot read the field and keeps format as the first file's.
 The field knownFormats is nil when a later TextMouth wrote a format this one does not know, and an imported transcript is then worded "Attached from files when the book was imported, on …".

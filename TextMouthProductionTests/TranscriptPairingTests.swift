@@ -1,6 +1,8 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A transcript beside a track, attached at import (FMT23): a WebVTT or
 /// SubRip file named as an imported audio file is, or as a track of a folder

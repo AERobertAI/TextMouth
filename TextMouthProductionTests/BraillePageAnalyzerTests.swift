@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `BraillePageAnalyzer` (FMT20): the headings, paragraphs, and page numbers
 /// a braille book's pages hold. The pages are built here from strings in

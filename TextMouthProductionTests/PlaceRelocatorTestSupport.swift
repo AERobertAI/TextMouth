@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The book the place relocator's tests rebuild (T06, `PlaceRelocator`): a
 /// mill's restoration by volunteers, in chapters with words common to all

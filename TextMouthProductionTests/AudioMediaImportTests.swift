@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Damaged audio, and navigation that does not fit its audio, fail the
 /// import itself (TODO I04). The parser's errors reach the import through

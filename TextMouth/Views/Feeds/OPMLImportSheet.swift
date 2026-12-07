@@ -4,6 +4,9 @@ import AppKit
 import UIKit
 #endif
 import SwiftUI
+import TextMouthBase
+import TextMouthFeeds
+import TextMouthParsers
 import UniformTypeIdentifiers
 
 // MARK: - Importing Subscriptions (FR03)

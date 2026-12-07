@@ -3,6 +3,9 @@ import Observation
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 extension InterfaceLanguageStore {
     /// A store over a sandboxed preferences store of a test.

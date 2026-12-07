@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The launch pass that gives the places saved before anchors their words
 /// from each book's text as it reads now (T06's branch B; the user's answer

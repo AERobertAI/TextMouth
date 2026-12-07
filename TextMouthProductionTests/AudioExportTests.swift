@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Exporting edited audio (FR04): the formats Export offers, MP3 among them
 /// through the LAME encoder built into TextMouth; MP3 encoded with it,

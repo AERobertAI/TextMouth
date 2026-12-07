@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Edit Manifest in Default Editor and Edit Manifest With… (FR17): which
 /// books offer them, the manifest written for a book without one, and how

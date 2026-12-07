@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // SyncInterfaces.swift: the contract of syncing the library between devices
 // (FR43): the first three parts of section 9 of

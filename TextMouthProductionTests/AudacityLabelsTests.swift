@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Audacity's label files, read and written (FMT06, `AudacityLabels`): both
 /// samples, the lenient reading of what files in the wild hold, telling a

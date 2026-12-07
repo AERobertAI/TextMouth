@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A podcast episode's chapters, kept beside its audio in its package as
 /// podcastChapters.json (FMT25), become the chapters, and so the headings,

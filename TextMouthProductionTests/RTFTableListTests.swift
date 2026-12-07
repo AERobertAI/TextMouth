@@ -1,6 +1,7 @@
 import XCTest
 import SwiftSoup
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - List Items Inside Table Cells
 

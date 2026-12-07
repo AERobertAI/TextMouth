@@ -1,6 +1,8 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// What an unpacked book is (FR79): the folder an EPUB, a Word, PowerPoint,
 /// or Excel file, or an OpenDocument file unzips to, told by its marker

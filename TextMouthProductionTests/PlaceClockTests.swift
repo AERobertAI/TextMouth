@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The clock a book's places are named by (P08, `PlaceClock`): an
 /// audiobook's recording, from its content index's measured chapters, and

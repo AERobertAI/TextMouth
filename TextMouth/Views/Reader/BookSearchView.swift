@@ -1,11 +1,16 @@
 import SwiftUI
 import Foundation
+import TextMouthBase
+import TextMouthParsers
+import TextMouthSearch
 
 /// The words Search in Book speaks about a transcribed audiobook: what it says
 /// when there is no transcript to search, where a chosen result took the
 /// reader, and what Go Back says with nowhere to go back to. Kept in one
-/// place so each sentence is pinned by a test.
-enum BookSearchWording {
+/// place so each sentence is pinned by a test. The enum itself is declared
+/// with the search engine (`TextMouth/Search/BookSearchWording.swift`), with
+/// the two lines its results give themselves.
+extension BookSearchWording {
     /// Said instead of opening Search in Book for an audiobook whose
     /// transcript does not exist yet.
     static func noTranscript(bookTitle: String) -> String {
@@ -243,246 +248,6 @@ enum BookSearchWording {
         // Translators: VoiceOver label of a search result placed by an estimated time. %1$@ is the match with its context and place, and %2$@ is the time into the book, spoken.
         InterfaceText.line("bookSearch.estimatedTimeLabel", "\(context), at \(spokenTime) into book")
     }
-
-    /// A timed result's label: its context and place, then the time it is heard.
-    static func timedLabel(_ context: String, spokenTime: String) -> String {
-        // Translators: VoiceOver label and rotor entry of a search result in a transcribed audiobook. %1$@ is the match with its context and place, and %2$@ is the time it is heard, spoken.
-        InterfaceText.line("bookSearch.timedLabel", "\(context), at \(spokenTime)")
-    }
-
-    /// A result's context, then the heading that holds it.
-    static func contextAndLocation(_ context: String, location: String?) -> String {
-        guard let location else { return context }
-        return SentenceWording.commaJoined([context, location])
-    }
-}
-
-/// One match found by book search: where it is, and what its result row
-/// shows and speaks.
-struct BookSearchResult: Identifiable, Equatable, Sendable {
-    /// Stable across searches and view refreshes, so a result row and its
-    /// "Search Results" rotor entry keep their identity while results update.
-    var id: String { "\(chapterIndex):\(characterOffset):\(matchedText.utf16Length)" }
-    /// Content unit (chapter) holding the match.
-    let chapterIndex: Int
-    /// UTF-16 offset of the match within its content unit.
-    let characterOffset: Int
-    /// The text that matched, as it appears in the book.
-    let matchedText: String
-    /// The match with up to 30 characters of context on each side.
-    let contextSnippet: String
-    /// UTF-16 offset of the match from the start of the book.
-    let globalOffset: Int
-    /// Heading containing the match, or nil when there is none to name.
-    var locationTitle: String?
-    /// Seconds from the start of the book at which the match is heard, for a
-    /// match in a transcript; nil for a text book's.
-    var time: TimeInterval?
-
-    /// The matching context, then where it is: the rotor entry, and the
-    /// start of the row's spoken label.
-    var contextAndLocation: String {
-        BookSearchWording.contextAndLocation(contextSnippet, location: locationTitle)
-    }
-
-    /// For a timed result, `contextAndLocation` and the time it is heard,
-    /// spoken: the row's label and the rotor entry. Nil for an untimed one.
-    var timedLabel: String? {
-        time.map { BookSearchWording.timedLabel(contextAndLocation, spokenTime: TimeFormatting.spoken($0)) }
-    }
-}
-
-/// What a search of a transcribed audiobook needs to give each match the
-/// time it is heard: the transcript the chapters' texts come from, and where
-/// each audio chapter begins.
-struct BookSearchTiming: Sendable {
-    /// The transcript whose chapter texts are searched, and whose index
-    /// gives a place in a chapter's text its time.
-    let transcript: TranscriptText
-    /// Where each chapter begins, in seconds from the start of the book.
-    let chapterStarts: [TimeInterval]
-
-    /// Seconds from the start of the book at which the match at
-    /// `characterOffset` of chapter `chapterIndex` is heard: the chapter's
-    /// start (0 for a chapter outside `chapterStarts`) and the start of the
-    /// sentence holding the match, which is also where a jump to it lands.
-    func time(chapterIndex: Int, characterOffset: Int) -> TimeInterval {
-        let start = chapterStarts.indices.contains(chapterIndex) ? chapterStarts[chapterIndex] : 0
-        return start + transcript.chapterTime(atTextOffset: characterOffset, inChapter: chapterIndex)
-    }
-
-    /// The timing of `transcript` over an audiobook whose chapters are
-    /// `audioChapters`. An audiobook's chapter text is spacing that counts
-    /// time (`ReaderViewModel.audioCharsPerSecond` characters a second), so a
-    /// chapter begins where the lengths of those before it add up.
-    static func forTranscript(_ transcript: TranscriptText, audioChapters: [Chapter]) -> BookSearchTiming {
-        var starts: [TimeInterval] = []
-        var elapsed: TimeInterval = 0
-        for chapter in audioChapters {
-            starts.append(elapsed)
-            elapsed += AudioBookParser.time(forCharacterOffset: chapter.text.utf16Length)
-        }
-        return BookSearchTiming(transcript: transcript, chapterStarts: starts)
-    }
-}
-
-/// The parts of an open book that a search reads. All are immutable value
-/// copies, so a search can run off the main actor while the reader changes.
-struct BookSearchCorpus: Sendable {
-    /// Text of each content unit (chapter), searched in reading order.
-    let chapterTexts: [String]
-    /// Title of each content unit, which names a match's location in a book
-    /// without headings.
-    let chapterTitles: [String]
-    /// Every heading in the book, used to name where each match is.
-    let headings: [Heading]
-    /// The book's title, so a content title that merely repeats it is not
-    /// offered as a match's location.
-    let bookTitle: String
-    /// What gives each match the time it is heard, when the book is a
-    /// transcribed audiobook; nil for a text book.
-    var timing: BookSearchTiming? = nil
-}
-
-/// What one completed search found.
-enum BookSearchOutcome: Equatable, Sendable {
-    /// Matches in reading order. `isTruncated` is true when the book holds
-    /// more matches than the result limit, so only the first ones are listed.
-    case matches([BookSearchResult], isTruncated: Bool)
-    /// The query is not a valid regular expression; the text says why.
-    case invalidPattern(String)
-}
-
-/// Searches a whole book. Synchronous and free of shared state, so it can
-/// run off the main actor, and cancellable through `isCancelled`.
-enum BookSearchEngine {
-    /// The most matches one search lists. A broader query yields more rows
-    /// than anyone would review one at a time; stopping here also bounds the
-    /// work, memory, and rows that a query such as "e" would otherwise cost.
-    /// The sheet keeps every row it lists alive for VoiceOver (TODO A10),
-    /// which costs about half a millisecond and a tenth of a megabyte a row
-    /// to draw, so 500 rows draw in about a quarter of a second; 2,000, the
-    /// limit until then, took over a second and some 200 megabytes.
-    static let resultLimit = 500
-
-    /// Search every chapter of `corpus` for `query`, in reading order,
-    /// ignoring case.
-    /// - Throws: `CancellationError` once `isCancelled` returns true. A
-    ///   cancelled search reports nothing, never a partial result.
-    static func search(
-        query: String,
-        useRegex: Bool,
-        in corpus: BookSearchCorpus,
-        limit: Int = resultLimit,
-        isCancelled: () -> Bool = { Task.isCancelled }
-    ) throws -> BookSearchOutcome {
-        try search(
-            query: query,
-            options: TextSearchOptions(matchCase: false, isRegularExpression: useRegex),
-            in: corpus,
-            limit: limit,
-            isCancelled: isCancelled
-        )
-    }
-
-    /// Search every chapter of `corpus` for `query` with `options`, in
-    /// reading order: the search Search in Book runs, and the one Search
-    /// Library's results agree with (`LibrarySearchEngine`).
-    /// - Throws: `CancellationError` once `isCancelled` returns true. A
-    ///   cancelled search reports nothing, never a partial result.
-    static func search(
-        query: String,
-        options: TextSearchOptions,
-        in corpus: BookSearchCorpus,
-        limit: Int = resultLimit,
-        isCancelled: () -> Bool = { Task.isCancelled }
-    ) throws -> BookSearchOutcome {
-        let matcher: BookTextSearch.Matcher
-        do {
-            guard let compiled = try BookTextSearch.Matcher(query: query, options: options) else {
-                return .matches([], isTruncated: false)
-            }
-            matcher = compiled
-        } catch {
-            return .invalidPattern(error.localizedDescription)
-        }
-
-        let collected = try collectResults(
-            in: corpus.chapterTexts,
-            limit: limit,
-            isCancelled: isCancelled
-        ) { chapterText, visit in
-            matcher.enumerateRanges(in: chapterText, shouldStop: isCancelled, visit: visit)
-        }
-
-        // Matches were collected in reading order; name each by its heading.
-        var results = collected.results
-        let locationTitles = BookSearchView.locationTitles(
-            of: results.map { (chapterIndex: $0.chapterIndex, characterOffset: $0.characterOffset) },
-            headings: corpus.headings,
-            chapterTitles: corpus.chapterTitles,
-            bookTitle: corpus.bookTitle
-        )
-        for index in results.indices {
-            results[index].locationTitle = locationTitles[index]
-            // A transcript's matches also say when they are heard.
-            results[index].time = corpus.timing?.time(
-                chapterIndex: results[index].chapterIndex,
-                characterOffset: results[index].characterOffset
-            )
-        }
-        return .matches(results, isTruncated: collected.isTruncated)
-    }
-
-    /// Turn each chapter's matches into results, in reading order, keeping
-    /// at most `limit` of them. `enumerateMatches` reports one chapter's
-    /// match ranges to a visitor that returns false once it wants no more.
-    /// Kept apart from `search` so tests can count the chapters visited.
-    /// - Throws: `CancellationError` once `isCancelled` returns true, checked
-    ///   before each chapter and after the last one.
-    static func collectResults(
-        in chapterTexts: [String],
-        limit: Int,
-        isCancelled: () -> Bool,
-        enumerateMatches: (_ chapterText: String, _ visit: (NSRange) -> Bool) -> Void
-    ) throws -> (results: [BookSearchResult], isTruncated: Bool) {
-        var results: [BookSearchResult] = []
-        var isTruncated = false
-        // UTF-16 offset where the current chapter starts within the book.
-        var chapterStart = 0
-
-        for (chapterIndex, chapterText) in chapterTexts.enumerated() {
-            if isCancelled() { throw CancellationError() }
-
-            enumerateMatches(chapterText) { match in
-                // A range with no String equivalent is skipped, exactly as
-                // before, and never counts toward the limit.
-                guard let matchRange = Range(match, in: chapterText) else { return true }
-                // Finding one more result than the limit is what proves the
-                // list is truncated; nothing further needs to be found.
-                guard results.count < limit else {
-                    isTruncated = true
-                    return false
-                }
-                results.append(BookSearchResult(
-                    chapterIndex: chapterIndex,
-                    characterOffset: match.location,
-                    matchedText: String(chapterText[matchRange]),
-                    contextSnippet: BookTextSearch.contextSnippet(in: chapterText, around: matchRange),
-                    globalOffset: chapterStart + match.location
-                ))
-                return true
-            }
-
-            if isTruncated { break }
-            chapterStart += chapterText.utf16Length
-        }
-
-        // Cancellation may have cut the final chapter's scan short; what it
-        // found must not be reported as the complete answer.
-        if isCancelled() { throw CancellationError() }
-        return (results, isTruncated)
-    }
 }
 
 struct BookSearchView: View {
@@ -579,26 +344,6 @@ struct BookSearchView: View {
                 // Translators: A segment of the display picker in Search in Book: each result's position is shown as an estimated time into the book.
                 return InterfaceText.line("common.time", "Time")
             }
-        }
-    }
-
-    /// Name each match's location by the heading containing it, using the
-    /// same rule and fallback as the reader header. Matches should arrive in
-    /// reading order, as a search produces them, so one sweep serves them all.
-    /// Nonisolated because `BookSearchEngine` calls it off the main actor.
-    nonisolated static func locationTitles(
-        of matches: [(chapterIndex: Int, characterOffset: Int)],
-        headings: [Heading],
-        chapterTitles: [String],
-        bookTitle: String
-    ) -> [String?] {
-        var sweep = HeadingSweep(headings: headings)
-        return matches.map { match in
-            let contentTitle = chapterTitles.indices.contains(match.chapterIndex)
-                ? chapterTitles[match.chapterIndex]
-                : nil
-            return sweep.position(chapterIndex: match.chapterIndex, characterOffset: match.characterOffset)
-                .title(contentTitle: contentTitle, bookTitle: bookTitle)
         }
     }
 

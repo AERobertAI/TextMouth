@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// Pictures of pages and comic book archives imported as books (FMT34),
 /// through the import path Open Book takes, with Vision's own text

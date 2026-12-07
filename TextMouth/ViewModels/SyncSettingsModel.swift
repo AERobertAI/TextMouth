@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // SyncSettingsModel.swift: what the Sync section of the settings says and
 // does (FR43, sections 1, 7, and 10 of the build plan). The refusals of a folder chosen to sync through, and the commands are here,

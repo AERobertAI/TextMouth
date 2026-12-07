@@ -2,6 +2,9 @@ import Darwin
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthSearch
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Benchmarks of the text pipeline's performance work (PERF18 to PERF25 in
 /// TODO-2026-09-04.md), each timing the reading path one item changes on

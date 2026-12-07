@@ -4,6 +4,7 @@ import AppKit
 import UIKit
 #endif
 import Combine
+import TextMouthBase
 
 /// What the audio editor window shows and does (FR04): one audio file of a
 /// book, open for editing through its edit session (`AudioEditSession`),

@@ -2,6 +2,7 @@ import CryptoKit
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Every import publishes a book only once its content can be read and its
 /// bookInfo.json is on disk (TODO S02). A failure at any step leaves no

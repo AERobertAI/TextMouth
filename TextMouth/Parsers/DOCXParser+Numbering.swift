@@ -11,25 +11,25 @@ import Foundation
 /// are kept by that index, never by their position in the part, so a
 /// definition that lists its levels sparsely or out of order still gives
 /// every paragraph the level it names.
-struct DOCXNumbering {
+package struct DOCXNumbering {
     /// The level indexes (`w:ilvl`) a Word list can use: nine levels, 0 through 8.
-    static let levelIndexes = 0...8
+    package static let levelIndexes = 0...8
 
     /// The levels of each abstract definition: abstractNumId -> level index -> level.
-    var abstractNums: [String: [Int: ListLevelFormat]] = [:]
+    package var abstractNums: [String: [Int: ListLevelFormat]] = [:]
 
     /// The abstract definition each list instance uses: numId -> abstractNumId.
-    var numIdToAbstractId: [String: String] = [:]
+    package var numIdToAbstractId: [String: String] = [:]
 
     /// How each list instance overrides levels of its abstract definition:
     /// numId -> level index -> override.
-    var levelOverrides: [String: [Int: ListLevelOverride]] = [:]
+    package var levelOverrides: [String: [Int: ListLevelOverride]] = [:]
 
     /// The level a paragraph of list instance `numId` at `level` uses: the
     /// instance's own definition of the level when it overrides one, or else
     /// its abstract definition's, starting from the instance's start
     /// override when it has one. Nil when neither defines the level.
-    func levelFormat(numId: String, level: Int) -> ListLevelFormat? {
+    package func levelFormat(numId: String, level: Int) -> ListLevelFormat? {
         let override = levelOverrides[numId]?[level]
         let abstractLevel = numIdToAbstractId[numId].flatMap { abstractNums[$0]?[level] }
         guard var format = override?.level ?? abstractLevel else { return nil }
@@ -44,21 +44,21 @@ struct DOCXNumbering {
     /// Whether a paragraph of list instance `numId` at `level` is bulleted
     /// or numbered. A paragraph whose list or level is not defined reads as
     /// a bullet, since there is no number to give it.
-    func listType(numId: String, level: Int) -> ListType {
+    package func listType(numId: String, level: Int) -> ListType {
         levelFormat(numId: numId, level: level)?.listType ?? .bullet
     }
 
     /// The key under which the paragraphs of list instance `numId` share
     /// their counts: its abstract definition, every instance of which Word
     /// numbers as one list, or the instance itself when it names none.
-    func counterKey(numId: String) -> String {
+    package func counterKey(numId: String) -> String {
         numIdToAbstractId[numId].map { "abstract:" + $0 } ?? "instance:" + numId
     }
 
     /// The levels list instance `numId` starts afresh when its first
     /// paragraph appears, shallowest first: those it overrides with a start
     /// override or a replacement level.
-    func restartedLevels(numId: String) -> [Int] {
+    package func restartedLevels(numId: String) -> [Int] {
         (levelOverrides[numId] ?? [:])
             .filter { $0.value.startOverride != nil || $0.value.level != nil }
             .keys
@@ -67,30 +67,30 @@ struct DOCXNumbering {
 }
 
 /// One level of a list definition (`w:lvl`).
-struct ListLevelFormat {
+package struct ListLevelFormat {
     /// The largest number a list item is given. CommonMark reads at most
     /// nine digits as a list item's number; a longer one would turn the
     /// item into a paragraph whose number is read aloud.
-    static let largestNumber = 999_999_999
+    package static let largestNumber = 999_999_999
 
     /// The level's number format (`w:numFmt`): "bullet", "decimal",
     /// "lowerLetter", and so on.
-    var numFmt: String
+    package var numFmt: String
 
     /// The number the level counts from (`w:start`). ISO/IEC 29500-1 counts
     /// from 0 when a level names no start. Word always writes one, and
     /// TextMouth has always counted such levels from 1, as the simpler
     /// documents other tools write expect, so 1 is kept.
-    var start = 1
+    package var start = 1
 
     /// When the level counts from its start again (`w:lvlRestart`): nil
     /// when the definition does not say, 0 for never, and otherwise the
     /// one-based level whose items, like those of any shallower level,
     /// restart it. See `restarts(level:afterItemAt:)`.
-    var restartAfter: Int?
+    package var restartAfter: Int?
 
     /// Bulleted for the bullet format; every other format numbers its items.
-    var listType: ListType {
+    package var listType: ListType {
         numFmt == "bullet" ? .bullet : .numbered
     }
 
@@ -101,7 +101,7 @@ struct ListLevelFormat {
     /// one-based level n or shallower, and 0 never. A value naming this
     /// level or a deeper one names no level that could restart it, so it is
     /// ignored and the default applies.
-    func restarts(level ownLevel: Int, afterItemAt usedLevel: Int) -> Bool {
+    package func restarts(level ownLevel: Int, afterItemAt usedLevel: Int) -> Bool {
         guard usedLevel < ownLevel else { return false }
         switch restartAfter {
         case 0?:
@@ -116,7 +116,7 @@ struct ListLevelFormat {
     /// `value` read as a list number: a whole number held to the numbers a
     /// list item can show (0 through `largestNumber`), or nil when it is
     /// not a whole number.
-    static func number(_ value: String?) -> Int? {
+    package static func number(_ value: String?) -> Int? {
         guard let value, let number = Int(value) else { return nil }
         return min(max(number, 0), largestNumber)
     }
@@ -124,21 +124,21 @@ struct ListLevelFormat {
 
 /// How a list instance overrides one level of its abstract definition
 /// (`w:lvlOverride` in ISO/IEC 29500-1).
-struct ListLevelOverride {
+package struct ListLevelOverride {
     /// The number the level starts from in this instance (`w:startOverride`).
-    var startOverride: Int?
+    package var startOverride: Int?
     /// A definition the instance uses in place of the abstract one (`w:lvl`).
-    var level: ListLevelFormat?
+    package var level: ListLevelFormat?
 }
 
 /// Whether a list item is bulleted or numbered
-enum ListType {
+package enum ListType {
     case bullet
     case numbered
 }
 
 /// What begins one list item in the Markdown: a bullet, or its number.
-enum DOCXListMarker: Equatable {
+package enum DOCXListMarker: Equatable {
     case bullet
     case number(Int)
 }
@@ -158,16 +158,16 @@ enum DOCXListMarker: Equatable {
 /// - A level counts on from its start value, one item at a time.
 /// - Every item starts afresh the deeper levels that restart after it
 ///   (`ListLevelFormat.restarts(level:afterItemAt:)`).
-struct DOCXListCounter {
+package struct DOCXListCounter {
     /// The list definitions the paragraphs refer to.
-    let numbering: DOCXNumbering
+    package let numbering: DOCXNumbering
     /// The number last given at each level, by counter key. A level with no
     /// number gives its next item its start value.
     private var counts: [String: [Int: Int]] = [:]
     /// The list instances whose first paragraph has been numbered.
     private var startedInstances: Set<String> = []
 
-    init(numbering: DOCXNumbering) {
+    package init(numbering: DOCXNumbering) {
         self.numbering = numbering
     }
 
@@ -175,7 +175,7 @@ struct DOCXListCounter {
     /// `level`: its number, or a bullet when that level is bulleted or not
     /// defined. Either way the item starts afresh the deeper levels that
     /// restart after it.
-    mutating func marker(numId: String, level: Int) -> DOCXListMarker {
+    package mutating func marker(numId: String, level: Int) -> DOCXListMarker {
         let key = numbering.counterKey(numId: numId)
         var levels = counts[key] ?? [:]
         if startedInstances.insert(numId).inserted {
@@ -201,7 +201,7 @@ struct DOCXListCounter {
     /// The marker of the next paragraph numbered by its paragraph style
     /// alone (a "List Number" style, naming no list instance): each such
     /// style counts as a list of one level, from 1.
-    mutating func marker(numberedStyle styleId: String) -> DOCXListMarker {
+    package mutating func marker(numberedStyle styleId: String) -> DOCXListMarker {
         let key = "style:" + styleId
         let number = Self.number(after: counts[key]?[0], start: 1)
         counts[key] = [0: number]
@@ -212,7 +212,7 @@ struct DOCXListCounter {
     /// nil if that level has not been counted since it started. A level's
     /// number text can name the number of a more significant level (the
     /// "1" of "1.2"), which is this.
-    func lastNumber(numId: String, level: Int) -> Int? {
+    package func lastNumber(numId: String, level: Int) -> Int? {
         counts[numbering.counterKey(numId: numId)]?[level]
     }
 
@@ -221,7 +221,7 @@ struct DOCXListCounter {
     /// less significant level comes first: a "1.1" before any "1" has a "1"
     /// before it, and the next "1" level is the second (Microsoft KB Q197139).
     /// The DOCX reader does not call this.
-    mutating func startLevels(moreSignificantThan level: Int, numId: String) {
+    package mutating func startLevels(moreSignificantThan level: Int, numId: String) {
         let key = numbering.counterKey(numId: numId)
         var levels = counts[key] ?? [:]
         for shallower in 0..<max(level, 0) where levels[shallower] == nil {
@@ -231,13 +231,13 @@ struct DOCXListCounter {
     }
 
     /// Forget the counts of list instance `numId`, so it starts again from its start value.
-    mutating func restart(numId: String) {
+    package mutating func restart(numId: String) {
         counts[numbering.counterKey(numId: numId)] = nil
         startedInstances.remove(numId)
     }
 
     /// Forget every count, so each list starts again from its start value.
-    mutating func restartAll() {
+    package mutating func restartAll() {
         counts.removeAll()
     }
 
@@ -262,7 +262,7 @@ struct DOCXListCounter {
 }
 
 /// SAX parser for word/numbering.xml
-class DOCXNumberingParser: DOCXSAXParser {
+package class DOCXNumberingParser: DOCXSAXParser {
     private var numbering = DOCXNumbering()
 
     // Parsing state
@@ -284,12 +284,12 @@ class DOCXNumberingParser: DOCXSAXParser {
     /// - Throws: `DOCXParserError.malformedXML` naming the part when it is
     ///   truncated or not well-formed. The lists defined after the damage
     ///   would be missing, silently reading numbered steps as bullets.
-    func parse() throws -> DOCXNumbering {
+    package func parse() throws -> DOCXNumbering {
         try parseDocument()
         return numbering
     }
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String,
+    package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
         let localName = ParserUtilities.stripNamespacePrefix(elementName)
@@ -337,7 +337,7 @@ class DOCXNumberingParser: DOCXSAXParser {
         }
     }
 
-    func parser(_ parser: XMLParser, didEndElement elementName: String,
+    package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
         let localName = ParserUtilities.stripNamespacePrefix(elementName)
         switch localName {

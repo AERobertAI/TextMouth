@@ -8,30 +8,30 @@ import Foundation
 /// split the residuals into zones, each holding 3.5 times fewer than the
 /// one before, and, in hybrid mode, the level and the error limit that set
 /// how much of each residual the lossy stream keeps.
-struct WavPackEntropy {
-    var median0: UInt32 = 0
-    var median1: UInt32 = 0
-    var median2: UInt32 = 0
-    var slowLevel: UInt32 = 0
-    var errorLimit: UInt32 = 0
+package struct WavPackEntropy {
+    package var median0: UInt32 = 0
+    package var median1: UInt32 = 0
+    package var median2: UInt32 = 0
+    package var slowLevel: UInt32 = 0
+    package var errorLimit: UInt32 = 0
 
     /// A median without its four fraction bits, never under 1.
-    var zone0: UInt32 { median0 >> 4 &+ 1 }
-    var zone1: UInt32 { median1 >> 4 &+ 1 }
-    var zone2: UInt32 { median2 >> 4 &+ 1 }
+    package var zone0: UInt32 { median0 >> 4 &+ 1 }
+    package var zone1: UInt32 { median1 >> 4 &+ 1 }
+    package var zone2: UInt32 { median2 >> 4 &+ 1 }
 
     /// Each median rises when a residual lies above it and falls when one
     /// lies below, so that it settles where two rise for every five that
     /// fall; the three follow at different speeds.
-    mutating func raise0() { median0 = median0 &+ ((median0 &+ 128) / 128) &* 5 }
-    mutating func lower0() { median0 = median0 &- ((median0 &+ 126) / 128) &* 2 }
-    mutating func raise1() { median1 = median1 &+ ((median1 &+ 64) / 64) &* 5 }
-    mutating func lower1() { median1 = median1 &- ((median1 &+ 62) / 64) &* 2 }
-    mutating func raise2() { median2 = median2 &+ ((median2 &+ 32) / 32) &* 5 }
-    mutating func lower2() { median2 = median2 &- ((median2 &+ 30) / 32) &* 2 }
+    package mutating func raise0() { median0 = median0 &+ ((median0 &+ 128) / 128) &* 5 }
+    package mutating func lower0() { median0 = median0 &- ((median0 &+ 126) / 128) &* 2 }
+    package mutating func raise1() { median1 = median1 &+ ((median1 &+ 64) / 64) &* 5 }
+    package mutating func lower1() { median1 = median1 &- ((median1 &+ 62) / 64) &* 2 }
+    package mutating func raise2() { median2 = median2 &+ ((median2 &+ 32) / 32) &* 5 }
+    package mutating func lower2() { median2 = median2 &- ((median2 &+ 30) / 32) &* 2 }
 
     /// Forgets the medians, as a run of zeros does.
-    mutating func clearMedians() {
+    package mutating func clearMedians() {
         median0 = 0
         median1 = 0
         median2 = 0
@@ -39,7 +39,7 @@ struct WavPackEntropy {
 
     /// The range of magnitudes that `ones` 1 bits name, from the medians,
     /// which move as they are used.
-    mutating func range(forOnes ones: UInt32) -> (low: UInt32, high: UInt32) {
+    package mutating func range(forOnes ones: UInt32) -> (low: UInt32, high: UInt32) {
         var low: UInt32 = 0
         let high: UInt32
         if ones == 0 {
@@ -71,25 +71,25 @@ struct WavPackEntropy {
 /// The entropy decoder of one block: residuals read from the main
 /// bitstream, with the hybrid mode's corrections read from the correction
 /// bitstream beside it.
-struct WavPackWords {
+package struct WavPackWords {
     /// The two channels' states; a mono block uses the first.
-    var channel0 = WavPackEntropy()
-    var channel1 = WavPackEntropy()
+    package var channel0 = WavPackEntropy()
+    package var channel1 = WavPackEntropy()
     /// Hybrid mode's bit rate for each channel and how it changes a sample.
-    var bitrateDelta: (UInt32, UInt32) = (0, 0)
-    var bitrateAccumulator: (UInt32, UInt32) = (0, 0)
+    package var bitrateDelta: (UInt32, UInt32) = (0, 0)
+    package var bitrateAccumulator: (UInt32, UInt32) = (0, 0)
     /// A 1 bit carried over from the last code, a run of zeros still to
     /// give, and a 0 bit carried over.
-    var holdingOne: UInt32 = 0
-    var zerosRun: UInt32 = 0
-    var holdingZero = false
+    package var holdingOne: UInt32 = 0
+    package var zerosRun: UInt32 = 0
+    package var holdingZero = false
 
     /// The most 1 bits a code starts with before its count is written out
     /// as a number.
-    static let limitOnes = 16
+    package static let limitOnes = 16
     /// The speed of the hybrid mode's level, and its rounding term.
-    static let slowLevelShift: UInt32 = 8
-    static let slowLevelRound: UInt32 = 1 << 7
+    package static let slowLevelShift: UInt32 = 8
+    package static let slowLevelRound: UInt32 = 1 << 7
 
     /// A count written as a run of 1 bits that gives its width, then its
     /// bits; nil when the run never ends, which is the stream's end.
@@ -123,7 +123,7 @@ struct WavPackWords {
     /// channels of a stereo block taking turns.
     /// - Returns: how many residuals were read; fewer than `buffer.count`
     ///   when the stream ended first.
-    mutating func lossless(
+    package mutating func lossless(
         into buffer: UnsafeMutableBufferPointer<Int32>,
         isMono: Bool,
         from bits: inout WavPackBits
@@ -186,7 +186,7 @@ struct WavPackWords {
     /// The next residual of channel `channel` (0 or 1) of a hybrid block,
     /// and, when `correction` is an open stream, what must be added to the
     /// lossy value to make it the lossless one; nil at the stream's end.
-    mutating func hybrid(
+    package mutating func hybrid(
         channel: Int,
         flags: UInt32,
         from bits: inout WavPackBits,

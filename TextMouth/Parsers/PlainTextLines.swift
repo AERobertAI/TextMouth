@@ -24,10 +24,10 @@ import Foundation
 ///   combining mark, any letter beyond ASCII) is given to
 ///   `trimmingCharacters(in:)` as before, so the set itself is never
 ///   restated here.
-enum PlainTextLines {
+package enum PlainTextLines {
 
     /// The trimmed lines of `text`, as described above.
-    static func trimmedLines(of text: String) -> [String] {
+    package static func trimmedLines(of text: String) -> [String] {
         // Foundation hands back strings that are not stored as UTF-8; a copy
         // made contiguous once is read in place.
         var contiguous = text
@@ -39,7 +39,7 @@ enum PlainTextLines {
     /// The lines the Foundation way: what `trimmedLines(of:)` must equal. It
     /// serves a string with no contiguous UTF-8 (none after
     /// `makeContiguousUTF8()`, but the compiler cannot know it) and the tests.
-    static func referenceLines(of text: String) -> [String] {
+    package static func referenceLines(of text: String) -> [String] {
         text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespaces) }
     }
 

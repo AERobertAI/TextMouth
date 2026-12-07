@@ -1,6 +1,8 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// Pages documents, Keynote presentations, and Numbers spreadsheets as
 /// books: what each sample of `TestData/format-samples` reads as, block for

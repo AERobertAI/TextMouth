@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// Add Feed (FR03), as the listener meets it: a sheet with an address field,
 /// which VoiceOver's focus starts in, and the Move dialog's folder picker,

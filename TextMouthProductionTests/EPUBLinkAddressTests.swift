@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// How a link's address becomes one EPUB's validator accepts (B5): what is
 /// percent-encoded, and what cannot be made a URL and is left as words.

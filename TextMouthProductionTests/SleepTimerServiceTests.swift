@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 @MainActor
 final class SleepTimerServiceTests: XCTestCase {

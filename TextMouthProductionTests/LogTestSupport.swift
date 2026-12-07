@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 // Fixtures shared by the log tests (`LogWriteSafetyTests` and
 // `LogLocationTests`), so each exists once, and the reader of the debug log

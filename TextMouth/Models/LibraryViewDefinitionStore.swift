@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import TextMouthBase
 
 /// The Library's views, as the preferences store keeps them under
 /// "libraryViews" and config.json mirrors them (the design of October 30,

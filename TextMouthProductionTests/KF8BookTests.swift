@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Kindle KF8 books built in code (`KF8Fixture`), to prove each part of the
 /// KF8 reader against the format's specification and not only against the

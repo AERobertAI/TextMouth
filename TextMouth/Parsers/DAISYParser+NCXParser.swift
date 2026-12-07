@@ -3,14 +3,14 @@ import Foundation
 // MARK: - NCX Parser (for DAISY 3 navigation)
 
 /// A navigation point from the NCX
-struct DAISYNavPoint {
-    var label: String
-    var contentSrc: String  // SMIL reference
-    var level: Int
+package struct DAISYNavPoint {
+    package var label: String
+    package var contentSrc: String  // SMIL reference
+    package var level: Int
 }
 
 /// SAX parser for DAISY 3 NCX files to extract navigation points
-class DAISYNCXParser: DAISYSAXParser {
+package class DAISYNCXParser: DAISYSAXParser {
     private var navPoints: [DAISYNavPoint] = []
 
     // Parsing state
@@ -27,12 +27,12 @@ class DAISYNCXParser: DAISYSAXParser {
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
     ///   truncated or not well-formed. Audio segments follow this list, so a
     ///   partial map would silently end the book early.
-    func parse() throws -> [DAISYNavPoint] {
+    package func parse() throws -> [DAISYNavPoint] {
         try parseDocument()
         return navPoints.filter { !$0.label.isEmpty && !$0.contentSrc.isEmpty }
     }
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String,
+    package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
         let localName = ParserUtilities.stripNamespacePrefix(elementName).lowercased()
@@ -57,11 +57,11 @@ class DAISYNCXParser: DAISYSAXParser {
         }
     }
 
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
+    package func parser(_ parser: XMLParser, foundCharacters string: String) {
         if inText { currentText += string }
     }
 
-    func parser(_ parser: XMLParser, didEndElement elementName: String,
+    package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
         let localName = ParserUtilities.stripNamespacePrefix(elementName).lowercased()
 

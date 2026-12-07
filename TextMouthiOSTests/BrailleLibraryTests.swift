@@ -2,6 +2,8 @@ import os
 import TextMouthBrailleLibrary
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The iPhone's braille translation in its own process (DR34), which only the
 /// iPhone links: the bundled tables, the batches, the limits of each call and

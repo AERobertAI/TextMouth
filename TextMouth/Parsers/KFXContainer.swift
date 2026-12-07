@@ -9,33 +9,33 @@ import Foundation
 /// DRM scheme: the notes find both fields 0 in every readable file, so a
 /// nonzero one means something this reader does not know. A copy-protected
 /// file does not begin with `CONT` and never gets here (`KFXSignature`).
-struct KFXContainer {
+package struct KFXContainer {
 
     /// The entity table's row: what the entity is and where it lies.
-    struct Entity: Equatable {
+    package struct Entity: Equatable {
         /// The entity's id, a symbol id of this container (`348` for none).
-        var id: Int
+        package var id: Int
         /// The fragment's type, a shared symbol id such as 260.
-        var type: Int
+        package var type: Int
         /// The entity's bytes in the file.
-        var range: Range<Int>
+        package var range: Range<Int>
     }
 
     /// A decoded fragment: its type, its name, and its value.
-    struct Fragment {
+    package struct Fragment {
         /// The type as a shared symbol number, such as 260 for sections.
-        var type: Int
+        package var type: Int
         /// The fragment's name: its local symbol's text, or "$348" for the
         /// one fragment of a kind that has no name.
-        var name: String
+        package var name: String
         /// The value, with every local symbol as a string of its name, so
         /// that fragments of several containers, whose local ids differ,
         /// can be read together. Shared symbols stay symbols, by number.
-        var value: IonValue
+        package var value: IonValue
         /// The names of the struct fields in `value` that are local symbols
         /// (rather than shared ones, by number), such as a notebook's
         /// `nmdl.canvas_width`; empty in nearly every fragment.
-        var localFieldNames: Set<String>
+        package var localFieldNames: Set<String>
     }
 
     // MARK: Limits
@@ -43,16 +43,16 @@ struct KFXContainer {
     /// The most entities a container may list. A book has one per section,
     /// storyline, content, style, anchor, and resource: thousands, not
     /// hundreds of thousands.
-    static let maximumEntities = 200_000
+    package static let maximumEntities = 200_000
 
     /// How many Ion values all of a container's fragments may hold in all.
-    static let maximumValues = 4_000_000
+    package static let maximumValues = 4_000_000
 
     /// The id an entity has when there is only one of its type.
-    static let unnamedEntityID = 348
+    package static let unnamedEntityID = 348
 
     /// The known container versions.
-    static let supportedVersions = 1...2
+    package static let supportedVersions = 1...2
 
     /// The fixed size of the file header.
     private static let headerSize = 18
@@ -71,13 +71,13 @@ struct KFXContainer {
     // MARK: State
 
     /// The whole file.
-    let view: KFXView
+    package let view: KFXView
     /// The container's version, 1 or 2.
-    let version: Int
+    package let version: Int
     /// The container's symbols.
-    let symbols: KFXSymbols
+    package let symbols: KFXSymbols
     /// Where each entity lies, in the table's order.
-    let entities: [Entity]
+    package let entities: [Entity]
 
     // MARK: Opening
 
@@ -86,7 +86,7 @@ struct KFXContainer {
     ///   short, or has an offset or length past its end;
     ///   `MOBIError.copyProtected` for a DRM scheme and
     ///   `MOBIError.unsupportedCompression` for a compression type.
-    init(bytes: [UInt8]) throws {
+    package init(bytes: [UInt8]) throws {
         let view = KFXView(bytes)
         self.view = view
         guard view.count >= Self.headerSize, view.hasPrefix(KFXSignature.containerMagic, at: 0) else {
@@ -187,7 +187,7 @@ struct KFXContainer {
     /// checked here: its signature, its length, and that it declares no
     /// compression or DRM.
     /// - Throws: `MOBIError.damaged`, `.copyProtected`, or `.unsupportedCompression`.
-    func payload(of entity: Entity) throws -> KFXView {
+    package func payload(of entity: Entity) throws -> KFXView {
         let whole = try view.slice(entity.range.lowerBound, entity.range.count, "a fragment")
         guard whole.hasPrefix(Array("ENTY".utf8), at: 0) else {
             throw MOBIError.damaged("a fragment does not begin with its signature")
@@ -209,14 +209,14 @@ struct KFXContainer {
 
     /// The raw bytes of a resource entity (`$417` media, `$418` font): the
     /// file itself, not Ion.
-    func rawBytes(of entity: Entity) throws -> KFXView { try payload(of: entity) }
+    package func rawBytes(of entity: Entity) throws -> KFXView { try payload(of: entity) }
 
     /// Every entity that is not a raw resource, decoded.
     /// - Parameter budget: How many Ion values may still be read, for all
     ///   the containers of a book; it goes down by those read.
     /// - Throws: `MOBIError.damaged` for a fragment that does not read, and
     ///   what `payload(of:)` throws.
-    func fragments(budget: inout Int) throws -> [Fragment] {
+    package func fragments(budget: inout Int) throws -> [Fragment] {
         var fragments: [Fragment] = []
         for entity in entities where !Self.entityTypeRaw.contains(entity.type) {
             let payload = try payload(of: entity)

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Braille books in the library (FMT20, FMT21): the BRF, BRL, and PEF
 /// samples import as `.braille` books whose text is the print the braille

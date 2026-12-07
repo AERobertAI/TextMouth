@@ -1,6 +1,7 @@
 import Darwin
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// Cloud state, downloads, and removals of whole books (FR02,
 /// `BookCloudStorageService`). Packages are real folders in the sandbox; the

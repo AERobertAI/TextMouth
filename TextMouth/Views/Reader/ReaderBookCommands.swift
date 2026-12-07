@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthExport
 
 /// What a reader window does for the commands that act on its book as a
 /// whole (FR05): File > Export… exports the book of the reader that takes

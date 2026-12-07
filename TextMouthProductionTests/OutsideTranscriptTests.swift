@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A transcript from outside TextMouth's recognizer, in the one transcript
 /// store (FMT23, FMT25): where it came from, kept in transcript.json and in

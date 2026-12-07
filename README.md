@@ -86,6 +86,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Release builds](docs/developer/building-release.md): the size settings, their profiles, and the Release golden tests.
 - [Testing TextMouth](docs/developer/testing.md): the hosted suite, baselines, cloud tests.
   - [Reusable test tools](docs/developer/testing-tools.md): the `Scripts/test/` tools.
+  - [Testing the libraries](docs/developer/testing-libraries.md): the host-free bundle, and where a test goes.
   - [Document goldens](docs/developer/testing-goldens.md): goldens, and the rich text, Word, and ODT tests.
   - [Markup guard, Kindle, and MOBI tests](docs/developer/testing-formats.md): reader tests for those formats.
   - [Slide, sheet, and iWork tests](docs/developer/testing-slides-sheets.md): reader tests and sample makers.

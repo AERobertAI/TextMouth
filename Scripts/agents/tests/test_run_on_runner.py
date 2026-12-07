@@ -595,6 +595,24 @@ class SkipTests(RunnerTestCase):
         self.assertEqual(runner.skip_arguments([("FooTests", "testBar", "")]),
                          ["-skip-testing:TextMouthProductionTests/FooTests/testBar"])
 
+    def test_a_skip_is_named_under_its_classs_bundle(self):
+        # xcodebuild ignores a -skip-testing under the wrong bundle without a word (Xcode 27.2, TL43).
+        inventory = {"ModTests": runner.testkit.HostedClass("ModTests", "TextMouthModuleTests/ModTests.swift", 1, 2),
+                     "FooTests": runner.testkit.HostedClass("FooTests", "TextMouthProductionTests/FooTests.swift", 1, 1)}
+        self.assertEqual(runner.skip_arguments([("ModTests", None, ""), ("FooTests", "testBar", ""), ("Gone", None, "")],
+                                               inventory),
+                         ["-skip-testing:TextMouthModuleTests/ModTests", "-skip-testing:TextMouthProductionTests/FooTests/testBar",
+                          "-skip-testing:TextMouthProductionTests/Gone"])
+
+    def test_the_runner_reads_the_trees_classes_only_when_something_is_skipped(self):
+        request = {"full": True, "areas": [], "classes": []}
+        with mock.patch.object(runner.testkit, "mac_test_classes", side_effect=AssertionError("must not read")):
+            self.assertFalse(any(a.startswith("-skip-testing") for a in runner.runner_arguments(request, [])))
+        found = {"FooTests": runner.testkit.HostedClass("FooTests", "TextMouthModuleTests/FooTests.swift", 1, 1)}
+        with mock.patch.object(runner.testkit, "mac_test_classes", return_value=found):
+            self.assertEqual(runner.runner_arguments(request, [("FooTests", "testBar", "")])[-1],
+                             "-skip-testing:TextMouthModuleTests/FooTests/testBar")
+
     def test_a_full_run_and_an_area_run_leave_out_every_skip(self):
         skips = [("FooTests", "testBar", ""), ("BazTests", "testQux", "")]
         for request in ({"full": True, "areas": [], "classes": []}, {"full": False, "areas": ["stats"], "classes": []}):
@@ -661,12 +679,14 @@ class SkipTests(RunnerTestCase):
 
     @staticmethod
     def declared_tests():
-        """{class name: {test names}} read from the hosted test sources: a test is a `func test...()` indented one
-        level inside a class or an extension of it (a line scanner, as testkit's)."""
+        """{class name: {test names}} read from the sources of every Mac test bundle (testkit.MAC_TEST_FOLDERS, as the
+        runner names a skip under its class's bundle): a test is a `func test...()` indented one level inside a class
+        or an extension of it (a line scanner, as testkit's)."""
         import re
         root = Path(test_command.AGENTS).parents[1]
         declared = {}
-        for source in (root / "TextMouthProductionTests").glob("*.swift"):
+        sources = [source for folder in runner.testkit.MAC_TEST_FOLDERS for source in (root / folder).glob("*.swift")]
+        for source in sources:
             current = None
             for text in source.read_text(encoding="utf-8", errors="replace").splitlines():
                 if text.startswith("}"):

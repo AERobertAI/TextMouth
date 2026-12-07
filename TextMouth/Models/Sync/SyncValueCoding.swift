@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// How a value of the library becomes a `JSONValue` in a sync entry, and
 /// back (FR43). One place holds it, so the projection, the applier, and the

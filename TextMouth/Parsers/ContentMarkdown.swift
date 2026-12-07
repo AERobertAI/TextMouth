@@ -1,0 +1,327 @@
+import Foundation
+import TextMouthBase
+
+/// TextMouth's content.md, the reading text a book keeps in its package: the
+/// line that begins each chapter, splitting the file at those lines, decoding
+/// its bytes, and parsing its chapters into a `DocumentContent`. It names
+/// nothing above the parsers (FR76), so the readers, search, and export use it
+/// directly; `MarkdownCacheService`, which writes and loads the file, keeps
+/// each of these names for the app's callers.
+package enum ContentMarkdown {
+    /// The comment prefix used to separate chapters in the cached Markdown file.
+    /// Each chapter begins with <!-- chapter: Title --> on its own line.
+    private static let chapterMarkerPrefix = "<!-- chapter: "
+    private static let chapterMarkerSuffix = " -->"
+
+    /// The line that begins a chapter titled `title` in content.md, as
+    /// `splitChapters(_:)` finds it. `title` must be one line.
+    package static func chapterMarker(title: String) -> String {
+        "\(chapterMarkerPrefix)\(title)\(chapterMarkerSuffix)"
+    }
+
+    /// The text of a content.md whose bytes, read from `url`, are `bytes`.
+    /// They are decoded as UTF-8 exactly as reading the file as a string
+    /// decodes it, a leading byte-order mark dropped, so a load that needs
+    /// the bytes for their digest reads the file once. Bytes that are not
+    /// UTF-8 throw the error that reading the file as a string throws.
+    package static func cacheText(from bytes: Data, at url: URL) throws -> String {
+        guard let text = String(data: bytes, encoding: .utf8) else {
+            throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: url])
+        }
+        return text
+    }
+
+    // MARK: - Multi-Chapter Markdown Parsing
+
+    /// Parse a cached Markdown file that may contain chapter markers into DocumentContent.
+    /// Each chapter section is parsed through the Markdown parser for heading detection
+    /// and plain text extraction.
+    ///
+    /// A chapter whose Markdown nests past the limit (`MarkupRefusal`) is never
+    /// dropped and never read for a shorter text: it keeps its words as written
+    /// as its text (`RawChapterLines.readingText(of:)`: the Markdown's own lines,
+    /// without TextMouth's marker comments and backslash escapes), and the refusal is
+    /// logged once (`logKeptRaw`). So Edit Text, a rebuild, the pages' re-read,
+    /// and the exports, which all commit for the text this returns, never commit
+    /// for fewer words than the book holds. An import does not come here for its
+    /// verdict: it refuses the file with the sentence
+    /// (`parseMultiChapterMarkdownRefusing`).
+    package static func parseMultiChapterMarkdown(
+        _ markdown: String,
+        bookTitle: String,
+        bookAuthor: String,
+        contentIndex: BookContentIndex? = nil
+    ) -> DocumentContent {
+        let parsed = parseChapters(
+            markdown, bookTitle: bookTitle, bookAuthor: bookAuthor, contentIndex: contentIndex
+        )
+        logKeptRaw(parsed)
+        return parsed.content
+    }
+
+    /// `parseMultiChapterMarkdown` for a text that is about to be written to
+    /// content.md: a chapter that nests too deeply to be read is not kept raw
+    /// but refused, with the sentence the reader is shown, so the write that
+    /// follows never happens and no content.md is left behind.
+    /// - Throws: `MarkupRefusal.nestedTooDeeply` for the first such chapter.
+    package static func parseMultiChapterMarkdownRefusing(
+        _ markdown: String,
+        bookTitle: String,
+        bookAuthor: String,
+        contentIndex: BookContentIndex? = nil
+    ) throws -> DocumentContent {
+        do {
+            return try parseMultiChapterMarkdownNamingRefusal(
+                markdown, bookTitle: bookTitle, bookAuthor: bookAuthor, contentIndex: contentIndex
+            )
+        } catch let refused as RefusedChapter {
+            throw refused.refusal
+        }
+    }
+
+    /// `parseMultiChapterMarkdownRefusing` for a caller that tells the user
+    /// where the refused chapter is (Edit Text): the same parse, but the error
+    /// names the chapter.
+    /// - Throws: `RefusedChapter` for the first chapter that nests too deeply.
+    package static func parseMultiChapterMarkdownNamingRefusal(
+        _ markdown: String,
+        bookTitle: String,
+        bookAuthor: String,
+        contentIndex: BookContentIndex? = nil
+    ) throws -> DocumentContent {
+        let parsed = parseChapters(
+            markdown, bookTitle: bookTitle, bookAuthor: bookAuthor, contentIndex: contentIndex
+        )
+        if let refused = parsed.firstRefusal { throw refused }
+        return parsed.content
+    }
+
+    /// A chapter of a cached Markdown file that the reader refused, and why:
+    /// what Edit Text needs to say which chapter, by its number (a title is
+    /// the book's text, which a log may not hold).
+    package struct RefusedChapter: Error {
+        /// The chapter's number among the file's chapter markers, from 1;
+        /// nil for a file with no chapter markers.
+        package let number: Int?
+        /// The reader's refusal (`MarkupRefusal.nestedTooDeeply`).
+        package let refusal: Error
+    }
+
+    /// What parsing a cached Markdown file gave: the content (a refused
+    /// chapter kept as written) and what was refused.
+    private struct ParsedChapters {
+        /// The document, with every chapter in it.
+        var content: DocumentContent
+        /// How many of the chapters were refused and kept as written.
+        var refusedCount = 0
+        /// The first refusal and the chapter it was for, which an import
+        /// and Edit Text throw.
+        var firstRefusal: RefusedChapter?
+    }
+
+    /// The shared work of both parsers above: split `markdown` at its chapter
+    /// markers (or take it whole), parse each chapter, and keep a refused
+    /// chapter's words as written (`RawChapterLines.readingText`) in its place, counting the refusal.
+    private static func parseChapters(
+        _ markdown: String,
+        bookTitle: String,
+        bookAuthor: String,
+        contentIndex: BookContentIndex?
+    ) -> ParsedChapters {
+        let sections = splitChapters(markdown)
+        var refusedCount = 0
+        var firstRefusal: RefusedChapter?
+
+        /// The chapter `text` parses to, or its words as written
+        /// (`RawChapterLines.readingText`) when it is refused.
+        /// `number` is the chapter's place among the chapter markers, from 1,
+        /// for the refusal to name; nil for a text without markers.
+        func chapter(of text: String, titled title: String, number: Int?) -> Chapter {
+            do {
+                return try MarkdownDocParser.parseChapter(markdown: text, title: title, includeNavigationHeadings: true)
+            } catch {
+                // The parser refuses only what nests too deeply, but whatever it
+                // threw, a chapter is never dropped: it stays as written.
+                refusedCount += 1
+                firstRefusal = firstRefusal ?? RefusedChapter(number: number, refusal: error)
+                // Its words as written (B16): without the marker comments and
+                // the backslash escapes content.md adds, which the reader
+                // would otherwise show and speak, and Plain Text export write.
+                return Chapter(title: title, text: RawChapterLines.readingText(of: text), headings: [])
+            }
+        }
+
+        if sections.isEmpty {
+            // No chapter markers — treat entire file as single chapter
+            let single = chapter(of: markdown, titled: bookTitle, number: nil)
+            let content = DocumentContent(
+                title: documentTitle(of: [single], bookTitle: bookTitle),
+                author: bookAuthor,
+                chapters: [single],
+                contentIndex: contentIndex
+            )
+            return ParsedChapters(content: content, refusedCount: refusedCount, firstRefusal: firstRefusal)
+        }
+
+        var chapters: [Chapter] = []
+        for (index, section) in sections.enumerated() {
+            var ch = chapter(of: section.content, titled: section.title, number: index + 1)
+            // Use the chapter marker title, falling back to what the parser found
+            if !section.title.isEmpty {
+                ch.title = section.title
+            }
+
+            // If this chapter has a title but the Markdown parser found no
+            // headings, inject a synthetic level-1 heading at offset 0.
+            // This ensures every titled chapter appears in the heading list.
+            if ch.headings.isEmpty && !ch.title.isEmpty {
+                ch.headings = [Heading(level: 1, text: ch.title, characterOffset: 0)]
+            }
+
+            chapters.append(ch)
+        }
+
+        let content = DocumentContent(
+            title: documentTitle(of: chapters, bookTitle: bookTitle),
+            author: bookAuthor,
+            chapters: chapters,
+            contentIndex: contentIndex
+        )
+        return ParsedChapters(content: content, refusedCount: refusedCount, firstRefusal: firstRefusal)
+    }
+
+    /// The tag of the line that says a parse kept chapters as written.
+    package static let keptRawLogTag = "MARKDOWN_NESTING_KEPT_RAW"
+
+    /// Record, once for the whole parse, that chapters nested too deeply to be
+    /// read were kept as written. The line holds counts only, never the book's
+    /// title or words (the log's policy).
+    private static func logKeptRaw(_ parsed: ParsedChapters) {
+        guard parsed.refusedCount > 0 else { return }
+        DiagnosticLog.event(
+            .storage,
+            "\(keptRawLogTag): \(parsed.refusedCount) of \(parsed.content.chapters.count) chapters nest too deeply to read and are kept as written"
+        )
+    }
+
+    /// The title of a book whose reading text is `chapters`: its first
+    /// chapter's title, or `bookTitle` when that is empty or there is no
+    /// chapter. Extraction, parsing content.md, and reading a book's cached
+    /// reading text (`ReadingTextCache`) all name a book's content this way.
+    package static func documentTitle(of chapters: [Chapter], bookTitle: String) -> String {
+        guard let first = chapters.first, !first.title.isEmpty else { return bookTitle }
+        return first.title
+    }
+
+    /// Split cached Markdown into chapter sections based on chapter markers.
+    /// Returns empty array if no chapter markers are found.
+    ///
+    /// A line ends at each line feed alone, as `components(separatedBy: "\n")`
+    /// ends it, and a marker is a whole line that begins with the marker's
+    /// prefix and ends with its suffix, compared Character by Character. A
+    /// section's content is everything between its marker line and the next
+    /// one (or the end), trimmed of whitespace and newlines; one with nothing
+    /// left is dropped.
+    ///
+    /// The lines and sections are Substrings of `markdown`, found by looking
+    /// for line feeds among its UTF-8 bytes, so each section is copied once,
+    /// when it is trimmed, rather than every line being copied into an array
+    /// and every section joined again (PERF22: four times as long, and 46 MB
+    /// at its peak for a 20 MB book in one chapter, where this split needs
+    /// no more than the sections it keeps).
+    package static func splitChapters(_ markdown: String) -> [(title: String, content: String)] {
+        var sections: [(title: String, content: String)] = []
+        // The title of the section being read, and where its content starts:
+        // nil until the first marker.
+        var current: (title: String, contentStart: String.Index)?
+
+        /// Close the section being read at `end`, keeping it if it holds anything.
+        func closeSection(at end: String.Index) {
+            guard let current else { return }
+            let content = markdown[current.contentStart..<end].trimmingCharacters(in: .whitespacesAndNewlines)
+            if !content.isEmpty {
+                sections.append((title: current.title, content: content))
+            }
+        }
+
+        let bytes = markdown.utf8
+        var lineStart = markdown.startIndex
+        while true {
+            let lineEnd = bytes[lineStart...].firstIndex(of: UInt8(ascii: "\n")) ?? markdown.endIndex
+            // Sliced as scalars, so a line ending in the CR of a CR LF keeps
+            // it, as the lines `components(separatedBy: "\n")` made kept it.
+            let line = Substring(markdown.unicodeScalars[lineStart..<lineEnd])
+            let nextLineStart = lineEnd < markdown.endIndex ? bytes.index(after: lineEnd) : lineEnd
+            if line.hasPrefix(chapterMarkerPrefix) && line.hasSuffix(chapterMarkerSuffix) {
+                closeSection(at: lineStart)
+                current = (title: visibleChapterTitle(markerTitle(of: line)), contentStart: nextLineStart)
+            } else if let marker = chapterMarkerFollowedByWords(in: line) {
+                // A chapter line with words after it (ST05b): the marker
+                // begins the chapter as a chapter line alone does, and the
+                // words after it are the chapter's first line.
+                closeSection(at: lineStart)
+                current = (title: visibleChapterTitle(marker.title), contentStart: marker.restStart)
+            }
+            guard lineEnd < markdown.endIndex else { break }
+            lineStart = nextLineStart
+        }
+        closeSection(at: markdown.endIndex)
+        return sections
+    }
+
+    /// The chapter marker a line begins with when more than whitespace follows
+    /// it (ST05b), as the title it names and where the words after it start;
+    /// nil for any other line (a line that is a marker alone is handled by
+    /// `splitChapters` itself, and so is one that ends with the marker's
+    /// suffix). The marker ends at the first ` -->` outside a comment inside
+    /// its title (caches written before format 3.0.5 could hold a navigation
+    /// annotation there). The writers put a chapter marker on a line of its
+    /// own (`chapterMarker(title:)`), so nothing TextMouth wrote splits
+    /// differently; an Edit Text change can leave words after one. The marker
+    /// is found by Characters, as the line is tested for its suffix, so a
+    /// combining mark after the `>` keeps the line as it was.
+    private static func chapterMarkerFollowedByWords(in line: Substring) -> (title: String, restStart: Substring.Index)? {
+        guard line.hasPrefix(chapterMarkerPrefix) else { return nil }
+        let titleStart = line.index(line.startIndex, offsetBy: chapterMarkerPrefix.count)
+        // The suffix's space may be the prefix's last one (`<!-- chapter: -->`).
+        var index = line.index(before: titleStart)
+        var depth = 0
+        while index < line.endIndex {
+            let remainder = line[index...]
+            if depth == 0, remainder.hasPrefix(chapterMarkerSuffix) {
+                let restStart = line.index(index, offsetBy: chapterMarkerSuffix.count)
+                guard line[restStart...].contains(where: { !$0.isWhitespace }) else { return nil }
+                return (title: index > titleStart ? String(line[titleStart..<index]) : "", restStart: restStart)
+            } else if remainder.hasPrefix("<!--") {
+                depth += 1
+                index = line.index(index, offsetBy: 4)
+            } else if depth > 0, remainder.hasPrefix("-->") {
+                depth -= 1
+                index = line.index(index, offsetBy: 3)
+            } else {
+                index = line.index(after: index)
+            }
+        }
+        return nil
+    }
+
+    /// The title a chapter marker line names: what stands between the
+    /// marker's prefix and suffix, counted in Characters. A line too short
+    /// to hold both apart (`<!-- chapter: -->`, whose single space both
+    /// share) names no title; reading one there once stopped the app.
+    private static func markerTitle(of line: Substring) -> String {
+        let titleLength = line.count - chapterMarkerPrefix.count - chapterMarkerSuffix.count
+        guard titleLength > 0 else { return "" }
+        return String(line.dropFirst(chapterMarkerPrefix.count).prefix(titleLength))
+    }
+
+    /// A chapter marker title is the chapter's first heading label. Caches
+    /// written before format 3.0.5 could carry a navigation annotation inside
+    /// that label; the title is shown to the reader (and becomes the chapter's
+    /// heading when it has none), so complete HTML comments are dropped.
+    private static func visibleChapterTitle(_ title: String) -> String {
+        guard title.contains("<!--") else { return title }
+        return title.replacingOccurrences(of: "<!--[\\s\\S]*?-->", with: "", options: .regularExpression)
+            .trimmingCharacters(in: .whitespaces)
+    }
+}

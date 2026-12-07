@@ -1,6 +1,7 @@
 import Network
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// Whether this Mac is online, as the cloud services ask it (FR02,
 /// `NetworkReachability`): what the system's network path means, and the

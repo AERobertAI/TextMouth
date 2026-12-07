@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Recently Opened and the Reading List list episodes and articles beside
 /// books (FR11), and their summary bar and Books header counted them all as

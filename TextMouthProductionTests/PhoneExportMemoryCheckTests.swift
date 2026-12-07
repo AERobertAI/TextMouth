@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// `PhoneExportMemoryCheck`: the iPhone's refusal, before a book's text is
 /// walked, of a conversion the memory left would not hold (FR31), and the way

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `PhoneGoToModel`: the phone's Go To sheet's fields, words, focus, and
 /// what taking a field does, by the spec's "The Go To sheet" and the Mac's

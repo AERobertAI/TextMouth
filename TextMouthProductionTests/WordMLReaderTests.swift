@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's own Word 2003 XML reader (FMT53): what it reads from the
 /// samples and from documents built in code, its hostile-file behaviour, and

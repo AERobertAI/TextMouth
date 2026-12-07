@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words of the import of formats only FFmpeg reads (FMT31, FMT32,
 /// FMT50): the name each format is known by, and the sentences a listener

@@ -39,10 +39,10 @@ import Foundation
 /// about the encoding. In a rival reading they are what decoding made of
 /// other bytes (Mac Roman reads the capitals "É", "Ü", "Ç" as "…", "‹",
 /// "«", and "zeige‹bersicht" is no word), so there they are anomalies.
-struct TextPlausibility: Equatable, Sendable {
+package struct TextPlausibility: Equatable, Sendable {
 
     /// Whose reading is judged.
-    enum Judging: Sendable {
+    package enum Judging: Sendable {
         /// The reading as Windows-1252, the one a file has now: everything
         /// Windows-1252 has is ordinary in it.
         case windows1252
@@ -52,32 +52,32 @@ struct TextPlausibility: Equatable, Sendable {
     }
 
     /// Whose reading this is (see `Judging`).
-    private(set) var judging: Judging
+    package private(set) var judging: Judging
     /// The characters of the text outside ASCII.
-    private(set) var nonASCIICharacters = 0
+    package private(set) var nonASCIICharacters = 0
     /// The anomalies the text holds (see the type's description).
-    private(set) var anomalies = 0
+    package private(set) var anomalies = 0
     /// The different characters the anomalies are of.
-    private(set) var anomalyCharacters: Set<Unicode.Scalar> = []
+    package private(set) var anomalyCharacters: Set<Unicode.Scalar> = []
     /// The anomalies that are an uppercase letter inside a lowercase word.
-    private(set) var caseFlips = 0
+    package private(set) var caseFlips = 0
     /// The letters of the text in ASCII.
-    private(set) var asciiLetters = 0
+    package private(set) var asciiLetters = 0
     /// The letters of the text outside ASCII.
-    private(set) var nonASCIILetters = 0
+    package private(set) var nonASCIILetters = 0
     /// Non-ASCII letters outside the alphabet of the best-fitting language;
     /// for a text in a script with no alphabet table, the letters of any
     /// other script than the commonest.
-    private(set) var misfitLetters = 0
+    package private(set) var misfitLetters = 0
     /// The non-ASCII cased letters that are uppercase.
-    private(set) var uppercaseLetters = 0
+    package private(set) var uppercaseLetters = 0
     /// The non-ASCII cased letters that are lowercase.
-    private(set) var lowercaseLetters = 0
+    package private(set) var lowercaseLetters = 0
 
     /// How many uppercase letters running text does not account for: those
     /// beyond 35 in 100 of the cased non-ASCII letters, counted only once
     /// there are enough letters to tell.
-    var excessUppercaseLetters: Int {
+    package var excessUppercaseLetters: Int {
         let cased = uppercaseLetters + lowercaseLetters
         guard cased >= TextPlausibility.casedLettersNeeded else { return 0 }
         let allowed = Int((Double(cased) * TextPlausibility.uppercaseShareAllowed).rounded(.up))
@@ -90,23 +90,23 @@ struct TextPlausibility: Equatable, Sendable {
     /// the usual share are headings in capitals, names, and identifiers such
     /// as "zeigeÜbersicht", which say nothing about the encoding, while a
     /// Cyrillic text read in the wrong encoding has its cases swapped.
-    var surprise: Int { anomalies + misfitLetters + (judging == .rival ? excessUppercaseLetters : 0) }
+    package var surprise: Int { anomalies + misfitLetters + (judging == .rival ? excessUppercaseLetters : 0) }
 
     /// Anomalies and excess uppercase: what a reading must be almost free of
     /// to be taken for the true one, whatever language it is in. (A text
     /// that mixes languages has misfit letters in the true reading too.)
-    var disorder: Int { anomalies + excessUppercaseLetters }
+    package var disorder: Int { anomalies + excessUppercaseLetters }
 
     /// The surprises as a share of the non-ASCII characters: how thick they
     /// lie. Zero for a text with none.
-    var surpriseShare: Double { share(surprise, of: nonASCIICharacters) }
+    package var surpriseShare: Double { share(surprise, of: nonASCIICharacters) }
 
     /// The non-ASCII letters as a share of all the letters: how much of the
     /// writing an encoding decides. Zero for a text with no letters.
-    var nonASCIILetterShare: Double { share(nonASCIILetters, of: nonASCIILetters + asciiLetters) }
+    package var nonASCIILetterShare: Double { share(nonASCIILetters, of: nonASCIILetters + asciiLetters) }
 
     /// The misfit letters as a share of the non-ASCII letters.
-    var misfitShare: Double { share(misfitLetters, of: nonASCIILetters) }
+    package var misfitShare: Double { share(misfitLetters, of: nonASCIILetters) }
 
     /// `part` of `whole`, or zero when there is no whole.
     private func share(_ part: Int, of whole: Int) -> Double {
@@ -152,7 +152,7 @@ struct TextPlausibility: Equatable, Sendable {
     /// in the encodings each is written in, cut to many lengths, against
     /// thousands of Windows-1252 texts built to look odd (loanwords, curly
     /// quotation marks, and every strange Windows-1252 character).
-    func isGarbled(comparedTo rival: TextPlausibility) -> Bool {
+    package func isGarbled(comparedTo rival: TextPlausibility) -> Bool {
         if anomalies >= TextPlausibility.garblingAnomalies, anomalyCharacters.count >= TextPlausibility.garblingAnomalyCharacters {
             return true
         }
@@ -193,7 +193,7 @@ struct TextPlausibility: Equatable, Sendable {
     // MARK: Assessing
 
     /// Judge `text`, a reading of a file's bytes in the encoding `judging` names.
-    init(reading text: String, judging: Judging = .rival) {
+    package init(reading text: String, judging: Judging = .rival) {
         self.judging = judging
         let isWindows1252 = judging == .windows1252
         let betweenLetters = isWindows1252 ? TextPlausibility.windows1252BetweenLetters : TextPlausibility.ordinaryBetweenLetters
@@ -324,7 +324,7 @@ struct TextPlausibility: Equatable, Sendable {
     /// letters, the first in the order the scripts are declared wins (Latin
     /// first), so the same text is always judged the same: a dictionary
     /// lists its keys in an order that differs from one launch to the next.
-    static func dominantScript(in scripts: [Script: Int]) -> Script? {
+    package static func dominantScript(in scripts: [Script: Int]) -> Script? {
         var dominant: (script: Script, count: Int)?
         for script in Script.allCases {
             guard let count = scripts[script], count > (dominant?.count ?? 0) else { continue }
@@ -479,14 +479,14 @@ struct TextPlausibility: Equatable, Sendable {
     /// The writing system of a letter, as far as the judging needs it. The
     /// order of the cases is the order that settles a tie
     /// (`dominantScript(in:)`).
-    enum Script: Hashable, Sendable, CaseIterable {
+    package enum Script: Hashable, Sendable, CaseIterable {
         case latin, cyrillic, greek, hebrew, arabic, thai
         /// Han, kana, Hangul, and the full-width forms CJK text uses.
         case cjk
         /// Every other script, and characters that belong to none.
         case other
 
-        init(of scalar: Unicode.Scalar) {
+        package init(of scalar: Unicode.Scalar) {
             switch scalar.value {
             case 0x41...0x5A, 0x61...0x7A, 0xC0...0x2FF, 0x1E00...0x1EFF: self = .latin
             case 0x370...0x3FF, 0x1F00...0x1FFF: self = .greek
@@ -503,7 +503,7 @@ struct TextPlausibility: Equatable, Sendable {
 
         /// Whether the script puts spaces between its words, so that a symbol
         /// between two of its letters is odd (Thai and CJK text has none).
-        var separatesWordsWithSpaces: Bool {
+        package var separatesWordsWithSpaces: Bool {
             switch self {
             case .latin, .cyrillic, .greek, .hebrew, .arabic: return true
             case .thai, .cjk, .other: return false
@@ -511,7 +511,7 @@ struct TextPlausibility: Equatable, Sendable {
         }
 
         /// Whether the table of alphabets has languages in the script.
-        var hasAlphabets: Bool {
+        package var hasAlphabets: Bool {
             switch self {
             case .latin, .cyrillic, .greek: return true
             case .hebrew, .arabic, .thai, .cjk, .other: return false
@@ -520,7 +520,7 @@ struct TextPlausibility: Equatable, Sendable {
 
         /// Whether letters of the two scripts side by side mix Latin with
         /// another script that is known.
-        static func mixesLatinWithAnother(_ first: Script, _ second: Script) -> Bool {
+        package static func mixesLatinWithAnother(_ first: Script, _ second: Script) -> Bool {
             first != second && first != .other && second != .other && (first == .latin || second == .latin)
         }
     }

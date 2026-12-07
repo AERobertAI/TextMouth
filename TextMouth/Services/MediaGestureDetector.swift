@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 /// Detects a configurable sequence of media-control events within a
 /// time window, intended for AirPods / Bluetooth-headphone gestures

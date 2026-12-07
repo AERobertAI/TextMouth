@@ -46,7 +46,7 @@ final class PhoneImportBranchTests: XCTestCase {
     /// a format whose bytes are of none unreadable, as the Mac does; every
     /// other file that gets there is still told "not available on iPhone yet".
     func testTheOwnReadersFormatsAreNotRefusedOnThePhone() throws {
-        let refusal = try Self.source("Phone/PhoneImportRefusal.swift")
+        let refusal = try Self.source("Phone/PhoneImportRefusal+App.swift")
         XCTAssertTrue(refusal.contains("!FFmpegAudioConverter.converts($0) && !isReadByOwnReader($0)"))
         XCTAssertFalse(refusal.contains("OwnAudioFormat.allCases"), "the refusal still names the own readers' formats")
         let converter = try Self.source("Services/ImportAudioConverter.swift")
@@ -99,7 +99,7 @@ final class PhoneImportBranchTests: XCTestCase {
         let source = try Self.source("Parsers/TextutilDocumentReader.swift")
         let refusal = try XCTUnwrap(source.range(of: "if format == .doc { throw PhoneImportRefusal.wordSixOrNinetyFive }"))
         let own = try XCTUnwrap(source.range(of: "if let own = try OwnDocumentReaders.html(of: url, as: format, includesPages: includesPages) {"))
-        let textutil = try XCTUnwrap(source.range(of: "let html = try TextutilConverter.html(of: url, as: format, workingIn: folder)"))
+        let textutil = try XCTUnwrap(source.range(of: "let html = try TextutilConversion.convert(url, as: format, to: .html, workingIn: folder)"))
         XCTAssertLessThan(own.lowerBound, refusal.lowerBound)
         XCTAssertLessThan(refusal.lowerBound, textutil.lowerBound)
         XCTAssertTrue(Self.isInsideIOSBranch(refusal, of: source))
@@ -120,7 +120,7 @@ final class PhoneImportBranchTests: XCTestCase {
             statements, ["try PhoneImportRefusal.refuseMacBrailleTable(table)"],
             "the braille reader refuses more than a Mac's own table on the phone"
         )
-        let refusals = try Self.source("Phone/PhoneImportRefusal.swift")
+        let refusals = try Self.source("Phone/Parsers/PhoneImportRefusal.swift")
         XCTAssertFalse(refusals.contains("case braille"), "a refusal is still braille's")
         let translator = try Self.source("Services/BrailleTranslator.swift")
         let inProcess = try XCTUnwrap(

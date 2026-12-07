@@ -27,13 +27,13 @@ import Foundation
 ///
 /// A book is taken for EBAE only when such words are not few: at least
 /// `minimumWords` of them, and one in a hundred of the book's words.
-enum BrailleCodeDetector {
+package enum BrailleCodeDetector {
     // MARK: Constants
 
     /// The fewest words with EBAE's signs a book has to be taken for EBAE.
-    static let minimumWords = 10
+    package static let minimumWords = 10
     /// The words with those signs must be at least one in this many of the book's words.
-    static let wordsPerHit = 100
+    package static let wordsPerHit = 100
 
     // The stricter rule for guessing the table at import (`Count.isClearlyEBAE`).
     // Checked on forward braille from liblouis with the repo's tables
@@ -45,15 +45,15 @@ enum BrailleCodeDetector {
     // UEB a joined "to", and never a joined "by".
 
     /// The fewest words with EBAE's signs for the guess.
-    static let clearMinimumWords = 40
+    package static let clearMinimumWords = 40
     /// The signs must be at least one in this many of the book's words.
-    static let clearWordsPerHit = 50
+    package static let clearWordsPerHit = 50
     /// The fewest words joined with "to", and the fewest joined with "by":
     /// every EBAE book of any length has both. UEB text with many "!word"
     /// has no joined "by", and camel-case identifiers or names with a
     /// capital inside them show only the inside-word sign, which is never
     /// enough alone.
-    static let clearMinimumPerJoinedSign = 5
+    package static let clearMinimumPerJoinedSign = 5
 
     /// The cells, as the bytes of their dots (dot 1 is 0x01, dot 6 is 0x20).
     private static let toSign: UInt8 = 0x16
@@ -71,22 +71,22 @@ enum BrailleCodeDetector {
 
     /// How many words of the book are blank-parted runs of cells, and how
     /// many of them show EBAE's signs.
-    struct Count: Equatable {
-        var words = 0
-        var hits = 0
+    package struct Count: Equatable {
+        package var words = 0
+        package var hits = 0
         /// Words joined with "to" (⠖) and words joined with "by" (⠴), counted at each place.
-        var toWords = 0
-        var byWords = 0
+        package var toWords = 0
+        package var byWords = 0
 
         /// Whether the book is taken for EBAE: enough words show the signs, and not few of all.
-        var looksLikeEBAE: Bool {
+        package var looksLikeEBAE: Bool {
             hits >= BrailleCodeDetector.minimumWords && hits * BrailleCodeDetector.wordsPerHit >= words
         }
 
         /// Whether the book is clearly EBAE, which guessing its table at
         /// import requires: more signs than the suggestion needs, a higher
         /// share of the words, and both joined signs, "to" and "by".
-        var isClearlyEBAE: Bool {
+        package var isClearlyEBAE: Bool {
             hits >= BrailleCodeDetector.clearMinimumWords
                 && hits * BrailleCodeDetector.clearWordsPerHit >= words
                 && toWords >= BrailleCodeDetector.clearMinimumPerJoinedSign
@@ -128,7 +128,7 @@ enum BrailleCodeDetector {
     /// The count of the whole book `file` holds, row by row, in one pass
     /// that holds no more than the row it is on. A word is a run of cells
     /// between blank cells, and ends at a row's end.
-    static func count(of file: BrailleFilePages) -> Count {
+    package static func count(of file: BrailleFilePages) -> Count {
         var count = Count()
         let cells = file.cells
         // The words with an inside-word sign seen so far, counted once each.
@@ -160,14 +160,14 @@ enum BrailleCodeDetector {
     /// characters `fileCode` (the book's stored id, nil for North American
     /// Braille ASCII), looks like English Braille, American Edition. False
     /// for a file that cannot be read.
-    static func looksLikeEBAE(fileAt url: URL, fileCode: String?) -> Bool {
+    package static func looksLikeEBAE(fileAt url: URL, fileCode: String?) -> Bool {
         count(ofFileAt: url, fileCode: fileCode)?.looksLikeEBAE ?? false
     }
 
     /// Whether the braille book at `url` is clearly EBAE, by the stricter
     /// rule that guessing its table at import uses (`Count.isClearlyEBAE`).
     /// False for a file that cannot be read.
-    static func isClearlyEBAE(fileAt url: URL, fileCode: String?) -> Bool {
+    package static func isClearlyEBAE(fileAt url: URL, fileCode: String?) -> Bool {
         count(ofFileAt: url, fileCode: fileCode)?.isClearlyEBAE ?? false
     }
 

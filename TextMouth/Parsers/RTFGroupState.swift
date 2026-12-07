@@ -5,7 +5,7 @@ import Foundation
 /// Where the text of a group goes (FMT47). A group's destination is set by
 /// its first control word (or, after `\*`, the word that follows); a group
 /// inside another keeps its parent's.
-enum RTFDestination: Equatable {
+package enum RTFDestination: Equatable {
     /// The body of the document: text becomes paragraphs.
     case body
     /// Read by nobody: pictures, objects, headers, footers, footnote
@@ -49,20 +49,20 @@ enum RTFDestination: Equatable {
 
     /// Whether the text of the destination is read by nobody: skipped
     /// groups and attachments.
-    var isUnread: Bool {
+    package var isUnread: Bool {
         self == .skipped || self == .attachment || self == .shape
     }
 
     /// Whether the text of the destination is the document's own words,
     /// set in paragraphs: the body and a note.
-    var isBody: Bool {
+    package var isBody: Bool {
         self == .body || self == .note || self == .box
     }
 
     /// The destination the control word `name` starts when it is the first
     /// word of a group (or follows `\*`), or nil for a word that is not a
     /// destination.
-    static func named(_ name: String) -> RTFDestination? {
+    package static func named(_ name: String) -> RTFDestination? {
         known[name]
     }
 
@@ -103,61 +103,61 @@ enum RTFDestination: Equatable {
 
 /// The paragraph properties in force, which `\pard` resets and a group's end
 /// restores.
-struct RTFParagraphProperties: Equatable {
+package struct RTFParagraphProperties: Equatable {
     /// The paragraph style, `\sN`.
-    var style: Int?
+    package var style: Int?
     /// The paragraph's own `\outlinelevelN`, which wins over its style's.
-    var outlineLevel: Int?
+    package var outlineLevel: Int?
     /// The list override the paragraph is in, `\lsN`.
-    var listOverride: Int?
+    package var listOverride: Int?
     /// The paragraph's level in its list, `\ilvlN`.
-    var listLevel = 0
+    package var listLevel = 0
     /// Whether the paragraph is in a table, `\intbl` or `\itapN`.
-    var inTable = false
+    package var inTable = false
 }
 
 /// Everything a group inherits from the group around it and gives back when
 /// it ends (FMT47): the destination, the character formatting, and the
 /// paragraph properties.
-struct RTFGroupState: Equatable {
+package struct RTFGroupState: Equatable {
     /// Where the group's text goes.
-    var destination = RTFDestination.body
+    package var destination = RTFDestination.body
     /// Bold, `\b`.
-    var isBold = false
+    package var isBold = false
     /// Italic, `\i`.
-    var isItalic = false
+    package var isItalic = false
     /// Hidden text, `\v`, which is not read.
-    var isHidden = false
+    package var isHidden = false
     /// Text a tracked change deleted or moved away, `\deleted` and `\mvf`,
     /// which is not read (text a change inserted, `\revised`, is, and moved
     /// text is read where it was moved to, `\mvt`). Microsoft's table lists
     /// `\deleted` with the character formatting properties, so `\plain`
     /// brings the text back, as the group that set it ending, or `\deleted0`,
     /// does.
-    var isDeleted = false
+    package var isDeleted = false
     /// The font size in half points, `\fsN`; 24 (12 points) until set.
-    var fontSize = RTFGroupState.defaultFontSize
+    package var fontSize = RTFGroupState.defaultFontSize
     /// The font in force, `\fN`; nil until one is set, when the default
     /// font (`\deffN`) applies.
-    var font: Int?
+    package var font: Int?
     /// How many characters follow each `\uN` as its fallback, `\ucN`.
-    var unicodeSkip = 1
+    package var unicodeSkip = 1
     /// The paragraph properties.
-    var paragraph = RTFParagraphProperties()
+    package var paragraph = RTFParagraphProperties()
 
     /// The font size `\plain` and a new document use: 12 points.
-    static let defaultFontSize = 24
+    package static let defaultFontSize = 24
 
     /// Whether the text now is read by nobody: hidden by `\v`, or deleted
     /// by a tracked change. One place for the rule, so that the words, the
     /// line breaks, the page and section breaks, and the notes referred to
     /// all follow it. (A paragraph mark is not read in any case.)
-    var isUnreadRun: Bool { isHidden || isDeleted }
+    package var isUnreadRun: Bool { isHidden || isDeleted }
 
     /// `\plain`: the character formatting back to its defaults. (The
     /// paragraph's properties and the destination are not character
     /// formatting.)
-    mutating func resetCharacterFormatting() {
+    package mutating func resetCharacterFormatting() {
         isBold = false
         isItalic = false
         isHidden = false

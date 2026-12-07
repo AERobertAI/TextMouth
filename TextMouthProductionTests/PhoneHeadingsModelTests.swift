@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `PhoneHeadingsModel`: what the phone's Headings sheet offers, says, and
 /// focuses, by the spec's "The Headings sheet", in the Mac's words.

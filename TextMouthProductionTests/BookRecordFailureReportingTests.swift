@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A book's metadata write (its bookInfo.json) that fails is reported with
 /// the book's title, the record's path, and a retry, from the debounced save

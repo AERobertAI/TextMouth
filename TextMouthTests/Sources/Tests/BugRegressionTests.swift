@@ -1,6 +1,7 @@
 import Foundation
 
 @testable import TextMouth
+@testable import TextMouthParsers
 
 @MainActor
 func runBugRegressionTests() {

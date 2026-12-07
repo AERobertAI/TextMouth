@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Finding saved places again by their words when a book's text is read
 /// anew (T06, `TextAnchorFinder`): the direct check; restored code before,

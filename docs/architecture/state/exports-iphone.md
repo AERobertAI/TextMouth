@@ -7,7 +7,7 @@ The sheet and its entry points are in [The iPhone interface](../platforms-phone-
 What a person hears is in [Exporting on the iPhone](../../user/exporting-on-iphone.md).
 
 ## The delivery seam
-<!-- id: export-delivery-seam; keys: BookExportDelivery, moving, coordinatedCopy, NSFileCoordinator, scratch folder, copyExclusively, stale scratch folders, Stop; src: TextMouth/Services/BookExportDelivery.swift, TextMouth/Services/BookExportService.swift, TextMouthProductionTests/BookExportDeliveryTests.swift -->
+<!-- id: export-delivery-seam; keys: BookExportDelivery, moving, coordinatedCopy, NSFileCoordinator, scratch folder, copyExclusively, stale scratch folders, Stop; src: TextMouth/Services/BookExportDelivery.swift, TextMouth/Services/BookExportService.swift, TextMouth/Export/BookExportCancellation.swift, TextMouthProductionTests/BookExportDeliveryTests.swift -->
 
 Every file is made whole in a scratch folder and then delivered to its name in the chosen folder, which nothing already there is ever replaced by.
 The one thing that differs between the apps is how a scratch folder is made and how a finished file crosses, and `BookExportDelivery` holds both as a value that `BookExportService.export` is given (`BookExportDelivery.standard` picks by platform).

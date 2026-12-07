@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// libarchive's own tar samples (FMT61; BSD-2-Clause, version 3.7.7), which
 /// GNU tar, star, Solaris tar, Perl's Archive::Tar, plexus-archiver, zstd

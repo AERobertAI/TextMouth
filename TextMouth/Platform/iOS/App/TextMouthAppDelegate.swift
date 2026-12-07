@@ -1,3 +1,5 @@
+import TextMouthBase
+import TextMouthSearch
 import UIKit
 
 /// TextMouth's iPhone app begins here, on UIKit's life cycle rather than
@@ -34,6 +36,8 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
+        // The lower modules' seams (FR76), the diagnostic log's files first, before anything logs.
+        LaunchSeams.install()
         // The interface-text engine's problems (a missing or damaged pack, an unknown ID) go to the debug log.
         InterfaceText.reportProblemsToDiagnosticLog()
         // Sync (FR43), before the model is first made, since the library's launch checks read the cloud services: a book
@@ -48,6 +52,9 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
             // its status says the folder is missing.
             (try? PhoneSyncFolderAccess.renewedBookmark(for: bookmark)) ?? nil
         }
+        // Search Library's file access, as on the Mac, before the model is first made: it reaches books' files as
+        // maintenance does, never downloading one (FR02).
+        LibrarySearchFiles.install(MaintenanceFileAccess.live)
         let model = Self.model
         model.lifeCycle.beginHold = { name in
             Self.beginBackgroundTask(named: name)

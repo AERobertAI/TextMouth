@@ -7,15 +7,23 @@ A NAME is an area (listed in Scripts/test/areas.conf), a test class, or one test
 method written Class/testMethod (a `func testX()` declared in the class's own file;
 a typo is refused with the closest names; a method whose class is also named runs
 once, with its class). `all`
-is a built-in area: every runnable hosted test class (those no area lists
-yet come last). Order is kept, repeats are
+is a built-in area: every runnable test class of the Mac's bundles (those no
+area lists yet come last). Order is kept, repeats are
 dropped, and ONE xcodebuild run covers them all (each launch of the test host
 leaves about 23 MB in a system cache only the user can purge, so never run the
 areas one after another).
 
+The Mac has two test bundles, each a folder named for its target: the hosted
+TextMouthProductionTests, whose tests run inside the app, and the host-free
+TextMouthModuleTests, the modules' tests (TL43). A class runs under the bundle
+its file is in, so areas and NAMEs name classes alone; a class name must be
+declared in one bundle only (--unassigned names any declared in both). A run of
+both bundles prints one result for each, and the Executed line adds them up.
+
 While it runs nothing is printed: xcodebuild's whole output goes to a log
 file. Afterwards it prints one fact per line, in plain words:
-  1. the last "Executed N tests, ..." line, or "no tests ran";
+  1. the last "Executed N tests, ..." line (for a run of both bundles, their
+     lines added up), or "no tests ran";
   2. each failed test:    FAILED FooTests.testBar at File.swift:123: message
   3. each compile error:  ERROR File.swift:12: message (20 at most, then "and N more");
   4. each Swift warning inside the repository: WARNING File.swift:12: message;
@@ -31,7 +39,7 @@ Options:
   --changed           pick the classes whose file mentions a type declared in a file
                       changed since the merge-base of --base and HEAD (staged,
                       unstaged, committed and untracked, under TextMouth/,
-                      TextMouthProductionTests/ and TestData/); a class declared in a
+                      the Mac test bundles' folders and TestData/); a class declared in a
                       changed test file always comes first. Prints "score  Class"
                       lines (the number of changed type names the class's file
                       mentions), a count line with the areas, and then RUNS them
@@ -54,7 +62,8 @@ Options:
                       flaky test, not as a habit. --env reaches the runs only.
   --dry-run           print the command (one shell-quoted line; with --repeat, the build
                       step and each run step, labeled) and exit 0
-  --unassigned        print the test classes no area lists, then a count line
+  --unassigned        print the test classes no area lists, then a count line, then
+                      any class name both Mac test bundles declare
   --selftest          check the script against canned logs and areas.conf; no build
   --summarize LOG     print the summary of an existing xcodebuild log and exit
                       with its verdict (0 PASSED, 1 FAILED)
@@ -182,11 +191,13 @@ def list_lines(names, areas, classes, root=None):
     return testkit.resolve_names(names, areas, classes, root=root)
 
 
-def unassigned_lines(areas, classes):
-    """Lines for --unassigned: runnable classes no area lists, then a count."""
+def unassigned_lines(areas, classes, clashes=()):
+    """Lines for --unassigned: runnable classes no area lists, then a count; then each runnable class name that two
+    Mac test bundles declare (testkit.bundle_clashes), since a run names a class under one bundle only."""
     listed = set(testkit.area_classes(areas, testkit.ALL_AREA))
     missing = sorted(n for n, c in classes.items() if c.runnable and n not in listed)
-    return missing + [f"{len(missing)} unassigned classes"]
+    lines = missing + [f"{len(missing)} unassigned classes"]
+    return lines + [f"in two bundles, so only the first runs by name: {clash}" for clash in clashes]
 
 
 # ---------------------------------------------------------------------------
@@ -261,11 +272,20 @@ def print_lines(lines):
 # --changed: which hosted tests mention the code a branch changed?
 # ---------------------------------------------------------------------------
 
-# The folders whose changes count, and the default comparison point.
+# The folders whose changes count, and the default comparison point. CHANGED_TESTS is the hosted bundle's (the l10n
+# reach tool reads it); CHANGED_TEST_FOLDERS holds every Mac test bundle's, the host-free one's too (TL43).
 CHANGED_APP = "TextMouth/"
 CHANGED_TESTS = "TextMouthProductionTests/"
+CHANGED_TEST_FOLDERS = tuple(f"{folder}/" for folder in testkit.MAC_TEST_FOLDERS)
 CHANGED_DATA = "TestData/"
 DEFAULT_BASE = "main"
+
+
+def changed_test_folders(root: Path):
+    """The Mac test bundles' folders whose changes count, each with its slash: the hosted bundle's, and the host-free
+    one's once it is in the tree, so that a tree of one bundle is read, and named in messages, as before."""
+    return [folder for folder in CHANGED_TEST_FOLDERS
+            if folder == CHANGED_TESTS or (root / folder.rstrip("/")).is_dir()]
 
 # A class declared in a changed test file always outranks any mention score.
 CHANGED_TEST_SCORE = 1000
@@ -379,14 +399,15 @@ def score_test_classes(changed_names, changed_test_paths, classes, words_by_path
 
 def changed_files(base: str, root: Path, scopes=None):
     """The files changed since the merge-base of `base` and HEAD, as {path: text or None}. `scopes` are the folders that
-    count (default: the app's, the hosted tests', and TestData's); `l10n.py reach` adds the iPhone tests'.
+    count (default: the app's, the Mac tests' (changed_test_folders), and TestData's); `l10n.py reach` adds the iPhone
+    tests'.
 
     Tracked changes (staged, unstaged and committed) and untracked files under
-    TextMouth/, TextMouthProductionTests/ and TestData/. A deleted file is read
+    TextMouth/, the Mac test bundles' folders and TestData/. A deleted file is read
     from the merge-base, so the types it declared still count; a file that
     cannot be read as text maps to None. Raises difflint.GitError.
     """
-    scopes = ["--"] + list(scopes or (CHANGED_APP, CHANGED_TESTS, CHANGED_DATA))
+    scopes = ["--"] + list(scopes or (CHANGED_APP, *changed_test_folders(root), CHANGED_DATA))
     merge_base = difflint.run_git(["merge-base", base, "HEAD"], cwd=str(root)).strip()
     tracked = difflint.run_git(["diff", "--name-only", "--no-color", merge_base] + scopes, cwd=str(root))
     untracked = difflint.run_git(["ls-files", "--others", "--exclude-standard"] + scopes, cwd=str(root))
@@ -413,7 +434,7 @@ def names_of_changes(changes):
     """
     names, test_paths = set(), set()
     for path, text in changes.items():
-        if path.startswith(CHANGED_TESTS) and path.endswith(".swift"):
+        if path.startswith(CHANGED_TEST_FOLDERS) and path.endswith(".swift"):
             test_paths.add(path)
         elif path.startswith(CHANGED_APP) and path.endswith(".swift") and text is not None:
             names.update(declared_type_names(text, path))
@@ -468,10 +489,14 @@ def select_changed(root: Path, base, areas, classes, explain=False, limit=None):
     """Runs the whole --changed analysis on the repository: (report lines, class names)."""
     changes = changed_files(base, root)
     if not changes:
-        return [f"no changed files under {CHANGED_APP}, {CHANGED_TESTS} or {CHANGED_DATA} "
+        folders = [CHANGED_APP, *changed_test_folders(root), CHANGED_DATA]
+        return [f"no changed files under {', '.join(folders[:-1])} or {folders[-1]} "
                 f"since {base}", "no hosted test class mentions the changed code"], []
     names, test_paths = names_of_changes(changes)
-    ranked, dropped, matches = score_test_classes(names, test_paths, classes, test_file_words(root))
+    # Every Mac test bundle's files, so a class of either bundle can be picked.
+    words = {path: found for folder in changed_test_folders(root)
+             for path, found in test_file_words(root, folder.rstrip("/")).items()}
+    ranked, dropped, matches = score_test_classes(names, test_paths, classes, words)
     return changed_report(ranked, dropped, matches, areas, explain, limit)
 
 
@@ -492,7 +517,7 @@ def run_log_path(log_path: str, number: int) -> str:
 
 
 def repeat_plan(root: Path, classes, derived_data: str, jobs: int, count: int, log_path: str,
-                env_vars, use_slot: bool = True):
+                env_vars, use_slot: bool = True, inventory=None):
     """The command of a --repeat run, and its steps as shell-quoted lines.
 
     One build-for-testing, then `count` test-without-building runs, each to
@@ -500,10 +525,12 @@ def repeat_plan(root: Path, classes, derived_data: str, jobs: int, count: int, l
     wrapper around that one command) is held from the build to the last run
     and no other agent's build is starved in between. A failing test run does
     not stop the next one; a failing build stops everything. The TEST_RUNNER_
-    variables go to the test runs only. Returns (argv, [(label, line)]).
+    variables go to the test runs only. `inventory` (testkit.mac_test_classes)
+    says each class's bundle. Returns (argv, [(label, line)]).
     """
     def argv(action):
-        return testkit.build_command(root, classes, derived_data, jobs=jobs, use_slot=False, action=action)
+        return testkit.build_command(root, classes, derived_data, jobs=jobs, use_slot=False, action=action,
+                                     inventory=inventory)
 
     steps = [("build", testkit.shell_line(argv("build-for-testing"), {}))]
     for number in range(1, count + 1):
@@ -616,6 +643,56 @@ _LOG_BOARD_CRASH_TALK = """\
   Restarting after unexpected exit, crash, or test timeout in X
 [build-slot] acquired slot1 at 10:04:00
 """ + _LOG_PASS
+# A run of both Mac test bundles (TL43), as Xcode 27.2 prints one (measured on a scratch package of two bundles,
+# December 4, 2026): each bundle runs under a root suite of its own, closed by its own Executed line, and nothing
+# totals the run. The host-free bundle passes; the hosted one has a failure and a skip.
+_LOG_MODULE_BUNDLE = """\
+Test Suite 'Selected tests' started at 2026-12-04 20:15:41.617.
+Test Suite 'TextMouthModuleTests.xctest' started at 2026-12-04 20:15:41.617.
+Test Suite 'ModuleTests' started at 2026-12-04 20:15:41.617.
+Test Case '-[TextMouthModuleTests.ModuleTests testOne]' started.
+Test Case '-[TextMouthModuleTests.ModuleTests testOne]' passed (0.001 seconds).
+Test Case '-[TextMouthModuleTests.ModuleTests testTwo]' started.
+Test Case '-[TextMouthModuleTests.ModuleTests testTwo]' passed (0.001 seconds).
+Test Suite 'ModuleTests' passed at 2026-12-04 20:15:41.621.
+\t Executed 2 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+Test Suite 'TextMouthModuleTests.xctest' passed at 2026-12-04 20:15:41.621.
+\t Executed 2 tests, with 0 failures (0 unexpected) in 0.003 (0.003) seconds
+Test Suite 'Selected tests' passed at 2026-12-04 20:15:41.621.
+\t Executed 2 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds
+"""
+_LOG_TWO_BUNDLES = _LOG_MODULE_BUNDLE + """\
+Test Suite 'Selected tests' started at 2026-12-04 20:15:42.013.
+Test Suite 'TextMouthProductionTests.xctest' started at 2026-12-04 20:15:42.013.
+Test Suite 'HostedTests' started at 2026-12-04 20:15:42.013.
+Test Case '-[TextMouthProductionTests.HostedTests testFails]' started.
+/work/TextMouth/TextMouthProductionTests/HostedTests.swift:7: error: -[TextMouthProductionTests.HostedTests testFails] : XCTAssertEqual failed: ("2") is not equal to ("3")
+Test Case '-[TextMouthProductionTests.HostedTests testFails]' failed (0.474 seconds).
+Test Case '-[TextMouthProductionTests.HostedTests testPasses]' started.
+Test Case '-[TextMouthProductionTests.HostedTests testPasses]' passed (0.000 seconds).
+Test Case '-[TextMouthProductionTests.HostedTests testSkips]' started.
+Test Case '-[TextMouthProductionTests.HostedTests testSkips]' skipped (0.002 seconds).
+Test Suite 'HostedTests' failed at 2026-12-04 20:15:42.434.
+\t Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.477 (0.478) seconds
+Test Suite 'TextMouthProductionTests.xctest' failed at 2026-12-04 20:15:42.434.
+\t Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.477 (0.478) seconds
+Test Suite 'Selected tests' failed at 2026-12-04 20:15:42.434.
+\t Executed 3 tests, with 1 test skipped and 1 failure (0 unexpected) in 0.477 (0.479) seconds
+
+** TEST FAILED **
+"""
+# Both bundles passing, the hosted one last, as the trains run them.
+_LOG_TWO_BUNDLES_PASS = _LOG_MODULE_BUNDLE + """\
+Test Suite 'Selected tests' started at 2026-12-04 20:15:42.013.
+Test Suite 'TextMouthProductionTests.xctest' started at 2026-12-04 20:15:42.013.
+Test Case '-[TextMouthProductionTests.HostedTests testPasses]' passed (0.010 seconds).
+Test Suite 'TextMouthProductionTests.xctest' passed at 2026-12-04 20:15:42.434.
+\t Executed 1 test, with 0 failures (0 unexpected) in 0.010 (0.011) seconds
+Test Suite 'Selected tests' passed at 2026-12-04 20:15:42.434.
+\t Executed 1 test, with 0 failures (0 unexpected) in 0.010 (0.012) seconds
+
+** TEST SUCCEEDED **
+"""
 
 
 def selftest() -> int:
@@ -631,8 +708,8 @@ def selftest() -> int:
 
     root = testkit.repo_root()
 
-    # areas.conf parses; every class exists and is runnable; no area is empty.
-    classes = testkit.hosted_test_classes(root)
+    # areas.conf parses; every class exists and is runnable; no area is empty. A class may be in either Mac bundle.
+    classes = testkit.mac_test_classes(root)
     check("the inventory finds hosted classes", len(classes) > 100, len(classes))
     try:
         areas = testkit.parse_areas(root / testkit.AREAS_CONF)
@@ -772,6 +849,85 @@ def selftest() -> int:
     listed = testkit.format_summary(summary(many))
     check("errors are capped at 20 then 'and N more'",
           sum(l.startswith("ERROR ") for l in listed) == 20 and "and 5 more" in listed, listed)
+
+    # Two bundles (TL43): the run's Executed line adds up each bundle's own, and a failure in either is named.
+    two = summary(_LOG_TWO_BUNDLES)
+    lines = testkit.format_summary(two)
+    check("two bundles: the Executed line adds up both bundles' lines",
+          lines[0] == "Executed 5 tests, with 1 tests skipped and 1 failures (0 unexpected) in 0.480 (0.481) seconds"
+          and two.executed == 5 and two.failures == 1, lines)
+    check("two bundles: the hosted bundle's failure is named, and the run FAILED",
+          "FAILED HostedTests.testFails at HostedTests.swift:7: XCTAssertEqual failed: (\"2\") is not equal to (\"3\")"
+          in lines and lines[-1] == "FAILED", lines)
+    both_pass = summary(_LOG_TWO_BUNDLES_PASS)
+    check("two bundles that pass: PASSED, with both counted",
+          both_pass.passed and testkit.format_summary(both_pass)[0].startswith("Executed 3 tests, with 0 tests skipped "
+                                                                              "and 0 failures (0 unexpected) in 0.013 "),
+          testkit.format_summary(both_pass))
+    check("one bundle alone reads as before: its last Executed line, as printed",
+          testkit.format_summary(summary(_LOG_MODULE_BUNDLE + "\n** TEST SUCCEEDED **\n"))[0]
+          == "Executed 2 tests, with 0 failures (0 unexpected) in 0.003 (0.004) seconds")
+    retried_two = _LOG_TWO_BUNDLES_PASS.replace(" started.", " started (Iteration 1 of 3).").replace(
+        "Test Case '-[TextMouthModuleTests.ModuleTests testOne]' passed (0.001 seconds).",
+        "Test Case '-[TextMouthModuleTests.ModuleTests testOne]' failed (0.001 seconds).\n"
+        "Test Case '-[TextMouthModuleTests.ModuleTests testOne]' started (Iteration 2 of 3).\n"
+        "Test Case '-[TextMouthModuleTests.ModuleTests testOne]' passed (0.001 seconds).")
+    retried_lines = testkit.format_summary(summary(retried_two))
+    check("two bundles with a retry: every bundle's tests counted once, by their last results, the retry listed",
+          retried_lines[0].startswith("Executed 3 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.013 ")
+          and "RETRIED ModuleTests.testOne passed on try 2 of 3" in retried_lines, retried_lines)
+    merged = _LOG_TWO_BUNDLES_PASS + ("Test Suite 'All tests' passed at (merged from 2 shards).\n"
+                                      "\t Executed 9 tests, with 0 tests skipped and 0 failures (0 unexpected) "
+                                      "in 1.000 (1.000) seconds\n** TEST SUCCEEDED **\n")
+    check("a log joined from shards keeps its closing line, already the run's",
+          summary(merged).executed == 9, testkit.format_summary(summary(merged)))
+
+    # Two bundles' inventory and command: each class runs under the bundle its file is in.
+    with tempfile.TemporaryDirectory() as folder:
+        tree = Path(folder)
+        for path, text in (("TextMouthProductionTests/HostedTests.swift",
+                            "final class HostedTests: XCTestCase {\n    func testOne() {}\n}\nfinal class Helper {}\n"),
+                           ("TextMouthModuleTests/ModuleTests.swift",
+                            "final class ModuleTests: XCTestCase {\n    func testOne() {}\n    func testTwo() {}\n}\n"
+                            "final class Helper {}\n")):
+            (tree / path).parent.mkdir(parents=True, exist_ok=True)
+            (tree / path).write_text(text)
+        both = testkit.mac_test_classes(tree)
+        check("the inventory reads both bundles, each class knowing its bundle",
+              {n: c.bundle for n, c in both.items() if c.runnable}
+              == {"HostedTests": "TextMouthProductionTests", "ModuleTests": "TextMouthModuleTests"}, both)
+        # A tree of the hosted bundle alone, beside the other in the same temporary folder.
+        alone = Path(folder) / "alone"
+        (alone / testkit.TESTS_FOLDER).mkdir(parents=True)
+        (alone / "TextMouthProductionTests/HostedTests.swift").write_text(
+            (tree / "TextMouthProductionTests/HostedTests.swift").read_text())
+        check("one bundle's inventory is hosted_test_classes, as before",
+              testkit.mac_test_classes(alone) == testkit.hosted_test_classes(alone), testkit.mac_test_classes(alone))
+        check("every hosted class of this checkout is in its inventory",
+              set(testkit.hosted_test_classes(root)) <= set(testkit.mac_test_classes(root)))
+        check("a helper class in both bundles is no clash", testkit.bundle_clashes(tree) == [], testkit.bundle_clashes(tree))
+        command = testkit.build_command(tree, ["HostedTests", "ModuleTests", "ModuleTests/testTwo", "Unknown"], "/tmp/D",
+                                        use_slot=False, inventory=both)
+        check("each class is named under its bundle, and one the inventory lacks under the hosted bundle",
+              command[-4:] == ["-only-testing:TextMouthProductionTests/HostedTests",
+                               "-only-testing:TextMouthModuleTests/ModuleTests",
+                               "-only-testing:TextMouthModuleTests/ModuleTests/testTwo",
+                               "-only-testing:TextMouthProductionTests/Unknown"], command[-4:])
+        check("--repeat names each class under its bundle",
+              "-only-testing:TextMouthModuleTests/ModuleTests" in repeat_plan(
+                  tree, ["ModuleTests"], "/tmp/D", 4, 2, "/tmp/log", {}, use_slot=False, inventory=both)[1][1][1])
+        (tree / "TextMouthModuleTests/HostedTests.swift").write_text(
+            "final class HostedTests: XCTestCase {\n    func testA() {}\n}\n")
+        clashes = testkit.bundle_clashes(tree)
+        check("a runnable class in both bundles is a clash, named with both files",
+              clashes == ["HostedTests: TextMouthProductionTests/HostedTests.swift and "
+                          "TextMouthModuleTests/HostedTests.swift"], clashes)
+        check("--unassigned names a clash after its count line",
+              unassigned_lines([], {}, clashes)[-1].startswith("in two bundles, so only the first runs by name: HostedTests"),
+              unassigned_lines([], {}, clashes))
+        check("--changed counts the host-free bundle's folder once it exists",
+              changed_test_folders(tree) == ["TextMouthProductionTests/", "TextMouthModuleTests/"]
+              and changed_test_folders(Path(folder) / "none") == ["TextMouthProductionTests/"])
 
     # A printed NSError that two processes' interleaved output cut at the front ("... proxy " lost, "error: Error
     # Domain=..." left at the start of a line) is no compile error: it failed a clean run of 11,849 tests (November 10).
@@ -1053,12 +1209,13 @@ def main(argv) -> int:
         areas = testkit.parse_areas(root / testkit.AREAS_CONF)
     except (OSError, testkit.AreasError) as error:
         return usage_error(f"cannot use areas.conf: {error}")
-    classes = testkit.hosted_test_classes(root)
+    # Every Mac test bundle's classes, each knowing its bundle (TL43).
+    classes = testkit.mac_test_classes(root)
     names = list(args.names)
     extra = split_classes(args.classes)
 
     if args.unassigned:
-        print_lines(unassigned_lines(areas, classes))
+        print_lines(unassigned_lines(areas, classes, testkit.bundle_clashes(root)))
         return 0
     if args.limit is not None and args.limit < 1:
         return usage_error("--limit wants a number of 1 or more")
@@ -1095,10 +1252,10 @@ def main(argv) -> int:
         return usage_error(problem)
     if args.repeat:
         command, steps = repeat_plan(root, selected, derived_data, args.jobs, args.repeat, log_path,
-                                     env_vars, use_slot=not args.no_slot)
+                                     env_vars, use_slot=not args.no_slot, inventory=classes)
     else:
         command = testkit.build_command(root, selected, derived_data, jobs=args.jobs, use_slot=not args.no_slot,
-                                        extra=args.xcodebuild_arg)
+                                        extra=args.xcodebuild_arg, inventory=classes)
 
     if args.dry_run:
         if args.repeat:

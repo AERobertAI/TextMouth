@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 /// What audio editing keeps in this Mac's caches (FR04), and the sweep that
 /// removes what a crash left there.

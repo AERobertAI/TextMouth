@@ -6,14 +6,14 @@ import Foundation
 /// The RC4 stream cipher, which Excel 97-2003 encrypts a workbook with. It
 /// is long broken as a cipher and is here only to read old files: the same
 /// steps encrypt and decrypt.
-struct RC4 {
+package struct RC4 {
     /// The cipher's 256 bytes of state and its two counters.
     private var state: [UInt8]
     private var first = 0
     private var second = 0
 
     /// A cipher keyed with `key`, which must hold at least one byte.
-    init(key: [UInt8]) {
+    package init(key: [UInt8]) {
         state = (0...255).map { UInt8($0) }
         guard !key.isEmpty else { return }
         var swap = 0
@@ -24,7 +24,7 @@ struct RC4 {
     }
 
     /// The next `count` bytes of the key stream, which a text is XORed with.
-    mutating func keyStream(_ count: Int) -> [UInt8] {
+    package mutating func keyStream(_ count: Int) -> [UInt8] {
         var stream: [UInt8] = []
         stream.reserveCapacity(max(count, 0))
         for _ in 0..<max(count, 0) {
@@ -37,7 +37,7 @@ struct RC4 {
     }
 
     /// `bytes` encrypted, or decrypted, with the next bytes of the key stream.
-    mutating func process(_ bytes: [UInt8]) -> [UInt8] {
+    package mutating func process(_ bytes: [UInt8]) -> [UInt8] {
         zip(bytes, keyStream(bytes.count)).map { $0 ^ $1 }
     }
 }
@@ -67,9 +67,9 @@ struct RC4 {
 ///
 /// Only this scheme and this password are tried. The older XOR obfuscation
 /// and the CryptoAPI form of RC4 are refused as password protected.
-enum LegacyExcelEncryption {
+package enum LegacyExcelEncryption {
     /// The password Excel encrypts a protected workbook with.
-    static let defaultPassword = "VelvetSweatshop"
+    package static let defaultPassword = "VelvetSweatshop"
 
     /// The length of a block that has a key of its own.
     private static let blockLength = 1024
@@ -90,7 +90,7 @@ enum LegacyExcelEncryption {
     /// The five bytes every block's key is derived from: the first five of
     /// the MD5 hash of the first five bytes of the password's hash and the
     /// salt, sixteen times over.
-    static func baseKey(password: String, salt: [UInt8]) -> [UInt8] {
+    package static func baseKey(password: String, salt: [UInt8]) -> [UInt8] {
         let passwordHash = md5(password.utf16.flatMap { [UInt8($0 & 0xFF), UInt8($0 >> 8)] })
         let unit = Array(passwordHash.prefix(5)) + salt
         return Array(md5((0..<16).flatMap { _ in unit }).prefix(5))
@@ -105,7 +105,7 @@ enum LegacyExcelEncryption {
     /// `encryptedVerifier`, and `encryptedVerifierHash` were made with: the
     /// two are decrypted one after the other with block 0's key, and the
     /// verifier's MD5 hash must be the hash.
-    static func verifies(password: String, salt: [UInt8], encryptedVerifier: [UInt8], encryptedVerifierHash: [UInt8]) -> Bool {
+    package static func verifies(password: String, salt: [UInt8], encryptedVerifier: [UInt8], encryptedVerifierHash: [UInt8]) -> Bool {
         var cipher = blockCipher(0, baseKey: baseKey(password: password, salt: salt))
         let verifier = cipher.process(encryptedVerifier)
         return md5(verifier) == cipher.process(encryptedVerifierHash)
@@ -115,7 +115,7 @@ enum LegacyExcelEncryption {
     /// encrypted or decrypted (the steps are the same) by the keys derived
     /// from `baseKey`. The records are walked from the stream's start; one
     /// that runs past the stream's end ends the walk.
-    static func transformed(_ bytes: [UInt8], baseKey: [UInt8]) -> [UInt8] {
+    package static func transformed(_ bytes: [UInt8], baseKey: [UInt8]) -> [UInt8] {
         var result = bytes
         // The key stream of the block being worked on.
         var blockNumber = -1
@@ -146,7 +146,7 @@ enum LegacyExcelEncryption {
     /// The Workbook stream `stream` decrypted, when its FILEPASS record
     /// `filePass` says it is encrypted with RC4 and the default password
     /// verifies; nil for any other scheme or password.
-    static func decrypted(_ stream: BIFFRecordStream, filePass: BIFFRecord) -> BIFFRecordStream? {
+    package static func decrypted(_ stream: BIFFRecordStream, filePass: BIFFRecord) -> BIFFRecordStream? {
         let bytes = stream.bytes
         // The kind of encryption (1 is RC4), then the version (1.1 is this scheme).
         guard filePass.length >= filePassLength,

@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthParsers
 
 /// The marker content.md carries after a described picture
 /// (`MarkdownPictureMarker`), what the reader's walk notes of each picture

@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's own OpenDocument text reader (FMT27): what it reads from the
 /// samples and from small documents built in code, one rule at a time. The

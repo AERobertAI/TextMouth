@@ -1,6 +1,8 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// A book kept unpacked in a folder imports as the book it is (FR79): the
 /// folder is packed into the single file it unzips from, which is read as

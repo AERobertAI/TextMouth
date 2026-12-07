@@ -1,6 +1,7 @@
 import PDFKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// PDFs the parser cannot read, and the sentences a listener hears for
 /// them (audit U18): a file that is not a PDF, a page with no text that OCR

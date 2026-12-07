@@ -1,6 +1,8 @@
 import SwiftUI
 import AVFoundation
 import Combine
+import TextMouthBase
+import TextMouthParsers
 
 /// Units for rewind-on-resume
 enum RewindUnit: String, CaseIterable, Codable {

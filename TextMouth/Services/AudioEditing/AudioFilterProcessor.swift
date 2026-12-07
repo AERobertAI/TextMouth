@@ -1,5 +1,6 @@
 import AVFoundation
 import CryptoKit
+import TextMouthBase
 
 /// Renders a stretch of an edit timeline through a filter chain (FR04): what
 /// filter and gain edits apply through. The stretch is rendered to 32-bit

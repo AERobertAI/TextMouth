@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthParsers
 
 /// Braille books and exports with one of this Mac's tables (October 20,
 /// 2026, decisions 7 and 8): a book imported with a Mac table keeps it, by

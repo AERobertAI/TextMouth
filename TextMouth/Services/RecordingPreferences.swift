@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The recording preferences TextMouth keeps in the preferences store, each
 /// defined once by its owner, which the settings model mirrors in

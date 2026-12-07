@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Next and Previous in Folder (0.2.5)
 

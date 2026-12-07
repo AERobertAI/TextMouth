@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The app's diagnostic logs (the user's decision of October 3): in the data
 /// directory's Logs folder by default, the sandbox's under tests; in this

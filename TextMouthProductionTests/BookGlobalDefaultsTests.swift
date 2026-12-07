@@ -2,6 +2,7 @@ import AppKit
 import ApplicationServices
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Save to Global Settings for an audiobook's speed (FR71): the one rule
 /// for both kinds of book (`BookGlobalDefaults`), the global audio speed it
