@@ -122,6 +122,19 @@ final class EBraillePackageTests: XCTestCase {
         XCTAssertEqual(first.contentPaths, ["ebraille/vol0.html"])
     }
 
+    /// A book that marks no item `nav` has its navigation document found as
+    /// the `index.html` beside its package document, where eBraille requires it
+    /// (§4.2, §8.2). A content document named `index.html` in a folder below
+    /// stays in the reading order, though its path sorts first.
+    func testAnIndexHTMLBelowTheRootIsAContentDocument() throws {
+        var files = EBrailleFixtures.files(body: body)
+        files["package.opf"] = EBrailleFixtures.packageDocument(contentFiles: ["ebraille/index.html"], navigationProperty: "")
+        files["ebraille/index.html"] = files.removeValue(forKey: "ebraille/vol0.html")
+        let package = try EBraillePackage.open(at: try EBrailleFixtures.folder(files, for: self))
+        XCTAssertEqual(package.contentPaths, ["ebraille/index.html"])
+        XCTAssertEqual(package.navigationPath, "index.html")
+    }
+
     /// Several content documents are read in the spine's order, each once.
     func testSeveralContentDocumentsKeepTheSpinesOrder() throws {
         var files = EBrailleFixtures.files(body: body)

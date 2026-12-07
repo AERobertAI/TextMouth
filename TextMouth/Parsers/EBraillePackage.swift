@@ -66,7 +66,7 @@ struct EBraillePackage {
     let contentPaths: [String]
     /// The navigation document's path in `provider`, when the package has one
     /// and its file is there (the manifest item with the property `nav`, else
-    /// `index.html` where the manifest lists it).
+    /// the item that is `index.html` beside the package document).
     let navigationPath: String?
 
     /// The braille facts of a package document, in the words it writes them.
@@ -109,9 +109,7 @@ struct EBraillePackage {
         let navigation = navigationReference(of: package, packageDocumentPath: documentPath).flatMap { file($0, among: files) }
         var paths: [String] = []
         for item in package.spineItemRefs.compactMap({ package.manifest[$0] }) where isContentDocument(item) {
-            let named = ParserUtilities.resolvedPackagePath(
-                item.href.replacingOccurrences(of: "\\", with: "/"), relativeTo: documentPath, preserveFragment: false
-            )
+            let named = resolved(item.href, relativeTo: documentPath)
             let found = file(named, among: files)
             guard let found else {
                 throw EPUBParserError.damagedFile(
@@ -188,23 +186,41 @@ struct EBraillePackage {
     /// Whether a manifest item can be a content document of the reading order:
     /// an HTML or XHTML document that is not the navigation document.
     private static func isContentDocument(_ item: EPUBParser.ManifestItem) -> Bool {
-        item.mediaType.lowercased().contains("html")
-            && !item.properties.lowercased().split(whereSeparator: \.isWhitespace).contains("nav")
+        item.mediaType.lowercased().contains("html") && !isNavigationItem(item)
+    }
+
+    /// Whether a manifest item has the property `nav`, which marks the
+    /// navigation document.
+    private static func isNavigationItem(_ item: EPUBParser.ManifestItem) -> Bool {
+        item.properties.lowercased().split(whereSeparator: \.isWhitespace).contains("nav")
+    }
+
+    /// The path in the package that `href`, written in the file at `base`,
+    /// names (`ParserUtilities.resolvedPackagePath`), with a backslash read as
+    /// a slash, as a producer on another system may write one (APH's reference
+    /// to its tactile graphic).
+    /// - Parameter keepingFragment: Whether a "#id" after the path is kept.
+    private static func resolved(_ href: String, relativeTo base: String, keepingFragment: Bool = false) -> String {
+        ParserUtilities.resolvedPackagePath(
+            href.replacingOccurrences(of: "\\", with: "/"), relativeTo: base, preserveFragment: keepingFragment
+        )
     }
 
     /// The navigation document's path as the package spells it, resolved
     /// against the package document: the item with the property `nav`, or,
-    /// when none has it, `index.html` where the manifest lists it. Nil for a
-    /// book with neither. It is a reference, not yet looked up in the files.
+    /// when none has it, the item that is `index.html` beside the package
+    /// document, where eBraille requires it (§4.2, §8.2). An `index.html` in a
+    /// folder below is a content document, and stays in the reading order. Nil
+    /// for a book with neither. It is a reference, not yet looked up in the
+    /// files.
     private static func navigationReference(of package: EPUBParser.OPFData, packageDocumentPath: String) -> String? {
         let items = package.manifest.values.sorted { $0.href < $1.href }
-        let named = items.first { $0.properties.lowercased().split(whereSeparator: \.isWhitespace).contains("nav") }
-            ?? items.first { ($0.href as NSString).lastPathComponent.lowercased() == "index.html" }
-        return named.map {
-            ParserUtilities.resolvedPackagePath(
-                $0.href.replacingOccurrences(of: "\\", with: "/"), relativeTo: packageDocumentPath, preserveFragment: false
-            )
+        if let named = items.first(where: isNavigationItem) {
+            return resolved(named.href, relativeTo: packageDocumentPath)
         }
+        let entryPage = resolved("index.html", relativeTo: packageDocumentPath)
+        return items.lazy.map { resolved($0.href, relativeTo: packageDocumentPath) }
+            .first { $0.caseInsensitiveCompare(entryPage) == .orderedSame }
     }
 
     /// The braille facts of the package document `xml`, found in one walk:
@@ -277,9 +293,7 @@ struct EBraillePackage {
             for link in try list.select("a[href]") {
                 let title = ((try? link.attr("title")) ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !title.isEmpty else { continue }
-                let target = ParserUtilities.resolvedPackagePath(
-                    ((try? link.attr("href")) ?? "").replacingOccurrences(of: "\\", with: "/"), relativeTo: path
-                )
+                let target = EBraillePackage.resolved((try? link.attr("href")) ?? "", relativeTo: path, keepingFragment: true)
                 // The first entry for a target is the one kept.
                 if titles[target] == nil { titles[target] = title }
             }
