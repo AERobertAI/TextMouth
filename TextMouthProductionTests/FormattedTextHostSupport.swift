@@ -110,12 +110,13 @@ extension XCTestCase {
     /// XCTest run started from a shell whose app holds the permission saw
     /// the whole tree (FR78's builder, `FORMATTED_AX elements=31`).
     /// `AXIsProcessTrusted()` asks the same database about this process,
-    /// and never shows the permission's dialog.
+    /// and never shows the permission's dialog. FU42 is to test the tree
+    /// where its client is trusted: a Mac UI test on GitHub.
     func skipUnlessTrustedAccessibilityClient() throws {
         guard AXIsProcessTrusted() else {
             throw XCTSkip(
                 "This test host lacks the Accessibility permission, and WebKit gives the formatted text's accessibility tree "
-                    + "only to a client that holds it; the follow-up is a Mac UI test on GitHub that reads the tree through XCUIElement"
+                    + "only to a client that holds it; FU42 is to read the tree in a Mac UI test on GitHub, through XCUIElement"
             )
         }
     }
