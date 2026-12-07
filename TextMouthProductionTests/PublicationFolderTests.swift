@@ -156,11 +156,15 @@ final class PublicationFolderTests: XCTestCase {
         XCTAssertNil(PublicationFolder.detect(at: empty))
     }
 
-    /// Hidden files are never markers: the `._` copies macOS leaves beside
-    /// the book's own files are passed over, so a lone package document stays one.
+    /// Hidden files are never markers, so a lone package document stays one.
+    /// Foundation never lists the `._` copies macOS leaves beside the book's
+    /// own files, so the folder also holds hidden files it does list: Finder's
+    /// `.DS_Store`, and an editor's lock file, `.#content.opf`, which would
+    /// otherwise be a second package document.
     func testHiddenFilesAreNotMarkers() throws {
         let folder = try writeFolder([
-            "content.opf": Fixtures.epubPackageDocument(), "._content.opf": "resource fork", ".DS_Store": "finder"
+            "content.opf": Fixtures.epubPackageDocument(), "._content.opf": "resource fork", ".DS_Store": "finder",
+            ".#content.opf": "an editor's lock"
         ])
 
         XCTAssertEqual(PublicationFolder.detect(at: folder)?.kind, .epub)

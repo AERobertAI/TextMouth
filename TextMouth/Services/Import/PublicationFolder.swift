@@ -297,7 +297,8 @@ struct PublicationFolder: Equatable, Sendable {
     // MARK: Reading Markers
 
     /// The visible names at the top of `folder`: hidden files (Finder's
-    /// `.DS_Store` and `._` copies) are never markers.
+    /// `.DS_Store`, an editor's lock file) are never markers. Foundation
+    /// itself never lists the `._` copies macOS leaves beside files.
     private static func topLevelNames(of folder: URL) -> Set<String> {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         return Set(names.filter { !$0.hasPrefix(".") })
