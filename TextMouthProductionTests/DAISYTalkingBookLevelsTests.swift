@@ -18,8 +18,8 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
     // MARK: - DAISY 2.02
 
     /// An NCC's h1 to h3 give the sections' levels, and each section's name
-    /// clip is its heading's own `par`: the heading spoken, and nothing of
-    /// the body that follows it.
+    /// clip is the narrator's first phrase at its heading, here its heading's
+    /// own `par`: the heading spoken, and nothing of the body that follows.
     func testDAISY202HeadingsKeepTheirLevelsAndTheirOwnClips() throws {
         let manifest = try convertDAISY202(
             headings: [
