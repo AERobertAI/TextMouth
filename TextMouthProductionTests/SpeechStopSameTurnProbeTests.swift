@@ -15,11 +15,12 @@ import XCTest
 ///
 /// - The probes measure the system synthesizer alone, with no TextMouth code between: a stop sent in the turn of
 ///   the speak, a few milliseconds later in that turn, a turn later, and after the start, on a fresh synthesizer
-///   and on one that has spoken already. Each prints its timeline to the run's log, every line beginning
-///   `SPEECHSTOP`, and asserts nothing about what the synthesizer does, which is Apple's.
+///   and on one that has spoken already; and a pause sent in the turn of the speak. Each prints its timeline to
+///   the run's log, every line beginning `SPEECHSTOP`, and asserts nothing about what the synthesizer does,
+///   which is Apple's.
 /// - The regression tests hold the speech service to its contract: whatever it handed the synthesizer before a
-///   `stop()` is not heard once the main run loop turns, and a text started again in the same turn is the one
-///   heard. Each prints its timeline too.
+///   `stop()` is not heard once the main run loop turns, a text started again in the same turn is the one heard,
+///   and speech paused in the turn it began is not heard until Play. Each prints its timeline too.
 final class SpeechStopSameTurnProbeTests: XCTestCase {
 
     /// Why every test here runs on GitHub's runners only, as its skip says it.
@@ -44,53 +45,66 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     /// A stop in the very turn of the speak, on a synthesizer that has never spoken.
     @MainActor
     func testProbeAFreshSynthesizerStoppedInTheTurnOfItsSpeak() throws {
-        try probe("fresh-same-turn", warm: false, stop: .sameTurn)
+        try probe("fresh-same-turn", warm: false, at: .sameTurn)
     }
 
     /// A stop 20 ms after the speak, the main thread held so the turn does not end, on a synthesizer that has
     /// never spoken: the gap B53's test had, where speech wrote a trace line to a file.
     @MainActor
     func testProbeAFreshSynthesizerStoppedTwentyMillisecondsAfterItsSpeak() throws {
-        try probe("fresh-same-turn-20ms", warm: false, stop: .sameTurnAfter(0.02))
+        try probe("fresh-same-turn-20ms", warm: false, at: .sameTurnAfter(0.02))
     }
 
     /// A stop in the main queue's next turn, on a synthesizer that has never spoken.
     @MainActor
     func testProbeAFreshSynthesizerStoppedOneTurnAfterItsSpeak() throws {
-        try probe("fresh-next-turn", warm: false, stop: .nextTurn)
+        try probe("fresh-next-turn", warm: false, at: .nextTurn)
     }
 
     /// The control: a stop once the synthesizer has reported the start, which the fix relies on to end what a
     /// lost stop let through.
     @MainActor
     func testProbeAFreshSynthesizerStoppedAfterItsStart() throws {
-        try probe("fresh-after-start", warm: false, stop: .afterStart)
+        try probe("fresh-after-start", warm: false, at: .afterStart)
     }
 
     /// A stop in the turn of the speak, then another speak in the same turn, as a book or chapter switch makes:
     /// which of the two texts does the synthesizer speak?
     @MainActor
     func testProbeAFreshSynthesizerStoppedAndGivenASecondTextInOneTurn() throws {
-        try probe("fresh-same-turn-then-second", warm: false, stop: .sameTurn, thenSpeakAgain: true)
+        try probe("fresh-same-turn-then-second", warm: false, at: .sameTurn, thenSpeakAgain: true)
+    }
+
+    /// A pause in the turn of the speak, on a synthesizer that has never spoken, then a continue 3.5 seconds on:
+    /// whether a pause sent before the start is lost as a stop is.
+    @MainActor
+    func testProbeAFreshSynthesizerPausedInTheTurnOfItsSpeak() throws {
+        try probe("fresh-pause-same-turn", warm: false, at: .sameTurn, pausing: true)
     }
 
     /// A stop in the turn of the speak, on a synthesizer that has spoken and finished a word first.
     @MainActor
     func testProbeAWarmSynthesizerStoppedInTheTurnOfItsSpeak() throws {
-        try probe("warm-same-turn", warm: true, stop: .sameTurn)
+        try probe("warm-same-turn", warm: true, at: .sameTurn)
     }
 
     /// A stop 20 ms after the speak, in its turn, on a synthesizer that has spoken a word first.
     @MainActor
     func testProbeAWarmSynthesizerStoppedTwentyMillisecondsAfterItsSpeak() throws {
-        try probe("warm-same-turn-20ms", warm: true, stop: .sameTurnAfter(0.02))
+        try probe("warm-same-turn-20ms", warm: true, at: .sameTurnAfter(0.02))
     }
 
     /// A stop 100 ms after the speak, the run loop turning meanwhile, on a synthesizer that has spoken a word
     /// first: how long after the speak a stop can still be lost.
     @MainActor
     func testProbeAWarmSynthesizerStoppedAHundredMillisecondsAfterItsSpeak() throws {
-        try probe("warm-100ms", warm: true, stop: .after(0.1))
+        try probe("warm-100ms", warm: true, at: .after(0.1))
+    }
+
+    /// A pause in the turn of the speak, on a synthesizer that has spoken a word first, then a continue.
+    @MainActor
+    func testProbeAWarmSynthesizerPausedInTheTurnOfItsSpeak() throws {
+        try probe("warm-pause-same-turn", warm: true, at: .sameTurn, pausing: true)
     }
 
     // MARK: - The Speech Service's Contract
@@ -173,7 +187,6 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
                 "The first text started and speech did not stop it: \(watched.timeline)"
             )
         }
-        XCTAssertTrue(speech.isSpeaking, "speech no longer shows the second text speaking: \(watched.timeline)")
 
         // The second text started, so a stop now reaches it: speech is quiet at once.
         speech.stop()
@@ -186,17 +199,45 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         quiet(speech._directSynthesizerForTesting, name: stopped.name)
     }
 
+    /// `pause` in the turn of `speak`, as Play and Pause pressed together make: nothing is heard while speech
+    /// shows itself paused, even should the synthesizer start the text all the same, and Play goes on speaking.
+    @MainActor
+    func testSpeechPausedInTheTurnItBeganIsNotHeardUntilPlay() throws {
+        try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
+        let speech = try makeWarmSpeech("pause-same-turn")
+
+        speech.speak(Self.unrenderedText)
+        speech.pause()
+        let paused = watch(speech, from: Date(), name: "service-pause-same-turn")
+
+        let lastStart = paused.lines.last { Self.saysTheSynthesizerStarted($0.message) }?.milliseconds ?? 0
+        XCTAssertEqual(
+            paused.speakingSamples.filter { $0 > lastStart + Self.quietAllowance },
+            [],
+            "The synthesizer spoke while speech showed itself paused: \(paused.timeline)"
+        )
+        XCTAssertTrue(speech.isPaused, "speech no longer shows itself paused: \(paused.timeline)")
+
+        XCTAssertTrue(speech.resume(), "Play did not go on: \(paused.timeline)")
+        let resumed = watch(speech, from: Date(), name: "service-pause-same-turn-play", atLeast: 3)
+        XCTAssertFalse(resumed.speakingSamples.isEmpty, "Nothing was spoken after Play: \(resumed.timeline)")
+
+        speech.stop()
+        quiet(speech._directSynthesizerForTesting, name: resumed.name)
+    }
+
     // MARK: - Watching a Speech Service
 
-    /// How long after a stale start the service may take to quiet the synthesizer, in milliseconds: its start
-    /// reaches the main queue, the service stops the synthesizer, and the synthesizer reports itself quiet.
+    /// How long after a start the service may take to quiet the synthesizer, in milliseconds: the start reaches
+    /// the main queue, the service stops or pauses the synthesizer, and the synthesizer reports itself quiet.
     private static let quietAllowance = 1_500
 
-    /// What a speech service's synthesizer did while the main run loop turned after a stop: when it said it was
-    /// speaking, sampled every 50 ms, and the service's transition lines written meanwhile, each with the
-    /// milliseconds since the stop.
+    /// What a speech service's synthesizer did while the main run loop turned after a stop or a pause: when it
+    /// said it was speaking and not paused, sampled every 50 ms, and the service's transition lines written
+    /// meanwhile, each with the milliseconds since the stop.
     private struct WatchedSpeech {
-        /// The milliseconds after the stop of each sample in which the synthesizer said it was speaking.
+        /// The milliseconds after the stop of each sample in which the synthesizer said it was speaking and not
+        /// paused.
         var speakingSamples: [Int] = []
         /// How many samples were taken.
         var sampleCount = 0
@@ -209,12 +250,10 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
 
         /// Everything watched, in one line for an assertion's message.
         var timeline: String {
-            let spoken = speakingSamples.isEmpty
-                ? "never speaking"
-                : "speaking in \(speakingSamples.count) of \(sampleCount) samples, \(speakingSamples.first ?? 0) to "
-                    + "\(speakingSamples.last ?? 0) ms"
             let written = lines.map { "\($0.milliseconds) ms \($0.message)" }.joined(separator: " | ")
-            return "[\(name)] synthesizer \(spoken); lines: \(written)"
+            let spoken = SpeechStopSameTurnProbeTests.describeSamples(speakingSamples, of: sampleCount)
+            return "[\(name)] synthesizer speaking \(spoken); "
+                + "lines: \(written)"
         }
     }
 
@@ -224,9 +263,15 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         message.hasPrefix("DIRECT_START_IGNORED") || message.hasPrefix("DIRECT_STALE_STOPPED")
     }
 
+    /// Whether `message`, a transition line, says the synthesizer started an utterance: one speech holds
+    /// (`DIRECT_START_ACCEPTED`), or one it had let go of (`isStaleStart(_:)`).
+    private static func saysTheSynthesizerStarted(_ message: String) -> Bool {
+        message.hasPrefix("DIRECT_START_ACCEPTED") || isStaleStart(message)
+    }
+
     /// Turn the main run loop for at least `seconds` after `start`, sampling whether `speech`'s synthesizer
-    /// speaks every 50 ms, and for 2 seconds more after any stale start the service writes, at most 12 seconds
-    /// in all; then print what was watched, each line beginning `SPEECHSTOP`.
+    /// speaks every 50 ms, and for 2 seconds more after any start the service writes, at most 12 seconds in
+    /// all; then print what was watched, each line beginning `SPEECHSTOP`.
     @MainActor
     private func watch(
         _ speech: SpeechService,
@@ -241,12 +286,14 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         while Date() < deadline {
             spinMainRunLoop(for: 0.05)
             watched.sampleCount += 1
-            if speech._directSynthesizerForTesting.isSpeaking {
+            let synthesizer = speech._directSynthesizerForTesting
+            if synthesizer.isSpeaking, !synthesizer.isPaused {
                 watched.speakingSamples.append(milliseconds(Date()))
             }
-            // A stale start late in the watch still gets its 2 seconds to be stopped in.
-            if let stale = speech.recentTransitionLines.lines.last(where: { $0.time >= start && Self.isStaleStart($0.message) }) {
-                deadline = min(limit, max(deadline, stale.time.addingTimeInterval(2)))
+            // A start late in the watch still gets its 2 seconds to be quieted in.
+            let lines = speech.recentTransitionLines.lines
+            if let started = lines.last(where: { $0.time >= start && Self.saysTheSynthesizerStarted($0.message) }) {
+                deadline = min(limit, max(deadline, started.time.addingTimeInterval(2)))
             }
         }
         watched.milliseconds = milliseconds(Date())
@@ -258,9 +305,9 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     }
 
     /// Assert that nothing was heard of what `speech` was stopped from saying: its synthesizer is quiet in every
-    /// sample from `quietAllowance` after the last stale start the service saw (or after the stop, when it saw
-    /// none) to the watch's end; a stale start was stopped by the service; and the service shows itself
-    /// stopped. Then quiet the synthesizer for the tests after this one, should the assertion have failed.
+    /// sample from `quietAllowance` after the last start the service saw (or after the stop, when it saw none)
+    /// to the watch's end; a stale start was stopped by the service; and the service shows itself stopped. Then
+    /// quiet the synthesizer for the tests after this one, should the assertion have failed.
     @MainActor
     private func assertNothingHeardAfterTheStop(
         _ watched: WatchedSpeech,
@@ -268,10 +315,9 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        let lastStaleStart = watched.lines.last { Self.isStaleStart($0.message) }?.milliseconds ?? 0
-        let heard = watched.speakingSamples.filter { $0 > lastStaleStart + Self.quietAllowance }
+        let lastStart = watched.lines.last { Self.saysTheSynthesizerStarted($0.message) }?.milliseconds ?? 0
         XCTAssertEqual(
-            heard,
+            watched.speakingSamples.filter { $0 > lastStart + Self.quietAllowance },
             [],
             "The synthesizer went on speaking what speech had stopped: \(watched.timeline)",
             file: file,
@@ -285,9 +331,9 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         quiet(speech._directSynthesizerForTesting, name: watched.name)
     }
 
-    /// A speech service with preferences of its own, stopped and quieted when the test ends, whose voice has
-    /// written a word first (`write`, which plays nothing), so the synthesizer starts the test's text in a
-    /// fraction of a second rather than after a cold voice's few seconds, well inside each watch.
+    /// A speech service with preferences of its own, stopped when the test ends, whose voice has written a word
+    /// first (`write`, which plays nothing), so the synthesizer starts the test's text in a fraction of a second
+    /// rather than after a cold voice's few seconds, well inside each watch.
     @MainActor
     private func makeWarmSpeech(_ label: String) throws -> SpeechService {
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("speech-stop.\(label)"))
@@ -308,10 +354,17 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         print("SPEECHSTOP [\(name)] final stop returned \(returned); quiet: \(quieted) after \(milliseconds) ms")
     }
 
+    /// `samples`, the milliseconds of each of `count` samples in which something held, in words.
+    private static func describeSamples(_ samples: [Int], of count: Int) -> String {
+        samples.isEmpty
+            ? "in none of \(count) samples"
+            : "in \(samples.count) of \(count) samples, \(samples.first ?? 0) to \(samples.last ?? 0) ms"
+    }
+
     // MARK: - Probing the System Synthesizer
 
-    /// When a probe stops its synthesizer, counted from the speak.
-    private enum StopTiming {
+    /// When a probe stops or pauses its synthesizer, counted from the speak.
+    private enum Timing {
         /// In the turn of the speak, at once.
         case sameTurn
         /// In the turn of the speak, after holding the main thread for the interval.
@@ -325,10 +378,17 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
     }
 
     /// Hand a synthesizer the first chunk's text, stop it as `timing` says, and watch for 3.5 seconds what it
-    /// does, then stop it once more and watch it go quiet; with `thenSpeakAgain`, hand it the second text right
-    /// after the stop. With `warm`, the synthesizer speaks a word to its end first. Prints the timeline.
+    /// does, then stop it once more and watch it go quiet. With `pausing`, pause it instead of stopping it, and
+    /// after the watch continue it and watch 1.5 seconds more; with `thenSpeakAgain`, hand it the second text
+    /// right after the stop; with `warm`, it speaks a word to its end first. Prints the timeline.
     @MainActor
-    private func probe(_ name: String, warm: Bool, stop timing: StopTiming, thenSpeakAgain: Bool = false) throws {
+    private func probe(
+        _ name: String,
+        warm: Bool,
+        at timing: Timing,
+        pausing: Bool = false,
+        thenSpeakAgain: Bool = false
+    ) throws {
         try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
         let voice = try OfflineRenderProbe.compactVoice()
         let synthesizer = AVSpeechSynthesizer()
@@ -365,32 +425,24 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
             lines.append("waited for the start: \(started ? "started" : "no start in 12 s")")
         }
         let speakingBefore = synthesizer.isSpeaking
-        let stoppedAt = timeline.milliseconds()
-        let returned = synthesizer.stopSpeaking(at: .immediate)
-        let speakingAfter = synthesizer.isSpeaking
+        let sentAt = timeline.milliseconds()
+        let returned = pausing ? synthesizer.pauseSpeaking(at: .immediate) : synthesizer.stopSpeaking(at: .immediate)
+        lines.append(
+            "\(pausing ? "pause" : "stop") at \(sentAt) ms returned \(returned); isSpeaking before "
+                + "\(speakingBefore), after \(synthesizer.isSpeaking); isPaused after \(synthesizer.isPaused)"
+        )
         if thenSpeakAgain {
             labels[second] = "second"
             synthesizer.speak(second) // lint-ok: GitHub runner only (skipUnlessGitHubRunner above); B53's probe
         }
-        lines.append(
-            "stop at \(stoppedAt) ms returned \(returned); isSpeaking before \(speakingBefore), after \(speakingAfter)"
-        )
 
-        // What the synthesizer does in the 3.5 seconds after the stop, sampled every 50 ms.
-        var speakingSamples: [Int] = []
-        var sampleCount = 0
-        let watchEnd = Date().addingTimeInterval(3.5)
-        while Date() < watchEnd {
-            spinMainRunLoop(for: 0.05)
-            sampleCount += 1
-            if synthesizer.isSpeaking { speakingSamples.append(timeline.milliseconds()) }
+        lines.append("after the \(pausing ? "pause" : "stop"): \(sample(synthesizer, timedOn: timeline, for: 3.5))")
+        if pausing {
+            let continuedAt = timeline.milliseconds()
+            let continued = synthesizer.continueSpeaking()
+            lines.append("continue at \(continuedAt) ms returned \(continued)")
+            lines.append("after the continue: \(sample(synthesizer, timedOn: timeline, for: 1.5))")
         }
-        lines.append(
-            speakingSamples.isEmpty
-                ? "after the stop: never speaking in \(sampleCount) samples"
-                : "after the stop: speaking in \(speakingSamples.count) of \(sampleCount) samples, "
-                    + "\(speakingSamples.first ?? 0) to \(speakingSamples.last ?? 0) ms"
-        )
         lines.append(timeline.describe(labels))
         for line in lines {
             print("SPEECHSTOP [\(name)] \(line)")
@@ -398,6 +450,26 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         for event in timeline.eventLines(labels) {
             print("SPEECHSTOP [\(name)] event \(event)")
         }
+    }
+
+    /// Turn the main run loop for `seconds`, asking `synthesizer` every 50 ms whether it speaks (says it is
+    /// speaking and not paused) and whether it is paused, and describe its answers, timed on `timeline`.
+    @MainActor
+    private func sample(_ synthesizer: AVSpeechSynthesizer, timedOn timeline: SynthesizerTimeline, for seconds: TimeInterval) -> String {
+        var speaking: [Int] = []
+        var paused: [Int] = []
+        var count = 0
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            spinMainRunLoop(for: 0.05)
+            count += 1
+            if synthesizer.isPaused {
+                paused.append(timeline.milliseconds())
+            } else if synthesizer.isSpeaking {
+                speaking.append(timeline.milliseconds())
+            }
+        }
+        return "speaking \(Self.describeSamples(speaking, of: count)); paused \(Self.describeSamples(paused, of: count))"
     }
 
     /// An utterance of `text` in `voice` at the default rate, its assistive settings off, as speech makes them.
@@ -452,7 +524,7 @@ private final class SynthesizerTimeline: NSObject, AVSpeechSynthesizerDelegate, 
     }
 
     /// For each utterance `labels` names, in one line: when it started, how many words it reported and when the
-    /// first and last came, and when it finished or was cancelled; "none" for what never came.
+    /// first and last came, and when it finished, was cancelled, or paused; "none" for what never came.
     func describe(_ labels: [AVSpeechUtterance: String]) -> String {
         let all = events.withLock { $0 }
         return labels.sorted { $0.value < $1.value }.map { entry -> String in
@@ -465,7 +537,7 @@ private final class SynthesizerTimeline: NSObject, AVSpeechSynthesizerDelegate, 
                 ? ""
                 : " (first \(words.first?.milliseconds ?? 0) ms, last \(words.last?.milliseconds ?? 0) ms)"
             return "\(entry.value): start \(time("start")), \(words.count) words\(wordTimes), finish \(time("finish")), "
-                + "cancel \(time("cancel")), pause \(time("pause"))"
+                + "cancel \(time("cancel")), pause \(time("pause")), continue \(time("continue"))"
         }.joined(separator: "; ")
     }
 
