@@ -21,6 +21,8 @@ ROOT = Path(voprobe.AGENTS).parents[1]
 # The two Swift probes: the iPhone's interface test and the Mac's plain program.
 IPHONE_PROBE = ROOT / "TextMouthiOSUITests" / "VoiceOverProbeUITests.swift"
 MAC_PROBE = voprobe.PROBE_SOURCE
+# The teardown block the interface tests share, which turns VoiceOver off however a test ends.
+TEARDOWN = ROOT / "TextMouthiOSUITests" / "VoiceOverProbeTeardown.swift"
 # A developer folder made up for the tests (what `xcode-select -p` prints).
 DEVELOPER = "/Apps/Xcode-27.app/Contents/Developer"
 
@@ -240,14 +242,17 @@ class TheSwiftProbesTests(unittest.TestCase):
                 flag = self.position(body, r"XCTSkipUnless\(ProcessInfo\.processInfo\.environment\[Self\.probeVariable\]", "flag")
                 service = self.position(body, r"XCUIDevice\.shared\.voiceOverService", "the service")
                 already_on = self.position(body, r"XCTSkipIf\(service\.isEnabled", "the check that VoiceOver is off")
-                teardown = self.position(body, r"turnOffAtTheEnd\(service", "the teardown that turns VoiceOver off")
+                teardown = self.position(body, r"turnVoiceOverOffAtTheEnd\(service", "the teardown that turns VoiceOver off")
                 enable = self.position(body, r"service\.enable\(\)", "enable")
                 self.assertLess(flag, service, "the skip without the variable comes before the service is reached")
                 self.assertLess(already_on, enable, "a VoiceOver that is on already is left alone")
                 self.assertLess(teardown, enable, "the teardown that turns VoiceOver off is in place before it is turned on")
-        # The helper every test calls: a teardown block that turns VoiceOver off whatever the budget says.
-        helper = code[self.position(code, r"func turnOffAtTheEnd\(", "the helper"):]
-        self.assertRegex(helper, r'addTeardownBlock \{[^}]*action\("disable", ignoringBudget: true\) \{ try service\.disable\(\) \}')
+
+    def test_the_shared_teardown_turns_voiceover_off_whatever_the_budget_says(self):
+        # The helper every interface test calls, on both platforms: a teardown block whose first call turns VoiceOver off.
+        code = code_of(TEARDOWN)
+        helper = code[self.position(code, r"func turnVoiceOverOffAtTheEnd\(", "the helper"):]
+        self.assertRegex(helper, r'addTeardownBlock \{\s*record\.action\("disable", ignoringBudget: true\) \{ try service\.disable\(\) \}')
 
     def test_the_mac_program_refuses_before_it_touches_voiceover_and_turns_it_off_after_its_walk(self):
         code = code_of(MAC_PROBE)

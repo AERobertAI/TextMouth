@@ -10,7 +10,7 @@ import XCTest
 /// (Scripts/agents/runner_voiceover_probe.py). No train, suite, scheme, or command on the development Mac sets it, and
 /// without it each test skips at once, before it launches anything. Each also leaves VoiceOver alone when VoiceOver is on
 /// already, and turns VoiceOver off in a teardown block added before VoiceOver is turned on, which runs however the test
-/// ends.
+/// ends (`turnVoiceOverOffAtTheEnd`, which the Mac's probe shares).
 ///
 /// Every call is written as it returns (`VoiceOverProbeRecord`), on a line that begins `VOPROBE iphone` (or
 /// `VOPROBE iphone-focus`), so the job's log (ios-ui.log) keeps the record even when a call never returns; the whole list is
@@ -63,7 +63,7 @@ final class VoiceOverProbeUITests: TextMouthUITestCase {
         let app = try launchIntoTheReader()
         let shown = try elementsInOrder(of: app).prefix(12)
         record.note("the reader is open at \(record.elapsed) s; its first elements: \(Self.describe(Array(shown)))")
-        turnOffAtTheEnd(service, record: record, app: app)
+        turnVoiceOverOffAtTheEnd(service, record: record)
         record.action("enable") { try service.enable() }
         record.note("after enable: isEnabled \(service.isEnabled), \(service.debugDescription)")
         record.walk(service, forwardMoves: Self.forwardMoves)
@@ -82,7 +82,7 @@ final class VoiceOverProbeUITests: TextMouthUITestCase {
         let record = VoiceOverProbeRecord(place: "iphone-focus", budget: Self.budget)
         let app = try launchIntoTheReader()
         try pressPlay(in: app)
-        turnOffAtTheEnd(service, record: record, app: app)
+        turnVoiceOverOffAtTheEnd(service, record: record)
         guard record.action("enable", { try service.enable() }) else {
             return XCTFail("VoiceOver did not start:\n" + record.lines.joined(separator: "\n"))
         }
@@ -105,26 +105,5 @@ final class VoiceOverProbeUITests: TextMouthUITestCase {
             next.hasPrefix(Self.elementAfterFocusControl),
             "VoiceOver's next element was not the one after \(Self.focusControl), so its focus had moved: \(next)"
         )
-    }
-
-    /// Turns VoiceOver off when the test ends, however it ends, then keeps the record. Called before VoiceOver is turned
-    /// on, so that no test can leave it on.
-    @available(iOS 27.0, *)
-    private func turnOffAtTheEnd(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord, app: XCUIApplication) {
-        addTeardownBlock { [weak self] in
-            record.action("disable", ignoringBudget: true) { try service.disable() }
-            record.note("after disable: isEnabled \(service.isEnabled); total \(record.elapsed) s")
-            self?.keep(record, of: app)
-        }
-    }
-
-    /// Attaches the record's lines and a screenshot of the app, both kept whatever the outcome.
-    @available(iOS 27.0, *)
-    private func keep(_ record: VoiceOverProbeRecord, of app: XCUIApplication) {
-        let list = XCTAttachment(string: record.lines.joined(separator: "\n"))
-        list.name = "VoiceOver probe: every call (\(record.place))"
-        list.lifetime = .keepAlways
-        add(list)
-        keepScreenshot(of: app, named: "VoiceOver probe: the screen at the end (\(record.place))")
     }
 }
