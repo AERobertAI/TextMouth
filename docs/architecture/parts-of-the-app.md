@@ -59,20 +59,24 @@ ReaderWindowContent keeps that SleepTimerService above the books the window show
 Readers share ReadingStatsService.shared, TextSubstitutionService.shared, ReaderAutoplayRequests.shared, ReadingListOpenRequests.shared, and SpeechRenderCoordinator.shared, and, through ReaderCloudServices, the installed book storage, BookCloudStates.shared, and ReaderWorkingCopies.shared.
 
 ## The source folders
-<!-- id: source-folders; keys: project layout, directory structure, where code lives, xcodegen, file tree, target membership; src: TextMouth/App/, TextMouth/Models/, TextMouth/Parsers/, TextMouth/Services/, TextMouth/Services/Feeds/, TextMouth/Services/AudioEditing/, TextMouth/Services/Export/, TextMouth/Services/MP3/, Vendor/lame/, TextMouth/ViewModels/, TextMouth/Views/, TextMouth/Phone/, TextMouth/Platform/, project.yml -->
+<!-- id: source-folders; keys: project layout, directory structure, where code lives, xcodegen, file tree, target membership; src: TextMouth/Base/, TextMouth/Archives/, TextMouth/Feeds/, TextMouth/Search/, TextMouth/Export/, TextMouth/App/, TextMouth/Models/, TextMouth/Parsers/, TextMouth/Services/, TextMouth/Services/Feeds/, TextMouth/Services/AudioEditing/, TextMouth/Services/Export/, TextMouth/Services/MP3/, Vendor/lame/, TextMouth/ViewModels/, TextMouth/Views/, TextMouth/Phone/, TextMouth/Platform/, project.yml -->
 
 The source folders:
 
-- App: the entry point, the delegate, the menu commands, the build identity, the process runtime (TextMouthRuntime), and the check made before quitting.
-- Models: value types and small rule tables, such as Book, BookInfo, Library, BookContentIndex, SettingsPolicy, StoredPreference, and the wording helpers.
-- Parsers: one reader per format, each turning a source file into DocumentContent (chapters, headings, and an index), plus shared readers for archives, packages, and text encodings.
+- The six libraries ([The libraries](libraries.md)), each a folder built as a static library for both apps, whose files are in no app target:
+  - Base: the interface-text engine (Base/InterfaceText), the diagnostic log, the process runtime (TextMouthRuntime), StoredPreference, and the small helpers below everything;
+  - Archives: the decompressors and the archive limits;
+  - Parsers: one reader per format, each turning a source file into DocumentContent (chapters, headings, and an index), plus shared readers for archives, packages, and text encodings;
+  - Feeds, Search, and Export: the feed readers and network, the search engines, and the export writers that need no AppKit, SwiftUI, or braille translator.
+- App: the entry point's seams (LaunchSeams), the menu commands, and the check made before quitting.
+- Models: value types and small rule tables, such as Book, BookInfo, Library, BookContentIndex, SettingsPolicy, and the wording helpers.
 - Services: everything that owns a file, a queue, or a system resource.
   - InProcessEngine, which runs a C library inside the app on a thread of its own with a time limit, since the iPhone starts no helper program, timed by RunningClock:
     - liblouis, for braille (see [Imports: braille tables and the translator](state/imports-braille-tables.md));
     - FFmpeg's session (see [Imports: audio only FFmpeg reads](state/imports-audio-ffmpeg.md));
-  - Services/Feeds holds the feed engine, whose FeedCenter.shared LibraryViewModel starts and offers as feeds;
+  - Services/Feeds holds the feed engine, whose FeedCenter.shared LibraryViewModel starts and offers as feeds, over the readers and network of the Feeds library;
   - Services/AudioEditing the audio editing engine, which works without a window (see [Audio edits](state/audio-edits.md));
-  - Services/Export the model, walker, and writers of text export, which the Export dialog's Convert to picker chooses among (see [Exports](state/exports.md));
+  - Services/Export the app's side of text export: the braille writers, which need the braille translator, and what ties a Book or a Transcript to the Export library's model, walker, and writers, which the Export dialog's Convert to picker chooses among (see [Exports](state/exports.md));
   - Services/Sync, whose pure types are in Models/Sync, the library sync (see [Library sync](state/library-sync.md));
   - and Services/MP3 the MP3 encoder over the LAME library that project.yml builds from Vendor/lame (see MP3 files TextMouth writes in [Audio edits](state/audio-edits.md)).
 - ViewModels: LibraryViewModel and ReaderViewModel, each split into extensions by topic, plus SettingsViewModel, BookSearchModel, and LibraryBookUpdates.

@@ -4,9 +4,9 @@
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 
 ## ImportCancellation.throwIfCancelled
-<!-- id: importcancellation-throwifcancelled; keys: cooperative cancellation, abort import, long loop, cancel check; src: TextMouth/Services/ArchiveExtraction.swift -->
+<!-- id: importcancellation-throwifcancelled; keys: cooperative cancellation, abort import, long loop, cancel check; src: TextMouth/Base/ImportCancellation.swift -->
 
-ImportCancellation.throwIfCancelled() (Services/ArchiveExtraction.swift): the one question a reader that starts no helper process asks to hear Cancel in the import overlay.
+ImportCancellation.throwIfCancelled() (Base/ImportCancellation.swift): the one question a reader that starts no helper process asks to hear Cancel in the import overlay.
 It throws ImportCancelled, as a cancelled textutil conversion ends, and does nothing outside an import (a reader window, startup maintenance, Redo Text Extraction).
 Call it in a loop of a reader that can run long.
 The rich text, DOCX, MOBI, KFX, OpenDocument, Word 2003 XML, and Word 97-2003 readers ask it.
