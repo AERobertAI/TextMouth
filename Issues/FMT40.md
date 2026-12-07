@@ -2,7 +2,7 @@
 id: FMT40
 title: eBraille (.ebrl)
 kind: format
-status: open
+status: in-progress
 priority: P2
 platform: mac
 assignee: ebrlreader
