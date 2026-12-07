@@ -1381,6 +1381,12 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         /// log says how long after it the synthesizer was found speaking it;
         /// nil while speech still holds it.
         var letGoAt: UInt64?
+        /// Whether the stop that let go of it was refused: the synthesizer
+        /// said it stopped nothing (`sendDirectStop()`), as it does before
+        /// it has started what it was handed, which it then speaks all the
+        /// same (B53). A start of it heard after such a stop is of an
+        /// utterance being spoken, not one a stop reached.
+        var stopRefused = false
     }
 
     /// A chunk handed to the synthesizer to follow the one speaking.
@@ -2027,14 +2033,16 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// Every utterance speech handed the synthesizer and still held is let
     /// go of now, before the stop is sent, so that the synthesizer is
     /// stopped should it start one all the same
-    /// (`stopLetGoUtterance(_:)`, B53).
+    /// (`stopLetGoUtterance(_:)`, B53). A stop the synthesizer refuses
+    /// marks them (`HandedUtterance.stopRefused`).
     private func stopDirectSynthesizer() {
         #if os(iOS)
         directPace = nil
         #endif
         stopDirectWatchdogs()
         let letGoAt = DispatchTime.now().uptimeNanoseconds
-        for index in handedUtterances.indices where handedUtterances[index].letGoAt == nil {
+        let lettingGo = handedUtterances.indices.filter { handedUtterances[$0].letGoAt == nil }
+        for index in lettingGo {
             handedUtterances[index].letGoAt = letGoAt
         }
         liveDirectUtterance = nil
@@ -2042,7 +2050,25 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         // one too; any callback for it is then for no chunk at all.
         queuedDirectChunk = nil
         clearDirectSleepFadeState()
-        directSynth.stopSpeaking(at: .immediate)
+        if !sendDirectStop() {
+            for index in lettingGo {
+                handedUtterances[index].stopRefused = true
+            }
+        }
+    }
+
+    /// Stop the synthesizer speech speaks with at once, and say whether it
+    /// stopped anything. On GitHub's runner a stop sent before the
+    /// synthesizer reported itself speaking, in the turn of the speak,
+    /// returned false and did nothing: the synthesizer started the
+    /// utterance 4 to 11 ms later and spoke it to its end; sent once it
+    /// reported itself speaking, the stop returned true and held (B53,
+    /// train 1207-0325). While a recorder stands in for the synthesizer, the
+    /// test says what the stop returns (`_directStopRefusedForTesting`).
+    private func sendDirectStop() -> Bool {
+        let stopped = directSynth.stopSpeaking(at: .immediate)
+        guard _directUtteranceRecorderForTesting == nil else { return !_directStopRefusedForTesting }
+        return stopped
     }
 
     /// Stop the synthesizer that started `started`, should `started` be an
@@ -2056,7 +2082,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// A start heard after the stop may have been made before it, the stop
     /// then reaching the utterance: a start's work waits for a turn of the
     /// main queue, so when a start is heard says nothing of when it was
-    /// made. So:
+    /// made. A stop the synthesizer refused (`HandedUtterance.stopRefused`)
+    /// reached nothing, so a start after it is of an utterance being
+    /// spoken. So:
     ///
     /// - On a synthesizer speech has replaced, which holds nothing speech
     ///   wants, and on the one speech speaks with while speech holds
@@ -2065,9 +2093,10 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     ///   (`stopLetGoUtterance(at:_:)`); a stop that had reached the
     ///   utterance is sent again, which changes nothing.
     /// - While live speech waits behind it, a stop would take that speech
-    ///   from the queue too, so the utterance is checked at the next tick
-    ///   instead (`checkLetGoStart(_:)`), and the start is left to the
-    ///   caller.
+    ///   from the queue too, to be handed over again. After a refused stop
+    ///   the synthesizer is stopped at once all the same; otherwise the
+    ///   utterance is checked at the next tick (`checkLetGoStart(_:)`),
+    ///   and the start is left to the caller.
     ///
     /// - Returns: Whether `started` was an utterance speech let go of, and
     ///   its synthesizer is stopped. A start this leaves, and one of an
@@ -2077,7 +2106,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         guard let index = handedUtterances.firstIndex(where: { $0.utterance === started.utterance }),
               handedUtterances[index].letGoAt != nil else { return false }
         let stale = handedUtterances[index]
-        if stale.synthesizer === directSynth, usingDirectMode, liveDirectUtterance != nil {
+        if stale.synthesizer === directSynth, usingDirectMode, liveDirectUtterance != nil, !stale.stopRefused {
             checkLetGoStart(stale.utterance)
             return false
         }
@@ -2100,8 +2129,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     private func stopLetGoUtterance(at index: Int, _ happened: String) {
         let stale = handedUtterances[index]
         let heard = Self.milliseconds(since: stale.letGoAt ?? DispatchTime.now().uptimeNanoseconds)
+        let refused = stale.stopRefused ? " with a stop the synthesizer refused" : "" // l10n: no (written to the debug log)
         // Its offset and length, never its words.
-        let line = "DIRECT_STALE_STOPPED: offset=\(stale.offset) len=\(stale.length): \(happened) \(heard) ms after speech let go of it" // l10n: no (written to the debug log)
+        let line = "DIRECT_STALE_STOPPED: offset=\(stale.offset) len=\(stale.length): \(happened) \(heard) ms after speech let go of it\(refused)" // l10n: no (written to the debug log)
         if stale.synthesizer !== directSynth {
             handedUtterances.removeAll { $0.synthesizer === stale.synthesizer }
             transitionLog(.event, "\(line), on a replaced synthesizer; that synthesizer stopped")
@@ -2126,12 +2156,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// Check `utterance`, which speech let go of and its synthesizer has
     /// started, with live speech waiting behind it, at the next tick of a
     /// watchdog timer, half a second on (`directWatchdogInterval`). A stop
-    /// that reached it brings its cancel at once, and live speech starts
-    /// only once it has ended; either forgets it among the handed
-    /// utterances. Still kept at the tick, it is being spoken, or held
-    /// paused, and is stopped then (`letGoStartCheckTicked()`). Any stop of
-    /// speech's meanwhile ends the check (`stopDirectWatchdogs()`): that
-    /// stop reaches the utterance, which has started.
+    /// that reached it brings its cancel first, within 0.2 s on GitHub's
+    /// runner (train 1207-0325), and live speech starts only once it has
+    /// ended; either forgets it among the handed utterances. Still kept at
+    /// the tick, it is being spoken, or held paused, and is stopped then
+    /// (`letGoStartCheckTicked()`). Any stop of speech's meanwhile ends the
+    /// check (`stopDirectWatchdogs()`): that stop reaches the utterance,
+    /// which has started.
     private func checkLetGoStart(_ utterance: AVSpeechUtterance) {
         stopLetGoStartCheck()
         letGoStartUnderCheck = utterance
@@ -3137,6 +3168,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// deliver the synthesizer's callbacks for them without a sound. Nil, as
     /// in the app, hands them to the synthesizer.
     var _directUtteranceRecorderForTesting: ((AVSpeechUtterance) -> Void)?
+
+    /// Whether a stop of direct speech is refused while a recorder stands in
+    /// for the synthesizer (`_directUtteranceRecorderForTesting`), as the
+    /// synthesizer refuses a stop sent before it has started what it was
+    /// handed (`sendDirectStop()`, B53). False, the default, answers as a
+    /// synthesizer that had started it.
+    var _directStopRefusedForTesting = false
 
     /// The synthesizer direct speech hands its utterances to now, so hosted
     /// tests can see it replaced after the system cancelled an utterance.

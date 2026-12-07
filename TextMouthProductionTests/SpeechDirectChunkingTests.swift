@@ -224,8 +224,10 @@ final class SpeechDirectChunkingTests: XCTestCase {
     // waits behind it, the utterance is checked at the next tick: one the
     // stop reached has ended by then, or been passed by the live speech's
     // start; one not ended is stopped, and what speech handed since, which
-    // that stop takes from the queue, is handed over again. Real speech is
-    // measured on GitHub's runners (`SpeechStopSameTurnProbeTests`).
+    // that stop takes from the queue, is handed over again. After a stop the
+    // synthesizer refused (`_directStopRefusedForTesting`), the start is of
+    // an utterance being spoken, and is stopped at once there too. Real
+    // speech is measured on GitHub's runners (`SpeechStopSameTurnProbeTests`).
 
     /// Speech stopped before its first utterance started, which the
     /// synthesizer starts all the same: the start stops the synthesizer at
@@ -469,6 +471,46 @@ final class SpeechDirectChunkingTests: XCTestCase {
         XCTAssertEqual(timers.started.count, timersBefore, "a start of an utterance speech forgot is checked")
         XCTAssertEqual(recorder.utterances.count, 3, "only the chunk after the live one was to be queued")
         XCTAssertTrue(speech.isSpeaking)
+    }
+
+    /// Speech started again in the turn it began, the synthesizer refusing
+    /// the stop between, as it refuses one sent before it has started what
+    /// it was handed: a start of the first text after that stop is of a
+    /// text being spoken, so the synthesizer is stopped at once and the
+    /// second text handed over again, with no tick to wait for. Before,
+    /// the first text's first word could be heard while the check waited
+    /// half a second.
+    func testAStaleStartAfterARefusedStopIsStoppedAtOnce() throws {
+        // No timer ticks here: a start left to a check would stop nothing.
+        let (speech, recorder) = makeDirectSpeech()
+        defer { speech.stop() }
+        speech._directStopRefusedForTesting = true
+        speech.speak(Self.longText)
+        speech.speak(Self.longText, fromCharOffset: 50_000)
+        let first = try handedOver(0, by: recorder)
+        let second = try handedOver(1, by: recorder)
+        let start = chunk(at: 50_000, size: SpeechService.directModeFirstChunkSize).start
+
+        report(start: first, to: speech)
+
+        let lines = speech.recentTransitionLines.lines.map(\.message)
+        let stopped = lines.filter {
+            $0.hasPrefix("DIRECT_STALE_STOPPED: offset=0 len=\(first.speechString.utf16.count): its start heard ")
+        }
+        XCTAssertEqual(stopped.count, 1, "\(lines)")
+        XCTAssertTrue(
+            stopped.first?.hasSuffix(
+                " ms after speech let go of it with a stop the synthesizer refused; synthesizer stopped, "
+                    + "speaking again from offset=\(start)"
+            ) == true,
+            "\(lines)"
+        )
+        XCTAssertFalse(lines.contains { $0.hasPrefix("DIRECT_START_IGNORED") }, "\(lines)")
+        XCTAssertEqual(recorder.utterances.count, 3, "the second text was not handed over again")
+        let again = try handedOver(2, by: recorder)
+        XCTAssertEqual(again.speechString, second.speechString, "the second text was not handed over again from its start")
+        XCTAssertTrue(speech.isSpeaking)
+        XCTAssertFalse(speech.isPaused)
     }
 
     // MARK: - Markup
