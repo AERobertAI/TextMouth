@@ -5,7 +5,7 @@ import Foundation
 /// load the same page.
 ///
 /// The script is TextMouth's own. It runs in a content world of its own
-/// (`FormattedTextCoordinator.world`), where the page's scripts, which never
+/// (`FormattedTextLockdown.world`), where the page's scripts, which never
 /// run at all, could not reach it, and it is the only thing in the page that
 /// talks to the app.
 enum FormattedTextScript {
