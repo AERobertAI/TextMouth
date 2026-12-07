@@ -138,6 +138,13 @@ enum AudioMediaProbe {
     /// The decoding check: why the track of a job fails to decode, or nil. A test passes its own to hold the check.
     typealias DecodeCheck = @Sendable (DecodeJob) -> AudioMediaProblem?
 
+    /// Makes the reader of one decode of a job's asset: `appReader` in the app. A test passes one whose calls it
+    /// records or holds (`decodingProblem(job:makingReadersWith:)`).
+    typealias ReaderMaker = @Sendable (AVAsset) throws -> AVAssetReader
+
+    /// The reader the app decodes with: Apple's own.
+    static let appReader: ReaderMaker = { try AVAssetReader(asset: $0) } // lint-ok: reads duration(of:)'s asset, refused first by isNeverDecodedInApp
+
     /// The check the app uses.
     static let defaultDecodeCheck: DecodeCheck = { job in decodingProblem(job: job) }
 
@@ -250,11 +257,15 @@ enum AudioMediaProbe {
     /// tests after the hung one failed with it, so the check runs on a dispatch queue, where a thread held for ever
     /// costs nothing else.
     ///
-    /// Past the deadline the readers of the job are told to stop (`AVAssetReader.cancelReading()`, which is meant to
-    /// end a blocked read; whether it does for a read that hangs has not been seen) and the probe answers nil: the
-    /// file is not shown to be undecodable, so it passes on its header's length, as a file whose reader cannot be
-    /// used at all already does. Refusing it instead would turn a slow disk into a "damaged" book. A check that still
-    /// does not return keeps one dispatch thread, and its answer, if it ever comes, is dropped.
+    /// Past the deadline the probe answers nil: the file is not shown to be undecodable, so it passes on its header's
+    /// length, as a file whose reader cannot be used at all already does. Refusing it instead would turn a slow disk
+    /// into a "damaged" book. The deadline marks the job abandoned (`DecodeJob.abandon()`) and calls nothing of the
+    /// check's: `AVAssetReader` is not Sendable, and its `cancelReading()` "should not be called concurrently with any
+    /// calls to `copyNextSampleBuffer`" (AVAssetReader.h). While the deadline cancelled the job's readers from its own
+    /// thread, the iPhone app ended in `EXC_BAD_ACCESS` inside `-[AVAssetReader startReading]` on this queue (B55).
+    /// The check looks at the mark itself, between its calls (`decodesSamples`): once abandoned it starts no reader,
+    /// cancels the one it has on its own thread, and answers nil too. A check that never returns from one of Apple's
+    /// calls keeps one dispatch thread and its reader, and its answer, if it ever comes, is dropped.
     private static func decodingProblemOffThePool(
         _ job: DecodeJob,
         using check: @escaping DecodeCheck,
@@ -270,26 +281,26 @@ enum AudioMediaProbe {
                 if first { continuation.resume(returning: problem) }
             }
             decodeQueue.async { answer(check(job)) }
-            // The deadline holds the job weakly. A check that answers in time frees the job (the file's asset, its
-            // track, and the readers the check made) as soon as it returns, not a whole deadline later: an import
-            // probes many files a minute, and each job kept until its deadline kept that file's readers open. A
-            // check still running holds the job itself, so at the deadline its readers are still reached.
+            // The deadline holds the job weakly. A check that answers in time frees the job (the file's asset and
+            // its track) as soon as it returns, not a whole deadline later: an import probes many files a minute. A
+            // check still running holds the job itself, so at the deadline it is still there to be marked. It is
+            // marked before the probe answers, so whoever hears the answer finds the check already told to stop.
             DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + deadline) { [weak job] in
-                job?.cancelReaders()
+                job?.abandon()
                 answer(nil)
             }
         }
     }
 
     /// `@unchecked Sendable`: a track, its asset, and the span to check, on their way to `decodeQueue`, used there by
-    /// one decoding check alone; the readers that check makes are listed under `lock`, so that the probe, when it
-    /// stops waiting, can tell them to stop from another thread.
+    /// one decoding check alone, on its one thread; the only thing another thread touches is the mark that the probe
+    /// stopped waiting, under its own lock (`abandoned`).
     final class DecodeJob: @unchecked Sendable {
         let track: AVAssetTrack
         let asset: AVAsset
         let span: ClosedRange<TimeInterval>
-        private let lock = NSLock()
-        private var readers: [AVAssetReader] = []
+        /// Whether the probe has stopped waiting for the check (`abandon()`).
+        private let abandoned = OSAllocatedUnfairLock(initialState: false)
 
         init(track: AVAssetTrack, asset: AVAsset, span: ClosedRange<TimeInterval>) {
             self.track = track
@@ -297,36 +308,41 @@ enum AudioMediaProbe {
             self.span = span
         }
 
-        /// Lists `reader`, so that `cancelReaders()` reaches it.
-        func add(_ reader: AVAssetReader) {
-            lock.lock()
-            defer { lock.unlock() }
-            readers.append(reader)
+        /// Marks the job abandoned: the probe has stopped waiting for its check, which stops at its next step
+        /// (`AudioMediaProbe.decodesSamples`). Called from the deadline's thread; it calls nothing of the check's.
+        func abandon() {
+            abandoned.withLock { $0 = true }
         }
 
-        /// Tells every reader the check made to stop.
-        func cancelReaders() {
-            lock.lock()
-            let listed = readers
-            lock.unlock()
-            for reader in listed { reader.cancelReading() }
+        /// Whether the probe has stopped waiting for the check.
+        var isAbandoned: Bool {
+            abandoned.withLock { $0 }
         }
     }
 
     /// Why `track` fails to decode, checked at the opening of `span` (the
     /// seconds its samples cover) and over its final second, or nil when
-    /// both decode.
+    /// both decode. Each decode reads through a reader `makeReader` makes.
     ///
     /// Decoding blocks the calling thread for a few milliseconds (a second
-    /// and a half of audio, decoded far faster than real time).
-    private static func decodingProblem(job: DecodeJob) -> AudioMediaProblem? {
+    /// and a half of audio, decoded far faster than real time). A job the
+    /// probe has abandoned stops at its next step (`decodesSamples`) and
+    /// answers nil, as the deadline does: the check's giving up is no finding,
+    /// so whichever of the two answers reaches the probe first, the file is
+    /// not called damaged for being slow.
+    static func decodingProblem(
+        job: DecodeJob,
+        makingReadersWith makeReader: ReaderMaker = appReader
+    ) -> AudioMediaProblem? {
         let (track, asset, span) = (job.track, job.asset, job.span)
         let length = span.upperBound - span.lowerBound
         let opening = CMTimeRange(
             start: CMTime(seconds: span.lowerBound, preferredTimescale: 600),
             duration: CMTime(seconds: min(openingCheckDuration, length), preferredTimescale: 600)
         )
-        guard decodesSamples(of: track, in: asset, within: opening, job: job) else { return .cannotDecode }
+        guard decodesSamples(of: track, in: asset, within: opening, job: job, makeReader: makeReader) else {
+            return job.isAbandoned ? nil : .cannotDecode
+        }
 
         // From one second before the declared end to whatever end the
         // file really has.
@@ -334,21 +350,30 @@ enum AudioMediaProbe {
             start: CMTime(seconds: max(span.lowerBound, span.upperBound - endingCheckDuration), preferredTimescale: 600),
             duration: .positiveInfinity
         )
-        guard decodesSamples(of: track, in: asset, within: ending, job: job) else { return .endsEarly }
+        guard decodesSamples(of: track, in: asset, within: ending, job: job, makeReader: makeReader) else {
+            return job.isAbandoned ? nil : .endsEarly
+        }
         return nil
     }
 
     /// Whether `track` decodes to at least one sample within `range`, read
-    /// to the range's end through `AVAssetReader` as linear PCM, without
-    /// the reader failing on the way.
+    /// to the range's end through a reader `makeReader` makes, as linear
+    /// PCM, without the reader failing on the way; false for a job the probe
+    /// has abandoned (`DecodeJob.abandon()`).
+    ///
+    /// Every call on the reader is made here, on the check's one thread,
+    /// never concurrently with another (`decodingProblemOffThePool` says
+    /// why). The mark of an abandoned job is looked at before the reader is
+    /// made, once its start has returned, and before each read; a reader the
+    /// probe gave up on is cancelled here, between its calls.
     private static func decodesSamples(
         of track: AVAssetTrack,
         in asset: AVAsset,
         within range: CMTimeRange,
-        job: DecodeJob
+        job: DecodeJob,
+        makeReader: ReaderMaker
     ) -> Bool {
-        guard let reader = try? AVAssetReader(asset: asset) else { return false }
-        job.add(reader)
+        guard !job.isAbandoned, let reader = try? makeReader(asset) else { return false }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [AVFormatIDKey: kAudioFormatLinearPCM])
         // The samples are only counted, never kept, so no copy is needed.
         output.alwaysCopiesSampleData = false
@@ -358,8 +383,14 @@ enum AudioMediaProbe {
         guard reader.startReading() else { return false }
 
         var decodedSamples = 0
-        while let buffer = output.copyNextSampleBuffer() {
+        while !job.isAbandoned, let buffer = output.copyNextSampleBuffer() {
             decodedSamples += CMSampleBufferGetNumSamples(buffer)
+        }
+        // The probe stopped waiting: nothing more is read, and no read-ahead
+        // goes on for it.
+        if job.isAbandoned {
+            reader.cancelReading()
+            return false
         }
         return reader.status == .completed && decodedSamples > 0
     }
