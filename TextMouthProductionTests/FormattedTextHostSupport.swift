@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import WebKit
 import XCTest
 @testable import TextMouth
@@ -88,6 +89,35 @@ final class FormattedTextHost {
     func takeDown() {
         window.contentView = NSView()
         window.close()
+    }
+}
+
+// MARK: - A Client WebKit Answers
+
+extension XCTestCase {
+    /// Skips the running test where this test host is not a trusted
+    /// accessibility client, since WebKit then gives it none of the
+    /// formatted text's accessibility tree; where it is trusted, a tree that
+    /// never appears is the test's own failure.
+    ///
+    /// WebKit builds the tree at the first request of any client, but a
+    /// page's web content process answers a client only when the app says
+    /// that client holds the Accessibility permission (WebKit's
+    /// `WebProcessProxy::requestAXAuthenticationDecision`, a check of the
+    /// privacy database since 2020). The tests' client is the test host
+    /// itself: one that xcodebuild started was not trusted on this Mac (TL33)
+    /// and saw no web area on GitHub's runner (train 1207-1453), and an
+    /// XCTest run started from a shell whose app holds the permission saw
+    /// the whole tree (FR78's builder, `FORMATTED_AX elements=31`).
+    /// `AXIsProcessTrusted()` asks the same database about this process,
+    /// and never shows the permission's dialog.
+    func skipUnlessTrustedAccessibilityClient() throws {
+        guard AXIsProcessTrusted() else {
+            throw XCTSkip(
+                "This test host lacks the Accessibility permission, and WebKit gives the formatted text's accessibility tree "
+                    + "only to a client that holds it; the follow-up is a Mac UI test on GitHub that reads the tree through XCUIElement"
+            )
+        }
     }
 }
 

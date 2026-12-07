@@ -40,10 +40,13 @@ final class FormattedTextAccessibilityTreeTests: XCTestCase {
     /// The tree of the sample chapter: the web area's name and kind, the
     /// headings' levels, the paragraphs' texts, the figure, and the page
     /// breaks. The line `FORMATTED_AX elements=N` says how much of the tree
-    /// this test host shows; with no web area in it, the test fails and says
-    /// so. GitHub's runner shows none (train 1207-1453), so the class is left
-    /// out there (`Scripts/agents/runner-skips.conf`).
+    /// this test host shows. A host WebKit does not answer, one without the
+    /// Accessibility permission, skips (`skipUnlessTrustedAccessibilityClient`);
+    /// in one it answers, a tree with no web area fails. GitHub's runner
+    /// showed none (train 1207-1453), so the class is left out there
+    /// (`Scripts/agents/runner-skips.conf`).
     func testTheTreeHoldsTheWebAreaItsHeadingsParagraphsAndPageBreaks() async throws {
+        try skipUnlessTrustedAccessibilityClient()
         let sample = Fixtures.sample()
         let host = FormattedTextHost(chapters: [sample.chapter])
         defer { host.takeDown() }
@@ -61,7 +64,7 @@ final class FormattedTextAccessibilityTreeTests: XCTestCase {
         }
         let webAreas = elements.filter { $0.role == "AXWebArea" }
         print("FORMATTED_AX elements=\(elements.count) webAreas=\(webAreas.count) seconds=\(String(format: "%.1f", Date().timeIntervalSince(began)))")
-        XCTAssertTrue(appeared, "No web area among \(elements.count) elements: WebKit's accessibility tree does not show in this test host")
+        XCTAssertTrue(appeared, "No web area among \(elements.count) elements, though this test host holds the Accessibility permission")
         guard let webArea = webAreas.first else { return }
 
         XCTAssertEqual(webAreas.count, 1)
