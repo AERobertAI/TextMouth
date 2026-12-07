@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: both
-assignee:
+assignee: formats
 created: 2026-12-06
 updated: 2026-12-06
 found-by: orchestrator
-branch:
+branch: research/formats-dec7
 merged:
 reason:
 related: FR80

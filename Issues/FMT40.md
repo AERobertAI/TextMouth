@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: mac
-assignee:
+assignee: formats
 created: 2026-10-17
-updated: 2026-11-16
+updated: 2026-12-06
 found-by: the research of 2026-10-17
-branch:
+branch: research/formats-dec7
 merged:
 reason:
 related: FMT20, FMT21
