@@ -57,10 +57,11 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
     }
 
     /// Some producers put a whole section in its heading's `par`, in a `seq`
-    /// of phrases: the name clip is the first stretch of those phrases, which
-    /// the heading begins, and it stays inside the `par`, which here holds a
-    /// second file's clip too.
-    func testAHeadingParHoldingTheWholeSectionGivesItsFirstStretch() throws {
+    /// of phrases, as one research sample does for every heading (2 to 38
+    /// phrases, 6 to 222 seconds, the heading's words in the first): the
+    /// name clip is the first phrase alone, not the stretch it begins,
+    /// which the section plays joined.
+    func testAHeadingParHoldingTheWholeSectionGivesItsFirstPhrase() throws {
         let smil = """
         <?xml version="1.0" encoding="utf-8"?>
         <smil><body><seq>
@@ -82,8 +83,10 @@ final class DAISYTalkingBookLevelsTests: XCTestCase {
         let opening = try XCTUnwrap(segments.first)
         let closing = try XCTUnwrap(segments.last)
         XCTAssertEqual(segments.count, 2)
-        XCTAssertEqual(opening.clips.map(\.file), ["a.mp3", "b.mp3"])
-        XCTAssertEqual(opening.nameClip, AudioClip(file: "a.mp3", startTime: 0, endTime: 4))
+        XCTAssertEqual(opening.clips, [
+            AudioClip(file: "a.mp3", startTime: 0, endTime: 4), AudioClip(file: "b.mp3", startTime: 0, endTime: 5)
+        ])
+        XCTAssertEqual(opening.nameClip, AudioClip(file: "a.mp3", startTime: 0, endTime: 2))
         XCTAssertEqual(closing.nameClip, AudioClip(file: "c.mp3", startTime: 0, endTime: 6))
     }
 
