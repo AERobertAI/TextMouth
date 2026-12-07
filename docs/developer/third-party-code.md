@@ -189,7 +189,7 @@ TextMouth reads Markdown through cmark-gfm directly (MarkdownTree), with no swif
   The apps and the test bundles link it once; the libraries only compile against its headers, which `TEXTMOUTH_CMARK_INCLUDES` puts on their Swift include path.
 - **The script.**
   `Scripts/vendor/swiftcmark/make_vendor.py` writes the copy from a checkout of swift-cmark, and refuses a checkout that is not at the pinned revision (`RELEASE_REVISION`).
-  - `--source DIR` names the checkout; the default is the package checkout in the main checkout's build folder, which Xcode no longer makes, so give `--source`.
+  - `--source DIR`, required, names a checkout of swift-cmark at the pinned revision; no build makes one.
   - `--output DIR` writes elsewhere; `--check` writes nothing and exits 1 if a file differs, is missing, or is extra; a file the release dropped is named and never deleted.
   - `Scripts/vendor/swiftcmark/test_make_vendor.py` tests it on a small made-up release, and `make check-selftest` runs it.
 - **To upgrade,** change `RELEASE_VERSION` and `RELEASE_REVISION` in the script, run it on the new release, and run `MarkdownTreeTests` and `MarkdownWalkCorpusTests`: the Markdown output must not change.
