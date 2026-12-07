@@ -379,19 +379,6 @@ struct ReaderLocationHeader: View {
     }
 }
 
-/// The book's text, in a scroll area VoiceOver calls "Book content", where
-/// VoiceOver and a braille display read its words whole.
-///
-/// The label names the scroll area, never the text (TODO A11). On the text
-/// it became the text's value in place of its words: while the book
-/// played, VoiceOver read "Book content" and nothing of the book; while it
-/// was paused, when the text can be selected, the value said "Book
-/// content" while the characters were the book's, and VoiceOver showed as
-/// many of them as the label has, twelve: "Where did th".
-///
-/// Only a window of text around the current position is drawn. The full
-/// chapter text lives in the model for TTS; rendering hundreds of thousands
-/// of characters in a SwiftUI Text view freezes the main thread.
 /// The book's text in a reader window, between the info bar and the playback
 /// controls, shown the way the person chose (`BookContentMode`, FR78): the
 /// plain text area, the formatted text, or nothing, where a spacer keeps the
@@ -489,6 +476,19 @@ struct ReaderBookContent: View {
     }
 }
 
+/// The book's text, in a scroll area VoiceOver calls "Book content", where
+/// VoiceOver and a braille display read its words whole.
+///
+/// The label names the scroll area, never the text (TODO A11). On the text
+/// it became the text's value in place of its words: while the book
+/// played, VoiceOver read "Book content" and nothing of the book; while it
+/// was paused, when the text can be selected, the value said "Book
+/// content" while the characters were the book's, and VoiceOver showed as
+/// many of them as the label has, twelve: "Where did th".
+///
+/// Only a window of text around the current position is drawn. The full
+/// chapter text lives in the model for TTS; rendering hundreds of thousands
+/// of characters in a SwiftUI Text view freezes the main thread.
 struct ReaderTextArea: View {
     @ObservedObject var viewModel: ReaderViewModel
 
