@@ -13,14 +13,16 @@ final class LogContentPolicyTests: XCTestCase {
 
     /// Speech's transition lines describe a chunk by its offsets and
     /// lengths, never by its words. The text is long enough to be spoken in
-    /// chunks and too long to render, and speech stops before the main run
-    /// loop turns, so nothing is heard.
+    /// chunks and too long to render. Its utterances go to nothing
+    /// (`silenceDirectSpeechForTesting()`), so nothing is heard even should
+    /// the stop be lost: this test once read its text aloud (B53).
     func testSpeechTransitionLinesHoldLengthsNotText() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         setAppTracing(true)
         let text = String(repeating: "Quillwort edges the salt flats beyond the ferry slip. ", count: 2_000)
         XCTAssertGreaterThan(text.utf16.count, SpeechRenderCoordinator.maximumTextLength)
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("log-policy.speech"))
+        speech.silenceDirectSpeechForTesting()
         defer { speech.stop() }
 
         let lines = logLines(in: .speechTransitions) {
@@ -39,7 +41,8 @@ final class LogContentPolicyTests: XCTestCase {
     }
 
     /// With tracing off, ordinary speech writes nothing to speech's log:
-    /// starting a chunk is routine, not an event.
+    /// starting a chunk is routine, not an event. Its utterances go to
+    /// nothing, so nothing is heard (B53).
     func testOrdinarySpeechWritesNoTransitionLinesWhileTracingIsOff() throws {
         try XCTSkipIf(
             DiagnosticLog.TraceSwitch.environmentTurnsTracingOn(ProcessInfo.processInfo.environment),
@@ -49,6 +52,7 @@ final class LogContentPolicyTests: XCTestCase {
         setAppTracing(false)
         let text = String(repeating: "Tide tables hang in the harbor office. ", count: 300)
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("log-policy.speech-quiet"))
+        speech.silenceDirectSpeechForTesting()
         defer { speech.stop() }
 
         let lines = logLines(in: .speechTransitions) {
@@ -451,9 +455,16 @@ final class LogContentPolicyTests: XCTestCase {
         "UNOPENED_DOWNLOAD_KEPT", "UNOPENED_DOWNLOADS_REMOVED",
         // A synced book's removal (FR46) waiting while a data-directory move holds storage work.
         "SYNC_REMOVAL_WAITING",
+        // An utterance direct speech had let go of, which its synthesizer started all the same, stopped
+        // (B53); B53's tests on GitHub's runners look for it.
+        "DIRECT_STALE_STOPPED",
+        // A start of the live utterance while speech showed itself paused, its pause lost: the synthesizer
+        // stopped, and the place kept for Play (B53).
+        "DIRECT_PAUSED_START_STOPPED",
         // The formatted Book content (FR78): keyboard focus, and so VoiceOver's cursor, reaching a block (its number,
-        // never its text; the hand tests read these lines), a page whose text is not its map's length (counts), and the
-        // content rules, a load, or a call of the script that failed (a system error's words).
+        // never its text; the hand tests read these lines), a page whose text is not its map's length (counts), the
+        // content rules, a load, or a call of the script that failed (a system error's words), and a page whose web
+        // content process ended.
         "FORMATTED_FOCUS", "FORMATTED_MAP_MISMATCH", "FORMATTED_RULES_FAILED", "FORMATTED_LOAD_FAILED", "FORMATTED_SCRIPT_FAILED",
     ]
 

@@ -43,6 +43,7 @@ final class SegmentedAudioBook {
     /// loaded. The book may be open in other readers too.
     func openReader(file: StaticString = #filePath, line: UInt = #line) -> ReaderViewModel {
         let reader = ReaderViewModel(book: book, libraryViewModel: library, settingsViewModel: settings)
+        reader.silenceSpeechForTesting()
         readers.append(reader)
         test.waitUntilReaderLoaded(reader)
         XCTAssertNil(reader.errorMessage, "The book did not load", file: file, line: line)

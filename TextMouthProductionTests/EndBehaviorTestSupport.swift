@@ -57,8 +57,9 @@ extension XCTestCase {
     /// that is not there, so the reader's own load fails before the content
     /// is given, and nothing is read from disk. Its look-ahead renders are
     /// held, never rendered, and a test silences its speech before the main
-    /// run loop turns (`startSpeakingSilentlyUntilItsEnd`, `endSpeechSilently`), so
-    /// nothing is ever heard.
+    /// run loop turns (`startSpeakingSilentlyUntilItsEnd`, `endSpeechSilently`).
+    /// Its direct speech goes to nothing (`silenceDirectSpeechForTesting()`),
+    /// so nothing is ever heard, even should a stop be lost (B53).
     ///
     /// - Parameters:
     ///   - label: Names the world's folder, config, and preferences.
@@ -79,6 +80,7 @@ extension XCTestCase {
         let book = listTextBook(titled: "Quay Notes", in: world, endOfBook: endOfBook)
         let nextBook = listTextBook(titled: "Slipway Notes", in: world, endOfBook: .stop)
         let reader = world.openReader(for: book, renderScheduler: HeldRenderQueue())
+        reader.speechService.silenceDirectSpeechForTesting()
         waitForReaderToLoad(reader)
         reader.errorMessage = nil
         reader.content = DocumentContent(title: book.title, author: "Test Author", chapters: chapters)

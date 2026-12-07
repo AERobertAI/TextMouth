@@ -204,6 +204,7 @@ final class SyncOpenAndRemoveTests: XCTestCase {
             settingsViewModel: SettingsViewModel(initializeServices: false),
             cloud: ReaderCloudServices(storage: storage, states: states, isDataless: { _ in false })
         )
+        reader.silenceSpeechForTesting()
         addTeardownBlock { @MainActor in reader.close() }
         return reader
     }

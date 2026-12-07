@@ -9,8 +9,9 @@ import XCTest
 /// ends through its end-of-book behavior without a Playing state or a
 /// listening session, and Loop cannot restart a book with nothing to say.
 ///
-/// Tests that start speech stop it before the main run loop turns, so the
-/// synthesizer is never heard.
+/// Tests that start speech stop it before the main run loop turns, and the
+/// reader's direct speech goes to nothing (`silenceDirectSpeechForTesting()`),
+/// so the synthesizer is never heard, even should a stop be lost (B53).
 @MainActor
 final class SpeakableChapterAdvanceTests: XCTestCase {
 
@@ -964,6 +965,7 @@ final class SpeakableChapterAdvanceTests: XCTestCase {
             settingsViewModel: settings,
             substitutionService: TextSubstitutionService(rules: substitutions)
         )
+        reader.speechService.silenceDirectSpeechForTesting()
         reader.content = content
         reader.isLoading = false
         defer {

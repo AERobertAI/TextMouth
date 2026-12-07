@@ -49,4 +49,5 @@ The reference pages are under `docs/` (see `README.md` and `ARCHITECTURE.md`).
 - [TITLE-ARTICLES-RESEARCH-2026-11-13.md](TITLE-ARTICLES-RESEARCH-2026-11-13.md): Leading articles in the Library: research and design
 - [TRANSCRIPT-CLEANUP-RESEARCH-2026-10-04.md](TRANSCRIPT-CLEANUP-RESEARCH-2026-10-04.md): Which words the recognizer gets wrong, and what a cleanup can fix
 - [TRANSCRIPTION-RESEARCH-2026-10-03.md](TRANSCRIPTION-RESEARCH-2026-10-03.md): Transcribing audio with Apple's on-device speech APIs
+- [VOICEOVER-TESTS-2026-12-07.md](VOICEOVER-TESTS-2026-12-07.md): VoiceOver tests on GitHub, iPhone and Mac: probe results (TL50)
 - [WINDOW-SLEEP-TIMER-DESIGN-2026-11-13.md](WINDOW-SLEEP-TIMER-DESIGN-2026-11-13.md): The sleep timer, one for each reader window: design (November 13, 2026)

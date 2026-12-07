@@ -553,6 +553,7 @@ extension XCTestCase {
             // file; nil keeps the app's.
             substitutionService: substitutions.map { TextSubstitutionService(rules: $0) }
         )
+        reader.silenceSpeechForTesting()
         // Pages are held by their chapter with a chapter index of 0, as the
         // parse leaves them.
         func held(by chapter: Int) -> [PageBreak] {

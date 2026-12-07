@@ -1922,6 +1922,7 @@ private final class CloudReaders {
             loadQueue: loadQueue,
             sleepTimer: sleepTimer ?? SleepTimerService()
         )
+        reader.silenceSpeechForTesting()
         readers.append(reader)
         return reader
     }

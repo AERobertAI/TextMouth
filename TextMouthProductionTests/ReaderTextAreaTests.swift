@@ -331,6 +331,7 @@ enum ReaderTextFixtures {
             settingsViewModel: SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false),
             notificationCenter: NotificationCenter()
         )
+        reader.silenceSpeechForTesting()
         reader.content = DocumentContent(
             title: book.title,
             author: "",

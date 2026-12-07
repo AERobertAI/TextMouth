@@ -122,9 +122,11 @@ final class ReaderLifecycleAuditTests: XCTestCase {
         )
         let library = LibraryViewModel()
         library.library = Library(books: [book])
-        return ReaderViewModel(
+        let reader = ReaderViewModel(
             book: book, libraryViewModel: library,
             settingsViewModel: SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false)
         )
+        reader.silenceSpeechForTesting()
+        return reader
     }
 }

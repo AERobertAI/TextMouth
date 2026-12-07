@@ -85,6 +85,138 @@ def engine_never_started(lines, index):
 
 
 # ---------------------------------------------------------------------------
+# Real speech: every real SpeechService a test makes is silent (B53)
+# ---------------------------------------------------------------------------
+
+# What makes a real SpeechService, whose system synthesizer speaks aloud: the
+# service itself; a reader model, which makes one; the reader window view and
+# its reader maker, which make a reader model; and the iPhone session, whose
+# default reader maker does. A fake (`FakeSpeechService(`) is not matched.
+REAL_SPEECH_OWNER = (
+    r"(?<![\w.])(?:SpeechService|ReaderViewModel|BookReaderWindowView|PhoneSession)\s*\("
+    r"|\bBookReaderWindowView\.makeReader\s*\("
+)
+
+# What keeps such a service silent: its speech handed to nothing or to a
+# recorder in the synthesizer's place, or the test kept to GitHub's runners,
+# where no one hears it.
+SPEECH_SILENCED = re.compile(
+    r"\bsilence(?:Direct)?SpeechForTesting\s*\(|\b_directUtteranceRecorderForTesting\s*=(?!=)"
+    r"|\bskipUnlessGitHubRunner\s*\(")
+
+# The calls that ask a speech service or a reader model to speak. `resume`
+# counts only bare, as speech's takes no argument and a continuation's
+# `resume(returning:)` does.
+SPEECH_STARTS = re.compile(
+    r"\.(?:speak|play|playOrResume|togglePlayPause|togglePlayPauseFromAnywhere|speakCurrentChapter|"
+    r"restartPlaybackAtCursor|playUnlessUnderWay|claimAutoplayRequest|continueWaitingPlay|"
+    r"startPlayHeldByWhereAmI|usePreRenderedEngine)\s*\(|\.resume\s*\(\s*\)")
+
+# A line that declares a function, an initializer, or a deinitializer.
+FUNCTION_DECLARATION = re.compile(r"\bfunc\s+\w+|\binit\b\??\s*[(<]|\bdeinit\b")
+
+
+def body_end(lines, start):
+    """The index of the line that closes the body of the function declared on
+    line `start`, or None when no body opens. The body opens at the first `{`
+    outside the signature's parentheses, so a default closure argument such
+    as `= { _ in }` is not taken for it."""
+    parentheses = 0
+    depth = 0
+    for index in range(start, len(lines)):
+        for character in lines[index]:
+            if depth == 0 and character == "(":
+                parentheses += 1
+            elif depth == 0 and character == ")":
+                parentheses -= 1
+            elif character == "{" and (depth > 0 or parentheses == 0):
+                depth += 1
+            elif character == "}" and depth > 0:
+                depth -= 1
+                if depth == 0:
+                    return index
+    return None
+
+
+def enclosing_functions(lines, index):
+    """The functions whose bodies hold line `index`, innermost first, each as
+    (declaration line, closing line)."""
+    found = []
+    for start in range(index, -1, -1):
+        if FUNCTION_DECLARATION.search(lines[start]):
+            end = body_end(lines, start)
+            if end is not None and end >= index:
+                found.append((start, end))
+    return found
+
+
+def call_span(lines, index, start):
+    """The call whose `(` is the first at or after column `start` of line
+    `index`: its text up to the `)` that closes it, across lines, and where
+    that `)` is as (line, column); the position is None when it never
+    closes."""
+    text = []
+    depth = 0
+    for at in range(index, len(lines)):
+        offset = start if at == index else 0
+        line = lines[at][offset:]
+        for position, character in enumerate(line):
+            if character == "(":
+                depth += 1
+            elif character == ")":
+                depth -= 1
+                if depth == 0:
+                    text.append(line[:position + 1])
+                    return "".join(text), (at, offset + position)
+        text.append(line + "\n")
+    return "".join(text), None
+
+
+def read_and_dropped(lines, index, start):
+    """Whether the owner made by the call at column `start` of line `index`
+    is only read for a property and dropped, as in
+    `SpeechService(userDefaults: d).currentVoice`: nothing can ask it to
+    speak afterwards. A chained call (`.speak(text)`, or a method that may
+    hand the owner on) is no read."""
+    _, end = call_span(lines, index, start)
+    if end is None:
+        return False
+    line, column = end
+    return re.match(r"\s*\.\s*\w+\b(?!\s*\()", lines[line][column + 1:]) is not None
+
+
+def speech_owner_silent(lines, index):
+    """A real SpeechService made on line `index` is excused when it cannot be
+    heard:
+
+    - it is only read for a property and dropped (`read_and_dropped`);
+    - an iPhone session given its own reader maker (`makeReader:`): the
+      readers are the maker's, whose own line this rule checks;
+    - a function holding the line silences speech or keeps the test to
+      GitHub (`SPEECH_SILENCED`); or
+    - nothing in the file asks anything to speak (`SPEECH_STARTS`), and what
+      was made stays in the file: made in a test method, or in a private or
+      fileprivate helper. A helper other files can call hands its reader or
+      service to tests that may play it, so it silences it itself.
+
+    Made in a stored property, outside every function, the whole file is the
+    scope and the property's own line says whether it is private."""
+    owner = re.search(REAL_SPEECH_OWNER, lines[index])
+    if owner and read_and_dropped(lines, index, owner.start()):
+        return True
+    session = re.search(r"(?<![\w.])PhoneSession\s*\(", lines[index])
+    if session and re.search(r"\bmakeReader\s*:", call_span(lines, index, session.start())[0]):
+        return True
+    functions = enclosing_functions(lines, index)
+    scopes = functions or [(0, len(lines) - 1)]
+    if any(SPEECH_SILENCED.search("\n".join(lines[start:end + 1])) for start, end in scopes):
+        return True
+    declaration = lines[functions[-1][0]] if functions else lines[index]
+    stays_in_file = re.search(r"\bfunc\s+test\w*\s*\(|\b(?:private|fileprivate)\b", declaration)
+    return bool(stays_in_file) and not SPEECH_STARTS.search("\n".join(lines))
+
+
+# ---------------------------------------------------------------------------
 # Force unwraps: tell `foo!` apart from an implicitly unwrapped declaration
 # ---------------------------------------------------------------------------
 
@@ -163,6 +295,14 @@ RULES = [
     Rule("real-microphone", ERROR,
          r"(?<!\w)AVAudioRecorder\s*\(|AVCaptureDevice\.requestAccess|AVCaptureDevice\.default\(for:\s*\.audio",
          "a test must never record from a real microphone; use a fake recorder"),
+    # B53: `speech.speak(text)` on a real SpeechService read a sentence aloud
+    # through the user's speakers; a stop sent before the synthesizer starts
+    # is lost, so only silence keeps such a test quiet.
+    Rule("real-speech", ERROR, REAL_SPEECH_OWNER,
+         "this makes a real SpeechService, which speaks aloud; silence it in this function "
+         "(speech.silenceDirectSpeechForTesting(), reader.silenceSpeechForTesting()) or keep the test to "
+         "GitHub (try TestMachine.skipUnlessGitHubRunner(_:))",
+         unless=speech_owner_silent),
 
     # ---- REVIEW: suspect; a person decides -------------------------------
     Rule("literal-subscript", REVIEW, r"[\w\)\]]\[\d+\]",
@@ -222,6 +362,51 @@ SELFTEST_CASES = [
     ("real-library", 'let u = home.appendingPathComponent(".TextMouth")', 'let u = URL(fileURLWithPath: "/Users/reader/.TextMouth")'),
     ("real-microphone", "let r = try AVAudioRecorder(url: u, settings: s)", "let r = FakeAVAudioRecorder(url: u)"),
     ("real-microphone", "AVCaptureDevice.requestAccess(for: .audio) { _ in }", "let device = FakeCaptureDevice()"),
+    # B53's own shape, and silenced, as SilentSpeechTestSupport silences it.
+    ("real-speech",
+     "func testLogs() {\n    let speech = SpeechService(userDefaults: d)\n    speech.speak(text)\n    speech.stop()\n}",
+     "func testLogs() {\n    let speech = SpeechService(userDefaults: d)\n    speech.silenceDirectSpeechForTesting()\n"
+     "    speech.speak(text)\n}"),
+    # A reader plays; a recorder stands in for its synthesizer.
+    ("real-speech",
+     "func testPlays() {\n    let reader = ReaderViewModel(book: b)\n    reader.play()\n}",
+     "func testPlays() {\n    let reader = ReaderViewModel(book: b)\n"
+     "    reader.speechService._directUtteranceRecorderForTesting = { _ in }\n    reader.play()\n}"),
+    # Kept to GitHub's runners; a fake is no speech service.
+    ("real-speech",
+     "func testHeard() throws {\n    let speech = SpeechService()\n    speech.speak(text)\n}",
+     "func testHeard() throws {\n    try TestMachine.skipUnlessGitHubRunner(why)\n    let speech = SpeechService()\n"
+     "    speech.speak(text)\n}\nfunc testFake() {\n    let s = FakeSpeechService()\n    s.speak(text)\n}"),
+    # A helper other files can call silences what it makes, even in a file
+    # that asks nothing to speak; a private one there, or a test, need not.
+    ("real-speech",
+     "func openReader(for b: Book) -> ReaderViewModel {\n    ReaderViewModel(book: b)\n}",
+     "private func makeReader(for b: Book) -> ReaderViewModel {\n    ReaderViewModel(book: b)\n}\n"
+     "func testVoice() {\n    let speech = SpeechService()\n    XCTAssertNotNil(speech.currentVoice)\n}"),
+    # A file that plays something does not excuse a private helper; a
+    # continuation's resume(returning:) asks nothing to speak.
+    ("real-speech",
+     "private func makeReader() -> ReaderViewModel {\n    ReaderViewModel(book: b)\n}\n"
+     "func testPlays() {\n    makeReader().play()\n}",
+     "private func makeReader() -> ReaderViewModel {\n    ReaderViewModel(book: b)\n}\n"
+     "func testWaits() {\n    continuation.resume(returning: 1)\n}"),
+    # A service read for its voice and dropped speaks nothing; one spoken
+    # through the same chain does.
+    ("real-speech",
+     "func testSpeaks() {\n    SpeechService(userDefaults: d).speak(text)\n}",
+     "func testVoice() {\n    let voice = SpeechService(userDefaults: d).currentVoice\n    speak(voice)\n}"),
+    # A silencer counts only in a function that holds the line, not in
+    # another test of the same file.
+    ("real-speech",
+     "func testA() {\n    let r = ReaderViewModel(book: b)\n    r.play()\n}\n"
+     "func testB() {\n    let s = SpeechService()\n    s.silenceDirectSpeechForTesting()\n}",
+     "func testA() {\n    let r = ReaderViewModel(book: b)\n    r.silenceSpeechForTesting()\n    r.play()\n}"),
+    # The iPhone session's default maker makes real readers; one given its own
+    # maker leaves the readers to it.
+    ("real-speech",
+     "func makeSession(make: @escaping () -> Void = { }) -> PhoneSession {\n    PhoneSession()\n}",
+     "func makeSession() -> PhoneSession {\n    let s = PhoneSession(\n        library: l,\n"
+     "        makeReader: { book in world.openReader(for: book) }\n    )\n    return s\n}"),
     ("literal-subscript", "let a = items[0]", "let a = items.first"),
     ("literal-subscript", "let a = f(x)[1]", "let r: [Int] = [0]"),
     ("literal-subscript", "let a = rows[1]", "XCTAssertEqual(rows.count, 2)\n\nlet a = rows[1]"),
@@ -260,6 +445,14 @@ def selftest():
             failures.append(f"{rule} should hit: {must_hit!r}")
         if must_not is not None and rule in rules_hit(must_not):
             failures.append(f"{rule} should not hit: {must_not!r}")
+
+    # A function's body opens after its signature: a default closure argument
+    # is not it, and a nested function's body holds only its own lines.
+    lines = ["func make(done: @escaping () -> Void = { }) -> Int {", "    func inner() {", "    }",
+             "    return 1", "}"]
+    if enclosing_functions(lines, 3) != [(0, 4)] or enclosing_functions(lines, 2) != [(1, 2), (0, 4)]:
+        failures.append(f"enclosing_functions misread a signature: {enclosing_functions(lines, 3)}, "
+                        f"{enclosing_functions(lines, 2)}")
 
     # Every rule has at least one case.
     covered = {case[0] for case in SELFTEST_CASES}

@@ -688,6 +688,16 @@ class TheCommandTests(unittest.TestCase):
         self.assertIn('buildConfiguration = "Debug"', test_action)
 
 
+def tracked_texts(*words):
+    """The text of every file git tracks that holds any of `words`, {path: text}, found by `git grep -a` over every tracked
+    file (so a scheme, a test plan, a project file, a Makefile, the workflows, and the test data are all looked in)."""
+    import subprocess
+    patterns = [argument for word in words for argument in ("-e", word)]
+    found = subprocess.run(["git", "grep", "-l", "-a", "-F", *patterns], cwd=ROOT, capture_output=True, text=True)
+    names = [name for name in found.stdout.splitlines() if name]
+    return {name: (ROOT / name).read_text(encoding="utf-8", errors="replace") for name in names if (ROOT / name).is_file()}
+
+
 class TheSoundRuleTests(unittest.TestCase):
     """Only the runner's script lets a test make sound, and every test that does skips without it."""
 
@@ -728,16 +738,8 @@ class TheSoundRuleTests(unittest.TestCase):
                 problems.append(f"{name} names the variable")
         return problems
 
-    def tracked_texts(self):
-        """The text of every file git tracks that names the variable, {path: text}, found by `git grep -a` over every tracked
-        file (so a scheme, a test plan, a project file, a Makefile, the workflows, and the test data are all looked in)."""
-        import subprocess
-        found = subprocess.run(["git", "grep", "-l", "-a", "TEXTMOUTH_UI_SOUND"], cwd=ROOT, capture_output=True, text=True)
-        names = [name for name in found.stdout.splitlines() if name]
-        return {name: (ROOT / name).read_text(encoding="utf-8", errors="replace") for name in names if (ROOT / name).is_file()}
-
     def test_no_tracked_file_names_or_sets_the_sound_variable_but_the_ones_allowed(self):
-        self.assertEqual(self.offenders(self.tracked_texts()), [])
+        self.assertEqual(self.offenders(tracked_texts("TEXTMOUTH_UI_SOUND")), [])
 
     def test_the_guard_catches_a_setter_wherever_one_would_go(self):
         setters = {
@@ -831,6 +833,85 @@ class TheSoundRuleTests(unittest.TestCase):
                 self.assertTrue(self.sound_by_hand(source), f"{name} went unnoticed")
         # Looking at a button is not pressing it.
         self.assertEqual(self.sound_by_hand('let play = app.buttons["Play"]\nXCTAssertEqual(play.label, "Play")\n'), [])
+
+
+class TheVoiceOverProbeRuleTests(unittest.TestCase):
+    """The VoiceOver probe (TL50, runner_voiceover_probe.py) turns VoiceOver on, so its variable reaches a test run only for a
+    request sent by hand that asks for it, no tracked file but the probe's own names its request key or its variable (no
+    train, suite, scheme, or Makefile can set either), and its skip never reads as a skip for sound."""
+
+    # The names the rule is about: the request key, and the variable (found inside TEST_RUNNER_TEXTMOUTH_VOICEOVER_PROBE too).
+    NAMES = ("voiceover_probe", "TEXTMOUTH_VOICEOVER_PROBE")
+    # The module's name holds the key's letters but names no key, so it is no mention of it.
+    MODULE = "runner_voiceover_probe"
+    # The files that may name the request key or the variable in code: the module that defines both, the three Swift probes
+    # that read the variable, and the tests that assert about them. Prose may name them where it may name the sound variable.
+    CODE_FILES = frozenset({
+        "Scripts/agents/runner_voiceover_probe.py", "Scripts/agents/probes/voiceover-service-probe.swift",
+        "TextMouthiOSUITests/VoiceOverProbeUITests.swift", "Scripts/agents/probes/VoiceOverMacProbeUITests.swift",
+        "Scripts/agents/tests/test_runner_voiceover_probe.py", "Scripts/agents/tests/test_run_ios_ui_tests.py",
+    })
+    # The probe's variable as xcodebuild takes it for the test runner.
+    RUNNER_VARIABLE = "TEST_RUNNER_TEXTMOUTH_VOICEOVER_PROBE"
+
+    def offenders(self, files):
+        """The files of `files` ({path: text}) that name the request key or the variable where they may not (anywhere but
+        CODE_FILES and the documents), as sentences."""
+        problems = []
+        for name, content in sorted(files.items()):
+            if name in self.CODE_FILES or name in TheSoundRuleTests.DOCUMENT_FILES \
+                    or name.startswith(TheSoundRuleTests.DOCUMENT_PREFIXES):
+                continue
+            named = [word for word in self.NAMES if word in content.replace(self.MODULE, "")]
+            if named:
+                problems.append(f"{name} names {' and '.join(named)}")
+        return problems
+
+    def test_the_test_run_gets_the_probes_variable_only_when_the_request_asks(self):
+        asked = uitests.test_environment({"voiceover_probe": True})
+        self.assertEqual(asked[self.RUNNER_VARIABLE], "1")
+        self.assertEqual(asked[uitests.RUNNER_SOUND_VARIABLE], "1", "the sound variable is set beside it, as in every run")
+        for request in (None, {}, {"full": True}, {"voiceover_probe": "true"}, {"voiceover_probe": 1}):
+            with self.subTest(request=request):
+                self.assertNotIn(self.RUNNER_VARIABLE, uitests.test_environment(request))
+        self.assertNotIn(self.RUNNER_VARIABLE, os.environ, "building the environment leaves this process's alone")
+
+    def test_no_tracked_file_but_the_probes_own_names_its_request_key_or_variable(self):
+        files = tracked_texts(*self.NAMES)
+        self.assertIn("Scripts/agents/runner_voiceover_probe.py", sorted(files), "the search finds the files it is for")
+        self.assertEqual(self.offenders(files), [])
+
+    def test_the_guard_catches_the_key_or_the_variable_wherever_one_would_go(self):
+        setters = {
+            "Makefile": "test:\n\tTEST_RUNNER_TEXTMOUTH_VOICEOVER_PROBE=1 xcodebuild test\n",
+            "TextMouth.xcodeproj/xcshareddata/xcschemes/TextMouthiOS.xcscheme":
+                '<EnvironmentVariable key = "TEXTMOUTH_VOICEOVER_PROBE" value = "1" isEnabled = "YES">\n',
+            "TextMouthiOS.xctestplan": '{"environmentVariableEntries": [{"key": "TEXTMOUTH_VOICEOVER_PROBE", "value": "1"}]}\n',
+            ".github/workflows/tests.yml": "    env:\n      TEXTMOUTH_VOICEOVER_PROBE: 1\n",
+            "Scripts/agents/build-train.py": 'request["voiceover_probe"] = True\n',
+            "Scripts/agents/run_suite.py": "    request = {'full': True, 'voiceover_probe': True}\n",
+            "TextMouthiOSUITests/PlaybackUITests.swift": 'setenv("TEXTMOUTH_VOICEOVER_PROBE", "1", 1)\n',
+        }
+        for name, content in setters.items():
+            with self.subTest(name=name):
+                self.assertTrue(self.offenders({name: content}), f"{name}: the key or the variable went unnoticed")
+
+    def test_the_guard_lets_the_modules_name_the_documents_and_the_probes_own_files_be(self):
+        allowed = {
+            "Scripts/agents/run-on-runner.py": "import runner_voiceover_probe\nif runner_voiceover_probe.asked(request):\n",
+            "Scripts/agents/run-ios-ui-tests.py": "**runner_voiceover_probe.runner_variables(request)}\n",
+            "docs/developer/testing-github.md": "`voiceover_probe` asks whether VoiceOver speaks (`TEXTMOUTH_VOICEOVER_PROBE`)\n",
+            "Issues/TL50.md": '"voiceover_probe": true\n',
+            "TextMouthiOSUITests/VoiceOverProbeUITests.swift": 'static let probeVariable = "TEXTMOUTH_VOICEOVER_PROBE"\n',
+        }
+        self.assertEqual(self.offenders(allowed), [])
+
+    def test_the_probes_skip_never_reads_as_a_skip_for_sound(self):
+        # The runner fails a run in which a test skipped with the sound rule's words (judge), and every run sets that variable.
+        source = ROOT / "TextMouthiOSUITests" / "VoiceOverProbeUITests.swift"
+        code = "\n".join(line for line in source.read_text().splitlines() if not line.strip().startswith("//"))
+        self.assertIn("static let skipReason", code)
+        self.assertNotIn(uitests.SOUND_SKIP_MARKER, code)
 
 
 class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
@@ -1411,6 +1492,18 @@ class RunningTheScriptTests(unittest.TestCase):
                 self.assertIn("runs only on a GitHub Actions runner", said.getvalue())
                 self.assertFalse((self.root / "fresh").exists(), "no folder or file is written")
 
+    def test_only_a_request_that_asks_for_the_voiceover_probe_hands_its_variable_to_the_test_run(self):
+        # The test command stands in for xcodebuild and prints what the real environment handed it.
+        script = ("import os; print('VOICEOVER_PROBE=' + os.environ.get('TEST_RUNNER_TEXTMOUTH_VOICEOVER_PROBE', 'absent')); "
+                  "print('** TEST SUCCEEDED **')")
+        for request, expected in (({"full": True, "areas": ["all"], "voiceover_probe": True}, "VOICEOVER_PROBE=1"),
+                                  ({"full": True, "areas": ["all"]}, "VOICEOVER_PROBE=absent"),
+                                  ({"full": True, "areas": ["all"], "voiceover_probe": "true"}, "VOICEOVER_PROBE=absent")):
+            with self.subTest(request=request):
+                self.request(request)
+                self.run_main(script)
+                self.assertIn(expected, (self.out / "ios-ui.log").read_text())
+
     def test_the_log_says_when_the_simulator_booted_and_how_busy_the_runner_was(self):
         self.run_main()
         log = (self.out / "ios-ui.log").read_text()
@@ -1495,7 +1588,7 @@ class RunningTheScriptTests(unittest.TestCase):
     def test_the_tests_limit_is_what_the_step_has_left_after_the_set_up_and_never_more_than_asked(self):
         # With the simulator's first minutes already behind it (no wait), the limits are what they were before the wait.
         seen = []
-        with mock.patch.object(uitests, "run_tests", lambda command, log, limit: seen.append(limit) or (0, False)), \
+        with mock.patch.object(uitests, "run_tests", lambda command, log, limit, request=None: seen.append(limit) or (0, False)), \
                 mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
                 mock.patch.object(uitests, "SETTLE_MINUTES", 0), \
                 mock.patch.object(uitests, "ROOT", self.root), contextlib.redirect_stdout(io.StringIO()):
@@ -1508,7 +1601,7 @@ class RunningTheScriptTests(unittest.TestCase):
     def test_the_wait_comes_out_of_the_step_and_stops_where_the_interface_runs_time_begins(self):
         # A step of 20 minutes, the boot a moment ago: the wait takes all but the interface run's time, which is its limit.
         seen, waits = [], []
-        with mock.patch.object(uitests, "run_tests", lambda command, log, limit: seen.append(limit) or (0, False)), \
+        with mock.patch.object(uitests, "run_tests", lambda command, log, limit, request=None: seen.append(limit) or (0, False)), \
                 mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
                 mock.patch.object(uitests, "wait_for_settle", waits.append), \
                 mock.patch.object(uitests, "STEP_BUDGET_MINUTES", 20), \
@@ -1528,7 +1621,7 @@ class RunningTheScriptTests(unittest.TestCase):
         clock = [1000.0]
         limits = []
 
-        def run(command, log, limit):
+        def run(command, log, limit, request=None):
             limits.append((command, limit))
             if "-only-testing:TextMouthiOSTests" in command:
                 clock[0] += 14.5 * 60
@@ -2328,10 +2421,10 @@ class TheVoiceRunTests(unittest.TestCase):
             events.append(("run", list(classes), Path(bundle).name))
             return next(made)
 
-        def run_tests(command, log, limit):
+        def run_tests(command, log, limit, request=None):
             """Notes the run's limit, and runs the fake for real, so that its output is in the log."""
             limits.append(limit)
-            return real_run_tests(command, log, limit)
+            return real_run_tests(command, log, limit, request)
 
         with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
                 mock.patch.object(uitests, "test_command", spy), mock.patch.object(uitests, "run_tests", run_tests), \
@@ -2362,9 +2455,9 @@ class TheVoiceRunTests(unittest.TestCase):
         order = []
         real = uitests.run_tests
 
-        def run_tests(command, log, limit):
+        def run_tests(command, log, limit, request=None):
             """Notes each run's end."""
-            result = real(command, log, limit)
+            result = real(command, log, limit, request)
             order.append("ran")
             return result
 

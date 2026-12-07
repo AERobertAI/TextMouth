@@ -1294,6 +1294,7 @@ final class NextBookWindowReaderTests: XCTestCase {
                 notificationCenter: folder.world.notifications,
                 sleepTimer: SleepTimerService()
             )
+            reader?.silenceSpeechForTesting()
             // The release waits a turn of the main queue (B22): nothing is
             // published on the timer while the reader is made, and the timer
             // is still held. The sentence waits for the error view's reason.
@@ -1737,6 +1738,7 @@ final class NextBookWindowReaderTests: XCTestCase {
             loadQueue: held,
             sleepTimer: SleepTimerService()
         )
+        reader.silenceSpeechForTesting()
         addTeardownBlock { reader.close() }
         var placed: [NSWindow] = []
         reader.placeFocusAfterSwitch = { placed.append($0) }
@@ -1912,6 +1914,7 @@ final class NextBookWindowReaderTests: XCTestCase {
             notificationCenter: world.notifications,
             sleepTimer: windowTimer(for: switcher, inOwnWindow: inOwnWindow)
         )
+        reader.silenceSpeechForTesting()
         reader.nextBookWindowSwitcher = { switcher.show($0) }
         reader.windowStandingOverride = .onScreen
         addTeardownBlock { reader.close() }
@@ -1972,6 +1975,7 @@ final class NextBookWindowReaderTests: XCTestCase {
             loadQueue: held,
             sleepTimer: windowTimer(for: switcher, inOwnWindow: inOwnWindow)
         )
+        reader.silenceSpeechForTesting()
         reader.nextBookWindowSwitcher = { switcher.show($0) }
         reader.windowStandingOverride = .onScreen
         addTeardownBlock { reader.close() }

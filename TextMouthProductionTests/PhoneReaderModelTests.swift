@@ -539,6 +539,7 @@ final class PhoneReaderModelTests: XCTestCase {
             libraryViewModel: library,
             settingsViewModel: SettingsViewModel(initializeServices: false)
         )
+        reader.silenceSpeechForTesting()
         let texts = [
             ("Morning", "Clouds came early. The wind rose at noon. It fell by evening."),
             ("The Crossing", "The ferry left late. Nobody minded the wait."),

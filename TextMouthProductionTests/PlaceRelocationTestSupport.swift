@@ -301,6 +301,7 @@ extension CloudMaintenanceTestCase {
             notificationCenter: NotificationCenter(),
             renderScheduler: SilentRenderQueue()
         )
+        reader.silenceSpeechForTesting()
         addTeardownBlock { @MainActor in reader.close() }
         return reader
     }

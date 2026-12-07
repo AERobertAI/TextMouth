@@ -215,6 +215,375 @@ final class SpeechDirectChunkingTests: XCTestCase {
         XCTAssertEqual(speech.currentWordRange, NSRange(location: 50_000, length: 0))
     }
 
+    // MARK: - Utterances Speech Let Go Of (B53)
+
+    // A stop that reaches the synthesizer before it has started the
+    // utterance it is about to speak can be lost: the synthesizer starts it
+    // all the same. A start of an utterance speech let go of stops at once
+    // a synthesizer that holds nothing speech wants. Where live speech
+    // waits behind it, the utterance is checked at the next tick: one the
+    // stop reached has ended by then, or been passed by the live speech's
+    // start; one not ended is stopped, and what speech handed since, which
+    // that stop takes from the queue, is handed over again. After a stop the
+    // synthesizer refused (`_directStopRefusedForTesting`), the start is of
+    // an utterance being spoken, and is stopped at once there too. A pause
+    // is lost the same way, and one sent again at the start did not hold:
+    // a start heard while speech shows itself paused stops the synthesizer,
+    // its place kept for Play; a continue heard before the start changes
+    // nothing (one after it is Play's own: `CompletionGenerationTests`).
+    // Real speech is measured on GitHub's runners
+    // (`SpeechStopSameTurnProbeTests`).
+
+    /// Speech stopped before its first utterance started, which the
+    /// synthesizer starts all the same: the start stops the synthesizer at
+    /// once, and nothing is handed over again for speech that was stopped.
+    /// Before, the start was ignored, and a hosted test read its text aloud
+    /// (B53).
+    func testAStartAfterTheStopStopsTheSynthesizer() throws {
+        let timers = ManualWatchdogTimers()
+        let (speech, recorder) = makeDirectSpeech(watchdogTimers: timers)
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        let first = try handedOver(0, by: recorder)
+        speech.stop()
+
+        report(start: first, to: speech)
+
+        let lines = speech.recentTransitionLines.lines.map(\.message)
+        let stopped = lines.filter {
+            $0.hasPrefix("DIRECT_STALE_STOPPED: offset=0 len=\(first.speechString.utf16.count): its start heard ")
+        }
+        XCTAssertEqual(stopped.count, 1, "\(lines)")
+        XCTAssertTrue(
+            stopped.first?.hasSuffix(" ms after speech let go of it; synthesizer stopped, speech holding nothing on it") == true,
+            "\(lines)"
+        )
+        XCTAssertFalse(lines.contains { $0.hasPrefix("DIRECT_START_IGNORED") }, "\(lines)")
+        XCTAssertEqual(recorder.utterances.count, 1, "stopped speech was handed over again")
+        XCTAssertEqual(timers.running.count, 0, "stopped speech is still watched, or its start checked later")
+        XCTAssertFalse(speech.isSpeaking)
+        XCTAssertFalse(speech.isPaused)
+        XCTAssertNil(speech.currentWordRange)
+    }
+
+    /// Speech started again in the turn it began, as a book or chapter
+    /// switch does (`speak` stops what it spoke first). Should the
+    /// synthesizer start the first text all the same, the start is checked
+    /// at the next tick, and the first text, not ended by then, is stopped;
+    /// that stop takes the second text's chunk from the queue too, so that
+    /// chunk is handed over again, and it is the one that speaks.
+    func testAStaleStartAheadOfNewSpeechIsStoppedAtTheNextTick() throws {
+        let timers = ManualWatchdogTimers()
+        let (speech, recorder) = makeDirectSpeech(watchdogTimers: timers)
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        speech.speak(Self.longText, fromCharOffset: 50_000)
+        let first = try handedOver(0, by: recorder)
+        let second = try handedOver(1, by: recorder)
+        let start = chunk(at: 50_000, size: SpeechService.directModeFirstChunkSize).start
+        let check = try reportStaleStart(first, to: speech, timers: timers)
+        XCTAssertEqual(recorder.utterances.count, 2, "the second text was handed over again before the tick")
+
+        timers.tick(check, times: 1)
+
+        XCTAssertEqual(recorder.utterances.count, 3, "the second text was not handed over again")
+        let again = try handedOver(2, by: recorder)
+        XCTAssertEqual(again.speechString, second.speechString, "the second text was not handed over again from its start")
+        let lines = speech.recentTransitionLines.lines.map(\.message)
+        XCTAssertTrue(
+            lines.contains {
+                $0.hasPrefix("DIRECT_STALE_STOPPED: offset=0 len=\(first.speechString.utf16.count): started and not ended ")
+                    && $0.hasSuffix(" ms after speech let go of it; synthesizer stopped, speaking again from offset=\(start)")
+            },
+            "\(lines)"
+        )
+        XCTAssertTrue(check.isCancelled, "the check goes on after its tick")
+        XCTAssertTrue(speech.isSpeaking)
+
+        // The chunk handed over again is the live one: its start counts.
+        report(start: again, to: speech)
+        let accepted = speech.recentTransitionLines.lines.map(\.message).filter { $0.hasPrefix("DIRECT_START_ACCEPTED") }
+        XCTAssertEqual(accepted.count, 1, "\(accepted)")
+        XCTAssertTrue(accepted.first?.hasPrefix("DIRECT_START_ACCEPTED: offset=\(start) ") == true, "\(accepted)")
+        XCTAssertEqual(recorder.utterances.count, 4, "the chunk after the second text's was not queued")
+    }
+
+    /// Where live speech waits behind an utterance speech let go of, a
+    /// start of that utterance is no lost stop when, before the next tick,
+    /// the utterance is cancelled by the stop that reached it, or spoken to
+    /// its end, or the live speech starts after it: the tick stops nothing,
+    /// and nothing is handed over again.
+    func testAStaleStartThatEndsBeforeTheTickStopsNothing() throws {
+        /// How the utterance speech let go of ends before the tick.
+        enum Ending: CaseIterable {
+            case cancelled, finished, passedByTheLiveStart
+        }
+        for ending in Ending.allCases {
+            let timers = ManualWatchdogTimers()
+            let (speech, recorder) = makeDirectSpeech(watchdogTimers: timers)
+            defer { speech.stop() }
+            speech.speak(Self.longText)
+            speech.speak(Self.longText, fromCharOffset: 50_000)
+            let first = try handedOver(0, by: recorder)
+            let second = try handedOver(1, by: recorder)
+            let check = try reportStaleStart(first, to: speech, timers: timers)
+
+            switch ending {
+            case .cancelled: report(cancel: first, to: speech)
+            case .finished: report(finish: first, to: speech)
+            case .passedByTheLiveStart: report(start: second, to: speech)
+            }
+            timers.tick(check, times: 1)
+
+            let lines = speech.recentTransitionLines.lines.map(\.message)
+            XCTAssertFalse(lines.contains { $0.hasPrefix("DIRECT_STALE_STOPPED") }, "\(ending): \(lines)")
+            // A live start queues the chunk after its own; nothing else is handed over.
+            XCTAssertEqual(recorder.utterances.count, ending == .passedByTheLiveStart ? 3 : 2, "\(ending)")
+            XCTAssertFalse(
+                recorder.utterances.dropFirst(2).contains { $0.speechString == second.speechString },
+                "\(ending): the live speech was handed over again"
+            )
+            XCTAssertTrue(check.isCancelled, "\(ending): the check goes on")
+            XCTAssertTrue(speech.isSpeaking, "\(ending)")
+        }
+    }
+
+    /// A stale utterance the listener pauses as it speaks ahead of the live
+    /// speech: the pause holds it, so the tick finds it not ended and stops
+    /// the synthesizer; that stop takes the paused speech's chunk from the
+    /// queue, unheard, so Play speaks that chunk again from its start, and
+    /// nothing is spoken before Play.
+    func testAStaleUtterancePausedBeforeTheTickLeavesPlayToSpeakTheChunkAgain() throws {
+        let timers = ManualWatchdogTimers()
+        let (speech, recorder) = makeDirectSpeech(watchdogTimers: timers)
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        speech.speak(Self.longText, fromCharOffset: 50_000)
+        let first = try handedOver(0, by: recorder)
+        let second = try handedOver(1, by: recorder)
+        let start = chunk(at: 50_000, size: SpeechService.directModeFirstChunkSize).start
+        let check = try reportStaleStart(first, to: speech, timers: timers)
+
+        speech.pause()
+        timers.tick(check, times: 1)
+
+        XCTAssertEqual(recorder.utterances.count, 2, "paused speech was handed over before Play")
+        XCTAssertTrue(speech.isPaused)
+        let lines = speech.recentTransitionLines.lines.map(\.message)
+        XCTAssertTrue(
+            lines.contains {
+                $0.hasPrefix("DIRECT_STALE_STOPPED: offset=0 ")
+                    && $0.hasSuffix("; synthesizer stopped, Play speaking from offset=\(start)")
+            },
+            "\(lines)"
+        )
+
+        XCTAssertTrue(speech.resume(), "Play did not speak")
+        XCTAssertEqual(recorder.utterances.count, 3)
+        XCTAssertEqual(try handedOver(2, by: recorder).speechString, second.speechString)
+    }
+
+    /// A sleep fade begun as the synthesizer started the chunk queued
+    /// before the fade, whose stop it lost: the stop that ends that chunk at
+    /// the tick takes the fade's segments from the queue, so the fade is
+    /// planned again from its first segment, each as quiet as before.
+    func testAStaleStartAheadOfASleepFadeHandsTheFadeOverAgain() throws {
+        let timers = ManualWatchdogTimers()
+        let (speech, recorder) = makeDirectSpeech(watchdogTimers: timers)
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        let first = try handedOver(0, by: recorder)
+        report(start: first, to: speech)
+        let queued = try handedOver(1, by: recorder)
+        report(word: NSRange(location: 300, length: 5), of: first, to: speech)
+        speech.setSleepTimerFadeVolume(0.8, duration: 10)
+        let segments = Array(recorder.utterances.dropFirst(2))
+        XCTAssertFalse(segments.isEmpty, "the fade handed over no segment")
+        let check = try reportStaleStart(queued, to: speech, timers: timers)
+
+        timers.tick(check, times: 1)
+
+        let again = Array(recorder.utterances.dropFirst(2 + segments.count))
+        XCTAssertEqual(again.map(\.speechString), segments.map(\.speechString), "the fade was not planned again as it was")
+        XCTAssertEqual(again.map(\.volume), segments.map(\.volume))
+        let lines = speech.recentTransitionLines.lines.map(\.message)
+        XCTAssertTrue(
+            lines.contains {
+                $0.hasPrefix("DIRECT_STALE_STOPPED: offset=")
+                    && $0.contains("; synthesizer stopped, the sleep fade planned again from offset=")
+            },
+            "\(lines)"
+        )
+        XCTAssertTrue(speech.isSpeaking)
+        XCTAssertFalse(speech.isPaused)
+    }
+
+    /// The start watchdog's recovery speaks the utterance that never
+    /// started again on a fresh synthesizer. Should the old synthesizer
+    /// start it after all, that synthesizer is stopped at once, and the
+    /// utterance spoken again on the fresh one is left speaking: before,
+    /// the old synthesizer's callbacks reached nothing, and it spoke over
+    /// the fresh one.
+    func testAStaleStartOnAReplacedSynthesizerStopsThatSynthesizerOnly() throws {
+        let timers = ManualWatchdogTimers()
+        let (speech, recorder) = makeDirectSpeech(watchdogTimers: timers)
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        let stalled = try handedOver(0, by: recorder)
+        let startWatchdog = try XCTUnwrap(timers.running.first, "nothing watches the utterance handed over")
+        timers.tick(startWatchdog, times: SpeechService.directStartWatchdogColdRequiredTicks)
+        let retry = try handedOver(1, by: recorder)
+        XCTAssertFalse(try synthesizer(1, by: recorder) === synthesizer(0, by: recorder), "the synthesizer was not replaced")
+        let timersBefore = timers.started.count
+
+        report(start: stalled, to: speech)
+
+        let lines = speech.recentTransitionLines.lines.map(\.message)
+        XCTAssertTrue(
+            lines.contains {
+                $0.hasPrefix("DIRECT_STALE_STOPPED: offset=0 len=\(stalled.speechString.utf16.count): its start heard ")
+                    && $0.hasSuffix(", on a replaced synthesizer; that synthesizer stopped")
+            },
+            "\(lines)"
+        )
+        XCTAssertEqual(timers.started.count, timersBefore, "the start was checked later rather than stopped")
+        XCTAssertEqual(recorder.utterances.count, 2, "the utterance on the fresh synthesizer was handed over again")
+        report(start: retry, to: speech)
+        XCTAssertTrue(
+            speech.recentTransitionLines.lines.contains { $0.message.hasPrefix("DIRECT_START_ACCEPTED: offset=0 ") },
+            "the utterance spoken again on the fresh synthesizer no longer counts"
+        )
+    }
+
+    /// A start of an utterance speech holds forgets every one it let go of
+    /// before on that synthesizer, which can start no more: a start of one
+    /// of those reported later is then no stale start, stops nothing, and
+    /// is not checked.
+    func testAStartOfLiveSpeechForgetsWhatWasLetGoOfBefore() throws {
+        let timers = ManualWatchdogTimers()
+        let (speech, recorder) = makeDirectSpeech(watchdogTimers: timers)
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        speech.speak(Self.longText, fromCharOffset: 50_000)
+        let first = try handedOver(0, by: recorder)
+        report(start: try handedOver(1, by: recorder), to: speech)
+        let timersBefore = timers.started.count
+
+        report(start: first, to: speech)
+
+        let lines = speech.recentTransitionLines.lines.map(\.message)
+        XCTAssertFalse(lines.contains { $0.hasPrefix("DIRECT_STALE_STOPPED") }, "\(lines)")
+        XCTAssertEqual(timers.started.count, timersBefore, "a start of an utterance speech forgot is checked")
+        XCTAssertEqual(recorder.utterances.count, 3, "only the chunk after the live one was to be queued")
+        XCTAssertTrue(speech.isSpeaking)
+    }
+
+    /// Speech started again in the turn it began, the synthesizer refusing
+    /// the stop between, as it refuses one sent before it has started what
+    /// it was handed: a start of the first text after that stop is of a
+    /// text being spoken, so the synthesizer is stopped at once and the
+    /// second text handed over again, with no tick to wait for. Before,
+    /// the first text's first word could be heard while the check waited
+    /// half a second.
+    func testAStaleStartAfterARefusedStopIsStoppedAtOnce() throws {
+        // No timer ticks here: a start left to a check would stop nothing.
+        let (speech, recorder) = makeDirectSpeech()
+        defer { speech.stop() }
+        speech._directStopRefusedForTesting = true
+        speech.speak(Self.longText)
+        speech.speak(Self.longText, fromCharOffset: 50_000)
+        let first = try handedOver(0, by: recorder)
+        let second = try handedOver(1, by: recorder)
+        let start = chunk(at: 50_000, size: SpeechService.directModeFirstChunkSize).start
+        // Speaking the first text now, the synthesizer takes a stop.
+        speech._directStopRefusedForTesting = false
+
+        report(start: first, to: speech)
+
+        let lines = speech.recentTransitionLines.lines.map(\.message)
+        let stopped = lines.filter {
+            $0.hasPrefix("DIRECT_STALE_STOPPED: offset=0 len=\(first.speechString.utf16.count): its start heard ")
+        }
+        XCTAssertEqual(stopped.count, 1, "\(lines)")
+        XCTAssertTrue(
+            stopped.first?.hasSuffix(
+                " ms after speech let go of it with a stop the synthesizer refused; synthesizer stopped, "
+                    + "speaking again from offset=\(start)"
+            ) == true,
+            "\(lines)"
+        )
+        XCTAssertFalse(lines.contains { $0.hasPrefix("DIRECT_START_IGNORED") }, "\(lines)")
+        XCTAssertEqual(recorder.utterances.count, 3, "the second text was not handed over again")
+        let again = try handedOver(2, by: recorder)
+        XCTAssertEqual(again.speechString, second.speechString, "the second text was not handed over again from its start")
+        XCTAssertTrue(speech.isSpeaking)
+        XCTAssertFalse(speech.isPaused)
+    }
+
+    /// A start of stopped speech's utterance, whose stop the synthesizer
+    /// refuses all the same: the line says the synthesizer stopped nothing,
+    /// so a train's log shows the speech B53 left going on. Before, the
+    /// line said the synthesizer stopped, whatever the stop returned.
+    func testAStaleStopTheSynthesizerRefusesSaysItStoppedNothing() throws {
+        let (speech, recorder) = makeDirectSpeech()
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        let first = try handedOver(0, by: recorder)
+        speech.stop()
+        speech._directStopRefusedForTesting = true
+
+        report(start: first, to: speech)
+
+        let lines = speech.recentTransitionLines.lines.map(\.message)
+        let stopped = lines.filter { $0.hasPrefix("DIRECT_STALE_STOPPED: offset=0 ") }
+        XCTAssertEqual(stopped.count, 1, "\(lines)")
+        XCTAssertTrue(
+            stopped.first?.hasSuffix("; synthesizer said it stopped nothing, speech holding nothing on it") == true,
+            "\(lines)"
+        )
+    }
+
+    /// Speech paused in the turn it began, before the synthesizer started
+    /// its first utterance: the synthesizer loses the pause and starts the
+    /// utterance all the same, its voice warm reporting a continue first
+    /// (train 1207-0325). The continue changes nothing; the start stops the
+    /// synthesizer, hands it nothing more, and keeps the utterance's start
+    /// for Play, which speaks it from there, while speech still shows
+    /// itself paused. A pause sent again at the start, as before, did not
+    /// hold on GitHub's runner, and the text was heard (B53, train
+    /// 1207-0721). A continue heard after the start is Play's own
+    /// (`CompletionGenerationTests`).
+    func testAStartWhileSpeechShowsItselfPausedStopsTheSynthesizerForPlay() throws {
+        let (speech, recorder) = makeDirectSpeech()
+        defer { speech.stop() }
+        speech.speak(Self.longText)
+        speech.pause()
+        let first = try handedOver(0, by: recorder)
+
+        report(continue: first, to: speech)
+        XCTAssertTrue(speech.isPaused, "the continue before the start showed paused speech playing")
+        report(start: first, to: speech)
+
+        let lines = speech.recentTransitionLines.lines.map(\.message)
+        XCTAssertEqual(
+            lines.filter {
+                $0 == "DIRECT_PAUSED_START_STOPPED: the synthesizer started while speech showed itself paused; "
+                    + "synthesizer stopped, Play speaking from offset=0"
+            }.count,
+            1,
+            "\(lines)"
+        )
+        XCTAssertEqual(recorder.utterances.count, 1, "the synthesizer was handed more while speech showed itself paused")
+        XCTAssertTrue(speech.isPaused, "the start showed paused speech playing")
+        XCTAssertTrue(speech.isSpeaking)
+
+        XCTAssertTrue(speech.resume(), "Play did not go on")
+        XCTAssertFalse(speech.isPaused)
+        XCTAssertEqual(recorder.utterances.count, 2, "Play handed the synthesizer nothing")
+        let again = try handedOver(1, by: recorder)
+        XCTAssertEqual(again.speechString, first.speechString, "Play did not speak the stopped utterance from its start")
+    }
+
     // MARK: - Markup
 
     /// A text with tag-shaped markup, which the Mac's speech engine reads
@@ -1969,6 +2338,33 @@ final class SpeechDirectChunkingTests: XCTestCase {
     /// let the main queue handle it.
     private func report(start utterance: AVSpeechUtterance, to speech: SpeechService) {
         speech.speechSynthesizer(AVSpeechSynthesizer(), didStart: utterance)
+        handleQueuedCallbacks()
+    }
+
+    /// Tell `speech` that `utterance`, one speech let go of with live
+    /// speech waiting behind it on the synthesizer, started, and return the
+    /// timer whose next tick checks it: the start itself stops nothing, and
+    /// is ignored as before (`DIRECT_START_IGNORED`).
+    private func reportStaleStart(
+        _ utterance: AVSpeechUtterance,
+        to speech: SpeechService,
+        timers: ManualWatchdogTimers,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> ManualWatchdogTimers.ManualTimer {
+        let timersBefore = timers.started.count
+        report(start: utterance, to: speech)
+        let lines = speech.recentTransitionLines.lines.map(\.message)
+        XCTAssertFalse(lines.contains { $0.hasPrefix("DIRECT_STALE_STOPPED") }, "stopped before its check: \(lines)", file: file, line: line)
+        XCTAssertTrue(lines.last?.hasPrefix("DIRECT_START_IGNORED") == true, "\(lines)", file: file, line: line)
+        XCTAssertEqual(timers.started.count, timersBefore + 1, "nothing checks the start", file: file, line: line)
+        return try XCTUnwrap(timers.started.last, file: file, line: line)
+    }
+
+    /// Tell `speech`, as the synthesizer would, that it went on with
+    /// `utterance`.
+    private func report(continue utterance: AVSpeechUtterance, to speech: SpeechService) {
+        speech.speechSynthesizer(AVSpeechSynthesizer(), didContinue: utterance)
         handleQueuedCallbacks()
     }
 

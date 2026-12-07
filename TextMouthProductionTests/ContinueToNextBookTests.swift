@@ -978,6 +978,7 @@ final class ContinueToNextBookTests: XCTestCase {
             nowPlaying: nowPlaying,
             sleepTimer: SleepTimerService()
         )
+        reader.silenceSpeechForTesting()
         addTeardownBlock { reader.close() }
         return reader
     }
@@ -1328,6 +1329,7 @@ final class ContinueToNextBookTests: XCTestCase {
             notificationCenter: folder.world.notifications,
             sleepTimer: SleepTimerService()
         )
+        reader.silenceSpeechForTesting()
         addTeardownBlock { reader.close() }
         waitUntilLoaded(reader)
         XCTAssertTrue(reader.isOpenedFromReadingList, "The book is not read from the list")

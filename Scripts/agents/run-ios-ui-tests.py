@@ -21,6 +21,11 @@ and it runs only on a GitHub runner, where nobody listens: anywhere else, where 
 at once with exit status 2, before it reads a request, writes a file, or starts a simulator. Never set the variable
 anywhere else.
 
+**The VoiceOver probe (TL50).** A request sent by hand may ask for the VoiceOver probe, VoiceOverProbeUITests, which turns
+VoiceOver on in the simulator. Only then does this script add the probe's variable to the test run's environment
+(runner_voiceover_probe.runner_variables, which names the request key and the variable); no train or suite asks for it, so
+in every other run the probe skips at once.
+
 It writes these files into the output folder, which the workflow uploads (the result bundles only for a failed job):
 
   ios-ui-summary.txt   "iOS UI tests: PASSED", "FAILED", "NOT RUN" or "NOT ASKED", then the Executed line (both bundles),
@@ -96,6 +101,7 @@ sys.dont_write_bytecode = True
 AGENTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTS))
 import ios_ui_tests  # noqa: E402
+import runner_voiceover_probe  # noqa: E402
 
 # The repository's root, where the tests run.
 ROOT = AGENTS.parents[1]
@@ -415,10 +421,11 @@ def on_github_runner(environment):
     return environment.get("GITHUB_ACTIONS") == "true"
 
 
-def test_environment():
-    """The environment of the run: this process's own, plus the variable that lets the tests make sound and type. It is
-    set here and nowhere else (see the module's comment)."""
-    return {**os.environ, RUNNER_SOUND_VARIABLE: "1"}
+def test_environment(request=None):
+    """The environment of the run: this process's own, plus the variable that lets the tests make sound and type, set here
+    and nowhere else (see the module's comment), and, when `request` asks for the VoiceOver probe, the variable that lets
+    VoiceOverProbeUITests turn VoiceOver on (runner_voiceover_probe.runner_variables)."""
+    return {**os.environ, RUNNER_SOUND_VARIABLE: "1", **runner_voiceover_probe.runner_variables(request)}
 
 
 # One test's result in an xcodebuild log, in the two forms Xcode prints: the test process's own,
@@ -1018,10 +1025,11 @@ def bundle_test_count(bundle, run=subprocess.run):
         return f"its summary could not be read ({type(failure).__name__}: {failure})"
 
 
-def run_tests(command, log, limit_minutes):
-    """Runs `command` with its whole output appended to `log`; returns (its exit status, whether the limit stopped it).
-    A run past the limit is asked to end, then killed KILL_GRACE_SECONDS later."""
-    process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=test_environment())
+def run_tests(command, log, limit_minutes, request=None):
+    """Runs `command` with its whole output appended to `log`, in the environment `request` calls for (test_environment);
+    returns (its exit status, whether the limit stopped it). A run past the limit is asked to end, then killed
+    KILL_GRACE_SECONDS later."""
+    process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=test_environment(request))
     try:
         return process.wait(timeout=limit_minutes * 60), False
     except subprocess.TimeoutExpired:
@@ -1074,14 +1082,14 @@ def gather_reports(count, since, wait_seconds):
         waited += REPORT_POLL_SECONDS
 
 
-def try_again(log, out, since, started, udid, derived_data, limit_minutes, iterations=1):
+def try_again(log, out, since, started, udid, derived_data, limit_minutes, iterations=1, request=None):
     """The second try for SpringBoard's crash (see the module's comment), after the first runs, whose output `log` holds.
     When tests failed with XCTest's words for SpringBoard's crash, it waits for the job's SpringBoard reports (those
     written since `since`, when the job began) and writes each one's line to the log. When rerun_plan allows it and the
     step has time left (`started` is when the step began, by time.monotonic), it runs those tests once more, each by name,
-    with their output after a RERUN_MARKER line, and no longer than `limit_minutes`. A request that runs each test
-    `iterations` times (more than one: a flaky hunt) gets no second try, as it gets no Xcode retry: it counts every
-    failure. Returns a SecondTry."""
+    with their output after a RERUN_MARKER line, no longer than `limit_minutes`, and in the environment `request` calls
+    for, as the first runs were. A request that runs each test `iterations` times (more than one: a flaky hunt) gets no
+    second try, as it gets no Xcode retry: it counts every failure. Returns a SecondTry."""
     begins = log_size(log)
     text = (out / "ios-ui.log").read_text(encoding="utf-8", errors="replace")
     # Most jobs never see SpringBoard crash, and their log is not read a second time.
@@ -1115,7 +1123,7 @@ def try_again(log, out, since, started, udid, derived_data, limit_minutes, itera
     log.flush()
     command = test_command(udid, derived_data, out / RERUN_BUNDLE, [name.replace(".", "/", 1) for name in tests])
     print("command:", " ".join(command), flush=True)
-    status, timed_out = run_tests(command, log, min(limit_minutes, left() / 60))
+    status, timed_out = run_tests(command, log, min(limit_minutes, left() / 60), request)
     return SecondTry(tests, words, "", status, timed_out, begins)
 
 
@@ -1249,7 +1257,7 @@ def main(argv):
                                    iterations=iterations_of(request), bundles=run.bundles)
             print("command:", " ".join(command), flush=True)
             starts.append(log_size(log))
-            run_status, run_timed_out = run_tests(command, log, limit_minutes)
+            run_status, run_timed_out = run_tests(command, log, limit_minutes, request)
             results.append((run_status, run_timed_out))
             # The verdict is of every run: one that failed, or was stopped, fails them all.
             status = status or run_status
@@ -1263,7 +1271,7 @@ def main(argv):
             second = SecondTry([], "", "", 0, False, log_size(log))
         else:
             second = try_again(log, out, boot_began, started, udid, ROOT / args.derived_data, args.limit_minutes,
-                               iterations=iterations_of(request))
+                               iterations=iterations_of(request), request=request)
         stop.set()
         sampler.join(timeout=5)
         seconds = time.monotonic() - began

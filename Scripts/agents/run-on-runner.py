@@ -20,7 +20,9 @@ fails, and a busy machine does not skip them), and "no_warnings": true, which fa
 shows a Swift warning (xcodebuild reports a file's warnings only when it compiles that file, so this means
 something only for a build from nothing, "cold": true). Both are what the reproducibility gate (check.yml) asks.
 A request sent by hand may carry "type_select_probe": true, which lets LibraryTypeSelectProbeTests run (it skips
-otherwise, since it costs about 72 seconds and its findings are settled).
+otherwise, since it costs about 72 seconds and its findings are settled). One may also ask for the VoiceOver probe
+(runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests, whatever classes
+the request names: it asks whether VoiceOver starts, moves, and speaks on the runner, and it is no verdict on the tests.
 
 Before the build the derived-data folder's module caches are emptied when they were made on another runner image or
 toolchain (runner_module_cache.py); a run whose build still fails with "has been modified since the module file", before
@@ -60,6 +62,7 @@ import runner_ax_probe  # noqa: E402
 import runner_module_cache  # noqa: E402
 import runner_diagnose  # noqa: E402
 import runner_settings  # noqa: E402
+import runner_voiceover_probe  # noqa: E402
 import ios_ui_tests  # noqa: E402
 import shard  # noqa: E402
 import test_command  # noqa: E402
@@ -491,6 +494,10 @@ def main(argv):
                       len(selected_skips(request, read_skips())))
         print((out / "summary.md").read_text())
         return 1
+    if runner_voiceover_probe.asked(request) and args.shard == 1:
+        # A request sent by hand asks whether VoiceOver starts and speaks here (TL50). Once a job, before the tests, since a
+        # request that names only the iPhone's probe class leaves this shard no class to run.
+        runner_voiceover_probe.probe(out / "voiceover-probe")
     request = sliced(request, args.shard, args.of)
     started = time.monotonic()
     # A request may ask for a shorter limit than the default (never a longer one), as a trial run does.

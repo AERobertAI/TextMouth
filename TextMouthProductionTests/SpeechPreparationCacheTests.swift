@@ -1193,7 +1193,9 @@ final class SpeechPreparationCacheTests: XCTestCase {
     /// a test's changes reach nothing else. Preferences live in a private
     /// sandboxed store, and the reader posts and observes on its own
     /// notification center. VoiceOver announcements are recorded instead of
-    /// spoken.
+    /// spoken, and direct speech goes to nothing
+    /// (`silenceDirectSpeechForTesting()`), so a stop that is lost leaves
+    /// nothing heard (B53).
     ///
     /// - Parameters:
     ///   - chapters: The book's chapters, in reading order.
@@ -1237,6 +1239,7 @@ final class SpeechPreparationCacheTests: XCTestCase {
             notificationCenter: NotificationCenter(),
             renderScheduler: renders
         )
+        reader.speechService.silenceDirectSpeechForTesting()
         reader.content = content
         reader.isLoading = false
         defer { reader.close() }

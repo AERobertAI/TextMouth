@@ -301,6 +301,7 @@ final class ReaderAudioFailureTests: XCTestCase {
             libraryViewModel: library,
             settingsViewModel: SettingsViewModel(notificationCenter: NotificationCenter(), initializeServices: false)
         )
+        reader.silenceSpeechForTesting()
         defer { reader.close() }
 
         waitUntilLoaded(reader)
@@ -533,6 +534,7 @@ final class ReaderAudioFailureTests: XCTestCase {
         }
 
         let reader = ReaderViewModel(book: book, libraryViewModel: library, settingsViewModel: settings)
+        reader.silenceSpeechForTesting()
         defer { reader.close() }
         waitUntilLoaded(reader)
         XCTAssertNil(reader.errorMessage, "The book did not load")
