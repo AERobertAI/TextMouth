@@ -28,6 +28,8 @@ ROOT = AGENTS.parents[1]
 _spec = importlib.util.spec_from_file_location("run_ios_ui_tests", AGENTS / "run-ios-ui-tests.py")
 uitests = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(uitests)
+# The real handoff, which setUpModule replaces for every test but the ones that test it.
+REAL_HAND_OFF = uitests.hand_off
 
 
 def setUpModule():
@@ -39,6 +41,10 @@ def setUpModule():
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
     patcher = mock.patch.object(uitests, "wait_for_report", lambda seconds: None)
+    patcher.start()
+    unittest.addModuleCleanup(patcher.stop)
+    # Nor does any test ask a simulator, which this Mac has none of, to end the voice tests' host app (TL51).
+    patcher = mock.patch.object(uitests, "hand_off", lambda udid, log: True)
     patcher.start()
     unittest.addModuleCleanup(patcher.stop)
     crashes = tempfile.TemporaryDirectory()
@@ -1248,15 +1254,28 @@ class TheSimulatorsFirstMinutesTests(unittest.TestCase):
         self.assertEqual(uitests.planned_runs(["BookTextEncodingTests"], (self.UNIT,), self.OUT, ROOT),
                          [uitests.Run((self.UNIT,), ["BookTextEncodingTests"], self.OUT / "ios-ui-result.xcresult", False)])
 
-    def test_a_voice_test_runs_late_before_the_interface_tests(self):
+    def test_a_voice_test_runs_late_before_the_interface_tests_in_a_run_of_its_own(self):
         """TL38: the voice tests wait on the simulator's voice service, as the interface tests' app does, so they run after
-        the simulator's first minutes, ahead of the interface tests (xcodebuild runs the unit bundle first)."""
+        the simulator's first minutes, ahead of the interface tests. TL51: in a run of their own, so that their host app can be
+        ended before the interface run, whose bundles are merged: the early and the voice run each write a bundle."""
         runs = uitests.planned_runs(["ReaderUITests", "BookTextEncodingTests", f"{self.VOICE}/testA"],
                                     (self.UNIT, self.UI), self.OUT, ROOT)
         self.assertEqual(runs, [
-            uitests.Run((self.UNIT,), ["BookTextEncodingTests"], self.OUT / "ios-unit-result.xcresult", False),
-            uitests.Run((self.UNIT, self.UI), [f"{self.VOICE}/testA", "ReaderUITests"], self.OUT / "ios-ui-result.xcresult",
-                        True)])
+            uitests.Run((self.UNIT,), ["BookTextEncodingTests"], self.OUT / "ios-unit-early.xcresult", False),
+            uitests.Run((self.UNIT,), [f"{self.VOICE}/testA"], self.OUT / "ios-unit-voice.xcresult", True),
+            uitests.Run((self.UI,), ["ReaderUITests"], self.OUT / "ios-ui-result.xcresult", True, handoff_first=True)])
+
+    def test_the_voice_tests_and_the_interface_tests_without_other_unit_tests_write_the_uploaded_unit_bundle_directly(self):
+        self.assertEqual(uitests.planned_runs([self.VOICE, "ReaderUITests"], (self.UNIT, self.UI), self.OUT, ROOT), [
+            uitests.Run((self.UNIT,), [self.VOICE], self.OUT / "ios-unit-result.xcresult", True),
+            uitests.Run((self.UI,), ["ReaderUITests"], self.OUT / "ios-ui-result.xcresult", True, handoff_first=True)])
+
+    def test_the_interface_tests_alone_or_after_unit_tests_without_a_voice_test_have_no_handoff(self):
+        """A late run of one kind is unchanged: no split, no handoff."""
+        runs = uitests.planned_runs(["ReaderUITests", "BookTextEncodingTests"], (self.UNIT, self.UI), self.OUT, ROOT)
+        self.assertFalse(any(run.handoff_first for run in runs))
+        self.assertEqual(len(runs), 2)
+        self.assertFalse(any(run.handoff_first for run in uitests.planned_runs(["ReaderUITests"], (self.UI,), self.OUT, ROOT)))
 
     def test_unit_tests_with_a_voice_test_are_two_runs_and_a_voice_test_alone_one_late_run(self):
         self.assertEqual(uitests.planned_runs(["BookTextEncodingTests", self.VOICE], (self.UNIT,), self.OUT, ROOT), [
@@ -1267,11 +1286,12 @@ class TheSimulatorsFirstMinutesTests(unittest.TestCase):
 
     def test_the_whole_bundles_of_a_tree_with_a_voice_test_name_their_classes(self):
         unit = uitests.ios_ui_tests.unit_classes(ROOT)
-        early, late = uitests.planned_runs([], (self.UNIT, self.UI), self.OUT, ROOT)
+        early, voice, interface = uitests.planned_runs([], (self.UNIT, self.UI), self.OUT, ROOT)
         self.assertEqual(early, uitests.Run((self.UNIT,), [name for name in unit if name != self.VOICE],
-                                            self.OUT / "ios-unit-result.xcresult", False))
-        self.assertEqual(late, uitests.Run((self.UNIT, self.UI), [self.VOICE] + uitests.ios_ui_tests.ui_classes(ROOT),
-                                           self.OUT / "ios-ui-result.xcresult", True))
+                                            self.OUT / "ios-unit-early.xcresult", False))
+        self.assertEqual(voice, uitests.Run((self.UNIT,), [self.VOICE], self.OUT / "ios-unit-voice.xcresult", True))
+        self.assertEqual(interface, uitests.Run((self.UI,), uitests.ios_ui_tests.ui_classes(ROOT),
+                                                self.OUT / "ios-ui-result.xcresult", True, handoff_first=True))
 
     def test_a_run_of_one_whole_bundle_names_only_that_bundle(self):
         self.assertEqual(uitests.only_testing([], (uitests.ios_ui_tests.UNIT_BUNDLE,)), ["-only-testing:TextMouthiOSTests"])
@@ -1985,6 +2005,10 @@ class TheSecondTryTests(unittest.TestCase):
         self.assertEqual(status([(0, False), (65, True)], ["", crashed], good, passed_again), 65, "a run its limit stopped")
         self.assertEqual(status([(0, False), (65, False)], ["", crashed], good._replace(status=65), passed_again), 65)
         self.assertEqual(status([(0, False), (65, False)], ["", crashed], good, set()), 65, "the test did not pass again")
+        # TL51: the voice tests are a run of their own, so a job has three runs, and a crash in the last of them is cleared too.
+        self.assertEqual(status([(0, False), (0, False), (65, False)], ["", "", crashed], good, passed_again), 0)
+        self.assertEqual(status([(0, False), (65, False), (65, False)], ["", own_error, crashed], good, passed_again), 65,
+                         "the voice run's own error stays")
 
     # main() with a second try.
 
@@ -2059,6 +2083,348 @@ class TheSecondTryTests(unittest.TestCase):
         self.assertIn("RETRIED ReaderUITests.testA (TextMouthiOSUITests) passed on try 2 of 2", summary)
         self.assertIn("FAILED ReaderUITests.testB (TextMouthiOSUITests) at /runner/ReaderUITests.swift:12: XCTAssertTrue failed\n",
                       summary)
+
+
+# What `launchctl list` prints inside the simulator: the app's own line (with a pid), a job that is loaded and not running
+# ("-"), the interface tests' runner, which has its own bundle id beginning with the app's, an extension of the app, and
+# the old runtimes' form of a label.
+LAUNCHCTL_LISTING = """\
+PID\tStatus\tLabel
+-\t0\tcom.apple.cfprefsd.xpc.daemon
+60025\t0\tUIKitApplication:com.textmouth.TextMouth.iOS[0x1a2b][rb-legacy]
+60551\t0\tUIKitApplication:com.textmouth.TextMouth.iOS.UITests.xctrunner[0x3c4d][rb-legacy]
+60552\t0\tUIKitApplication:com.textmouth.TextMouth.iOS.export.widget[0x5e6f][rb-legacy]
+-\t0\tUIKitApplication:com.textmouth.TextMouth.iOS[0x7a8b][rb-legacy]
+60700\t0\tapplication.com.textmouth.TextMouth.iOS.1234.5678
+"""
+
+
+class TheHandoffTests(unittest.TestCase):
+    """TL51: the voice tests' host app ends before the interface run's first launch. `simctl` is stood in by a script of
+    answers, and the clock and the pause by a counter, so that no test waits or asks a simulator."""
+
+    UDID = "UDID"
+
+    def setUp(self):
+        self.log = io.StringIO()
+        self.now = [100.0]
+        self.pauses = []
+
+    def pause(self, seconds):
+        """The pause's stand-in: the clock moves on by it, and it is noted."""
+        self.pauses.append(seconds)
+        self.now[0] += seconds
+
+    def hand_off(self, listings, terminate=(0, ""), limit=30):
+        """Runs the real hand_off with `listings` as the answers of `launchctl list`, in order (the last one repeats; an
+        exception is raised, None is a failed listing), and `terminate` as the (status, message) of `simctl terminate`.
+        Returns (whether the app is gone, the calls made)."""
+        answers, calls = list(listings), []
+
+        def simctl(*args, **kwargs):
+            """The stand-in for simctl: records the call, and answers it."""
+            calls.append(args)
+            if args[0] == "terminate":
+                return types.SimpleNamespace(returncode=terminate[0], stdout="", stderr=terminate[1])
+            answer = answers.pop(0) if len(answers) > 1 else answers[0]
+            if isinstance(answer, Exception):
+                raise answer
+            if answer is None:
+                return types.SimpleNamespace(returncode=1, stdout="", stderr="launchctl: no such device")
+            return types.SimpleNamespace(returncode=0, stdout=answer, stderr="")
+
+        with mock.patch.object(uitests, "simctl", simctl):
+            gone = REAL_HAND_OFF(self.UDID, self.log, limit_seconds=limit, clock=lambda: self.now[0], pause=self.pause)
+        return gone, calls
+
+    @staticmethod
+    def listing(*pids):
+        """A `launchctl list` answer holding the app with each of `pids` (and nothing of it when there are none)."""
+        return "PID\tStatus\tLabel\n" + "".join(
+            f"{pid}\t0\tUIKitApplication:com.textmouth.TextMouth.iOS[0x1][rb-legacy]\n" for pid in pids)
+
+    def test_the_apps_processes_are_found_by_their_label_and_only_while_they_run(self):
+        self.assertEqual(uitests.app_pids(LAUNCHCTL_LISTING), [60025, 60700],
+                         "not the runner, not an extension, and not a loaded job with no pid")
+        self.assertEqual(uitests.app_pids(""), [])
+        self.assertEqual(uitests.app_pids(self.listing()), [])
+
+    def test_the_app_is_ended_with_simctl_terminate_and_waited_for_until_its_process_is_gone(self):
+        gone, calls = self.hand_off([self.listing(60025), self.listing(60025), self.listing(60025), self.listing()])
+        self.assertTrue(gone)
+        self.assertEqual([call[0] for call in calls], ["spawn", "terminate", "spawn", "spawn", "spawn"],
+                         "the process list before, the terminate, then the list again until the app is gone")
+        self.assertEqual(calls[1], ("terminate", "UDID", "com.textmouth.TextMouth.iOS"))
+        self.assertEqual(calls[0], ("spawn", "UDID", "launchctl", "list"))
+        self.assertEqual(self.pauses, [uitests.HANDOFF_POLL_SECONDS] * 2)
+        self.assertEqual(self.log.getvalue(),
+                         "HANDOFF the voice tests' host app (pid 60025) ended 2.0 s after simctl terminate\n")
+
+    def test_an_app_that_is_not_running_is_fine_and_the_line_says_what_simctl_answered(self):
+        gone, _ = self.hand_off([self.listing()], terminate=(3, "No such process"))
+        self.assertTrue(gone)
+        self.assertEqual(self.pauses, [], "nothing to wait for")
+        self.assertEqual(self.log.getvalue(), "HANDOFF the voice tests' host app was not in the simulator's process list "
+                         "before simctl terminate (gone at 0.0 s); simctl terminate said: No such process\n")
+
+    def test_an_app_still_running_at_the_limit_is_said_so_and_the_run_goes_on(self):
+        gone, calls = self.hand_off([self.listing(60025)], limit=30)
+        self.assertFalse(gone)
+        self.assertEqual(self.log.getvalue(), "HANDOFF the voice tests' host app (pid 60025) still running after 30 s; "
+                         "the interface run starts anyway\n")
+        self.assertEqual(sum(self.pauses), 30, "the wait ends at its limit, polling each second")
+        self.assertLessEqual(len(calls), 40, "a bounded number of calls")
+
+    def test_a_process_list_that_cannot_be_read_ends_the_wait_at_once_and_is_said(self):
+        for broken in (None, uitests.SimulatorFailure("simctl spawn did not finish in 60 seconds; it had printed nothing")):
+            self.log.truncate(0)
+            self.log.seek(0)
+            gone, _ = self.hand_off([broken])
+            self.assertFalse(gone)
+            self.assertEqual(self.pauses, [], "waiting would not mend a list that cannot be read")
+            self.assertRegex(self.log.getvalue(),
+                             r"^HANDOFF the voice tests' host app could not be looked for \(.+\); the interface run starts anyway")
+
+    def test_a_terminate_that_hangs_is_noted_and_the_wait_goes_on(self):
+        answers = [self.listing(60025), self.listing()]
+
+        def simctl(*args, **kwargs):
+            """The stand-in: terminate raises a failure, the list answers."""
+            if args[0] == "terminate":
+                raise uitests.SimulatorFailure("simctl terminate did not finish in 60 seconds; it had printed nothing")
+            return types.SimpleNamespace(returncode=0, stdout=answers.pop(0) if len(answers) > 1 else answers[0], stderr="")
+
+        with mock.patch.object(uitests, "simctl", simctl):
+            gone = REAL_HAND_OFF(self.UDID, self.log, clock=lambda: self.now[0], pause=self.pause)
+        self.assertTrue(gone)
+        self.assertIn("simctl terminate said: simctl terminate did not finish in 60 seconds", self.log.getvalue())
+
+    def test_the_wait_has_a_limit_that_is_longer_than_the_23_seconds_the_host_once_lived(self):
+        self.assertLessEqual(uitests.HANDOFF_SECONDS, 60)
+        self.assertGreater(uitests.HANDOFF_SECONDS, 23, "train 1206-2321's host was alive 23 seconds after its tests")
+
+
+class TheResultBundlesTests(unittest.TestCase):
+    """The unit tests' two bundles (the early run's and the voice tests') are merged into the one the workflow uploads
+    (TL51). `xcresulttool` is stood in for; its real answers are the train's to show."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.out = Path(folder.name)
+        self.early, self.voice = self.out / uitests.UNIT_EARLY_RESULT, self.out / uitests.UNIT_VOICE_RESULT
+        self.final = self.out / uitests.UNIT_RESULT
+        self.log = io.StringIO()
+        self.calls = []
+
+    def make(self, *bundles):
+        """Makes each bundle (a folder, as xcresult bundles are)."""
+        for bundle in bundles:
+            bundle.mkdir()
+
+    def tool(self, merge_status=0, summary='{"totalTestCount": 7, "passedTests": 7, "failedTests": 0}'):
+        """A stand-in for subprocess.run: a merge writes its output path (when it succeeds), a summary prints `summary`."""
+        def run(command, **kwargs):
+            self.calls.append(command)
+            if "merge" in command:
+                if merge_status == 0:
+                    Path(command[command.index("--output-path") + 1]).mkdir()
+                return types.SimpleNamespace(returncode=merge_status, stdout="", stderr="" if merge_status == 0 else "bad bundle")
+            return types.SimpleNamespace(returncode=0, stdout=summary, stderr="")
+        return run
+
+    def test_the_two_bundles_are_merged_into_the_uploaded_one_and_its_count_is_read_back(self):
+        self.make(self.early, self.voice)
+        self.assertTrue(uitests.merge_result_bundles([self.early, self.voice], self.final, self.log, self.tool()))
+        self.assertEqual(self.calls[0], ["xcrun", "xcresulttool", "merge", str(self.early), str(self.voice),
+                                         "--output-path", str(self.final)])
+        self.assertTrue(self.final.is_dir())
+        self.assertTrue(self.early.is_dir() and self.voice.is_dir(), "nothing is deleted")
+        self.assertEqual(self.log.getvalue(), "RESULT_BUNDLES merged ios-unit-early.xcresult and ios-unit-voice.xcresult into "
+                         "ios-unit-result.xcresult; it holds 7 tests, 7 passed, 0 failed\n")
+
+    def test_a_failed_merge_leaves_the_first_bundle_as_the_uploaded_one_and_says_so(self):
+        self.make(self.early, self.voice)
+        self.assertFalse(uitests.merge_result_bundles([self.early, self.voice], self.final, self.log, self.tool(merge_status=1)))
+        self.assertTrue(self.final.is_dir() and not self.early.exists(), "the first bundle was renamed to the uploaded name")
+        self.assertTrue(self.voice.is_dir())
+        self.assertEqual(self.log.getvalue(), "RESULT_BUNDLES ios-unit-result.xcresult is ios-unit-early.xcresult alone: "
+                         "xcresulttool merge answered 1: bad bundle; ios-unit-voice.xcresult stays beside it, not uploaded\n")
+
+    def test_a_run_that_wrote_no_bundle_leaves_the_other_one_as_the_uploaded_one(self):
+        self.make(self.voice)
+        self.assertFalse(uitests.merge_result_bundles([self.early, self.voice], self.final, self.log, self.tool()))
+        self.assertEqual(self.calls, [], "nothing to merge")
+        self.assertTrue(self.final.is_dir() and not self.voice.exists())
+        self.assertIn("ios-unit-result.xcresult is ios-unit-voice.xcresult alone: ios-unit-early.xcresult was not written",
+                      self.log.getvalue())
+
+    def test_no_bundle_at_all_is_said_and_nothing_fails(self):
+        self.assertFalse(uitests.merge_result_bundles([self.early, self.voice], self.final, self.log, self.tool()))
+        self.assertEqual(self.log.getvalue(), "RESULT_BUNDLES none made: ios-unit-early.xcresult, ios-unit-voice.xcresult "
+                         "was not written\n")
+
+    def test_a_merge_that_cannot_finish_or_a_summary_that_cannot_be_read_is_said_and_never_raised(self):
+        import subprocess
+        self.make(self.early, self.voice)
+
+        def hangs(command, **kwargs):
+            raise subprocess.TimeoutExpired(command, 1)
+
+        self.assertFalse(uitests.merge_result_bundles([self.early, self.voice], self.final, self.log, hangs))
+        self.assertIn("xcresulttool merge could not finish", self.log.getvalue())
+        self.assertIn("its summary could not be read", uitests.bundle_test_count(self.final, self.tool(summary="not json")))
+        self.assertIn("its summary could not be read", uitests.bundle_test_count(self.final, self.tool(summary="{}")))
+
+
+class TheVoiceRunTests(unittest.TestCase):
+    """TL51 in main(): with unit tests, a voice test and interface tests, the unit tests run, the simulator's first minutes
+    are waited out, the voice tests run, the voice tests' host app is handed off, and the interface tests run, each in an
+    xcodebuild run of its own. It borrows the throwaway repository of RunningTheScriptTests."""
+
+    request = RunningTheScriptTests.request
+    add_unit_tests = RunningTheScriptTests.add_unit_tests
+    VOICE_CLASS = "SpeechRenderCompletenessTests"
+    # The fake unit run: both of IOSRuntimeTests' tests pass.
+    UNIT_PASSES = ("print(\"Test Case '-[TextMouthiOSTests.IOSRuntimeTests testA]' passed (0.1 seconds).\"); "
+                   "print(\"Test Case '-[TextMouthiOSTests.IOSRuntimeTests testB]' passed (0.1 seconds).\"); "
+                   "print('** TEST EXECUTE SUCCEEDED **')")
+
+    def setUp(self):
+        RunningTheScriptTests.setUp(self)
+        self.add_unit_tests()
+        (self.root / "TextMouthiOSTests" / f"{self.VOICE_CLASS}.swift").write_text(
+            f"final class {self.VOICE_CLASS}: XCTestCase {{\n    func testA() {{}}\n}}\n")
+        self.request({"classes": ["IOSRuntimeTests", self.VOICE_CLASS, "ReaderUITests"]})
+
+    @staticmethod
+    def passes(bundle, klass, name="testA"):
+        """Source of a fake run whose one test passes."""
+        return (f"print(\"Test Case '-[{bundle}.{klass} {name}]' passed (1.0 seconds).\"); "
+                "print('** TEST EXECUTE SUCCEEDED **')")
+
+    def run_main(self, sources=None, hand_off=None, budget=None):
+        """Runs main with a fake xcodebuild for each run (`sources`: Python sources, by default the three runs of a request
+        with a voice test, all passing). Returns (the events in order, the status, the summary text, each run's limit in
+        minutes). An event is ("run", classes, bundle name), ("settle", seconds), ("handoff", udid) or ("merge", the parts'
+        names, the final's)."""
+        events, limits = [], []
+        made = iter([sys.executable, "-c", source] for source in sources or [
+            self.UNIT_PASSES, self.passes("TextMouthiOSTests", self.VOICE_CLASS), self.passes("TextMouthiOSUITests", "ReaderUITests")])
+        real_run_tests = uitests.run_tests
+
+        def spy(udid, derived, bundle, classes, iterations=1, bundles=uitests.BUNDLES):
+            """Records the run's classes and result bundle, and hands out the next fake run."""
+            events.append(("run", list(classes), Path(bundle).name))
+            return next(made)
+
+        def run_tests(command, log, limit):
+            """Notes the run's limit, and runs the fake for real, so that its output is in the log."""
+            limits.append(limit)
+            return real_run_tests(command, log, limit)
+
+        with mock.patch.object(uitests, "ROOT", self.root), mock.patch.object(uitests, "ready_simulator", return_value=("U", "sim")), \
+                mock.patch.object(uitests, "test_command", spy), mock.patch.object(uitests, "run_tests", run_tests), \
+                mock.patch.object(uitests, "wait_for_settle", lambda seconds: events.append(("settle", seconds))), \
+                mock.patch.object(uitests, "hand_off", hand_off or (lambda udid, log: events.append(("handoff", udid)) or True)), \
+                mock.patch.object(uitests, "merge_result_bundles",
+                                  lambda parts, final, log: events.append(("merge", [p.name for p in parts], final.name))), \
+                mock.patch.object(uitests, "STEP_BUDGET_MINUTES", budget or uitests.STEP_BUDGET_MINUTES), \
+                contextlib.redirect_stdout(io.StringIO()):
+            status = uitests.main(["--out", "out"])
+        return events, status, (self.out / "ios-ui-summary.txt").read_text(), limits
+
+    def test_each_kind_runs_on_its_own_with_the_wait_before_the_voice_tests_and_the_handoff_before_the_interface_tests(self):
+        events, status, summary, _ = self.run_main()
+        self.assertEqual(status, 0, summary)
+        self.assertEqual([event[0] for event in events], ["run", "settle", "run", "handoff", "run", "merge"])
+        self.assertEqual(events[0], ("run", ["IOSRuntimeTests"], "ios-unit-early.xcresult"))
+        self.assertEqual(events[2], ("run", [self.VOICE_CLASS], "ios-unit-voice.xcresult"))
+        self.assertEqual(events[3], ("handoff", "U"))
+        self.assertEqual(events[4], ("run", ["ReaderUITests"], "ios-ui-result.xcresult"))
+        self.assertEqual(events[5], ("merge", ["ios-unit-early.xcresult", "ios-unit-voice.xcresult"], "ios-unit-result.xcresult"),
+                         "the two unit bundles are made one, the name the workflow uploads")
+        self.assertIn("Unit tests (TextMouthiOSTests): 3 ran, 0 skipped, 0 failed", summary)
+        self.assertIn("Interface tests (TextMouthiOSUITests): 1 ran, 0 skipped, 0 failed", summary)
+        self.assertIn("Executed 4 tests", summary)
+
+    def test_the_handoff_comes_after_the_voice_run_has_ended_and_before_the_interface_run_begins(self):
+        order = []
+        real = uitests.run_tests
+
+        def run_tests(command, log, limit):
+            """Notes each run's end."""
+            result = real(command, log, limit)
+            order.append("ran")
+            return result
+
+        with mock.patch.object(uitests, "run_tests", run_tests):
+            _, status, _, _ = self.run_main(hand_off=lambda udid, log: order.append("handoff") or True)
+        self.assertEqual(status, 0)
+        self.assertEqual(order, ["ran", "ran", "handoff", "ran"])
+
+    def test_the_wait_is_made_once_and_leaves_both_late_runs_their_time_each_with_its_own_start_up(self):
+        events, status, _, limits = self.run_main(budget=20)
+        self.assertEqual(status, 0)
+        with mock.patch.object(uitests, "ROOT", self.root):
+            voice = uitests.run_need_seconds(uitests.Run((uitests.ios_ui_tests.UNIT_BUNDLE,), [self.VOICE_CLASS], self.out, True), self.root)
+            interface = uitests.run_need_seconds(uitests.Run((uitests.ios_ui_tests.UI_BUNDLE,), ["ReaderUITests"], self.out, True), self.root)
+        for need in (voice, interface):
+            self.assertGreaterEqual(need, uitests.INTERFACE_RUN_OVERHEAD_MINUTES * 60, "a run's own start-up is in its time")
+        settles = [event[1] for event in events if event[0] == "settle"]
+        self.assertEqual(len(settles), 1, "the interface run does not wait again")
+        # A step of 20 minutes, the boot a moment ago: the wait takes all but the two late runs' times.
+        self.assertAlmostEqual(settles[0], 20 * 60 - uitests.KILL_GRACE_SECONDS - voice - interface, delta=5)
+
+    def test_the_voice_run_is_left_the_time_after_the_wait_less_the_interface_runs_own_and_the_interface_run_the_rest(self):
+        events, status, _, limits = self.run_main()
+        self.assertEqual(status, 0)
+        with mock.patch.object(uitests, "ROOT", self.root):
+            interface = uitests.run_need_seconds(uitests.Run((uitests.ios_ui_tests.UI_BUNDLE,), ["ReaderUITests"], self.out, True), self.root)
+        wait = next(event[1] for event in events if event[0] == "settle")
+        # The boot was a moment ago and no run takes time here, so what the step has left after the wait is its budget less
+        # the grace and the wait.
+        rest = uitests.STEP_BUDGET_MINUTES * 60 - uitests.KILL_GRACE_SECONDS - wait
+        self.assertAlmostEqual(limits[1], min(uitests.DEFAULT_LIMIT_MINUTES, (rest - interface) / 60), delta=0.2)
+        # The wait here moves no clock, so the interface run sees the step as it was before the wait.
+        self.assertAlmostEqual(limits[2], min(uitests.DEFAULT_LIMIT_MINUTES,
+                                              (uitests.STEP_BUDGET_MINUTES * 60 - uitests.KILL_GRACE_SECONDS) / 60), delta=0.2)
+
+    def test_the_early_run_is_left_the_time_of_both_late_runs(self):
+        _, status, _, limits = self.run_main(budget=30)
+        self.assertEqual(status, 0)
+        with mock.patch.object(uitests, "ROOT", self.root):
+            needs = sum(uitests.run_need_seconds(run, self.root) for run in (
+                uitests.Run((uitests.ios_ui_tests.UNIT_BUNDLE,), [self.VOICE_CLASS], self.out, True),
+                uitests.Run((uitests.ios_ui_tests.UI_BUNDLE,), ["ReaderUITests"], self.out, True)))
+        self.assertAlmostEqual(limits[0] * 60, 30 * 60 - uitests.KILL_GRACE_SECONDS - needs, delta=5)
+
+    def test_a_voice_test_with_the_interface_tests_and_no_other_unit_test_writes_the_uploaded_unit_bundle_with_no_merge(self):
+        self.request({"classes": [self.VOICE_CLASS, "ReaderUITests"]})
+        events, status, _, _ = self.run_main(
+            [self.passes("TextMouthiOSTests", self.VOICE_CLASS), self.passes("TextMouthiOSUITests", "ReaderUITests")])
+        self.assertEqual(status, 0)
+        self.assertEqual([event[0] for event in events], ["settle", "run", "handoff", "run"])
+        self.assertEqual(events[1], ("run", [self.VOICE_CLASS], "ios-unit-result.xcresult"))
+        self.assertEqual(events[3], ("run", ["ReaderUITests"], "ios-ui-result.xcresult"))
+
+    def test_a_request_with_the_interface_tests_and_no_voice_test_has_no_handoff_and_no_merge(self):
+        self.request({"classes": ["IOSRuntimeTests", "ReaderUITests"]})
+        events, status, _, _ = self.run_main(
+            [self.UNIT_PASSES, self.passes("TextMouthiOSUITests", "ReaderUITests")])
+        self.assertEqual(status, 0)
+        self.assertEqual([event[0] for event in events], ["run", "settle", "run"])
+        self.assertEqual(events[0][2], "ios-unit-result.xcresult")
+
+    def test_a_failed_voice_run_fails_the_job_though_the_interface_run_follows_and_passes(self):
+        failing = ("import sys; print(\"Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testA]' failed (1.0 seconds).\"); "
+                   "print('** TEST EXECUTE FAILED **'); sys.exit(65)")
+        events, status, summary, _ = self.run_main([self.UNIT_PASSES, failing, self.passes("TextMouthiOSUITests", "ReaderUITests")])
+        self.assertEqual(status, 1)
+        self.assertEqual([event[0] for event in events], ["run", "settle", "run", "handoff", "run", "merge"],
+                         "the interface run still follows")
+        self.assertIn("FAILED SpeechRenderCompletenessTests.testA (TextMouthiOSTests)", summary)
+        self.assertIn("Interface tests (TextMouthiOSUITests): 1 ran, 0 skipped, 0 failed", summary)
 
 
 if __name__ == "__main__":
