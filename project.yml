@@ -415,7 +415,19 @@ targetTemplates:
         #   static library takes cmark's objects in to be loaded twice by the
         #   apps' -force_load.
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/CBZip2/include $(SRCROOT)/TextMouthBraille/include $(TEXTMOUTH_CMARK_INCLUDES)
+        # No reflection metadata in the six libraries, in every configuration, Debug included, so the suite tests what
+        # ships (December 6, 2026; research/SWIFT-REFLECTION-LIBRARIES-2026-12-05.md): about 280 KB less in each app. The
+        # standard library prints an enum's case, a struct's fields, and an error held as `any Error` by reading that
+        # metadata, so a library type that is printed gives its own text (`SelfDescribingCase`, `NamedCase`), exactly
+        # the text the metadata gave. The apps and the test bundles keep the metadata: SwiftUI and the tests read it.
+        SWIFT_REFLECTION_METADATA_LEVEL: none
       configs:
+        Debug:
+          # The guard: each library's Debug build carries a deprecated copy of the standard library's unconstrained
+          # string interpolation (ReflectionPrintGuard.swift, in each library's folder), and this makes each use
+          # of it, an interpolation that would print by reflection, an error. A type with a description of its
+          # own is interpolated by it and never reaches the copy.
+          OTHER_SWIFT_FLAGS: $(inherited) -Werror DeprecatedDeclaration
         Release:
           SWIFT_COMPILATION_MODE: wholemodule
           SWIFT_OPTIMIZATION_LEVEL: -Osize

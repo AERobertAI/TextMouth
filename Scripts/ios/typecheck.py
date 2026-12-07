@@ -454,6 +454,13 @@ def quoted_list(items):
     return ", ".join(f'"{item}"' for item in items)
 
 
+# The libraries' guard against printing by reflection (research/SWIFT-REFLECTION-LIBRARIES-2026-12-05.md, "A guard"):
+# each library's Debug build makes a deprecated interpolation an error (project.yml's TextMouthModuleLibrary template,
+# OTHER_SWIFT_FLAGS), and the probe's debug build compiles each library's ReflectionPrintGuard.swift (`#if DEBUG`), so an
+# interpolation of a value with no description of its own fails here as it does in Xcode.
+MODULE_GUARD_FLAGS = '"-Werror", "DeprecatedDeclaration"'
+
+
 def module_target(src, module, modules, platform, include_flags):
     """The package's target for `module`: its folders (module_layout, less module_excludes), compiled with the app's
     flags, on the modules of every lower line of the layering's conf and on what the app links (LINKED_CODE)."""
@@ -471,7 +478,7 @@ def module_target(src, module, modules, platform, include_flags):
             ],
             path: "{path}",
             exclude: [{exclude}],{listed}
-            swiftSettings: [.unsafeFlags([{include_flags}, "-continue-building-after-errors"])]
+            swiftSettings: [.unsafeFlags([{include_flags}, "-continue-building-after-errors", {MODULE_GUARD_FLAGS}])]
         ),"""
 
 

@@ -443,6 +443,17 @@ class ModuleTests(TypecheckTestsCase):
                                         "TextMouthSearch": ["TextMouthBase", "TextMouthParsers"]})
         self.assertIn('"SwiftSoup",', self.block(text, "TextMouthParsers"), "a module links what the app links")
 
+    def test_a_module_makes_an_interpolation_by_reflection_an_error_and_the_app_and_tests_do_not(self):
+        """The libraries' guard (project.yml's template, `-Werror DeprecatedDeclaration` in Debug): the probe's module
+        targets carry it as Xcode's do, so a library that prints a value by reflection fails the type-check; the app
+        and the tests, which keep their reflection metadata and print by reflection on purpose, do not."""
+        self.add_modules()
+        text = self.package()
+        for name in ("TextMouthBase", "TextMouthParsers", "TextMouthFeeds", "TextMouthSearch"):
+            target = text.split(f'name: "{name}"', 1)[1].split("),", 1)[0]
+            self.assertIn('"-Werror", "DeprecatedDeclaration"', target, name)
+        self.assertNotIn("DeprecatedDeclaration", text.split('name: "TextMouth",', 1)[1])
+
     def test_a_module_leaves_out_its_folder_for_the_other_platform(self):
         self.add_modules()
         self.assertIn('exclude: ["iOS"]', self.block(self.package("macos"), "TextMouthParsers"))
