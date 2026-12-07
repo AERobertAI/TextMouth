@@ -86,7 +86,8 @@ struct ReaderView: View {
 
                 Divider()
 
-                ReaderTextArea(viewModel: viewModel)
+                // The book's text: plain, formatted, or hidden (FR78).
+                ReaderBookContent(viewModel: viewModel)
 
                 Divider()
 
@@ -391,6 +392,103 @@ struct ReaderLocationHeader: View {
 /// Only a window of text around the current position is drawn. The full
 /// chapter text lives in the model for TTS; rendering hundreds of thousands
 /// of characters in a SwiftUI Text view freezes the main thread.
+/// The book's text in a reader window, between the info bar and the playback
+/// controls, shown the way the person chose (`BookContentMode`, FR78): the
+/// plain text area, the formatted text, or nothing, where a spacer keeps the
+/// controls at the window's bottom. Only one shows, in the same place, so
+/// VoiceOver's order stays: header, info bar, Book content, Playback
+/// controls. An audiobook always shows the plain text area.
+///
+/// It also answers the switching command (Option-Command-R). A switch moves
+/// VoiceOver into the new text only if it was in the old one, so focus never
+/// stays on a view that has gone, and never leaves a button for the text.
+struct ReaderBookContent: View {
+    /// The reader, read when a command arrives and handed to the text
+    /// shown; not observed, since each text observes what it needs.
+    let viewModel: ReaderViewModel
+    /// The settings, observed so every open reader follows a switch at once.
+    @ObservedObject private var settingsViewModel: SettingsViewModel
+    /// Whether VoiceOver is on the plain text area: read before a switch,
+    /// and set after one to bring VoiceOver to the plain text.
+    @AccessibilityFocusState private var plainTextHasFocus: Bool
+    /// Whether the text a switch is about to show takes focus, because the
+    /// text it replaces had it.
+    @State private var newTextTakesFocus = false
+
+    /// The book content of `viewModel`'s reader.
+    init(viewModel: ReaderViewModel) {
+        self.viewModel = viewModel
+        self.settingsViewModel = viewModel.settingsViewModel
+    }
+
+    /// What this reader shows for the choice in force.
+    private var shownMode: BookContentMode {
+        settingsViewModel.bookContentMode.shown(forAudiobook: viewModel.isAudioBook)
+    }
+
+    var body: some View {
+        content
+            .onReceive(NotificationCenter.default.publisher(for: .switchBookContent)) { notification in
+                // Only the reader that takes the command acts, as for the panels.
+                guard viewModel.acceptsCommand(notification) else { return }
+                switchContent()
+            }
+    }
+
+    /// The text shown.
+    @ViewBuilder
+    private var content: some View {
+        switch shownMode {
+        case .plain:
+            plainText
+        case .formatted:
+            #if os(macOS)
+            FormattedTextArea(viewModel: viewModel, takesFocus: newTextTakesFocus)
+                .onAppear { newTextTakesFocus = false }
+            #else
+            // The iPhone's formatted text is FR78's phase 1; its reader has
+            // a screen of its own and never draws this view.
+            plainText
+            #endif
+        case .hidden:
+            Spacer()
+        }
+    }
+
+    /// The plain text area, which takes VoiceOver when a switch from
+    /// formatted text owes it.
+    private var plainText: some View {
+        ReaderTextArea(viewModel: viewModel)
+            .accessibilityFocused($plainTextHasFocus)
+            .onAppear {
+                guard newTextTakesFocus else { return }
+                newTextTakesFocus = false
+                // On the next turn, when the area is in the window's tree.
+                DispatchQueue.main.async { plainTextHasFocus = true }
+            }
+    }
+
+    /// Shows the book's text the other way, and says which: Formatted Text
+    /// from Plain Text or Hidden, Plain Text from Formatted Text. An
+    /// audiobook's text stays plain, and the command says so.
+    private func switchContent() {
+        guard !viewModel.isAudioBook else {
+            VoiceOverAnnouncer.announce(BookContentWording.plainText, from: viewModel.hostWindow)
+            return
+        }
+        let old = settingsViewModel.bookContentMode
+        switch old {
+        case .plain: newTextTakesFocus = plainTextHasFocus
+        case .formatted: newTextTakesFocus = viewModel.formattedText?.focusIsInView() ?? false
+        case .hidden: newTextTakesFocus = false
+        }
+        settingsViewModel.bookContentMode = old.switched
+        if let words = BookContentWording.announcement(for: old.switched) {
+            VoiceOverAnnouncer.announce(words, from: viewModel.hostWindow)
+        }
+    }
+}
+
 struct ReaderTextArea: View {
     @ObservedObject var viewModel: ReaderViewModel
 
@@ -698,11 +796,7 @@ struct ReaderPanelCommands: ViewModifier {
     /// attached to that reader. This makes each panel's opening shortcut a
     /// reliable toggle while preserving correct routing between book windows.
     private func shouldAcceptPanelCommand(_ notification: Notification) -> Bool {
-        WindowCommandRouting.shouldAccept(
-            sourceWindow: notification.userInfo?["sourceWindow"] as? PlatformWindow,
-            hostWindow: viewModel.hostWindow,
-            keyWindow: PlatformApplication.keyWindow
-        )
+        viewModel.acceptsCommand(notification)
     }
 }
 
