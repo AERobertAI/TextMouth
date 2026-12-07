@@ -477,7 +477,10 @@ enum AudioBookParser {
             let placeholderLength = placeholderLength(for: max(1, duration))
             let placeholderText = String(repeating: " ", count: max(1, placeholderLength))
 
-            let heading = Heading(level: 1, text: segment.title,
+            // The heading keeps the level the book gave the section (a DAISY
+            // book's h1 to h6, or its depth in the navigation), 1 for a book
+            // imported before sections had one.
+            let heading = Heading(level: segment.level, text: segment.title,
                                   chapterIndex: index, characterOffset: 0)
             chapters.append(Chapter(
                 title: segment.title,

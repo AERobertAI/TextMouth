@@ -498,7 +498,7 @@ final class DAISYMultiClipSectionTests: XCTestCase {
     /// order when nil), navigation.ncx naming each of `headings` (title and
     /// content source), and the SMIL files. With an audio extension, the
     /// book's audio folder also holds a stand-in file of each name.
-    private static func daisy3Files(
+    static func daisy3Files(
         headings: [(String, String)],
         smilFiles: [String: String],
         spine: [String]? = nil,
@@ -543,7 +543,7 @@ final class DAISYMultiClipSectionTests: XCTestCase {
 
     /// Stand-in audio for every file the fixtures name, in the folder
     /// `prefix`: conversion copies audio without decoding it.
-    private static func standInAudio(prefix: String, extension ext: String = "mp3") -> [String: String] {
+    static func standInAudio(prefix: String, extension ext: String = "mp3") -> [String: String] {
         let names = ["intro", "a", "b", "c", "d"]
         return Dictionary(uniqueKeysWithValues: names.map { ("\(prefix)\($0).\(ext)", "stand-in audio \($0)") })
     }
@@ -551,7 +551,7 @@ final class DAISYMultiClipSectionTests: XCTestCase {
     /// A DAISY 3 SMIL file of one `par` per clip, each with its ID, its
     /// audio file in the book's audio folder, and its start and end in
     /// seconds, written as DAISY 3 clock values.
-    private static func smil(_ clips: [(String, String, Double, Double)]) -> String {
+    static func smil(_ clips: [(String, String, Double, Double)]) -> String {
         let pars = clips.map { id, file, start, end in
             "<par id=\"\(id)\"><text src=\"book.xml#\(id)\"/>"
                 + "<audio src=\"../audio/\(file)\" clipBegin=\"\(clock(start))\" clipEnd=\"\(clock(end))\"/></par>"
@@ -566,7 +566,7 @@ final class DAISYMultiClipSectionTests: XCTestCase {
 
     /// A DAISY 2.02 SMIL file of one `par` per clip, its audio beside it and
     /// its times written as "npt" values.
-    private static func smil202(_ clips: [(String, String, Double, Double)]) -> String {
+    static func smil202(_ clips: [(String, String, Double, Double)]) -> String {
         let pars = clips.map { id, file, start, end in
             "<par endsync=\"last\" id=\"\(id)\"><text src=\"content.html#\(id)\"/>"
                 + "<audio src=\"\(file)\" clip-begin=\"npt=\(String(format: "%.3f", start))s\" "

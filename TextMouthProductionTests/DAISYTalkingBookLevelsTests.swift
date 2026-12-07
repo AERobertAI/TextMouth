@@ -1,0 +1,357 @@
+import XCTest
+@testable import TextMouth
+
+/// A talking book's heading levels and each section's name clip (FMT63, D1):
+/// what the DAISY converter keeps of a book's h1 to h6 or navigation depth,
+/// and of the audio that speaks each heading, and what the audiobook reader
+/// makes of the levels. Nothing is transcribed here; the name clips are only
+/// recorded, in manifest.json, for a later step.
+///
+/// Packages are built in memory from the fixtures of
+/// `DAISYMultiClipSectionTests`, with stand-in audio the conversion copies
+/// without decoding, except in the end-to-end tests, whose audio is silent
+/// WAV files.
+final class DAISYTalkingBookLevelsTests: XCTestCase {
+
+    private typealias Fixtures = DAISYMultiClipSectionTests
+
+    // MARK: - DAISY 2.02
+
+    /// An NCC's h1 to h3 give the sections' levels, and each section's name
+    /// clip is its heading's own `par`: the heading spoken, and nothing of
+    /// the body that follows it.
+    func testDAISY202HeadingsKeepTheirLevelsAndTheirOwnClips() throws {
+        let manifest = try convertDAISY202(
+            headings: [
+                (1, "Part One", "part1.smil#p1"), (2, "Chapter One", "part1.smil#p3"),
+                (3, "Scene One", "part1.smil#p5"), (2, "Chapter Two", "part2.smil#q1"),
+                (1, "Part Two", "part2.smil#q3")
+            ],
+            smilFiles: [
+                "part1.smil": Fixtures.smil202([
+                    ("p1", "a.mp3", 0, 2), ("p2", "a.mp3", 2, 10),
+                    ("p3", "a.mp3", 10, 13), ("p4", "a.mp3", 13, 20),
+                    ("p5", "a.mp3", 20, 22), ("p6", "a.mp3", 22, 30)
+                ]),
+                "part2.smil": Fixtures.smil202([
+                    ("q1", "b.mp3", 0, 3), ("q2", "b.mp3", 3, 9),
+                    ("q3", "b.mp3", 9, 11), ("q4", "b.mp3", 11, 15)
+                ])
+            ]
+        )
+
+        let segments = try XCTUnwrap(manifest.segments)
+        XCTAssertEqual(segments.map(\.title), ["Part One", "Chapter One", "Scene One", "Chapter Two", "Part Two"])
+        XCTAssertEqual(segments.map(\.level), [1, 2, 3, 2, 1])
+        XCTAssertEqual(segments.map(\.nameClip), [
+            AudioClip(file: "a.mp3", startTime: 0, endTime: 2),
+            AudioClip(file: "a.mp3", startTime: 10, endTime: 13),
+            AudioClip(file: "a.mp3", startTime: 20, endTime: 22),
+            AudioClip(file: "b.mp3", startTime: 0, endTime: 3),
+            AudioClip(file: "b.mp3", startTime: 9, endTime: 11)
+        ])
+        // The sections themselves are as they always were: each plays from
+        // its heading to the next.
+        XCTAssertEqual(segments.map(\.startTime), [0, 10, 20, 0, 9])
+        XCTAssertEqual(segments.map(\.endTime), [10, 20, 30, 9, 15])
+    }
+
+    /// Some producers put a whole section in its heading's `par`, in a `seq`
+    /// of phrases: the name clip is the first stretch of those phrases, which
+    /// the heading begins, and it stays inside the `par`, which here holds a
+    /// second file's clip too.
+    func testAHeadingParHoldingTheWholeSectionGivesItsFirstStretch() throws {
+        let smil = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <smil><body><seq>
+        <par id="w1"><text src="content.html#w1"/><seq>
+        <audio src="a.mp3" clip-begin="npt=0.000s" clip-end="npt=2.000s"/>
+        <audio src="a.mp3" clip-begin="npt=2.000s" clip-end="npt=4.000s"/>
+        <audio src="b.mp3" clip-begin="npt=0.000s" clip-end="npt=5.000s"/>
+        </seq></par>
+        <par id="w2"><text src="content.html#w2"/><audio src="c.mp3" clip-begin="npt=0.000s" clip-end="npt=6.000s"/></par>
+        </seq></body></smil>
+        """
+
+        let manifest = try convertDAISY202(
+            headings: [(1, "Opening", "part1.smil#w1"), (1, "Closing", "part1.smil#w2")],
+            smilFiles: ["part1.smil": smil]
+        )
+
+        let segments = try XCTUnwrap(manifest.segments)
+        XCTAssertEqual(segments[0].clips.map(\.file), ["a.mp3", "b.mp3"])
+        XCTAssertEqual(segments[0].nameClip, AudioClip(file: "a.mp3", startTime: 0, endTime: 4))
+        XCTAssertEqual(segments[1].nameClip, AudioClip(file: "c.mp3", startTime: 0, endTime: 6))
+    }
+
+    /// A heading that points at the `text` inside its `par`, not at the `par`
+    /// itself, is still named by that `par`'s audio.
+    func testAHeadingPointingAtItsTextIsNamedByItsPar() throws {
+        let smil = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <smil><body><seq>
+        <par id="p1"><text id="t1" src="content.html#t1"/><audio src="a.mp3" clip-begin="npt=0.000s" clip-end="npt=3.000s"/></par>
+        <par id="p2"><text id="t2" src="content.html#t2"/><audio src="a.mp3" clip-begin="npt=3.000s" clip-end="npt=9.000s"/></par>
+        </seq></body></smil>
+        """
+
+        let manifest = try convertDAISY202(
+            headings: [(1, "Opening", "part1.smil#t1")],
+            smilFiles: ["part1.smil": smil]
+        )
+
+        XCTAssertEqual(manifest.segments?.first?.nameClip, AudioClip(file: "a.mp3", startTime: 0, endTime: 3))
+    }
+
+    // MARK: - DAISY 3
+
+    /// An NCX's nesting gives the sections' levels, and a label's audio is
+    /// the section's name clip, whether the label also has text or is audio
+    /// alone; a label of text alone has none. The label audio's files are
+    /// copied beside the book's other audio, though no section plays them.
+    func testDAISY3NestingAndLabelAudioGiveLevelsAndNameClips() throws {
+        let ncx = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap>
+        <navPoint id="n1"><navLabel><text>Part One</text>
+        <audio src="names/n1.mp3" clipBegin="0:00:00.000" clipEnd="0:00:02.500"/></navLabel>
+        <content src="content/part1.smil#p1"/>
+          <navPoint id="n2"><navLabel>
+          <audio src="names/n2.mp3" clipBegin="0:00:01.000" clipEnd="0:00:03.000"/></navLabel>
+          <content src="content/part1.smil#p2"/></navPoint>
+        </navPoint>
+        <navPoint id="n3"><navLabel><text>Part Two</text></navLabel><content src="content/part1.smil#p3"/></navPoint>
+        </navMap></ncx>
+        """
+        var files = Fixtures.daisy3Files(
+            headings: [],
+            smilFiles: ["content/part1.smil": Fixtures.smil([("p1", "a.mp3", 0, 10), ("p2", "a.mp3", 10, 20), ("p3", "a.mp3", 20, 30)])]
+        )
+        files["navigation.ncx"] = ncx
+        files["names/n1.mp3"] = "stand-in name"
+        files["names/n2.mp3"] = "stand-in name"
+        let audioDirectory = try makeAudioDirectory()
+
+        let manifest = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: audioDirectory
+        )
+
+        let segments = try XCTUnwrap(manifest.segments)
+        // The audio-only label is named by its place among the sections.
+        XCTAssertEqual(segments.map(\.title), ["Part One", DAISYAudioWording.untitledSection(number: 2), "Part Two"])
+        XCTAssertEqual(DAISYAudioWording.untitledSection(number: 2), "Section 2")
+        XCTAssertEqual(segments.map(\.level), [1, 2, 1])
+        XCTAssertEqual(segments.map(\.nameClip), [
+            AudioClip(file: "n1.mp3", startTime: 0, endTime: 2.5),
+            AudioClip(file: "n2.mp3", startTime: 1, endTime: 3),
+            nil
+        ])
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: audioDirectory.path).sorted(),
+            ["a.mp3", "b.mp3", "c.mp3", "d.mp3", "intro.mp3", "n1.mp3", "n2.mp3"]
+        )
+    }
+
+    /// A label whose audio file the package lacks gives no name clip, so a
+    /// clip the manifest names is always a file the book holds; the section
+    /// keeps its text name.
+    func testALabelsMissingAudioFileGivesNoNameClip() throws {
+        let ncx = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap>
+        <navPoint id="n1"><navLabel><text>Opening</text>
+        <audio src="names/missing.mp3" clipBegin="0:00:00.000" clipEnd="0:00:02.000"/></navLabel>
+        <content src="content/part1.smil#p1"/></navPoint>
+        </navMap></ncx>
+        """
+        var files = Fixtures.daisy3Files(
+            headings: [], smilFiles: ["content/part1.smil": Fixtures.smil([("p1", "a.mp3", 0, 10)])]
+        )
+        files["navigation.ncx"] = ncx
+
+        let manifest = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: try makeAudioDirectory()
+        )
+
+        XCTAssertEqual(manifest.segments?.map(\.title), ["Opening"])
+        XCTAssertEqual(manifest.segments?.map(\.nameClip), [nil])
+    }
+
+    /// A DAISY 3 heading with a text label only has no name clip: the book
+    /// holds no audio for its name, and its own `par` is not taken for one.
+    func testDAISY3TextLabelWithoutAudioHasNoNameClip() throws {
+        let manifest = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(Fixtures.daisy3Files(
+                headings: [("Opening", "content/part1.smil#p1")],
+                smilFiles: ["content/part1.smil": Fixtures.smil([("p1", "a.mp3", 0, 10)])]
+            )),
+            version: .daisy3,
+            toDirectory: try makeAudioDirectory()
+        )
+
+        XCTAssertEqual(manifest.segments?.map(\.nameClip), [nil])
+        XCTAssertEqual(manifest.segments?.map(\.level), [1])
+    }
+
+    /// An NCX nested deeper than six levels gives its deepest sections level
+    /// 6, the deepest a heading goes.
+    func testNavigationDeeperThanSixLevelsStopsAtLevelSix() throws {
+        let depth = 8
+        let opening = (1...depth).map { "<navPoint id=\"n\($0)\"><navLabel><text>Level \($0)</text></navLabel><content src=\"content/part1.smil#p\($0)\"/>" }
+        let ncx = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <ncx xmlns="http://www.daisy.org/z3986/2005/ncx/" version="2005-1"><navMap>
+        \(opening.joined(separator: "\n"))
+        \(String(repeating: "</navPoint>", count: depth))
+        </navMap></ncx>
+        """
+        let clips = (1...depth).map { ("p\($0)", "a.mp3", Double($0), Double($0 + 1)) }
+        var files = Fixtures.daisy3Files(headings: [], smilFiles: ["content/part1.smil": Fixtures.smil(clips)])
+        files["navigation.ncx"] = ncx
+
+        let manifest = try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: try makeAudioDirectory()
+        )
+
+        XCTAssertEqual(manifest.segments?.map(\.level), [1, 2, 3, 4, 5, 6, 6, 6])
+    }
+
+    // MARK: - The NCX Parser
+
+    /// A navPoint's label audio is read beside its text, in the NCX's own
+    /// file names; a point whose label is audio alone is kept, with an empty
+    /// label; a point whose label has neither, or that has no destination,
+    /// is left out as before.
+    func testNCXParserReadsLabelAudioAndKeepsAudioOnlyLabels() throws {
+        let data = Data("""
+        <ncx><docTitle><text>Harbor</text><audio src="title.mp3"/></docTitle><navMap>
+        <navPoint><navLabel><text>One</text><audio src="n/one.mp3" clip-begin="npt=1.5s" clip-end="npt=4s"/></navLabel><content src="a.smil#a"/>
+          <navPoint><navLabel><audio src="n/two.mp3" clipBegin="0:00:02.000"/></navLabel><content src="a.smil#b"/></navPoint>
+        </navPoint>
+        <navPoint><navLabel><text>Three</text></navLabel><content src="a.smil#c"/></navPoint>
+        <navPoint><navLabel></navLabel><content src="a.smil#d"/></navPoint>
+        <navPoint><navLabel><audio src="n/five.mp3"/></navLabel></navPoint>
+        </navMap></ncx>
+        """.utf8)
+
+        let points = try DAISYNCXParser(data: data, file: "book.ncx").parse()
+
+        XCTAssertEqual(points.map(\.label), ["One", "", "Three"])
+        XCTAssertEqual(points.map(\.level), [1, 2, 1])
+        XCTAssertEqual(points.map { $0.labelAudio?.file }, ["n/one.mp3", "n/two.mp3", nil])
+        XCTAssertEqual(points[0].labelAudio?.startTime, 1.5)
+        XCTAssertEqual(points[0].labelAudio?.endTime, 4)
+        XCTAssertEqual(points[1].labelAudio?.startTime, 2)
+        XCTAssertEqual(points[1].labelAudio?.endTime, 0)
+    }
+
+    // MARK: - The Reader
+
+    /// A converted book's sections reach the reader as headings at the
+    /// levels the book gave them: parsed, indexed (the index valid), and
+    /// listed by the index as the heading navigator lists them.
+    func testTheReaderGetsTheBooksHeadingLevels() async throws {
+        let audioDirectory = try convertWAVBook()
+
+        let parsed = try await AudioBookParser.parseDirectory(url: audioDirectory)
+        let index = BookContentIndex.build(
+            from: parsed.content,
+            format: .audio,
+            audioFilePaths: parsed.filePaths,
+            audioSegments: parsed.segments,
+            audioBaseURL: audioDirectory
+        )
+
+        XCTAssertEqual(parsed.content.chapters.map { $0.headings.map(\.level) }, [[1], [2], [1]])
+        XCTAssertEqual(parsed.content.chapters.map(\.title), ["Part One", "Chapter One", "Part Two"])
+        XCTAssertEqual(index.allHeadings.map(\.level), [1, 2, 1])
+        XCTAssertNil(index.validationFailure(for: .audio, audioBaseURL: audioDirectory))
+        XCTAssertEqual(parsed.segments?.map(\.nameClip?.file), ["a.wav", "a.wav", "a.wav"])
+    }
+
+    /// A book imported before sections had levels, its manifest as the
+    /// converter then wrote it, reads with every section a level 1 heading,
+    /// as it always did: nothing in it changes until it is imported again.
+    func testABookImportedBeforeLevelsKeepsEveryHeadingAtLevelOne() async throws {
+        let audioDirectory = try convertWAVBook()
+        let old = #"{"segments":[{"endTime":1,"file":"a.wav","startTime":0,"title":"Part One"},"#
+            + #"{"endTime":3,"file":"a.wav","startTime":2,"title":"Chapter One"},"#
+            + #"{"endTime":5,"file":"a.wav","startTime":4,"title":"Part Two"}],"title":"Harbor Soundings"}"#
+        try Data(old.utf8).write(to: audioDirectory.appendingPathComponent("manifest.json"))
+
+        let parsed = try await AudioBookParser.parseDirectory(url: audioDirectory)
+
+        XCTAssertEqual(parsed.content.chapters.map { $0.headings.map(\.level) }, [[1], [1], [1]])
+        XCTAssertEqual(parsed.segments?.map(\.level), [1, 1, 1])
+    }
+
+    // MARK: - Fixtures
+
+    /// Convert a DAISY 2.02 book of `headings` (level, title, target in the
+    /// NCC) and `smilFiles`, with stand-in audio, into a new folder.
+    private func convertDAISY202(
+        headings: [(Int, String, String)],
+        smilFiles: [String: String]
+    ) throws -> AudioManifest {
+        try DAISYAudioConverter.convertToAudioBook(
+            from: InMemoryDAISYPackage(Self.daisy202Files(headings: headings, smilFiles: smilFiles)),
+            version: .daisy202,
+            toDirectory: try makeAudioDirectory()
+        )
+    }
+
+    /// The files of a DAISY 2.02 book: its NCC, with one `h1` to `h6` link
+    /// per heading, the SMIL files, and stand-in audio.
+    private static func daisy202Files(headings: [(Int, String, String)], smilFiles: [String: String]) -> [String: String] {
+        let entries = headings.map { level, title, target in
+            "<h\(level)><a href=\"\(target)\">\(title)</a></h\(level)>"
+        }
+        let ncc = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <html xmlns="http://www.w3.org/1999/xhtml"><head>
+        <meta name="dc:title" content="Harbor Soundings"/>
+        <meta name="dc:creator" content="Odile Marchetti"/>
+        </head><body>
+        \(entries.joined(separator: "\n"))
+        </body></html>
+        """
+        return smilFiles
+            .merging(["ncc.html": ncc]) { smil, _ in smil }
+            .merging(Fixtures.standInAudio(prefix: "")) { text, _ in text }
+    }
+
+    /// Convert a DAISY 2.02 book of silent WAV files, six seconds in one
+    /// file with three headings (levels 1, 2, 1) each followed by a second
+    /// of body, into a new folder, and write its manifest.json there as an
+    /// import does.
+    private func convertWAVBook() throws -> URL {
+        let audioDirectory = try makeAudioDirectory()
+        let source = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: source) }
+        try AudioTestFixtures.writeSilence(to: source.appendingPathComponent("a.wav"), duration: 6)
+        let files = Self.daisy202Files(
+            headings: [(1, "Part One", "part1.smil#p1"), (2, "Chapter One", "part1.smil#p3"), (1, "Part Two", "part1.smil#p5")],
+            smilFiles: ["part1.smil": Fixtures.smil202([
+                ("p1", "a.wav", 0, 1), ("p2", "a.wav", 1, 2), ("p3", "a.wav", 2, 3),
+                ("p4", "a.wav", 3, 4), ("p5", "a.wav", 4, 5), ("p6", "a.wav", 5, 6)
+            ])]
+        )
+        // The stand-in audio is replaced by the real file where the SMIL files name it.
+        let package = InMemoryDAISYPackage(
+            text: files.filter { !$0.key.hasSuffix(".mp3") },
+            binary: ["a.wav": try Data(contentsOf: source.appendingPathComponent("a.wav"))]
+        )
+        let manifest = try DAISYAudioConverter.convertToAudioBook(
+            from: package, version: .daisy202, toDirectory: audioDirectory
+        )
+        try JSONEncoder().encode(manifest).write(to: audioDirectory.appendingPathComponent("manifest.json"))
+        return audioDirectory
+    }
+
+    /// A new, empty folder for converted audio, removed when the test ends.
+    private func makeAudioDirectory() throws -> URL {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+}

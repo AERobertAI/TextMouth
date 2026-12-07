@@ -6,7 +6,14 @@ import Foundation
 struct DAISYNavPoint {
     var label: String
     var contentSrc: String  // SMIL reference
+    /// The point's depth in the navigation map: 1 for a top-level point, 2
+    /// for its children, and so on.
     var level: Int
+    /// The audio of the point's label, which speaks the same name as the
+    /// label's text (Z39.86-2005 §8.3: a label is text, audio, or both).
+    /// Its file is named as the NCX writes it, relative to the NCX. Nil
+    /// when the label has no audio.
+    var labelAudio: DAISYAudioClip? = nil
 }
 
 /// SAX parser for DAISY 3 NCX files to extract navigation points
@@ -23,13 +30,16 @@ class DAISYNCXParser: DAISYSAXParser {
     private var inNavLabel = false
     private var inText = false
 
-    /// Parse the navigation map into points in document order.
+    /// Parse the navigation map into points in document order. A point with
+    /// no destination is left out, and so is one whose label has neither
+    /// text nor audio; one whose label is audio alone is kept, with an
+    /// empty `label`, for the caller to name.
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
     ///   truncated or not well-formed. Audio segments follow this list, so a
     ///   partial map would silently end the book early.
     func parse() throws -> [DAISYNavPoint] {
         try parseDocument()
-        return navPoints.filter { !$0.label.isEmpty && !$0.contentSrc.isEmpty }
+        return navPoints.filter { ($0.labelAudio != nil || !$0.label.isEmpty) && !$0.contentSrc.isEmpty }
     }
 
     func parser(_ parser: XMLParser, didStartElement elementName: String,
@@ -48,6 +58,11 @@ class DAISYNCXParser: DAISYSAXParser {
         case "text" where inNavLabel:
             inText = true
             currentText = ""
+        case "audio" where inNavLabel:
+            // The label's spoken form; like its text, the last one wins.
+            if let index = navPointStack.last {
+                navPoints[index].labelAudio = DAISYAudioClip(audioAttributes: attributes)
+            }
         case "content":
             if let index = navPointStack.last {
                 navPoints[index].contentSrc = attributes["src"] ?? ""
