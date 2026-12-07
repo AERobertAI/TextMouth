@@ -55,6 +55,22 @@ if "--json" in sys.argv:
 sys.exit(1 if os.path.exists("ISSUES-FAIL") else 0)
 '''
 
+LAYERS_CHECK_PATH = "Scripts/layers/check_layers.py"
+
+# The layering check stand-in: records whether a merge is in progress, and fails (printing a violation) when the
+# tree holds a file named LAYERS-FAILS.
+LAYERS_CHECK = '''import os, sys
+with open(os.environ["LAYERS_RECORD"], "a") as record:
+    record.write("check merge_head=" + str(os.path.exists(".git/MERGE_HEAD")) + "\\n")
+if os.path.exists("LAYERS-FAILS"):
+    print("Base/Lower.swift names AppThing, declared by a higher layer")
+    sys.exit(1)
+sys.exit(0)
+'''
+
+# The real layering check in this checkout, which the end-to-end tests copy into the throwaway repository.
+LAYERS_FOLDER = Path(__file__).resolve().parents[3] / "Scripts/layers"
+
 L10N_SCAN_PATH = "Scripts/l10n/scan.py"
 L10N_BASELINE_PATH = "Scripts/l10n/scan-baseline.json"
 
@@ -105,6 +121,7 @@ class MergeChainCase(unittest.TestCase):
         self.lint_record = self.folder / "lint.txt"
         self.issues_record = self.folder / "issues.txt"
         self.l10n_record = self.folder / "l10n.txt"
+        self.layers_record = self.folder / "layers.txt"
         # An xcodegen that does nothing, found before any real one.
         bin_folder = self.folder / "bin"
         bin_folder.mkdir()
@@ -117,7 +134,7 @@ class MergeChainCase(unittest.TestCase):
             "GIT_COMMITTER_NAME": "chain test", "GIT_COMMITTER_EMAIL": "chain-test@example.invalid",
             "MERGE_LOG_DIR": str(self.logs), "SUITE_RECORD": str(self.suite_record),
             "LINT_RECORD": str(self.lint_record), "ISSUES_RECORD": str(self.issues_record),
-            "L10N_RECORD": str(self.l10n_record),
+            "L10N_RECORD": str(self.l10n_record), "LAYERS_RECORD": str(self.layers_record),
             # The real lint, run in the throwaway repository, must leave no __pycache__ there.
             "PYTHONDONTWRITEBYTECODE": "1",
         })
@@ -193,6 +210,10 @@ class MergeChainCase(unittest.TestCase):
         """The lines the issuelib stand-in recorded."""
         return self.issues_record.read_text().splitlines() if self.issues_record.exists() else []
 
+    def layers_checks(self):
+        """The lines the layering check stand-in recorded."""
+        return self.layers_record.read_text().splitlines() if self.layers_record.exists() else []
+
     def l10n_calls(self):
         """The lines the scanner stand-in recorded."""
         return self.l10n_record.read_text().splitlines() if self.l10n_record.exists() else []
@@ -252,6 +273,98 @@ class IssueCheckTests(MergeChainCase):
         self.assertEqual(status, 0, out)
         self.assertEqual(self.issue_checks(), [])
         self.assertIn("ISSUES_CHECK_SKIPPED", self.log_text("code"))
+
+
+class LayersCheckTests(MergeChainCase):
+    """The layering check: run on the uncommitted merge; a violation the branch brings stops it."""
+
+    def test_the_check_runs_on_the_uncommitted_merge_and_the_suite_follows(self):
+        self.make_repo(files={LAYERS_CHECK_PATH: LAYERS_CHECK})
+        self.make_branch("code", {"App.swift": "let a = 2\n"})
+        status, out = self.run_chain("code")
+        self.assertEqual(status, 0, out)
+        self.assertEqual(self.layers_checks(), ["check merge_head=True"])
+        self.assertIn("LAYERS_CHECK_OK", self.log_text("code"))
+        self.assertIn("LAYERS_CHECK_OK", out, "the summary should show the check's line")
+        self.assertEqual(self.suite_runs(), 1)
+
+    def test_a_violation_aborts_the_merge_and_stops_the_chain(self):
+        self.make_repo(files={LAYERS_CHECK_PATH: LAYERS_CHECK})
+        self.make_branch("bad", {"LAYERS-FAILS": "", "App.swift": "let a = 3\n"})
+        before = self.tip()
+        status, out = self.run_chain("bad")
+        self.assertEqual(status, 1, out)
+        self.assertIn("CHAIN_STOPPED after bad", out)
+        self.assertEqual(self.tip(), before)
+        self.assertFalse((self.repo / ".git/MERGE_HEAD").exists(), "the merge was left in progress")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertIn("LAYERS_CHECK_FAILED", self.log_text("bad"))
+        self.assertIn("LAYERS_CHECK_FAILED", out)
+        self.assertIn("names AppThing", out, "the check's first lines should be shown")
+        self.assertEqual(self.suite_runs(), 0)
+
+    def test_a_tree_without_the_check_skips_it(self):
+        self.make_repo()
+        self.make_branch("code", {"App.swift": "let a = 4\n"})
+        status, out = self.run_chain("code")
+        self.assertEqual(status, 0, out)
+        self.assertEqual(self.layers_checks(), [])
+        self.assertIn("LAYERS_CHECK_SKIPPED", self.log_text("code"))
+        self.assertEqual(self.suite_runs(), 1)
+
+    def test_a_markdown_only_merge_runs_the_check_and_still_skips_the_suite(self):
+        self.make_repo(files={LAYERS_CHECK_PATH: LAYERS_CHECK})
+        self.make_branch("docs", {"docs/page.md": "# Page\n\nNew text.\n"})
+        status, out = self.run_chain("docs")
+        self.assertEqual(status, 0, out)
+        self.assertIn("LAYERS_CHECK_OK", self.log_text("docs"))
+        self.assertIn("MARKDOWN_ONLY_NO_SUITE", self.log_text("docs"))
+        self.assertEqual(self.suite_runs(), 0)
+
+    def test_a_failing_check_stops_a_merge_before_the_l10n_baseline_is_lowered(self):
+        # The order: the layering check fails the merge before the localization lint stages its lowered baseline.
+        self.make_repo(files={LAYERS_CHECK_PATH: LAYERS_CHECK, L10N_SCAN_PATH: L10N_SCAN, L10N_BASELINE_PATH: "start\n"})
+        self.make_branch("bad", {"LAYERS-FAILS": "", "App.swift": "let a = 5\n"})
+        status, out = self.run_chain("bad")
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.l10n_calls(), [])
+        self.assertEqual((self.repo / L10N_BASELINE_PATH).read_text(), "start\n")
+
+
+class RealLayersCheckTests(MergeChainCase):
+    """The chain with the real layering check: a lower file naming an app declaration is refused."""
+
+    # A Base file that stays inside its layer, and an app declaration for a branch's file to borrow.
+    LOWER = "struct LowerThing {\n    var value = 1\n}\n"
+    APP = "struct AppThing {\n    var value = 2\n}\n"
+
+    def make_repo_with_the_real_check(self):
+        """main with the real check, its conf and (empty) baseline, one Base file, and one app file."""
+        self.make_repo(files={"TextMouth/Base/LowerThing.swift": self.LOWER, "TextMouth/Models/AppThing.swift": self.APP})
+        shutil.copytree(LAYERS_FOLDER, self.repo / "Scripts/layers", ignore=shutil.ignore_patterns("__pycache__"))
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "the layering check")
+
+    def test_a_base_file_naming_an_app_declaration_is_refused(self):
+        self.make_repo_with_the_real_check()
+        self.make_branch("bad", {"TextMouth/Base/Borrower.swift": "struct Borrower {\n    let thing = AppThing()\n}\n"})
+        before = self.tip()
+        status, out = self.run_chain("bad")
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.tip(), before)
+        self.assertFalse((self.repo / ".git/MERGE_HEAD").exists())
+        self.assertIn("LAYERS_CHECK_FAILED", self.log_text("bad"))
+        self.assertIn("AppThing", out)
+        self.assertEqual(self.suite_runs(), 0)
+
+    def test_a_file_that_stays_in_its_layer_is_merged(self):
+        self.make_repo_with_the_real_check()
+        # The app may name Base's declaration (downward); Base names only Base.
+        self.make_branch("good", {"TextMouth/Models/UsesLower.swift": "struct UsesLower {\n    let thing = LowerThing()\n}\n"})
+        status, out = self.run_chain("good")
+        self.assertEqual(status, 0, out)
+        self.assertIn("LAYERS_CHECK_OK", self.log_text("good"))
+        self.assertEqual(self.suite_runs(), 1)
 
 
 class L10nLintTests(MergeChainCase):
