@@ -15,12 +15,12 @@ How to choose a library for new code is in [Where new code goes](#where-new-code
 - **A library is tested without the app.**
   Its classes run in a test bundle that has no test host, so no test can lean on the app's state or its launch ([Testing the libraries](../developer/testing-libraries.md)).
 - **A library has settings of its own.**
-  The libraries are built without Swift's reflection metadata, which the apps and the test bundles keep ([No reflection metadata](#no-reflection-metadata)); `package` access holds what a library shows (below).
+  The libraries are built without Swift's reflection metadata, which the apps and the test bundles keep ([No reflection metadata](#no-reflection-metadata)); `package` access keeps what a library shows inside the project ([the rules](#the-rules-a-library-keeps)).
 - **A library's share of an app is measured.**
   The size report splits each executable by module ([The iPhone app's size](../developer/building-ios.md#the-iphone-apps-size) and [The Mac app's size on GitHub](../developer/building-release.md#the-mac-apps-size-on-github)).
-- **It is no speed-up and no size change.**
+- **It is no speed-up, and the apps did not grow.**
   Each app loads every object of every library whole (`TEXTMOUTH_MODULES_LOAD`, with `-force_load`), so it holds the code it held when these files were its own; Release still links under full link-time optimization.
-- **The plan and its measurements** are in the research folder: `research/CLI-AND-MODULES-2026-12-03.md` (the cuts, and why the library reading of the app stays out) and `research/SWIFT-REFLECTION-LIBRARIES-2026-12-05.md`.
+- **The plan and its measurements** are in the research folder: `research/CLI-AND-MODULES-2026-12-03.md` (the cuts, and why `Book` and the library's reading stay in the app) and `research/SWIFT-REFLECTION-LIBRARIES-2026-12-05.md`.
 
 ## The six libraries and their layers
 <!-- id: libraries-layers; keys: layering, layers.conf, lint-layers, check_layers, dependencies, peer libraries; src: Scripts/layers/layers.conf, Scripts/layers/check_layers.py, project.yml -->
@@ -63,8 +63,8 @@ When it needs what only the app can do, it declares a protocol or a hook, and th
   - and the textutil converter (`TextutilConverting`, which the iPhone refuses).
 - Each app's launch also installs the search's file access (`LibrarySearchFiles.install`, answered by `MaintenanceFileAccess`), which tells a search what is only in the cloud.
 - Until a seam is installed, the library is safe on its own and fails the way a missing helper does: the log holds its lines, a braille translation fails with a log line, a search counts every book as in the cloud, and nothing traps.
-  This is what a test of a library sees, which installs none ([Testing the libraries](../developer/testing-libraries.md)).
-- A type that the interface observes stays in the app: `InterfaceLanguageObserver` is an `ObservableObject`, so it sits above Base with the rest of the views' state.
+  The host-free test bundle sees exactly this, since no app launched ([Testing the libraries](../developer/testing-libraries.md)).
+- A type that the interface observes stays in the app: `InterfaceLanguageObserver` is an `ObservableObject`, so it stays in the app, which installs it at launch.
 - `Book`, the library's index and its persistence, the import pipeline's staging and queue, and `FeedCenter` stay in the app: a library cannot name them, and the app's types call the libraries.
 
 ## The rules a library keeps
@@ -91,7 +91,7 @@ When it needs what only the app can do, it declares a protocol or a hook, and th
 ## No reflection metadata
 <!-- id: libraries-no-reflection-metadata; keys: SWIFT_REFLECTION_METADATA_LEVEL, SelfDescribingCase, NamedCase, ReflectionPrintGuard, Mirror, String(reflecting:), DeprecatedDeclaration, any Error; src: project.yml, TextMouth/Base/SelfDescribingCase.swift, TextMouth/Base/ReflectionPrintGuard.swift, TextMouth/Base/ErrorLogDescription.swift, TextMouthModuleTests/ReflectionPrintResolver.swift, TextMouthModuleTests/CaseDescriptionTests.swift -->
 
-The six libraries are built with `SWIFT_REFLECTION_METADATA_LEVEL: none` in every configuration, Debug included, so the suite tests what ships; it saves about 280 KB of each app ([the measurement](../../research/SWIFT-REFLECTION-LIBRARIES-2026-12-05.md)).
+The six libraries are built with `SWIFT_REFLECTION_METADATA_LEVEL: none` in every configuration, Debug included, so the suite tests what ships; it saves 231,256 bytes of the iPhone app and 280,848 of the Mac app ([the measurement](../../research/SWIFT-REFLECTION-LIBRARIES-2026-12-05.md)).
 The apps and the test bundles keep the metadata, since SwiftUI and the tests read it.
 
 - **What stops working.**
@@ -101,7 +101,7 @@ The apps and the test bundles keep the metadata, since SwiftUI and the tests rea
 - **The fix is the type's own text**, in Base:
   - `SelfDescribingCase` is an enum that writes `description` as reflection wrote a case: its name, then a value in parentheses; `debugDescription` adds the qualified type name.
   - `NamedCase` is an enum of plain cases with `String` raw values; its `description` is the raw value.
-  - A struct whose fields are printed writes a `description`; an error that is logged writes `logDescription` (`LogDescribing`).
+  - A struct that must print writes a `description`, or the code prints its fields; an error that is logged writes `logDescription` (`LogDescribing`).
   - An error held as `any Error` is written with `String(describing:)`, which finds the concrete type's description; `"\(error)"` does not.
 - **The guard.**
   Each library has a `ReflectionPrintGuard.swift` (in Debug only) with a deprecated copy of the standard library's unconstrained string interpolation.
@@ -127,7 +127,7 @@ The apps and the test bundles keep the metadata, since SwiftUI and the tests rea
 <!-- id: libraries-where-new-code-goes; keys: new file, new library, which target, make generate, layers.conf, project.pbxproj; src: project.yml, Scripts/layers/layers.conf, Scripts/ios/typecheck.py, Scripts/ios/check-licenses.py -->
 
 **A new file joins the target whose folder it is in.**
-A file in `TextMouth/Parsers` is in TextMouthParsers on both platforms, in `TextMouth/Platform/iOS/Parsers` in the iPhone's alone, and in `TextMouth/Platform/macOS` or any folder not listed in this page in the apps.
+A file in `TextMouth/Parsers` is in TextMouthParsers on both platforms, one in `TextMouth/Platform/iOS/Parsers` is in the iPhone's alone, and one in any other folder is in the apps.
 Run `make generate` and commit `project.pbxproj`, as for any file.
 
 1. Ask what the file names.
@@ -139,9 +139,8 @@ Run `make generate` and commit `project.pbxproj`, as for any file.
 6. Run `make lint-layers` and `make typecheck-ios` and `make typecheck-tests`: the type-checks build each library as its own target.
 
 **A seventh library** is:
-- a layer of `layers.conf`;
+- a layer of `layers.conf` (a line shared with its peers, if it has any);
 - two targets of the TextMouthModuleLibrary template in project.yml, the Mac's and the `_iOS` one;
 - its folder in both apps' `excludes`, and its name in `TEXTMOUTH_MODULES_LOAD` and in the dependencies of the test bundles;
 - a `ReflectionPrintGuard.swift`;
 - and an entry in `OWN_CODE` of `Scripts/ios/check-licenses.py`.
-The layer's peers share a line of the conf.

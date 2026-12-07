@@ -15,7 +15,7 @@ The Mac has two test bundles.
   It links the six libraries itself (`TEXTMOUTH_MODULES_LOAD`), with SwiftSoup, ZIPFoundation, and cmark-gfm.
   `HostFreeBundleTests` fails if `TextMouth.app` is ever loaded into its process.
 - **A sandbox of its own.**
-  `TextMouthRuntime` (in Base) gives any process that XCTest names a home inside the temporary directory, so a library that writes where the user's data would be writes into the sandbox.
+  `TextMouthRuntime` (in Base) gives a process that XCTest has configured a home inside the temporary directory, so a library that writes where the user's data would be writes into the sandbox.
   `HostFreeBundleTests` fails if that stops, and the bundle's principal class, `ModuleTestBundle`, registers the sandbox's cleanup.
   No test that writes may move here until it passes.
 - **No seams are installed.**
