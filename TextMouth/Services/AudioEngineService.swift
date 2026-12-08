@@ -2297,8 +2297,13 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         /// seek do: reset() clears all scheduled events and sets the node's
         /// sample time back to 0.
         ///
+        /// A call let go of while a step before this waited, as the node's
+        /// stop may, goes no further: the listener was told the engine
+        /// stopped, so its node never starts again.
+        ///
         /// - Returns: Whether the node plays.
         func feed(_ play: RenderedSpeechFeeder.Play) -> Bool {
+            guard !queue.isLetGo else { return false }
             feeder.resetNode()
             return feeder.start(play)
         }
@@ -2354,10 +2359,12 @@ final class AudioEngineService: ObservableObject, @unchecked Sendable {
         /// stuck limit can be checked against real starts. A start that
         /// returns after the engine was let go of counts as failed, and an
         /// engine it started is stopped again, so it plays nothing that no
-        /// one is told of.
+        /// one is told of. An engine let go of before this, as while a play's
+        /// stop of the node or its connection waited, counts as failed too,
+        /// even though it runs, so the play goes no further.
         func startIfStopped(for purpose: String, refusesToStart: Bool) -> Bool {
-            guard !hardware.isRunning else { return true }
             guard !queue.isLetGo else { return false }
+            guard !hardware.isRunning else { return true }
             Self.log("AUDIO_ENGINE_START_BEGAN: for \(purpose)")
             let began = ProcessInfo.processInfo.systemUptime
             var failure: Error?

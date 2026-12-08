@@ -139,6 +139,47 @@ final class SpeechEngineQueueTests: XCTestCase {
         XCTAssertFalse(engine.resume(), "the engine let go of took a resume")
     }
 
+    /// A call that sticks in a step before it starts the player node, as a
+    /// seek may in the node's stop, is let go of as a stuck start is, and
+    /// once that step returns the call goes no further: the node of the
+    /// engine let go of is neither reset nor started again.
+    func testACallStuckBeforeItStartsThePlayerGoesNoFurtherOnceLetGo() {
+        let hardware = StandInSpeechEngineHardware(start: .stuck)
+        let engine = AudioEngineService(hardware: hardware, stuckLimit: StandInSpeechEngineHardware.testStuckLimit)
+        let stopGate = DispatchSemaphore(value: 0)
+        defer {
+            stopGate.signal()
+            letGo(of: hardware, and: engine)
+        }
+        // The play fails to start at once, before the stand-in's stuck start.
+        engine._refusesToStartForTesting = true
+        engine.setVolume(0)
+        engine._installRenderedAudioForTesting(lasting: 1)
+        var stuck: [StuckSpeechEngineCall] = []
+        engine.onOutputStuck = { stuck.append($0) }
+        let nodeCalls = OSAllocatedUnfairLock<[String]>(initialState: [])
+
+        engine.play()
+        // For the calls handed over after the play: the seek's. Nothing
+        // reaches the real node, so nothing can sound.
+        engine._playerStartForTesting { _ in nodeCalls.withLock { $0.append("start") } }
+        engine._playerCommandForTesting { command, _ in
+            nodeCalls.withLock { $0.append(command.rawValue) }
+            if command == .stop {
+                _ = stopGate.wait(timeout: .now() + StandInSpeechEngineHardware.longestStuckStart)
+            }
+        }
+        // Still playing on the main thread, as the play's failure has not
+        // come back yet, so the seek hands over a play of its own.
+        engine.seek(toCharOffset: 0)
+        XCTAssertTrue(eventually(within: 5) { !stuck.isEmpty }, "the seek stuck in the node's stop was not noticed")
+        stopGate.signal()
+        XCTAssertTrue(engine._waitForEngineQueueForTesting(), "the seek did not return once its stop did")
+
+        XCTAssertEqual(stuck.map(\.name), ["a seek"])
+        XCTAssertEqual(nodeCalls.withLock { $0 }, [PlayerNodeCommand.stop.rawValue], "the seek went on to the node of the engine let go of")
+    }
+
     // MARK: - Each Call Timed Alone
 
     /// Calls handed over together are each timed from when the queue
