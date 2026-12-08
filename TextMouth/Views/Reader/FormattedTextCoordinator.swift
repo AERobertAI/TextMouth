@@ -140,6 +140,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The block VoiceOver, or the keyboard, was last on in the page shown.
     private(set) var focusedBlock: Int?
 
+    /// Whether the page's focus is on Previous part or Next part, as the
+    /// page last reported: Return is then the page's, which presses the
+    /// button with it, and no shortcut's (`FormattedTextView.takesReturn`).
+    private(set) var partButtonHasFocus = false
+
     /// The latest place the reader gave.
     private var place: ReaderSpokenPlace?
 
@@ -530,6 +535,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         lastSpokenBlock = nil
         scrollsOnNextPaint = true
         focusedBlock = nil
+        partButtonHasFocus = false
         lastClick = nil
         reloadAwaitsReady = false
         owesReload = false
@@ -667,9 +673,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 lastClick = (block, now())
             }
         case "focus": // l10n: no (a message's type)
+            // Focus on no block, once the page has its blocks, is focus on
+            // Previous part or Next part, the only other elements of the
+            // page that take it (`FormattedChapterWriter`).
+            partButtonHasFocus = isReady && block < 0
             noteFocus(onBlock: block)
             pageTookFocus()
         case "blur": // l10n: no (a message's type)
+            partButtonHasFocus = false
             focusLeft()
         case "scroll": // l10n: no (a message's type)
             lastScroll = now()

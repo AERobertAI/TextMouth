@@ -282,37 +282,45 @@ final class FormattedTextFollowingTests: XCTestCase {
         XCTAssertEqual(buttons, [false, false])
     }
 
-    /// Return presses the part button that has focus, as VoiceOver's press
-    /// (VO-Space) does by the button's click: no shortcut of a reader window
-    /// takes Return, so the key reaches the page, and WebKit presses the
-    /// focused button with it. Nothing is left over for AppKit to answer
-    /// with the alert sound.
+    /// Return presses the part button that has the page's focus, as
+    /// VoiceOver's press (VO-Space) does by the button's click: the app's key
+    /// monitor leaves Return to the page while Previous part or Next part has
+    /// focus, though Open Selected Book has the key in a reader window as
+    /// everywhere, and WebKit presses the focused button with it. Nothing is
+    /// left over for AppKit to answer with the alert sound. On a paragraph,
+    /// Return stays the shortcut's.
     func testReturnPressesThePartButtonWithFocus() async throws {
         let host = FormattedTextHost(chapters: [longChapter()])
         defer { host.takeDown() }
         guard await host.load(place(0)) else { return }
         let first = try XCTUnwrap(host.coordinator.shown?.window)
         let window = try XCTUnwrap(host.window as? SilentTestWindow)
+        let webView = host.coordinator.webView
         let returnKey = try XCTUnwrap(keyDown(.return, in: window))
 
-        // The host's window as a reader's, whose shortcuts leave Return alone.
+        // The host's window as a reader's, its web view holding the keyboard.
         window.identifier = NSUserInterfaceItemIdentifier("\(BookReaderWindowView.windowID)-AppWindow-1")
         XCTAssertEqual(KeyboardShortcutManager.windowKind(ofKeyWindow: window), .reader)
+        XCTAssertTrue(window.makeFirstResponder(webView))
         let manager = KeyboardShortcutManager(
             userDefaults: makeSandboxedPreferences("formatted-text-part-return"),
             installsEventMonitor: false,
             notificationCenter: NotificationCenter()
         )
-        XCTAssertFalse(
-            manager.handleKeyEvent(returnKey, keyWindow: window, firstResponder: host.coordinator.webView),
-            "a reader shortcut took Return before the page"
+
+        await moveVoiceOver(toBlock: 0, in: host)
+        XCTAssertTrue(
+            manager.handleKeyEvent(returnKey, keyWindow: window, firstResponder: webView),
+            "Return on a paragraph was left to the page, not to the shortcut that has it"
         )
 
-        // Focus on Next part, the web view having the keyboard.
-        XCTAssertTrue(window.makeFirstResponder(host.coordinator.webView))
         await script("document.getElementById(id).focus()", ["id": FormattedTextScript.nextPartID], in: host)
         let active = await focused(in: host)
         XCTAssertEqual(active, FormattedTextScript.nextPartID, "Next part did not take focus")
+        XCTAssertFalse(
+            manager.handleKeyEvent(returnKey, keyWindow: window, firstResponder: webView),
+            "a reader shortcut took Return from the focused Next part"
+        )
 
         let before = host.settled.count
         window.sendEvent(returnKey)
@@ -320,6 +328,7 @@ final class FormattedTextFollowingTests: XCTestCase {
         XCTAssertTrue(loaded, "Return on Next part loaded nothing")
         XCTAssertEqual(host.coordinator.shown?.window.lowerBound, first.upperBound, "Return did not show the next part")
         XCTAssertEqual(window.keysNoViewTook, 0, "the page left Return to AppKit, which sounds the alert for it")
+        XCTAssertFalse(host.coordinator.partButtonHasFocus, "the old page's button focus outlived its page")
     }
 
     /// The part the person asked for is held as their own scroll is: under
