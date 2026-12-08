@@ -17,7 +17,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   VoiceOver starts on the first button.
 - The buttons come in the order below, with what each does written under it, which VoiceOver speaks as the button's hint:
   - Open Book…: "Opens a file picker to import books in any format TextMouth reads."
-  - Import Folder…: "Imports a folder holding a DAISY book or audio tracks as one book."
+  - Import Folder…: "Imports a folder holding an unpacked book, such as an EPUB or a DAISY book, or audio tracks as one book."
   - New from Text…: "Makes a book from text you paste or type."
   - New Recording…: "Records from a microphone into a new audiobook."
   - Add Feed…: "Opens a sheet to type a feed's address and choose its folder"
@@ -96,15 +96,27 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   On the iPhone it is a row of the Add to Library sheet (see [On the iPhone](recording.md#on-the-iphone)).
 
 ## Import Folder…
-<!-- id: import-folder; keys: Import DAISY Folder, importDAISYFolder, folder of tracks, symbolic link, ORIGINAL_KEPT, Shift-Command-O; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
+<!-- id: import-folder; keys: Import DAISY Folder, unpacked EPUB, unzipped book, folder of tracks, symbolic link, ORIGINAL_KEPT, Shift-Command-O; src: TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Parsers/PublicationFolder.swift; status: incomplete; issues: FR79, FMT40 -->
 
-- Library menu, Import Folder… (Shift-Command-O, in a Library window) imports a DAISY book kept as loose files, by its folder, one folder per book, or a folder of audio tracks as one audiobook, as a ZIP of the same tracks imports.
+- Library menu, Import Folder… (Shift-Command-O, in a Library window) imports a book kept unpacked in its folder, one folder per book, or a folder of audio tracks as one audiobook, as a ZIP of the same tracks imports.
+  The unpacked books are a DAISY book kept as loose files, and the folder an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file unzips to (see below).
 - A BARD braille book kept as a folder, its volumes and its .bopf package file, imports the same way, as one braille book (see [DAISY and braille books](reads-daisy-and-braille.md)).
 - A key you gave it when it was called Import DAISY Folder… keeps working.
 - Opening such a folder from Finder imports it the same way.
 - The folder's tracks, and its manifest, at its top level or inside its one folder, are copied into the book's package, and the folder is left as it was.
 - The book takes the folder's name unless the manifest gives a title.
-- A folder holding neither a DAISY book nor tracks is refused, and the alert says what it holds.
+- A folder holding no unpacked book and no tracks is refused, and the alert says what it holds.
+- TextMouth tells an unpacked EPUB, Word, PowerPoint, Excel, or OpenDocument folder by the files at its top, never by its name, packs it into the one file it came from in a working folder of its own, and imports that file as it imports any such file, so the book reads as it would from the file.
+  - The working copy is removed when the import ends, and the folder is only read.
+  - The same folder imported again is found to be a book you already have.
+  - The disk needs room for the packed file, with the reserve of 1 GB left free, and a folder too big for it is refused before anything is written, in the words of a full disk.
+  - Cancel works while a big folder is read and packed, once the file being read is done; the progress counts nothing meanwhile.
+  - An unpacked book that is damaged is refused in the words of its format's reader, such as "Reading its text failed: The EPUB package document could not be parsed."
+  - A folder holding only an EPUB's package document, or only its mimetype file, has no container to read and is refused with "The EPUB is missing META-INF/container.xml."
+  - A folder whose name ends in .epub, such as "Guide.epub", can't be chosen in the window Import Folder… opens, which chooses only folders: macOS shows such a folder as one file, since its Books app declares it a book.
+    Remove .epub from the folder's name to choose it; TextMouth tells the book by its files, not its name.
+- Not built yet: opening a book's package or index file with Open Book… does not import the whole unpacked book, a folder holding several unpacked books is refused, and an unpacked talking book is read as text, without its audio.
+- TextMouth does not read eBraille books yet, and a folder that holds one (a package.opf that says it is one) is refused in words that are not true of it: the alert says the folder "holds no unpacked book and no audio tracks to import as one book", then lists its files.
 - A folder you import is never deleted or offered for deletion, whatever Storage settings say about originals, since it holds files that were not copied.
 - Deleting an original also refuses a folder, or a link to one, whatever asked for it: nothing is deleted or sent to the Trash, and the debug log records ORIGINAL_KEPT with the folder's name.
 - A folder that is a link (a symbolic link, such as `ln -s` makes) is read as the folder it points to, since you named it, and is imported as choosing that folder would be.
@@ -114,7 +126,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
     A link to a file is left as it is.
   - A link to a folder of DAISY books in folders is refused, as choosing the folder itself is.
 - A folder holding DAISY books in folders inside it is not a book itself and is refused: choose the book folders instead, several at once.
-  - The alert for it says that the folder holds no DAISY book and no audio tracks to import as one book, and lists the files found anywhere inside it, which does not say that the books are in the folders within.
+  - The alert for it says that the folder holds no unpacked book and no audio tracks to import as one book, and lists the files found anywhere inside it, which does not say that the books are in the folders within.
 
 ## A transcript chosen with its audio
 <!-- id: transcript-chosen-audio; keys: .vtt, .srt, WebVTT, SubRip, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift -->

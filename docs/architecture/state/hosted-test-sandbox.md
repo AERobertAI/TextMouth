@@ -84,6 +84,7 @@ How a test names what VoiceOver would say of a hosted control.
 
 - Owner: `accessibleControls(in:)` (TextMouthProductionTests/AccessibilityTestSupport.swift), which lists every element VoiceOver can land on in a hosted window, read through the accessibility server (see below), on the development Mac and on a GitHub Actions runner alike.
   A selectable Text appears as one static text whose value a test reads (ReaderTextAreaAccessibilityTests).
+  The window is a `SilentTestWindow`, which plays no alert sound for a key no view takes (see [Speech a hosted test makes](#speech-a-hosted-test-makes)).
 - A control's name is `ClientControl.label`: its description, else its title, else the text of the element that titles it, else, only while a text field is empty, its placeholder.
   A filled field speaks no placeholder, so a field named by its placeholder alone has no name once it holds text.
 - A static text that titles a control is that control's name and no control of its own; one that titles another text stays, since a text's spoken words are its value.
@@ -219,8 +220,18 @@ A test did read its text aloud on the development Mac until its host was ended (
   `world.openReader` (`IntegrationTestSupport.swift`) silences the readers it makes, and the iPhone sessions' tests use it as their reader maker.
   `trap-lint.py`'s `real-speech` rule fails a line that makes one otherwise (see [Check the lines a branch adds](../../developer/testing-tools.md#check-the-lines-a-branch-adds)).
 - Real speech is measured on GitHub only, by `SpeechStopSameTurnProbeTests`: each probe prints a timeline of lines that begin `SPEECHSTOP`.
-- What the rule cannot see, and no test yet catches (FU41): the rendered-audio engine, which a silenced service still renders and a later seek or resume plays; the audiobook players; sound effects, which are on by default; and `PhoneAppModel()`.
-  The synthesizers of Where Am I, Speak Info, and the voice previews outside `SpeechService` have the same refused stop (FU38).
+- Sound effects: every `SoundEffectService` a test makes is given `SilentSoundEffectPlayer()` (`SoundEffectTestSupport.swift`), or `HeldSoundEffectPlayer` where the test checks the sounds asked for.
+  `real-sound-effects` fails one that is not, and a bare `PhoneAppModel()`, whose speech `real-speech` fails too.
+- The alert sound: AppKit plays it for a key no view takes, at the window where the key's path ends, and for a close a window with no close button cannot make (SwiftUI's `dismiss()` in a titled window with no close button).
+  A window a test sends keys to is a `SilentTestWindow` (`ViewsAndWindowsTestSupport.swift`; `hostOffscreen` and `withHostedView` make one).
+  It counts a key, command, or text nothing took in `keysNoViewTook`, and a close it cannot make in `closesRefused`, and plays nothing; its own handling comes first, so Escape still closes a popover.
+  `real-alert-sound` fails a plain `NSWindow(` or `NSPanel(` in a file that sends keys, or one given a view.
+  A window the app makes, or one given a window controller, still plays it, as do a key reaching a greyed-out menu item and AppKit's own refusals (a number field rejecting its entry, a find with no match).
+- The audiobook player and the rendered-audio engine, measured on GitHub by a probe: 315 tests start the player and 22 an engine on the default output device.
+  Every file played is silent, or on purpose not audio at all, and every engine plays zeros, so nothing is heard, but they do open the device.
+  A tool that stops a run at any use of the output device would stop it early.
+- What no rule sees: the synthesizers of Where Am I, Speak Info, and the voice previews outside `SpeechService`, whose stop is refused as well (FU38).
+  The probe heard none of them, and every test that makes a Speak Info speaker (`LibraryInfoSpeaker`) or an iPhone voice preview (`PhoneSettingsVoicePreview`) gives it a recorder, but a test that reaches one through a view gets the real synthesizer.
 
 ## Reader windows a test leaves open
 <!-- id: reader-windows-test-leaves-open; keys: window leak, XCTestObservation, leaked windows, close windows, test cleanup; src: TextMouthProductionTests/HostedTestObservers.swift -->

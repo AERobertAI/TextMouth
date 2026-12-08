@@ -8,6 +8,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 content.md: each text book's text cache, its text as Markdown.
 A transcribed audiobook's content.md is its transcript's text instead (see [Transcripts](package-records-places-and-files.md)).
+An eBraille book's `EBrailleReader.markdown(of:table:)` is meant to write both its cache and its direct parse, but nothing calls it yet, so no eBraille book has a cache (see [eBraille books](imports-ebraille.md)).
 - Owner: MarkdownCacheService.
   The format's version is MarkdownCacheService.currentCacheVersion ("3.0.7"), and a book whose recorded cacheFormatVersion is older (SemanticVersion.isOutdated, which judges the metadata reader's version the same way; see [Metadata reader version](package-records.md)) is extracted again.
 - Who may write it: MarkdownCacheService, which writes a new cache only after extraction succeeds and replaces the old one atomically (writeCache), and, through Edit Text, the user's own editor (see [Edited text](text-caches-rereads-edits.md)).
@@ -192,6 +193,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
 
 The content index (BookContentIndex): chapter starts and lengths, word counts, headings with their offsets, totals, and, for audiobooks, the media layout and timing, with every clip of a chapter that plays several.
 For a transcribed audiobook it also holds its transcript text's layer (BookContentIndex.transcript; see [Transcripts](package-records-places-and-files.md)).
+A segmented audiobook's sections restored from the index (restoredAudioSegments()) hold their clips alone: a section's heading level and the headings that begin with it live in its chapter's headings, and its name clips only in the book's manifest.json.
 - Owner: the package record, as its contentIndex.json (BookInfo.contentIndex), beside bookInfo.json.
   Its version is BookContentIndex.currentVersion ("1.0.0"). library.json keeps only the totals and contentIndexVersion, so launch never decodes every heading in the library.
 - Who may write it: BookContentAnalysisService builds it (BookContentIndex.build) from parsed content, its word counts counted as the runs of Characters that are not whitespace (Chapter.wordCount(of:), which reads a Character whole only around non-ASCII bytes and makes no substring per word).
