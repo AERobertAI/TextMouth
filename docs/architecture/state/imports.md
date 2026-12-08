@@ -170,7 +170,7 @@ A DAISY book and an NLS BARD braille book are none of these and keep their route
 - Every reader of these formats reads one file, so `FileImportService.importPublicationFolder` packs the folder into the file it came from, in an `ArchiveExtractionDirectory` a `defer` removes on every path.
   It imports that file as `importFileWithReport` imports any file, standing in for the folder.
   `BookFormat.detect(from:)` asks `PublicationFolder` before its DAISY checks, so TextMouthParsers holds the type.
-- The steps: the folder's checksum (`readingSource`), then `requireRoom(forWriting:onVolumeOf:)` for `PublicationFolder.byteCount(of:)` (the archives' reserve, before a byte is written), then the packing (`copying`).
+- The steps: the folder's checksum (`readingSource`), then `copying`: `requireRoom(forWriting:onVolumeOf:)` for `PublicationFolder.byteCount(of:)` (the archives' reserve, before a byte is written) and the packing, so a full disk fails the copying step.
   Cancel is read before each file of the checksum and of the packing, not inside one.
 - The packer writes `mimetype` first and stored, stores a file whose format is compressed already (pictures, audio, video, fonts), and deflates the rest.
   It follows no symbolic link, and leaves out hidden files except `_rels/.rels`.

@@ -4,14 +4,14 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## The eBraille reader
-<!-- id: ebraille-reader; keys: eBraille, .ebrl, package.opf, a11y:brailleSystem, EBraillePackage, EBrailleReader, E1, E2; src: TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/BookFormat.swift, TextMouthProductionTests/EBrailleReaderTests.swift, TextMouthProductionTests/EBraillePackageTests.swift, TextMouthProductionTests/EBrailleTableChoiceTests.swift; status: planned; issues: FMT40, FU40 -->
+<!-- id: ebraille-reader; keys: FMT40, liblouis, UEB, EBAE, grade guess, braille EPUB, Treasure Island, contraction share; src: TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/BookFormat.swift, TextMouthProductionTests/EBrailleReaderTests.swift, TextMouthProductionTests/EBraillePackageTests.swift, TextMouthProductionTests/EBrailleTableChoiceTests.swift; status: planned; issues: FMT40, FU40 -->
 
 The reader is built (E1) and nothing calls it: no import, `BookFormat`, document type, or Book Information knows an eBraille book, so a user cannot open one (E2 wires them).
 Only the tests, the Mac's, call it.
 An eBraille 1.0 book is a braille book whose text is Unicode braille in the HTML of an EPUB 3 container: a `.ebrl` ZIP, or the same files in a folder with `package.opf` and `index.html` at its root.
 
 - `EBraillePackage` opens the ZIP or folder through the DAISY file providers (`DAISYFileProvider`) and the EPUB reader's package parsing (`EPUBParser.parseOPF`), as `BardBraillePackage` does for NLS books.
-  `isPackage(at:)` is true for a `.ebrl` file, or a folder, `.epub`, or `.zip` whose package document says `dc:format` eBraille.
+  `isPackage(at:)` is true for a `.ebrl` file that opens as a package, or a folder, `.epub`, or `.zip` whose package document says `dc:format` eBraille.
   It gives the metadata, the `a11y:brailleSystem` values, and the content documents in reading order, without the navigation document (only `index.html` beside the package file, or the item with the `nav` property, counts as it).
   Checking a folder lists its whole tree first, so E2 decides when the check runs.
 - `EBrailleReader.read(at:)` walks the content documents into the blocks of a braille book (`BrailleBlock`: headings by `h1` to `h6`, paragraphs, list items) and its pages: print pages where `doc-pagebreak` elements mark them, else the braille pages of `<?braille-page ?>` instructions.
