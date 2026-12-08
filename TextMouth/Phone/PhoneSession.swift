@@ -532,9 +532,14 @@ final class PhoneSession: ObservableObject {
     /// - Returns: False when there is no book to play, so that the system's
     ///   own fallback runs.
     func performMagicTap() -> Bool {
-        let isAudible = [listening, current].contains { $0?.reader.isPlaybackActivelyAdvancing == true }
-        if !isAudible, let reader, !reader.isLoading, reader.playFromVoiceOverPlace() { return true }
+        if audible == nil, let reader, !reader.isLoading, reader.playFromVoiceOverPlace() { return true }
         return togglePlayPauseFromAnywhere()
+    }
+
+    /// The reader heard now, the one listened to behind the book on screen
+    /// first: what the magic tap and the remote commands pause.
+    private var audible: OpenReader? {
+        [listening, current].compactMap { $0 }.first { $0.reader.isPlaybackActivelyAdvancing }
     }
 
     /// What the magic tap does, and the fallback of the remote commands: with
@@ -546,7 +551,7 @@ final class PhoneSession: ObservableObject {
     /// - Returns: False when there is no book to play, so that the system's
     ///   own fallback runs.
     func togglePlayPauseFromAnywhere() -> Bool {
-        if let audible = [listening, current].compactMap({ $0 }).first(where: { $0.reader.isPlaybackActivelyAdvancing }) {
+        if let audible {
             audible.reader.togglePlayPause()
             return true
         }
