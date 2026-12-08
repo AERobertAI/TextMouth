@@ -260,11 +260,47 @@ final class FormattedChapterWriterTests: XCTestCase {
     }
 
     /// The document's words that are not the book's follow the interface
-    /// language: the app's labels are the wording enums' own lines.
+    /// language: the app's labels are the wording enums' own lines, and
+    /// they are in the interface language's tag.
     func testTheAppsLabelsAreTheWordingsOwn() {
         let labels = FormattedChapterWriter.Labels.current
         XCTAssertEqual(labels.contentName, ReaderTextArea.accessibilityLabel)
         XCTAssertEqual(labels.pageBreak, BookContentWording.pageBreak)
         XCTAssertEqual(labels.pageName("12"), ReaderPageWording.arrived(at: "12"))
+        XCTAssertEqual(labels.language, InterfaceLanguage.current.language)
+        InterfaceLanguage.$scopedLanguage.withValue("es") {
+            XCTAssertEqual(FormattedChapterWriter.Labels.current.language, "es")
+        }
+    }
+
+    // MARK: - Language
+
+    /// A book that names its language has it on every paragraph and
+    /// heading, so VoiceOver reads them in that language's voice, and the
+    /// interface language on its page breaks, the app's words, between
+    /// blocks and inside them. A picture's words, which may be the
+    /// computer's, the document element, and the title claim none. (Phase 0
+    /// declared no language anywhere, so VoiceOver read a French book in
+    /// the voice of whatever language VoiceOver itself speaks.)
+    func testABookThatNamesItsLanguageDeclaresItOnItsOwnWords() {
+        let sample = Fixtures.sample()
+        let written = FormattedChapterWriter.write(sample.chapter, language: "fr-CA", labels: Fixtures.labels, styleSheet: "")
+        let html = written.html
+        assertInvariant(written, of: sample.chapter.text, "with a language")
+
+        XCTAssertTrue(html.hasPrefix("<!DOCTYPE html><html aria-label=\"Book content\"><head>"), html)
+        XCTAssertTrue(html.contains("<title>Chapter &lt;One&gt; &amp; more</title><style></style></head><body><h1 id=\"b0\" tabindex=\"-1\" dir=\"auto\" lang=\"fr-CA\">Chapter One</h1><p id=\"b1\" tabindex=\"-1\" dir=\"auto\" lang=\"fr-CA\">First"), html)
+        XCTAssertTrue(html.contains("<h2 id=\"b6\" tabindex=\"-1\" dir=\"auto\" lang=\"fr-CA\">Section Two</h2>"), html)
+        XCTAssertTrue(html.contains("<figure id=\"b3\" tabindex=\"-1\"><figcaption dir=\"auto\">A picture of a boat.</figcaption></figure>"), html)
+        XCTAssertTrue(html.contains("A page break stands before <span id=\"pg0\" lang=\"en\" role=\"doc-pagebreak\""), html)
+        XCTAssertTrue(html.contains("</p><span id=\"pg1\" lang=\"en\" role=\"doc-pagebreak\""), html)
+        let paragraphs = html.components(separatedBy: "<p ").count - 1
+        let headings = html.components(separatedBy: "<h1 ").count + html.components(separatedBy: "<h2 ").count - 2
+        XCTAssertEqual(html.components(separatedBy: " lang=\"fr-CA\"").count - 1, paragraphs + headings)
+        XCTAssertEqual(html.components(separatedBy: " lang=\"en\"").count - 1, sample.chapter.pages.count)
+
+        // A book that names none: nothing claims a language, as before.
+        let unnamed = FormattedChapterWriter.write(sample.chapter, labels: Fixtures.labels, styleSheet: "").html
+        XCTAssertFalse(unnamed.contains("lang="), unnamed)
     }
 }

@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import WebKit
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 /// Runs the formatted Book content (FR78): it owns the locked-down web view,
@@ -28,6 +29,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// Moves the book to a place, keeping the old one for Go Back, and
         /// plays from it.
         var play: (_ place: ReaderSpokenPlace) -> Void
+        /// The book's language, a well-formed language tag, which its page
+        /// declares (`FormattedChapterWriter.write`); nil when it names none.
+        var language: String? = nil
     }
 
     // MARK: State the views read
@@ -89,10 +93,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The time, which a test sets.
     var now: () -> Date = { Date() }
 
-    /// Writes a window of a chapter as its document: the writer, unless a
-    /// test hands in a document whose map does not fit.
-    var write: (_ chapter: Chapter, _ window: Range<Int>) -> FormattedChapter = {
-        FormattedChapterWriter.write($0, range: $1)
+    /// Writes a window of a chapter as its document, in the book's language:
+    /// the writer, unless a test hands in a document whose map does not fit.
+    var write: (_ chapter: Chapter, _ window: Range<Int>, _ language: String?) -> FormattedChapter = {
+        FormattedChapterWriter.write($0, range: $1, language: $2)
     }
 
     /// The compiled content rules: the app's, unless a test hands in none.
@@ -345,7 +349,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Writes `window` of `chapter` and loads it, once the content rules are
     /// compiled.
     private func load(_ chapter: Chapter, index: Int, window: Range<Int>) {
-        let formatted = write(chapter, window)
+        let formatted = write(chapter, window, reader?.language)
         self.chapter = formatted
         shownText = chapter.text
         shown = FormattedTextFollowPolicy.Shown(
@@ -617,7 +621,9 @@ extension FormattedTextCoordinator {
                     chapterIndex: place.chapterIndex, characterOffset: place.offset
                 ) else { return }
                 viewModel.playUnlessUnderWay()
-            }
+            },
+            // Checked as an exported book's is, since it comes from the file.
+            language: ExportBookDetails(viewModel.book).language
         )
         subscriptions = [
             viewModel.spokenPlace.sink { [weak self] place in self?.show(place) },

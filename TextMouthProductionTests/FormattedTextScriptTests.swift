@@ -322,7 +322,7 @@ final class FormattedTextScriptTests: XCTestCase {
         let sample = Fixtures.sample()
         let host = FormattedTextHost(chapters: [sample.chapter])
         defer { host.takeDown() }
-        host.coordinator.write = { chapter, window in
+        host.coordinator.write = { chapter, window, _ in
             var written = FormattedChapterWriter.write(chapter, range: window)
             // The first block's map made one unit longer than its text.
             if let first = written.blocks.first {
@@ -437,5 +437,27 @@ final class FormattedTextScriptTests: XCTestCase {
         host.coordinator.appBecameActive()
         _ = await host.wait(1) { host.settled.count > 2 }
         XCTAssertEqual(host.settled, [true, true], "an app become active with no page owed loaded one")
+    }
+
+    /// The page the coordinator loads declares the language its reader
+    /// names, as WebKit parsed it: on a paragraph, and not on a picture's
+    /// words or the document element.
+    func testTheCoordinatorsPageDeclaresItsReadersLanguage() async throws {
+        let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
+        defer { host.takeDown() }
+        host.coordinator.reader?.language = "he"
+        var written: [String?] = []
+        host.coordinator.write = { chapter, window, language in
+            written.append(language)
+            return FormattedChapterWriter.write(chapter, range: window, language: language)
+        }
+        guard await host.load(place(0)) else { return }
+
+        XCTAssertEqual(written, ["he"])
+        let languages = try await host.coordinator.webView.callAsyncJavaScript(
+            "return [document.getElementById('b1').lang, document.getElementById('b3').lang, document.documentElement.lang]",
+            arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world
+        ) as? [String]
+        XCTAssertEqual(languages, ["he", "", ""])
     }
 }
