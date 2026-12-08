@@ -212,8 +212,13 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - An import whose manifest has a mistake stops and says what is wrong and where (see [The audiobook manifest](audiobook-manifest.md)).
 
 ## A DAISY audio book in a ZIP
-<!-- id: daisy-audio-book-zip; keys: DAISY audio, SMIL, narration, section audio; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift -->
+<!-- id: daisy-audio-book-zip; keys: DAISY audio, SMIL, narration, section audio, heading levels, talking book; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/AudioSegment.swift; status: incomplete; issues: FMT63 -->
 
 - A DAISY audio book in a ZIP becomes one audiobook whose sections are its headings.
 - A section plays all of its heading's narration, even where it runs on into other audio files.
+- Each section keeps the level of its heading, so a chapter under a part is a level below it in the Headings list.
+- A heading the book gives only as spoken words, with no written name, is called "Section" and its place among the headings, such as "Section 3".
+- A part whose first chapter starts at the very same place, such as "Part One" right before "Chapter One", stays in the list: it comes just before the chapter, and choosing either plays from the chapter's start.
+- TextMouth also keeps the narrator's first words at each heading.
+  Nothing plays or shows them yet, and the book's chapter names are not yet written out from its audio when you import it.
 - A DAISY audiobook imported by an earlier version keeps one stretch of audio per section until it is imported again.
