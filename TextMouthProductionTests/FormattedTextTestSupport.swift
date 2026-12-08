@@ -14,6 +14,8 @@ enum FormattedTextFixtures {
         contentName: "Book content",
         pageBreak: "page break",
         pageName: { "Page \($0)" },
+        previousPart: "Previous part",
+        nextPart: "Next part",
         language: "en"
     )
 

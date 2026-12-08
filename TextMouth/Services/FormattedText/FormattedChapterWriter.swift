@@ -79,6 +79,10 @@ struct FormattedChapter: Equatable, Sendable {
 ///   block or between two blocks. Its visible number is hidden from
 ///   assistive technology and stands outside the map.
 /// - Every block has an id and `tabindex="-1"`, so the script can focus it.
+/// - A window that does not begin its chapter starts with a Previous part
+///   button, and one that does not end it ends with a Next part button
+///   (FR78's phase 2). They are buttons of the page, outside the map, which
+///   the script hears.
 /// - Where the book names its language, each paragraph and heading declares
 ///   it (`lang`), so VoiceOver reads the book's words in that language's
 ///   voice, and each page break declares the interface language its words
@@ -100,6 +104,12 @@ enum FormattedChapterWriter {
         var pageBreak: String
         /// A page break's name from the page's label: "Page 12".
         var pageName: @Sendable (String) -> String
+        /// The button before a window that does not begin its chapter:
+        /// "Previous part".
+        var previousPart: String
+        /// The button after a window that does not end its chapter: "Next
+        /// part".
+        var nextPart: String
         /// The language the words are in, as a language tag: "en".
         var language: String
 
@@ -109,6 +119,8 @@ enum FormattedChapterWriter {
                 contentName: ReaderTextArea.accessibilityLabel,
                 pageBreak: BookContentWording.pageBreak,
                 pageName: { ReaderPageWording.arrived(at: $0) },
+                previousPart: BookContentWording.previousPart,
+                nextPart: BookContentWording.nextPart,
                 language: InterfaceLanguage.current.language
             )
         }
@@ -157,6 +169,9 @@ enum FormattedChapterWriter {
         var html = "<!DOCTYPE html><html aria-label=\"\(XMLEscaping.attribute(labels.contentName))\"><head>" // l10n: no (markup)
         html += "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" // l10n: no (markup)
         html += "<title>\(XMLEscaping.text(chapter.title))</title><style>\(styleSheet)</style></head><body>" // l10n: no (markup)
+        if window.lowerBound > whole.lowerBound {
+            html += partButton(FormattedTextScript.previousPartID, labels.previousPart, lang: appLang)
+        }
         for (index, block) in blocks.enumerated() {
             // The breaks that fall before this block's first character.
             for page in breaks.before[index] ?? [] {
@@ -170,6 +185,9 @@ enum FormattedChapterWriter {
         }
         for page in breaks.before[blocks.count] ?? [] {
             html += pageBreak(page)
+        }
+        if window.upperBound < whole.upperBound {
+            html += partButton(FormattedTextScript.nextPartID, labels.nextPart, lang: appLang)
         }
         html += "</body></html>" // l10n: no (markup)
         return FormattedChapter(html: html, blocks: blocks, range: window)
@@ -348,6 +366,14 @@ enum FormattedChapterWriter {
     }
 
     // MARK: Markup
+
+    /// A part button: a `button` of the page with the id `id`, titled
+    /// `title`, that submits nothing (`type="button"`); TextMouth's script
+    /// hears its press. `lang` is its language attribute (`lang(_:)`), or
+    /// empty.
+    private static func partButton(_ id: String, _ title: String, lang: String) -> String {
+        "<button id=\"\(id)\" type=\"button\"\(lang)>\(XMLEscaping.text(title))</button>" // l10n: no (markup)
+    }
 
     /// Block `index`'s element, its text escaped so that every length is
     /// kept, with each of `breaks` (the page breaks inside the block,

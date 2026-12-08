@@ -267,10 +267,66 @@ final class FormattedChapterWriterTests: XCTestCase {
         XCTAssertEqual(labels.contentName, ReaderTextArea.accessibilityLabel)
         XCTAssertEqual(labels.pageBreak, BookContentWording.pageBreak)
         XCTAssertEqual(labels.pageName("12"), ReaderPageWording.arrived(at: "12"))
+        XCTAssertEqual(labels.previousPart, BookContentWording.previousPart)
+        XCTAssertEqual(labels.nextPart, BookContentWording.nextPart)
+        XCTAssertEqual(BookContentWording.previousPart, "Previous part")
+        XCTAssertEqual(BookContentWording.nextPart, "Next part")
         XCTAssertEqual(labels.language, InterfaceLanguage.current.language)
         InterfaceLanguage.$scopedLanguage.withValue("es") {
             XCTAssertEqual(FormattedChapterWriter.Labels.current.language, "es")
         }
+    }
+
+    // MARK: - Previous Part and Next Part
+
+    /// A window that does not begin its chapter starts with a Previous part
+    /// button, and one that does not end it ends with a Next part button:
+    /// plain buttons outside every block, so the map is as before. A chapter
+    /// written whole has neither. The buttons' words are the app's: they
+    /// are escaped, and declare the interface language when the book names
+    /// its own.
+    func testAWindowHasThePartButtonsItsEdgesNeed() {
+        let sample = Fixtures.sample()
+        let text = sample.chapter.text
+        let length = text.utf16Length
+        let middle = sample.mark("picture").lowerBound..<sample.mark("body").upperBound
+        let previous = "<button id=\"tm-previous-part\" type=\"button\">Previous part</button>"
+        let next = "<button id=\"tm-next-part\" type=\"button\">Next part</button>"
+        XCTAssertEqual(FormattedTextScript.previousPartID, "tm-previous-part")
+        XCTAssertEqual(FormattedTextScript.nextPartID, "tm-next-part")
+        func write(_ range: Range<Int>?, language: String? = nil, labels: FormattedChapterWriter.Labels = Fixtures.labels) -> FormattedChapter {
+            FormattedChapterWriter.write(sample.chapter, range: range, language: language, labels: labels, styleSheet: "")
+        }
+
+        let whole = write(nil).html
+        XCTAssertFalse(whole.contains("<button"), "a chapter written whole has a part button")
+
+        let both = write(middle)
+        assertInvariant(both, of: text, "a middle window")
+        XCTAssertTrue(both.html.contains("</head><body>" + previous + "<figure id=\"b0\""), both.html)
+        XCTAssertTrue(both.html.hasSuffix(next + "</body></html>"), both.html)
+        XCTAssertEqual(both.blocks.first, FormattedBlock(kind: .picture, range: sample.mark("picture")), "a button became a block")
+        XCTAssertEqual(both.blocks.last, FormattedBlock(kind: .paragraph, range: sample.mark("body")), "a button became a block")
+
+        let first = write(0..<middle.upperBound).html
+        XCTAssertFalse(first.contains(previous), "the chapter's first window has Previous part")
+        XCTAssertTrue(first.hasSuffix(next + "</body></html>"))
+
+        let last = write(middle.lowerBound..<length).html
+        XCTAssertTrue(last.contains("<body>" + previous))
+        XCTAssertFalse(last.contains(next), "the chapter's last window has Next part")
+
+        // The app's words, in the interface language, beside the book's.
+        let named = write(middle, language: "fr").html
+        XCTAssertTrue(named.contains("<button id=\"tm-previous-part\" type=\"button\" lang=\"en\">Previous part</button>"), named)
+        XCTAssertTrue(named.contains("<button id=\"tm-next-part\" type=\"button\" lang=\"en\">Next part</button>"), named)
+
+        // Words that spell markup are escaped.
+        var labels = Fixtures.labels
+        labels.previousPart = "<Before> & more"
+        let escaped = write(middle, labels: labels)
+        XCTAssertTrue(escaped.html.contains("type=\"button\">&lt;Before&gt; &amp; more</button>"), escaped.html)
+        assertInvariant(escaped, of: text, "a window whose button spells markup")
     }
 
     // MARK: - Language

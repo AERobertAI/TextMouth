@@ -107,6 +107,80 @@ enum BookContentWording {
         }
     }
 
+    // MARK: - Long Chapters
+
+    /// The button before the part shown of a chapter too long to show at
+    /// once: it shows the part before.
+    static var previousPart: String {
+        // Translators: Button at the top of the book's formatted text, in a chapter too long to show at once. It shows the part of the chapter that comes before the part shown.
+        InterfaceText.line("bookContent.previousPart", "Previous part")
+    }
+
+    /// The button after the part shown of a chapter too long to show at
+    /// once: it shows the part after.
+    static var nextPart: String {
+        // Translators: Button at the bottom of the book's formatted text, in a chapter too long to show at once. It shows the part of the chapter that comes after the part shown.
+        InterfaceText.line("bookContent.nextPart", "Next part")
+    }
+
+    // MARK: - Settings
+
+    /// The header of the settings of formatted text: a section of the Mac's
+    /// Playback tab.
+    static var settingsSection: String {
+        // Translators: Header of a section of the Mac's Playback settings. Its settings are about the book's text shown with its formatting (headings, paragraphs, page breaks).
+        InterfaceText.line("bookContent.settings.section", "Formatted Text")
+    }
+
+    /// The setting that paints the word being spoken.
+    static var highlightEachWordTitle: String {
+        // Translators: Title of a setting. When on, the book's formatted text marks the word being spoken as well as the sentence it is in.
+        InterfaceText.line("bookContent.settings.highlightEachWord", "Highlight each word")
+    }
+
+    /// What Highlight each word does.
+    static var highlightEachWordHint: String {
+        // Translators: Hint of the "Highlight each word" setting. "Formatted text" is the book's text shown with its formatting.
+        InterfaceText.line("bookContent.settings.highlightEachWord.hint", "In formatted text, marks the word being spoken as well as its sentence.")
+    }
+
+    /// The setting that moves VoiceOver with the speech.
+    static var moveVoiceOverTitle: String {
+        // Translators: Title of a setting. When on, VoiceOver's cursor, while it is in the book's text, moves to each paragraph as the book reads it aloud. VoiceOver is Apple's screen reader; keep its name.
+        InterfaceText.line("bookContent.settings.moveVoiceOver", "Move VoiceOver to the spoken paragraph")
+    }
+
+    /// What Move VoiceOver to the spoken paragraph does.
+    static var moveVoiceOverHint: String {
+        SentenceWording.joined([
+            // Translators: First sentence of the hint of the "Move VoiceOver to the spoken paragraph" setting. VoiceOver is Apple's screen reader; keep its name.
+            InterfaceText.line("bookContent.settings.moveVoiceOverHint.moves", "While VoiceOver is in the book's text, moves it on with the speech."),
+            // Translators: Last sentence of the hint of the "Move VoiceOver to the spoken paragraph" setting. "It" is VoiceOver.
+            InterfaceText.line("bookContent.settings.moveVoiceOverHint.stays", "Once VoiceOver leaves the text, it stays where you put it."),
+        ])
+    }
+
+    /// The setting that has Play start from VoiceOver's paragraph.
+    static var playFromVoiceOverTitle: String {
+        // Translators: Title of a setting. When on, pressing Play while VoiceOver's cursor is in the book's formatted text starts reading from the paragraph VoiceOver is on. VoiceOver is Apple's screen reader; keep its name.
+        InterfaceText.line("bookContent.settings.playFromVoiceOver", "Play from VoiceOver's place")
+    }
+
+    /// What Play from VoiceOver's place does on the Mac, where Play is asked
+    /// for by a key.
+    static var playFromVoiceOverHint: String {
+        let command = ShortcutAction.togglePlayback.title
+        // Translators: Hint of the "Play from VoiceOver's place" setting on the Mac. %@ is the name of the command that plays or pauses the book, "Play / Pause" in English. "Formatted text" is the book's text shown with its formatting. VoiceOver is Apple's screen reader; keep its name.
+        return InterfaceText.line("bookContent.settings.playFromVoiceOver.hint", "While the book is paused and VoiceOver is in formatted text, the \(command) command plays from VoiceOver's paragraph.")
+    }
+
+    /// What Play from VoiceOver's place does on the iPhone, where Play is
+    /// asked for by VoiceOver's two-finger double tap.
+    static var playFromVoiceOverPhoneHint: String {
+        // Translators: Hint of the "Play from VoiceOver's place" setting on the iPhone. The two-finger double tap is VoiceOver's gesture that plays or pauses. "Formatted text" is the book's text shown with its formatting. VoiceOver is Apple's screen reader; keep its name.
+        InterfaceText.line("bookContent.settings.playFromVoiceOver.phoneHint", "While the book is paused and VoiceOver is in formatted text, a two-finger double tap plays from VoiceOver's paragraph.")
+    }
+
     // MARK: - What the Commands Say
 
     /// What Control-Tab says in a reader whose text is hidden: "Book content
