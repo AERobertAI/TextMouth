@@ -14,7 +14,10 @@ import WebKit
 /// VoiceOver is outside it (`PhoneFormattedFocusWatcher`).
 ///
 /// The coordinator lives as long as this view shows, so Show text as, moved
-/// on to Hidden or Plain text, ends the web view and its process.
+/// on to Hidden or Plain text, ends the web view and its process. The reader's
+/// screen gives each reader a view of its own (`.id`), so a book that takes
+/// the screen's place, loaded already (the book behind, come forward), never
+/// gets the last book's page and the state kept for it.
 ///
 /// Nothing here has run on an iPhone with VoiceOver. Unverified, and on the
 /// hand-check list: where VoiceOver reports its focus inside web content,
@@ -43,8 +46,9 @@ struct PhoneFormattedText: View {
         // The plain text's own look, so the two stand in the same box.
         .background(Color(.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 8))
-        // The same reader keeps the same page; the next book's is a new one.
-        .task(id: ObjectIdentifier(reader)) {
+        // Once for the view's one reader: the screen makes a new view, with a
+        // new page, for the next.
+        .task {
             // An activated paragraph plays by Listen from Here, which keeps
             // the old place for Return and counts the book as opened. The
             // model lives as long as the app does and never holds the

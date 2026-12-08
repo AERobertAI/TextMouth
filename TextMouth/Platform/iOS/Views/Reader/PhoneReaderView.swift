@@ -187,7 +187,11 @@ struct PhoneReaderView: View {
             .atBookContentHeight(scaledLines: scaledLines)
         case .formatted:
             if let reader = session.reader {
+                // A view of each reader's own, as the Mac's reader is keyed
+                // by its book: the page, and all the coordinator keeps of
+                // it, belong to one book.
                 PhoneFormattedText(model: model, reader: reader)
+                    .id(ObjectIdentifier(reader))
                     .atBookContentHeight(scaledLines: scaledLines)
             }
         case .hidden:
