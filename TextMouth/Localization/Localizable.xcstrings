@@ -72050,7 +72050,7 @@
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "বই বিরতিতে থাকলে এবং VoiceOver ফরম্যাট করা টেক্সটে থাকলে দুই আঙুলে ডবল ট্যাপ VoiceOver-এর অনুচ্ছেদ থেকে চালায়।"
+            "value" : "বই বিরতিতে থাকলে এবং VoiceOver ফরম্যাট করা টেক্সটে থাকলে দুটি আঙুল দিয়ে ডবল ট্যাপ VoiceOver-এর অনুচ্ছেদ থেকে চালায়।"
           }
         },
         "de" : {
@@ -72092,7 +72092,7 @@
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "पुस्तक के रुके होने और VoiceOver के फ़ॉर्मैट किए गए टेक्स्ट में होने पर, दो उँगलियों से दो बार टैप VoiceOver के अनुच्छेद से चलाता है।"
+            "value" : "पुस्तक के रुके होने और VoiceOver के फ़ॉर्मैट किए गए टेक्स्ट में होने पर, दो उँगलियों से डबल टैप VoiceOver के अनुच्छेद से चलाता है।"
           }
         },
         "id" : {
@@ -72146,7 +72146,7 @@
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "När boken är pausad och VoiceOver finns i formaterad text spelar ett dubbeltryck med två fingrar från VoiceOvers stycke."
+            "value" : "När boken är pausad och VoiceOver finns i formaterad text spelar du upp från VoiceOvers stycke genom att trycka snabbt två gånger med två fingrar."
           }
         },
         "th" : {
@@ -72170,13 +72170,13 @@
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "جب کتاب موقوف ہو اور VoiceOver فارمیٹ شدہ متن میں ہو، تو دو انگلیوں سے دو بار تھپتھپانا VoiceOver کے پیراگراف سے چلاتا ہے۔"
+            "value" : "جب کتاب موقوف ہو اور VoiceOver فارمیٹ شدہ متن میں ہو، تو دو انگلیوں سے دو بار ٹیپ کرنا VoiceOver کے پیراگراف سے چلاتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Khi sách đang tạm dừng và VoiceOver ở trong văn bản có định dạng, chạm đúp bằng hai ngón tay phát từ đoạn của VoiceOver."
+            "value" : "Khi sách đang tạm dừng và VoiceOver ở trong văn bản có định dạng, chạm hai lần bằng hai ngón tay sẽ phát từ đoạn của VoiceOver."
           }
         },
         "zh-Hans" : {
