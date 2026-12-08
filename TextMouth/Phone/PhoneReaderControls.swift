@@ -230,16 +230,22 @@ enum PhoneReaderControls {
 
     /// What the reader's screen shows in Book content's place (FR78): the
     /// choice in force for a text book, and the plain text for an audiobook.
-    /// While the book loads there is no chapter to format, so the plain
-    /// text stands in for formatted text, with its "Loading Moby-Dick".
+    /// While the book loads, or waits behind its password panel (FR41),
+    /// there is no chapter to format, so the plain text stands in for
+    /// formatted text, with its "Loading Moby-Dick". Under the panel, an
+    /// empty formatted view would let the iPhone's rule of frames take
+    /// VoiceOver on the panel for VoiceOver in the text
+    /// (`PhoneFormattedFocusWatcher`), keeping the screen awake and counting
+    /// a book never unlocked as read.
     ///
     /// - Parameters:
     ///   - mode: The choice in force (`SettingsViewModel.bookContentMode`).
     ///   - isAudioBook: Whether the book is an audiobook.
     ///   - isLoading: Whether the book is still loading.
-    static func textShown(mode: BookContentMode, isAudioBook: Bool, isLoading: Bool) -> BookContentMode {
+    ///   - isLocked: Whether the book's password panel is up.
+    static func textShown(mode: BookContentMode, isAudioBook: Bool, isLoading: Bool, isLocked: Bool) -> BookContentMode {
         let shown = mode.shown(forAudiobook: isAudioBook)
-        return shown == .formatted && isLoading ? .plain : shown
+        return shown == .formatted && (isLoading || isLocked) ? .plain : shown
     }
 
     // MARK: - Go To

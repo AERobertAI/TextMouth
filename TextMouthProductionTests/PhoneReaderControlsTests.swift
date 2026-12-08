@@ -74,16 +74,26 @@ final class PhoneReaderControlsTests: XCTestCase {
     /// What stands in Book content's place: the choice in force for a text
     /// book, the plain text for an audiobook whatever the choice, and the
     /// plain text, with its "Loading" words, while a book whose text would
-    /// be formatted still loads.
+    /// be formatted still loads or waits behind its password panel. (Phase 1
+    /// as built showed an empty formatted view under the panel, where the
+    /// iPhone's rule of frames took VoiceOver on the panel for VoiceOver in
+    /// the text.)
     func testWhatStandsInBookContentsPlace() {
-        for mode in BookContentMode.allCases {
-            XCTAssertEqual(PhoneReaderControls.textShown(mode: mode, isAudioBook: false, isLoading: false), mode)
-            XCTAssertEqual(PhoneReaderControls.textShown(mode: mode, isAudioBook: true, isLoading: false), .plain)
-            XCTAssertEqual(PhoneReaderControls.textShown(mode: mode, isAudioBook: true, isLoading: true), .plain)
+        /// The way shown for `mode` in a text book, loading or locked.
+        func shown(_ mode: BookContentMode, loading: Bool = false, locked: Bool = false) -> BookContentMode {
+            PhoneReaderControls.textShown(mode: mode, isAudioBook: false, isLoading: loading, isLocked: locked)
         }
-        XCTAssertEqual(PhoneReaderControls.textShown(mode: .formatted, isAudioBook: false, isLoading: true), .plain)
-        XCTAssertEqual(PhoneReaderControls.textShown(mode: .plain, isAudioBook: false, isLoading: true), .plain)
-        XCTAssertEqual(PhoneReaderControls.textShown(mode: .hidden, isAudioBook: false, isLoading: true), .hidden)
+        for mode in BookContentMode.allCases {
+            XCTAssertEqual(shown(mode), mode)
+            for (loading, locked) in [(false, false), (true, false), (false, true)] {
+                XCTAssertEqual(PhoneReaderControls.textShown(mode: mode, isAudioBook: true, isLoading: loading, isLocked: locked), .plain)
+            }
+        }
+        for (loading, locked) in [(true, false), (false, true), (true, true)] {
+            XCTAssertEqual(shown(.formatted, loading: loading, locked: locked), .plain, "loading \(loading), locked \(locked)")
+            XCTAssertEqual(shown(.plain, loading: loading, locked: locked), .plain)
+            XCTAssertEqual(shown(.hidden, loading: loading, locked: locked), .hidden)
+        }
     }
 
     /// The button goes round the three ways and comes back to the first.

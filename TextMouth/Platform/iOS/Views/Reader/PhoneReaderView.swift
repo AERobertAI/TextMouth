@@ -203,10 +203,13 @@ struct PhoneReaderView: View {
     /// (`PhoneReaderControls.textShown`); the plain text with no book open.
     private var shownText: BookContentMode {
         guard let reader = session.reader else { return .plain }
+        // The prompt is read here, not watched: it comes and goes with a
+        // change of the snapshot's isLoading, which redraws the screen.
         return PhoneReaderControls.textShown(
             mode: textMode.mode(of: reader),
             isAudioBook: reader.isAudioBook,
-            isLoading: session.snapshot?.isLoading ?? true
+            isLoading: session.snapshot?.isLoading ?? true,
+            isLocked: reader.unlockPrompt != nil
         )
     }
 
