@@ -92,10 +92,9 @@ struct FormattedTextView: NSViewRepresentable {
 
     /// The view that holds the keyboard in `view`'s window, when it is a
     /// view outside `view`; nil when the window itself holds it, or `view`,
-    /// or a view inside `view`.
+    /// or a view inside `view` (`holdsFocus`).
     static func keyboardHolder(outside view: NSView?) -> ObjectIdentifier? {
-        guard let view, let responder = view.window?.firstResponder as? NSView,
-              !(responder === view || responder.isDescendant(of: view)) else { return nil }
+        guard !holdsFocus(view), let responder = view?.window?.firstResponder as? NSView else { return nil }
         return ObjectIdentifier(responder)
     }
 }

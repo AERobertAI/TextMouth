@@ -226,6 +226,37 @@ final class FormattedTextCommandsTests: XCTestCase {
         XCTAssertFalse(FormattedTextView.holdsFocus(webView))
     }
 
+    /// The view that holds the keyboard outside the text, which a focus
+    /// waiting for a loading page compares on the Mac (B57): none while the
+    /// window itself, the text, or a view inside the text (as WebKit's own
+    /// inner views are) holds the keyboard, and the holder, named, once a
+    /// view outside the text has it.
+    func testTheKeyboardHolderIsNamedOnlyOutsideTheText() {
+        let window = OffscreenTestWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+        let text = KeyboardTakingView(frame: NSRect(x: 0, y: 60, width: 400, height: 240))
+        let inner = KeyboardTakingView(frame: NSRect(x: 0, y: 0, width: 400, height: 240))
+        let play = KeyboardTakingView(frame: NSRect(x: 150, y: 10, width: 100, height: 40))
+        window.contentView = content
+        content.addSubview(text)
+        text.addSubview(inner)
+        content.addSubview(play)
+
+        XCTAssertTrue(window.makeFirstResponder(nil))
+        XCTAssertNil(FormattedTextView.keyboardHolder(outside: text), "the window itself holds the keyboard")
+        XCTAssertTrue(window.makeFirstResponder(text))
+        XCTAssertNil(FormattedTextView.keyboardHolder(outside: text), "the text holds the keyboard")
+        XCTAssertTrue(window.makeFirstResponder(inner))
+        XCTAssertNil(FormattedTextView.keyboardHolder(outside: text), "a view inside the text holds the keyboard")
+        XCTAssertTrue(window.makeFirstResponder(play))
+        XCTAssertEqual(FormattedTextView.keyboardHolder(outside: text), ObjectIdentifier(play), "the control was not named")
+        XCTAssertNil(FormattedTextView.keyboardHolder(outside: nil), "a holder was named with no text")
+    }
+
     // MARK: - Go to Spoken Passage
 
     /// Go to Spoken Passage makes the spoken paragraph the page's focused
@@ -437,4 +468,9 @@ final class FormattedTextCommandsTests: XCTestCase {
         XCTAssertEqual(settings.bookContentMode, .formatted, "the menu wrote the choice itself")
         XCTAssertEqual(BookContentMode(rawValue: chosen.first ?? ""), .hidden)
     }
+}
+
+/// A view that takes the keyboard, as a control and the web view do.
+private final class KeyboardTakingView: NSView {
+    override var acceptsFirstResponder: Bool { true }
 }
