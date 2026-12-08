@@ -379,6 +379,35 @@ final class BrailleLibraryTests: XCTestCase {
         }
     }
 
+    /// An eBraille book (FMT40) that needs one of a Mac's own tables the pack lacks is refused in the phone's words
+    /// as a BRF is, and one read with a table the pack has is read in the app's own process. The book is a made-up
+    /// package of two cells, written here, since the eBraille fixtures are not in this bundle.
+    func testAnEBrailleBookNeedingAMacsTableIsRefusedInThePhonesWords() throws {
+        let package = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <package xmlns="http://www.idpf.org/2007/opf" xmlns:dc="http://purl.org/dc/elements/1.1/" unique-identifier="id" version="3.0">
+          <metadata><dc:identifier id="id">example-two-cells</dc:identifier><dc:title>Two Cells</dc:title>
+            <dc:language>en-Brai</dc:language><dc:format>eBraille 1.0</dc:format>
+            <meta property="a11y:brailleSystem">UEB grade 1</meta></metadata>
+          <manifest><item id="c" href="c.html" media-type="application/xhtml+xml"/>
+            <item id="nav" href="index.html" media-type="application/xhtml+xml" properties="nav"/></manifest>
+          <spine><itemref idref="c"/><itemref idref="nav"/></spine>
+        </package>
+        """
+        let zip = try makeTemporaryZip(prefix: "EBrailleTwoCells", entries: [
+            "mimetype": Data("application/epub+zip".utf8), "package.opf": Data(package.utf8),
+            "index.html": Data("<html><body><nav/></body></html>".utf8),
+            "c.html": Data("<html><body><p>\u{2801}\u{2803}</p></body></html>".utf8),
+        ])
+        let book = try makeSandboxDirectory("EBrailleTwoCells").appendingPathComponent("Two Cells.ebrl")
+        try FileManager.default.moveItem(at: zip, to: book)
+
+        XCTAssertThrowsError(try BrailleBookReader.markdown(of: book, table: "mac:no-such-table.ctb")) {
+            XCTAssertEqual($0 as? PhoneImportRefusal, .macBrailleTable("no-such-table.ctb"))
+        }
+        XCTAssertEqual(try BrailleBookReader.markdown(of: book, table: grade1).trimmingCharacters(in: .whitespacesAndNewlines), "ab")
+    }
+
     // MARK: - Refused Until TextMouth Is Closed and Opened Again
 
     /// Once a braille engine has abandoned a call, every braille translation
