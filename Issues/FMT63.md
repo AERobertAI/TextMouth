@@ -32,3 +32,7 @@ Researched in `research/FORMATS-DEC7-2026-12-07.md` (formats, 48034fe48): both "
 Transcribing each heading's own SMIL clip on this Mac took 0.04 to 0.12 s a chapter (first about 0.6 s), through the lock, nothing played; it returned the heading alone in 8 of 8 one-clip headings, and 16 of 17 first clips once widened to 3 s.
 Phases D1 (levels, name clips, 350 lines), D2 (names at import for number-only names, stored in manifest.json beside the book's own, 600), D3 (redo and undo commands, 300), D4 (iPhone, 300); all estimates.
 Questions 4 to 7 of that page wait on the user.
+
+### 2026-12-08, orchestrator, 1 line
+
+D1 merged 3394cfaea on December 8: DAISY talking books keep their heading levels, and each heading gets a name clip. Open: questions 49-51; D2 (names at import), D3 and D4.
