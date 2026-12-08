@@ -122,7 +122,7 @@ The diagnostic logs.
 - The formatted Book content (FR78; [the page](../formatted-text.md)), every tag pinned:
   - FORMATTED_RULES_FAILED, in the app category, for content rules that WebKit gave no list for or failed to compile: no page loads, and the view says it can't be shown;
   - FORMATTED_LOAD_FAILED, in playback, for a page whose load failed, or whose web content process ended;
-  - FORMATTED_MAP_MISMATCH, in playback, for a block whose text in the page is not as long as the writer's map says, with the counts only (block, expected, found, blocks), so the highlights stop;
+  - FORMATTED_MAP_MISMATCH, in playback, for a block whose text in the page is not as long as the writer's map says, with the counts only (block, expected, found, blocks) and whether the script answered, so the highlights stop;
   - FORMATTED_SCRIPT_FAILED, in playback, for a call of the page's script that failed, with a system error's words;
   - and FORMATTED_FOCUS, in focus, for keyboard focus, or on the iPhone VoiceOver's, reaching a block, with its number, never its text, and `by=point` where it was read from VoiceOver's frame: the hand tests read it.
 - Tests print other FORMATTED_ lines that are not log lines (see [Tests of the formatted Book content](../../developer/testing-formatted-text.md)).
