@@ -1,0 +1,290 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthParsers
+
+/// eBraille books in the library (FMT40, E2): a `.ebrl` file, an eBraille
+/// book saved as `.epub`, and an unpacked eBraille folder each import as a
+/// braille book that keeps its package's table, its title and author, and a
+/// guess's mark; they read again with another table as any braille book does,
+/// offer no braille file characters, are offered by Open Book's panel, and are
+/// refused in words when the book cannot be read. Every book here is made by
+/// the test (`EBrailleFixtures`), with braille TextMouth's own translation
+/// wrote from invented words, and imported into the hosted tests' library,
+/// which is put back after each test.
+final class EBrailleImportTests: XCTestCase {
+    private typealias Fixtures = EBrailleFixtures
+
+    /// The hosted test root's library index, put back after each test.
+    private var sandbox: LibraryIndexSandbox?
+    /// The library folder this test imports into.
+    private let folderPath = "EBraille Import \(UUID().uuidString.prefix(8))"
+
+    /// The Grade 1 table, the Grade 2 table, and a table no package here names.
+    private let grade1 = "en-ueb-g1.ctb"
+    private let grade2 = "en-ueb-g2.ctb"
+    private let setting = "en-us-g1.ctb"
+
+    override func setUpWithError() throws {
+        sandbox = try LibraryIndexSandbox.capture()
+    }
+
+    override func tearDownWithError() throws {
+        // Optional: tear-down also runs when set-up failed partway.
+        sandbox?.restore()
+        try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true))
+    }
+
+    // MARK: - Helpers
+
+    /// The files of a book of the invented print, written in `table`'s braille,
+    /// whose package names `systems`.
+    private func files(table: String, systems: [String]) throws -> [String: String] {
+        var files = Fixtures.files(body: try Fixtures.body(translatedWith: table, for: self), systems: systems)
+        files["package.opf"] = Fixtures.packageDocument(systems: systems)
+        return files
+    }
+
+    /// Imports `source` into this test's library folder with the Braille
+    /// setting at `setting`, as Open Book does, and removes the book's package
+    /// when the test ends.
+    private func imported(_ source: URL) throws -> ImportedBook {
+        let result = try BraillePreferences.$tableForImports.withValue(setting) {
+            try FileImportService.importFileWithReport(from: source, toFolder: folderPath)
+        }
+        addTeardownBlock { try? FileManager.default.removeItem(at: result.book.tmbDirectory) }
+        return result
+    }
+
+    /// The text the reader shows for `book`, in one string.
+    private func text(of book: Book) throws -> String {
+        allText(of: try openedContent(of: book))
+    }
+
+    /// What the invented book's first paragraph reads as.
+    private let firstSentence = "Orsolya counted the barrels twice"
+
+    // MARK: - The Book a File Makes
+
+    /// A packaged `.ebrl` file imports as a braille book titled and written by
+    /// its package, read with the table the package names rather than the
+    /// Braille setting's, with no braille file characters, and offered the
+    /// choice of a table but not of file characters. Its file keeps its name
+    /// and its headings are the book's.
+    func testAnEBRLFileImportsAsABrailleBook() throws {
+        let source = try Fixtures.archive(try files(table: grade2, systems: ["UEB grade 2"]), for: self)
+
+        let book = try imported(source).book
+
+        XCTAssertEqual(book.format, .braille)
+        XCTAssertEqual(book.title, "The Salt Ledger")
+        XCTAssertEqual(book.author, "Brandvold, Henrik")
+        XCTAssertEqual(book.epubLanguage, "en-Brai")
+        XCTAssertEqual(book.brailleTable, grade2)
+        XCTAssertNil(book.brailleTableOrigin)
+        XCTAssertNil(book.brailleFileCode)
+        XCTAssertEqual(book.brailleTableVersion, BrailleTableCatalog.versionToRecord(forTable: grade2))
+        XCTAssertEqual(book.filePath, book.tmbDirectory.appendingPathComponent("Salt Ledger.ebrl").path)
+        XCTAssertEqual(book.brailleCodeDescription, "Unified English Braille, contracted (Grade 2)")
+        XCTAssertTrue(book.offersBrailleTableChoice)
+        XCTAssertFalse(book.offersBrailleFileCodeChoice)
+        XCTAssertNil(book.brailleFileCodeDescription)
+        let content = try openedContent(of: book)
+        XCTAssertTrue(allText(of: content).contains(firstSentence))
+        XCTAssertTrue(headingLines(of: content).contains("1: The Salt Ledger"), "\(headingLines(of: content))")
+        XCTAssertTrue(headingLines(of: content).contains("2: The Pier"), "\(headingLines(of: content))")
+    }
+
+    /// A package that names no grade is guessed from its braille, and Book
+    /// Information says so as it says it for a BRF: the code, then "guessed".
+    /// Contracted braille is read as contracted and uncontracted as not; a
+    /// package that states its grade is never said to be guessed.
+    func testAGradelessPackageIsGuessedAndSaysSo() throws {
+        let cases: [(table: String, expected: String, description: String)] = [
+            (grade2, grade2, "Unified English Braille, contracted (Grade 2), guessed"),
+            (grade1, grade1, "Unified English Braille, uncontracted (Grade 1), guessed"),
+        ]
+        for (table, expected, description) in cases {
+            let source = try Fixtures.archive(try files(table: table, systems: ["UEB"]), named: "Guess \(table).ebrl", for: self)
+
+            let book = try imported(source).book
+
+            XCTAssertEqual(book.brailleTable, expected, table)
+            XCTAssertEqual(book.brailleTableOrigin, .guessed, table)
+            XCTAssertEqual(book.brailleCodeDescription, description, table)
+            XCTAssertTrue(try text(of: book).contains(firstSentence), table)
+        }
+    }
+
+    /// A package that names no braille system at all is read with the Braille
+    /// setting's table, which is not a guess.
+    func testAPackageNamingNoSystemIsReadWithTheSetting() throws {
+        let source = try Fixtures.archive(try files(table: grade1, systems: []), for: self)
+
+        let book = try imported(source).book
+
+        XCTAssertEqual(book.brailleTable, setting)
+        XCTAssertNil(book.brailleTableOrigin)
+    }
+
+    /// An eBraille book saved as `.epub`, which the specification warns may
+    /// not be recognized, imports as a braille book, and its file is staged
+    /// as `.ebrl`, so every eBraille book's file has the one extension; the
+    /// source keeps its name. An ordinary EPUB stays an EPUB.
+    func testAnEBrailleBookSavedAsEPUBImportsAsABrailleBook() throws {
+        let source = try Fixtures.archive(try files(table: grade2, systems: ["UEB grade 2"]), named: "Salt Ledger.epub", for: self)
+
+        let book = try imported(source).book
+
+        XCTAssertEqual(BookFormat.detect(from: source), .epub, "detect never opens an EPUB")
+        XCTAssertEqual(BookFormat.promotingEBraille(.epub, at: source), .braille)
+        XCTAssertEqual(book.format, .braille)
+        XCTAssertEqual(book.title, "The Salt Ledger")
+        XCTAssertEqual(book.filePath, book.tmbDirectory.appendingPathComponent("Salt Ledger.ebrl").path)
+        XCTAssertEqual(book.sourceFilePath, source.path)
+        XCTAssertEqual(book.brailleTable, grade2)
+        XCTAssertTrue(try text(of: book).contains(firstSentence))
+
+        // A plain EPUB is no eBraille book, and imports as an EPUB.
+        let folder = try DAISYPackageFixtures.writeFolder(
+            PublicationFolderFixtures.epub(), named: "Almanac", in: try makeSandboxDirectory("EBrailleEPUB")
+        )
+        let plain = folder.deletingLastPathComponent().appendingPathComponent("Almanac.epub")
+        try XCTUnwrap(PublicationFolder.detect(at: folder)).pack(folder, into: plain)
+        XCTAssertEqual(BookFormat.promotingEBraille(.epub, at: plain), .epub)
+        XCTAssertEqual(try imported(plain).book.format, .epub)
+    }
+
+    // MARK: - Detection
+
+    /// An `.ebrl` file and an eBraille folder are braille books, found before
+    /// the DAISY test that would take the folder's package document for a
+    /// DAISY 3 book's; `.ebrl` is a braille extension, no BRF's code applies
+    /// to such a file, and a PEF's and a BRF's still do.
+    func testAnEBrailleBookIsFoundByItsExtensionAndItsFolder() throws {
+        let book = try files(table: grade2, systems: ["UEB grade 2"])
+        let archive = try Fixtures.archive(book, for: self)
+        let folder = try Fixtures.folder(book, for: self)
+
+        XCTAssertEqual(BookFormat.detect(from: archive), .braille)
+        XCTAssertEqual(BookFormat.detect(from: folder), .braille)
+        XCTAssertNotEqual(BookFormat.detect(from: folder), .daisy)
+        XCTAssertTrue(BookFormat.braille.fileExtensions.contains("ebrl"))
+        XCTAssertTrue(BrailleBookReader.isEBraille(archive))
+        XCTAssertFalse(BrailleBookReader.usesFileCode(archive))
+        for name in ["Book.brf", "Book.brl"] {
+            XCTAssertTrue(BrailleBookReader.usesFileCode(URL(fileURLWithPath: "/Users/reader/\(name)")), name)
+        }
+        XCTAssertFalse(BrailleBookReader.usesFileCode(URL(fileURLWithPath: "/Users/reader/Book.pef")))
+    }
+
+    /// Open Book's panel offers `.ebrl`: the app imports a type for it,
+    /// declares it for both apps' document types, and tags its extension and
+    /// its media type, which the specification gives (the type's identifier is
+    /// TextMouth's own, the specification naming none).
+    func testTheEBRLTypeIsOfferedAndDeclared() throws {
+        XCTAssertTrue(FileImportService.supportedTypes.contains { $0.identifier == "org.daisy.ebraille" })
+        let declarations = Bundle.main.infoDictionary?["UTImportedTypeDeclarations"] as? [[String: Any]] ?? []
+        let declared = try XCTUnwrap(declarations.first { $0["UTTypeIdentifier"] as? String == "org.daisy.ebraille" })
+        let tags = try XCTUnwrap(declared["UTTypeTagSpecification"] as? [String: Any])
+        XCTAssertEqual(tags["public.filename-extension"] as? [String], ["ebrl"])
+        XCTAssertEqual(tags["public.mime-type"] as? [String], ["application/ebrl+zip"])
+        XCTAssertEqual(declared["UTTypeConformsTo"] as? [String], ["public.zip-archive"])
+        let type = try XCTUnwrap(documentType(listing: "ebrl"))
+        XCTAssertEqual(type["LSItemContentTypes"] as? [String], ["org.daisy.ebraille"])
+    }
+
+    // MARK: - Folders
+
+    /// An unpacked eBraille folder imports through Import Folder as a braille
+    /// book packed into its `.ebrl` file, as an unpacked EPUB imports as an
+    /// EPUB: its package keeps the file, the folder's checksum names the book
+    /// (and checks out against the package's record), the folder is left as it
+    /// was, and importing the folder again is found a duplicate.
+    func testAnEBrailleFolderImportsPackedAsAnEBRLFile() throws {
+        let folder = try Fixtures.folder(try files(table: grade2, systems: ["UEB grade 2"]), named: "Salt Ledger", for: self)
+        let before = try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted()
+
+        let result = try imported(folder)
+        let book = result.book
+
+        XCTAssertEqual(book.format, .braille)
+        XCTAssertEqual(book.title, "The Salt Ledger")
+        XCTAssertEqual(book.sourceFilePath, folder.path)
+        XCTAssertEqual(book.filePath, book.tmbDirectory.appendingPathComponent("Salt Ledger.ebrl").path)
+        XCTAssertEqual(book.md5Hash, try PublicationFolder.contentHash(of: folder))
+        XCTAssertEqual(try FileImportService.importHash(of: folder), book.md5Hash)
+        XCTAssertEqual(try FileImportService.inspectTMBPackage(at: book.tmbDirectory).info.metadata.md5Hash, book.md5Hash)
+        XCTAssertTrue(result.isFromFolder)
+        XCTAssertFalse(result.mayDeleteOriginal)
+        XCTAssertTrue(try text(of: book).contains(firstSentence))
+        XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: folder.path).sorted(), before)
+    }
+
+    /// An eBraille folder whose package document is named by a container, as an
+    /// EPUB's is, imports the same, and is no EPUB or DAISY book.
+    func testAnEBrailleFolderWithAContainerImports() throws {
+        var book = try files(table: grade2, systems: ["UEB grade 2"])
+        book["META-INF/container.xml"] = PublicationFolderFixtures.epubContainer(packagePath: "package.opf")
+        let folder = try Fixtures.folder(book, named: "Salt Ledger with Container", for: self)
+
+        let book = try imported(folder).book
+
+        XCTAssertEqual(book.format, .braille)
+        XCTAssertEqual(book.brailleTable, grade2)
+    }
+
+    // MARK: - Refusals
+
+    /// A package naming only a braille code TextMouth has no table for is
+    /// refused naming the code, and nothing is left in the library.
+    func testACodeWithNoTableIsRefusedByName() throws {
+        let source = try Fixtures.archive(try files(table: grade2, systems: ["Klingon grade2"]), for: self)
+
+        XCTAssertThrowsError(try imported(source)) { error in
+            XCTAssertEqual((error as? ImportFailure)?.underlying as? BrailleTranslator.Failure, .unknownTable("Klingon grade2"))
+        }
+        XCTAssertEqual(try libraryEntries(), [])
+    }
+
+    /// A book of eight-dot braille, and a `.ebrl` that is no ZIP archive, are
+    /// refused, and nothing is left in the library.
+    func testABookTextMouthCannotReadIsRefused() throws {
+        var eightDot = try files(table: grade2, systems: ["UEB grade 2"])
+        eightDot["ebraille/vol0.html"] = Fixtures.contentDocument("<p>\(Fixtures.cells("AB"))\u{2840}</p>")
+        let notZip = try makeSandboxDirectory("EBrailleNotZip").appendingPathComponent("Plain.ebrl")
+        try Data("This is not a ZIP archive.".utf8).write(to: notZip)
+
+        for source in [try Fixtures.archive(eightDot, named: "Eight.ebrl", for: self), notZip] {
+            XCTAssertThrowsError(try imported(source), source.lastPathComponent)
+        }
+        XCTAssertEqual(try libraryEntries(), [])
+    }
+
+    // MARK: - Reading Again
+
+    /// Both reading paths read the imported book alike: the direct parse and
+    /// the Markdown cache, which Redo Text Extraction and Book Information's
+    /// Braille Code pop-up use, give the same words, with the book's table or
+    /// another chosen later, which is the one this book was read again with.
+    func testTheBookIsReadAgainWithAnotherTable() throws {
+        let source = try Fixtures.archive(try files(table: grade1, systems: ["UEB grade 1"]), for: self)
+        let book = try imported(source).book
+
+        let direct = try BookParser.parse(url: book.bookFileURL, format: .braille, brailleTable: grade1)
+        let cached = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: true))
+
+        XCTAssertTrue(direct.allText.contains(firstSentence))
+        XCTAssertTrue(cached.contains(firstSentence))
+        // Grade 2's table reads the grade 1 braille as other words.
+        let other = try BookParser.parse(url: book.bookFileURL, format: .braille, brailleTable: grade2)
+        XCTAssertFalse(other.allText.contains(firstSentence))
+    }
+
+    // MARK: - Library Folder
+
+    /// Every name in this test's library folder; none when it does not exist.
+    private func libraryEntries() throws -> Set<String> {
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        return Set((try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [])
+    }
+}
