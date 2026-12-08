@@ -122,16 +122,7 @@ final class ReaderUITests: TextMouthUITestCase {
     func testShowTextAsGoesThroughItsThreeWays() throws {
         let book = try writeFileToSend(named: "\(Self.sampleTitle).txt", data: Data(Self.sampleText.utf8))
         let app = try launchIntoTheReader(sendingBookAt: book)
-        let button = app.buttons["Show text as"]
-        XCTAssertTrue(button.appears(within: Self.patience), "No Show text as on the reader:\n\(app.debugDescription)")
-        // The choice is kept between launches: put Plain text back whatever
-        // happens, so no later test opens a reader without its plain text.
-        addTeardownBlock { @MainActor in
-            for _ in 0..<3 where button.exists && (button.value as? String) != "Plain text" {
-                button.tap()
-                _ = Self.waitForChange(of: button)
-            }
-        }
+        let button = try showTextAsButton(in: app)
         XCTAssertEqual(button.value as? String, "Plain text", "Show text as does not start at Plain text")
         let plainElements = try elementsInOrder(of: app)
         let plain = try XCTUnwrap(plainElements.first { $0.label == "Book content" }?.value, "Book content holds no text")
@@ -171,25 +162,6 @@ final class ReaderUITests: TextMouthUITestCase {
         XCTAssertTrue(app.textViews["Book content"].waitForExistence(timeout: Self.patience), "The plain text did not come back")
         assertOrder(["Library", Self.sampleTitle] + Self.controls, in: try elementsInOrder(of: app))
         XCTAssertTrue(app.buttons["Play"].exists)
-    }
-
-    /// Taps `button` and waits for its value to become `value`.
-    private func press(_ button: XCUIElement, expecting value: String, in app: XCUIApplication) throws {
-        button.tap()
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: button)
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [changed], timeout: Self.patience), .completed,
-            "Show text as never said \(value); it says \(String(describing: button.value)):\n\(app.debugDescription)"
-        )
-    }
-
-    /// Waits up to five seconds for `button`'s value to change from what it
-    /// is now; returns whether it did.
-    @MainActor
-    private static func waitForChange(of button: XCUIElement) -> Bool {
-        let before = button.value as? String ?? ""
-        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: button)
-        return XCTWaiter().wait(for: [changed], timeout: 5) == .completed
     }
 
     /// `text` with each run of white space made one space, and none at its
