@@ -2854,7 +2854,10 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// the text (`AudioEngineService.frameMap`), so it can fall inside a
     /// word or on the space before one: the place is taken to that word's
     /// start (`wordStart(around:in:)`), and the new voice says the word
-    /// whole, never its second half nor the word before again.
+    /// whole, never its second half. The offset is the engine's last sample
+    /// of where its player stood, usually a position tick (0.1 s) old, since
+    /// the main thread never waits for the hardware (B48): when a word began
+    /// since that sample, the new voice says the word before it again.
     ///
     /// It does nothing when speech is direct already (the next chunk takes
     /// the voice), when the audio is of the new voice, or while a sleep
