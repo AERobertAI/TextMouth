@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import TextMouth
 
@@ -522,6 +523,52 @@ final class HostedTestIsolationTests: XCTestCase {
         }
     }
 
+    /// A command or text a view read a key as, which no responder takes, in
+    /// a window a test hosts its views in, plays no system alert sound:
+    /// `NSResponder` passes each along the chain and sounds at its end
+    /// itself, past `noResponder(for:)`, and the window's chain end counts
+    /// it instead (`SilentTestWindow`, FU41). GitHub's runners only, as above.
+    func testACommandOrTextNoViewTakesInATestWindowMakesNoSound() throws {
+        try TestMachine.skipUnlessGitHubRunner("A test window that failed to silence the alert sound would play it")
+        let window = SilentTestWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
+        // Tests own this window; AppKit must not release it again on close.
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        // A plain view takes neither, as a list takes no arrow past its end.
+        let view = NSView()
+        window.contentView = view
+
+        view.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        XCTAssertEqual(window.keysNoViewTook, 1, "the window did not count the command no view took")
+        view.insertText("z")
+        XCTAssertEqual(window.keysNoViewTook, 2, "the window did not count the text no view took")
+        XCTAssertEqual(window.closesRefused, 0)
+    }
+
+    /// SwiftUI's `dismiss()` in the root view of a window a test hosts its
+    /// views in, which has a title bar and no close button, asks the window
+    /// to close as its close button would, which AppKit answers with the
+    /// system alert sound alone; the window counts it instead
+    /// (`SilentTestWindow`, FU41). GitHub's runners only, as above.
+    func testADismissInATestWindowMakesNoSound() throws {
+        try TestMachine.skipUnlessGitHubRunner("A test window that failed to silence the alert sound would play it")
+        let holder = DismissActionHolder()
+        try withHostedView(DismissActionExposingView(holder: holder), until: { _ in holder.dismiss != nil }) { hostingView in
+            let window = try XCTUnwrap(hostingView.window as? SilentTestWindow, "the view has no test window")
+            let dismiss = try XCTUnwrap(holder.dismiss, "the view never appeared")
+
+            dismiss()
+            XCTAssertTrue(waitUntil { window.closesRefused > 0 }, "the window did not count the close SwiftUI asked for")
+            XCTAssertEqual(window.closesRefused, 1)
+            XCTAssertEqual(window.keysNoViewTook, 0)
+        }
+    }
+
     // MARK: - Reader Windows
 
     /// The bundle's principal class registered the reader window check, and
@@ -890,6 +937,24 @@ final class HostedTestIsolationTests: XCTestCase {
         // A change of data directory, and back.
         TextMouthPaths.setCustomRoot(try makeSandboxDirectory("chosen-data-directory"))
         TextMouthPaths.setCustomRoot(nil)
+    }
+}
+
+/// Holds a hosted view's `dismiss` action, for a test to call after hosting.
+@MainActor
+private final class DismissActionHolder {
+    /// The view's action, once it has appeared.
+    var dismiss: DismissAction?
+}
+
+/// A view that hands its `dismiss` action to `holder` when it appears.
+private struct DismissActionExposingView: View {
+    let holder: DismissActionHolder
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Text(verbatim: "Hosted to be dismissed")
+            .onAppear { holder.dismiss = dismiss }
     }
 }
 
