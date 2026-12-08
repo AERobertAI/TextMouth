@@ -13,7 +13,6 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
     func testTheKeysAreThePhonesOwn() {
         XCTAssertEqual(PhoneDefaults.textNavigationUnitKey, "phoneTextNavigationUnit")
         XCTAssertEqual(PhoneDefaults.audioNavigationUnitKey, "phoneAudioNavigationUnit")
-        XCTAssertEqual(PhoneDefaults.followInBrailleKey, "phoneFollowInBraille")
         XCTAssertEqual(PhoneDefaults.shakeRestartsSleepTimerKey, "phoneShakeRestartsSleepTimer")
         XCTAssertEqual(PhoneDefaults.hidesSkipsFromVoiceOverKey, "phoneHidesSkipsFromVoiceOver")
         XCTAssertEqual(PhoneDefaults.bookContentHeightKey, "phoneBookContentHeight")
@@ -127,9 +126,9 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
     func testMoveVoiceOverCarriesFollowInBraillesChoice() {
         let store = makeSandboxedPreferences("PhoneSettingsDefaults")
         let preference = FormattedTextFollowPolicy.movesVoiceOverPreference
-        XCTAssertEqual(PhoneDefaults.followInBrailleKey, FormattedTextFollowPolicy.carriedKey)
 
-        store.set(true, forKey: PhoneDefaults.followInBrailleKey)
+        // Follow in Braille's own key, as the phone wrote it.
+        store.set(true, forKey: "phoneFollowInBraille")
         XCTAssertTrue(preference.read(from: store), "Follow in Braille's choice was not carried")
 
         preference.write(false, to: store)

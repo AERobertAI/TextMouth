@@ -107,16 +107,6 @@ enum PhoneDefaults {
         preferences.string(forKey: key).flatMap(SkipUnit.init(rawValue:))
     }
 
-    // MARK: - Follow in Braille
-
-    /// The preference that held Settings' Follow in Braille: whether Book
-    /// content moves on with the speech while the book plays. Move VoiceOver
-    /// to the spoken paragraph took its place (FR78), for both kinds of
-    /// text, and starts from what this was left at
-    /// (`FormattedTextFollowPolicy.movesVoiceOverPreference`); nothing
-    /// writes it any more.
-    nonisolated static let followInBrailleKey = FormattedTextFollowPolicy.carriedKey
-
     // MARK: - Book Content's Height
 
     /// The preference that holds how tall the reader's Book content stands
