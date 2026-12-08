@@ -315,12 +315,15 @@ def sound_effects_silent(lines, index):
 
 
 # ---------------------------------------------------------------------------
-# Real alert sound: a key no view takes makes no sound in a test's window (FU41)
+# Real alert sound: a key no view takes, or a view closing its window, makes
+# no sound in a test's window (FU41)
 # ---------------------------------------------------------------------------
 
 # A plain window or panel, which plays the system alert sound for a key that
-# no view in it takes (`noResponder(for:)`). A test's window that plays none
-# (`SilentTestWindow(`, `OffscreenTestWindow(`) is not matched.
+# no view in it takes (`noResponder(for:)`), and, with a title bar and no
+# close button, for a view in it closing it (SwiftUI's `dismiss()` sends
+# `performClose(_:)`). A test's window that plays none (`SilentTestWindow(`,
+# `OffscreenTestWindow(`) is not matched.
 PLAIN_WINDOW = r"(?<![\w.])(?:NSWindow|NSPanel)\s*\("
 
 # What hands a window a key that can fall off the end of its responder chain:
@@ -330,11 +333,31 @@ PLAIN_WINDOW = r"(?<![\w.])(?:NSWindow|NSPanel)\s*\("
 # not matched.
 KEY_EVENT_SENT = re.compile(r"\.(?:sendEvent|postEvent)\s*\(|\.keyDown\s*\(\s*with\s*:|\binterpretKeyEvents\s*\(")
 
+# A plain window made with a view controller for its content, and the name a
+# plain window made on a line is kept under (`let window = NSWindow(`).
+WINDOW_MADE_WITH_CONTENT = re.compile(r"\bcontentViewController\s*:")
+WINDOW_KEPT_AS = re.compile(r"\b(?:let|var)\s+(\w+)\s*(?::[^=]*)?=\s*" + PLAIN_WINDOW)
 
-def window_hears_no_keys(lines, index):
+
+def window_given_a_view(lines, index):
+    """Whether the plain window made on line `index` is made with a view
+    controller, or is given a view or view controller for its content under
+    the name it is kept as, in a function that holds that line: a view that
+    can close the window it is in."""
+    if WINDOW_MADE_WITH_CONTENT.search(lines[index]):
+        return True
+    kept = WINDOW_KEPT_AS.search(lines[index])
+    if not kept:
+        return False
+    given = re.compile(r"\b" + re.escape(kept.group(1)) + r"\.(?:contentView|contentViewController)\s*=")
+    return functions_mention(lines, index, given)
+
+
+def window_plays_no_alert(lines, index):
     """A plain window made on line `index` is excused when nothing in its file
-    sends a key: a window another file sends keys to is beyond this rule."""
-    return not KEY_EVENT_SENT.search("\n".join(lines))
+    sends a key and the window is given no view: a window another file sends
+    keys to, or fills, is beyond this rule."""
+    return not KEY_EVENT_SENT.search("\n".join(lines)) and not window_given_a_view(lines, index)
 
 
 # ---------------------------------------------------------------------------
@@ -431,11 +454,13 @@ RULES = [
          "service a player that plays nothing (player: SilentSoundEffectPlayer()), make the "
          "iPhone's model from parts, or keep the test to GitHub (try TestMachine.skipUnlessGitHubRunner(_:))",
          unless=sound_effects_silent),
-    # FU41: the probe heard the alert sound for a key no view took.
+    # FU41: the probe heard the alert sound for a key no view took, and make
+    # check for a hosted view's dismiss().
     Rule("real-alert-sound", ERROR, PLAIN_WINDOW,
-         "a plain window in a file that sends keys plays the system alert sound for a key no view takes; make "
-         "it a SilentTestWindow, as hostOffscreen's and withHostedView's windows are",
-         unless=window_hears_no_keys),
+         "a plain window plays the system alert sound for a key no view takes, in a file that sends keys, and "
+         "for a view given it that closes it (SwiftUI's dismiss()), with no close button; make it a "
+         "SilentTestWindow, as hostOffscreen's and withHostedView's windows are",
+         unless=window_plays_no_alert),
 
     # ---- REVIEW: suspect; a person decides -------------------------------
     Rule("literal-subscript", REVIEW, r"[\w\)\]]\[\d+\]",
@@ -594,6 +619,18 @@ SELFTEST_CASES = [
     # A key equivalent that no control takes answers false, with no sound.
     ("real-alert-sound", "front.window = NSWindow()\nNSApp.postEvent(event, atStart: false)",
      "front.window = NSWindow()\nXCTAssertFalse(window.performKeyEquivalent(with: event))"),
+    # A plain window given a view, which can close it with dismiss(), sounds
+    # in a file that sends no key; a silent test window given one does not.
+    ("real-alert-sound",
+     "let window = NSWindow(contentRect: r, styleMask: [.titled], backing: .buffered, defer: true)\n"
+     "window.contentView = NSHostingView(rootView: sheet)",
+     "let window = SilentTestWindow(contentRect: r, styleMask: [.titled], backing: .buffered, defer: true)\n"
+     "window.contentView = NSHostingView(rootView: sheet)"),
+    # Made with a view controller counts; a plain window kept under a name
+    # that another function's silent window is given a view under does not.
+    ("real-alert-sound", "let window = NSWindow(contentViewController: NSHostingController(rootView: sheet))",
+     "func testA() {\n    let window = NSWindow()\n    XCTAssertFalse(window.isVisible)\n}\n"
+     "func testB() {\n    let window = SilentTestWindow()\n    window.contentView = view\n}"),
     ("literal-subscript", "let a = items[0]", "let a = items.first"),
     ("literal-subscript", "let a = f(x)[1]", "let r: [Int] = [0]"),
     ("literal-subscript", "let a = rows[1]", "XCTAssertEqual(rows.count, 2)\n\nlet a = rows[1]"),
