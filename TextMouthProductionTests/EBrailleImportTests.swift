@@ -264,19 +264,21 @@ final class EBrailleImportTests: XCTestCase {
 
     /// Both reading paths read the imported book alike: the direct parse and
     /// the Markdown cache, which Redo Text Extraction and Book Information's
-    /// Braille Code pop-up use, give the same words, with the book's table or
-    /// another chosen later, which is the one this book was read again with.
+    /// Braille Code pop-up use, give the same words, and a table chosen later
+    /// reads the same braille as the other words it makes of it.
     func testTheBookIsReadAgainWithAnotherTable() throws {
-        let source = try Fixtures.archive(try files(table: grade1, systems: ["UEB grade 1"]), for: self)
+        let source = try Fixtures.archive(try files(table: grade2, systems: ["UEB grade 2"]), for: self)
         let book = try imported(source).book
 
-        let direct = try BookParser.parse(url: book.bookFileURL, format: .braille, brailleTable: grade1)
+        let direct = try BookParser.parse(url: book.bookFileURL, format: .braille, brailleTable: grade2)
         let cached = try XCTUnwrap(MarkdownCacheService.extractedMarkdown(for: book, includesPages: true))
 
         XCTAssertTrue(direct.allText.contains(firstSentence))
         XCTAssertTrue(cached.contains(firstSentence))
-        // Grade 2's table reads the grade 1 braille as other words.
-        let other = try BookParser.parse(url: book.bookFileURL, format: .braille, brailleTable: grade2)
+        // Grade 1's table reads the contracted braille as other words ("the"
+        // is one cell in it); an uncontracted book read with Grade 2's table
+        // reads the same words, which is why this book is the contracted one.
+        let other = try BookParser.parse(url: book.bookFileURL, format: .braille, brailleTable: grade1)
         XCTAssertFalse(other.allText.contains(firstSentence))
     }
 

@@ -1483,6 +1483,10 @@ enum FileImportService {
         // files the same way: its package file and its volumes. `ofSource`
         // answers nil for any other braille source, a plain BRF included.
         guard format == .daisy || format == .braille else { return nil }
+        // An eBraille folder (FMT40) is a braille book too, whose package
+        // document a DAISY 3 book's resembles: it is the unpacked book it is
+        // (`PublicationFolder`), imported packed, never a loose DAISY package.
+        guard PublicationFolder.detect(at: source) == nil else { return nil }
         return try DAISYPackageInventory.ofSource(source)
     }
 
