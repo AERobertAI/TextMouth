@@ -6,6 +6,14 @@ extension ReaderViewModel {
     /// (`WindowCommandRouting`), so a key pressed in one book's window never
     /// acts in another's. The reader's panels and its Book content
     /// (`ReaderPanelCommands`, `ReaderBookContent`) both ask here.
+    func acceptsCommand(_ notification: Notification) -> Bool {
+        WindowCommandRouting.shouldAccept(
+            sourceWindow: notification.userInfo?["sourceWindow"] as? PlatformWindow, // l10n: no (a user-info key)
+            hostWindow: hostWindow,
+            keyWindow: PlatformApplication.keyWindow
+        )
+    }
+
     /// Go to Spoken Passage (FR78): where this reader shows formatted text,
     /// the view comes to the place speech is at and keyboard focus, which
     /// VoiceOver follows, goes to the paragraph there; anywhere else (plain
@@ -19,13 +27,5 @@ extension ReaderViewModel {
             return
         }
         formattedText.goToSpokenPassage()
-    }
-
-    func acceptsCommand(_ notification: Notification) -> Bool {
-        WindowCommandRouting.shouldAccept(
-            sourceWindow: notification.userInfo?["sourceWindow"] as? PlatformWindow, // l10n: no (a user-info key)
-            hostWindow: hostWindow,
-            keyWindow: PlatformApplication.keyWindow
-        )
     }
 }
