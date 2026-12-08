@@ -84,6 +84,7 @@ How a test names what VoiceOver would say of a hosted control.
 
 - Owner: `accessibleControls(in:)` (TextMouthProductionTests/AccessibilityTestSupport.swift), which lists every element VoiceOver can land on in a hosted window, read through the accessibility server (see below), on the development Mac and on a GitHub Actions runner alike.
   A selectable Text appears as one static text whose value a test reads (ReaderTextAreaAccessibilityTests).
+  The window is a `SilentTestWindow`, which plays no alert sound for a key no view takes (see [Speech a hosted test makes](#speech-a-hosted-test-makes)).
 - A control's name is `ClientControl.label`: its description, else its title, else the text of the element that titles it, else, only while a text field is empty, its placeholder.
   A filled field speaks no placeholder, so a field named by its placeholder alone has no name once it holds text.
 - A static text that titles a control is that control's name and no control of its own; one that titles another text stays, since a text's spoken words are its value.
