@@ -113,9 +113,9 @@ These still work, though tracks does their work in one place and can't be used w
 - chapters: an object giving file names their titles, as in `{ "elegy.ogg": "Elegy" }`.
 - segments: TextMouth writes this itself when it converts a DAISY audio book: each section is a stretch of the audio files.
   Leave it to TextMouth.
-  A section's `level` (2 to 6, left out at 1) is its heading's level.
+  A section's `level` (2 to 6, left out at 1) is its heading's level; a number outside 1 to 6 reads as the nearest of them.
   Its `nameClip` has the `file`, `startTime` and `endTime` of the narrator's first words at the heading, or of the audio of its label; nothing plays it yet.
-  Its `headingsBefore` lists the headings, each with a `title`, a `level` and maybe a `nameClip`, that begin where the section begins, as a part that starts with its first chapter.
+  Its `headingsBefore` lists the headings, each with a `title`, a `level` left out at 1 as a section's is, and maybe a `nameClip`, that begin where the section begins, as a part that starts with its first chapter.
   A manifest without these keys, or with something else under them, reads as before: level 1, no name clip, no heading before.
 
 ## Mistakes TextMouth reports

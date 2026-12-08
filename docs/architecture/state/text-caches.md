@@ -193,7 +193,7 @@ The page reader's version (PG09): which page reader wrote a book's content.md.
 
 The content index (BookContentIndex): chapter starts and lengths, word counts, headings with their offsets, totals, and, for audiobooks, the media layout and timing, with every clip of a chapter that plays several.
 For a transcribed audiobook it also holds its transcript text's layer (BookContentIndex.transcript; see [Transcripts](package-records-places-and-files.md)).
-A segmented audiobook's section is restored from the index (restoredAudioSegments()) with its heading level, taken from the chapter's headings, and the headings that begin with it; its name clips are kept only in the book's manifest.json, so a restored section has none.
+A segmented audiobook's sections restored from the index (restoredAudioSegments()) hold their clips alone: a section's heading level and the headings that begin with it live in its chapter's headings, and its name clips only in the book's manifest.json.
 - Owner: the package record, as its contentIndex.json (BookInfo.contentIndex), beside bookInfo.json.
   Its version is BookContentIndex.currentVersion ("1.0.0"). library.json keeps only the totals and contentIndexVersion, so launch never decodes every heading in the library.
 - Who may write it: BookContentAnalysisService builds it (BookContentIndex.build) from parsed content, its word counts counted as the runs of Characters that are not whitespace (Chapter.wordCount(of:), which reads a Character whole only around non-ASCII bytes and makes no substring per word).
