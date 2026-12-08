@@ -419,9 +419,16 @@ final class PhoneReaderModelTests: XCTestCase {
     func testGoToSpokenPassageWaitsForTheMenuToClose() {
         // The screen's book and the work waiting, which the test changes
         // after the model's closures have taken them.
-        final class Stage {
+        @MainActor final class Stage {
             var onScreen: ReaderViewModel?
             var waiting: [@MainActor @Sendable () -> Void] = []
+
+            /// Runs the work that has waited longest; with none waiting the
+            /// test fails, where removing from an empty list would trap.
+            func runNext(file: StaticString = #filePath, line: UInt = #line) {
+                guard !waiting.isEmpty else { return XCTFail("nothing waits", file: file, line: line) }
+                waiting.removeFirst()()
+            }
         }
         let stage = Stage()
         let first = makeReader()
@@ -446,9 +453,9 @@ final class PhoneReaderModelTests: XCTestCase {
 
         // The menu closed, the book still on the screen: the command runs,
         // and says, a moment later, where it works.
-        stage.waiting.removeFirst()()
+        stage.runNext()
         XCTAssertEqual(delays, [PhoneFocusPolicy.screenChangedDelay, PhoneAnnouncer.delay])
-        stage.waiting.removeFirst()()
+        stage.runNext()
         XCTAssertEqual(posted.map(\.message), ["Go to Spoken Passage works in formatted text."])
 
         // Chosen, then the book left before the menu had closed.
@@ -456,7 +463,7 @@ final class PhoneReaderModelTests: XCTestCase {
         delays = []
         model.goToSpokenPassage()
         stage.onScreen = makeReader()
-        stage.waiting.removeFirst()()
+        stage.runNext()
         XCTAssertEqual(delays, [PhoneFocusPolicy.screenChangedDelay], "the next book was answered for")
         XCTAssertEqual(posted, [])
         XCTAssertTrue(stage.waiting.isEmpty)
