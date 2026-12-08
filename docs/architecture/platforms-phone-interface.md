@@ -28,7 +28,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 - Words that should follow VoiceOver's speech go through `say`: the sheets' farewell words, a folder's arrival words, and import results.
 
 ## Book content: PhonePassagePolicy
-<!-- id: phone-passage-policy; keys: page turn, Read All, causesPageTurn, Follow in Braille, Cover chapter, accessibilityScroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouthProductionTests/PhonePassagePolicyTests.swift -->
+<!-- id: phone-passage-policy; keys: page turn, Read All, causesPageTurn, Follow in Braille, Cover chapter, accessibilityScroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouthProductionTests/PhonePassagePolicyTests.swift -->
 
 - `PhonePassagePolicy` decides what passage Book content holds and when it changes.
   It is a plain type, so the Mac's tests cover every rule.
@@ -58,8 +58,11 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - The book loading, focus leaving, and the listener's own request always change it.
 - Book content is one accessibility element (FR48), so a swipe passes the whole text; its rotor still moves by line, word, and character.
   - Its timer ticks each second (`followInterval`), and `tickPlan` says what a tick does: it asks for the 10-second refresh when due, and it moves the highlight when the place has moved.
-  - The highlight is the sentence at the place (`spokenSentence`), as a background color only: nothing is posted to VoiceOver and no focus moves.
-  - `highlightFollows`: it moves, and the text scrolls to it, only while Book content has no focus (or Follow in Braille is on) and not for 5 quiet seconds (`touchQuietInterval`) after a finger scroll; the refresh waits then too.
+  - The highlight is the sentence at the place (`SpokenSentencePolicy.spokenSentence`), as a background color only: nothing is posted to VoiceOver and no focus moves.
+  - `SpokenSentencePolicy.highlightFollows`: it moves, and the text scrolls to it, only while Book content has no focus (or Follow in Braille is on) and not for 5 quiet seconds (`SpokenSentencePolicy.touchQuietInterval`) after a finger scroll; the refresh waits then too.
+  - `SpokenSentencePolicy` (`Services/SpokenSentencePolicy.swift`) holds `highlightFollows`, `isTouchScrolling`, `touchQuietInterval`, and `spokenSentence`, which the Mac's formatted text shares ([The formatted Book content](formatted-text.md)).
+    They live outside `TextMouth/Phone/` because the Mac compiles that folder but must never reach it (`IOSBranchTests`).
+  - While Show text as says Formatted text, `PhoneFormattedText` takes the plain text's place and height: the plain text is not drawn, so `PhonePassagePolicy`'s refresh and tick do not run.
   - The height is twelve lines at the text size, at most 55% of the reader's scrolling column (`PhoneReaderControls.bookContentHeight`), so Play stays on the first screen and a finger has something outside the text to scroll by.
 
 ## PhoneEscapePolicy
