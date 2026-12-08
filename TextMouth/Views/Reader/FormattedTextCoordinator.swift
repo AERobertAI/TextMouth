@@ -11,10 +11,14 @@ import TextMouthParsers
 /// `FormattedTextFollowPolicy`. Both apps use it; each platform's view only
 /// hosts `webView` and tells the coordinator where keyboard focus is.
 ///
-/// What it never does: move VoiceOver. While focus is in the view it neither
-/// scrolls nor loads; it gives the view focus only when a command of the
-/// person's asks (`focusSpokenBlock()`, `focusLastOrSpokenBlock()`,
-/// `goToSpokenPassage()`), and it has no live region and no timer.
+/// What it never does unasked: move VoiceOver. While focus is in the view it
+/// neither scrolls nor loads; it gives the view focus only when a command of
+/// the person's asks (`focusSpokenBlock()`, `focusLastOrSpokenBlock()`,
+/// `goToSpokenPassage()`, Previous part and Next part), and it has no live
+/// region and no timer. The one exception is the person's own choice, Move
+/// VoiceOver to the spoken paragraph: with it on, VoiceOver, while it is in
+/// the view, goes with the book to each new paragraph
+/// (`FormattedTextFollowPolicy.movesVoiceOver`).
 @MainActor
 final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDelegate {
     /// What the coordinator asks of the reader whose book it shows. A struct
@@ -32,6 +36,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// The book's language, a well-formed language tag, which its page
         /// declares (`FormattedChapterWriter.write`); nil when it names none.
         var language: String? = nil
+        /// How the person has the text follow the speech, from Settings.
+        var following: () -> FormattedTextFollowPolicy.Following = { FormattedTextFollowPolicy.Following() }
     }
 
     // MARK: State the views read
@@ -137,6 +143,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The latest place the reader gave.
     private var place: ReaderSpokenPlace?
 
+    /// The place the view last acted on (`follow()`): speech has moved when
+    /// the latest place is another.
+    private var followedPlace: ReaderSpokenPlace?
+
     /// The ranges last sent to the page; nil when the next must be sent
     /// whatever it is (after a load, and when focus leaves the view).
     private var painted: FormattedTextFollowPolicy.Ranges?
@@ -145,6 +155,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// a page, which loads scrolled to its top.
     private var scrollsOnNextPaint = false
 
+    /// The block speech was in when the page shown was last asked to follow
+    /// it; nil when it was in none, or the page is new. VoiceOver is moved
+    /// only when speech comes to another (`movesVoiceOver`).
+    private var lastSpokenBlock: Int?
+
+    /// The person's choices the page was last painted by; a change of them
+    /// paints it again (`settingsChanged()`).
+    private var paintedFollowing: FormattedTextFollowPolicy.Following?
+
     /// A block of the page for focus to go to.
     private enum FocusTarget {
         /// The block being spoken.
@@ -152,6 +171,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// The block focus was last on in the page shown, or the spoken one
         /// when it was on none.
         case lastVisited
+        /// The page's first block: where Next part puts focus.
+        case first
+        /// The page's last block: where Previous part puts focus, so the
+        /// person reads on backward from the paragraph before the one they
+        /// were on.
+        case last
     }
 
     /// The block the view takes focus on once its page is ready
@@ -306,14 +331,33 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         focusWhenReady = nil
         takeKeyboardFocus()
         guard isReady, let chapter else { return }
-        // The block focus was last on, while the page shown still holds it.
-        var block: Int? = target == .lastVisited
-            ? focusedBlock.flatMap { chapter.blocks.indices.contains($0) ? $0 : nil }
-            : nil
-        if block == nil, let place, shown?.chapterIndex == place.chapterIndex {
-            block = chapter.blockIndex(at: place.offset)
+        let block: Int?
+        switch target {
+        case .spoken:
+            block = spokenBlock
+        case .lastVisited:
+            // The block focus was last on, while the page shown still holds it.
+            block = focusedBlock.flatMap { chapter.blocks.indices.contains($0) ? $0 : nil } ?? spokenBlock
+        case .first:
+            block = chapter.blocks.indices.first
+        case .last:
+            block = chapter.blocks.indices.last
         }
         guard let block else { return }
+        focusBlock(block)
+    }
+
+    /// The block of the page shown that holds the place speech is at; nil
+    /// when the page shows another chapter or has no blocks. A place the
+    /// page's window does not reach counts as its nearest block, as before.
+    private var spokenBlock: Int? {
+        guard let place, let chapter, shown?.chapterIndex == place.chapterIndex else { return nil }
+        return chapter.blockIndex(at: place.offset)
+    }
+
+    /// Gives `block` of the page the page's focus, which VoiceOver's cursor
+    /// follows.
+    private func focusBlock(_ block: Int) {
         call("return textmouth.focusBlock(block)", ["block": block]) // l10n: no (script)
     }
 
@@ -342,9 +386,17 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// Acts on the latest place by the follow rules.
     private func follow() {
-        guard let place, let chapter = reader?.chapter(place.chapterIndex) else { return }
+        guard let place, let reader, let chapter = reader.chapter(place.chapterIndex) else { return }
+        let following = reader.following()
+        let focusIsInView = focusIsInView()
+        // The view goes with VoiceOver only as speech itself moves: a
+        // refresh that brings the same place again (a paused book's) leaves
+        // a person who reads elsewhere, in another part, where they are.
+        let speechMoved = place != followedPlace
+        followedPlace = place
         let mayMove = commandMovesView || FormattedTextFollowPolicy.mayMove(
-            focusIsInView: focusIsInView(),
+            focusIsInView: focusIsInView,
+            movesVoiceOver: following.movesVoiceOver && speechMoved,
             secondsSinceScroll: lastScroll.map { now().timeIntervalSince($0) }
         )
         switch FormattedTextFollowPolicy.step(for: place, in: chapter.text, shown: shown, mayMove: mayMove) {
@@ -353,28 +405,115 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         case .paint(let scrolls):
             // The block of the page shown that holds the place bounds its
             // sentence.
-            let block = self.chapter.flatMap { shown in shown.blockIndex(at: place.offset).map { shown.blocks[$0].range } }
+            let spokenBlock = self.spokenBlock
+            let block = spokenBlock.flatMap { self.chapter?.blocks[$0].range }
             paint(
                 FormattedTextFollowPolicy.ranges(in: chapter.text, at: place.offset, cached: painted, block: block),
+                following: following,
                 scrolls: scrolls
             )
+            moveVoiceOver(to: spokenBlock, following: following, focusIsInView: focusIsInView)
         case .clear:
-            paint(.none, scrolls: false)
+            paint(.none, following: following, scrolls: false)
+            moveVoiceOver(to: nil, following: following, focusIsInView: focusIsInView)
         }
     }
 
-    /// Sends `ranges` to the page, unless they are the ones it has. A page
-    /// with a problem is never ready.
-    private func paint(_ ranges: FormattedTextFollowPolicy.Ranges, scrolls: Bool) {
-        guard isReady, ranges != painted else { return }
+    /// Sends `ranges` to the page, the word left out when the person has
+    /// only the sentence highlighted, unless they are the ones it has. A
+    /// page with a problem is never ready. `painted` keeps the ranges as
+    /// they were found, the word with them, since the sentence's cache reads
+    /// them.
+    private func paint(
+        _ ranges: FormattedTextFollowPolicy.Ranges,
+        following: FormattedTextFollowPolicy.Following,
+        scrolls: Bool
+    ) {
+        guard isReady, ranges != painted || following != paintedFollowing else { return }
         painted = ranges
+        paintedFollowing = following
+        let shown = ranges.painted(highlightingEachWord: following.highlightsEachWord)
         let scrolls = scrolls || scrollsOnNextPaint
         scrollsOnNextPaint = false
         call("return textmouth.show(s0, s1, w0, w1, scroll)", [ // l10n: no (script)
-            "s0": ranges.sentence.lowerBound, "s1": ranges.sentence.upperBound,
-            "w0": ranges.word.lowerBound, "w1": ranges.word.upperBound,
+            "s0": shown.sentence.lowerBound, "s1": shown.sentence.upperBound,
+            "w0": shown.word.lowerBound, "w1": shown.word.upperBound,
             "scroll": scrolls,
         ])
+    }
+
+    /// Move VoiceOver to the spoken paragraph: moves VoiceOver, which is in
+    /// the view, to `spokenBlock` when speech has just come to it
+    /// (`FormattedTextFollowPolicy.movesVoiceOver`), by the page's own
+    /// focus. The view is never given the keyboard here: VoiceOver that is
+    /// outside the view is never brought in. A page that is not ready
+    /// remembers nothing, so its first step once it is ready counts as
+    /// speech coming to the block.
+    private func moveVoiceOver(
+        to spokenBlock: Int?,
+        following: FormattedTextFollowPolicy.Following,
+        focusIsInView: Bool
+    ) {
+        guard isReady else { return }
+        let moves = FormattedTextFollowPolicy.movesVoiceOver(
+            to: spokenBlock, from: lastSpokenBlock, settingIsOn: following.movesVoiceOver, focusIsInView: focusIsInView
+        )
+        lastSpokenBlock = spokenBlock
+        if moves, let spokenBlock { focusBlock(spokenBlock) }
+    }
+
+    /// The person changed a setting: the page is painted again when a
+    /// choice it is painted by changed (Highlight each word), at once and
+    /// without waiting for the reader's next refresh, which a paused book
+    /// may not send.
+    func settingsChanged() {
+        guard let reader, reader.following() != paintedFollowing else { return }
+        follow()
+    }
+
+    // MARK: - Play from VoiceOver's Place
+
+    /// Plays from the paragraph VoiceOver is on, when Play was asked for by
+    /// a key or by VoiceOver's own gesture, the book is paused, and the
+    /// person has Play from VoiceOver's place on
+    /// (`FormattedTextFollowPolicy.playStart`). The book moves there as
+    /// activating the paragraph moves it, keeping the old place for Go Back.
+    ///
+    /// - Returns: Whether it played. False leaves Play to do what it always
+    ///   does: the setting is off, VoiceOver is not in the text, or it is on
+    ///   the paragraph speech stopped in, where the book resumes.
+    func playFromVoiceOverPlace() -> Bool {
+        guard isReady, let reader, reader.isPaused(), let shown, let chapter else { return false }
+        let focused = focusedBlock.flatMap { chapter.blocks.indices.contains($0) ? chapter.blocks[$0].range : nil }
+        guard let offset = FormattedTextFollowPolicy.playStart(
+            settingIsOn: reader.following().playsFromVoiceOverPlace,
+            focusIsInView: focusIsInView(),
+            focusedBlock: focused,
+            shownChapter: shown.chapterIndex,
+            spoken: place
+        ) else { return false }
+        reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: offset))
+        return true
+    }
+
+    // MARK: - Previous Part and Next Part
+
+    /// Previous part or Next part was pressed, in a chapter longer than the
+    /// view shows at once: shows the part before or after the one shown,
+    /// whatever has focus, since the command is the person's own, and puts
+    /// focus on the paragraph next to the one they came from: the part's
+    /// first after Next part, its last after Previous part.
+    ///
+    /// The view then holds the part as it holds the person's own scroll:
+    /// while focus stays in it, and for a few seconds without
+    /// (`SpokenSentencePolicy.touchQuietInterval`), after which it goes back
+    /// to the speech.
+    private func showPart(_ direction: FormattedTextFollowPolicy.PartDirection) {
+        guard let shown, let chapter = reader?.chapter(shown.chapterIndex), chapter.text == shownText,
+              let window = FormattedTextFollowPolicy.part(direction, of: chapter.text, from: shown.window) else { return }
+        lastScroll = now()
+        load(chapter, index: shown.chapterIndex, window: window)
+        focus(direction == .next ? .first : .last)
     }
 
     /// Writes `window` of `chapter` and loads it, once the content rules are
@@ -388,6 +527,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         )
         problem = nil
         painted = nil
+        lastSpokenBlock = nil
         scrollsOnNextPaint = true
         focusedBlock = nil
         lastClick = nil
@@ -533,6 +673,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             focusLeft()
         case "scroll": // l10n: no (a message's type)
             lastScroll = now()
+        case "part": // l10n: no (a message's type)
+            // Previous part (-1) or Next part (1).
+            showPart(block < 0 ? .previous : .next)
         default:
             break
         }
@@ -666,10 +809,17 @@ extension FormattedTextCoordinator {
                 viewModel.playUnlessUnderWay()
             },
             // Checked as an exported book's is, since it comes from the file.
-            language: ExportBookDetails(viewModel.book).language
+            language: ExportBookDetails(viewModel.book).language,
+            following: { [weak viewModel] in
+                viewModel?.settingsViewModel.formattedTextFollowing ?? FormattedTextFollowPolicy.Following()
+            }
         )
         subscriptions = [
             viewModel.spokenPlace.sink { [weak self] place in self?.show(place) },
+            // Published before the change, as the content is below.
+            viewModel.settingsViewModel.objectWillChange.sink { [weak self] _ in
+                DispatchQueue.main.async { self?.settingsChanged() }
+            },
             // Published before the change: act on the main queue's next
             // turn, when the reader holds the new text.
             viewModel.$content.dropFirst().sink { [weak self] _ in
