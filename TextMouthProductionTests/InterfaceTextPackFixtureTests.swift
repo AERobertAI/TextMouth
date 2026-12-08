@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The pack reader over the packs `Scripts/l10n/pack.py` wrote (FR39 phase 2), `lines.pack` and `plurals.pack`, against
 /// the `.entries.json` beside each, which spells out every decoded entry; and over `lines-corrupt-utf8.pack`, whose

@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A book read from the reading list (FR09, the reader's part): the request
 /// a Library window leaves as it opens a book from the Reading List, and the

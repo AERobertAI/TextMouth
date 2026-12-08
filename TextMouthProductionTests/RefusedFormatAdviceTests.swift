@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The advice for the formats TextMouth refuses (FMT02): one table of
 /// extensions and sentences, pinned word for word, used for a single file
@@ -104,7 +105,7 @@ final class RefusedFormatAdviceTests: XCTestCase {
     func testAFolderSaysTheAdviceAfterWhatItHolds() {
         XCTAssertEqual(
             ImportProgressWording.noBookInFolder(named: "Scans", holding: NonBookFiles(countsByExtension: ["djvu": 1])),
-            "“Scans” holds no DAISY book and no audio tracks to import as one book. It holds 1 .djvu file. "
+            "“Scans” holds no unpacked book and no audio tracks to import as one book. It holds 1 .djvu file. "
                 + RefusedFormatAdvice.djVu
         )
     }

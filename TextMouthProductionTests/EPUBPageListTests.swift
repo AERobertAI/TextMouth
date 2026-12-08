@@ -1,6 +1,7 @@
 import XCTest
 import SwiftSoup
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// EPUB page lists and page-break markup, and the HTML converter's (PG05).
 ///

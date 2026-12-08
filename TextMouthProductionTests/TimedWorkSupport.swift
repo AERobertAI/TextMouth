@@ -1,5 +1,5 @@
 import XCTest
-@testable import TextMouth
+@testable import TextMouthBase
 
 // MARK: - Work With a Time Limit
 

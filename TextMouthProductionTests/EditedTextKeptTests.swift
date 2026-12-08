@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The text a user changes with Edit Text is never overwritten by an
 /// automatic re-read of the book's file (B12). Taking an edit records it

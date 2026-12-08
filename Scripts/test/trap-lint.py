@@ -32,8 +32,10 @@ sys.dont_write_bytecode = True
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import difflint  # noqa: E402
 from difflint import ERROR, REVIEW, Rule  # noqa: E402
+import testkit  # noqa: E402
 
-DEFAULT_PATHS = ["TextMouthProductionTests"]
+# Every Mac test bundle's folder, the host-free one's too (TL43); a folder not in the tree yet adds nothing.
+DEFAULT_PATHS = list(testkit.MAC_TEST_FOLDERS)
 
 
 # ---------------------------------------------------------------------------
@@ -88,12 +90,18 @@ def engine_never_started(lines, index):
 
 # What makes a real SpeechService, whose system synthesizer speaks aloud: the
 # service itself; a reader model, which makes one; the reader window view and
-# its reader maker, which make a reader model; and the iPhone session, whose
-# default reader maker does. A fake (`FakeSpeechService(`) is not matched.
+# its reader maker, which make a reader model; the iPhone session, whose
+# default reader maker does; and the iPhone's app model, whose `PhoneAppModel()`
+# makes such a session (FU41). A fake (`FakeSpeechService(`) is not matched.
 REAL_SPEECH_OWNER = (
-    r"(?<![\w.])(?:SpeechService|ReaderViewModel|BookReaderWindowView|PhoneSession)\s*\("
+    r"(?<![\w.])(?:SpeechService|ReaderViewModel|BookReaderWindowView|PhoneSession|PhoneAppModel)\s*\("
     r"|\bBookReaderWindowView\.makeReader\s*\("
 )
+
+# The iPhone's app model, made bare or from parts. `PhoneAppModel()` makes
+# every part itself, real ones; made from parts, it holds the session and the
+# sound effects it is given, whose own lines the rules check.
+APP_MODEL = re.compile(r"(?<![\w.])PhoneAppModel\s*\(")
 
 # What keeps such a service silent: its speech handed to nothing or to a
 # recorder in the synthesizer's place, or the test kept to GitHub's runners,
@@ -183,6 +191,34 @@ def read_and_dropped(lines, index, start):
     return re.match(r"\s*\.\s*\w+\b(?!\s*\()", lines[line][column + 1:]) is not None
 
 
+def call_arguments(lines, index, start):
+    """The text between the parentheses of the call at column `start` of line
+    `index`, across lines (empty for `()`), or None when it never closes."""
+    text, end = call_span(lines, index, start)
+    if end is None:
+        return None
+    return text[text.index("(") + 1:-1]
+
+
+def functions_mention(lines, index, pattern):
+    """True when a function whose body holds line `index` matches `pattern`;
+    outside every function, the whole file is the scope."""
+    scopes = enclosing_functions(lines, index) or [(0, len(lines) - 1)]
+    return any(pattern.search("\n".join(lines[start:end + 1])) for start, end in scopes)
+
+
+def app_model_from_parts(lines, index):
+    """Whether every real speech owner on line `index` is the iPhone's app
+    model made from parts given to it, not bare (`PhoneAppModel()`); a line
+    that also makes another owner, as a session given inline, is not
+    excused by the model."""
+    owners = list(re.finditer(REAL_SPEECH_OWNER, lines[index]))
+    return bool(owners) and all(
+        APP_MODEL.match(lines[index], owner.start())
+        and (call_arguments(lines, index, owner.start()) or "").strip()
+        for owner in owners)
+
+
 def speech_owner_silent(lines, index):
     """A real SpeechService made on line `index` is excused when it cannot be
     heard:
@@ -190,6 +226,8 @@ def speech_owner_silent(lines, index):
     - it is only read for a property and dropped (`read_and_dropped`);
     - an iPhone session given its own reader maker (`makeReader:`): the
       readers are the maker's, whose own line this rule checks;
+    - the iPhone's app model made from parts (`app_model_from_parts`): its
+      session is the one given, whose own line this rule checks;
     - a function holding the line silences speech or keeps the test to
       GitHub (`SPEECH_SILENCED`); or
     - nothing in the file asks anything to speak (`SPEECH_STARTS`), and what
@@ -205,13 +243,123 @@ def speech_owner_silent(lines, index):
     session = re.search(r"(?<![\w.])PhoneSession\s*\(", lines[index])
     if session and re.search(r"\bmakeReader\s*:", call_span(lines, index, session.start())[0]):
         return True
-    functions = enclosing_functions(lines, index)
-    scopes = functions or [(0, len(lines) - 1)]
-    if any(SPEECH_SILENCED.search("\n".join(lines[start:end + 1])) for start, end in scopes):
+    if app_model_from_parts(lines, index):
         return True
+    if functions_mention(lines, index, SPEECH_SILENCED):
+        return True
+    functions = enclosing_functions(lines, index)
     declaration = lines[functions[-1][0]] if functions else lines[index]
     stays_in_file = re.search(r"\bfunc\s+test\w*\s*\(|\b(?:private|fileprivate)\b", declaration)
     return bool(stays_in_file) and not SPEECH_STARTS.search("\n".join(lines))
+
+
+# ---------------------------------------------------------------------------
+# Real sound effects: every sound effects service a test makes plays nothing (FU41)
+# ---------------------------------------------------------------------------
+
+# What makes sound effects that the system's player plays aloud: the service
+# made without a player of its own (its sounds are on by default), the
+# system's player itself, and the iPhone's bare app model, which makes such a
+# service. A subclass that plays nothing (`RecordedSoundEffects(`) is not
+# matched.
+REAL_SOUND_EFFECTS = r"(?<![\w.])(?:SoundEffectService|SystemSoundEffectPlayer|PhoneAppModel)\s*\("
+
+# What keeps a test's sound effects unheard in the function that makes them:
+# the test kept to GitHub's runners, where no one hears it.
+ON_GITHUB_ONLY = re.compile(r"\bskipUnlessGitHubRunner\s*\(")
+
+# A test class's setUp, which runs before each of its tests.
+SET_UP = re.compile(r"\bfunc\s+setUp(?:WithError)?\s*\(")
+
+
+def kept_to_github(lines, index):
+    """Whether what line `index` makes is made only on GitHub's runners: a
+    function holding the line keeps its test there, or, for a line outside
+    every function (a stored property, made for each test of its class), a
+    setUp of the file does. One GitHub-only test of the class is not enough
+    for such a line."""
+    if enclosing_functions(lines, index):
+        return functions_mention(lines, index, ON_GITHUB_ONLY)
+    for start, line in enumerate(lines):
+        if SET_UP.search(line):
+            end = body_end(lines, start)
+            if end is not None and ON_GITHUB_ONLY.search("\n".join(lines[start:end + 1])):
+                return True
+    return False
+
+
+def sound_effects_silent(lines, index):
+    """Sound effects made on line `index` are excused when none can be heard,
+    each maker on the line by itself:
+
+    - a service given a player of its own (`player:`): a test's plays
+      nothing (`SilentSoundEffectPlayer()`, or `HeldSoundEffectPlayer`,
+      which records), and a system player handed to it is matched on its
+      own;
+    - the iPhone's app model made from parts: its sound effects are the
+      service given, whose own line this rule checks;
+    - one only read for a property and dropped (`read_and_dropped`); or
+    - the test that makes it is kept to GitHub's runners (`kept_to_github`).
+
+    No file-wide excuse, as the real-speech rule has: a service handed to a
+    view or a reader plays for a button a test presses, which no call in the
+    file names."""
+    for owner in re.finditer(REAL_SOUND_EFFECTS, lines[index]):
+        arguments = call_arguments(lines, index, owner.start()) or ""
+        if owner.group(0).startswith("SoundEffectService") and re.search(r"\bplayer\s*:", arguments):
+            continue
+        if owner.group(0).startswith("PhoneAppModel") and arguments.strip():
+            continue
+        if read_and_dropped(lines, index, owner.start()):
+            continue
+        return kept_to_github(lines, index)
+    return True
+
+
+# ---------------------------------------------------------------------------
+# Real alert sound: a key no view takes, or a view closing its window, makes
+# no sound in a test's window (FU41)
+# ---------------------------------------------------------------------------
+
+# A plain window or panel, which plays the system alert sound for a key that
+# no view in it takes (`noResponder(for:)`), and, with a title bar and no
+# close button, for a view in it closing it (SwiftUI's `dismiss()` sends
+# `performClose(_:)`). A test's window that plays none (`SilentTestWindow(`,
+# `OffscreenTestWindow(`) is not matched.
+PLAIN_WINDOW = r"(?<![\w.])(?:NSWindow|NSPanel)\s*\("
+
+# What hands a window a key that can fall off the end of its responder chain:
+# an event sent to a window or the application (`sendEvent`, `postEvent`), a
+# key-down handed to a responder, or keys interpreted by one.
+# `performKeyEquivalent(with:)` answers false instead of sounding, so it is
+# not matched.
+KEY_EVENT_SENT = re.compile(r"\.(?:sendEvent|postEvent)\s*\(|\.keyDown\s*\(\s*with\s*:|\binterpretKeyEvents\s*\(")
+
+# A plain window made with a view controller for its content, and the name a
+# plain window made on a line is kept under (`let window = NSWindow(`).
+WINDOW_MADE_WITH_CONTENT = re.compile(r"\bcontentViewController\s*:")
+WINDOW_KEPT_AS = re.compile(r"\b(?:let|var)\s+(\w+)\s*(?::[^=]*)?=\s*" + PLAIN_WINDOW)
+
+
+def window_given_a_view(lines, index):
+    """Whether the plain window made on line `index` is made with a view
+    controller, or is given a view or view controller for its content under
+    the name it is kept as, in a function that holds that line: a view that
+    can close the window it is in."""
+    if WINDOW_MADE_WITH_CONTENT.search(lines[index]):
+        return True
+    kept = WINDOW_KEPT_AS.search(lines[index])
+    if not kept:
+        return False
+    given = re.compile(r"\b" + re.escape(kept.group(1)) + r"\.(?:contentView|contentViewController)\s*=")
+    return functions_mention(lines, index, given)
+
+
+def window_plays_no_alert(lines, index):
+    """A plain window made on line `index` is excused when nothing in its file
+    sends a key and the window is given no view: a window another file sends
+    keys to, or fills, is beyond this rule."""
+    return not KEY_EVENT_SENT.search("\n".join(lines)) and not window_given_a_view(lines, index)
 
 
 # ---------------------------------------------------------------------------
@@ -301,6 +449,20 @@ RULES = [
          "(speech.silenceDirectSpeechForTesting(), reader.silenceSpeechForTesting()) or keep the test to "
          "GitHub (try TestMachine.skipUnlessGitHubRunner(_:))",
          unless=speech_owner_silent),
+    # FU41: sound effects are on by default, and a service made without a
+    # player of its own plays them through the system's player.
+    Rule("real-sound-effects", ERROR, REAL_SOUND_EFFECTS,
+         "this makes sound effects that the system's player plays aloud (they are on by default); give the "
+         "service a player that plays nothing (player: SilentSoundEffectPlayer()), make the "
+         "iPhone's model from parts, or keep the test to GitHub (try TestMachine.skipUnlessGitHubRunner(_:))",
+         unless=sound_effects_silent),
+    # FU41: the probe heard the alert sound for a key no view took, and make
+    # check for a hosted view's dismiss().
+    Rule("real-alert-sound", ERROR, PLAIN_WINDOW,
+         "a plain window plays the system alert sound for a key no view takes, in a file that sends keys, and "
+         "for a view given it that closes it (SwiftUI's dismiss()), with no close button; make it a "
+         "SilentTestWindow, as hostOffscreen's and withHostedView's windows are",
+         unless=window_plays_no_alert),
 
     # ---- REVIEW: suspect; a person decides -------------------------------
     Rule("literal-subscript", REVIEW, r"[\w\)\]]\[\d+\]",
@@ -405,6 +567,72 @@ SELFTEST_CASES = [
      "func makeSession(make: @escaping () -> Void = { }) -> PhoneSession {\n    PhoneSession()\n}",
      "func makeSession() -> PhoneSession {\n    let s = PhoneSession(\n        library: l,\n"
      "        makeReader: { book in world.openReader(for: book) }\n    )\n    return s\n}"),
+    # FU41: the iPhone's bare app model makes a session with real readers;
+    # one made from parts holds the session given, checked on its own line.
+    ("real-speech",
+     "func testModel() {\n    let model = PhoneAppModel()\n    model.session.play()\n}",
+     "func makeModel(_ parts: Parts) -> PhoneAppModel {\n    PhoneAppModel(\n        library: parts.library,\n"
+     "        settings: parts.settings,\n        soundEffects: parts.sounds,\n        session: parts.session,\n"
+     "        config: parts.config\n    )\n}"),
+    # A model from parts does not excuse a session made bare on its line.
+    ("real-speech",
+     "func makeModel() -> PhoneAppModel {\n    PhoneAppModel(library: l, settings: s, soundEffects: e, "
+     "session: PhoneSession(library: l, settings: s), config: c)\n}",
+     None),
+    # Sound effects: a service with the system's player, bare or across lines,
+    # or handed to a view, plays aloud; one given a player that plays
+    # nothing, or read and dropped, does not.
+    ("real-sound-effects", "let sounds = SoundEffectService(preferences: store)",
+     "let sounds = SoundEffectService(preferences: store, player: SilentSoundEffectPlayer())"),
+    ("real-sound-effects", "let sounds = SoundEffectService(\n    preferences: makeSandboxedPreferences(label)\n)",
+     "let sounds = SoundEffectService(\n    preferences: makeSandboxedPreferences(label),\n"
+     "    player: SilentSoundEffectPlayer()\n)"),
+    ("real-sound-effects", "view.environmentObject(SoundEffectService())",
+     "let enabled = SoundEffectService(preferences: store).soundsEnabled"),
+    # The system's player is matched even when handed to a service; a
+    # subclass that records and plays nothing is no maker.
+    ("real-sound-effects", "let s = SoundEffectService(preferences: p, player: SystemSoundEffectPlayer())",
+     "let sounds = RecordedSoundEffects()"),
+    # The iPhone's bare app model makes the system's player; from parts, or
+    # kept to GitHub, it is excused.
+    ("real-sound-effects", "func testModel() {\n    let model = PhoneAppModel()\n}",
+     "func testModel() throws {\n    try TestMachine.skipUnlessGitHubRunner(why)\n    let model = PhoneAppModel()\n}\n"
+     "func make(_ p: Parts) -> PhoneAppModel {\n    PhoneAppModel(library: p.l, settings: p.s, soundEffects: p.e, "
+     "session: p.session, config: p.c)\n}"),
+    # A stored property is made for each test of its class: one GitHub-only
+    # test does not excuse it; a setUp that keeps every test there does.
+    ("real-sound-effects",
+     "final class T: XCTestCase {\n    let sounds = SoundEffectService()\n"
+     "    func testA() throws {\n        try TestMachine.skipUnlessGitHubRunner(why)\n    }\n"
+     "    func testB() {\n        sounds.play(.play)\n    }\n}",
+     "final class T: XCTestCase {\n    let sounds = SoundEffectService()\n"
+     "    override func setUpWithError() throws {\n        try TestMachine.skipUnlessGitHubRunner(why)\n    }\n}"),
+    # The alert sound: a plain window in a file that sends keys sounds for a
+    # key no view takes; a silent test window does not.
+    ("real-alert-sound",
+     "let window = NSWindow(contentRect: r, styleMask: [.titled], backing: .buffered, defer: true)\n"
+     "window.sendEvent(event)",
+     "let window = SilentTestWindow(contentRect: r, styleMask: [.titled], backing: .buffered, defer: true)\n"
+     "window.sendEvent(event)"),
+    # A key handed to a responder counts; a window in a file that sends no key
+    # is no risk.
+    ("real-alert-sound", "let panel = NSPanel()\nfield.keyDown(with: event)",
+     "let window = NSWindow()\nXCTAssertFalse(window.isVisible)"),
+    # A key equivalent that no control takes answers false, with no sound.
+    ("real-alert-sound", "front.window = NSWindow()\nNSApp.postEvent(event, atStart: false)",
+     "front.window = NSWindow()\nXCTAssertFalse(window.performKeyEquivalent(with: event))"),
+    # A plain window given a view, which can close it with dismiss(), sounds
+    # in a file that sends no key; a silent test window given one does not.
+    ("real-alert-sound",
+     "let window = NSWindow(contentRect: r, styleMask: [.titled], backing: .buffered, defer: true)\n"
+     "window.contentView = NSHostingView(rootView: sheet)",
+     "let window = SilentTestWindow(contentRect: r, styleMask: [.titled], backing: .buffered, defer: true)\n"
+     "window.contentView = NSHostingView(rootView: sheet)"),
+    # Made with a view controller counts; a plain window kept under a name
+    # that another function's silent window is given a view under does not.
+    ("real-alert-sound", "let window = NSWindow(contentViewController: NSHostingController(rootView: sheet))",
+     "func testA() {\n    let window = NSWindow()\n    XCTAssertFalse(window.isVisible)\n}\n"
+     "func testB() {\n    let window = SilentTestWindow()\n    window.contentView = view\n}"),
     ("literal-subscript", "let a = items[0]", "let a = items.first"),
     ("literal-subscript", "let a = f(x)[1]", "let r: [Int] = [0]"),
     ("literal-subscript", "let a = rows[1]", "XCTAssertEqual(rows.count, 2)\n\nlet a = rows[1]"),

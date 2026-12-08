@@ -48,7 +48,7 @@ import SwiftSoup
 ///   declarations in scope, which are kept out of the attributes, as in
 ///   Foundation;
 /// - refuses a tree nested more than `PortableXMLDocument.maximumDepth` deep.
-final class PortableXMLTreeBuilder {
+package final class PortableXMLTreeBuilder {
     /// The namespace the `xml` prefix is always bound to.
     private static let xmlNamespace = "http://www.w3.org/XML/1998/namespace"
 
@@ -59,7 +59,7 @@ final class PortableXMLTreeBuilder {
     /// qualified name, and an empty prefix declaration are errors, as in
     /// Foundation; when true, a name that cannot be resolved is read as it
     /// stands, and the text is normalized (see the class).
-    let isTidy: Bool
+    package let isTidy: Bool
     /// The elements that are open, outermost first.
     private var open: [PortableXMLElement] = []
     /// The namespace declarations of each open element, by prefix (the empty
@@ -69,7 +69,7 @@ final class PortableXMLTreeBuilder {
     private var pendingText = ""
 
     /// A builder that adds nodes to `document`, which is empty.
-    init(document: PortableXMLDocument, isTidy: Bool) {
+    package init(document: PortableXMLDocument, isTidy: Bool) {
         self.document = document
         self.isTidy = isTidy
     }
@@ -81,7 +81,7 @@ final class PortableXMLTreeBuilder {
     /// element's namespaces.
     /// - Throws: `PortableXMLError.tooDeep`; in a strict reading also an
     ///   `NSXMLParserErrorDomain` error for a name that cannot be resolved.
-    func startElement(_ qualifiedName: String, attributes: [(name: String, value: String)]) throws {
+    package func startElement(_ qualifiedName: String, attributes: [(name: String, value: String)]) throws {
         flushText()
         guard open.count < PortableXMLDocument.maximumDepth else { throw PortableXMLError.tooDeep }
 
@@ -117,7 +117,7 @@ final class PortableXMLTreeBuilder {
     }
 
     /// The innermost open element ends.
-    func endElement() {
+    package func endElement() {
         flushText(endsElement: true)
         guard !open.isEmpty else { return }
         open.removeLast()
@@ -126,7 +126,7 @@ final class PortableXMLTreeBuilder {
 
     /// Text, a character reference, or CDATA: all of them join the text node
     /// they run into.
-    func characters(_ text: String) {
+    package func characters(_ text: String) {
         pendingText += isTidy ? Self.withoutForbiddenCharacters(text) : text
     }
 
@@ -137,7 +137,7 @@ final class PortableXMLTreeBuilder {
     /// whitespace that comes just before a CDATA section when nothing but
     /// markup is before it in the element, so `<a>\n  <![CDATA[x]]>\n</a>`
     /// holds the text "x\n", the whitespace after the section being kept.
-    func cdata(_ text: String) {
+    package func cdata(_ text: String) {
         guard let parent = open.last else { return }
         if isTidy {
             flushText()
@@ -153,7 +153,7 @@ final class PortableXMLTreeBuilder {
     }
 
     /// A comment.
-    func comment(_ text: String) {
+    package func comment(_ text: String) {
         flushText()
         let node = PortableXMLNode(kind: .comment)
         node.content = text
@@ -161,7 +161,7 @@ final class PortableXMLTreeBuilder {
     }
 
     /// A processing instruction (`<?target data?>`) other than the XML declaration.
-    func processingInstruction(target: String, data: String?) {
+    package func processingInstruction(target: String, data: String?) {
         flushText()
         let node = PortableXMLNode(kind: .processingInstruction)
         node.name = target
@@ -174,7 +174,7 @@ final class PortableXMLTreeBuilder {
     }
 
     /// The document ends: the last text becomes a node.
-    func finish() {
+    package func finish() {
         flushText()
     }
 
@@ -285,7 +285,7 @@ final class PortableXMLTreeBuilder {
 
     /// An error of `XMLParser`'s domain, as Foundation raises for the same
     /// fault: `code` is the code libxml2 gives it.
-    static func error(_ code: Int, _ message: String) -> NSError {
+    package static func error(_ code: Int, _ message: String) -> NSError {
         NSError(domain: XMLParser.errorDomain, code: code, userInfo: [NSLocalizedDescriptionKey: message])
     }
 }
@@ -294,7 +294,7 @@ final class PortableXMLTreeBuilder {
 
 /// Reads a document with `XMLParser` into a tree builder. Any fault in the
 /// document ends the reading with an error, as `XMLDocument(data:)` does.
-final class PortableXMLStrictReader: NSObject, XMLParserDelegate {
+package final class PortableXMLStrictReader: NSObject, XMLParserDelegate {
     /// Where what the parser finds goes.
     private let builder: PortableXMLTreeBuilder
     /// The error that stopped the reading, when the builder or the reader
@@ -315,7 +315,7 @@ final class PortableXMLStrictReader: NSObject, XMLParserDelegate {
     /// itself, the same way for both readers), and no external entity is
     /// ever loaded, whatever a DTD declares.
     /// - Throws: The parser's error, or the builder's.
-    static func read(_ data: Data, into builder: PortableXMLTreeBuilder) throws {
+    package static func read(_ data: Data, into builder: PortableXMLTreeBuilder) throws {
         guard !data.isEmpty else { throw PortableXMLTreeBuilder.error(XMLParser.ErrorCode.emptyDocumentError.rawValue, "zero length data") } // l10n: no (a parser's damage reason: the XML tree's own errors stay English)
         // `XMLParser` does not expand a document's own entities (see the top of the file).
         if data.range(of: Data("<!ENTITY".utf8)) != nil {
@@ -349,7 +349,7 @@ final class PortableXMLStrictReader: NSObject, XMLParserDelegate {
         parser.abortParsing()
     }
 
-    func parser(
+    package func parser(
         _ parser: XMLParser,
         didStartElement elementName: String,
         namespaceURI: String?,
@@ -371,29 +371,29 @@ final class PortableXMLStrictReader: NSObject, XMLParserDelegate {
         }
     }
 
-    func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
+    package func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName qName: String?) {
         builder.endElement()
     }
 
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
+    package func parser(_ parser: XMLParser, foundCharacters string: String) {
         builder.characters(string)
     }
 
-    func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
+    package func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
         builder.cdata(String(decoding: CDATABlock, as: UTF8.self))
     }
 
-    func parser(_ parser: XMLParser, foundComment comment: String) {
+    package func parser(_ parser: XMLParser, foundComment comment: String) {
         builder.comment(comment)
     }
 
-    func parser(_ parser: XMLParser, resolveExternalEntityName name: String, systemID: String?) -> Data? {
+    package func parser(_ parser: XMLParser, resolveExternalEntityName name: String, systemID: String?) -> Data? {
         // Never load anything; note that the document used an entity it did not declare.
         sawUnresolvedEntity = true
         return nil
     }
 
-    func parser(_ parser: XMLParser, foundProcessingInstructionWithTarget target: String, data: String?) {
+    package func parser(_ parser: XMLParser, foundProcessingInstructionWithTarget target: String, data: String?) {
         builder.processingInstruction(target: target, data: data)
     }
 }
@@ -403,7 +403,7 @@ final class PortableXMLStrictReader: NSObject, XMLParserDelegate {
 /// Reads a document that is not well-formed with SwiftSoup's XML parser,
 /// which recovers from almost any fault, into a tree builder. Used for
 /// `.documentTidyXML`, when `XMLParser` has failed.
-enum PortableXMLLenientReader {
+package enum PortableXMLLenientReader {
     /// What is left to do in the walk of SwiftSoup's tree.
     private enum Work {
         /// Hand `node` and everything inside it to the builder.
@@ -417,7 +417,7 @@ enum PortableXMLLenientReader {
     ///   the tree allows (checked by `MarkupGuard` before SwiftSoup builds a
     ///   tree of its own that deep), an empty-document error for no data,
     ///   `MarkupRefusal` for too many tags, or SwiftSoup's error.
-    static func read(_ data: Data, into builder: PortableXMLTreeBuilder) throws {
+    package static func read(_ data: Data, into builder: PortableXMLTreeBuilder) throws {
         guard !data.isEmpty else { throw PortableXMLTreeBuilder.error(XMLParser.ErrorCode.emptyDocumentError.rawValue, "zero length data") } // l10n: no (a parser's damage reason: the XML tree's own errors stay English)
         let parsed: Document
         do {

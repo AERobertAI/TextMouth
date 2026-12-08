@@ -34,15 +34,22 @@
 /// gains emphasis, and a letter's emphasis is kept but where it changes
 /// straight to another inside a word. `MarkdownEmphasisTests` checks that
 /// against the parser itself for every mix of styles.
-enum MarkdownEmphasis {
+package enum MarkdownEmphasis {
     /// The emphasis Markdown holds: emphasis, strong, both, or neither.
-    struct Style: OptionSet, Hashable, Sendable {
-        let rawValue: UInt8
+    package struct Style: OptionSet, Hashable, Sendable {
+        package let rawValue: UInt8
+
+        /// The style of these bits. Written out because the initializer
+        /// Swift writes is internal, and OptionSet's `init(rawValue:)` has
+        /// to be as visible as the type.
+        package init(rawValue: UInt8) {
+            self.rawValue = rawValue
+        }
 
         /// Emphasis, `*…*`: italic.
-        static let emphasis = Style(rawValue: 1)
+        package static let emphasis = Style(rawValue: 1)
         /// Strong emphasis, `**…**`: bold.
-        static let strong = Style(rawValue: 2)
+        package static let strong = Style(rawValue: 2)
 
         /// The delimiter written on each side of a stretch in this style:
         /// one asterisk for emphasis, two for strong, three for both.
@@ -61,7 +68,7 @@ enum MarkdownEmphasis {
     /// literal text, `MarkdownLiteral.escaped` unless the caller gives its own
     /// (the export writes `MarkdownLiteral.minimallyEscaped`). It is called
     /// on the pieces between the delimiters, never across one.
-    static func markdown(
+    package static func markdown(
         _ text: String,
         styles: [Style],
         literal: (String) -> String = MarkdownLiteral.escaped

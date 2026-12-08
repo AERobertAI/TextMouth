@@ -1,53 +1,7 @@
 import Foundation
+import TextMouthArchives
+import TextMouthBase
 import ZIPFoundation
-
-// MARK: - Limits
-
-/// The most a reader takes into memory from one entry of a book's archive
-/// (TODO I05). The EPUB, DOCX, and DAISY readers read every file they need
-/// wholly into memory, so without a limit one deliberately huge entry,
-/// whether it declares its size honestly or not, would be read in full.
-///
-/// - `audio`, 256 MB: the DAISY audio converter reads each audio file whole
-///   before writing it into the book's package. DAISY audio is usually
-///   32–64 kbps MP3 split by section, a few megabytes a file; 256 MB holds
-///   about nine hours at 64 kbps in one file, and is still safe to hold in
-///   memory on a Mac with 8 GB.
-/// - `text`, 64 MB: every other entry (XHTML, XML, SMIL, OPF, NCX). The
-///   largest real ones, a whole Bible in one XHTML file (about 5 MB), a long
-///   DTBook (about 20 MB), or a 1,000-page Word document's text part (about
-///   15 MB), fit three times over.
-struct ArchiveEntryLimits: Equatable, Sendable {
-    /// The most bytes one audio entry may hold.
-    var audio: Int64
-    /// The most bytes any other entry may hold.
-    var text: Int64
-
-    /// The documented limits every reader uses.
-    static let standard = ArchiveEntryLimits(audio: 256_000_000, text: 64_000_000)
-
-    /// The limits readers use: `standard`, unless a test binds smaller ones
-    /// with `ArchiveEntryLimits.$current.withValue(_:operation:)`, which
-    /// changes only the reading that operation does on its own thread.
-    @TaskLocal static var current = ArchiveEntryLimits.standard
-
-    /// The extensions of the audio files a book's archive can hold: those
-    /// TextMouth plays as audio books, Ogg among them, which DAISY books
-    /// also use.
-    static let audioExtensions: Set<String> = Set(BookFormat.audio.fileExtensions)
-
-    /// Whether the entry at `path` inside an archive is an audio file,
-    /// judged by its extension, without regard to case.
-    static func isAudio(_ path: String) -> Bool {
-        audioExtensions.contains((path as NSString).pathExtension.lowercased())
-    }
-
-    /// The limit for the entry at `path`: `audio` for an audio file, and
-    /// `text` for anything else.
-    func limit(forEntryAt path: String) -> Int64 {
-        Self.isAudio(path) ? audio : text
-    }
-}
 
 // MARK: - Overflow
 
@@ -56,7 +10,7 @@ struct ArchiveEntryLimits: Equatable, Sendable {
 /// a damaged or deliberately crafted archive does. Each reader names the
 /// entry in its own damage sentence with `reason`; on its own, the error
 /// describes the entry as a file in "this archive".
-enum ArchiveEntryOverflow: LocalizedError, LogDescribing, Equatable {
+package enum ArchiveEntryOverflow: LocalizedError, LogDescribing, Equatable {
     /// The entry at `path` holds more than `limit`, the most a reader takes
     /// from one entry.
     case pastLimit(path: String, limit: Int64)
@@ -65,7 +19,7 @@ enum ArchiveEntryOverflow: LocalizedError, LogDescribing, Equatable {
     case pastDeclaredSize(path: String, declared: Int64)
 
     /// The entry's path inside the archive.
-    var path: String {
+    package var path: String {
         switch self {
         case .pastLimit(let path, _), .pastDeclaredSize(let path, _):
             return path
@@ -74,7 +28,7 @@ enum ArchiveEntryOverflow: LocalizedError, LogDescribing, Equatable {
 
     /// The words that complete "The file “…” in this book is damaged or
     /// incomplete: …", as every format's damage sentence ends.
-    var reason: String {
+    package var reason: String {
         switch self {
         case .pastLimit(_, let limit):
             return "it holds more than \(ArchiveFigures.size(limit)), the most TextMouth reads from one file" // l10n: no (a parser's damage reason)
@@ -83,30 +37,13 @@ enum ArchiveEntryOverflow: LocalizedError, LogDescribing, Equatable {
         }
     }
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         PackageDamage.message(file: path, reason: reason, container: .archive)
     }
 
     /// The error in English for the debug log (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         PackageDamage.logMessage(file: path, reason: reason, container: .archive)
-    }
-}
-
-// MARK: - Figures
-
-/// How archive messages write their figures: sizes as Finder writes them,
-/// in decimal units ("64 MB"), and counts with digit grouping ("12,345").
-/// VoiceOver reads both as numbers with their units.
-enum ArchiveFigures {
-    /// `bytes` as a size, such as "2 GB".
-    static func size(_ bytes: Int64) -> String {
-        ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
-    }
-
-    /// `value` as a count, such as "12,345".
-    static func count(_ value: Int) -> String {
-        value.interfaceFormatted()
     }
 }
 
@@ -124,7 +61,7 @@ extension Archive {
     /// `pathEncoding` selects the throwing initializer that replaces it:
     /// given only a URL and an access mode, `try?` resolves to the
     /// deprecated one.
-    static func openedForReading(at url: URL) -> Archive? {
+    package static func openedForReading(at url: URL) -> Archive? {
         UnlockedSources.archiveOpenedForReading(at: url)
     }
 }
@@ -147,18 +84,18 @@ extension Archive {
 /// a path encoding, as every reader opens one: by each entry's own `path`,
 /// compared as Swift compares strings, the first entry at a path winning,
 /// as `first(where:)` finds it.
-struct IndexedArchive {
+package struct IndexedArchive {
     /// The archive itself, which reads the entries' bytes.
-    let archive: Archive
+    package let archive: Archive
     /// Every entry, in the order the archive's central directory lists them.
-    let entries: [Entry]
+    package let entries: [Entry]
     /// The first entry at each path.
     private let entriesByPath: [String: Entry]
     /// The first file entry at each path, lowercased.
     private let filesByLowercasedPath: [String: Entry]
 
     /// `archive` with its entries read into the index.
-    init(_ archive: Archive) {
+    package init(_ archive: Archive) {
         var entries: [Entry] = []
         var entriesByPath: [String: Entry] = [:]
         var filesByLowercasedPath: [String: Entry] = [:]
@@ -182,14 +119,14 @@ struct IndexedArchive {
     }
 
     /// The first entry at exactly `path`, as `archive[path]` finds it.
-    subscript(path: String) -> Entry? {
+    package subscript(path: String) -> Entry? {
         entriesByPath[path]
     }
 
     /// The first file entry whose path matches `path` without regard to
     /// case, as `archive.first { $0.type == .file && $0.path.lowercased()
     /// == path.lowercased() }` finds it.
-    func file(matchingCaseInsensitively path: String) -> Entry? {
+    package func file(matchingCaseInsensitively path: String) -> Entry? {
         filesByLowercasedPath[path.lowercased()]
     }
 
@@ -197,7 +134,7 @@ struct IndexedArchive {
     /// matches it without regard to case (ST09): a badly made book may name a
     /// member in another case than its ZIP spells it, and a reader that
     /// looked only for the exact spelling would lose that member.
-    func file(at path: String) -> Entry? {
+    package func file(at path: String) -> Entry? {
         self[path] ?? file(matchingCaseInsensitively: path)
     }
 }
@@ -207,7 +144,7 @@ extension Archive {
     /// matches it without regard to case (ST09); the rule of
     /// `IndexedArchive.file(at:)` for an archive that is not indexed. An exact
     /// match always wins, and the case-insensitive scan runs only without one.
-    func file(at path: String) -> Entry? {
+    package func file(at path: String) -> Entry? {
         self[path] ?? first { $0.type == .file && $0.path.lowercased() == path.lowercased() }
     }
 }
@@ -221,7 +158,7 @@ extension Archive {
 /// out, however small a size the archive records for it, so every read here
 /// counts the bytes as they come out and stops at the first chunk past the
 /// most the entry may hold, before anything is done with that chunk.
-enum ArchiveEntryReader {
+package enum ArchiveEntryReader {
 
     /// Why the data of `entry` could not be read, in the words that complete
     /// "The file “…” in this book is damaged or incomplete: …" (`PackageDamage`),
@@ -230,11 +167,11 @@ enum ArchiveEntryReader {
     /// tells the listener the file is damaged and to get a fresh copy; this
     /// keeps what went wrong, ZIPFoundation's own error, in the debug log as
     /// one import event that begins with `tag`.
-    static func unreadableReason(of entry: Entry, error: Error, tag: String) -> String {
+    package static func unreadableReason(of entry: Entry, error: Error, tag: String) -> String {
         // The entry's path is its place inside the archive, a package-relative
         // name and no absolute path, which the log policy allows.
         let member = entry.path
-        DiagnosticLog.event(.import, "\(tag): \(member): \(error)")
+        DiagnosticLog.event(.import, "\(tag): \(member): \(String(describing: error))")
         return entry.isCompressed ? "its compressed data could not be decoded" : "its data could not be read" // l10n: no (a parser's damage reason)
     }
 
@@ -250,7 +187,7 @@ enum ArchiveEntryReader {
     ///     budgets by the sizes an archive declares needs.
     /// - Throws: `ArchiveEntryOverflow` when the entry holds too much, or
     ///   ZIPFoundation's own error when its data cannot be read.
-    static func read(
+    package static func read(
         _ entry: Entry,
         in archive: Archive,
         limit: Int64? = nil,
@@ -274,7 +211,7 @@ enum ArchiveEntryReader {
     /// - Throws: `ArchiveEntryOverflow` when the entry holds too much, any
     ///   error `consume` throws, or ZIPFoundation's own error when the
     ///   entry's data cannot be read.
-    static func stream(
+    package static func stream(
         _ entry: Entry,
         in archive: Archive,
         limit: Int64?,
@@ -302,7 +239,7 @@ enum ArchiveEntryReader {
     /// - Throws: `ArchiveEntryOverflow.pastDeclaredSize` at the first chunk
     ///   past the recorded size, any error `consume` throws, or
     ///   ZIPFoundation's own error when the entry's data cannot be read.
-    static func stream(_ entry: Entry, in archive: Archive, consume: (Data) throws -> Void) throws -> CRC32 {
+    package static func stream(_ entry: Entry, in archive: Archive, consume: (Data) throws -> Void) throws -> CRC32 {
         let declared = Int64(clamping: entry.uncompressedSize)
         return try stream(
             entry,

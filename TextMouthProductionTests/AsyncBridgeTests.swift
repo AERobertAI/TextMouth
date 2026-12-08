@@ -1,6 +1,8 @@
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The bridge that lets synchronous parsing and analysis wait for async work
 /// (TODO Q08). It replaced private copies in `BookParser` and

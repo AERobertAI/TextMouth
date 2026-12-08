@@ -260,7 +260,10 @@ final class SettingsTabFitTests: XCTestCase {
                 installsEventMonitor: false,
                 notificationCenter: NotificationCenter()
             ),
-            sounds: SoundEffectService(preferences: makeSandboxedPreferences("settings-tab-fit-sounds"))
+            sounds: SoundEffectService(
+                preferences: makeSandboxedPreferences("settings-tab-fit-sounds"),
+                player: SilentSoundEffectPlayer()
+            )
         )
     }
 }

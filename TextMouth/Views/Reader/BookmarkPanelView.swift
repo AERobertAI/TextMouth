@@ -1,4 +1,6 @@
 import SwiftUI
+import TextMouthBase
+import TextMouthParsers
 
 /// Tracks which sub-view the bookmark panel is showing.
 /// Using inline modes instead of nested sheets avoids a macOS SwiftUI bug

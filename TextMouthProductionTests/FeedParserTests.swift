@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
+@testable import TextMouthParsers
 
 /// Reading feeds (FR03): RSS 2.0, RSS 1.0, and Atom, with Apple's iTunes and
 /// Podcasting 2.0 elements under any prefix, and JSON Feed; every fault the research found

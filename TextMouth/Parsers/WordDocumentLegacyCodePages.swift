@@ -26,7 +26,7 @@ import Foundation
 /// The stretches are found in one sweep over the boundaries of the character and paragraph runs, and
 /// each character asks a cursor that moves forward, so the cost grows with the runs and the text.
 /// Damaged tables give the document's default.
-struct WordLegacyCodePages {
+package struct WordLegacyCodePages {
 
     /// The name by which the decoding of the Symbol font stands among the tables (no code page has it).
     private static let symbolFontIdentifier = "adobe-symbol"
@@ -37,7 +37,7 @@ struct WordLegacyCodePages {
     private let stretches: [(range: Range<Int>, table: Int)]
 
     /// A cursor that answers `table(at:)` for positions that never decrease.
-    struct Cursor {
+    package struct Cursor {
         fileprivate let pages: WordLegacyCodePages
         private var index = 0
 
@@ -47,7 +47,7 @@ struct WordLegacyCodePages {
         }
 
         /// The table that decodes the byte at `position`.
-        mutating func table(at position: Int) -> [UInt16] {
+        package mutating func table(at position: Int) -> [UInt16] {
             while index < pages.stretches.count, pages.stretches[index].range.upperBound <= position { index += 1 }
             if index < pages.stretches.count, pages.stretches[index].range.lowerBound <= position {
                 return pages.tables[pages.stretches[index].table]
@@ -57,7 +57,7 @@ struct WordLegacyCodePages {
     }
 
     /// A new cursor at the first stretch.
-    func cursor() -> Cursor {
+    package func cursor() -> Cursor {
         Cursor(pages: self)
     }
 
@@ -65,7 +65,7 @@ struct WordLegacyCodePages {
 
     /// The code pages of the document whose text is `pieces` (one-byte characters, in `document`), by its
     /// formatting. Without runs the document has its default alone.
-    static func build(
+    package static func build(
         characters: WordLegacyCharacters, styles: WordStyleSheet, paragraphs: WordFormatRuns<WordParagraphFormat>,
         characterRuns: WordFormatRuns<WordCharacterFormat>, pieces: WordPieceTable, document: OLEBytes
     ) -> WordLegacyCodePages {

@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words of Edit Manifest in Default Editor and Edit Manifest With…
 /// (FR17): the commands, the explanation given the first time, the app

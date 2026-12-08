@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The offer to transcribe after an import (FR05): with "Offer to
 /// transcribe after importing an audiobook" on, each audiobook an import

@@ -1,6 +1,8 @@
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthParsers
 
 /// The setting that keeps the original of audio an import converts (FMT14):
 /// the setting, its words, and (further down) what an import does with it.

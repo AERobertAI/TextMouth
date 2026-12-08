@@ -5,6 +5,8 @@ import UIKit
 #endif
 import Combine
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - A Transcription Under Way
 

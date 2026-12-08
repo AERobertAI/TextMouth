@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthParsers
 
 /// The braille rows of the iPhone's Export sheet (FR31), shown after the Convert to row while BRF or PEF is the choice, in
 /// the Mac's order and its words (`BrailleExportOptionsView`): the braille code, the cells in a line, the lines on a page,

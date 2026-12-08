@@ -41,18 +41,18 @@ extension BrailleBookReader {
     // MARK: - Where Pages Begin
 
     /// Where one page of a braille book begins (PG12).
-    struct PageStart: Equatable {
+    package struct PageStart: Equatable {
         /// The page's marker, with its label.
-        var marker: MarkdownPageMarker
+        package var marker: MarkdownPageMarker
         /// The block its first row belongs to; the count of blocks for a page
         /// after the last block.
-        var blockIndex: Int
+        package var blockIndex: Int
         /// The cell of that block's braille the page begins at: 0 at the
         /// block's start.
-        var cellOffset: Int
+        package var cellOffset: Int
         /// The index of the volume the page is in, for a book of several
         /// volumes (FMT56); 0 for any other.
-        var volumeIndex: Int = 0
+        package var volumeIndex: Int = 0
     }
 
     /// The pages of the book `structure` describes, in order: where each
@@ -69,7 +69,7 @@ extension BrailleBookReader {
     /// end. Counted, such a page made a book of two pages say "of 3", and a
     /// form feed before the first page made it 1, 1, 2. The places count only
     /// the pages kept, so a book without numbers reads 1 to N, "of N".
-    static func pageStarts(of structure: BrailleStructure) -> [PageStart] {
+    package static func pageStarts(of structure: BrailleStructure) -> [PageStart] {
         var starts: [PageStart] = []
         for page in structure.pages where page.hasText || page.braillePageNumber != nil {
             starts.append(PageStart(
@@ -91,17 +91,17 @@ extension BrailleBookReader {
     /// the whole paragraph's print the page begins. Without pages (no
     /// starts), the texts are the blocks alone and the Markdown is what the
     /// reader wrote before pages, byte for byte.
-    struct PagedTranslation {
+    package struct PagedTranslation {
         /// The book's blocks, in braille.
-        let blocks: [BrailleBlock]
+        package let blocks: [BrailleBlock]
         /// The book's pages, in order.
-        let starts: [PageStart]
+        package let starts: [PageStart]
         /// Where each volume of a book of several begins (FMT56): the
         /// heading `BardBraillePackage.volumeHeading(number:)` is written
         /// before the block it names. Empty for any other book.
-        let volumeStarts: [BrailleVolumeStart]
+        package let volumeStarts: [BrailleVolumeStart]
         /// What the helper translates, in order: the blocks, then the pieces.
-        let texts: [EmphasizedText]
+        package let texts: [EmphasizedText]
         /// For each block cut into pieces, by its index: where it is cut.
         private let cuts: [Int: Cuts]
 
@@ -115,7 +115,7 @@ extension BrailleBookReader {
 
         /// The translation of `blocks` with the pages `starts`, and a heading
         /// before the block each of `volumeStarts` begins at.
-        init(blocks: [BrailleBlock], starts: [PageStart], volumeStarts: [BrailleVolumeStart] = []) {
+        package init(blocks: [BrailleBlock], starts: [PageStart], volumeStarts: [BrailleVolumeStart] = []) {
             self.blocks = blocks
             self.starts = starts
             self.volumeStarts = volumeStarts
@@ -128,9 +128,9 @@ extension BrailleBookReader {
                 var end = first
                 while end < starts.endIndex, starts[end].blockIndex == blockIndex { end += 1 }
                 defer { first = end }
-                // A heading is one line, never split; a page past the end has no block.
+                // A heading or a list item is one line, never split; a page past the end has no block.
                 guard blocks.indices.contains(blockIndex) else { continue }
-                if case .heading = blocks[blockIndex] { continue }
+                if blocks[blockIndex].isOneLine { continue }
                 let cells = Array(blocks[blockIndex].text.unicodeScalars)
                 let offsets = Self.cutOffsets(starts[first..<end].map(\.cellOffset), in: cells)
                 guard !offsets.isEmpty else { continue }
@@ -172,7 +172,7 @@ extension BrailleBookReader {
         /// order, with each page's marker; nil when no block has any print,
         /// markers or none. A block whose print is empty is left out, its
         /// pages' markers standing where its line would have.
-        func markdown(from printed: [EmphasizedText]) -> String? {
+        package func markdown(from printed: [EmphasizedText]) -> String? {
             var markdown = ""
             var wroteText = false
             /// Writes a page's marker as a block of its own.
@@ -230,6 +230,12 @@ extension BrailleBookReader {
                 if case let .heading(level, _) = block {
                     markdown += String(repeating: "#", count: min(level + levelShift, 6)) + " "
                         + BrailleBookReader.markdownLine(of: whole)
+                } else if case .listItem = block {
+                    // An item of an eBraille book's list (FMT40) is a bullet,
+                    // written flat: its depth stays in the block, and an indent
+                    // could turn a line into a code block where its parents are
+                    // not written. A BRF's analyzer makes no list items.
+                    markdown += "- " + BrailleBookReader.markdownLine(of: whole)
                 } else {
                     let inside = zip(pagesHere, pagePlaces).filter { $0.1 > 0 }.map { (start: $0.0, place: $0.1) }
                     writeParagraph(whole, pages: inside, into: &markdown)
@@ -339,7 +345,7 @@ extension BrailleBookReader {
     ///
     /// The space must be exactly one space (U+0020) between words: the
     /// reader writes a line break there, which reads as one space.
-    static func places(ofCutsIn whole: [Unicode.Scalar], pieces: [[Unicode.Scalar]]) -> [Int?] {
+    package static func places(ofCutsIn whole: [Unicode.Scalar], pieces: [[Unicode.Scalar]]) -> [Int?] {
         let cutCount = max(pieces.count - 1, 0)
         var places = [Int?](repeating: nil, count: cutCount)
         /// Whether `whole[index]` is one space with a character that is not

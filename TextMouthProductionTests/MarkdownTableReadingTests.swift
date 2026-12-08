@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// How the Markdown reader reads a table (a finding of TODO T05): the way an
 /// HTML table is read (`HTMLReadingText`, TODO T03). Each row, the header row

@@ -3,6 +3,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Opt-in profiling against a copied cache from the user's production library.
 /// Normal test runs skip this class unless TEXTMOUTH_PROFILE_LIBRARY_ROOT is set.

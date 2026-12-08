@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// The Compare Libraries sheet (Phase 0 of the local-first design): the
 /// count of differences first, which VoiceOver reads as the sheet opens, then

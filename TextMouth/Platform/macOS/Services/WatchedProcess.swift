@@ -1,6 +1,7 @@
 import Darwin
 import Foundation
 import os
+import TextMouthBase
 
 /// Runs a command-line tool as a child process that a watchdog can kill
 /// (B09). Whatever the tool does, a hang or a runaway in it costs the app a

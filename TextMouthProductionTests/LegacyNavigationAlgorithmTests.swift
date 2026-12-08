@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Production-backed navigation cases mined from the legacy simulator suite.
 final class LegacyNavigationAlgorithmTests: XCTestCase {

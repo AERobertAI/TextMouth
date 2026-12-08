@@ -1,0 +1,314 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+
+/// `FormattedTextFollowPolicy` (FR78): the sentence and the word painted,
+/// their cache, the window of a long chapter, and when the view may scroll,
+/// move its window, or change chapter. Plain rules: no web view, no reader.
+final class FormattedTextFollowTests: XCTestCase {
+    private typealias Policy = FormattedTextFollowPolicy
+
+    /// "Title" at 0..<5, "First one. " at 7..<18, "Second one here." at
+    /// 18..<34, and "End" at 36..<39, with blank lines between.
+    private let text = "Title\n\nFirst one. Second one here.\n\nEnd"
+    /// The paragraph block of `text`.
+    private let paragraph = 7..<34
+
+    // MARK: - The Ranges
+
+    /// The sentence runs from its first word to the next sentence's, and
+    /// the word from its start to the next white space, wherever in the
+    /// word the place is.
+    func testTheSentenceAndTheWordAtAPlace() {
+        XCTAssertEqual(Policy.ranges(in: text, at: 20, cached: nil), Policy.Ranges(sentence: 18..<36, word: 18..<24))
+        XCTAssertEqual(Policy.ranges(in: text, at: 18, cached: nil), Policy.Ranges(sentence: 18..<36, word: 18..<24))
+        XCTAssertEqual(Policy.ranges(in: text, at: 37, cached: nil), Policy.Ranges(sentence: 36..<39, word: 36..<39))
+        XCTAssertEqual(Policy.ranges(in: text, at: 9, cached: nil), Policy.Ranges(sentence: 0..<18, word: 7..<12))
+    }
+
+    /// The block that holds the place bounds its sentence, so a heading
+    /// without a full stop does not run on into the paragraph after it, nor
+    /// a paragraph's last sentence into the blank lines; a block the place
+    /// is not in bounds nothing.
+    func testTheBlockBoundsTheSentence() {
+        XCTAssertEqual(Policy.ranges(in: text, at: 2, cached: nil, block: 0..<5), Policy.Ranges(sentence: 0..<5, word: 0..<5))
+        XCTAssertEqual(Policy.ranges(in: text, at: 9, cached: nil, block: paragraph).sentence, 7..<18)
+        XCTAssertEqual(Policy.ranges(in: text, at: 20, cached: nil, block: paragraph).sentence, 18..<34)
+        XCTAssertEqual(Policy.ranges(in: text, at: 20, cached: nil, block: 0..<5).sentence, 18..<36)
+        // A block that ends between a carriage return and its line feed, as
+        // the writer cuts Windows line ends, keeps its last unit.
+        XCTAssertEqual(Policy.ranges(in: "One.\r\n\r\nTwo.", at: 1, cached: nil, block: 0..<5).sentence, 0..<5)
+    }
+
+    /// The sentence is sought in its block's text alone. In a chapter with
+    /// none of the reader's sentence marks (Chinese ends a sentence with
+    /// "。"), a search of the whole chapter walked it from end to end each
+    /// time speech reached a new block, on the main thread; in the block it
+    /// costs the block's length.
+    func testTheSentenceIsSoughtInItsBlockAlone() {
+        // 2,000 paragraphs of 300 characters, parted by blank lines.
+        let paragraph = String(repeating: "\u{4E66}", count: 299) + "\u{3002}"
+        let chinese = Array(repeating: paragraph, count: 2_000).joined(separator: "\n\n")
+        let stride = paragraph.utf16.count + 2
+        let started = Date()
+        for index in 0..<2_000 {
+            let block = (index * stride)..<(index * stride + paragraph.utf16.count)
+            let sentence = Policy.ranges(in: chinese, at: block.lowerBound + 7, cached: nil, block: block).sentence
+            if sentence != block { return XCTFail("block \(index): the sentence is \(sentence)") }
+        }
+        let seconds = Date().timeIntervalSince(started)
+        XCTAssertLessThan(seconds, TestMachine.allowed(2), "2,000 blocks took \(seconds) seconds: the search left its block")
+    }
+
+    /// A place past the text paints nothing, and one on white space after
+    /// white space has a sentence and no word.
+    func testPlacesWithNothingToPaint() {
+        XCTAssertEqual(Policy.ranges(in: text, at: 39, cached: nil), .none)
+        XCTAssertEqual(Policy.ranges(in: text, at: 500, cached: nil), .none)
+        XCTAssertEqual(Policy.ranges(in: "", at: 0, cached: nil), .none)
+        XCTAssertEqual(Policy.ranges(in: text, at: 6, cached: nil).word, 6..<6)
+        XCTAssertTrue(Policy.Ranges.none.sentence.isEmpty && Policy.Ranges.none.word.isEmpty)
+    }
+
+    /// While the place stays inside the cached sentence, the sentence is the
+    /// cached one, not found again (a cached range no search would give
+    /// shows it), and only the word moves; a place outside it finds the
+    /// sentence anew.
+    func testTheSentenceIsCachedWhileThePlaceIsInIt() {
+        let cached = Policy.Ranges(sentence: 10..<30, word: 0..<0)
+        XCTAssertEqual(Policy.ranges(in: text, at: 25, cached: cached), Policy.Ranges(sentence: 10..<30, word: 25..<28))
+        XCTAssertEqual(Policy.ranges(in: text, at: 31, cached: cached).sentence, 18..<36)
+        XCTAssertEqual(Policy.ranges(in: text, at: 20, cached: Policy.Ranges.none).sentence, 18..<36)
+    }
+
+    // MARK: - When the View May Move
+
+    /// The view moves only with focus outside it, and not within five
+    /// seconds of the person's own scroll.
+    func testTheViewHoldsStillUnderFocusAndAfterAScroll() {
+        XCTAssertTrue(Policy.mayMove(focusIsInView: false, secondsSinceScroll: nil))
+        XCTAssertFalse(Policy.mayMove(focusIsInView: true, secondsSinceScroll: nil))
+        XCTAssertFalse(Policy.mayMove(focusIsInView: true, secondsSinceScroll: 60))
+        XCTAssertFalse(Policy.mayMove(focusIsInView: false, secondsSinceScroll: 0))
+        XCTAssertFalse(Policy.mayMove(focusIsInView: false, secondsSinceScroll: 4.9))
+        XCTAssertTrue(Policy.mayMove(focusIsInView: false, secondsSinceScroll: 5))
+    }
+
+    // MARK: - The Steps
+
+    /// A chapter shown whole: the first place loads it whatever has focus,
+    /// later places paint, scrolling only when the view may move, and
+    /// nothing loads again.
+    func testAShortChapterLoadsOnceAndThenPaints() {
+        let whole = 0..<text.utf16Length
+        let place = ReaderSpokenPlace(chapterIndex: 0, offset: 20)
+        XCTAssertEqual(Policy.step(for: place, in: text, shown: nil, mayMove: false), .load(window: whole))
+        XCTAssertEqual(Policy.step(for: place, in: text, shown: nil, mayMove: true), .load(window: whole))
+
+        let shown = Policy.Shown(chapterIndex: 0, window: whole, textLength: text.utf16Length)
+        for offset in [0, 20, 38, 39] {
+            let next = ReaderSpokenPlace(chapterIndex: 0, offset: offset)
+            XCTAssertEqual(Policy.step(for: next, in: text, shown: shown, mayMove: true), .paint(scrolls: true), "\(offset)")
+            XCTAssertEqual(Policy.step(for: next, in: text, shown: shown, mayMove: false), .paint(scrolls: false), "\(offset)")
+        }
+    }
+
+    /// Speech in another chapter, or in a chapter whose text is no longer
+    /// the one shown, loads it when the view may move; under focus the page
+    /// stays, and nothing is painted on it.
+    func testAnotherChapterLoadsOnlyWhenTheViewMayMove() {
+        let shown = Policy.Shown(chapterIndex: 0, window: 0..<text.utf16Length, textLength: text.utf16Length)
+        let other = "Another chapter. With two sentences."
+        let place = ReaderSpokenPlace(chapterIndex: 1, offset: 3)
+        XCTAssertEqual(Policy.step(for: place, in: other, shown: shown, mayMove: true), .load(window: 0..<other.utf16Length))
+        XCTAssertEqual(Policy.step(for: place, in: other, shown: shown, mayMove: false), .clear)
+
+        // The same chapter number with a text of another length: its edited text.
+        let edited = text + " More."
+        let same = ReaderSpokenPlace(chapterIndex: 0, offset: 3)
+        XCTAssertEqual(Policy.step(for: same, in: edited, shown: shown, mayMove: true), .load(window: 0..<edited.utf16Length))
+        XCTAssertEqual(Policy.step(for: same, in: edited, shown: shown, mayMove: false), .clear)
+    }
+
+    /// A long chapter shows a window around the place. Speech inside the
+    /// window's middle paints; speech near its edge loads a window around
+    /// itself when the view may move; under focus the window stays, painting
+    /// while it still holds the place and nothing once it does not.
+    func testALongChaptersWindowMovesOnlyWhenTheViewMayMove() {
+        let long = (0..<1_000).map { "Paragraph \($0) goes here." }.joined(separator: "\n\n")
+        let limit = 400
+        let middle = 5_000
+        let window = Policy.window(in: long, around: middle, maximumLength: limit)
+        XCTAssertTrue(window.contains(middle))
+        XCTAssertLessThanOrEqual(window.count, limit)
+        XCTAssertGreaterThan(window.count, limit / 2)
+        let shown = Policy.Shown(chapterIndex: 0, window: window, textLength: long.utf16Length)
+        func step(_ offset: Int, mayMove: Bool) -> Policy.Step {
+            Policy.step(for: ReaderSpokenPlace(chapterIndex: 0, offset: offset), in: long, shown: shown, mayMove: mayMove, maximumLength: limit)
+        }
+
+        XCTAssertEqual(step(middle, mayMove: true), .paint(scrolls: true))
+        XCTAssertEqual(step(middle, mayMove: false), .paint(scrolls: false))
+
+        // Near the window's end, still inside it.
+        let nearEdge = window.upperBound - 10
+        let moved = Policy.window(in: long, around: nearEdge, maximumLength: limit)
+        XCTAssertNotEqual(moved, window)
+        XCTAssertEqual(step(nearEdge, mayMove: true), .load(window: moved))
+        XCTAssertEqual(step(nearEdge, mayMove: false), .paint(scrolls: false))
+
+        // Past the window.
+        let past = window.upperBound + 2_000
+        XCTAssertEqual(step(past, mayMove: true), .load(window: Policy.window(in: long, around: past, maximumLength: limit)))
+        XCTAssertEqual(step(past, mayMove: false), .clear)
+    }
+
+    /// At a long chapter's start and end the window cut around the place is
+    /// the one already shown, so the page paints and never loads again,
+    /// tick after tick.
+    func testTheSameWindowIsNeverLoadedAgain() {
+        let long = (0..<1_000).map { "Paragraph \($0) goes here." }.joined(separator: "\n\n")
+        let limit = 400
+        for edge in [0, long.utf16Length - 1] {
+            let window = Policy.window(in: long, around: edge, maximumLength: limit)
+            let shown = Policy.Shown(chapterIndex: 0, window: window, textLength: long.utf16Length)
+            let near = edge == 0 ? 10 : edge - 10
+            XCTAssertEqual(Policy.window(in: long, around: near, maximumLength: limit), window, "the fixture: one window at this end")
+            let place = ReaderSpokenPlace(chapterIndex: 0, offset: near)
+            XCTAssertEqual(
+                Policy.step(for: place, in: long, shown: shown, mayMove: true, maximumLength: limit), .paint(scrolls: true), "\(edge)"
+            )
+        }
+    }
+
+    // MARK: - Where VoiceOver Is, on the iPhone
+
+    /// A web view 300 points wide and 400 tall, 100 points down the screen.
+    private let view = CGRect(x: 20, y: 100, width: 300, height: 400)
+
+    /// Where VoiceOver landed, by `view` and nothing over it.
+    private func landing(_ focused: CGRect?) -> Policy.VoiceOverLanding {
+        Policy.voiceOverLanding(focused: focused, view: view, viewIsCovered: false)
+    }
+
+    /// VoiceOver is in the text when the element it focused lies within the
+    /// view's width and shares some of its height; the point is the middle
+    /// of the part of the element the view shows.
+    func testVoiceOverIsInTheTextWhileItsElementIsInTheView() {
+        // A paragraph wholly inside.
+        XCTAssertEqual(landing(CGRect(x: 36, y: 150, width: 268, height: 60)), .inText(CGPoint(x: 170, y: 180)))
+        // A paragraph taller than the view, scrolled so it runs past both ends.
+        XCTAssertEqual(landing(CGRect(x: 36, y: 40, width: 268, height: 900)), .inText(CGPoint(x: 170, y: 300)))
+        // A paragraph half scrolled out at the top: the part still shown.
+        XCTAssertEqual(landing(CGRect(x: 36, y: 60, width: 268, height: 80)), .inText(CGPoint(x: 170, y: 120)))
+        // The web area itself.
+        XCTAssertEqual(landing(view), .inText(CGPoint(x: 170, y: 300)))
+        // A side a rounding's worth outside still counts.
+        XCTAssertEqual(landing(CGRect(x: 19.5, y: 150, width: 301, height: 60)), .inText(CGPoint(x: 170, y: 180)))
+    }
+
+    /// VoiceOver is outside the text on Play, right under the view; on a
+    /// control wider than the view; on an element scrolled out of it or
+    /// touching it by less than a point; and while the view is not laid out.
+    func testVoiceOverIsOutsideTheTextEverywhereElse() {
+        // Play's row, 12 points under the view.
+        XCTAssertEqual(landing(CGRect(x: 20, y: 512, width: 300, height: 88)), .outside)
+        // The title bar above it.
+        XCTAssertEqual(landing(CGRect(x: 0, y: 44, width: 340, height: 44)), .outside)
+        // Something that overlaps the view's height but is wider than it.
+        XCTAssertEqual(landing(CGRect(x: 0, y: 0, width: 340, height: 700)), .outside)
+        // A paragraph scrolled wholly out, above and below.
+        XCTAssertEqual(landing(CGRect(x: 36, y: 10, width: 268, height: 60)), .outside)
+        XCTAssertEqual(landing(CGRect(x: 36, y: 520, width: 268, height: 60)), .outside)
+        // One that shares half a point of the view's height.
+        XCTAssertEqual(landing(CGRect(x: 36, y: 40, width: 268, height: 60.5)), .outside)
+        // A view not laid out yet.
+        XCTAssertEqual(
+            Policy.voiceOverLanding(focused: CGRect(x: 36, y: 150, width: 268, height: 60), view: .zero, viewIsCovered: false),
+            .outside
+        )
+    }
+
+    /// With no element the app can read, or one with no frame, VoiceOver may
+    /// be in the text, on an element of WebKit's own process: the place is
+    /// unknown, and the view holds still. Taken for "outside" (phase 1 as
+    /// built), the view scrolled under VoiceOver as speech moved.
+    func testAnElementTheAppCannotReadLeavesThePlaceUnknown() {
+        XCTAssertEqual(landing(nil), .unknown)
+        XCTAssertEqual(landing(.zero), .unknown)
+        XCTAssertEqual(landing(CGRect(x: 40, y: 150, width: 0, height: 0)), .unknown)
+    }
+
+    /// While a screen is presented over the reader (a sheet or an alert),
+    /// VoiceOver is on it, not in the text, even where its element's frame
+    /// lies over the text, or the app can read none.
+    func testAScreenOverTheReaderHoldsVoiceOver() {
+        let row = CGRect(x: 36, y: 150, width: 268, height: 44)
+        XCTAssertEqual(landing(row), .inText(CGPoint(x: 170, y: 172)), "the sheet's row lies over the text")
+        XCTAssertEqual(Policy.voiceOverLanding(focused: row, view: view, viewIsCovered: true), .outside)
+        XCTAssertEqual(Policy.voiceOverLanding(focused: nil, view: view, viewIsCovered: true), .outside)
+    }
+
+    /// VoiceOver comes into the text by a landing in it, a landing the app
+    /// cannot place, or the page's focus while VoiceOver runs; it leaves by
+    /// a landing outside or by turning off. Each change is told once, and
+    /// the page's focus without VoiceOver (a finger's tap) changes nothing.
+    func testVoiceOverPresenceFollowsEachPieceOfNews() {
+        let inside = Policy.VoiceOverLanding.inText(CGPoint(x: 170, y: 180))
+        var presence = Policy.VoiceOverPresence()
+        XCTAssertFalse(presence.isInText)
+
+        XCTAssertNil(presence.pageFocused(voiceOverRuns: false), "a tap without VoiceOver moved VoiceOver into the text")
+        XCTAssertFalse(presence.isInText)
+        XCTAssertEqual(presence.land(inside), .entered)
+        XCTAssertNil(presence.land(inside), "a move within the text was told again")
+        XCTAssertNil(presence.land(.unknown))
+        XCTAssertTrue(presence.isInText)
+        XCTAssertEqual(presence.land(.outside), .left)
+        XCTAssertNil(presence.land(.outside))
+        XCTAssertFalse(presence.isInText)
+
+        // Into the text by a move only the page saw, then out.
+        XCTAssertEqual(presence.pageFocused(voiceOverRuns: true), .entered)
+        XCTAssertNil(presence.pageFocused(voiceOverRuns: true))
+        XCTAssertEqual(presence.land(.outside), .left)
+
+        // A landing the app cannot place holds the view still.
+        XCTAssertEqual(presence.land(.unknown), .entered)
+        // VoiceOver turned off: no cursor, and the view follows the speech.
+        XCTAssertEqual(presence.land(nil), .left)
+        XCTAssertNil(presence.land(nil))
+    }
+
+    // MARK: - Clicks
+
+    /// On the Mac the page counts a click's taps itself, so a single click
+    /// never activates. On the iPhone every click does while VoiceOver runs,
+    /// and without it only the second of two on the same paragraph within
+    /// the double tap's time.
+    func testWhichSingleClicksActivate() {
+        let limit = Policy.doubleTapSeconds
+        XCTAssertEqual(limit, 0.4)
+        // The Mac: no double-tap time, and its VoiceOver presses otherwise.
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: nil, doubleTapSeconds: nil))
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: 0.1, doubleTapSeconds: nil))
+        // The iPhone with VoiceOver: any click.
+        XCTAssertTrue(Policy.clickActivates(voiceOverRuns: true, secondsSinceClickOnBlock: nil, doubleTapSeconds: limit))
+        XCTAssertTrue(Policy.clickActivates(voiceOverRuns: true, secondsSinceClickOnBlock: 9, doubleTapSeconds: limit))
+        // The iPhone without it: a double tap alone.
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: nil, doubleTapSeconds: limit))
+        XCTAssertTrue(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: 0.2, doubleTapSeconds: limit))
+        XCTAssertTrue(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: limit, doubleTapSeconds: limit))
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: 0.41, doubleTapSeconds: limit))
+        // A clock set back between two clicks makes no double tap.
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: -1, doubleTapSeconds: limit))
+    }
+
+    /// The window of a chapter no longer than the limit is the whole
+    /// chapter, and the app's limit is 200,000 characters.
+    func testAChapterWithinTheLimitIsShownWhole() {
+        XCTAssertEqual(Policy.window(in: text, around: 20), 0..<text.utf16Length)
+        XCTAssertEqual(Policy.window(in: text, around: 20, maximumLength: text.utf16Length), 0..<text.utf16Length)
+        XCTAssertEqual(Policy.maximumWindowLength, 200_000)
+    }
+}

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The preferences transcription keeps beside its language
 /// (`TranscriptionLanguage`), each defined once with its key and stored

@@ -23,7 +23,7 @@ extension M3UPlaylist {
     /// `Version`, `;` comments, and anything else are ignored. Entries are
     /// ordered by N (a repeated N keeps the first), whatever order the lines
     /// are in, and an entry's `line` is the line of its `File` key.
-    static func parsePLS(_ text: String) -> M3UPlaylist {
+    package static func parsePLS(_ text: String) -> M3UPlaylist {
         var locations: [Int: (location: String, line: Int)] = [:]
         var titles: [Int: String] = [:]
 
@@ -61,20 +61,20 @@ extension M3UPlaylist {
     /// Whether `text` is XML (its first character, after white space, is
     /// `<`), which a PLS playlist never is: a W3C pronunciation lexicon also
     /// uses the extension .pls (FMT08).
-    static func looksLikeXML(_ text: String) -> Bool {
+    package static func looksLikeXML(_ text: String) -> Bool {
         text.drop(while: { $0.isWhitespace || $0 == "\u{FEFF}" }).first == "<"
     }
 
     // MARK: - XSPF
 
     /// The most tracks taken from one XSPF playlist.
-    static let xspfTrackLimit = 100_000
+    package static let xspfTrackLimit = 100_000
 
     /// The playlist in the XSPF `data`.
     /// - Throws: `M3UPlaylistError.declaresEntities` when it declares an XML
     ///   entity, and `M3UPlaylistError.notReadable` when it is not XML, is cut
     ///   off, or its root is not a `playlist`.
-    static func parseXSPF(_ data: Data, fileName: String) throws -> M3UPlaylist {
+    package static func parseXSPF(_ data: Data, fileName: String) throws -> M3UPlaylist {
         let reader = XSPFReader()
         let parser = XMLParser(data: data)
         // An XSPF playlist never needs an external entity, and resolving one

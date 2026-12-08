@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A braille book read again with other braille file characters, as Book
 /// Information asks for it (braillecodes, BRAILLE-CODES-RESEARCH-2026-10-25.md,

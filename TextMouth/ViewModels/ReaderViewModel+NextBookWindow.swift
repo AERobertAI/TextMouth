@@ -4,6 +4,7 @@ import AppKit
 import UIKit
 #endif
 import Foundation
+import TextMouthBase
 
 // MARK: - Where the Next Book Opens (0.2.5)
 

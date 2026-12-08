@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Regression coverage for config/AppStorage mapping and watcher replacement.
 @MainActor
@@ -517,7 +518,7 @@ final class ConfigSyncTests: XCTestCase {
     /// event named.
     func testSoundPreferencesReachTheSoundServiceAndAreSaved() throws {
         let store = try isolatedDefaults()
-        let sounds = SoundEffectService(preferences: store)
+        let sounds = SoundEffectService(preferences: store, player: SilentSoundEffectPlayer())
         let viewModel = makeIsolatedViewModel(store)
         var config = ConfigService.AppConfig()
         config.soundEffectsEnabled = false
@@ -546,7 +547,7 @@ final class ConfigSyncTests: XCTestCase {
     func testUnusableSoundPreferencesKeepTheCurrentOnesAndAreLogged() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let store = try isolatedDefaults()
-        let sounds = SoundEffectService(preferences: store)
+        let sounds = SoundEffectService(preferences: store, player: SilentSoundEffectPlayer())
         let viewModel = makeIsolatedViewModel(store)
         let missingSound = "Pope-\(UUID().uuidString)"
         let unknownEvent = "Fanfare-\(UUID().uuidString)"
@@ -925,7 +926,7 @@ final class ConfigSyncTests: XCTestCase {
         // The stores reset: an empty preferences store, services following
         // it, and the file read afresh; then the file applied.
         let reset = try isolatedDefaults()
-        let sounds = SoundEffectService(preferences: reset)
+        let sounds = SoundEffectService(preferences: reset, player: SilentSoundEffectPlayer())
         let substitutions = TextSubstitutionService(rules: [], preferences: reset)
         let shortcuts = KeyboardShortcutManager(userDefaults: reset, installsEventMonitor: false)
         let reader = makeConfigService(fileURL: url)

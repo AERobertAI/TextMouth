@@ -4,6 +4,7 @@ import AppKit
 import UIKit
 #endif
 import Combine
+import TextMouthBase
 
 /// Routes each app-wide action to the one window that should take it
 /// (TODO A05): an action asked for by a menu command, a keyboard shortcut,

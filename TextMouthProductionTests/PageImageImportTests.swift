@@ -3,6 +3,8 @@ import UniformTypeIdentifiers
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// Pictures of pages and comic book archives imported as books (FMT34),
 /// through the import path Open Book takes, with Vision's own text
@@ -31,6 +33,13 @@ final class PageImageImportTests: XCTestCase {
         let imported = try importedForTest(try copyOfFormatSample(path))
         return (imported.book, try openedContent(of: imported.book), imported.report)
     }
+
+    /// Phrases only the harbour sample's second page holds: its heading's
+    /// and its last line's. Not "thirty days": the page sets "Lost property
+    /// is kept for thirty days." so close above the next line that their
+    /// letters touch, and macOS 27.2's text recognition reads the two as one
+    /// line, most of the first lost ("Ask at the desk beside the clotk, days.").
+    private static let secondPagePhrases = ["page two", "truly yours"]
 
     /// `text` in lowercase with its runs of white space made single spaces,
     /// so that a phrase is found however the lines were joined.
@@ -94,7 +103,9 @@ final class PageImageImportTests: XCTestCase {
         let first = try XCTUnwrap(content.chapters.first)
         let last = try XCTUnwrap(content.chapters.last)
         XCTAssertTrue(normalized(first.text).contains("half past nine"), first.text)
-        XCTAssertTrue(normalized(last.text).contains("thirty days"), last.text)
+        for phrase in Self.secondPagePhrases {
+            XCTAssertTrue(normalized(last.text).contains(phrase), last.text)
+        }
     }
 
     /// The comic book archive is a book of its two pictures, named by its
@@ -108,7 +119,7 @@ final class PageImageImportTests: XCTestCase {
         XCTAssertEqual(content.chapters.map(\.title), ["Front Cover", "Page 2"])
         XCTAssertEqual(content.pages.breaks.map(\.label), ["1", "2"])
         XCTAssertTrue(report.isComplete)
-        assertText(of: content, holds: ["The Harbour Office", "Lost property", "thirty days"], "harbour-notices.cbz")
+        assertText(of: content, holds: ["The Harbour Office", "half past nine"] + Self.secondPagePhrases, "harbour-notices.cbz")
     }
 
     // MARK: - Refusals and Progress

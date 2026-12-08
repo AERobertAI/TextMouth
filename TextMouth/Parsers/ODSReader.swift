@@ -32,12 +32,12 @@ import Foundation
 ///
 /// The specification is OpenDocument 1.3 (OASIS, 2021), part 3, chapter 9.
 /// The reader is written from it; no other reader's code is used.
-enum ODSReader {
+package enum ODSReader {
     /// Writes the visible sheets of the spreadsheet in `package` into `writer`.
     /// - Throws: `SheetReadError` for a spreadsheet that cannot be read,
     ///   `DocumentTooLargeError` for a part or a text past the byte limit,
     ///   and `ImportCancelled` when the import was cancelled.
-    static func write(_ package: ODTDocumentReader.Package, into writer: SheetBookWriter) throws {
+    package static func write(_ package: ODTDocumentReader.Package, into writer: SheetBookWriter) throws {
         guard let content = try package.part(ODTDocumentReader.Package.contentPath) else { throw SheetReadError() }
         try write(content: content, file: ODTDocumentReader.Package.contentPath, into: writer)
     }
@@ -45,7 +45,7 @@ enum ODSReader {
     /// Writes the visible sheets of the flat spreadsheet whose bytes are
     /// `data` into `writer`.
     /// - Throws: As `write(_:into:)`.
-    static func write(flat data: Data, into writer: SheetBookWriter) throws {
+    package static func write(flat data: Data, into writer: SheetBookWriter) throws {
         try write(content: data, file: "the document", into: writer) // l10n: no (a parser's damage reason)
     }
 
@@ -56,7 +56,7 @@ enum ODSReader {
 
     /// The title and author the package's `meta.xml` names, each nil when it
     /// names none or the part is missing or damaged.
-    static func metadata(of package: ODTDocumentReader.Package) -> (title: String?, author: String?) {
+    package static func metadata(of package: ODTDocumentReader.Package) -> (title: String?, author: String?) {
         guard let data = try? package.part(ODTDocumentReader.Package.metaPath) else { return (nil, nil) }
         let reader = ODTMetadataReader(data: data, file: ODTDocumentReader.Package.metaPath)
         guard (try? reader.read()) != nil else { return (nil, nil) }
@@ -64,7 +64,7 @@ enum ODSReader {
     }
 
     /// The title and author a flat spreadsheet's own `office:meta` names.
-    static func metadata(ofFlat data: Data) -> (title: String?, author: String?) {
+    package static func metadata(ofFlat data: Data) -> (title: String?, author: String?) {
         let reader = ODSContentReader(data: data, file: "the document", writer: nil) // l10n: no (a parser's damage reason)
         try? reader.read()
         return (reader.names.title.isEmpty ? nil : reader.names.title, reader.names.author.isEmpty ? nil : reader.names.author)
@@ -76,7 +76,7 @@ enum ODSReader {
 /// Reads the tables of a spreadsheet's content into the writer, a row at a
 /// time: `read()` throws what the writer throws. With no writer it reads a
 /// flat document's title and author alone, and ends where the body begins.
-final class ODSContentReader: ODTXMLReader {
+package final class ODSContentReader: ODTXMLReader {
     /// Takes the rows; nil when only the names are read.
     private let writer: SheetBookWriter?
     /// Writes a stored value as a listener hears it. OpenDocument's dates
@@ -94,7 +94,7 @@ final class ODSContentReader: ODTXMLReader {
     /// The title and author a flat document names in its own `office:meta`,
     /// gathered only by a read for them (one with no writer), which ends
     /// where the body begins: a comment in a cell has a `dc:creator` too.
-    private(set) var names = OpenDocumentNames()
+    package private(set) var names = OpenDocumentNames()
 
     // MARK: Styles
 
@@ -136,14 +136,14 @@ final class ODSContentReader: ODTXMLReader {
     private var paragraph: String?
 
     /// Prepares to read `data`, the content at `file`, into `writer`.
-    init(data: Data, file: String, writer: SheetBookWriter?) {
+    package init(data: Data, file: String, writer: SheetBookWriter?) {
         self.writer = writer
         super.init(data: data, file: file, unreadable: SheetReadError())
     }
 
     // MARK: Elements
 
-    override func startElement(_ name: String, attributes: [String: String]) {
+    package override func startElement(_ name: String, attributes: [String: String]) {
         // The root says what the XML is: a web page or any other document
         // is no spreadsheet, however well formed.
         if depth == 1, name != "office:document", name != "office:document-content" {
@@ -200,7 +200,7 @@ final class ODSContentReader: ODTXMLReader {
         }
     }
 
-    override func endElement(_ name: String) {
+    package override func endElement(_ name: String) {
         if writer == nil { names.endElement(name) }
         switch name {
         case "style:style":
@@ -222,7 +222,7 @@ final class ODSContentReader: ODTXMLReader {
         }
     }
 
-    override func characters(_ text: String) {
+    package override func characters(_ text: String) {
         if paragraph != nil {
             paragraph? += text
         } else if writer == nil {
@@ -345,7 +345,7 @@ final class ODSContentReader: ODTXMLReader {
     /// An ISO 8601 duration of hours, minutes, and seconds (`PT12H30M00S`,
     /// how OpenDocument stores a time) as a clock reads it: "12:30", or
     /// "12:30:15" when it has seconds. Nil when the text is no such duration.
-    static func clockText(ofDuration text: String) -> String? {
+    package static func clockText(ofDuration text: String) -> String? {
         guard text.hasPrefix("PT") else { return nil }
         var fields: [Character: Double] = [:]
         var digits = ""

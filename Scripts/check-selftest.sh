@@ -504,6 +504,24 @@ write_fixtures() {
     printf '** TEST SUCCEEDED **\n'
   } > "$FIXTURES/tests-warning.log"
 
+  # A passing hosted test run whose tests drew XCTest's runtime warnings,
+  # which name the test after "warning: ": two from one class with no file
+  # (one of them reported twice), and two from another on a test file's line,
+  # one with no column and one with a column, as a Swift warning has. None
+  # is a Swift warning.
+  {
+    printf "Test Case '-[DeckTests testReads]' started.\n"
+    printf '<unknown>:0: warning: -[TextMouthModuleTests.DeckTests testReads] : Thread running at User-interactive quality-of-service class waiting on a lower QoS thread running at Default quality-of-service class. Investigate ways to avoid priority inversions\n'
+    printf '<unknown>:0: warning: -[TextMouthModuleTests.DeckTests testReads] : Thread running at User-interactive quality-of-service class waiting on a lower QoS thread running at Default quality-of-service class. Investigate ways to avoid priority inversions\n'
+    printf '<unknown>:0: warning: -[TextMouthModuleTests.DeckTests testSlides] : This method should not be called on the main thread as it may lead to UI unresponsiveness.\n'
+    printf "Test Case '-[DeckTests testReads]' passed (0.001 seconds).\n"
+    printf '@ROOT@/TextMouthProductionTests/SyncFixtures.swift:14: warning: -[TextMouthProductionTests.SyncTests testUploads] : [Internal] Thread running at User-initiated quality-of-service class waiting on a lower QoS thread running at Default quality-of-service class.\n'
+    printf '@ROOT@/TextMouthProductionTests/SyncTests.swift:30:9: warning: -[TextMouthProductionTests.SyncTests testWaits] : Thread running at User-initiated quality-of-service class waiting on a lower QoS thread running at Default quality-of-service class.\n'
+    printf "Test Suite 'All tests' passed at 2026-01-01 00:00:00.000.\n"
+    printf '\t Executed 3 tests, with 0 failures (0 unexpected) in 0.020 (0.021) seconds\n'
+    printf '** TEST SUCCEEDED **\n'
+  } > "$FIXTURES/tests-runtime-warnings.log"
+
   # A passing run whose performance tests printed every kind of line: the
   # gate repeats each warning and skip once, and nothing else.
   {
@@ -1351,6 +1369,18 @@ real_run_cases() {
   expect_report "| TextMouthProductionTests/LedgerTests.swift:30:13: warning: variable 'total' was never mutated"
   refute_report "printed by a test"
   expect_verdict "check: FAILED: step 4 of 4 (run the hosted XCTest suite): 1 Swift warning"
+  end_case
+
+  begin_case "XCTest's runtime warnings are counted by test class and do not fail the gate"
+  run_gate STUB_TEST_OUTPUT="$FIXTURES/tests-runtime-warnings.log"
+  expect_status 0
+  expect_report "4 runtime warnings from XCTest in build/check/test.log, which are not Swift warnings and do not fail the gate, by test class:"
+  expect_report "| TextMouthModuleTests.DeckTests: 2"
+  expect_report "| TextMouthProductionTests.SyncTests: 2"
+  expect_report "no Swift warnings in build/check/test.log"
+  refute_report "Swift warning in build/check/test.log"
+  refute_report "the gate allows no Swift warning"
+  expect_verdict "check: PASSED"
   end_case
 
   begin_case "a Release build that leaves no log fails the gate, never reading an earlier build's"

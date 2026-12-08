@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The merge's properties (FR43): random changes of two or three devices,
 /// delivered in random orders, some twice, give one state everywhere, each

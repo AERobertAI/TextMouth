@@ -12,43 +12,43 @@ import Foundation
 /// The style sheet is how a heading is told from body text: Word's built-in
 /// "Heading 1" to "Heading 9" have `sti` 1 to 9, whatever language the
 /// styles' names are in.
-struct WordStyleSheet {
+package struct WordStyleSheet {
 
     // MARK: A Style
 
     /// One style, with only the properties this reader uses.
-    struct Style {
+    package struct Style {
         /// The built-in identifier (`sti`): 1 to 9 are Heading 1 to 9, 62
         /// is Title, 74 is Subtitle; 0xFFE is a user-defined style.
-        let builtInIdentifier: Int
+        package let builtInIdentifier: Int
         /// The index of the style this one is based on, or nil.
-        let basedOn: Int?
+        package let basedOn: Int?
         /// The outline level the style sets (0 to 8, or 9 for body text), or nil.
-        let outlineLevel: Int?
+        package let outlineLevel: Int?
         /// The style's own bold property: 0 off, 1 on, 0x80 as the style it
         /// is based on, 0x81 the opposite; nil when it says nothing.
-        let bold: Int?
+        package let bold: Int?
         /// The style's own italic property, valued as `bold` is.
-        let italic: Int?
+        package let italic: Int?
         /// The style's own hidden-text property (`sprmCFVanish`), valued as
         /// `bold` is.
-        let hidden: Int?
+        package let hidden: Int?
         /// The style's own font size in half-points, or nil.
-        let fontSize: Int?
+        package let fontSize: Int?
         /// Whether the style says a paragraph in it begins a page, or nil.
-        let pageBreakBefore: Bool?
+        package let pageBreakBefore: Bool?
         /// The list instance a paragraph in the style is in (`sprmPIlfo`, as
         /// the file stores it), or nil: how a heading style is linked to a
         /// list of chapter numbers.
-        let listIndex: Int?
+        package let listIndex: Int?
         /// The level in its list a paragraph in the style is at (`sprmPIlvl`), or nil.
-        let listLevel: Int?
+        package let listLevel: Int?
         /// The font the style sets (`sprmCFtc` in Word 6 and Word 95, `sprmCRgFtc0` in Word 97: an index into
         /// the font table), or nil.
-        let fontIndex: Int?
+        package let fontIndex: Int?
         /// For a Word 6 or Word 95 paragraph style, the level in the document's numbering a
         /// paragraph in it is at (`sprmPNLvlAnm`), or nil.
-        let numberingLevel: Int?
+        package let numberingLevel: Int?
     }
 
     /// What a style says once the styles it is based on are counted: the first
@@ -58,41 +58,41 @@ struct WordStyleSheet {
     /// out once for each style when the sheet is read, so that a paragraph
     /// asking costs a lookup, not a walk of the chain: a sheet can make a chain
     /// thousands of styles long.
-    struct Resolved {
+    package struct Resolved {
         /// Whether some style of the chain says the paragraph is a heading, or not.
-        var headingDecided = false
+        package var headingDecided = false
         /// The heading level (1 to 6) that style gives, nil for body text.
-        var headingLevel: Int?
-        var pageBreakBefore: Bool?
-        var fontSize: Int?
-        var listIndex: Int?
-        var listLevel: Int?
-        var fontIndex: Int?
-        var numberingLevel: Int?
-        var bold = Toggle()
-        var italic = Toggle()
-        var hidden = Toggle()
+        package var headingLevel: Int?
+        package var pageBreakBefore: Bool?
+        package var fontSize: Int?
+        package var listIndex: Int?
+        package var listLevel: Int?
+        package var fontIndex: Int?
+        package var numberingLevel: Int?
+        package var bold = Toggle()
+        package var italic = Toggle()
+        package var hidden = Toggle()
     }
 
     /// What a chain of styles does to a toggle property: whether text has it
     /// on after the chain, given whether it had it on before.
-    struct Toggle {
+    package struct Toggle {
         /// The value after the chain when the value before it is off, and when on.
-        var whenOff = false
-        var whenOn = true
+        package var whenOff = false
+        package var whenOn = true
 
         /// The value after the chain, given `value` before it.
-        func applied(to value: Bool) -> Bool { value ? whenOn : whenOff }
+        package func applied(to value: Bool) -> Bool { value ? whenOn : whenOff }
 
         /// The toggle after the setting `setting` of a style is laid on it: 0
         /// and 1 set the property off and on, 0x81 reverses it, and anything
         /// else (0x80, or nothing) keeps what it was ([MS-DOC] 2.6.1).
-        func laying(_ setting: Int?) -> Toggle {
+        package func laying(_ setting: Int?) -> Toggle {
             Toggle(whenOff: Self.after(setting, whenOff), whenOn: Self.after(setting, whenOn))
         }
 
         /// `value` after one style's or run's `setting` of the property.
-        static func after(_ setting: Int?, _ value: Bool) -> Bool {
+        package static func after(_ setting: Int?, _ value: Bool) -> Bool {
             switch setting {
             case 0: return false
             case 1: return true
@@ -103,16 +103,16 @@ struct WordStyleSheet {
     }
 
     /// The styles by index; nil for an unused slot of the sheet.
-    let styles: [Style?]
+    package let styles: [Style?]
     /// Each style as the chain it is based on makes it (`Resolved`); nil where `styles` is.
     private let resolvedStyles: [Resolved?]
 
     /// The font the sheet's default character formatting uses (an index into the font table: the sheet's
     /// header names it); nil for a document with no sheet.
-    let defaultFontIndex: Int?
+    package let defaultFontIndex: Int?
 
     /// A document with no style sheet: every paragraph is body text.
-    static let empty = WordStyleSheet(styles: [])
+    package static let empty = WordStyleSheet(styles: [])
 
     private init(styles: [Style?]) {
         self.styles = styles
@@ -182,7 +182,7 @@ struct WordStyleSheet {
     /// What style `index` says: nothing for one that is not in the sheet, so
     /// that a paragraph naming it (a file's own mistake, or the style 0xFFFF
     /// that means none) has the default formatting ([MS-DOC] sprmPIstd).
-    func resolved(styleIndex index: Int) -> Resolved {
+    package func resolved(styleIndex index: Int) -> Resolved {
         resolvedStyles.indices.contains(index) ? resolvedStyles[index] ?? Resolved() : Resolved()
     }
 
@@ -190,7 +190,7 @@ struct WordStyleSheet {
 
     /// Reads the style sheet at `range` in `table`.
     /// - Throws: `OLEDamage` when the sheet's counts or sizes do not fit it.
-    init(range: Range<Int>, table: OLEBytes) throws {
+    package init(range: Range<Int>, table: OLEBytes) throws {
         // Stshi: its size, then the count of styles and the size of the fixed
         // part of each style.
         let headerSize = try table.u16(range.lowerBound)
@@ -233,7 +233,7 @@ struct WordStyleSheet {
     /// an even place. The base holds the identifier, the kind, the style it
     /// is based on, and the count of groups.
     /// - Throws: `OLEDamage` when the sheet's counts or sizes do not fit it.
-    init(legacyRange range: Range<Int>, table: OLEBytes) throws {
+    package init(legacyRange range: Range<Int>, table: OLEBytes) throws {
         let headerSize = try table.u16(range.lowerBound)
         let styleCount = try table.u16(range.lowerBound + 2)
         let baseSize = try table.u16(range.lowerBound + 4)
@@ -395,7 +395,7 @@ struct WordStyleSheet {
     /// Subtitle) as its level where it sets none. A paragraph in Heading 1 to
     /// 9 (style index 1 to 9) has the level of its style whatever level it
     /// sets itself: [MS-DOC] says its `sprmPOutLvl` MUST be ignored.
-    func headingLevel(styleIndex index: Int, directOutlineLevel direct: Int?) -> Int? {
+    package func headingLevel(styleIndex index: Int, directOutlineLevel direct: Int?) -> Int? {
         if let direct, !(1...9).contains(index) { return Self.headingLevel(ofOutlineLevel: direct) }
         return resolved(styleIndex: index).headingLevel
     }
@@ -411,7 +411,7 @@ struct WordStyleSheet {
     /// property is a toggle ([MS-DOC] 2.6.1): 0 and 1 set it off and on, 0x80
     /// keeps what the style it is based on, or the paragraph, gives, and
     /// 0x81 reverses it.
-    func isToggledOn(
+    package func isToggledOn(
         paragraphStyle: Int, characterStyle: Int?, direct: Int?, _ property: KeyPath<Resolved, Toggle>
     ) -> Bool {
         // The paragraph style's chain, from the style it is based on up to the
@@ -424,7 +424,7 @@ struct WordStyleSheet {
     /// Whether the text with the character format `character` in a paragraph
     /// with the format `paragraph` is hidden (`sprmCFVanish`, a toggle through
     /// the styles): the ordinary view does not show it.
-    func hides(_ character: WordCharacterFormat, in paragraph: WordParagraphFormat) -> Bool {
+    package func hides(_ character: WordCharacterFormat, in paragraph: WordParagraphFormat) -> Bool {
         isToggledOn(paragraphStyle: paragraph.style, characterStyle: character.style, direct: character.hidden, \.hidden)
     }
 
@@ -432,7 +432,7 @@ struct WordStyleSheet {
     /// page-break-before setting, or nil) begins a page: its own setting
     /// wins, else the style's, else that of the style it is based on, and so
     /// on, as the DOCX reader reads `w:pageBreakBefore`.
-    func beginsPage(styleIndex index: Int, direct: Bool?) -> Bool {
+    package func beginsPage(styleIndex index: Int, direct: Bool?) -> Bool {
         direct ?? resolved(styleIndex: index).pageBreakBefore ?? false
     }
 
@@ -443,7 +443,7 @@ struct WordStyleSheet {
     /// is the paragraph's own, else the style's, else that of the style it is
     /// based on, and so on; a paragraph that names list 0 is in no list
     /// whatever its style says, and the level is 0 when none says.
-    func listMembership(styleIndex index: Int, listIndex direct: Int?, listLevel directLevel: Int?) -> (instance: Int, level: Int)? {
+    package func listMembership(styleIndex index: Int, listIndex direct: Int?, listLevel directLevel: Int?) -> (instance: Int, level: Int)? {
         let resolved = self.resolved(styleIndex: index)
         guard let raw = direct ?? resolved.listIndex,
               let instance = WordListTables.instanceNumber(ofIlfo: raw) else { return nil }
@@ -455,7 +455,7 @@ struct WordStyleSheet {
     /// character style `characterStyle` (or nil), and the direct font `direct` (or nil): the direct one,
     /// else the character style's, else the paragraph style's, each through the styles it is based on,
     /// else the sheet's default; nil when none says (a document with no sheet).
-    func fontIndex(paragraphStyle: Int, characterStyle: Int?, direct: Int?) -> Int? {
+    package func fontIndex(paragraphStyle: Int, characterStyle: Int?, direct: Int?) -> Int? {
         if let direct { return direct }
         if let characterStyle, let font = resolved(styleIndex: characterStyle).fontIndex { return font }
         return resolved(styleIndex: paragraphStyle).fontIndex ?? defaultFontIndex
@@ -463,7 +463,7 @@ struct WordStyleSheet {
 
     /// The level in the document's numbering (`sprmPNLvlAnm`) a paragraph in the style `index` is at, through
     /// the styles it is based on, or nil.
-    func numberingLevel(styleIndex index: Int) -> Int? {
+    package func numberingLevel(styleIndex index: Int) -> Int? {
         resolved(styleIndex: index).numberingLevel
     }
 
@@ -472,7 +472,7 @@ struct WordStyleSheet {
     /// the direct size `direct` (or nil): the direct size, else the character
     /// style's, else the paragraph style's, each through the styles it is
     /// based on, else Word's default of 10 points.
-    func fontSize(paragraphStyle: Int, characterStyle: Int?, direct: Int?) -> Int {
+    package func fontSize(paragraphStyle: Int, characterStyle: Int?, direct: Int?) -> Int {
         if let direct { return direct }
         if let characterStyle, let size = resolved(styleIndex: characterStyle).fontSize { return size }
         return resolved(styleIndex: paragraphStyle).fontSize ?? 20

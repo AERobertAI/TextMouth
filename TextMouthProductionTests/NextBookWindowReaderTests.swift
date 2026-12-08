@@ -2,6 +2,8 @@ import AppKit
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A reader going on to the next book shows it in its own window or opens a
 /// new one, as the setting says (0.2.5). The window's switch is injected, so

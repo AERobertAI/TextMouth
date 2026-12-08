@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Where TextMouth writes its diagnostic logs, as Storage settings' Logs
 /// group chooses (the user's decision of October 3): inside the data

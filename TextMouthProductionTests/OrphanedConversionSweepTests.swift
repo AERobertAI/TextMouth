@@ -1,6 +1,7 @@
 import Darwin
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The launch sweep that kills `afconvert` processes an earlier TextMouth
 /// left running (REV17a finding 4). The rules are tested on fabricated

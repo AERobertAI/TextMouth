@@ -1,5 +1,4 @@
 import Foundation
-@testable import TextMouth
 
 /// One piece of a paragraph that holds inline nodes, as Amazon writes it: the
 /// paragraph's children are strings (the words, spaces included) and nodes.

@@ -1,6 +1,9 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Imports extract archives entry by entry through `ArchiveExtractor`, in
 /// place of ZIPFoundation's `unzipItem` (TODO I05): every path must lead

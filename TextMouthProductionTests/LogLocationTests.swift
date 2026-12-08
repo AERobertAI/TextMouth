@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Where the diagnostic logs are written (the user's decision of October 3):
 /// inside the data directory by default, or in this Mac's Logs folder, as

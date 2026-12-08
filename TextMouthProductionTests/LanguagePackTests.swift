@@ -3,6 +3,7 @@ import Foundation
 #if !PACK_PROBE
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 #endif
 
 /// The lookups and the catalog reading that two checks of the interface-text pack share (FR39): how a format's arguments

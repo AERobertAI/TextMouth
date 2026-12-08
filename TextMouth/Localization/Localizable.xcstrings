@@ -1100,151 +1100,151 @@
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "يستورد مجلدًا يحوي كتاب DAISY أو مقاطع صوتية ككتاب واحد."
+            "value" : "يستورد مجلدًا يحوي كتابًا غير مضغوط، مثل كتاب EPUB أو DAISY، أو مقاطع صوتية ككتاب واحد."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "DAISY বই বা অডিও ট্র্যাক থাকা একটি ফোল্ডারকে একটি বই হিসেবে আমদানি করে।"
+            "value" : "একটি আনপ্যাক করা বই, যেমন EPUB বা DAISY বই, অথবা অডিও ট্র্যাক থাকা একটি ফোল্ডারকে একটি বই হিসেবে আমদানি করে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Importiert einen Ordner mit einem DAISY-Buch oder Audiotracks als ein Buch."
+            "value" : "Importiert einen Ordner mit einem entpackten Buch, etwa einem EPUB oder DAISY-Buch, oder mit Audiotracks als ein Buch."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Imports a folder holding a DAISY book or audio tracks as one book."
+            "value" : "Imports a folder holding an unpacked book, such as an EPUB or a DAISY book, or audio tracks as one book."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Importa como un solo libro una carpeta con un libro DAISY o pistas de audio."
+            "value" : "Importa como un solo libro una carpeta con un libro desempaquetado, como un EPUB o un libro DAISY, o con pistas de audio."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "پوشه‌ای را که کتاب DAISY یا تراک‌های صوتی دارد به‌صورت یک کتاب وارد می‌کند."
+            "value" : "پوشه‌ای را که کتابی بازشده، مانند EPUB یا کتاب DAISY، یا تراک‌های صوتی دارد به‌صورت یک کتاب وارد می‌کند."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Importe comme un seul livre un dossier contenant un livre DAISY ou des pistes audio."
+            "value" : "Importe comme un seul livre un dossier contenant un livre décompressé, comme un EPUB ou un livre DAISY, ou des pistes audio."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "מייבא תיקייה שמכילה ספר DAISY או רצועות שמע כספר אחד."
+            "value" : "מייבא תיקייה שמכילה ספר לא ארוז, כמו EPUB או ספר DAISY, או רצועות שמע כספר אחד."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "DAISY पुस्तक या ऑडियो ट्रैक वाले फ़ोल्डर को एक पुस्तक के रूप में आयात करता है।"
+            "value" : "ऐसे फ़ोल्डर को एक पुस्तक के रूप में आयात करता है जिसमें अनपैक की गई पुस्तक (जैसे EPUB या DAISY पुस्तक) या ऑडियो ट्रैक हों।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Mengimpor folder berisi buku DAISY atau trek audio sebagai satu buku."
+            "value" : "Mengimpor folder berisi buku yang sudah diekstrak, seperti EPUB atau buku DAISY, atau trek audio sebagai satu buku."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Importa come un solo libro una cartella con un libro DAISY o tracce audio."
+            "value" : "Importa come un solo libro una cartella con un libro non compresso, come un EPUB o un libro DAISY, o con tracce audio."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "DAISY ブックまたはオーディオトラックを含むフォルダを、1冊のブックとして読み込みます。"
+            "value" : "展開済みのブック（EPUB や DAISY ブックなど）またはオーディオトラックを含むフォルダを、1冊のブックとして読み込みます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "DAISY 책 또는 오디오 트랙이 들어 있는 폴더를 책 한 권으로 가져옵니다."
+            "value" : "압축을 푼 책(EPUB, DAISY 책 등) 또는 오디오 트랙이 들어 있는 폴더를 책 한 권으로 가져옵니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Importeert een map met een DAISY-boek of audiotracks als één boek."
+            "value" : "Importeert een map met een uitgepakt boek, zoals een EPUB of DAISY-boek, of met audiotracks als één boek."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Importuje folder z książką DAISY lub ścieżkami audio jako jedną książkę."
+            "value" : "Importuje folder z rozpakowaną książką, na przykład EPUB lub książką DAISY, albo ze ścieżkami audio jako jedną książkę."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Importa uma pasta com um livro DAISY ou faixas de áudio como um único livro."
+            "value" : "Importa como um único livro uma pasta com um livro descompactado, como um EPUB ou um livro DAISY, ou com faixas de áudio."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Импортирует папку с книгой DAISY или с аудиодорожками как одну книгу."
+            "value" : "Импортирует папку с распакованной книгой, например EPUB или книгой DAISY, или с аудиодорожками как одну книгу."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Importerar en mapp med en DAISY-bok eller ljudspår som en enda bok."
+            "value" : "Importerar en mapp med en uppackad bok, till exempel en EPUB eller DAISY-bok, eller med ljudspår som en enda bok."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "นำเข้าโฟลเดอร์ที่มีหนังสือ DAISY หรือแทร็กเสียงเป็นหนังสือหนึ่งเล่ม"
+            "value" : "นำเข้าโฟลเดอร์ที่มีหนังสือที่แตกไฟล์แล้ว เช่น EPUB หรือหนังสือ DAISY หรือแทร็กเสียงเป็นหนังสือหนึ่งเล่ม"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bir DAISY kitabı veya ses parçaları içeren klasörü tek kitap olarak içe aktarır."
+            "value" : "Açılmış bir kitap (EPUB veya DAISY kitabı gibi) ya da ses parçaları içeren klasörü tek kitap olarak içe aktarır."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Імпортує папку з книгою DAISY або аудіодоріжками як одну книгу."
+            "value" : "Імпортує папку з розпакованою книгою, наприклад EPUB або книгою DAISY, або з аудіодоріжками як одну книгу."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "DAISY کتاب یا آڈیو ٹریکس والے فولڈر کو ایک کتاب کے طور پر درآمد کرتا ہے۔"
+            "value" : "ایسے فولڈر کو ایک کتاب کے طور پر درآمد کرتا ہے جس میں ان پیک کی ہوئی کتاب (جیسے EPUB یا DAISY کتاب) یا آڈیو ٹریکس ہوں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nhập một thư mục chứa sách DAISY hoặc các bản âm thanh thành một sách."
+            "value" : "Nhập một thư mục chứa sách đã giải nén, như EPUB hoặc sách DAISY, hoặc các bản âm thanh thành một sách."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "将包含 DAISY 图书或音轨的文件夹作为一本图书导入。"
+            "value" : "将包含已解压图书（如 EPUB 或 DAISY 图书）或音轨的文件夹作为一本图书导入。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "將包含 DAISY 書籍或音軌的檔案夾輸入為一本書。"
+            "value" : "將包含已解壓縮書籍（如 EPUB 或 DAISY 書籍）或音軌的檔案夾輸入為一本書。"
           }
         }
       }
@@ -69225,6 +69225,2034 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "等待同步"
+          }
+        }
+      }
+    },
+    "bookContent.cannotFollow" : {
+      "comment" : "Message shown below the book's formatted text when the highlight of the spoken sentence can't be shown in the current chapter because of a problem. The book goes on playing.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يمكن للنص المنسّق متابعة القراءة في هذا الفصل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফরম্যাট করা টেক্সট এই অধ্যায়ে পাঠ অনুসরণ করতে পারছে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der formatierte Text kann dem Vorlesen in diesem Kapitel nicht folgen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formatted text can't follow the speech in this chapter."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El texto con formato no puede seguir la lectura en este capítulo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن قالب‌بندی‌شده نمی‌تواند در این فصل گفتار را دنبال کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le texte mis en forme ne peut pas suivre la lecture dans ce chapitre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הטקסט המעוצב אינו יכול לעקוב אחר ההקראה בפרק זה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ॉर्मैट किया गया टेक्स्ट इस अध्याय में वाचन का अनुसरण नहीं कर सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks berformat tidak dapat mengikuti pembacaan di bab ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il testo formattato non può seguire la lettura in questo capitolo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このチャプタでは、書式付きテキストは読み上げを追えません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 챕터에서는 서식 있는 텍스트가 읽기를 따라갈 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opgemaakte tekst kan het voorlezen in dit hoofdstuk niet volgen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tekst sformatowany nie może nadążać za czytaniem w tym rozdziale."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O texto formatado não consegue acompanhar a leitura neste capítulo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Форматированный текст не может следовать за чтением в этой главе."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Formaterad text kan inte följa uppläsningen i det här kapitlet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความที่จัดรูปแบบไม่สามารถตามการอ่านในบทนี้ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Biçimlendirilmiş metin bu bölümde okumayı izleyemiyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Форматований текст не може стежити за читанням у цьому розділі."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فارمیٹ شدہ متن اس باب میں پڑھائی کے ساتھ نہیں چل سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản có định dạng không thể theo kịp lời đọc trong chương này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "带格式文本无法在本章节中跟随朗读。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "格式化文字無法在本章節中跟隨朗讀。"
+          }
+        }
+      }
+    },
+    "bookContent.cannotShow" : {
+      "comment" : "Message shown below the area for the book's formatted text when that text could not be loaded because of a problem. The book can still be read and shown as plain text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يمكن عرض النص المنسّق."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফরম্যাট করা টেক্সট দেখানো যাচ্ছে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der formatierte Text kann nicht angezeigt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formatted text can't be shown."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El texto con formato no se puede mostrar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن قالب‌بندی‌شده را نمی‌توان نمایش داد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le texte mis en forme ne peut pas être affiché."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן להציג את הטקסט המעוצב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ॉर्मैट किया गया टेक्स्ट नहीं दिखाया जा सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks berformat tidak dapat ditampilkan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il testo formattato non può essere visualizzato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書式付きテキストを表示できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "서식 있는 텍스트를 표시할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opgemaakte tekst kan niet worden weergegeven."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie można wyświetlić tekstu sformatowanego."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não é possível exibir o texto formatado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удаётся показать форматированный текст."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Formaterad text kan inte visas."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไม่สามารถแสดงข้อความที่จัดรูปแบบได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Biçimlendirilmiş metin gösterilemiyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не вдається показати форматований текст."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فارمیٹ شدہ متن نہیں دکھایا جا سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể hiển thị văn bản có định dạng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法显示带格式文本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法顯示格式化文字。"
+          }
+        }
+      }
+    },
+    "bookContent.contentIsHidden" : {
+      "comment" : "Announced by VoiceOver when the command that moves between the book's text and the playback controls is used while the reader shows no text. %@ is the name VoiceOver reads for the book's text, \"Book content\" in English.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ مخفي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ লুকানো আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ist ausgeblendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ is hidden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ está oculto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ پنهان است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ est masqué."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ מוסתר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ छिपी हुई है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ disembunyikan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ è nascosto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@は非表示です。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@이(가) 숨겨져 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ is verborgen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ jest ukryta."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ está oculto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ скрыто."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ är dolt."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ถูกซ่อนอยู่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ gizli."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ приховано."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ چھپا ہوا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ đang ẩn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@已隐藏。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@已隱藏。"
+          }
+        }
+      }
+    },
+    "bookContent.formattedText" : {
+      "comment" : "Announced by VoiceOver after the reader switches to showing the book's text with its formatting (headings, paragraphs, page breaks) in place of plain text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نص منسّق"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফরম্যাট করা টেক্সট"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Formatierter Text"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formatted text"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto con formato"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن قالب‌بندی‌شده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texte mis en forme"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "טקסט מעוצב"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ॉर्मैट किया गया टेक्स्ट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks berformat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Testo formattato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書式付きテキスト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "서식 있는 텍스트"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opgemaakte tekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tekst sformatowany"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto formatado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Форматированный текст"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Formaterad text"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความที่จัดรูปแบบ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Biçimlendirilmiş metin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Форматований текст"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فارمیٹ شدہ متن"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản có định dạng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "带格式文本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "格式化文字"
+          }
+        }
+      }
+    },
+    "bookContent.hidden" : {
+      "comment" : "One of three choices for how the reader shows the book's text: formatted text, plain text, or hidden (no text shown at all). An item of the Mac's Show Text As menu, and the value VoiceOver reads for the iPhone reader's \"Show text as\" button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مخفي"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লুকানো"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ausgeblendet"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Hidden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oculto"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پنهان"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Masqué"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מוסתר"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "छिपा हुआ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tersembunyi"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nascosto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "非表示"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "숨김"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verborgen"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ukryty"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oculto"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Скрыт"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dold"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ซ่อน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gizli"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Приховано"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "چھپا ہوا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ẩn"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "隐藏"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "隱藏"
+          }
+        }
+      }
+    },
+    "bookContent.menuItem.formattedText" : {
+      "comment" : "Item of the Mac's Show Text As menu: the reader window shows the book's text with its formatting (headings, paragraphs, page breaks).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نص منسّق"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফরম্যাট করা টেক্সট"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Formatierter Text"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formatted Text"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto con formato"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن قالب‌بندی‌شده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texte mis en forme"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "טקסט מעוצב"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ॉर्मैट किया गया टेक्स्ट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks Berformat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Testo formattato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書式付きテキスト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "서식 있는 텍스트"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opgemaakte tekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tekst sformatowany"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto formatado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Форматированный текст"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Formaterad text"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความที่จัดรูปแบบ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Biçimlendirilmiş Metin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Форматований текст"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فارمیٹ شدہ متن"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản có định dạng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "带格式文本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "格式化文字"
+          }
+        }
+      }
+    },
+    "bookContent.menuItem.plainText" : {
+      "comment" : "Item of the Mac's Show Text As menu: the reader window shows the book's text as plain text, without formatting.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نص عادي"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সাধারণ টেক্সট"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reiner Text"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plain Text"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto sin formato"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن ساده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texte brut"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "טקסט פשוט"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सादा टेक्स्ट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks Biasa"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Testo semplice"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "プレーンテキスト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "일반 텍스트"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Platte tekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zwykły tekst"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto simples"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Простой текст"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oformaterad text"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความธรรมดา"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Düz Metin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Простий текст"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سادہ متن"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản thuần"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "纯文本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "純文字"
+          }
+        }
+      }
+    },
+    "bookContent.pageBreak" : {
+      "comment" : "What VoiceOver calls the mark where a new printed page begins in the book's formatted text. It is read after the page's name, as in \"Page 12, page break\", so it is not capitalized in English.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فاصل صفحة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পৃষ্ঠা বিরতি"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seitenumbruch"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "page break"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "salto de página"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "شکست صفحه"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "saut de page"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מעבר עמוד"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पृष्ठ विराम"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "pemisah halaman"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "interruzione di pagina"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "改ページ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "페이지 나누기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "pagina-einde"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "podział strony"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "quebra de página"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "разрыв страницы"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "sidbrytning"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ตัวแบ่งหน้า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "sayfa sonu"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "розрив сторінки"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صفحے کا وقفہ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ngắt trang"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "分页符"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "分頁符號"
+          }
+        }
+      }
+    },
+    "bookContent.plainText" : {
+      "comment" : "Announced by VoiceOver after the reader switches back to showing the book's text as plain text, without formatting.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نص عادي"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সাধারণ টেক্সট"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reiner Text"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Plain text"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto sin formato"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن ساده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texte brut"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "טקסט פשוט"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सादा टेक्स्ट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks biasa"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Testo semplice"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "プレーンテキスト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "일반 텍스트"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Platte tekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zwykły tekst"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto simples"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Простой текст"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Oformaterad text"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความธรรมดา"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Düz metin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Простий текст"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سادہ متن"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản thuần"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "纯文本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "純文字"
+          }
+        }
+      }
+    },
+    "bookContent.showTextAs.hint" : {
+      "comment" : "VoiceOver hint of the iPhone reader's \"Show text as\" button. It says what the button does, without naming a gesture.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يغيّر طريقة عرض نص الكتاب: منسّق أو عادي أو مخفي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ের টেক্সট কীভাবে দেখানো হবে তা বদলায়: ফরম্যাট করা, সাধারণ, বা লুকানো।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ändert, wie der Text des Buchs angezeigt wird: formatiert, rein oder ausgeblendet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Changes how the book's text is shown: formatted, plain, or hidden."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cambia cómo se muestra el texto del libro: con formato, sin formato u oculto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نحوهٔ نمایش متن کتاب را تغییر می‌دهد: قالب‌بندی‌شده، ساده یا پنهان."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Change la façon dont le texte du livre est affiché : mis en forme, brut ou masqué."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "משנה את אופן הצגת טקסט הספר: מעוצב, פשוט או מוסתר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक का टेक्स्ट दिखाने का तरीक़ा बदलता है: फ़ॉर्मैट किया गया, सादा, या छिपा हुआ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengubah cara teks buku ditampilkan: berformat, biasa, atau tersembunyi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cambia il modo in cui viene mostrato il testo del libro: formattato, semplice o nascosto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックのテキストの表示方法を変更します: 書式付き、プレーン、または非表示。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책의 텍스트를 표시하는 방식을 변경합니다: 서식 있음, 일반 또는 숨김."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wijzigt hoe de tekst van het boek wordt getoond: opgemaakt, plat of verborgen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zmienia sposób wyświetlania tekstu książki: sformatowany, zwykły lub ukryty."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Altera como o texto do livro é mostrado: formatado, simples ou oculto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Меняет способ показа текста книги: форматированный, простой или скрытый."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ändrar hur bokens text visas: formaterad, oformaterad eller dold."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปลี่ยนวิธีแสดงข้อความของหนังสือ: จัดรูปแบบ ธรรมดา หรือซ่อน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın metninin nasıl gösterileceğini değiştirir: biçimlendirilmiş, düz veya gizli."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Змінює спосіб показу тексту книги: форматований, простий або прихований."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کا متن دکھانے کا طریقہ بدلتا ہے: فارمیٹ شدہ، سادہ، یا چھپا ہوا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Thay đổi cách hiển thị văn bản của sách: có định dạng, thuần hoặc ẩn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "更改图书文本的显示方式：带格式、纯文本或隐藏。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "更改書籍文字的顯示方式：格式化、純文字或隱藏。"
+          }
+        }
+      }
+    },
+    "bookContent.showTextAs.label" : {
+      "comment" : "Label of a button on the iPhone's reader screen. VoiceOver reads it followed by its value: \"Formatted text\", \"Plain text\", or \"Hidden\". Each press changes how the book's text is shown to the next of the three.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عرض النص كـ"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "টেক্সট দেখান এভাবে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Text anzeigen als"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show text as"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mostrar texto como"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نمایش متن به‌صورت"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Afficher le texte comme"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הצגת הטקסט בתור"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "टेक्स्ट इस रूप में दिखाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tampilkan teks sebagai"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mostra testo come"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "テキストの表示方法"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "텍스트 표시 방식"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toon tekst als"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pokaż tekst jako"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mostrar texto como"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Показывать текст как"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Visa text som"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แสดงข้อความเป็น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Metni şöyle göster"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Показувати текст як"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن اس طرح دکھائیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hiển thị văn bản dưới dạng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文本显示为"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文字顯示為"
+          }
+        }
+      }
+    },
+    "bookContent.showTextAs.menu" : {
+      "comment" : "Title of a submenu in the Mac's View menu. Its three items choose how the reader window shows the book's text: Formatted Text, Plain Text, or Hidden.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عرض النص كـ"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "টেক্সট দেখান এভাবে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Text anzeigen als"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Show Text As"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mostrar texto como"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نمایش متن به‌صورت"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Afficher le texte comme"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הצגת הטקסט בתור"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "टेक्स्ट इस रूप में दिखाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tampilkan Teks Sebagai"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mostra testo come"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "テキストの表示方法"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "텍스트 표시 방식"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toon tekst als"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pokaż tekst jako"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mostrar texto como"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Показывать текст как"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Visa text som"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "แสดงข้อความเป็น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Metni Şöyle Göster"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Показувати текст як"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن اس طرح دکھائیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hiển thị văn bản dưới dạng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文本显示为"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "文字顯示為"
+          }
+        }
+      }
+    },
+    "bookContent.spokenPassageNeedsFormattedText" : {
+      "comment" : "Announced by VoiceOver when the Go to Spoken Passage command is used while the reader shows plain text or no text. %@ is the command's name, \"Go to Spoken Passage\" in English.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يعمل «%@» في النص المنسّق."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” ফরম্যাট করা টেক্সটে কাজ করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ funktioniert in formatiertem Text."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ works in formatted text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» funciona en el texto con formato."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» در متن قالب‌بندی‌شده کار می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » fonctionne dans le texte mis en forme."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "״%@״ פועל בטקסט מעוצב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” फ़ॉर्मैट किए गए टेक्स्ट में काम करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” berfungsi dalam teks berformat."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” funziona nel testo formattato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」は書式付きテキストで使用できます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%@’은(는) 서식 있는 텍스트에서 작동합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘%@’ werkt in opgemaakte tekst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Polecenie „%@” działa w tekście sformatowanym."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” funciona no texto formatado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Команда «%@» работает в форматированном тексте."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” fungerar i formaterad text."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” ใช้ได้ในข้อความที่จัดรูปแบบ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” biçimlendirilmiş metinde çalışır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Команда «%@» працює у форматованому тексті."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@“ فارمیٹ شدہ متن میں کام کرتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” hoạt động trong văn bản có định dạng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”适用于带格式文本。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」適用於格式化文字。"
           }
         }
       }
@@ -168309,6 +170337,162 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "daisyAudio.untitledSection" : {
+      "comment" : "Heading in a talking book whose navigation names it in audio only, made at import. %@ is the heading's place among the book's headings, an identifier written without digit grouping.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "القسم %@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বিভাগ %@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abschnitt %@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Section %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sección %@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بخش %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Section %@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קטע %@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "खंड %@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bagian %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sezione %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "セクション %@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "섹션 %@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sectie %@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sekcja %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seção %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Раздел %@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Avsnitt %@"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ส่วนที่ %@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bölüm %@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Розділ %@"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "حصہ %@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Phần %@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "第 %@ 节"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "第 %@ 節"
           }
         }
       }
@@ -338978,157 +341162,157 @@
       }
     },
     "importProgress.noBookInFolder" : {
-      "comment" : "What the library says as a folder chosen to import holds no DAISY book and no audio tracks. %@ is the folder's name. A sentence about what it holds follows.",
+      "comment" : "What the library says as a folder chosen to import holds no unpacked book and no audio tracks. %@ is the folder's name. A sentence about what it holds follows.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "لا تحتوي “%@” على كتاب DAISY ولا على مقاطع صوتية تُستورد ككتاب واحد."
+            "value" : "لا تحتوي “%@” على كتاب غير مضغوط ولا على مقاطع صوتية تُستورد ككتاب واحد."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”-এ একটি বই হিসেবে আমদানি করার মতো কোনো DAISY বই বা অডিও ট্র্যাক নেই।"
+            "value" : "“%@”-এ একটি বই হিসেবে আমদানি করার মতো কোনো আনপ্যাক করা বই বা অডিও ট্র্যাক নেই।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "„%@“ enthält kein DAISY-Buch und keine Audiotracks, die sich als ein Buch importieren lassen."
+            "value" : "„%@“ enthält kein entpacktes Buch und keine Audiotracks, die sich als ein Buch importieren lassen."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” holds no DAISY book and no audio tracks to import as one book."
+            "value" : "“%@” holds no unpacked book and no audio tracks to import as one book."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” no contiene ningún libro DAISY ni pistas de audio para importar como un solo libro."
+            "value" : "“%@” no contiene ningún libro desempaquetado ni pistas de audio para importar como un solo libro."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "«%@» کتاب DAISY یا تراک صوتی برای وارد کردن به‌صورت یک کتاب ندارد."
+            "value" : "«%@» کتاب بازشده یا تراک صوتی برای وارد کردن به‌صورت یک کتاب ندارد."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » ne contient ni livre DAISY ni piste audio à importer comme un seul livre."
+            "value" : "« %@ » ne contient ni livre décompressé ni piste audio à importer comme un seul livre."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” אינו מכיל ספר DAISY ולא רצועות שמע לייבוא כספר אחד."
+            "value" : "“%@” אינו מכיל ספר לא ארוז ולא רצועות שמע לייבוא כספר אחד."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” में कोई DAISY पुस्तक या ऑडियो ट्रैक नहीं है जिसे एक पुस्तक के रूप में आयात किया जा सके।"
+            "value" : "“%@” में कोई अनपैक की गई पुस्तक या ऑडियो ट्रैक नहीं है जिसे एक पुस्तक के रूप में आयात किया जा सके।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” tidak berisi buku DAISY maupun trek audio untuk diimpor sebagai satu buku."
+            "value" : "“%@” tidak berisi buku yang diekstrak maupun trek audio untuk diimpor sebagai satu buku."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” non contiene alcun libro DAISY né tracce audio da importare come un unico libro."
+            "value" : "“%@” non contiene alcun libro non compresso né tracce audio da importare come un unico libro."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」には、1冊のブックとして読み込める DAISY ブックもオーディオトラックもありません。"
+            "value" : "「%@」には、1冊のブックとして読み込める展開済みのブックもオーディオトラックもありません。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”에는 책으로 가져올 DAISY 책이나 오디오 트랙이 없습니다."
+            "value" : "“%@”에는 책으로 가져올 압축을 푼 책이나 오디오 트랙이 없습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” bevat geen DAISY-boek en geen audiotracks om als één boek te importeren."
+            "value" : "“%@” bevat geen uitgepakt boek en geen audiotracks om als één boek te importeren."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "„%@” nie zawiera książki DAISY ani ścieżek audio do zaimportowania jako jedna książka."
+            "value" : "„%@” nie zawiera rozpakowanej książki ani ścieżek audio do zaimportowania jako jedna książka."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” não contém nenhum livro DAISY nem faixas de áudio para importar como um livro."
+            "value" : "“%@” não contém nenhum livro descompactado nem faixas de áudio para importar como um livro."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "В «%@» нет ни книги DAISY, ни аудиодорожек, которые можно импортировать как одну книгу."
+            "value" : "В «%@» нет ни распакованной книги, ни аудиодорожек, которые можно импортировать как одну книгу."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "”%@” innehåller ingen DAISY-bok och inga ljudspår som kan importeras som en bok."
+            "value" : "”%@” innehåller ingen uppackad bok och inga ljudspår som kan importeras som en bok."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” ไม่มีหนังสือ DAISY และไม่มีแทร็กเสียงที่จะนำเข้าเป็นหนังสือหนึ่งเล่ม"
+            "value" : "“%@” ไม่มีหนังสือที่แตกไฟล์แล้วและไม่มีแทร็กเสียงที่จะนำเข้าเป็นหนังสือหนึ่งเล่ม"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” içinde tek kitap olarak içe aktarılacak DAISY kitabı veya ses parçası yok."
+            "value" : "“%@” içinde tek kitap olarak içe aktarılacak açılmış kitap veya ses parçası yok."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "У «%@» немає ні книги DAISY, ні аудіодоріжок, які можна імпортувати як одну книгу."
+            "value" : "У «%@» немає ні розпакованої книги, ні аудіодоріжок, які можна імпортувати як одну книгу."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” میں کوئی DAISY کتاب یا آڈیو ٹریکس نہیں جنہیں ایک کتاب کے طور پر درآمد کیا جا سکے۔"
+            "value" : "“%@” میں کوئی ان پیک کی ہوئی کتاب یا آڈیو ٹریکس نہیں جنہیں ایک کتاب کے طور پر درآمد کیا جا سکے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” không chứa sách DAISY nào và không có bản âm thanh nào để nhập thành một sách."
+            "value" : "“%@” không chứa sách đã giải nén nào và không có bản âm thanh nào để nhập thành một sách."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”中没有可作为一本图书导入的 DAISY 图书或音轨。"
+            "value" : "“%@”中没有可作为一本图书导入的已解压图书或音轨。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」中沒有可輸入為一本書的 DAISY 書籍或音軌。"
+            "value" : "「%@」中沒有可輸入為一本書的已解壓縮書籍或音軌。"
           }
         }
       }
@@ -480638,157 +482822,157 @@
       }
     },
     "libraryViewModel.makeDAISYFolderPanel.audiobook" : {
-      "comment" : "Message of the panel that chooses folders to import. ncc.html and .opf are file names inside a DAISY book.",
+      "comment" : "Message of the panel that chooses folders to import. EPUB, Word, OpenDocument, and DAISY are format names; ncc.html and .opf are file names inside a DAISY book.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اختر كل مجلد تريد استيراده: مجلد كتاب DAISY، وفيه ملف ncc.html أو .opf، أو مجلد مقاطع صوتية يصبح كتابًا صوتيًا واحدًا."
+            "value" : "اختر كل مجلد تريد استيراده: كتابًا محفوظًا غير مضغوط في مجلده (ملف EPUB أو Word أو OpenDocument، أو كتاب DAISY مع ملف ncc.html أو .opf)، أو مجلد مقاطع صوتية يصبح كتابًا صوتيًا واحدًا."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "আমদানির জন্য প্রতিটি ফোল্ডার বেছে নিন: ncc.html বা .opf ফাইলসহ একটি DAISY বইয়ের ফোল্ডার, অথবা অডিও ট্র্যাকের একটি ফোল্ডার, যা একটি অডিওবুক হয়ে যায়।"
+            "value" : "আমদানির জন্য প্রতিটি ফোল্ডার বেছে নিন: নিজের ফোল্ডারে আনপ্যাক করা অবস্থায় রাখা একটি বই (EPUB, Word বা OpenDocument ফাইল, অথবা ncc.html বা .opf ফাইলসহ একটি DAISY বই), অথবা অডিও ট্র্যাকের একটি ফোল্ডার, যা একটি অডিওবুক হয়ে যায়।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wähle jeden Ordner, der importiert werden soll: den Ordner eines DAISY-Buchs mit seiner Datei ncc.html oder .opf oder einen Ordner mit Audiotracks, aus dem ein Hörbuch wird."
+            "value" : "Wähle jeden Ordner, der importiert werden soll: ein entpackt in seinem Ordner liegendes Buch (ein EPUB, eine Word- oder OpenDocument-Datei oder ein DAISY-Buch mit seiner Datei ncc.html oder .opf) oder einen Ordner mit Audiotracks, aus dem ein Hörbuch wird."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Choose each folder to import: a DAISY book's folder, with its ncc.html or .opf file, or a folder of audio tracks, which becomes one audiobook."
+            "value" : "Choose each folder to import: a book kept unpacked in its folder (an EPUB, a Word or OpenDocument file, or a DAISY book with its ncc.html or .opf file), or a folder of audio tracks, which becomes one audiobook."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Elige cada carpeta que quieras importar: la carpeta de un libro DAISY, con su archivo ncc.html o .opf, o una carpeta de pistas de audio, que se convierte en un solo audiolibro."
+            "value" : "Elige cada carpeta que quieras importar: un libro guardado desempaquetado en su carpeta (un EPUB, un archivo de Word u OpenDocument, o un libro DAISY con su archivo ncc.html o .opf), o una carpeta de pistas de audio, que se convierte en un solo audiolibro."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "هر پوشه را برای وارد کردن انتخاب کنید: پوشه‌ی کتاب DAISY همراه با فایل ncc.html یا .opf، یا پوشه‌ای از تراک‌های صوتی که یک کتاب صوتی می‌شود."
+            "value" : "هر پوشه را برای وارد کردن انتخاب کنید: کتابی که بازشده در پوشه‌اش نگهداری می‌شود (فایل EPUB، Word یا OpenDocument، یا کتاب DAISY همراه با فایل ncc.html یا .opf)، یا پوشه‌ای از تراک‌های صوتی که یک کتاب صوتی می‌شود."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Choisissez chaque dossier à importer : le dossier d’un livre DAISY, avec son fichier ncc.html ou .opf, ou un dossier de pistes audio, qui devient un livre audio."
+            "value" : "Choisissez chaque dossier à importer : un livre conservé décompressé dans son dossier (un EPUB, un fichier Word ou OpenDocument, ou un livre DAISY avec son fichier ncc.html ou .opf), ou un dossier de pistes audio, qui devient un livre audio."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "בחר כל תיקייה לייבוא: תיקיית ספר DAISY, עם קובץ ncc.html או .opf, או תיקייה של רצועות שמע, שהופכת לספר שמע אחד."
+            "value" : "בחר כל תיקייה לייבוא: ספר ששמור לא ארוז בתיקייה שלו (קובץ EPUB, Word או OpenDocument, או ספר DAISY עם קובץ ncc.html או .opf), או תיקייה של רצועות שמע, שהופכת לספר שמע אחד."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "आयात करने के लिए हर फ़ोल्डर चुनें: DAISY पुस्तक का फ़ोल्डर, जिसमें उसकी ncc.html या .opf फ़ाइल हो, या ऑडियो ट्रैक का फ़ोल्डर, जो एक ऑडियोबुक बन जाता है।"
+            "value" : "आयात करने के लिए हर फ़ोल्डर चुनें: अपने फ़ोल्डर में अनपैक रूप में रखी पुस्तक (EPUB, Word या OpenDocument फ़ाइल, या ncc.html या .opf फ़ाइल वाली DAISY पुस्तक), या ऑडियो ट्रैक का फ़ोल्डर, जो एक ऑडियोबुक बन जाता है।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Pilih setiap folder yang akan diimpor: folder buku DAISY, dengan file ncc.html atau .opf-nya, atau folder berisi trek audio, yang menjadi satu buku audio."
+            "value" : "Pilih setiap folder yang akan diimpor: buku yang disimpan dalam keadaan diekstrak di foldernya (file EPUB, Word, atau OpenDocument, atau buku DAISY dengan file ncc.html atau .opf-nya), atau folder berisi trek audio, yang menjadi satu buku audio."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Scegli ogni cartella da importare: la cartella di un libro DAISY, con il suo file ncc.html o .opf, o una cartella di tracce audio, che diventa un solo audiolibro."
+            "value" : "Scegli ogni cartella da importare: un libro conservato non compresso nella sua cartella (un EPUB, un file Word o OpenDocument, o un libro DAISY con il suo file ncc.html o .opf), o una cartella di tracce audio, che diventa un solo audiolibro."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "読み込むフォルダを選択してください。ncc.html または .opf ファイルのある DAISY ブックのフォルダ、またはオーディオトラックのフォルダ（1つのオーディオブックになります）を選択できます。"
+            "value" : "読み込むフォルダを選択してください。フォルダに展開された状態のブック（EPUB、Word または OpenDocument ファイル、あるいは ncc.html または .opf ファイルのある DAISY ブック）、またはオーディオトラックのフォルダ（1つのオーディオブックになります）を選択できます。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "가져올 폴더를 각각 선택하십시오. ncc.html 또는 .opf 파일이 있는 DAISY 책 폴더나, 하나의 오디오북이 되는 오디오 트랙 폴더를 선택할 수 있습니다."
+            "value" : "가져올 폴더를 각각 선택하십시오. 폴더에 압축을 푼 상태로 들어 있는 책(EPUB, Word 또는 OpenDocument 파일, 또는 ncc.html 또는 .opf 파일이 있는 DAISY 책)이나, 하나의 오디오북이 되는 오디오 트랙 폴더를 선택할 수 있습니다."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Kies elke map om te importeren: de map van een DAISY-boek, met het bestand ncc.html of .opf, of een map met audiotracks, die één luisterboek wordt."
+            "value" : "Kies elke map om te importeren: een boek dat uitgepakt in zijn map staat (een EPUB, een Word- of OpenDocument-bestand, of een DAISY-boek met het bestand ncc.html of .opf), of een map met audiotracks, die één luisterboek wordt."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wybierz każdy folder do zaimportowania: folder książki DAISY z plikiem ncc.html lub .opf albo folder ze ścieżkami audio, który stanie się jednym audiobookiem."
+            "value" : "Wybierz każdy folder do zaimportowania: rozpakowaną książkę w jej folderze (EPUB, plik Word lub OpenDocument albo książkę DAISY z plikiem ncc.html lub .opf) albo folder ze ścieżkami audio, który stanie się jednym audiobookiem."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Escolha cada pasta a importar: a pasta de um livro DAISY, com seu arquivo ncc.html ou .opf, ou uma pasta de faixas de áudio, que se torna um audiolivro."
+            "value" : "Escolha cada pasta a importar: um livro guardado descompactado em sua pasta (um EPUB, um arquivo do Word ou OpenDocument, ou um livro DAISY com seu arquivo ncc.html ou .opf), ou uma pasta de faixas de áudio, que se torna um audiolivro."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Выберите каждую папку для импорта: папку книги DAISY с файлом ncc.html или .opf либо папку с аудиодорожками, которая станет одной аудиокнигой."
+            "value" : "Выберите каждую папку для импорта: распакованную в своей папке книгу (EPUB, файл Word или OpenDocument либо книгу DAISY с файлом ncc.html или .opf) или папку с аудиодорожками, которая станет одной аудиокнигой."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Välj varje mapp som ska importeras: en DAISY-boks mapp med dess ncc.html- eller .opf-fil, eller en mapp med ljudspår, som blir en ljudbok."
+            "value" : "Välj varje mapp som ska importeras: en bok som ligger uppackad i sin mapp (en EPUB, en Word- eller OpenDocument-fil eller en DAISY-bok med dess ncc.html- eller .opf-fil), eller en mapp med ljudspår, som blir en ljudbok."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เลือกแต่ละโฟลเดอร์ที่จะนำเข้า: โฟลเดอร์ของหนังสือ DAISY ที่มีไฟล์ ncc.html หรือ .opf หรือโฟลเดอร์ของแทร็กเสียง ซึ่งจะกลายเป็นหนังสือเสียงหนึ่งเล่ม"
+            "value" : "เลือกแต่ละโฟลเดอร์ที่จะนำเข้า: หนังสือที่เก็บแบบแตกไฟล์ไว้ในโฟลเดอร์ของมัน (ไฟล์ EPUB, Word หรือ OpenDocument หรือหนังสือ DAISY ที่มีไฟล์ ncc.html หรือ .opf) หรือโฟลเดอร์ของแทร็กเสียง ซึ่งจะกลายเป็นหนังสือเสียงหนึ่งเล่ม"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "İçe aktarılacak her klasörü seçin: ncc.html veya .opf dosyası olan bir DAISY kitabının klasörü ya da tek bir sesli kitap olacak bir ses parçaları klasörü."
+            "value" : "İçe aktarılacak her klasörü seçin: klasöründe açılmış olarak duran bir kitap (EPUB, Word veya OpenDocument dosyası ya da ncc.html veya .opf dosyası olan bir DAISY kitabı) ya da tek bir sesli kitap olacak bir ses parçaları klasörü."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Виберіть кожну папку для імпорту: папку книги DAISY з файлом ncc.html або .opf чи папку з аудіодоріжками, яка стане однією аудіокнигою."
+            "value" : "Виберіть кожну папку для імпорту: розпаковану у своїй папці книгу (EPUB, файл Word або OpenDocument чи книгу DAISY з файлом ncc.html або .opf) або папку з аудіодоріжками, яка стане однією аудіокнигою."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "درآمد کرنے کے لیے ہر فولڈر منتخب کریں: DAISY کتاب کا فولڈر، جس میں اس کی ncc.html یا opf فائل ہو، یا آڈیو ٹریکس کا فولڈر، جو ایک آڈیو بک بنتا ہے۔"
+            "value" : "درآمد کرنے کے لیے ہر فولڈر منتخب کریں: اپنے فولڈر میں ان پیک حالت میں رکھی کتاب (EPUB، Word یا OpenDocument فائل، یا ncc.html یا .opf فائل والی DAISY کتاب)، یا آڈیو ٹریکس کا فولڈر، جو ایک آڈیو بک بنتا ہے۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Chọn từng thư mục cần nhập: thư mục của một sách DAISY, có tệp ncc.html hoặc .opf, hoặc một thư mục các bản âm thanh, sẽ thành một sách nói."
+            "value" : "Chọn từng thư mục cần nhập: sách được lưu ở dạng đã giải nén trong thư mục của nó (tệp EPUB, Word hoặc OpenDocument, hoặc sách DAISY có tệp ncc.html hoặc .opf), hoặc một thư mục các bản âm thanh, sẽ thành một sách nói."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "选取要导入的每个文件夹：DAISY 图书的文件夹（含 ncc.html 或 .opf 文件），或音轨文件夹（将成为一本有声书）。"
+            "value" : "选取要导入的每个文件夹：以已解压形式存放在其文件夹中的图书（EPUB、Word 或 OpenDocument 文件，或含 ncc.html 或 .opf 文件的 DAISY 图书），或音轨文件夹（将成为一本有声书）。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "選擇要輸入的每個檔案夾：DAISY 書籍的檔案夾（含其 ncc.html 或 .opf 檔案），或音軌檔案夾（會成為一本有聲書）。"
+            "value" : "選擇要輸入的每個檔案夾：以已解壓縮形式存放在其檔案夾中的書籍（EPUB、Word 或 OpenDocument 檔案，或含 ncc.html 或 .opf 檔案的 DAISY 書籍），或音軌檔案夾（會成為一本有聲書）。"
           }
         }
       }
@@ -675793,6 +677977,162 @@
         }
       }
     },
+    "shortcutAction.title.goToSpokenPassage" : {
+      "comment" : "Name of a keyboard shortcut action, listed in Settings in the Navigation group and read by VoiceOver. In a reader showing formatted text, it moves keyboard focus and VoiceOver to the paragraph being spoken. Also the title of the menu command of the same name, and of the same command in the iPhone reader's Book Actions menu.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "الانتقال إلى المقطع المنطوق"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "উচ্চারিত অংশে যান"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zur gesprochenen Stelle springen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Go to Spoken Passage"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ir al pasaje hablado"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "رفتن به بخش در حال خوانده‌شدن"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aller au passage en cours de lecture"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מעבר לקטע המוקרא"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "बोले जा रहे अंश पर जाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buka Bagian yang Diucapkan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vai al passaggio letto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "読み上げ中の箇所へ移動"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "읽고 있는 구절로 이동"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ga naar gesproken passage"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przejdź do czytanego fragmentu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ir para o trecho falado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перейти к произносимому фрагменту"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gå till det upplästa stycket"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไปที่ข้อความที่กำลังอ่านออกเสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Seslendirilen Bölüme Git"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перейти до фрагмента, що озвучується"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بولے جا رہے حصے پر جائیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đến đoạn đang đọc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "前往正在朗读的段落"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "前往正在朗讀的段落"
+          }
+        }
+      }
+    },
     "shortcutAction.title.goToView1" : {
       "comment" : "Name of a keyboard shortcut action, listed in Settings in the Library group and read by VoiceOver. Shows the first view of the Library window's View pop-up; the number is part of the name.",
       "extractionState" : "manual",
@@ -677973,6 +680313,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "將書籍上移"
+          }
+        }
+      }
+    },
+    "shortcutAction.title.moveContentAndControls" : {
+      "comment" : "Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. In a reader window it moves keyboard focus and VoiceOver from the book's text, which VoiceOver calls \"Book content\", to the Play button in the group VoiceOver calls \"Playback controls\", or back.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "التنقل بين محتوى الكتاب وعناصر التحكم في التشغيل"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ের বিষয়বস্তু ও প্লেব্যাক নিয়ন্ত্রণের মধ্যে যান"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zwischen Buchinhalt und Wiedergabesteuerung wechseln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move Between Book Content and Playback Controls"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Moverse entre el contenido del libro y los controles de reproducción"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جابه‌جایی بین محتوای کتاب و کنترل‌های پخش"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Naviguer entre le contenu du livre et les commandes de lecture"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מעבר בין תוכן הספר לפקדי הניגון"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक की सामग्री और प्लेबैक कंट्रोल के बीच जाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Berpindah antara Isi Buku dan Kontrol Pemutaran"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Passa tra contenuto del libro e controlli di riproduzione"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックの内容と再生コントロールの間を移動"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책 내용과 재생 컨트롤 사이 이동"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wissel tussen boekinhoud en afspeelbediening"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przejdź między zawartością książki a elementami sterującymi odtwarzaniem"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mover entre o conteúdo do livro e os controles de reprodução"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перейти между содержимым книги и элементами управления воспроизведением"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Flytta mellan bokinnehåll och uppspelningskontroller"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ย้ายระหว่างเนื้อหาหนังสือและตัวควบคุมการเล่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitap İçeriği ve Oynatma Denetimleri Arasında Geç"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перейти між вмістом книги та елементами керування відтворенням"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کے مواد اور پلے بیک کنٹرولز کے درمیان جائیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chuyển giữa nội dung sách và điều khiển phát lại"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在图书内容和播放控制之间移动"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在書籍內容和播放控制項之間移動"
           }
         }
       }
@@ -682341,6 +684837,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "朗讀資訊"
+          }
+        }
+      }
+    },
+    "shortcutAction.title.switchBookContent" : {
+      "comment" : "Name of a keyboard shortcut action, listed in Settings in the Panels group and read by VoiceOver. In a reader window it switches the book's text between formatted text (with headings, paragraphs, and page breaks) and plain text.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "التبديل بين النص المنسّق والنص العادي"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফরম্যাট করা ও সাধারণ টেক্সট বদলান"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zwischen formatiertem und reinem Text wechseln"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch Formatted and Plain Text"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alternar texto con formato y sin formato"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جابه‌جایی بین متن قالب‌بندی‌شده و متن ساده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Basculer entre texte mis en forme et texte brut"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "החלפה בין טקסט מעוצב לטקסט פשוט"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ॉर्मैट किया गया और सादा टेक्स्ट बदलें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Beralih antara Teks Berformat dan Teks Biasa"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alterna testo formattato e testo semplice"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書式付きテキストとプレーンテキストを切り替える"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "서식 있는 텍스트와 일반 텍스트 전환"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wissel tussen opgemaakte en platte tekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przełącz tekst sformatowany i zwykły"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alternar entre texto formatado e texto simples"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Переключить форматированный и простой текст"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Växla mellan formaterad och oformaterad text"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สลับข้อความที่จัดรูปแบบและข้อความธรรมดา"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Biçimlendirilmiş ve Düz Metin Arasında Geçiş Yap"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перемкнути форматований і простий текст"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فارمیٹ شدہ اور سادہ متن کے درمیان تبدیل کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chuyển giữa văn bản có định dạng và văn bản thuần"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "切换带格式文本和纯文本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "切換格式化文字和純文字"
           }
         }
       }

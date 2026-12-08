@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Two small DAISY books kept as loose files, each with files beside it
 /// that are not part of it, for the tests of package import (TODO I02).

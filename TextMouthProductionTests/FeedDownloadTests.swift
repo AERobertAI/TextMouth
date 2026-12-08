@@ -2,6 +2,8 @@ import Combine
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
+@testable import TextMouthParsers
 
 /// Downloading feed items (FR03), against a stub server: an episode becomes
 /// an audiobook in its feed's folder through the import pipeline, a video

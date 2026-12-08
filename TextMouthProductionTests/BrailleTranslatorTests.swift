@@ -1,6 +1,9 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Tests for `BrailleTranslator` (FMT21): the paragraphs of the format
 /// samples translated by the real helper in both directions, and the

@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A feed's item rows (FR11, branch C): an item whose package kept the
 /// listener's place after its file went says how far it got, the time

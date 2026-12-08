@@ -1,6 +1,8 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A book's text cache (content.md) and its index are trusted only while
 /// they still describe the source they came from and each other (TODO T07).

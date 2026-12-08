@@ -1,4 +1,6 @@
 import SwiftUI
+import TextMouthBase
+import TextMouthSearch
 
 @main
 struct TextMouthApp: App {
@@ -9,17 +11,23 @@ struct TextMouthApp: App {
     @StateObject private var soundEffectService = SoundEffectService()
     @StateObject private var libraryWindowRouter = LibraryWindowRouter.shared
 
-    /// Installs the real cloud services (FR02) before anything else runs.
+    /// Installs the lower modules' seams (FR76) and the real cloud services
+    /// (FR02) before anything else runs.
     /// The app's initializer is the earliest point: SwiftUI creates the
     /// library model above before `applicationWillFinishLaunching`, and the
     /// library's launch checks use the services.
     init() {
+        // The lower modules' seams (FR76), the diagnostic log's files first, before anything logs.
+        LaunchSeams.install()
         // The interface-text engine's problems (a missing or damaged pack, an unknown ID) go to the debug log.
         InterfaceText.reportProblemsToDiagnosticLog()
         CloudServices.installSystemServices()
         // A book another device has and this Mac has not fetched answers as a
         // cloud book: In Cloud, Download Now (FR43).
         CloudServices.bookStorage = StoreBookStorage(wrapping: CloudServices.bookStorage)
+        // Search Library reaches books' files as maintenance does, never
+        // downloading one (FR02).
+        LibrarySearchFiles.install(MaintenanceFileAccess.live)
     }
 
     var body: some Scene {
@@ -52,6 +60,8 @@ struct TextMouthApp: App {
             // Edit > Find > Search Library…, with its key in force.
             EditCommands(shortcuts: shortcutManager)
             PlaybackCommands(shortcuts: shortcutManager)
+            // View > Show Text As (FR78).
+            ViewCommands(settings: settingsViewModel)
             NavigationCommands()
             LibraryCommands(shortcuts: shortcutManager)
             BookmarkCommands()

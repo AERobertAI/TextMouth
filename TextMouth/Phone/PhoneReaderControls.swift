@@ -1,4 +1,7 @@
 import Foundation
+import TextMouthBase
+import TextMouthExport
+import TextMouthParsers
 
 /// Every word and trait of every reader control, for a plain state (the
 /// spec's sections under "The reader", from "Book content" to "Skip
@@ -122,6 +125,15 @@ enum PhoneReaderControls {
             return PhoneControlDescription(label: PhoneReaderVocabulary.skipBackward(by: state.unit), traits: .button)
         case .skipForward:
             return PhoneControlDescription(label: PhoneReaderVocabulary.skipForward(by: state.unit), traits: .button)
+        case .showTextAs:
+            // "Show text as, Formatted text, button" (FR78): the way in
+            // force is its value, read when VoiceOver asks.
+            return PhoneControlDescription(
+                label: BookContentWording.showTextAsLabel,
+                value: BookContentWording.value(for: state.textShownAs),
+                hint: BookContentWording.showTextAsHint,
+                traits: .button
+            )
         }
     }
 
@@ -212,6 +224,28 @@ enum PhoneReaderControls {
     static func bookContentHeight(scaled: Double, visible: Double) -> Double {
         guard visible > 0 else { return scaled }
         return min(scaled, visible * bookContentShareOfScreen)
+    }
+
+    // MARK: - What Stands in Book Content's Place
+
+    /// What the reader's screen shows in Book content's place (FR78): the
+    /// choice in force for a text book, and the plain text for an audiobook.
+    /// While the book loads, or waits behind its password panel (FR41),
+    /// there is no chapter to format, so the plain text stands in for
+    /// formatted text, with its "Loading Moby-Dick". Under the panel, an
+    /// empty formatted view would let the iPhone's rule of frames take
+    /// VoiceOver on the panel for VoiceOver in the text
+    /// (`PhoneFormattedFocusWatcher`), keeping the screen awake and counting
+    /// a book never unlocked as read.
+    ///
+    /// - Parameters:
+    ///   - mode: The choice in force (`SettingsViewModel.bookContentMode`).
+    ///   - isAudioBook: Whether the book is an audiobook.
+    ///   - isLoading: Whether the book is still loading.
+    ///   - isLocked: Whether the book's password panel is up.
+    static func textShown(mode: BookContentMode, isAudioBook: Bool, isLoading: Bool, isLocked: Bool) -> BookContentMode {
+        let shown = mode.shown(forAudiobook: isAudioBook)
+        return shown == .formatted && (isLoading || isLocked) ? .plain : shown
     }
 
     // MARK: - Go To

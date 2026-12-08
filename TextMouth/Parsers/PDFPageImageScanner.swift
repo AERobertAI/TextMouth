@@ -20,11 +20,11 @@ import Foundation
 /// Clipping paths are not followed, so an image clipped to part of itself
 /// is reported at its full size. A caller that renders the page there, as the
 /// parser does, still sees only what the page shows.
-enum PDFPageImageScanner {
+package enum PDFPageImageScanner {
     /// How deeply form XObjects may nest before the scanner stops entering
     /// them. Real documents nest a few levels at most; the limit stops a
     /// damaged file whose form draws itself from recursing forever.
-    static let maximumFormDepth = 8
+    package static let maximumFormDepth = 8
 
     /// The rectangle each image on `page` occupies, in the page's default
     /// user space (the coordinates of its media box, before the page's
@@ -33,7 +33,7 @@ enum PDFPageImageScanner {
     /// rectangle that holds it. Empty when the page draws no images, or in
     /// the unlikely case that Core Graphics cannot set up a scan, which
     /// leaves the page to be read from its embedded text alone.
-    static func imageRects(on page: CGPDFPage) -> [CGRect] {
+    package static func imageRects(on page: CGPDFPage) -> [CGRect] {
         guard let operators = makeOperatorTable() else { return [] }
         defer { CGPDFOperatorTableRelease(operators) }
         let state = ScanState(operators: operators)

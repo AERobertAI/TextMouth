@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
+@testable import TextMouthBase
 
 /// The feed engine's models and records (FR03): an item's identity, its
 /// download state and how its record writes it, the link from a book's

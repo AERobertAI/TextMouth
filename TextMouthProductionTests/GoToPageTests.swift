@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Go to Page… and the page on the reader screen (PG03): the field's answer
 /// for a page typed as the book numbers it, what it refuses, the jump and

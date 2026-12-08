@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// The Library's views in their order (design section 2): the views this
 /// TextMouth can read, and, in their places, the entries it cannot, such as

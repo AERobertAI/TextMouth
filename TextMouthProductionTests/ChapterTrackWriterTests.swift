@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Chapters written into a converted .m4a's chapter track (FMT17,
 /// `ChapterTrackWriter`): AAC and Apple Lossless files made here gain the

@@ -3,20 +3,22 @@ import XCTest
 /// The reader, as XCUITest reads it in the simulator, opened on a text book
 /// sent to the app: its 21 elements in the spec's order (under "VoiceOver's
 /// order"), what its controls hold before anything is pressed, and Apple's
-/// accessibility audit. Nothing in the reader is pressed here: Play, which plays,
+/// accessibility audit. Nothing that sounds is pressed here: Play, which plays,
 /// is pressed in `PlaybackUITests` (it runs only where sound is allowed), and
-/// Where Am I? speaks, so no test presses it.
+/// Where Am I? speaks, so no test presses it. Book Actions and Show text as,
+/// which are silent, are pressed.
 final class ReaderUITests: TextMouthUITestCase {
 
     /// The reader's elements after Back and the title, in the spec's order:
     /// Book content, then Skip backward, Play, and Skip forward (FR54), then
-    /// the grid. A skip button's label names the unit, so only its start is
-    /// fixed.
+    /// the grid, Show text as last (FR78). A skip button's label names the
+    /// unit, so only its start is fixed.
     static let controls = [
         "Book content", "Skip backward…", "Play", "Skip forward…",
         "Where Am I?", "Navigation unit", "Speed",
         "Add bookmark", "Bookmarks", "Headings",
         "Go To", "Return to previous reading position", "Book Actions",
+        "Show text as",
     ]
 
     /// Labels gone from the reader: the heading buttons, for everyone (FR54).
@@ -94,6 +96,109 @@ final class ReaderUITests: TextMouthUITestCase {
         let play = try XCTUnwrap(elements.first { $0.label == "Play" })
         XCTAssertGreaterThan(elements[index].frame.height, play.frame.height, "Book content is smaller than Play")
     }
+
+    // MARK: - Show Text As (FR78)
+
+    /// The text book Show text as is tried on, its title its file's name.
+    /// Alice opens on its cover, a chapter with one picture and no words,
+    /// where neither way of showing the text has any to find, so this book's
+    /// first chapter is words alone.
+    private static let sampleTitle = "Show Text Sample"
+    /// Its text: two paragraphs, so the formatted text holds two blocks.
+    private static let sampleText = """
+        The ferry left the north pier at seven, its deck stacked with crates of oranges.
+
+        On the far bank a brass band was tuning up for the evening.
+
+        """
+
+    /// Show text as starts at "Plain text" and each press shows the book's
+    /// text the next way, in Book content's place:
+    /// - "Formatted text": a web view holding the book's own words (its
+    ///   first text is found in what the plain text held), before Play's row;
+    /// - "Hidden": no text at all, and every other control in its place;
+    /// - "Plain text" again: the screen as it began.
+    /// Play is reached in each. Nothing here sounds: the book stays paused.
+    func testShowTextAsGoesThroughItsThreeWays() throws {
+        let book = try writeFileToSend(named: "\(Self.sampleTitle).txt", data: Data(Self.sampleText.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: book)
+        let button = app.buttons["Show text as"]
+        XCTAssertTrue(button.appears(within: Self.patience), "No Show text as on the reader:\n\(app.debugDescription)")
+        // The choice is kept between launches: put Plain text back whatever
+        // happens, so no later test opens a reader without its plain text.
+        addTeardownBlock { @MainActor in
+            for _ in 0..<3 where button.exists && (button.value as? String) != "Plain text" {
+                button.tap()
+                _ = Self.waitForChange(of: button)
+            }
+        }
+        XCTAssertEqual(button.value as? String, "Plain text", "Show text as does not start at Plain text")
+        let plainElements = try elementsInOrder(of: app)
+        let plain = try XCTUnwrap(plainElements.first { $0.label == "Book content" }?.value, "Book content holds no text")
+
+        // Formatted text.
+        try press(button, expecting: "Formatted text", in: app)
+        let web = app.webViews.firstMatch
+        XCTAssertTrue(web.waitForExistence(timeout: Self.patience), "No web view for the formatted text:\n\(app.debugDescription)")
+        let firstText = web.staticTexts.firstMatch
+        XCTAssertTrue(firstText.waitForExistence(timeout: Self.patience), "The formatted text holds no words:\n\(app.debugDescription)")
+        let words = Self.squeezed(firstText.label)
+        print("FORMATTED_UI texts=\(web.staticTexts.count) firstLength=\(words.count)")
+        XCTAssertFalse(words.isEmpty, "The formatted text's first element has no words")
+        XCTAssertTrue(
+            Self.squeezed(plain).contains(words),
+            "The formatted text's first words are not the book's: \(words.prefix(120))"
+        )
+        XCTAssertFalse(app.textViews["Book content"].exists, "The plain text shows beside the formatted text")
+        let formatted = try elementsInOrder(of: app)
+        assertOrder([firstText.label] + Self.controls.dropFirst(), in: formatted)
+        XCTAssertTrue(app.buttons["Play"].exists, "No Play under the formatted text")
+        XCTAssertGreaterThan(web.frame.height, app.buttons["Play"].frame.height, "The formatted text is smaller than Play")
+        keepScreenshot(of: app, named: "Formatted text")
+
+        // Hidden.
+        try press(button, expecting: "Hidden", in: app)
+        XCTAssertFalse(app.webViews.firstMatch.exists, "The formatted text still shows while hidden")
+        XCTAssertFalse(app.textViews["Book content"].exists, "The plain text shows while hidden")
+        let hidden = try elementsInOrder(of: app)
+        XCTAssertFalse(hidden.contains { $0.label == "Book content" }, "Book content is on the screen while hidden: \(Self.describe(hidden))")
+        assertOrder(["Library", Self.sampleTitle] + Self.controls.dropFirst(), in: hidden)
+        XCTAssertTrue(app.buttons["Play"].isHittable, "Play cannot be reached with the text hidden")
+        keepScreenshot(of: app, named: "Text hidden")
+
+        // Plain text again.
+        try press(button, expecting: "Plain text", in: app)
+        XCTAssertTrue(app.textViews["Book content"].waitForExistence(timeout: Self.patience), "The plain text did not come back")
+        assertOrder(["Library", Self.sampleTitle] + Self.controls, in: try elementsInOrder(of: app))
+        XCTAssertTrue(app.buttons["Play"].exists)
+    }
+
+    /// Taps `button` and waits for its value to become `value`.
+    private func press(_ button: XCUIElement, expecting value: String, in app: XCUIApplication) throws {
+        button.tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: button)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [changed], timeout: Self.patience), .completed,
+            "Show text as never said \(value); it says \(String(describing: button.value)):\n\(app.debugDescription)"
+        )
+    }
+
+    /// Waits up to five seconds for `button`'s value to change from what it
+    /// is now; returns whether it did.
+    @MainActor
+    private static func waitForChange(of button: XCUIElement) -> Bool {
+        let before = button.value as? String ?? ""
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: button)
+        return XCTWaiter().wait(for: [changed], timeout: 5) == .completed
+    }
+
+    /// `text` with each run of white space made one space, and none at its
+    /// ends: a paragraph's words whatever its line breaks.
+    private static func squeezed(_ text: String) -> String {
+        text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    // MARK: - Reading the Tree
 
     /// The first element labeled `label` in `root`'s tree, depth first.
     private static func snapshot(labeled label: String, in root: any XCUIElementSnapshot) -> (any XCUIElementSnapshot)? {

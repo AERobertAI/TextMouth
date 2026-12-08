@@ -9,8 +9,8 @@
 import Foundation
 
 /// An XML document: the portable tree's, on iOS.
-typealias XMLDocument = PortableXMLDocument
+package typealias XMLDocument = PortableXMLDocument
 /// An XML element: the portable tree's, on iOS.
-typealias XMLElement = PortableXMLElement
+package typealias XMLElement = PortableXMLElement
 /// An XML node: the portable tree's, on iOS.
-typealias XMLNode = PortableXMLNode
+package typealias XMLNode = PortableXMLNode

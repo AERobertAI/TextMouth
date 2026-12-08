@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthBase
 
 /// The HTML writer (FMT18) and the XML escaping every XML writer shares.
 ///
@@ -50,6 +52,21 @@ final class HTMLExportWriterTests: XCTestCase {
         let emoji = "I \u{1F469}\u{200D}\u{1F4BB} & \u{1F44D}\u{1F3FD} e\u{301}"
         XCTAssertEqual(XMLEscaping.text(emoji), "I \u{1F469}\u{200D}\u{1F4BB} &amp; \u{1F44D}\u{1F3FD} e\u{301}")
         XCTAssertEqual(XMLEscaping.attribute(emoji), XMLEscaping.text(emoji))
+    }
+
+    /// The length-keeping HTML mode (FR78) escapes the three markup
+    /// characters, writes a carriage return as a reference and NUL as U+FFFD,
+    /// and keeps everything else, the characters XML forbids among them, so
+    /// the text an HTML parser reads back has the length of what went in.
+    func testTheLengthKeepingModeKeepsEveryCharacterAnHTMLParserWouldChange() {
+        XCTAssertEqual(XMLEscaping.lengthKeepingHTML("a & b < c > d \"e\""), "a &amp; b &lt; c &gt; d \"e\"")
+        XCTAssertEqual(XMLEscaping.lengthKeepingHTML("x\r\ny\rz"), "x&#13;\ny&#13;z")
+        XCTAssertEqual(XMLEscaping.lengthKeepingHTML("a\u{0}b"), "a\u{FFFD}b")
+        // What `text(_:)` leaves out or turns into a space stays as it is.
+        let kept = "a\u{1}\u{8}\u{B}\u{C}\u{1F}\u{FFFE}\u{FFFF}\t\n b"
+        XCTAssertEqual(XMLEscaping.lengthKeepingHTML(kept), kept)
+        let emoji = "I \u{1F469}\u{200D}\u{1F4BB} e\u{301}"
+        XCTAssertEqual(XMLEscaping.lengthKeepingHTML(emoji), emoji)
     }
 
     // MARK: - The Whole Page

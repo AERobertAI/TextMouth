@@ -1,4 +1,6 @@
 import SwiftUI
+import TextMouthBase
+import TextMouthParsers
 
 /// Extension for individual book CRUD operations — marking opened, removing,
 /// moving, updating metadata, reading position, voice settings, and word counts.

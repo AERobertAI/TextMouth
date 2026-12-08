@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Rendered speech carries a signature of everything its audio depends on:
 /// the exact spoken text and the voice. Pre-rendered audio is played only for

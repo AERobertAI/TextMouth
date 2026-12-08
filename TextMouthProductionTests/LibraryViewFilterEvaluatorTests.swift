@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The pure evaluator of a Library view's filter (the design of October 30,
 /// 2026, LIBRARY-VIEWS-RESEARCH-2026-10-30.md, sections 3 and 4): the shipped

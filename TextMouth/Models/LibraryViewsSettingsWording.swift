@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// What the Library tab of Settings says (the design of October 30, 2026,
 /// LIBRARY-VIEWS-RESEARCH-2026-10-30.md, section 9, "The Library tab"):

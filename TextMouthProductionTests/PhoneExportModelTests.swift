@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// The iPhone's hooks in `BookExportModel` (FR31): the kinds offered, a folder
 /// that must be chosen before Export can be pressed, what an export holds

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthArchives
 import ZIPFoundation
 
 // MARK: - A Comic Book Archive
@@ -19,44 +20,44 @@ import ZIPFoundation
 /// nothing of a comic's panels or speech balloons, so the words of a page of
 /// panels are read in the order they stand on the page, not in the order of
 /// the story.
-struct PageImageArchive: PageImageBook {
+package struct PageImageArchive: PageImageBook {
     /// The extensions of the files taken as pages, in lowercase: the kinds of
     /// picture comic book archives hold that ImageIO decodes within
     /// `PageImageDecoding.readableTypes`. The bytes decide the kind in the
     /// end: a page whose bytes are another kind is refused by it.
-    static let pageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "tif", "tiff"]
+    package static let pageExtensions: Set<String> = ["jpg", "jpeg", "png", "gif", "webp", "heic", "heif", "tif", "tiff"]
 
     /// The name of the file that describes the book and its pages, in any
     /// capitals.
-    static let comicInfoName = "comicinfo.xml"
+    package static let comicInfoName = "comicinfo.xml"
 
     /// The most bytes ComicInfo.xml may hold: a real one is a few kilobytes,
     /// a long summary included.
-    static let maximumComicInfoBytes: Int64 = 1_000_000
+    package static let maximumComicInfoBytes: Int64 = 1_000_000
 
     /// The tag of the debug log's line for a page's file that ZIPFoundation
     /// could not read (`ArchiveEntryReader.unreadableReason`), as each
     /// archive format has its own.
-    static let unreadableEntryLogTag = "COMIC_ZIP_ERROR"
+    package static let unreadableEntryLogTag = "COMIC_ZIP_ERROR"
 
     /// One page: its file in the archive and the title of its chapter.
-    struct Page {
+    package struct Page {
         /// The page's file.
-        let entry: Entry
+        package let entry: Entry
         /// The page's chapter title.
-        let title: String
+        package let title: String
     }
 
     /// The archive, open for reading.
     private let archive: Archive
     /// The pages, in order: every picture but those ComicInfo.xml calls
     /// deleted.
-    let pages: [Page]
+    package let pages: [Page]
     /// What ComicInfo.xml says of the book, when it is there and readable.
-    let comicInfo: PageImageComicInfo?
+    package let comicInfo: PageImageComicInfo?
 
-    var subject: PageImageWording.Subject { .archive }
-    var pageCount: Int { pages.count }
+    package var subject: PageImageWording.Subject { .archive }
+    package var pageCount: Int { pages.count }
 
     /// The pages of the comic book archive at `url`.
     /// - Parameter maximumPages: the most pictures it may hold (tests give a
@@ -67,7 +68,7 @@ struct PageImageArchive: PageImageBook {
     ///   `EncryptedArchiveError` when an entry is protected by a password,
     ///   and `RARError` or `SevenZipError` for a comic kept in a RAR or 7z
     ///   archive that cannot be read.
-    init(url: URL, maximumPages: Int = PageImageWording.maximumPages) throws {
+    package init(url: URL, maximumPages: Int = PageImageWording.maximumPages) throws {
         // A password-protected archive is refused in words that say so (B27).
         try UnlockedSources.refuseIfLocked(at: url)
         let archive: Archive
@@ -93,7 +94,7 @@ struct PageImageArchive: PageImageBook {
         }
     }
 
-    func title(ofPage index: Int) -> String {
+    package func title(ofPage index: Int) -> String {
         pages[index].title
     }
 
@@ -103,7 +104,7 @@ struct PageImageArchive: PageImageBook {
     /// - Throws: `PageImageError.damagedPage` for a file that cannot be read
     ///   from the archive, holds more than one file may, or does not match
     ///   its checksum, and what decoding throws for a picture.
-    func decodedPage(at index: Int) throws -> DecodedPage {
+    package func decodedPage(at index: Int) throws -> DecodedPage {
         let entry = pages[index].entry
         let data: Data
         do {
@@ -180,7 +181,7 @@ struct PageImageArchive: PageImageBook {
     /// when it names none; nil when the archive cannot be read. Reading a
     /// book's names never fails an import, so the import's own reading of
     /// the pages says what is wrong.
-    static func metadata(ofArchiveAt url: URL) -> (title: String?, author: String?)? {
+    package static func metadata(ofArchiveAt url: URL) -> (title: String?, author: String?)? {
         guard let archive = try? PageImageArchive(url: url), let info = archive.comicInfo else { return nil }
         return (info.bookTitle, info.writer)
     }
@@ -193,66 +194,66 @@ struct PageImageArchive: PageImageBook {
 /// number, and writer, and for each picture, by its place among the
 /// archive's pictures in natural order (`Image`, from 0), its type and its
 /// bookmark. Only these are read.
-struct PageImageComicInfo: Equatable {
+package struct PageImageComicInfo: Equatable {
     /// What the file says of one picture.
-    struct Page: Equatable {
+    package struct Page: Equatable {
         /// The picture's Type as the file writes it: a list of the schema's
         /// values ("FrontCover", "Story", "Deleted", and the others) apart by
         /// white space, as in "Advertisement Deleted" (ComicInfo 2.0 and the
         /// 2.1 draft).
-        var type: String?
+        package var type: String?
         /// The name the file gives the picture, such as a chapter's.
-        var bookmark: String?
+        package var bookmark: String?
 
         /// The value a picture's Type has when the file gives none.
-        static let defaultType = "Story" // l10n: no (a ComicInfo.xml name, not interface text)
+        package static let defaultType = "Story" // l10n: no (a ComicInfo.xml name, not interface text)
 
         /// The values of the picture's Type, in the order written; the
         /// schema's default, "Story", when it lists none.
-        var types: [String] {
+        package var types: [String] {
             let listed = (type ?? "").split(whereSeparator: \.isWhitespace).map(String.init)
             return listed.isEmpty ? [Self.defaultType] : listed
         }
 
         /// Whether the picture is no page of the book, as comic readers leave
         /// out a picture whose types include "Deleted".
-        var isDeleted: Bool { types.contains("Deleted") }
+        package var isDeleted: Bool { types.contains("Deleted") }
 
         /// The title of the picture's chapter: its bookmark, made fit for a
         /// chapter line (`chapterTitle(_:)`), else the name of the first cover
         /// among its types (`PageImageWording.coverTitle(forPageTypes:)`); nil
         /// for a page that keeps its number.
-        var title: String? {
+        package var title: String? {
             bookmark.flatMap(PageImageComicInfo.chapterTitle) ?? PageImageWording.coverTitle(forPageTypes: types)
         }
     }
 
     /// The book's title.
-    var title: String?
+    package var title: String?
     /// The series the book belongs to.
-    var series: String?
+    package var series: String?
     /// The book's number in its series.
-    var number: String?
+    package var number: String?
     /// The book's writer or writers, as the file lists them.
-    var writer: String?
+    package var writer: String?
     /// What the file says of each picture, by its place among the pictures.
-    var pages: [Int: Page] = [:]
+    package var pages: [Int: Page] = [:]
 
     /// The title the book is listed under: its title, else its series with
     /// its number ("Harbour Notices 1"); nil when the file names neither.
-    var bookTitle: String? {
+    package var bookTitle: String? {
         if let title { return title }
         guard let series else { return nil }
         return number.map { "\(series) \($0)" } ?? series
     }
 
     /// The most characters kept of a name the file gives.
-    static let maximumNameLength = 200
+    package static let maximumNameLength = 200
 
     /// What ComicInfo.xml's bytes `data` say; nil when they cannot be read
     /// safely or are not well formed, which the guard and the parser decide
     /// as for every XML part of a book (`PackageSAXParser`).
-    init?(data: Data) {
+    package init?(data: Data) {
         let parser = ComicInfoParser(data: data)
         guard (try? parser.parseDocument()) != nil else { return nil }
         self = parser.info
@@ -265,7 +266,7 @@ struct PageImageComicInfo: Equatable {
     /// of white space and line breaks one space, the angle brackets and runs
     /// of hyphens that could end or open a comment taken out, cut to
     /// `maximumNameLength`; nil when nothing is left.
-    static func chapterTitle(_ name: String) -> String? {
+    package static func chapterTitle(_ name: String) -> String? {
         var title = cleaned(name) ?? ""
         title.removeAll { $0 == "<" || $0 == ">" }
         while title.contains("--") {
@@ -276,7 +277,7 @@ struct PageImageComicInfo: Equatable {
 
     /// `text` with every run of white space and line breaks made one space,
     /// trimmed, and cut to `maximumNameLength`; nil when nothing is left.
-    static func cleaned(_ text: String) -> String? {
+    package static func cleaned(_ text: String) -> String? {
         let words = text.split(whereSeparator: { $0.isWhitespace || $0.isNewline })
         let joined = String(words.joined(separator: " ").prefix(maximumNameLength))
             .trimmingCharacters(in: .whitespacesAndNewlines)

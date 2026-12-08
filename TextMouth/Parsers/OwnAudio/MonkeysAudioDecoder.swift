@@ -10,10 +10,10 @@ import Foundation
 extension OwnAudioWording {
     /// A file written before version 3.99 (April 2004), whose residuals are
     /// coded another way.
-    static let monkeysAudioOld = "it was made by a Monkey's Audio older than version 3.99, from before 2004" // l10n: no (a parser's damage reason: finishes "because …", question 3)
+    package static let monkeysAudioOld = "it was made by a Monkey's Audio older than version 3.99, from before 2004" // l10n: no (a parser's damage reason: finishes "because …", question 3)
     /// A file whose channels, bit depth, sample rate, or compression level
     /// no encoder writes, or whose frames are too large to hold in memory.
-    static let monkeysAudioShape = "its channels, bit depth, sample rate, or compression level are outside what TextMouth reads" // l10n: no (a parser's damage reason: finishes "because …", question 3)
+    package static let monkeysAudioShape = "its channels, bit depth, sample rate, or compression level are outside what TextMouth reads" // l10n: no (a parser's damage reason: finishes "because …", question 3)
 }
 
 /// TextMouth's own Monkey's Audio decoder, for files of version 3.99 and
@@ -24,27 +24,27 @@ extension OwnAudioWording {
 ///
 /// A file is frames of up to a few seconds, each decoded alone and checked
 /// against its own CRC before any of it is handed over.
-struct MonkeysAudioDecoder: OwnAudioDecoder {
+package struct MonkeysAudioDecoder: OwnAudioDecoder {
     /// The four bytes a file starts with; a file of floats ends them in "F".
-    static let signature = "MAC "
-    static let floatSignature = "MACF"
+    package static let signature = "MAC "
+    package static let floatSignature = "MACF"
     /// The oldest version read, times 1,000.
-    static let oldestVersion = 3_990
+    package static let oldestVersion = 3_990
     /// The most channels the format allows.
-    static let maximumChannels = 32
+    package static let maximumChannels = 32
     /// The highest sample rate read, in hertz.
-    static let maximumSampleRate = 10_000_000
+    package static let maximumSampleRate = 10_000_000
     /// The most samples (frames times channels) one frame may hold: more
     /// than the largest any encoder writes at eight channels, and little
     /// enough to keep a crafted header from asking for gigabytes.
-    static let maximumSamplesPerFrame = 24_000_000
+    package static let maximumSamplesPerFrame = 24_000_000
 
     /// The most frames of audio one frame of the file may hold at the
     /// compression level `level`, as the SDK itself refuses more: a million,
     /// and ten million at Insane, whose frames are the longest. A silent
     /// frame takes no bytes, so without this a file of a few thousand bytes
     /// could declare a year of audio for the import to write out.
-    static func mostFramesPerFrame(forLevel level: Int) -> Int {
+    package static func mostFramesPerFrame(forLevel level: Int) -> Int {
         level >= 5_000 ? 10_000_000 : 1_000_000
     }
     /// The descriptor's and the header's least lengths in bytes.
@@ -59,7 +59,7 @@ struct MonkeysAudioDecoder: OwnAudioDecoder {
     private static let rightSilence: UInt32 = 2
     private static let pseudoStereo: UInt32 = 4
 
-    let stream: OwnAudioStream
+    package let stream: OwnAudioStream
 
     /// The file, and whether every frame's CRC is verified (the fuzzers
     /// turn that off).
@@ -85,7 +85,7 @@ struct MonkeysAudioDecoder: OwnAudioDecoder {
     /// header, and seek table. An ID3v2 tag ahead of the descriptor is
     /// passed over.
     /// - Throws: `OwnAudioError`.
-    init(_ bytes: OwnAudioBytes, verifiesChecksums: Bool = true) throws {
+    package init(_ bytes: OwnAudioBytes, verifiesChecksums: Bool = true) throws {
         let start = OwnAudioLeadingTag.id3v2Length(in: bytes.readUpTo(at: 0, count: 10))
         let descriptor = bytes.readUpTo(at: start, count: Self.descriptorLength)
         guard OwnAudioLittleEndian.holds(descriptor, Self.signature, at: 0)
@@ -172,7 +172,7 @@ struct MonkeysAudioDecoder: OwnAudioDecoder {
 
     // MARK: - Frames
 
-    mutating func nextBlock() throws -> [Int32]? {
+    package mutating func nextBlock() throws -> [Int32]? {
         guard nextFrame < seekTable.count else { return nil }
         let frame = nextFrame
         let frames = frame == seekTable.count - 1 ? finalFrames : framesPerBlock
@@ -208,7 +208,7 @@ struct MonkeysAudioDecoder: OwnAudioDecoder {
     /// The float a stored 32-bit number stands for, as a bit pattern: the
     /// encoder moves a float's bits about so that it predicts as a whole
     /// number does, and this moves them back.
-    static func floatPattern(of stored: Int32) -> Int32 {
+    package static func floatPattern(of stored: Int32) -> Int32 {
         let input = UInt32(bitPattern: stored)
         var output = input & 0xC3FF_FFFF
         output |= ~(input & 0x3C00_0000) ^ 0xC3FF_FFFF
@@ -285,7 +285,7 @@ struct MonkeysAudioDecoder: OwnAudioDecoder {
     /// stereo file at any depth; at 16 and 24 bits the first two and the
     /// next two of four channels, and of six or more the first two, the
     /// fifth and sixth, and (of eight or more) the seventh and eighth.
-    static func pairedChannels(channels: Int, bits: Int) -> [Int] {
+    package static func pairedChannels(channels: Int, bits: Int) -> [Int] {
         if channels == 2 { return [0] }
         guard bits == 16 || bits == 24 else { return [] }
         if channels == 4 { return [0, 2] }

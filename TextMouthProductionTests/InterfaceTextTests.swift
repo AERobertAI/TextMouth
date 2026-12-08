@@ -5,6 +5,7 @@ import Foundation
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthBase
 
 // Tests of TextMouth's own interface-text engine (FR39, phase 1): the call's `Format`, the lookup over tables made in
 // memory, the specifier check, the pack reader over packs made in memory, the language rules, and the plural rule.

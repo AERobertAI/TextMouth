@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A FLAC file's CUESHEET block, and a cue sheet kept in its CUESHEET
 /// comment, read by hand as chapters (FMT24, `FLACCueSheetReader`): the

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `PhoneImportWording` and `PhoneImportRefusal`: every sentence the iPhone's
 /// importing says that the Mac doesn't, word for word as the spec gives it,

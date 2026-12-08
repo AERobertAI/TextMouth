@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
+@testable import TextMouthParsers
 
 /// The phone's Search in Book, in the parts the Mac's test host can run: its
 /// words, what each result's row says, and the model that runs its searches

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - SSML Reader
 
@@ -12,11 +13,11 @@ import Foundation
 /// book's rate, pitch, and `sub` aliases and crashed on an `emphasis`
 /// element, and the engine takes tag-shaped text for markup of its own
 /// (`SpeechMarkupGuard`). Reading the words out of the file avoids both.
-enum SSMLReader {
+package enum SSMLReader {
     // MARK: Failures
 
     /// Why an SSML file could not be read.
-    enum Failure: LocalizedError, LogDescribing, Equatable {
+    package enum Failure: LocalizedError, LogDescribing, Equatable {
         /// The file is XML but its root element is not `speak`; the name
         /// is the element's local name, without any prefix.
         case notSSML(rootElement: String)
@@ -28,7 +29,7 @@ enum SSMLReader {
         /// see through (`XMLInputGuard`).
         case unsafe(XMLInputGuard.Problem)
 
-        var errorDescription: String? {
+        package var errorDescription: String? {
             switch self {
             case .notSSML(let rootElement):
                 // Translators: Why a file could not be imported as SSML (Speech Synthesis Markup Language): its first element is not speak. %@ is the name of the first element it has. SSML is a format's name.
@@ -55,7 +56,7 @@ enum SSMLReader {
 
         /// The failure in English for the debug log, which stays English
         /// whatever language the interface speaks (FR34).
-        var logDescription: String {
+        package var logDescription: String {
             switch self {
             case .notSSML(let rootElement):
                 return "This file is not SSML: it begins with the element “\(rootElement)”, not “speak”." // l10n: no (debug log)
@@ -77,7 +78,7 @@ enum SSMLReader {
     /// - Throws: `FileImportError.noTextToRead` for an empty file,
     ///   `DocumentTooLargeError` for one past `DocumentByteLimit`, and
     ///   whatever `html(from:)` throws.
-    static func html(from url: URL) throws -> String {
+    package static func html(from url: URL) throws -> String {
         try html(from: DocumentByteLimit.contents(of: url))
     }
 
@@ -86,7 +87,7 @@ enum SSMLReader {
     /// no paragraph, which the import refuses as having no text.
     /// - Throws: `Failure.notSSML` when the root element is not `speak`,
     ///   and `Failure.damaged` when the XML is truncated or malformed.
-    static func html(from data: Data) throws -> String {
+    package static func html(from data: Data) throws -> String {
         let builder = HTMLBuilder(data: data)
         // Keep the parse's outcome aside: a wrong root stops the parser on
         // purpose, which `parseDocument()` reports as damage, and the wrong

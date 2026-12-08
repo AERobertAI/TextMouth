@@ -1,4 +1,7 @@
 import Foundation
+import TextMouthArchives
+import TextMouthBase
+import TextMouthParsers
 
 /// Whether the disks have room for a speech export (FMT43), checked before
 /// anything is spoken: the chapters it speaks are kept on this Mac
@@ -55,7 +58,7 @@ enum SpeechExportSpace {
         let speechNeed = bytes(forSeconds: speechSeconds, at: speechBytesPerSecond)
         let fileNeed = bytes(forSeconds: fileSeconds, at: fileBytesPerSecond)
         if sameVolume(speechFolder, fileFolder) {
-            try requireRoom(for: saturatingSum(speechNeed, fileNeed), on: speechFolder, freeSpace: freeSpace, reserve: reserve)
+            try requireRoom(for: speechNeed.clampedPlus(fileNeed), on: speechFolder, freeSpace: freeSpace, reserve: reserve)
         } else {
             try requireRoom(for: speechNeed, on: speechFolder, freeSpace: freeSpace, reserve: reserve)
             try requireRoom(for: fileNeed, on: fileFolder, freeSpace: freeSpace, reserve: reserve)
@@ -73,12 +76,6 @@ enum SpeechExportSpace {
         guard let wholeSeconds = Int64(exactly: seconds.rounded(.up)) else { return .max }
         let (product, overflow) = wholeSeconds.multipliedReportingOverflow(by: bytesPerSecond)
         return overflow ? .max : product
-    }
-
-    /// `first` and `second` added, or `Int64.max` when the sum is beyond it.
-    private static func saturatingSum(_ first: Int64, _ second: Int64) -> Int64 {
-        let (sum, overflow) = first.addingReportingOverflow(second)
-        return overflow ? .max : sum
     }
 
     /// Throws `SpeechExportError.notEnoughSpace(needed: need)` unless the

@@ -2,102 +2,9 @@ import Foundation
 import CryptoKit
 import UniformTypeIdentifiers
 import ZIPFoundation
-
-enum FileImportError: LocalizedError, LogDescribing {
-    case unsupportedFormat(String)
-    case hashingFailed
-    case importFailed(String)
-    /// The bookInfo.json an import wrote did not read back as the record it
-    /// wrote, so the package cannot be trusted to describe its book.
-    case recordNotReadBack
-    /// AVFoundation could not open an audio file, which it reports in terms
-    /// ("Operation Stopped") that do not tell a listener what is wrong. The
-    /// file is described as playback describes such a file.
-    case unplayableAudio(AudioPlaybackFailure)
-    /// A ZIP archive could not be read. ZIPFoundation's own errors carry no
-    /// description a listener could use ("ArchiveError error 13").
-    case unreadableArchive
-    /// A ZIP archive holds a link to a file outside it, which ZIPFoundation
-    /// refuses to extract.
-    case archiveLinksOutside
-    /// A ZIP archive holds a file whose path climbs out of the folder it is
-    /// extracted into, which is never extracted (TODO I05).
-    case archivePathOutside
-    /// A plain text, Markdown, or HTML file holds no text a listener could
-    /// hear (it is empty, or only white space or markup), so importing it
-    /// would add a silent, empty book. An import refuses it
-    /// (`FileImportService.readableContent(of:run:refusingBlankText:)`).
-    case noTextToRead
-    /// An .xml file whose root element is not a DTBook's, Word 2003 XML's, or
-    /// a PEF's: XML is a container for countless things, and TextMouth reads
-    /// only those three kinds (`XMLDocumentSniffer`, FMT04, FMT13, and FMT20).
-    case unsupportedXML
-
-    var errorDescription: String? {
-        switch self {
-        case .unsupportedFormat(let ext):
-            // A transcript is not a book, but it has a way in: say it. A
-            // format that is refused on purpose says how to convert it
-            // (FMT02, `RefusedFormatAdvice`).
-            let hint: String
-            if TimedTextFormat.cueFileFormat(forExtension: ext) != nil {
-                // Translators: Advice after the refusal of a transcript file chosen as a book. %@ is the file's extension without its dot. "Attach Transcript…" is a command of the Book menu: keep its name the same as that command's and the menu's.
-                hint = InterfaceText.line("fileImportError.unsupportedFormat.transcript", "A .\(ext) file is a transcript, not a book. To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu.")
-            } else if let advice = RefusedFormatAdvice.advice(forExtension: ext) {
-                hint = advice
-            } else {
-                // No advice: the refusal stands alone, with no full stop.
-                // Translators: Why a file was refused at import: TextMouth does not read its format. %@ is the file's extension without its dot. No advice follows.
-                return InterfaceText.line("fileImportError.unsupportedFormat.alone", "Unsupported file format: .\(ext)")
-            }
-            // Translators: Why a file was refused at import: TextMouth does not read its format. %@ is the file's extension without its dot. Advice on what to do follows.
-            let refusal = InterfaceText.line("fileImportError.unsupportedFormat.beforeAdvice", "Unsupported file format: .\(ext).")
-            return SentenceWording.joined([refusal, hint])
-        case .hashingFailed:
-            // Translators: Why an import failed: the file's checksum could not be computed.
-            return InterfaceText.line("fileImportError.hashingFailed", "Failed to compute file hash.")
-        case .importFailed(let msg):
-            // Translators: Why an import failed. %@ is the reason, a sentence.
-            return InterfaceText.line("fileImportError.importFailed", "Import failed: \(msg)")
-        case .recordNotReadBack:
-            // Translators: Why an import failed: the book's record file, bookInfo.json, was written but did not read back as written.
-            return InterfaceText.line("fileImportError.recordNotReadBack", "The bookInfo.json file did not read back as it was written.")
-        case .unplayableAudio(let failure): return failure.message
-        case .unreadableArchive:
-            // Translators: Why an archive was refused at import: it could not be read as a ZIP archive.
-            return InterfaceText.line("fileImportError.unreadableArchive", "The archive is damaged, incomplete, or not a ZIP archive.")
-        case .archiveLinksOutside:
-            // Translators: Why an archive was refused at import: it holds a symbolic link to a file outside it.
-            return InterfaceText.line("fileImportError.archiveLinksOutside", "The archive holds a link to a file outside it, which is never extracted.")
-        case .archivePathOutside:
-            // Translators: Why an archive was refused at import: it holds a file whose path climbs out of the folder it is extracted into.
-            return InterfaceText.line("fileImportError.archivePathOutside", "The archive holds a file whose path leads outside it, which is never extracted.")
-        case .noTextToRead:
-            // Translators: Why a text, Markdown, or HTML file was refused at import: it is empty or holds only white space or markup.
-            return InterfaceText.line("fileImportError.noTextToRead", "This file has no text to read.")
-        case .unsupportedXML:
-            // Translators: Why an XML file was refused at import: its root element is not one of the three kinds TextMouth reads. DTBook, Word 2003 XML, and PEF are format names.
-            return InterfaceText.line("fileImportError.unsupportedXML", "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads.")
-        }
-    }
-
-    /// The error in English for the debug log, which stays English whatever
-    /// language the interface speaks (FR34).
-    var logDescription: String {
-        switch self {
-        case .unsupportedFormat(let ext): return "Unsupported file format: .\(ext)" // l10n: no (debug log)
-        case .hashingFailed: return "Failed to compute file hash." // l10n: no (debug log)
-        case .importFailed(let msg): return "Import failed: \(msg)" // l10n: no (debug log)
-        case .recordNotReadBack: return "The bookInfo.json file did not read back as it was written." // l10n: no (debug log)
-        case .unplayableAudio(let failure): return failure.logMessage
-        case .unreadableArchive: return "The archive is damaged, incomplete, or not a ZIP archive." // l10n: no (debug log)
-        case .archiveLinksOutside: return "The archive holds a link to a file outside it, which is never extracted." // l10n: no (debug log)
-        case .archivePathOutside: return "The archive holds a file whose path leads outside it, which is never extracted." // l10n: no (debug log)
-        case .noTextToRead: return "This file has no text to read." // l10n: no (debug log)
-        case .unsupportedXML: return "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file." // l10n: no (debug log)
-        }
-    }
-}
+import TextMouthBase
+import TextMouthParsers
+import TextMouthArchives
 
 enum TMBPackageImportError: LocalizedError, LogDescribing {
     case invalidPackage(String)
@@ -538,40 +445,6 @@ struct ZipImportFailure: Equatable {
     var missing: Missing = .chapters
 }
 
-/// The files a ZIP batch passed over because they are in no format
-/// TextMouth imports, counted by extension, so the end of a batch that
-/// found no book can say what the archive held instead. Until October 13,
-/// 2026 such a batch said only that it found no books, and only to
-/// VoiceOver: an archive of 176 Ogg radio dramas, before TextMouth played
-/// Ogg, was extracted, searched, and removed without a word on screen.
-struct NonBookFiles: Equatable, Sendable {
-    /// How many files have each extension, lowercased, with "" for files
-    /// without one.
-    var countsByExtension: [String: Int] = [:]
-
-    /// How many files there are in all.
-    var total: Int { countsByExtension.values.reduce(0, +) }
-
-    /// Each extension with its count, most files first, and in alphabetical
-    /// order among extensions with as many, so a message names the same
-    /// kinds in the same order every time.
-    var kinds: [(fileExtension: String, count: Int)] {
-        countsByExtension
-            .map { (fileExtension: $0.key, count: $0.value) }
-            .sortedStably { $0.count != $1.count ? $0.count > $1.count : $0.fileExtension < $1.fileExtension }
-    }
-
-    /// Counts the file at `url` by its extension.
-    mutating func add(_ url: URL) {
-        countsByExtension[url.pathExtension.lowercased(), default: 0] += 1
-    }
-
-    /// Adds `other`'s counts to `files`'.
-    static func += (files: inout NonBookFiles, other: NonBookFiles) {
-        files.countsByExtension.merge(other.countsByExtension, uniquingKeysWith: +)
-    }
-}
-
 /// Why a folder chosen to import holds no book to import as one (FR17):
 /// neither a DAISY book nor audio tracks. It says what the folder holds,
 /// as a ZIP without a book does (`ImportProgressWording.noBookInFolder`).
@@ -949,13 +822,18 @@ enum FileImportService {
     /// `contentURL` still has the checksum `recorded`: the MD5 of that file,
     /// or, for a DAISY book kept as its package's files, those files'
     /// checksum (`DAISYPackageInventory.contentHash()`), which the record of
-    /// a loose DAISY book's import holds (TODO I02).
+    /// a loose DAISY book's import holds (TODO I02), or, for a book imported
+    /// from its unpacked folder, that folder's checksum, which the packed
+    /// file's entries give again (FR79).
     private static func content(at contentURL: URL, of format: BookFormat, hasChecksum recorded: String) throws -> Bool {
         if try contentChecksum(of: contentURL, format: format) == recorded {
             return true
         }
         // A BARD braille book's ZIP is known by the checksum of its package (FMT56).
         if BardBraillePackage.contentHash(ofZipAt: contentURL) == recorded { return true }
+        // A book kept unpacked in a folder is known by the folder's checksum
+        // (FR79), which the file it was packed into holds file for file.
+        if PublicationFolder.contentHash(ofPackedFileAt: contentURL) == recorded { return true }
         guard let package = try? daisyPackage(of: contentURL, format: format) else { return false }
         return (try? package.contentHash()) == recorded
     }
@@ -1230,6 +1108,13 @@ enum FileImportService {
         if isCueSheetFile(sourceURL) {
             return try importCueSheetWithReport(from: sourceURL, toFolder: folderPath, observer: observer)
         }
+        // A book kept unpacked in a folder (an EPUB, a Word or OpenDocument
+        // file) imports as the single file the folder unpacks from (FR79).
+        // It comes before the tracks: such a folder may hold audio, which is
+        // the book's own.
+        if let publication = PublicationFolder.detect(at: sourceURL), publication.bookFormat != nil {
+            return try importPublicationFolder(publication, at: sourceURL, toFolder: folderPath, observer: observer)
+        }
         // A folder of audio tracks that is no DAISY book imports as one
         // audiobook, as a ZIP of the same tracks does (FR17, Part B).
         if isFolderOfTracks(sourceURL) {
@@ -1245,6 +1130,14 @@ enum FileImportService {
             // the book out of its app.
             if let kind = IWorkKind(format), isFolder(sourceURL) {
                 throw IWorkUnreadableError(kind: kind)
+            }
+            // A folder named like a single-file format ("Guide.epub") whose
+            // files are not that book's (`PublicationFolder`, FR79) is no
+            // file to read: it is refused as any folder with no book is,
+            // not failed at reading, as a folder was. Only the formats a
+            // folder is a book in are let through.
+            if isFolder(sourceURL), !format.canBeKeptAsFolder {
+                throw unsupportedSourceError(for: sourceURL)
             }
 
             try run.begin(.readingSource)
@@ -1360,6 +1253,50 @@ enum FileImportService {
         }
     }
 
+    /// Imports the book kept unpacked in `folder` (FR79): the folder is
+    /// packed into the single file it unzips from, in an extraction directory
+    /// of its own that is removed once the book is imported or refused, and
+    /// that file is imported as any file of its format is, standing in for
+    /// the folder, which the book's messages and its source name. The book is
+    /// known by the folder's own checksum (`PublicationFolder.contentHash(of:)`),
+    /// so the same folder imported again is found a duplicate. The folder is
+    /// only read: it is never changed, and never offered for deletion.
+    /// - Throws: an `ImportFailure` naming the folder: at reading it, for a
+    ///   file that cannot be read; at copying it, for a disk without room
+    ///   for the packed file or a packing that fails; or what the packed
+    ///   file's import throws, such as the format's own sentence about a
+    ///   damaged book. `ImportCancelled` when the import is cancelled.
+    private static func importPublicationFolder(
+        _ publication: PublicationFolder, at folder: URL, toFolder folderPath: String, observer: ImportStepObserver?
+    ) throws -> ImportedBook {
+        var extraction: ArchiveExtractionDirectory?
+        defer { extraction?.remove() }
+        let (packed, checksum): (URL, String) = try ImportRun.perform(importing: folder.lastPathComponent, observer: observer) { run in
+            try run.begin(.readingSource)
+            let checksum = try PublicationFolder.contentHash(of: folder)
+            // Packing writes the book's file, which a failure names as copying
+            // it into the library.
+            try run.begin(.copying)
+            try TextMouthPaths.ensureDirectoryStructure()
+            let directory = try ArchiveExtractionDirectory.make()
+            extraction = directory
+            // The packed file is written in full, never cloned, on the
+            // library's disk: a folder too big for it is refused before a
+            // byte is written, in the words of a full disk, as a folder of
+            // tracks is (`copyTracks(_:into:)`), not after minutes of packing.
+            try requireRoom(forWriting: PublicationFolder.byteCount(of: folder), onVolumeOf: directory.directory)
+            let packed = directory.directory.appendingPathComponent(publication.packedFileName(for: folder))
+            try publication.pack(folder, into: packed)
+            return (packed, checksum)
+        }
+        var imported = try importFileWithReport(
+            from: packed, checksum: checksum, standingInFor: folder, toFolder: folderPath, observer: observer
+        )
+        // The folder holds more than the book's file, and is the reader's own.
+        imported.isFromFolder = true
+        return imported
+    }
+
     /// The title a page fetched from a web address is named by (FR67): the
     /// page's own, where it names one, in place of the name its file was
     /// given from the address. A reload's copy is named so too, and the book
@@ -1433,27 +1370,51 @@ enum FileImportService {
         // A ZIP of a BARD braille book is known by the checksum its folder
         // has, so the two are found duplicates of each other (FMT56).
         try package?.contentHash() ?? BardBraillePackage.contentHash(ofZipAt: source)
+            ?? unpackedBookChecksum(of: source)
             ?? contentChecksum(of: source, format: BookFormat.detect(from: source))
     }
 
-    /// The checksum of a book's own file, `url`, a book of `format`: the MD5
-    /// of its bytes, except for an RTFD, which is a folder, not a file,
-    /// whose checksum is that of the regular files anywhere inside it
-    /// (`folderHash(of:in:)`). A plain file named .rtfd is hashed as a file.
-    /// Internal so a book's fingerprint digests its RTFD with the very same
-    /// walk the import used (`FingerprintHasher.md5`), and a package holding
-    /// an RTFD is checked by it (`inspectContent`, `reconstructedBook`).
+    /// The checksum of the book kept unpacked in the folder `source`: the
+    /// folder's own (`PublicationFolder.contentHash(of:)`); nil when `source`
+    /// is no such folder, or one of a kind not yet read.
+    private static func unpackedBookChecksum(of source: URL) throws -> String? {
+        guard let publication = PublicationFolder.detect(at: source), publication.bookFormat != nil else { return nil }
+        return try PublicationFolder.contentHash(of: source)
+    }
+
+    // A book's checksums are `ContentChecksum`'s, below the app in
+    // TextMouthParsers (FR76); these are their names for the app's callers
+    // and tests, each forwarding unchanged.
+
+    /// `ContentChecksum.contentChecksum(of:format:)`: the MD5 of a book's
+    /// file, or of an RTFD's files.
     static func contentChecksum(of url: URL, format: BookFormat?) throws -> String {
-        guard format == .rtfd, isFolder(url) else { return try md5Hash(of: url) }
-        return try folderHash(of: regularFilePaths(in: url), in: url)
+        try ContentChecksum.contentChecksum(of: url, format: format)
+    }
+
+    /// `ContentChecksum.folderHash(of:in:)`: the checksum of a folder of tracks.
+    static func folderHash(of paths: [String], in folder: URL) throws -> String {
+        try ContentChecksum.folderHash(of: paths, in: folder)
+    }
+
+    /// `ContentChecksum.md5Hash(of:)`: the MD5 of a file's bytes, streamed.
+    static func md5Hash(of url: URL) throws -> String {
+        try ContentChecksum.md5Hash(of: url)
+    }
+
+    /// `ContentChecksum.md5Hash(of:readingChunksWith:)`, for a test that
+    /// makes a read fail.
+    static func md5Hash(of url: URL, readingChunksWith readChunk: (FileHandle) throws -> Data?) throws -> String {
+        try ContentChecksum.md5Hash(of: url, readingChunksWith: readChunk)
     }
 
     /// Whether the item at `url` is an RTFD: a folder named .rtfd, the one
     /// kind of folder, besides a folder of audio tracks, that a book's
     /// content can be. A plain file with that name is not (it is read and
-    /// measured as a file), and no other folder is.
+    /// measured as a file), and no other folder is. Asked of
+    /// `FolderContents`, which a file's stamp asks too.
     static func isRTFDFolder(_ url: URL) -> Bool {
-        url.pathExtension.lowercased() == "rtfd" && isFolder(url)
+        FolderContents.isRTFDFolder(url)
     }
 
     /// `url` as the folder it leads to when it is a symbolic link to a folder,
@@ -1467,31 +1428,19 @@ enum FileImportService {
 
     /// Whether the item at `url` is a folder (a package such as an .rtfd
     /// included). Internal so the cue sheet import tells a sheet's file from
-    /// a folder named like one (`isCueSheetFile(_:)`).
+    /// a folder named like one (`isCueSheetFile(_:)`). Asked of
+    /// `FolderContents`.
     static func isFolder(_ url: URL) -> Bool {
-        (try? url.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+        FolderContents.isFolder(url)
     }
 
     /// The paths, inside `folder`, of the regular files anywhere in it, by
-    /// their relative paths. A symbolic link is never followed (the
-    /// enumerator reports it as a link, which is not a regular file), and a
-    /// hidden file or folder (a Finder's .DS_Store) is passed over, so
-    /// browsing a folder in Finder never changes its checksum. Internal so
-    /// an RTFD's stamp measures exactly the files its checksum reads
-    /// (`FileStamp`).
+    /// their relative paths, hidden files and symbolic links passed over
+    /// (`FolderContents.regularFilePaths(in:)`, where an RTFD's stamp,
+    /// `FileStamp`, reads them too, so it measures exactly the files its
+    /// checksum reads).
     static func regularFilePaths(in folder: URL) -> [String] {
-        guard let walk = FileManager.default.enumerator(atPath: folder.path) else { return [] }
-        var paths: [String] = []
-        while let path = walk.nextObject() as? String {
-            if (path as NSString).lastPathComponent.hasPrefix(".") {
-                walk.skipDescendants()
-                continue
-            }
-            if (walk.fileAttributes?[.type] as? FileAttributeType) == .typeRegular {
-                paths.append(path)
-            }
-        }
-        return paths
+        FolderContents.regularFilePaths(in: folder)
     }
 
     /// The DAISY package `source`, a book of `format`, is: for a DAISY book
@@ -1820,13 +1769,23 @@ enum FileImportService {
     /// room its copy will not take.
     private static func requireRoom(forCopying sources: [URL], onVolumeOf destination: URL) throws {
         let limits = ArchiveLimits.current
-        guard let available = limits.freeSpace(destination) else { return }
         var needed: Int64 = 0
         for source in sources where !limits.copyIsClone(source, destination) {
             let size = (try? source.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
-            needed = ArchiveInspection.saturatingSum(needed, Int64(size))
+            needed = needed.clampedPlus(Int64(size))
         }
-        guard available - limits.freeSpaceReserve >= needed else {
+        try requireRoom(forWriting: needed, onVolumeOf: destination)
+    }
+
+    /// Throws `CocoaError.fileWriteOutOfSpace` unless the disk holding
+    /// `destination` keeps the reserve (`ArchiveLimits.freeSpaceReserve`)
+    /// free once `bytes` more are written on it, with the current limits, as
+    /// `requireRoom(forCopying:onVolumeOf:)` asks for a copy; a disk whose
+    /// free space the system cannot tell is not checked.
+    private static func requireRoom(forWriting bytes: Int64, onVolumeOf destination: URL) throws {
+        let limits = ArchiveLimits.current
+        guard let available = limits.freeSpace(destination) else { return }
+        guard available - limits.freeSpaceReserve >= bytes else {
             throw CocoaError(.fileWriteOutOfSpace)
         }
     }
@@ -1944,19 +1903,6 @@ enum FileImportService {
             }
         }
         return (tracks, skipped)
-    }
-
-    /// The checksum a folder of tracks is known by: the MD5 of each file's
-    /// path in the folder, `paths`, sorted, with the MD5 of its bytes, so a
-    /// folder holding the same files under the same names has the same one.
-    /// Internal so a cue sheet's import knows its book the same way
-    /// (`importCueSheetWithReport`).
-    static func folderHash(of paths: [String], in folder: URL) throws -> String {
-        var listing = ""
-        for path in paths.sortedStably() {
-            listing += "\(path)\n\(try md5Hash(of: folder.appendingPathComponent(path)))\n"
-        }
-        return FingerprintHasher.md5.digestOfData(Data(listing.utf8))
     }
 
     /// Imports text the reader typed or pasted as a plain-text book, staged
@@ -2587,19 +2533,9 @@ enum FileImportService {
         url.pathExtension.lowercased() == "tmb" && isFolder(url)
     }
 
-    /// Whether the entry at `path` in an archive lies inside a TextMouth
-    /// package: whether a folder on its path is named .tmb, in any capitals.
-    /// An archive holding a package is a batch (`importZip`), in which the
-    /// package imports with its record, so it is neither an audiobook's
-    /// tracks (`LibraryViewModel.isAudioZip(url:)`) nor one DAISY book
-    /// (`DAISYParser.isDAISYZip(url:)`), whatever the package holds. A file
-    /// named like a package is not a folder on any path.
+    /// `PackageFileNames.liesInTMBPackage(_:)`.
     static func liesInTMBPackage(_ path: String) -> Bool {
-        // Every part but the last names a folder; a folder entry's path
-        // ends in "/", so its own name is a part before the last, "".
-        path.split(separator: "/", omittingEmptySubsequences: false)
-            .dropLast()
-            .contains { (String($0) as NSString).pathExtension.lowercased() == "tmb" }
+        PackageFileNames.liesInTMBPackage(path)
     }
 
     /// The bytes a ZIP batch's book is timed by, which the estimate of the
@@ -2999,34 +2935,6 @@ enum FileImportService {
             return
         }
         try removeItemRespectingTrashSetting(at: url)
-    }
-
-    /// Compute MD5 hash of a file (streaming for large files), reading it a
-    /// mebibyte at a time with `FileHandle.read(upToCount:)`, which throws
-    /// a Swift error when a read fails (see
-    /// `md5Hash(of:readingChunksWith:)`).
-    static func md5Hash(of url: URL) throws -> String {
-        try md5Hash(of: url, readingChunksWith: { handle in try handle.read(upToCount: 1024 * 1024) })
-    }
-
-    /// The MD5 digest of the file at `url`, as 32 lowercase hexadecimal
-    /// digits, from the chunks `readChunk` reads from the open file in turn
-    /// until it gives nil or an empty chunk (the end of the file).
-    /// `md5Hash(of:)` reads with `FileHandle.read(upToCount:)`; a test
-    /// stands in for it to make a read fail.
-    ///
-    /// Every import, ZIP batch, folder, and text-cache fingerprint hashes
-    /// through here, so a read must fail as a Swift error: FileHandle's
-    /// legacy `readData(ofLength:)` raises an Objective-C exception, which
-    /// Swift cannot catch and which ends TextMouth, when a disk is
-    /// unplugged, a network share drops, or a cloud download fails
-    /// mid-read. A thrown error reaches the import's own report instead.
-    /// - Throws: `ContentFingerprintError.notARegularFile` for a folder (an
-    ///   RTFD is one), which is never opened; the error opening the file;
-    ///   or the first error `readChunk` throws.
-    static func md5Hash(of url: URL, readingChunksWith readChunk: (FileHandle) throws -> Data?) throws -> String {
-        // The streaming loop is shared with the sync folder's SHA-256 (`FileDigest`).
-        try FileDigest.hex(of: url, using: Insecure.MD5.self, readingChunksWith: readChunk)
     }
 
     /// Import a DAISY audio ZIP as a multi-chapter audio book.
@@ -4519,33 +4427,5 @@ enum FileImportService {
             }
             return paths
         }
-    }
-}
-
-// MARK: - Walking Folders
-
-extension FileManager.DirectoryEnumerator {
-    /// Finder's metadata folder, which it adds to the archives it makes.
-    static let finderMetadataFolderName = "__MACOSX"
-
-    /// Skips the contents of `item`, the item this enumerator returned last,
-    /// when it is Finder's metadata folder, and says whether it did.
-    ///
-    /// Only a folder is skipped. `skipDescendants()` is for the folder just
-    /// returned, but on a file or a symbolic link it skips the contents of
-    /// the next folder listed beside it (found on this Mac with a link
-    /// listed before "Disc 2": the folder was listed, its tracks never
-    /// were), so a walk that calls it for anything else loses the books or
-    /// tracks beneath that folder.
-    ///
-    /// - Parameters:
-    ///   - item: The item just returned.
-    ///   - isDirectory: Whether it is a folder, as its resource values say;
-    ///     nil (not known) counts as not a folder.
-    @discardableResult
-    func skipFinderMetadataFolder(_ item: URL, isDirectory: Bool?) -> Bool {
-        guard isDirectory == true, item.lastPathComponent == Self.finderMetadataFolderName else { return false }
-        skipDescendants()
-        return true
     }
 }

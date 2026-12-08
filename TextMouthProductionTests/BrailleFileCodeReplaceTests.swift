@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Replace Existing keeps the braille file characters of the book it
 /// replaces (braillecodes review, finding 3): a BRF or BRL copy of the same

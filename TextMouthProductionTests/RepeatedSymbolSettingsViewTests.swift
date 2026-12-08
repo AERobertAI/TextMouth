@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The Repeated Symbols group of the Text settings: the words each control
 /// speaks, the threshold and Never collapse logic, the reset action, and the

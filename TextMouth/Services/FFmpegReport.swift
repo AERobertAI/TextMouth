@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthParsers
 private import TextMouthFFmpegProtocol
 
 /// What TextMouth's FFmpeg session says a file of a format only FFmpeg reads

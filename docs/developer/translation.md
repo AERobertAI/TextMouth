@@ -171,12 +171,12 @@ Developers who convert code read [Localizing TextMouth's code](localization.md) 
 10. The orchestrator fits a pass's glossary changes to the glossary's tests and drops an entry they refuse: a new term may not share another term's text, and a term's own text must hold each term its English contains.
 
 ## Adding a language
-<!-- id: translation-adding-language; keys: new language, checklist, plural categories, CFBundleLocalizations, verify_packs, language code, picker; src: Scripts/l10n/l10n.py, Scripts/l10n/catalog.py, Scripts/l10n/glossary.json, Scripts/l10n/verify_packs.py, Scripts/ios/sync-info-plist.py, TextMouth/Resources/Info.plist, TextMouth/Localization/InterfaceText/PluralRules.swift, Scripts/l10n/tests/test_plural_rules_swift.py, Makefile -->
+<!-- id: translation-adding-language; keys: new language, checklist, plural categories, CFBundleLocalizations, verify_packs, language code, picker; src: Scripts/l10n/l10n.py, Scripts/l10n/catalog.py, Scripts/l10n/glossary.json, Scripts/l10n/verify_packs.py, Scripts/ios/sync-info-plist.py, TextMouth/Resources/Info.plist, TextMouth/Base/InterfaceText/PluralRules.swift, Scripts/l10n/tests/test_plural_rules_swift.py, Makefile -->
 
 A person or an agent follows these steps from the start.
 
 1. Choose the code Xcode uses for the language: `zh-Hant` and `pt-BR` carry a script or region, `hi` does not.
-2. Add its plural categories to `PLURAL_CATEGORIES` in `Scripts/l10n/catalog.py`, and its rule to `PluralRules` (`TextMouth/Localization/InterfaceText/PluralRules.swift`).
+2. Add its plural categories to `PLURAL_CATEGORIES` in `Scripts/l10n/catalog.py`, and its rule to `PluralRules` (`TextMouth/Base/InterfaceText/PluralRules.swift`).
    The Interface Language picker lists the languages of `PluralRules.categories`, so this step also adds the language to the picker.
    Check the rule Foundation on this macOS applies, not only CLDR's: Vietnamese has `other` alone in Foundation, though CLDR 49 gives it `one`.
    `InterfaceTextTests` checks the table against Apple's rule at run time; `test_plural_rules_swift.py` fails when the two tables differ, and `Scripts/l10n/tests/test_catalog.py` keeps the catalog's.

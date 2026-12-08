@@ -17,24 +17,24 @@ import Foundation
 /// whole paragraphs of embedded text: each goes before the first paragraph
 /// that begins below it, so a picture's words are never spliced into the
 /// middle of a paragraph.
-enum PDFPageTextMerger {
+package enum PDFPageTextMerger {
     /// An OCR line counts as embedded text already when at least this
     /// share of its box lies under embedded text lines.
-    static let duplicateCoverage: CGFloat = 0.5
+    package static let duplicateCoverage: CGFloat = 0.5
     /// An OCR line whose normalized text is at least this long is a repeat
     /// when it appears anywhere in the page's normalized embedded text.
     /// Shorter lines ("EXIT", "2") must match a whole embedded line, so a
     /// word that also occurs in a sentence is not mistaken for a repeat.
-    static let minimumPhraseLength = 16
+    package static let minimumPhraseLength = 16
 
     /// A page's merged Markdown and how many OCR lines it gained.
-    struct Result: Equatable {
+    package struct Result: Equatable {
         /// The page's Markdown: its embedded text, with the OCR lines that
         /// add something placed among its paragraphs.
-        var markdown: String
+        package var markdown: String
         /// How many OCR lines were added. Zero when OCR added nothing, so
         /// the page's text is its embedded text alone.
-        var addedLineCount: Int
+        package var addedLineCount: Int
     }
 
     /// The page's Markdown from its embedded `lines`, with the lines in
@@ -48,7 +48,7 @@ enum PDFPageTextMerger {
     ///     something follow all the embedded text.
     ///   - recognized: OCR lines in reading order, region by region.
     ///   - rotation: the page's `/Rotate`, which decides what is "below".
-    static func merge(
+    package static func merge(
         lines: [PDFTextParser.TextLine],
         lineBounds: [CGRect?],
         recognized: [PDFRecognizedLine],
@@ -95,7 +95,7 @@ enum PDFPageTextMerger {
 
     /// The lines of `recognized` that add text the page's embedded `lines`
     /// (found at `embeddedBounds`) do not already hold, in their order.
-    static func linesAddingText(
+    package static func linesAddingText(
         _ recognized: [PDFRecognizedLine],
         to lines: [PDFTextParser.TextLine],
         at embeddedBounds: [CGRect]
@@ -115,7 +115,7 @@ enum PDFPageTextMerger {
     /// letters and digits only, with case, accents, and character widths
     /// folded. Markdown emphasis and spacing disappear with the rest of
     /// the punctuation.
-    static func normalized(_ text: String) -> String {
+    package static func normalized(_ text: String) -> String {
         let folded = text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: nil)
         let kept = folded.unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }
         return String(String.UnicodeScalarView(kept))

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// An open reader and a sync merge that gives its book another place
 /// (FR43, plan section 6): at rest, the reader moves to the place and says

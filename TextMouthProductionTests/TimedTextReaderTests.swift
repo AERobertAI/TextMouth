@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The WebVTT and SubRip readers (FMT23): `WebVTTReader` and `SubRipReader`
 /// turn a file's bytes into a `TimedTextDocument`, sharing the timestamp

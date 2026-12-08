@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What VoiceOver hears on arriving at a heading by Next Heading, Previous
 /// Heading, and the subheading jumps: every heading that begins at the place

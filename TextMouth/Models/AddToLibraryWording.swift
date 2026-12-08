@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Every word of the Add to Library button and sheet (FR20): the button's
 /// title, label, and hint, the sheet's heading, and each choice's one-line
@@ -42,7 +44,7 @@ enum AddToLibraryWording {
         switch choice {
         case .openBook: return LibraryView.importBookHint
         // Translators: One-line summary and VoiceOver hint of the Import Folder choice of the Add to Library sheet.
-        case .importFolder: return InterfaceText.line("addToLibrary.summary.importFolder", "Imports a folder holding a DAISY book or audio tracks as one book.")
+        case .importFolder: return InterfaceText.line("addToLibrary.summary.importFolder", "Imports a folder holding an unpacked book, such as an EPUB or a DAISY book, or audio tracks as one book.")
         // Translators: One-line summary and VoiceOver hint of the New from Text choice of the Add to Library sheet.
         case .newFromText: return InterfaceText.line("addToLibrary.summary.newFromText", "Makes a book from text you paste or type.")
         // Translators: One-line summary and VoiceOver hint of the Record choice of the Add to Library sheet.

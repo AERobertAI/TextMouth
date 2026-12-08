@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Sets of KFX containers (FMT52, layer 5): a `.kfx-zip`, and a `.kfx` with
 /// the folder Kindle keeps beside it. Every container of a set is checked for

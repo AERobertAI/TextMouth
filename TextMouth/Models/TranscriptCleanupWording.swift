@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words of the experimental transcript cleanup (FR05): its command,
 /// the Clean Up sheet, and what VoiceOver hears as a cleanup is applied or

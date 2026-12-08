@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Pronunciation lexicons (W3C PLS 1.0) as substitution rules (FMT08): the
 /// reader, the rules an alias makes, the writer and its round trip, the

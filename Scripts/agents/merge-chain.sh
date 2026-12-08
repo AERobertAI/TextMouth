@@ -37,6 +37,15 @@
 # The log gets ISSUES_CHECK_OK, or ISSUES_CHECK_SKIPPED when the merged tree has
 # no skill; on ISSUES_CHECK_FAILED the merge is aborted and the chain stops.
 #
+# Then, when the merged tree has the layering check (Scripts/layers/check_layers.py,
+# `make lint-layers`), it runs on the merged tree, since a merge must not let a
+# lower library of TextMouth/ name a declaration that only a higher layer or the
+# app declares. The check is its own ratchet (Scripts/layers/baseline.json lists
+# the violations a tree may keep, none today), so it fails only on a new
+# violation. The log gets LAYERS_CHECK_OK, or LAYERS_CHECK_SKIPPED when the
+# merged tree has no check (a tree from before the libraries); on
+# LAYERS_CHECK_FAILED the merge is aborted and the chain stops.
+#
 # Then, when the merged tree has the localization scanner (Scripts/l10n/scan.py),
 # its lint runs on the merged tree (scan.py lint --base HEAD), since a branch
 # that adds interface text that is not localized must not reach main. On
@@ -60,6 +69,7 @@ CO_AUTHOR=${MERGE_CO_AUTHOR:-"Claude Opus 5.5 <noreply@anthropic.com>"}
 WRAPPER=.claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh
 DOCLIB=.claude/skills/doc-library/scripts/doclib.py
 ISSUELIB=.claude/skills/issue-library/scripts/issuelib.py
+LAYERS_CHECK=Scripts/layers/check_layers.py
 L10N_SCAN=Scripts/l10n/scan.py
 L10N_BASELINE=Scripts/l10n/scan-baseline.json
 mkdir -p "$LOG_DIR"
@@ -70,7 +80,7 @@ mkdir -p "$LOG_DIR"
 summarize() {
   local slug="$1" log="$2"
   echo "--- $slug ---"
-  grep -E "^(DOCS_LINT_|ISSUES_CHECK_|L10N_LINT_|MARKDOWN_ONLY_)" "$log"
+  grep -E "^(DOCS_LINT_|ISSUES_CHECK_|LAYERS_CHECK_|L10N_LINT_|MARKDOWN_ONLY_)" "$log"
   grep -E "UNMERGED|ABORTING|RESOLVED|^[0-9a-f]{7,} |PBXPROJ_|Executed [0-9]+ tests, with|TEST (SUCCEEDED|FAILED)|EXIT=|^Test Case '.*' failed" "$log" | tail -8
 }
 
@@ -169,6 +179,33 @@ check_issues() {
   return 1
 }
 
+# check_layers: run the layering check on the merged, uncommitted tree: no
+# Swift file of a lower layer of TextMouth/ may name a declaration of a higher
+# layer, a peer, or the app (make lint-layers runs the same script). It reads the
+# working tree, so it sees the merge as it will be committed. Logs
+# LAYERS_CHECK_OK, LAYERS_CHECK_SKIPPED (no check in the merged tree), or
+# LAYERS_CHECK_FAILED, which aborts the merge and returns 1.
+check_layers() {
+  local log="$1" check_output status
+  if [ ! -f "$LAYERS_CHECK" ]; then
+    echo LAYERS_CHECK_SKIPPED >> "$log"
+    return 0
+  fi
+  # -B: no bytecode next to the check, where a forced git add would pick it up.
+  check_output=$(python3 -I -B "$LAYERS_CHECK" 2>&1)
+  status=$?
+  echo "$check_output" >> "$log"
+  if [ "$status" = 0 ]; then
+    echo LAYERS_CHECK_OK >> "$log"
+    return 0
+  fi
+  echo LAYERS_CHECK_FAILED >> "$log"
+  # Say which names cross a layer; the whole output is in the log.
+  echo "$check_output" | head -20
+  git merge --abort
+  return 1
+}
+
 # lint_l10n: run the unlocalized-text lint on the merged, uncommitted tree, then
 # lower the baseline to the merged code and stage it into the merge. The lint
 # compares each file's count with the baseline and names the literals on the
@@ -224,6 +261,10 @@ merge_and_test() {
     return 1
   fi
   if ! check_issues "$log" "$snapshot"; then
+    summarize "$slug" "$log"
+    return 1
+  fi
+  if ! check_layers "$log"; then
     summarize "$slug" "$log"
     return 1
   fi

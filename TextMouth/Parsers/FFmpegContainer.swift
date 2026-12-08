@@ -13,7 +13,7 @@ import Foundation
 /// numbers; the ASF object identifiers are those of Microsoft's ASF
 /// specification (revision 01.20.03), as the November 15 research's probe
 /// reads them (`research/AUDIO-DECODERS-RESEARCH-2026-11-15.md`).
-enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
+package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
     /// Advanced Systems Format: WMA and WMV (its header object's identifier).
     case asf
     /// Matroska or WebM (EBML's magic number, 1A 45 DF A3).
@@ -39,7 +39,7 @@ enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
 
     /// The name ffmpeg and ffprobe know this container's demuxer by, given
     /// with `-f` before the input.
-    var demuxer: String {
+    package var demuxer: String {
         switch self {
         case .asf: return "asf"
         case .matroska: return "matroska"
@@ -57,18 +57,18 @@ enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
     /// How many bytes are read to tell the container: enough for an Ogg
     /// page's header with the largest segment table (27 + 255 bytes) and the
     /// eight bytes of a Speex header's start.
-    static let windowLength = 512
+    package static let windowLength = 512
 
     /// The container the file at `url` holds, or nil when it is none of
     /// these, cannot be read as a regular file, or is only in the cloud.
-    static func of(fileAt url: URL) -> FFmpegContainer? {
+    package static func of(fileAt url: URL) -> FFmpegContainer? {
         guard let bytes = AudioContentSniffer.firstBytes(of: url, upTo: windowLength) else { return nil }
         return of(bytes)
     }
 
     /// The container `bytes`, a file's first bytes, begin with; nil for any
     /// other. A pure function of the bytes: none is read past their end.
-    static func of(_ bytes: [UInt8]) -> FFmpegContainer? {
+    package static func of(_ bytes: [UInt8]) -> FFmpegContainer? {
         if bytes.starts(with: ASFHeader.headerObjectID) { return .asf }
         if bytes.starts(with: [0x1A, 0x45, 0xDF, 0xA3]) { return .matroska }
         if bytes.starts(with: Array("FLV".utf8) + [0x01]) { return .flv }
@@ -86,7 +86,7 @@ enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
     /// The most beginning-of-stream pages looked through for a Speex header:
     /// an Ogg file's first pages begin its streams, one each, and a Skeleton
     /// track's may come before the sound's.
-    static let maximumOpeningPages = 4
+    package static let maximumOpeningPages = 4
 
     /// Whether `bytes` begin an Ogg file one of whose first pages, those that
     /// begin its streams, holds a Speex header. An Ogg page is 27 bytes of
@@ -97,7 +97,7 @@ enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
     /// packets that follow the table. A Speex header packet starts with
     /// "Speex" and three spaces. The walk stops at the first page that
     /// begins no stream, and never reads past `bytes`.
-    static func isOggSpeex(_ bytes: [UInt8]) -> Bool {
+    package static func isOggSpeex(_ bytes: [UInt8]) -> Bool {
         var page = 0
         for _ in 0..<maximumOpeningPages {
             let segmentCountOffset = page + 26
@@ -140,30 +140,30 @@ enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
 /// size must cover at least its 24 bytes and end inside its parent, and the
 /// walk stops at the first object that breaks either rule: a damaged header
 /// is then judged by the objects before it.
-enum ASFHeader {
+package enum ASFHeader {
     /// The most of a file's header read: 16 MB. A header holds every object
     /// before the packets, a cover picture included, which is seldom more
     /// than a megabyte. A protection object past this many bytes would go
     /// unseen, and the file on to ffmpeg; no such file is known.
-    static let maximumHeaderBytes = 16 * 1_048_576
+    package static let maximumHeaderBytes = 16 * 1_048_576
 
     /// The most objects walked in one header or extension, so a header of
     /// a million tiny objects costs a bounded walk.
-    static let maximumObjects = 10_000
+    package static let maximumObjects = 10_000
 
     /// The Header object's identifier, which every ASF file begins with.
-    static let headerObjectID = guidBytes("75B22630-668E-11CF-A6D9-00AA0062CE6C")
+    package static let headerObjectID = guidBytes("75B22630-668E-11CF-A6D9-00AA0062CE6C")
 
     /// The Header Extension object's identifier, whose body holds the newer
     /// objects (metadata, and the newer protection systems').
-    static let headerExtensionID = guidBytes("5FBF03B5-A92E-11CF-8EE3-00C00C205365")
+    package static let headerExtensionID = guidBytes("5FBF03B5-A92E-11CF-8EE3-00C00C205365")
 
     /// The identifiers of the four objects that say the content is
     /// encrypted: Content Encryption, Extended Content Encryption, Advanced
     /// Content Encryption, and PlayReady's Protection System Identifier
     /// (review9 finding 4: without it a PlayReady file reached ffmpeg, which
     /// decodes the encrypted data as noise of the right length).
-    static let protectionObjectIDs: [[UInt8]] = [
+    package static let protectionObjectIDs: [[UInt8]] = [
         guidBytes("2211B3FB-BD23-11D2-B4B7-00A0C955FC6E"),
         guidBytes("298AE614-2622-4C17-B935-DAE07EE9289C"),
         guidBytes("43058533-6981-49E6-9B74-AD12CB86D58C"),
@@ -175,7 +175,7 @@ enum ASFHeader {
     /// them: the first three groups little-endian, the last two as written.
     /// Every identifier here is a constant spelled correctly, so a malformed
     /// one yields fewer than 16 bytes, which no file's bytes can match.
-    static func guidBytes(_ spelled: String) -> [UInt8] {
+    package static func guidBytes(_ spelled: String) -> [UInt8] {
         let groups = spelled.split(separator: "-").map(String.init)
         guard groups.map(\.count) == [8, 4, 4, 4, 12] else { return [] }
         /// The bytes of a group of hexadecimal digits, two digits a byte.
@@ -201,7 +201,7 @@ enum ASFHeader {
     /// Whether the ASF file at `url` is copy-protected; false when it is not
     /// an ASF file or cannot be read. Reads the header's first 30 bytes, then
     /// the header itself, at most `maximumHeaderBytes`.
-    static func isCopyProtected(fileAt url: URL) -> Bool {
+    package static func isCopyProtected(fileAt url: URL) -> Bool {
         guard let start = AudioContentSniffer.firstBytes(of: url, upTo: 30), start.count == 30,
               start.starts(with: headerObjectID) else { return false }
         let claimed = littleEndian(start, at: 16, count: 8) ?? 0
@@ -213,7 +213,7 @@ enum ASFHeader {
     /// Whether `header`, the first bytes of an ASF file (its Header object,
     /// whole or in part), holds a protection object, at its top level or in
     /// its Header Extension. A pure function of the bytes.
-    static func isCopyProtected(header: [UInt8]) -> Bool {
+    package static func isCopyProtected(header: [UInt8]) -> Bool {
         guard header.count >= 30, header.starts(with: headerObjectID),
               let claimed = littleEndian(header, at: 16, count: 8) else { return false }
         let end = Int(min(claimed, UInt64(header.count)))
@@ -291,7 +291,7 @@ enum ASFHeader {
 /// picture is encrypted and whose sound is not, or which has a plain sound
 /// track beside an encrypted one, must never be called protected. A file
 /// that names none of this is not protected.
-enum MatroskaHeader {
+package enum MatroskaHeader {
     /// The identifiers (marker bits kept) of the elements the walk names.
     private enum ID {
         static let ebml: UInt32 = 0x1A45_DFA3
@@ -311,15 +311,15 @@ enum MatroskaHeader {
     private static let audioTrackType: UInt64 = 2
 
     /// The most top-level elements stepped over before Tracks is found.
-    static let maximumTopLevelElements = 1_000
+    package static let maximumTopLevelElements = 1_000
 
     /// The most of a Tracks element read: 4 MB, far more than any file's
     /// track entries hold (a track's codec private data is the large part).
-    static let maximumTracksBytes = 4 * 1_048_576
+    package static let maximumTracksBytes = 4 * 1_048_576
 
     /// The most elements walked inside one parent, so a body of a million
     /// tiny elements costs a bounded walk.
-    static let maximumElements = 10_000
+    package static let maximumElements = 10_000
 
     /// An element's header: its identifier, where its body starts (from the
     /// header's own start), and the body's size (nil when it is "unknown").
@@ -339,7 +339,7 @@ enum MatroskaHeader {
     /// Whether the Matroska or WebM file at `url` is encrypted; false when
     /// it is not such a file or cannot be read. Reads the headers of the
     /// elements before Tracks, and Tracks whole (`maximumTracksBytes`).
-    static func isCopyProtected(fileAt url: URL) -> Bool {
+    package static func isCopyProtected(fileAt url: URL) -> Bool {
         isCopyProtected { offset, count in
             AudioContentSniffer.firstBytes(of: url, upTo: count, from: Int(clamping: offset)) ?? []
         }
@@ -347,7 +347,7 @@ enum MatroskaHeader {
 
     /// Whether `bytes`, a file's bytes, whole or in part, hold an encrypted
     /// sound: the same walk over bytes at hand (the form the tests use).
-    static func isCopyProtected(bytes: [UInt8]) -> Bool {
+    package static func isCopyProtected(bytes: [UInt8]) -> Bool {
         isCopyProtected { offset, count in
             guard offset < UInt64(bytes.count) else { return [] }
             return Array(bytes[Int(offset)..<min(bytes.count, Int(offset) + count)])

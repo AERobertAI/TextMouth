@@ -1,5 +1,5 @@
 # Helper programs TextMouth watches
-<!-- id: helper-programs-textmouth-watches; keys: subprocess, watchdog, killed, limits, time and memory; src: TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/TextutilConverter.swift, TextMouth/Services/BrailleTranslator.swift -->
+<!-- id: helper-programs-textmouth-watches; keys: subprocess, watchdog, killed, limits, time and memory; src: TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/TextutilConverter.swift, TextMouth/Services/BrailleTranslator.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
@@ -82,7 +82,7 @@ An ffmpeg installed on the Mac, Homebrew's or any other, is not used for the imp
   It keeps at least 512 MB of the app's memory free, or half of what was free when the conversion began if that is less, and the sentences when it stops are in [What TextMouth reads](reads-audiobooks.md#on-the-iphone).
 
 ## textutil, for the oldest Word documents
-<!-- id: textutil-oldest-word-documents; keys: Word 97, .doc, antique documents, import refused; src: TextMouth/Services/TextutilConverter.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
+<!-- id: textutil-oldest-word-documents; keys: Word 97, .doc, antique documents, import refused; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilDocumentReader.swift -->
 
 TextMouth reads, on the Mac only, a Word document older than Word 6 with Apple's own textutil tool, run as a separate process that TextMouth watches (see [What TextMouth reads](what-textmouth-reads.md)).
 Every other kind of document, Word 6 and Word 95 documents since version 0.4.1 and OpenDocument text and Word 2003 XML since version 0.4.0 among them, is read inside TextMouth by its own code, which starts no process and is never stopped this way.
@@ -92,7 +92,7 @@ When textutil fails by itself, because it could not start, ended with an error, 
 Cancel in the import overlay stops it at once, and for any import that Cancel stops the debug log records IMPORT_CANCELLED, with the file's name and where the import stopped, as in "while reading its text", "after 3 of 10 books", or "before it started".
 
 ### Where textutil writes
-<!-- id: textutil-output-location; keys: hidden output file, temporary folder, reread text; src: TextMouth/Services/TextutilConverter.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift -->
+<!-- id: textutil-output-location; keys: hidden output file, temporary folder, reread text; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Platform/macOS/Services/OrphanedConversionSweep+Textutil.swift -->
 
 While an import runs, textutil writes its output as a hidden file in the package the import is building, which goes with that package should the import fail or be cancelled.
 When TextMouth reads again the text of a book already in the library, it writes it in a new folder named TextMouth-textutil- followed by an ID, in the Mac's temporary folder, and removes the folder when the conversion ends.

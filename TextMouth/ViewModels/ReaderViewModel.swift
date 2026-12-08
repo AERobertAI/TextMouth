@@ -7,6 +7,9 @@ import UIKit
 #endif
 import AVFoundation
 import os.log
+import TextMouthBase
+import TextMouthParsers
+import TextMouthSearch
 
 /// The window of a long chapter's text that the reader shows: where it is
 /// cut (`bounds(in:around:maximumLength:)`) and when it moves
@@ -435,6 +438,17 @@ final class ReaderViewModel: ObservableObject {
     /// playback in ALL open book windows at once).
     weak var hostWindow: PlatformWindow?
 
+    /// Sends the place the reader shows each time it is refreshed
+    /// (`refreshPlaybackUI`), moved or not, for the formatted Book content
+    /// (FR78), which paints the sentence and the word there. The shown-state
+    /// announcement is no use for that: it fires only when the window's text
+    /// changes. Nothing is built for a send nobody hears.
+    let spokenPlace = PassthroughSubject<ReaderSpokenPlace, Never>()
+
+    /// The formatted Book content showing this reader's book, while there is
+    /// one, so the switch back to Plain Text can ask whether focus was in it.
+    weak var formattedText: FormattedTextCoordinator?
+
     /// Separate synthesizer for "Where Am I?" announcements (not the book reader).
     /// Replaced with a fresh one when the system cancels an announcement on
     /// its own (`replaceWhereAmISynthesizer()`): after the speech engine
@@ -810,15 +824,18 @@ final class ReaderViewModel: ObservableObject {
     private(set) var hasClosed = false
 
     /// For audio books, 10 characters = 1 second of audio.
-    /// All time calculations use this constant to convert character offsets to/from seconds.
-    nonisolated static let audioCharsPerSecond: Double = 10.0
+    /// All time calculations use this constant to convert character offsets to/from seconds;
+    /// its value is `AudioBookParser.audioCharsPerSecond`, in TextMouthParsers (FR76).
+    nonisolated static let audioCharsPerSecond: Double = AudioBookParser.audioCharsPerSecond
     /// How often playback-driven UI mirrors should refresh while speech is active.
     static let playbackUIRefreshInterval: TimeInterval = 0.12
     /// Library rows need to feel current without rebuilding on every word.
     static let livePositionPublishInterval: TimeInterval = 1
     /// How much of the current visible text window should remain as a guard band
-    /// before the reader surface is rebuilt around a new center point.
-    static let visibleTextWindowGuardFraction = 0.25
+    /// before the reader surface is rebuilt around a new center point. The
+    /// formatted Book content's window keeps the same band
+    /// (`FormattedTextFollowPolicy.step`), from outside the main actor.
+    nonisolated static let visibleTextWindowGuardFraction = 0.25
 
     /// Minimum gap between successive skip operations. Shared by
     /// `skipForward` and `skipBackward`. Wider than the previous 0.3s
@@ -2221,6 +2238,9 @@ final class ReaderViewModel: ObservableObject {
         if displayCharacterOffset != resolvedOffset {
             displayCharacterOffset = resolvedOffset
         }
+        // The formatted Book content follows every refresh, not only those
+        // that change the window's text (FR78).
+        spokenPlace.send(ReaderSpokenPlace(chapterIndex: resolvedChapterIndex, offset: resolvedOffset))
 
         // What the text area shows: the chapter's own text, or, for an
         // audiobook with a transcript, the transcript's text at the time

@@ -1,6 +1,8 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
+@testable import TextMouthParsers
 
 /// `PhoneReaderModel`: the state its controls read, and the one move path,
 /// over a real reader of a text book held in memory: nothing plays, nothing
@@ -338,6 +340,133 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(reader.currentChapterIndex, 0)
         XCTAssertEqual(reader.currentCharacterOffset, 0)
         XCTAssertEqual(posted.map(\.message), ["Returned to previous position"])
+    }
+
+    // MARK: - Show Text As and Go to Spoken Passage
+
+    /// Show text as shows the text the next of the three ways at each press,
+    /// its value following at once, and says the new way a moment later.
+    func testShowTextAsGoesRoundTheThreeWaysAndSaysEach() {
+        let (model, reader) = makeModel()
+        let settings = reader.settingsViewModel
+        let before = settings.bookContentMode
+        defer { settings.bookContentMode = before }
+        settings.bookContentMode = .plain
+        model.invalidate()
+        XCTAssertEqual(model.description(of: .showTextAs)?.value, "Plain text")
+
+        let expected: [(BookContentMode, String)] = [(.formatted, "Formatted text"), (.hidden, "Hidden"), (.plain, "Plain text")]
+        for (mode, words) in expected {
+            model.showTextTheNextWay()
+            XCTAssertEqual(settings.bookContentMode, mode)
+            XCTAssertEqual(model.description(of: .showTextAs)?.value, words)
+        }
+        XCTAssertEqual(posted.map(\.message), expected.map { $0.1 })
+        XCTAssertEqual(delays, Array(repeating: PhoneAnnouncer.delay, count: 3))
+        XCTAssertEqual(engagements, 0, "changing how the text is shown is not reading the book")
+    }
+
+    /// An audiobook's text stays plain: the button's value says so whatever
+    /// the choice, and a press leaves the choice alone and says "Plain
+    /// text", as the Mac's switching key does.
+    func testShowTextAsLeavesAnAudiobooksTextPlain() {
+        let (model, reader) = makeModel(format: .audio)
+        let settings = reader.settingsViewModel
+        let before = settings.bookContentMode
+        defer { settings.bookContentMode = before }
+        settings.bookContentMode = .formatted
+        model.invalidate()
+        XCTAssertEqual(model.description(of: .showTextAs)?.value, "Plain text")
+
+        model.showTextTheNextWay()
+
+        XCTAssertEqual(settings.bookContentMode, .formatted, "an audiobook's button changed the choice")
+        XCTAssertEqual(posted.map(\.message), ["Plain text"])
+    }
+
+    /// Go to Spoken Passage, with no formatted text on the screen (plain
+    /// text, no text, or an audiobook), says where it works, a moment later,
+    /// and moves nothing.
+    func testGoToSpokenPassageSaysWhereItWorksWithoutFormattedText() {
+        for format in [BookFormat.txt, .audio] {
+            for mode in BookContentMode.allCases {
+                posted = []
+                delays = []
+                let (model, reader) = makeModel(format: format)
+                let settings = reader.settingsViewModel
+                let before = settings.bookContentMode
+                defer { settings.bookContentMode = before }
+                settings.bookContentMode = mode
+                XCTAssertNil(reader.formattedText)
+
+                model.goToSpokenPassage()
+
+                XCTAssertEqual(posted.map(\.message), ["Go to Spoken Passage works in formatted text."], "\(format) \(mode)")
+                // The menu's closing first, then the answer's own moment.
+                XCTAssertEqual(delays, [PhoneFocusPolicy.screenChangedDelay, PhoneAnnouncer.delay])
+                XCTAssertEqual(reader.currentChapterIndex, 0)
+                XCTAssertEqual(reader.currentCharacterOffset, 0)
+            }
+        }
+    }
+
+    /// Go to Spoken Passage waits for the Book Actions menu to close
+    /// (`PhoneFocusPolicy.screenChangedDelay`), since its request for
+    /// VoiceOver's focus would be lost to the menu's own return of focus;
+    /// meanwhile nothing happens, and a book left in that moment is not
+    /// answered for. (Run at once, as built, the request went while the menu
+    /// closed.)
+    func testGoToSpokenPassageWaitsForTheMenuToClose() {
+        // The screen's book and the work waiting, which the test changes
+        // after the model's closures have taken them.
+        @MainActor final class Stage {
+            var onScreen: ReaderViewModel?
+            var waiting: [@MainActor @Sendable () -> Void] = []
+
+            /// Runs the work that has waited longest; with none waiting the
+            /// test fails, where removing from an empty list would trap.
+            func runNext(file: StaticString = #filePath, line: UInt = #line) {
+                guard !waiting.isEmpty else { return XCTFail("nothing waits", file: file, line: line) }
+                waiting.removeFirst()()
+            }
+        }
+        let stage = Stage()
+        let first = makeReader()
+        stage.onScreen = first
+        let preferences = makeSandboxedPreferences("PhoneReaderModel")
+        self.preferences = preferences
+        let model = PhoneReaderModel(
+            currentReader: { stage.onScreen },
+            readers: Just(first).map(Optional.some).eraseToAnyPublisher(),
+            playOrPause: {},
+            preferences: preferences,
+            post: { [weak self] in self?.posted.append($0) },
+            schedule: { [weak self] delay, work in
+                self?.delays.append(delay)
+                stage.waiting.append(work)
+            }
+        )
+
+        model.goToSpokenPassage()
+        XCTAssertEqual(delays, [PhoneFocusPolicy.screenChangedDelay])
+        XCTAssertEqual(posted, [], "the command ran while the menu closed")
+
+        // The menu closed, the book still on the screen: the command runs,
+        // and says, a moment later, where it works.
+        stage.runNext()
+        XCTAssertEqual(delays, [PhoneFocusPolicy.screenChangedDelay, PhoneAnnouncer.delay])
+        stage.runNext()
+        XCTAssertEqual(posted.map(\.message), ["Go to Spoken Passage works in formatted text."])
+
+        // Chosen, then the book left before the menu had closed.
+        posted = []
+        delays = []
+        model.goToSpokenPassage()
+        stage.onScreen = makeReader()
+        stage.runNext()
+        XCTAssertEqual(delays, [PhoneFocusPolicy.screenChangedDelay], "the next book was answered for")
+        XCTAssertEqual(posted, [])
+        XCTAssertTrue(stage.waiting.isEmpty)
     }
 
     // MARK: - The State

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Sorting under the Leading articles setting (TITLE-ARTICLES-RESEARCH-
 /// 2026-11-13.md): titles as written order exactly as main ordered them, in

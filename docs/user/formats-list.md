@@ -1,5 +1,5 @@
 # Every format TextMouth reads, and how well
-<!-- id: formats-list; keys: supported formats, file types, extensions, test levels, quality of support, iPhone; src: TextMouth/Models/Book.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Phone/PhoneImportRefusal.swift, TextMouth/Resources/Info.plist, TestData/format-samples/samples.tsv -->
+<!-- id: formats-list; keys: supported formats, file types, extensions, test levels, quality of support, iPhone; src: TextMouth/Models/Book.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Resources/Info.plist, TestData/format-samples/samples.tsv -->
 
 Part of [TextMouth's documentation](../../README.md).
 
@@ -75,7 +75,7 @@ Details: [What TextMouth reads: EPUB and word-processor documents](what-textmout
 - Flat OpenDocument (.fodt) and OpenOffice 1.x (.sxw) files are not read.
 
 ## Presentations, spreadsheets, and iWork
-<!-- id: formats-list-slides-sheets; keys: PowerPoint, Excel, CSV, TSV, OpenDocument, Pages, Keynote, iWork; src: TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SpreadsheetReader.swift, TextMouth/Parsers/DelimitedTextReader.swift, TextMouth/Services/Import/IWork/IWorkDocumentReader.swift, TextMouth/Models/Book.swift -->
+<!-- id: formats-list-slides-sheets; keys: PowerPoint, Excel, CSV, TSV, OpenDocument, Pages, Keynote, iWork; src: TextMouth/Parsers/SlideDeckReader.swift, TextMouth/Parsers/SpreadsheetReader.swift, TextMouth/Parsers/DelimitedTextReader.swift, TextMouth/Parsers/IWork/IWorkDocumentReader.swift, TextMouth/Models/Book.swift -->
 
 Details: [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
 
@@ -158,7 +158,7 @@ A transcript file chosen without its audio is refused.
 - TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later: the iPhone has no Transcribe Audio; Tested with made samples.
 
 ## Feeds
-<!-- id: formats-list-feeds; keys: RSS, Atom, JSON Feed, OPML, podcast, subscription; src: TextMouth/Services/Feeds/FeedParser.swift, TextMouth/Services/Feeds/JSONFeedParser.swift, TextMouth/Services/Feeds/FeedOPML.swift, TextMouth/Services/Feeds/FeedDiscovery.swift -->
+<!-- id: formats-list-feeds; keys: RSS, Atom, JSON Feed, OPML, podcast, subscription; src: TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/JSONFeedParser.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Feeds/FeedDiscovery.swift -->
 
 Details: [Podcasts and article feeds](feeds.md).
 A feed's episode becomes an audiobook, and its article an HTML book, so each is read as the format it is in this list.
@@ -172,7 +172,7 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 - A feed that is not well formed is repaired where it can be, and refused with a reason where it can't.
 
 ## What Export writes
-<!-- id: formats-list-export; keys: Export, Convert to, BRF, PEF, RTF, WebVTT, SubRip; src: TextMouth/Services/BookExportService.swift, TextMouth/Services/Export/TextExportWriter.swift, TextMouth/Services/Export/TimedTextWriters.swift, TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift -->
+<!-- id: formats-list-export; keys: Export, Convert to, BRF, PEF, RTF, WebVTT, SubRip; src: TextMouth/Services/BookExportService.swift, TextMouth/Views/Export/TextExportWriter.swift, TextMouth/Export/TimedTextWriters.swift, TextMouth/Services/Export/BrailleExportWriters.swift, TextMouth/Services/SpeechExport/SpeechExportJob.swift -->
 
 Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md), [captions](exporting-captions.md), and [spoken audio](exporting-spoken-audio.md).
 
@@ -184,7 +184,7 @@ Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md),
 - Export writes no .docx, OpenDocument, PDF, or Kindle file.
 
 ## What TextMouth refuses
-<!-- id: formats-list-refusals; keys: unsupported file format, refused, advice, Attach Transcript, protected, 64 MB, empty file; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Phone/PhoneImportRefusal.swift; status: incomplete; issues: FMT55 -->
+<!-- id: formats-list-refusals; keys: unsupported file format, refused, advice, Attach Transcript, protected, 64 MB, empty file; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift; status: incomplete; issues: FMT55 -->
 
 Each refusal names the file and says what to do next (see [Adding books](import-progress-and-errors.md) for the sentences).
 

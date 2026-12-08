@@ -1,5 +1,7 @@
 import Combine
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The iPhone reader's model: what its controls say, read from the open
 /// book's reader when VoiceOver asks, and the one path every move takes (the
@@ -228,7 +230,8 @@ final class PhoneReaderModel {
             headingPosition: position,
             sleepTimerStatus: reader.sleepTimerService.spokenStatus,
             goToPage: reader.hasSeveralPages ? reader.currentPagePosition.label : "",
-            goToTime: reader.goToTimeStartingText
+            goToTime: reader.goToTimeStartingText,
+            textShownAs: reader.settingsViewModel.bookContentMode.shown(forAudiobook: reader.isAudioBook)
         )
     }
 
@@ -549,6 +552,42 @@ final class PhoneReaderModel {
     func returnToPreviousPlace() {
         answer { $0.goBack() }
         placeDidMove?()
+    }
+
+    // MARK: - Show Text As and Go to Spoken Passage
+
+    /// Show text as was activated (FR78): the book's text is shown the next
+    /// of the three ways (`BookContentMode.next`), for every book, and the
+    /// new way's name is said a moment later, since VoiceOver reads nothing
+    /// after an activation. An audiobook's text stays plain, and the button
+    /// says so, as the Mac's switching key does.
+    func showTextTheNextWay() {
+        guard let reader else { return }
+        let settings = reader.settingsViewModel
+        if !reader.isAudioBook {
+            settings.bookContentMode = settings.bookContentMode.next
+        }
+        invalidate()
+        let shown = settings.bookContentMode.shown(forAudiobook: reader.isAudioBook)
+        announceLater([VoiceOverAnnouncement(message: BookContentWording.value(for: shown), priority: .medium)])
+    }
+
+    /// Go to Spoken Passage, from the Book Actions menu (FR78): the Mac's
+    /// command (`ReaderViewModel.goToSpokenPassage()`), and whatever it says
+    /// said a moment later.
+    ///
+    /// The command asks VoiceOver to come to the text, by a layout change,
+    /// and a request made while the menu closes is lost to the system's own
+    /// return of focus to the menu's button, as one made while a sheet
+    /// closes is (`PhoneFocusRequests`); so it runs after the same 0.35
+    /// seconds (`PhoneFocusPolicy.screenChangedDelay`), and only if the
+    /// screen still shows the book it was chosen for.
+    func goToSpokenPassage() {
+        guard let chosenFor = reader else { return }
+        schedule(PhoneFocusPolicy.screenChangedDelay) { [weak self] in
+            guard let self, self.reader === chosenFor else { return }
+            self.answer { $0.goToSpokenPassage() }
+        }
     }
 
     // MARK: - Search in Book

@@ -2,6 +2,7 @@ import Accelerate
 import AVFoundation
 import Combine
 import os
+import TextMouthBase
 
 /// Identifies rendered speech audio by everything that went into it, so audio
 /// rendered ahead of time is only ever played for exactly the speech it was

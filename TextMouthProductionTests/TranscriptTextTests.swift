@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A transcript as an audiobook's text (FR05): its sentences laid over the
 /// book's chapters, whatever the book's layout; content.md written from

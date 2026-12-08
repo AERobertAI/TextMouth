@@ -2,6 +2,7 @@ import os
 import Speech
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The transcription service (FR05) with an engine that follows a script:
 /// files transcribed in the order the book plays them, progress as results

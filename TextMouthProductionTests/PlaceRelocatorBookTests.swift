@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Moving a book's saved places together (T06, `PlaceRelocator.relocate(_:)`
 /// for `PlaceRelocator.Places`): the reading position, the bookmarks, and

@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // Tests of the tables that write braille only (FR40, the user's decision of November 24, 2026): liblouis marks some tables
 // `direction: forward`, which write braille from print and cannot read a braille file back. Exporting braille offers them on

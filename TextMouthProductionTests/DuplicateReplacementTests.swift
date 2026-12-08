@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Replace Existing keeps the old copy's state (ST04): what the new copy of a
 /// duplicate carries over from the library's copy whose place it takes

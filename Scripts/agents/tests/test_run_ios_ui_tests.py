@@ -960,6 +960,32 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
                      "DispatchQueue.main.async { turn.resume() }"):
             self.assertIsNotNone(self.SOUNDS.search(loud), loud)
 
+    # The sound effects player that plays nothing (FU41), as SoundEffectTestSupport.swift declares it for both bundles.
+    SILENT_PLAYER = (
+        "actor SilentSoundEffectPlayer: SoundEffectPlaying {\n"
+        "    /// Plays nothing.\n"
+        "    func play(contentsOf url: URL, volume: Float) {}\n"
+        "}\n"
+    )
+
+    def test_a_methods_own_declaration_is_not_a_call(self):
+        """The third allowance: `func play…(`, `func speak…(` and `func resume(` declare a method, as the silent player does;
+        its body is read with the rest of the file, a call of it still counts, and only `func` and one space mark one."""
+        self.assertEqual(self.sound(self.SILENT_PLAYER), "")
+        for quiet in ("    @MainActor override func playChime() { chimes += 1 }", "    func speak(_ text: String) {}",
+                      "    private func resume() {}"):
+            self.assertIsNone(self.SOUNDS.search(quiet), quiet)
+        for loud, found in (
+            (self.SILENT_PLAYER + "func testA() async { await SilentSoundEffectPlayer().play(contentsOf: url, volume: 1) }\n", ".play("),
+            ("func playChime() {}\nfunc testA() { playChime() }\n", "playChime("),
+            ("func playChime() { player.play() }\n", ".play("),
+            ("func playChime() { let player = AVAudioPlayer() }\n", "AVAudio"),
+            ("func resume() { reader.togglePlay() }\n", "togglePlay"),
+            ("func  play() {}\n", "play("),
+            ("let shown = myfunc play(x)\n", "play("),
+        ):
+            self.assertEqual(self.sound(loud), found, loud)
+
     # A stopped reader built the way PhoneTextFieldScalingTests builds one: the one helper the rule lets name ReaderViewModel.
     HELPER = (
         "final class SheetTests: XCTestCase {\n"

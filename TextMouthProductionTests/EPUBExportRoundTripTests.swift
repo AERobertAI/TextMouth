@@ -1,6 +1,8 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthParsers
 
 // MARK: - The Round Trip
 

@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words the iPhone's importing says that the Mac has no words for, each
 /// from the spec's "Importing" and "New words, in one place": what VoiceOver

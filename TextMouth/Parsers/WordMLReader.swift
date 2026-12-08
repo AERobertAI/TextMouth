@@ -24,7 +24,7 @@ import Foundation
 /// Section breaks begin no page: a section's type is stated at its end, which
 /// would need a second pass over the document, and textutil's reading loses
 /// them too.
-final class WordMLReader: OfficeXMLReader {
+package final class WordMLReader: OfficeXMLReader {
     /// The prefix each Word 2003 XML namespace is read as.
     fileprivate static let usualPrefixes: [String: String] = [
         "http://schemas.microsoft.com/office/word/2003/wordml": "w",
@@ -35,8 +35,8 @@ final class WordMLReader: OfficeXMLReader {
     ]
 
     /// The title and author the document names, empty when it names none.
-    private(set) var title = ""
-    private(set) var author = ""
+    package private(set) var title = ""
+    package private(set) var author = ""
 
     private let sheet = WordMLStyleSheet()
     private let writer: OfficeBlockWriter
@@ -93,7 +93,7 @@ final class WordMLReader: OfficeXMLReader {
 
     /// Prepares to read `data`, the document, whose sections after the first
     /// begin pages as `sectionsStartPages` says (empty when pages are not asked for).
-    init(data: Data, file: String, includesPages: Bool, limit: Int64, sectionsStartPages: [Bool] = []) {
+    package init(data: Data, file: String, includesPages: Bool, limit: Int64, sectionsStartPages: [Bool] = []) {
         self.sectionsStartPages = sectionsStartPages
         writer = OfficeBlockWriter(includesPages: includesPages, limit: limit)
         super.init(data: data, file: file, format: .wordml, usualPrefixes: Self.usualPrefixes)
@@ -101,14 +101,14 @@ final class WordMLReader: OfficeXMLReader {
 
     /// The document the part read, once `read()` has returned.
     /// - Throws: `DocumentTooLargeError`.
-    func finish() throws -> (blocks: [RTFBlock], pageBreaks: Int) {
+    package func finish() throws -> (blocks: [RTFBlock], pageBreaks: Int) {
         try writer.finish()
     }
 
     // MARK: Elements
 
     /// An element starts.
-    override func startElement(_ name: String, attributes: [String: String]) {
+    package override func startElement(_ name: String, attributes: [String: String]) {
         do {
             try start(name, attributes)
         } catch {
@@ -117,7 +117,7 @@ final class WordMLReader: OfficeXMLReader {
     }
 
     /// An element ends.
-    override func endElement(_ name: String) {
+    package override func endElement(_ name: String) {
         do {
             try end(name)
         } catch {
@@ -126,7 +126,7 @@ final class WordMLReader: OfficeXMLReader {
     }
 
     /// Text: a name's, or a `w:t`'s.
-    override func characters(_ text: String) {
+    package override func characters(_ text: String) {
         do {
             if let naming {
                 // A name is a few words; a part that holds more is not read further.
@@ -404,10 +404,10 @@ final class WordMLReader: OfficeXMLReader {
 /// its `w:sectPr` (`w:type`: next page is the default, then continuous, even
 /// page, and odd page), after the words the section begins, so the reader
 /// that writes the pages needs it beforehand.
-final class WordMLSectionScanner: OfficeXMLReader {
+package final class WordMLSectionScanner: OfficeXMLReader {
     /// For each section in document order, whether it begins a page (its type
     /// is not continuous).
-    private(set) var startsPage: [Bool] = []
+    package private(set) var startsPage: [Bool] = []
     /// The sections open, innermost last: the depth each is at and its place
     /// in `startsPage`; and whether the innermost one's own `w:sectPr` is open.
     private var openSections: [(depth: Int, index: Int)] = []
@@ -418,7 +418,7 @@ final class WordMLSectionScanner: OfficeXMLReader {
 
     /// For each section of the Word 2003 XML in `data`, whether it begins a page.
     /// - Throws: whatever reading the document throws.
-    static func scan(_ data: Data) throws -> [Bool] {
+    package static func scan(_ data: Data) throws -> [Bool] {
         let scanner = WordMLSectionScanner(
             data: data, file: "the document", format: .wordml, usualPrefixes: WordMLReader.usualPrefixes // l10n: no (a parser's damage reason)
         )
@@ -427,7 +427,7 @@ final class WordMLSectionScanner: OfficeXMLReader {
     }
 
     /// A section starts, or its properties, or their type.
-    override func startElement(_ name: String, attributes: [String: String]) {
+    package override func startElement(_ name: String, attributes: [String: String]) {
         switch name {
         case "wx:sect":
             if startsPage.count < Self.mostSections { startsPage.append(true) }
@@ -445,7 +445,7 @@ final class WordMLSectionScanner: OfficeXMLReader {
     }
 
     /// A section or its properties end.
-    override func endElement(_ name: String) {
+    package override func endElement(_ name: String) {
         if name == "wx:sect" { _ = openSections.popLast() }
         if name == "w:sectPr" { inSectionProperties = false }
     }

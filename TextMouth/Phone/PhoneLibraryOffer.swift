@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthExport
 
 /// Which commands a row of the iPhone's Library offers, in which order, under
 /// which names (the iPhone interface spec, "A book's row" and "The Library's

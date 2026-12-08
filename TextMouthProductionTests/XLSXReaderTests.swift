@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// TextMouth's reader of Excel workbooks (FMT35), one rule at a time, from
 /// small workbooks built in code. The samples and the import are in

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Moving skipped headings from a book's old text to its new one (T06,
 /// `PlaceRelocator.relocate(_:)` for a `SkippedHeading`): a skip is found in

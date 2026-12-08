@@ -1,0 +1,235 @@
+import AppKit
+import ApplicationServices
+import WebKit
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+// MARK: - A Hosted Formatted Text
+
+/// A coordinator and its web view in a window that never shows, fed with
+/// made-up chapters and places: no reader, and nothing that speaks.
+@MainActor
+final class FormattedTextHost {
+    /// The coordinator under test.
+    let coordinator = FormattedTextCoordinator()
+    /// The window holding its web view, never on screen.
+    let window: NSWindow
+    /// The book: the chapters the stand-in reader hands out.
+    var chapters: [Chapter]
+    /// Whether the stand-in reader is paused.
+    var isPaused = true
+    /// Whether the test says keyboard focus is in the view.
+    var focusIsInView = false
+    /// Each place the coordinator asked the reader to play from.
+    private(set) var played: [ReaderSpokenPlace] = []
+    /// How each loaded page settled: whether its map held.
+    private(set) var settled: [Bool] = []
+    /// How many times the coordinator asked for the web view to take
+    /// keyboard focus. The window never becomes key, so the request is
+    /// counted and not carried out.
+    private(set) var focusRequests = 0
+
+    /// A host of `chapters` in a window of `size`.
+    init(chapters: [Chapter], size: NSSize = NSSize(width: 700, height: 500)) {
+        self.chapters = chapters
+        window = OffscreenTestWindow(
+            contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        window.title = "Formatted text test"
+        coordinator.webView.frame = NSRect(origin: .zero, size: size)
+        window.contentView = coordinator.webView
+        coordinator.reader = FormattedTextCoordinator.Reader(
+            chapter: { [weak self] index in
+                guard let self, self.chapters.indices.contains(index) else { return nil }
+                return self.chapters[index]
+            },
+            isPaused: { [weak self] in self?.isPaused ?? false },
+            play: { [weak self] place in self?.played.append(place) }
+        )
+        coordinator.focusIsInView = { [weak self] in self?.focusIsInView ?? false }
+        coordinator.onSettled = { [weak self] follows in self?.settled.append(follows) }
+        coordinator.takeKeyboardFocus = { [weak self] in self?.focusRequests += 1 }
+    }
+
+    /// Waits, up to `seconds` (scaled for the machine), until `condition`
+    /// holds; returns whether it came to hold.
+    func wait(_ seconds: TimeInterval = 20, until condition: () -> Bool) async -> Bool {
+        let end = Date().addingTimeInterval(TestMachine.allowed(seconds))
+        while !condition() {
+            if Date() > end { return false }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return true
+    }
+
+    /// Shows `place`, which the test expects to load a page, and waits for
+    /// the page to settle. Fails the test, and returns false, when no page
+    /// settles (WebKit did not load in this test host) or none could be
+    /// shown (the content rules did not compile, or WebKit failed the load),
+    /// so that the test stops at the cause rather than at the page's state.
+    @discardableResult
+    func load(_ place: ReaderSpokenPlace, file: StaticString = #filePath, line: UInt = #line) async -> Bool {
+        let before = settled.count
+        coordinator.show(place)
+        let loaded = await wait { self.settled.count > before }
+        XCTAssertTrue(loaded, "No formatted page settled: WebKit did not load in this test host", file: file, line: line)
+        let shown = coordinator.problem != .cannotShow
+        XCTAssertTrue(
+            shown,
+            "No formatted page could be shown: the content rules did not compile, or WebKit failed the load",
+            file: file, line: line
+        )
+        return loaded && shown
+    }
+
+    /// Takes the web view out of its window and closes the window.
+    func takeDown() {
+        window.contentView = NSView()
+        window.close()
+    }
+}
+
+// MARK: - A Client WebKit Answers
+
+extension XCTestCase {
+    /// Skips the running test where this test host is not a trusted
+    /// accessibility client, since WebKit then gives it none of the
+    /// formatted text's accessibility tree; where it is trusted, a tree that
+    /// never appears is the test's own failure.
+    ///
+    /// WebKit builds the tree at the first request of any client, but a
+    /// page's web content process answers a client only when the app says
+    /// that client holds the Accessibility permission (WebKit's
+    /// `WebProcessProxy::requestAXAuthenticationDecision`, a check of the
+    /// privacy database since 2020). The tests' client is the test host
+    /// itself: one that xcodebuild started was not trusted on this Mac (TL33)
+    /// and saw no web area on GitHub's runner (train 1207-1453), and an
+    /// XCTest run started from a shell whose app holds the permission saw
+    /// the whole tree (FR78's builder, `FORMATTED_AX elements=31`).
+    /// `AXIsProcessTrusted()` asks the same database about this process,
+    /// and never shows the permission's dialog. FU42 is to test the tree
+    /// where its client is trusted: a Mac UI test on GitHub.
+    func skipUnlessTrustedAccessibilityClient() throws {
+        guard AXIsProcessTrusted() else {
+            throw XCTSkip(
+                "This test host lacks the Accessibility permission, and WebKit gives the formatted text's accessibility tree "
+                    + "only to a client that holds it; FU42 is to read the tree in a Mac UI test on GitHub, through XCUIElement"
+            )
+        }
+    }
+}
+
+// MARK: - A Locked Page
+
+/// A web view with the formatted text's lockdown and scheme handler but no
+/// coordinator, for the tests that serve a document of their own: the
+/// lockdown's, and the measurements'.
+@MainActor
+final class FormattedTextPage: NSObject, WKNavigationDelegate {
+    /// The scheme of the second handler, which counts what the page asks of
+    /// it and answers nothing.
+    static let otherScheme = "textmouth-other"
+
+    /// Serves the document at the page's address.
+    let handler: FormattedTextSchemeHandler
+    /// The web view, shut as the app's is.
+    let webView: WKWebView
+    /// The window holding it, never on screen.
+    let window: NSWindow
+    /// How many loads the page asked of `otherScheme`.
+    private(set) var otherRequests = 0
+    /// Each message of the script's, as "type:block".
+    private(set) var messages: [String] = []
+    /// How many loads have finished, and how many failed.
+    private(set) var finished = 0
+    private(set) var failed = 0
+
+    /// A page with the content rules `rules`, when given, in a window of
+    /// `size`.
+    init(rules: WKContentRuleList?, size: NSSize = NSSize(width: 700, height: 500)) {
+        let relay = FormattedTextMessageRelay()
+        let handler = FormattedTextSchemeHandler()
+        let configuration = FormattedTextLockdown.configuration(schemeHandler: handler, messageHandler: relay)
+        if let rules { configuration.userContentController.add(rules) }
+        // The second scheme's handler, registered before the web view is
+        // made, as WebKit requires.
+        let counter = RequestCounter()
+        configuration.setURLSchemeHandler(counter, forURLScheme: Self.otherScheme)
+        self.handler = handler
+        self.counter = counter
+        webView = WKWebView(frame: NSRect(origin: .zero, size: size), configuration: configuration)
+        window = OffscreenTestWindow(
+            contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled], backing: .buffered, defer: false
+        )
+        super.init()
+        window.isReleasedWhenClosed = false
+        window.title = "Formatted page test"
+        window.contentView = webView
+        webView.navigationDelegate = self
+        relay.receive = { [weak self] type, block in self?.messages.append("\(type):\(block)") }
+        counter.onRequest = { [weak self] in self?.otherRequests += 1 }
+    }
+
+    /// Counts the other scheme's requests.
+    private let counter: RequestCounter
+
+    /// Answers every request of the other scheme by failing it, after
+    /// telling the page that one came.
+    private final class RequestCounter: NSObject, WKURLSchemeHandler {
+        /// Called at each request.
+        var onRequest: (() -> Void)?
+
+        func webView(_ webView: WKWebView, start urlSchemeTask: any WKURLSchemeTask) {
+            onRequest?()
+            urlSchemeTask.didFailWithError(URLError(.resourceUnavailable))
+        }
+
+        func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {}
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        finished += 1
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        failed += 1
+    }
+
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+        failed += 1
+    }
+
+    /// Serves `html` at the page's address, loads it, and waits up to
+    /// `seconds` (scaled for the machine) for the load to finish; returns
+    /// whether it did. Only this load's end counts: the counts are the
+    /// page's whole life's, and the measurement test loads one page after
+    /// another into the same view.
+    func load(_ html: String, seconds: TimeInterval = 30) async -> Bool {
+        guard let url = FormattedTextLockdown.pageURL else { return false }
+        handler.document = Data(html.utf8)
+        let finishedBefore = finished
+        let before = finished + failed
+        webView.load(URLRequest(url: url))
+        let end = Date().addingTimeInterval(TestMachine.allowed(seconds))
+        while finished + failed == before {
+            if Date() > end { return false }
+            try? await Task.sleep(nanoseconds: 10_000_000)
+        }
+        return finished > finishedBefore
+    }
+
+    /// Runs `body`, a function body, in TextMouth's world, as the
+    /// coordinator calls the script; nil when the call fails.
+    func script(_ body: String, _ arguments: [String: Any] = [:]) async -> Any? {
+        try? await webView.callAsyncJavaScript(body, arguments: arguments, in: nil, contentWorld: FormattedTextLockdown.world)
+    }
+
+    /// Takes the web view out of its window and closes the window.
+    func takeDown() {
+        window.contentView = NSView()
+        window.close()
+    }
+}

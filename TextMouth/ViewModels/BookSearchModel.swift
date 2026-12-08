@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthSearch
 
 /// Runs the Search in Book sheet's searches. It waits for typing to pause,
 /// runs each search off the main actor, cancels a search as soon as a newer

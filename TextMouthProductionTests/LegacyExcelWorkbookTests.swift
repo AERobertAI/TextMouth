@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The legacy Excel reader's record parsing (`LegacyExcelWorkbook.read`):
 /// workbooks built in code with every record the reader acts on, at the

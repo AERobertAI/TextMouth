@@ -6,11 +6,11 @@ import Foundation
 /// the one place that picks the reader for a format, and that bounds a file
 /// read from disk before any of it is parsed. Attach Transcript…, the
 /// import's pairing, and a podcast episode's fetch all read through it.
-enum TimedTextReader {
+package enum TimedTextReader {
     /// The document `data` holds, read as `format` by that format's reader,
     /// each cue's count bounded by `TimedTextLimits.maximumCues`.
     /// - Throws: `TimedTextError`, as the format's reader throws it.
-    static func read(_ data: Data, as format: TimedTextFormat) throws -> TimedTextDocument {
+    package static func read(_ data: Data, as format: TimedTextFormat) throws -> TimedTextDocument {
         switch format {
         case .webVTT:
             return try WebVTTReader.read(data)
@@ -29,7 +29,7 @@ enum TimedTextReader {
     ///   `byteLimit`; the error that kept the file from being opened or
     ///   read, in the system's words (a missing file, a folder, no
     ///   permission); and what `read(_:as:)` throws.
-    static func read(
+    package static func read(
         fileAt url: URL,
         as format: TimedTextFormat,
         byteLimit: Int = TimedTextLimits.localFileBytes

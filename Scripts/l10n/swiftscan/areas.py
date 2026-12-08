@@ -36,7 +36,7 @@ AREAS: List[Tuple[str, str, Tuple[str, ...]]] = [
         "*ReadingList*",
     )),
     ("search", "searching the library and inside a book", (
-        "Services/TextSearch/*", "*LibrarySearch*", "*BookSearch*", "*TextAnchor*", "*PatienceDiff*",
+        "Search/*", "*LibrarySearch*", "*BookSearch*", "*TextAnchor*", "*PatienceDiff*",
     )),
     ("transcription", "transcribing audio and editing transcripts", (
         "*Transcript*", "*Transcribed*", "Views/Transcription/*", "*TimedText*",
@@ -56,7 +56,7 @@ AREAS: List[Tuple[str, str, Tuple[str, ...]]] = [
         "*Recording*", "*AudioInput*",
     )),
     ("export", "exporting books and speech", (
-        "Services/Export/*", "Services/SpeechExport/*", "Views/Export/*", "*BookExport*", "*SpeechExport*",
+        "Export/*", "Services/Export/*", "Services/SpeechExport/*", "Views/Export/*", "*BookExport*", "*SpeechExport*",
         "*ExportWriter*", "*ExportDeepChapter*", "*ChapterTrackWriter*", "*ChapterListWriters*",
     )),
     ("feeds", "podcast feeds and their episodes", (

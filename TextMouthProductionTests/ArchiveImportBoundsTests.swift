@@ -1,6 +1,9 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A ZIP batch extracts its archive, and the archives found inside it, within
 /// one budget (TODO I05). An archive past the limits is refused before

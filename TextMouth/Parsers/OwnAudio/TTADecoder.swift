@@ -10,7 +10,7 @@ import Foundation
 // libtta 2.x or of FFmpeg was read.
 
 /// Reads the bits of one True Audio frame, least significant bit first.
-struct TTABitReader {
+package struct TTABitReader {
     /// The frame's bytes, and where its audio ends inside them.
     private let bytes: [UInt8]
     private let end: Int
@@ -23,10 +23,10 @@ struct TTABitReader {
 
     /// The longest run of 1 bits a residual may start with. Real audio
     /// stays far below it; a longer run is a damaged frame.
-    static let maximumUnary: UInt32 = 1 << 20
+    package static let maximumUnary: UInt32 = 1 << 20
 
     /// A reader of `bytes[range]`; the range must lie inside the bytes.
-    init(_ bytes: [UInt8], in range: Range<Int>) {
+    package init(_ bytes: [UInt8], in range: Range<Int>) {
         self.bytes = bytes
         position = range.lowerBound
         end = range.upperBound
@@ -44,7 +44,7 @@ struct TTABitReader {
     /// The number of 1 bits before the next 0 bit, which is used up too.
     /// - Throws: `OwnAudioError.truncated` when the bits end first, and
     ///   `.damaged` for a run past `maximumUnary`.
-    mutating func unary() throws -> UInt32 {
+    package mutating func unary() throws -> UInt32 {
         var value: UInt32 = 0
         while true {
             if count < 32 { refill() }
@@ -67,7 +67,7 @@ struct TTABitReader {
 
     /// The next `bits` bits (at most 24) as a number.
     /// - Throws: `OwnAudioError.truncated` when the bits end first.
-    mutating func binary(_ bits: UInt32) throws -> UInt32 {
+    package mutating func binary(_ bits: UInt32) throws -> UInt32 {
         if count < Int(bits) { refill() }
         guard count >= Int(bits), bits <= 24 else { throw OwnAudioError.truncated }
         let value = UInt32(truncatingIfNeeded: cache) & ((1 << bits) &- 1)
@@ -81,35 +81,35 @@ struct TTABitReader {
 /// two parameters and sums, the adaptive filter of order 8, and the last
 /// sample for the fixed first-order predictor. A frame starts from a fresh
 /// state, so any frame decodes alone.
-struct TTAChannelState {
+package struct TTAChannelState {
     /// The Rice parameters of a plain and of an escaped residual.
-    var k0: UInt32 = 10
-    var k1: UInt32 = 10
+    package var k0: UInt32 = 10
+    package var k1: UInt32 = 10
     /// The running sums the parameters follow.
-    var sum0: UInt32 = 1 << 14
-    var sum1: UInt32 = 1 << 14
+    package var sum0: UInt32 = 1 << 14
+    package var sum1: UInt32 = 1 << 14
     /// The filter's shift and its rounding term, set by the sample width.
-    let shift: Int32
-    let round: Int32
+    package let shift: Int32
+    package let round: Int32
     /// The last residual, whose sign steers the weights.
-    var error: Int32 = 0
+    package var error: Int32 = 0
     /// The filter's weights, steps, and history. Each has nine entries: the
     /// ninth is the current sample's, shifted down after it is used.
-    var weights = [Int32](repeating: 0, count: 9)
-    var steps = [Int32](repeating: 0, count: 9)
-    var history = [Int32](repeating: 0, count: 9)
+    package var weights = [Int32](repeating: 0, count: 9)
+    package var steps = [Int32](repeating: 0, count: 9)
+    package var history = [Int32](repeating: 0, count: 9)
     /// The last sample this channel gave.
-    var last: Int32 = 0
+    package var last: Int32 = 0
 
     /// A fresh state for samples of `byteSize` bytes (1, 2, or 3).
-    init(byteSize: Int) {
+    package init(byteSize: Int) {
         shift = byteSize == 2 ? 9 : 10
         round = 1 << (shift - 1)
     }
 
     /// The adaptive filter: `residual` plus the filter's prediction, with
     /// the weights and the history moved on.
-    mutating func filter(_ residual: Int32) -> Int32 {
+    package mutating func filter(_ residual: Int32) -> Int32 {
         var sum = round
         let error = self.error
         let shift = self.shift
@@ -149,7 +149,7 @@ struct TTAChannelState {
     /// starts with a 1 bit is an escaped one, coded with the second
     /// parameter above the first one's range.
     /// - Throws: `OwnAudioError` when the bits end or hold no audio.
-    mutating func residual(from reader: inout TTABitReader) throws -> Int32 {
+    package mutating func residual(from reader: inout TTABitReader) throws -> Int32 {
         var unary = try reader.unary()
         let escaped = unary != 0
         if escaped { unary -= 1 }
@@ -179,17 +179,17 @@ struct TTAChannelState {
 
 /// TextMouth's own True Audio decoder: 8 to 24 bits, one to eight channels,
 /// any sample rate. A password-protected file (format 2) is refused.
-struct TTADecoder: OwnAudioDecoder {
+package struct TTADecoder: OwnAudioDecoder {
     /// The four bytes a TTA1 file's header starts with.
-    static let signature = "TTA1"
+    package static let signature = "TTA1"
     /// The header's length: the signature, five fields, and their CRC.
-    static let headerLength = 22
+    package static let headerLength = 22
     /// The most channels read; the format's own tools write up to six.
-    static let maximumChannels = 8
+    package static let maximumChannels = 8
     /// The highest sample rate read, in hertz.
-    static let maximumSampleRate = 768_000
+    package static let maximumSampleRate = 768_000
 
-    let stream: OwnAudioStream
+    package let stream: OwnAudioStream
 
     /// The file, and whether each checksum in it is verified. Only the
     /// fuzzers turn that off, so that changed bytes reach the decoder.
@@ -211,7 +211,7 @@ struct TTADecoder: OwnAudioDecoder {
     /// Opens `bytes` as a True Audio file, reading its header and seek
     /// table. An ID3v2 tag ahead of the header is passed over.
     /// - Throws: `OwnAudioError`.
-    init(_ bytes: OwnAudioBytes, verifiesChecksums: Bool = true) throws {
+    package init(_ bytes: OwnAudioBytes, verifiesChecksums: Bool = true) throws {
         let start = OwnAudioLeadingTag.id3v2Length(in: bytes.readUpTo(at: 0, count: 10))
         let header = bytes.readUpTo(at: start, count: Self.headerLength)
         guard header.count == Self.headerLength, OwnAudioLittleEndian.holds(header, Self.signature, at: 0),
@@ -269,7 +269,7 @@ struct TTADecoder: OwnAudioDecoder {
         frames * stream.channels * byteSize * 2 + stream.channels * 8_192 + 1_024
     }
 
-    mutating func nextBlock() throws -> [Int32]? {
+    package mutating func nextBlock() throws -> [Int32]? {
         guard remaining > 0, nextFrame < frameLengths.count else { return nil }
         let frames = min(framesPerBlock, remaining)
         let length = Int(frameLengths[nextFrame])

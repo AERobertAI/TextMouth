@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A save of the listening statistics, the settings, or the substitution
 /// rules that fails is reported to the failure center with the file's path

@@ -6,7 +6,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 research/CLOUD-STORAGE-RESEARCH-2026-10-03.md and research/CLOUD-STORAGE-PLAN-2026-10-03.md, at the repository's root, explain the design, and research/CLOUD-STORAGE-MANUAL-TESTS-2026-10-03.md says what real drives have verified and what remains to check by hand.
 
 ## Library location and each book's cloud state
-<!-- id: library-location-each-book-cloud; keys: CloudServices, iCloud Drive, Google Drive, Dropbox, dataless, ubiquitous item, evict download, BookCloudStates; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/UbiquitousItemStatusProvider.swift, TextMouth/Services/BookCloudStorageService.swift, TextMouth/Services/PublishedFileProgress.swift, TextMouth/Services/NetworkReachability.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Views/Library/BookCloudNote.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouthProductionTests/CloudTestDoubles.swift -->
+<!-- id: library-location-each-book-cloud; keys: CloudServices, iCloud Drive, Google Drive, Dropbox, dataless, ubiquitous item, evict download, BookCloudStates; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/UbiquitousItemStatusProvider.swift, TextMouth/Services/BookCloudStorageService.swift, TextMouth/Services/PublishedFileProgress.swift, TextMouth/Feeds/NetworkReachability.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Views/Library/BookCloudNote.swift, TextMouth/Views/Library/LibrarySubviews.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/Views/Library/LibraryBookInfoLoader.swift, TextMouthProductionTests/CloudTestDoubles.swift -->
 
 Where the library lives, and each book's cloud state.
 
@@ -94,7 +94,7 @@ Books kept on this Mac (Keep on This Mac).
 - With library sync on, KeptBooks also holds the books kept on all devices (syncedBookIDs), derived from the sync's registers and never saved here, and isKept(_:) answers for them ([Library sync: books and rules](library-sync-store.md)).
 
 ## Books the reading list keeps
-<!-- id: books-reading-list-keeps; keys: KeptBooks, downloadWhatFits, free space reserve, keepsReadingListBooks, reading list keep, DOWNLOAD_SKIPPED_NO_ROOM; src: TextMouth/Services/KeptBooks.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Models/LibraryCloudWording.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/ArchiveBudget.swift, TextMouth/Views/Library/ReadingListOptionsBar.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Models/LibraryInfoWording.swift -->
+<!-- id: books-reading-list-keeps; keys: KeptBooks, downloadWhatFits, free space reserve, keepsReadingListBooks, reading list keep, DOWNLOAD_SKIPPED_NO_ROOM; src: TextMouth/Services/KeptBooks.swift, TextMouth/ViewModels/LibraryViewModel+Cloud.swift, TextMouth/Models/LibraryCloudWording.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Views/Library/ReadingListOptionsBar.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Models/LibraryInfoWording.swift -->
 
 - The reading list's books are kept for a second reason, derived and never stored: KeptBooks holds readingListBookIDs, which LibraryViewModel.observeReadingListKeeping() hands it one turn of the main queue after each change of the list (never saved).
   It also holds keepsReadingListBooks, this Mac's own choice, on until cleared, saved apart in MachineLocalPaths.keepReadingListBooks (Keep Reading List Books.json) and shown as the checkbox "Keep these books on this Mac" in ReadingListOptionsBar only while BookCloudStates.showsCloudNotes.
@@ -122,7 +122,7 @@ Books kept on this Mac (Keep on This Mac).
   Nothing is removed by a book's leaving the list.
 - With library sync on, the checkbox shows in a library that is not in a cloud folder too, and the downloads run after each sync, on Wi-Fi or Ethernet only ([Library sync: books and rules](library-sync-store.md)).
 ## Maintenance in a cloud library
-<!-- id: maintenance-cloud-library; keys: dataless files, startup repair, metadata refresh, text cache batch, CloudSkips, MaintainedFiles, fileInCloud; src: TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Models/TextCacheFingerprint.swift -->
+<!-- id: maintenance-cloud-library; keys: dataless files, startup repair, metadata refresh, text cache batch, CloudSkips, MaintainedFiles, fileInCloud; src: TextMouth/Services/MaintenanceFileAccess.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel+MetadataRefresh.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/TextCacheUpdateQueue.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Parsers/TextCacheFingerprint.swift -->
 
 Maintenance in a cloud library.
 

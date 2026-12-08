@@ -2,6 +2,7 @@ import Combine
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A reader shows an EPUB's package metadata, which its metadata editor
 /// starts from, without the open ever waiting for it. A book whose row

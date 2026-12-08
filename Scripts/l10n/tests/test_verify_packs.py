@@ -19,6 +19,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
@@ -162,6 +163,23 @@ class PreferenceTests(VerifyPacksCase):
         self.assertEqual(wanted["sv"], "sv")
         # A catalog without Hebrew has no measured answer for iw.
         self.assertNotIn("iw", verify_packs.expected_preferences(["en", "es"]))
+
+
+class ProbeCommandTests(unittest.TestCase):
+    """The probe's compile, read without compiling. Since R108's M3 the engine's files declare `package` types, which a
+    compile sees only in the project's package: without -package-name, `make l10n-check` stopped at "'InterfaceText' is
+    inaccessible due to 'package' protection level" (modfeeds' finding of December 5, 2026)."""
+
+    def test_the_probe_compiles_in_the_projects_package(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(verify_packs, "run") as run:
+            verify_packs.build_probe(Path(folder))
+        command = run.call_args.args[0]
+        self.assertEqual(command[:2], ["xcrun", "swiftc"])
+        at = command.index("-package-name")
+        self.assertEqual(command[at + 1], verify_packs.swift_package.package_name())
+
+    def test_every_source_of_the_probe_exists(self):
+        self.assertEqual([str(path) for path in verify_packs.PROBE_SOURCES if not path.exists()], [])
 
 
 if __name__ == "__main__":

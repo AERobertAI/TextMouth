@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Saving and closing in the audio editor (FR04), through the real edit
 /// session and library, with a player that makes no sound: Save writes the

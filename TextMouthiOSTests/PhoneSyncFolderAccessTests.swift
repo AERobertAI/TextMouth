@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// `PhoneSyncFolderAccess` (FR43), on the iPhone's file system and its
 /// coordinator: the bookmark and its renewal, the folder moved or deleted,

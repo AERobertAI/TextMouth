@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 /// Holds a reader window's sleep timer for the window's content, without
 /// observing it: it publishes nothing. A `@StateObject` timer would subscribe
@@ -186,6 +187,9 @@ struct BookReaderWindowView: View {
             // Go to Page… is available while this reader's book has more
             // than one page (PG02), as above.
             .focusedSceneValue(\.readerHasPages, viewModel.hasSeveralPages)
+            // View > Show Text As is available while this reader's book is a
+            // text book (FR78), as above.
+            .focusedSceneValue(\.readerShowsBookText, !viewModel.isAudioBook)
             // Next in Folder and Previous in Folder are offered in a reader
             // window (0.2.5), whether or not a view of it holds keyboard
             // focus.

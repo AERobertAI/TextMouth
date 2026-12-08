@@ -463,7 +463,7 @@ apply_project_change() {
 # set_hotfix <letter>: marks the build a hotfix: it sets TEXTMOUTH_VERSION_SUFFIX
 # to <letter> (A to Z) and leaves MARKETING_VERSION as it is, so that a build
 # of release 0.6.0's commit with one fix is "0.6.0A" to people and logs
-# (AppVersion in TextMouth/App/BuildIdentity.swift). Apple requires
+# (AppVersion in TextMouth/Base/BuildIdentity.swift). Apple requires
 # CFBundleShortVersionString, which MARKETING_VERSION fills, to be up to three
 # period-separated integers, so the letter cannot go there.
 set_hotfix() {

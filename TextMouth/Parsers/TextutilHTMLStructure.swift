@@ -14,7 +14,7 @@ import SwiftSoup
 ///
 /// Bold and italic in body text are left exactly as they are, so the
 /// converter still writes them as emphasis.
-enum TextutilHTMLStructure {
+package enum TextutilHTMLStructure {
 
     // MARK: - Entry point
 
@@ -42,7 +42,7 @@ enum TextutilHTMLStructure {
     /// text, so the two still hold the same letters until the instructions
     /// are removed from the HTML; lined up afterwards, every page after the
     /// first field would be dropped as unaligned.
-    static func restore(in document: Document, beforeFieldRemoval: (Document) throws -> Void = { _ in }) throws {
+    package static func restore(in document: Document, beforeFieldRemoval: (Document) throws -> Void = { _ in }) throws {
         try removePictures(from: document)
         let rules = try classRules(in: document)
         let bodyCensus = Census(
@@ -69,13 +69,13 @@ enum TextutilHTMLStructure {
     private static let deepestLevel = 6
 
     /// The characters that begin a bullet paragraph when a tab follows.
-    static let bulletCharacters: Set<Character> = [
+    package static let bulletCharacters: Set<Character> = [
         "•", "◦", "▪", "▫", "‣", "⁃", "∙", "●", "○", "■", "□", "–", "-", "*"
     ]
 
     /// Tags whose elements are blocks of text: a character's size and weight
     /// come from the elements between it and its block.
-    static let blockTags: Set<String> = [
+    package static let blockTags: Set<String> = [
         "p", "li", "td", "th", "h1", "h2", "h3", "h4", "h5", "h6",
         "div", "blockquote", "pre"
     ]
@@ -346,7 +346,7 @@ enum TextutilHTMLStructure {
     }
 
     /// Every text node under `root`, in document order.
-    static func textNodes(under root: Node) -> [TextNode] {
+    package static func textNodes(under root: Node) -> [TextNode] {
         var found: [TextNode] = []
         // An explicit stack, so a deeply nested document cannot exhaust the call stack.
         var pending: [Node] = [root]

@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Playback passes over chapters whose prepared speech has nothing to say
 /// (every section skipped, or all text deleted by substitutions) exactly as

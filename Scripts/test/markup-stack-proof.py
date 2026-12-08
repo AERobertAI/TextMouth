@@ -5,8 +5,8 @@ MarkupGuard runs SwiftSoup's parse, the depth check after it, and the release of
 a refused tree on a thread whose stack holds the deepest tree the memory limit
 allows (MarkupGuard.onLargeStack). This script compiles two small programs
 against the committed MarkupGuard sources and the SwiftSoup the main checkout's
-last build left in build/DerivedData, in a debug and a Release build, and runs
-them. Nothing here runs in the test host, because a stack overflow ends the
+last build left in build/DerivedData, with the project's modules those sources
+import (TextMouthBase, R108), in a debug and a Release build, and runs them. Nothing here runs in the test host, because a stack overflow ends the
 process that has it.
 
   measure/main.swift  parses a deeply nested document on a thread with a 4 GiB
@@ -42,10 +42,13 @@ sys.dont_write_bytecode = True
 HERE = Path(__file__).resolve().parent
 REPO = HERE.parent.parent
 
-# heavy_lock.py and repo_paths.py are in Scripts/agents; python3 -I leaves their folder out of sys.path.
+# heavy_lock.py and repo_paths.py are in Scripts/agents, and swift_package.py in Scripts; python3 -I leaves both
+# folders out of sys.path.
 sys.path.insert(0, str(REPO / "Scripts" / "agents"))
+sys.path.insert(0, str(REPO / "Scripts"))
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)
 import repo_paths  # noqa: E402
+import swift_package  # noqa: E402
 
 # The main checkout holds the build products (SwiftSoup's objects) and the lock.
 MAIN = repo_paths.main_checkout()
@@ -69,24 +72,38 @@ PROOF_CASES = (
 MEASURE_SHAPES = ("div", "span", "ul", "blockquote", "divclose", "spanclose", "attr", "attrclose", "ol", "bq", "a", "table")
 
 
-def build(program, release):
-    """Compiles the program (`proof` or `measure`) into OUT, a debug or Release build."""
-    OUT.mkdir(parents=True, exist_ok=True)
+def program_path(program, release):
+    """Where the program (`proof` or `measure`) is built: in OUT, named for it and its build."""
+    return OUT / ("%s-%s" % (program, "release" if release else "debug"))
+
+
+def compile_command(program, release):
+    """The swiftc command that builds the program (`proof` or `measure`) into OUT, a debug or Release build.
+
+    The guard's files are compiled in the project's package (R108): they use `package` declarations of the modules
+    they import, TextMouthBase's, whose module and static library the same build left beside SwiftSoup's."""
     products = PRODUCTS / ("Release" if release else "Debug")
-    name = "%s-%s" % (program, "release" if release else "debug")
-    command = ["swiftc", "-swift-version", "5", "-I", str(products), "-module-cache-path", str(OUT / "modcache"), "-suppress-warnings",
-               "-o", str(OUT / name)]
+    command = ["swiftc", "-swift-version", "5", *swift_package.package_flags(), "-I", str(products),
+               "-module-cache-path", str(OUT / "modcache"), "-suppress-warnings", "-o", str(program_path(program, release))]
     if release:
         command += ["-O", "-whole-module-optimization"]
     else:
         # The Debug products were built with coverage on, so their objects need the profile runtime to link.
         command += ["-Onone", "-profile-generate", "-profile-coverage-mapping"]
     command += [str(HERE / "markup-stack-proof" / program / "main.swift")] + [str(path) for path in GUARD_SOURCES] + [str(products / "libSwiftSoup.a")]
-    done = subprocess.run(command, capture_output=True, text=True)
+    # The libraries of the project's modules the guard's files import, and of those below them.
+    command += [str(library) for library in swift_package.libraries(GUARD_SOURCES, products)]
+    return command
+
+
+def build(program, release):
+    """Compiles the program (`proof` or `measure`) into OUT, a debug or Release build."""
+    OUT.mkdir(parents=True, exist_ok=True)
+    done = subprocess.run(compile_command(program, release), capture_output=True, text=True)
     if done.returncode != 0:
         print("\n".join(line for line in (done.stdout + done.stderr).splitlines() if "error" in line)[:4000])
         sys.exit(1)
-    return OUT / name
+    return program_path(program, release)
 
 
 def run_child(binary, arguments, wall_seconds):

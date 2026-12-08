@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The startup batch's summaries and progress (TODO PERF12): finished books'
 /// summaries reach the library together, at most every half second, at the

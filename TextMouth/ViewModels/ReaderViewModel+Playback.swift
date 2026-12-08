@@ -6,6 +6,8 @@ import AppKit
 import UIKit
 #endif
 import AVFoundation
+import TextMouthBase
+import TextMouthParsers
 
 // MARK: - Playback Controls & Audio Engine
 

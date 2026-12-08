@@ -1,6 +1,8 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// The library's Book Info reads a book's metadata off the main thread, and
 /// never downloads a book whose file is only in the cloud: for that book it

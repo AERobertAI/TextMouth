@@ -1,12 +1,12 @@
 import Foundation
 
-enum MarkdownDocParser {
+package enum MarkdownDocParser {
 
-    static func parse(markdown: String, title: String = "Untitled") throws -> DocumentContent { // l10n: no (stored id: the placeholder title a book is saved with, question 9)
+    package static func parse(markdown: String, title: String = "Untitled") throws -> DocumentContent { // l10n: no (stored id: the placeholder title a book is saved with, question 9)
         let chapter = try parseChapter(markdown: markdown, title: title)
         return DocumentContent(
             title: chapter.title,
-            author: Book.unknownAuthor,
+            author: AuthorPlaceholder.unknownAuthor,
             chapters: [chapter]
         )
     }
@@ -31,7 +31,7 @@ enum MarkdownDocParser {
     ///   headings, and page markers (PG01), which add pages. Everywhere else
     ///   they are ordinary comments, unseen.
     /// - Throws: `MarkupRefusal.nestedTooDeeply` when the Markdown nests past the limit.
-    static func parseChapter(
+    package static func parseChapter(
         markdown: String,
         title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
         includeNavigationHeadings: Bool = false

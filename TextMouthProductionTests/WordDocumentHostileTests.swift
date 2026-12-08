@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The Word 97-2003 reader on hostile files (FMT47): documents whose offsets,
 /// counts, and indexes do not fit. Each must end with the typed failure the

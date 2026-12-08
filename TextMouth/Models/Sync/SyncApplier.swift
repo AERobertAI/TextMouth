@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthFeeds
 
 extension SyncMerge {
     /// What the merged state `winners` does to `library`: the library as it

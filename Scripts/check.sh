@@ -56,7 +56,12 @@
 # the gate. Other tools' warnings, such as the linker's, and anything a test
 # prints are not Swift warnings, and package warnings never reach the logs:
 # Xcode builds packages with their warnings suppressed. A failing step names
-# the first five warnings; its log holds them all.
+# the first five warnings; its log holds them all. Nor is a warning XCTest
+# reports while a test runs, which names the test after "warning: ", as in
+# "<unknown>:0: warning: -[Module.Class testMethod] : Thread running at
+# User-interactive quality-of-service class waiting on a lower QoS thread":
+# the Thread Performance Checker's and XCTest's other runtime issues. Step 4
+# reports how many there were, by test class, without failing on them.
 #
 # Both builds start from scratch, because xcodebuild reports a file's
 # warnings only when it compiles that file. Before step 3 the gate removes
@@ -178,6 +183,11 @@ readonly APP_SIZE_WARNING_MB=30
 readonly APP_SIZE_LIMIT_MB=40
 # A line in which the Swift compiler reports a warning (see the header).
 readonly SWIFT_WARNING_PATTERN='^(.+\.swift:[0-9]+:[0-9]+|<unknown>:0): warning: '
+# A warning XCTest reports while a test runs (see the header): after
+# "warning: " it names the test, "-[Module.Class testMethod] : ". It may
+# begin "<unknown>:0:" as the compiler's own warnings do, so the Swift
+# warnings are found with this pattern's lines left out.
+readonly XCTEST_RUNTIME_WARNING_PATTERN=': warning: -\[[^] ]+ [^]]+\] : '
 # How many warnings a step that fails on them names.
 readonly WARNINGS_NAMED=5
 
@@ -464,14 +474,32 @@ remove_earlier_builds() {
 # swift_warnings <log>: prints each Swift warning in <log> once, in the order
 # the build first reported it, with the repository root left off its path.
 # A Release build compiles every file once for each architecture, so the
-# same warning can appear twice.
+# same warning can appear twice. XCTest's runtime warnings are left out.
 swift_warnings() {
   local line
   grep -E "$SWIFT_WARNING_PATTERN" "$1" 2>/dev/null |
+    grep -v -E "$XCTEST_RUNTIME_WARNING_PATTERN" |
     awk '!seen[$0]++' |
     while IFS= read -r line; do
       printf '%s\n' "${line#"$ROOT/"}"
     done
+}
+
+# report_xctest_runtime_warnings <log>: says how many warnings XCTest
+# reported while the tests in <log> ran, each counted once, and how many
+# came from each test class, most first. They are not Swift warnings, so
+# they never fail the gate; the report keeps them from passing unseen.
+report_xctest_runtime_warnings() {
+  local log=$1 warnings count
+  (( dry_run )) && return 0
+  [[ -f $log ]] || return 0
+  warnings=$(grep -E "$XCTEST_RUNTIME_WARNING_PATTERN" "$log" 2>/dev/null | awk '!seen[$0]++')
+  [[ -n $warnings ]] || return 0
+  count=$(grep -c '' <<<"$warnings")
+  detail "$(count_of "$count" "runtime warning") from XCTest in $log, which are not Swift warnings and do not fail the gate, by test class:"
+  detail_lines "| " "$(grep -o -E -- '-\[[^] ]+ ' <<<"$warnings" |
+    sed -E 's/^-\[//; s/ $//' | sort | uniq -c | sort -k1,1nr -k2,2 |
+    awk '{ printf "%s: %s\n", $2, $1 }')"
 }
 
 # require_no_swift_warnings <log>: says that the current step's build log
@@ -752,17 +780,82 @@ step_failed() {
   fail "step $step_number of $STEP_COUNT ($step_title)"
 }
 
-# test_summary <log>: prints XCTest's last "Executed N tests" line, which is
-# the total for every test, or nothing when the log has none.
+# test_summary <log>: prints the run's "Executed N tests" line, or nothing when
+# the log has none. A run of one test bundle prints its totals last, so XCTest's
+# last such line is the total for every test. A run of several bundles (the
+# TextMouth scheme runs the hosted bundle, then the host-free one, TL43) prints
+# each bundle's totals and none for the run, so the Executed line under each
+# bundle's own suite line is added up instead, as Scripts/agents/test_bundles.py
+# adds them (run_executed_line): a bundle's last suite line counts, one with no
+# Executed line before the next suite line counts zeros, and a log joined from
+# shards keeps its last line, which already counts every shard.
 test_summary() {
-  grep -E '^[[:space:]]*Executed [0-9]+ tests?, with ' "$1" 2>/dev/null |
-    tail -n 1 |
-    sed -E 's/^[[:space:]]+//'
+  awk '
+    # The number at the start of the first match of `pattern` in `line` (its
+    # leading non-digits dropped), or 0 when nothing matches.
+    function leading(line, pattern,    found) {
+      if (!match(line, pattern)) return 0
+      found = substr(line, RSTART, RLENGTH)
+      sub(/^[^0-9]+/, "", found)
+      return found + 0
+    }
+    # Keeps the numbers of the bundle named `bundle`, in the order the bundles
+    # first ended (the order the test tools add them up in).
+    function record(bundle, count, skip, fail, surprise, time, clock) {
+      if (!(bundle in tests)) order[++bundles] = bundle
+      tests[bundle] = count; skipped[bundle] = skip; failures[bundle] = fail
+      unexpected[bundle] = surprise; seconds[bundle] = time; wall[bundle] = clock
+    }
+    # The bundle still waiting for its Executed line, if any, counts zeros.
+    function settle() {
+      if (pending != "") record(pending, 0, 0, 0, 0, 0, 0)
+      pending = ""
+    }
+    # Every line: the last Executed line, and the last 20 lines.
+    /^[[:space:]]*Executed [0-9]+ tests?, with / {
+      last = $0
+      sub(/^[[:space:]]+/, "", last)
+    }
+    { tail[NR % 20] = $0 }
+    # The suite line of a bundle (X.xctest, passed or failed) waits for the
+    # Executed line under it.
+    /Test Suite .[A-Za-z0-9_]+\.xctest. (passed|failed) at / {
+      settle()
+      pending = $0
+      sub(/^.*Test Suite ./, "", pending)
+      sub(/\.xctest.*$/, "", pending)
+      next
+    }
+    pending != "" && /Executed [0-9]+ tests?, with / {
+      record(pending, leading($0, "Executed [0-9]+"), leading($0, "[0-9]+ tests? skipped"),
+             leading($0, "[0-9]+ failures?"), leading($0, "[(][0-9]+ unexpected[)]"),
+             leading($0, " in [0-9.]+ [(]"), leading($0, "[(][0-9.]+[)] seconds"))
+      pending = ""
+      next
+    }
+    pending != "" && /Test Suite / { settle() }
+    END {
+      settle()
+      for (i in tail) if (index(tail[i], "(merged from ")) merged = 1
+      if (bundles > 1 && !merged) {
+        for (i = 1; i <= bundles; i++) {
+          b = order[i]
+          all_tests += tests[b]; all_skipped += skipped[b]; all_failures += failures[b]
+          all_unexpected += unexpected[b]; all_seconds += seconds[b]; all_wall += wall[b]
+        }
+        printf "Executed %d tests, with %d tests skipped and %d failures (%d unexpected) in %.3f (%.3f) seconds\n",
+          all_tests, all_skipped, all_failures, all_unexpected, all_seconds, all_wall
+      } else if (last != "") {
+        print last
+      }
+    }
+  ' "$1" 2>/dev/null
 }
 
-# report_tests: prints the hosted suite's totals after the test step passed,
-# and fails the gate when the log has no totals or they count no executed
-# tests, so a scheme that silently lost its test target cannot pass.
+# report_tests: prints the suite's totals (test_summary: every bundle's, added
+# up) after the test step passed, and fails the gate when the log has no totals
+# or they count no executed tests, so a scheme that silently lost its test
+# target cannot pass.
 report_tests() {
   local log="$LOG_DIR/test.log" summary count_pattern='^Executed ([0-9]+) tests?, with '
   if (( dry_run )); then
@@ -879,6 +972,7 @@ main() {
     run_step test yes make test "TEST_DERIVED_DATA=$DERIVED_DATA" PERFORMANCE_STRICT=1 || step_failed test $?
     report_tests
     report_performance
+    report_xctest_runtime_warnings "$LOG_DIR/test.log"
     require_no_swift_warnings "$LOG_DIR/test.log"
   fi
 

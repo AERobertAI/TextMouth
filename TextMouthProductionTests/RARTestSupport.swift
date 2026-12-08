@@ -1,7 +1,8 @@
 import CommonCrypto
 import CryptoKit
 import XCTest
-@testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// Writes bits, most significant first, as `RARBitReader` reads them, so a
 /// test can lay out a compressed stream by hand.

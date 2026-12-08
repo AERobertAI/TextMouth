@@ -1,6 +1,7 @@
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 import os
 
 /// A library whose own files are only in the cloud, as Google Drive's Stream

@@ -2,6 +2,7 @@ import AppKit
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The acceptance matrix's "Multiple windows" row (TODO-2026-09-04.md): the
 /// listener keeps Book A playing while editing, moving, or closing Book B,

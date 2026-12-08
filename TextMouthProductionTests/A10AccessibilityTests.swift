@@ -3,6 +3,8 @@ import AVFoundation
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 // The wording and behavior TODO A10's audit fixed, one class for each kind
 // of fix: what VoiceOver and a braille display are given, pinned in words.

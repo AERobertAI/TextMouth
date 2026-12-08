@@ -1,4 +1,6 @@
 import AVFoundation
+import TextMouthBase
+import TextMouthParsers
 
 /// Why a take could not be encoded as a book's audio.
 enum RecordingEncodingError: LocalizedError, Equatable, Sendable {

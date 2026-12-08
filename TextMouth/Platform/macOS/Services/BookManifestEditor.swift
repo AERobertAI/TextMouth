@@ -1,4 +1,6 @@
 import AppKit
+import TextMouthBase
+import TextMouthParsers
 
 /// Edit Manifest in Default Editor and Edit Manifest With… (FR17): a
 /// multi-track audiobook's manifest.json opens in the user's own editor, and

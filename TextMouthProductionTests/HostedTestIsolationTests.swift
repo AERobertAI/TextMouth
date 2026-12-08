@@ -1,5 +1,7 @@
+import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The hosted suite runs inside the real application, so everything that
 /// could reach the user's library, legacy data, or preferences follows one
@@ -40,6 +42,17 @@ final class HostedTestIsolationTests: XCTestCase {
         XCTAssertFalse(runtime.preferences === UserDefaults.standard)
         let file = try XCTUnwrap(runtime.preferencesFile)
         XCTAssertTrue(file.path.hasPrefix(runtime.homeDirectory.path + "/"), file.path)
+    }
+
+    /// The host-free bundle's guard (TextMouthModuleTests' HostFreeBundleTests)
+    /// proves TextMouth.app is not in its process by finding no class named
+    /// "TextMouth.AppDelegate". In this process, which the app hosts, that very
+    /// name finds the app's delegate, so the guard can fail: an `@objc(...)`
+    /// name for the delegate, or a new module name, would make it pass with
+    /// the app loaded, and fails here instead. Keep the two names alike.
+    func testTheHostFreeGuardsClassNameFindsTheAppsDelegateHere() {
+        XCTAssertTrue(NSClassFromString("TextMouth.AppDelegate") == AppDelegate.self,
+                      "the name the host-free bundle's guard looks for no longer names the app's delegate")
     }
 
     /// The variable XCTest sets makes a hosted-test runtime, whose sandbox
@@ -305,7 +318,7 @@ final class HostedTestIsolationTests: XCTestCase {
         store.set(Float(0.25), forKey: "soundEffectsVolume")
         store.set(try JSONEncoder().encode(["Play": "Glass"]), forKey: "soundEffectAssignments")
 
-        let sounds = SoundEffectService(preferences: store)
+        let sounds = SoundEffectService(preferences: store, player: SilentSoundEffectPlayer())
 
         XCTAssertFalse(sounds.soundsEnabled)
         XCTAssertEqual(sounds.volume, 0.25)
@@ -332,7 +345,7 @@ final class HostedTestIsolationTests: XCTestCase {
         let usersPreferences = UserPreferenceFingerprint()
         let preferences = TextMouthRuntime.current.preferences
 
-        let sounds = SoundEffectService()
+        let sounds = SoundEffectService(player: SilentSoundEffectPlayer())
         sounds.soundsEnabled = false
         sounds.volume = 0.3
         XCTAssertEqual(preferences.object(forKey: "soundEffectsEnabled") as? Bool, false)
@@ -500,6 +513,74 @@ final class HostedTestIsolationTests: XCTestCase {
         XCTAssertEqual(captured.announcements.map(\.message), ["Captured"])
     }
 
+    // MARK: - The System Alert Sound
+
+    /// A key no view takes, sent to a window a test hosts its views in, plays
+    /// no system alert sound: the window counts it instead
+    /// (`SilentTestWindow`, FU41). It runs on GitHub's runners only, where a
+    /// window that beeped after all would be heard by no one.
+    func testAKeyNoViewTakesInATestWindowMakesNoSound() throws {
+        try TestMachine.skipUnlessGitHubRunner("A test window that failed to silence the alert sound would play it")
+        let frame = NSRect(x: 0, y: 0, width: 200, height: 100)
+        let windows: [SilentTestWindow] = [
+            SilentTestWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true),
+            OffscreenTestWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: true),
+        ]
+        for window in windows {
+            // Tests own these windows; AppKit must not release them again on close.
+            window.isReleasedWhenClosed = false
+            defer { window.close() }
+            window.sendEvent(try LibraryTitleTypingTests.keyDown("z", in: window))
+            XCTAssertEqual(window.keysNoViewTook, 1, "\(type(of: window)) did not count the key no view took")
+        }
+    }
+
+    /// A command or text a view read a key as, which no responder takes, in
+    /// a window a test hosts its views in, plays no system alert sound:
+    /// `NSResponder` passes each along the chain and sounds at its end
+    /// itself, past `noResponder(for:)`, and the window's chain end counts
+    /// it instead (`SilentTestWindow`, FU41). GitHub's runners only, as above.
+    func testACommandOrTextNoViewTakesInATestWindowMakesNoSound() throws {
+        try TestMachine.skipUnlessGitHubRunner("A test window that failed to silence the alert sound would play it")
+        let window = SilentTestWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 200, height: 100),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: true
+        )
+        // Tests own this window; AppKit must not release it again on close.
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        // A plain view takes neither, as a list takes no arrow past its end.
+        let view = NSView()
+        window.contentView = view
+
+        view.doCommand(by: #selector(NSResponder.moveUp(_:)))
+        XCTAssertEqual(window.keysNoViewTook, 1, "the window did not count the command no view took")
+        view.insertText("z")
+        XCTAssertEqual(window.keysNoViewTook, 2, "the window did not count the text no view took")
+        XCTAssertEqual(window.closesRefused, 0)
+    }
+
+    /// SwiftUI's `dismiss()` in the root view of a window a test hosts its
+    /// views in, which has a title bar and no close button, asks the window
+    /// to close as its close button would, which AppKit answers with the
+    /// system alert sound alone; the window counts it instead
+    /// (`SilentTestWindow`, FU41). GitHub's runners only, as above.
+    func testADismissInATestWindowMakesNoSound() throws {
+        try TestMachine.skipUnlessGitHubRunner("A test window that failed to silence the alert sound would play it")
+        let holder = DismissActionHolder()
+        try withHostedView(DismissActionExposingView(holder: holder), until: { _ in holder.dismiss != nil }) { hostingView in
+            let window = try XCTUnwrap(hostingView.window as? SilentTestWindow, "the view has no test window")
+            let dismiss = try XCTUnwrap(holder.dismiss, "the view never appeared")
+
+            dismiss()
+            XCTAssertTrue(waitUntil { window.closesRefused > 0 }, "the window did not count the close SwiftUI asked for")
+            XCTAssertEqual(window.closesRefused, 1)
+            XCTAssertEqual(window.keysNoViewTook, 0)
+        }
+    }
+
     // MARK: - Reader Windows
 
     /// The bundle's principal class registered the reader window check, and
@@ -530,7 +611,7 @@ final class HostedTestIsolationTests: XCTestCase {
     /// A titled window that is never shown, so it cannot reach the screen or
     /// VoiceOver, closed when the test ends.
     private func makeOffscreenWindow(identifier: String?, title: String) -> NSWindow {
-        let window = NSWindow(
+        let window = SilentTestWindow(
             contentRect: NSRect(x: 0, y: 0, width: 100, height: 100),
             styleMask: [.titled],
             backing: .buffered,
@@ -855,7 +936,7 @@ final class HostedTestIsolationTests: XCTestCase {
         AppDelegate.disableWindowRestoration()
 
         // Sound and substitution settings, changed and put back.
-        let sounds = SoundEffectService()
+        let sounds = SoundEffectService(player: SilentSoundEffectPlayer())
         sounds.soundsEnabled.toggle()
         sounds.volume = 0.2
         sounds.assignments[.play] = "None"
@@ -868,6 +949,24 @@ final class HostedTestIsolationTests: XCTestCase {
         // A change of data directory, and back.
         TextMouthPaths.setCustomRoot(try makeSandboxDirectory("chosen-data-directory"))
         TextMouthPaths.setCustomRoot(nil)
+    }
+}
+
+/// Holds a hosted view's `dismiss` action, for a test to call after hosting.
+@MainActor
+private final class DismissActionHolder {
+    /// The view's action, once it has appeared.
+    var dismiss: DismissAction?
+}
+
+/// A view that hands its `dismiss` action to `holder` when it appears.
+private struct DismissActionExposingView: View {
+    let holder: DismissActionHolder
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Text(verbatim: "Hosted to be dismissed")
+            .onAppear { holder.dismiss = dismiss }
     }
 }
 

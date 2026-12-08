@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The table an export on the iPhone starts from (FR31, FR40): the Braille setting's, when an export list has it, and the
 /// default, with the Mac's sentence saying so, when none does.

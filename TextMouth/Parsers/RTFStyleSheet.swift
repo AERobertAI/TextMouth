@@ -12,10 +12,10 @@ import Foundation
 /// text. Levels deeper than 6 are level 6. "Title" is level 1 and "Subtitle"
 /// level 2, as there. A style that says nothing takes what the style it is
 /// `\sbasedon` says.
-struct RTFStyleSheet {
+package struct RTFStyleSheet {
     /// The most styles kept: a real document has hundreds, so more is a
     /// hostile file, whose styles after these are ignored.
-    static let mostStyles = 100_000
+    package static let mostStyles = 100_000
 
     /// What a style says about being a heading by itself.
     fileprivate enum Own: Equatable {
@@ -67,7 +67,7 @@ struct RTFStyleSheet {
 
     /// The heading level (1 to 6) that an outline level of a paragraph gives,
     /// or nil for body text.
-    static func headingLevel(forOutlineLevel level: Int) -> Int? {
+    package static func headingLevel(forOutlineLevel level: Int) -> Int? {
         if case .heading(let level) = own(forOutlineLevel: level) { return level }
         return nil
     }
@@ -75,7 +75,7 @@ struct RTFStyleSheet {
     // MARK: Building
 
     /// Records a style whose definition is complete.
-    mutating func add(number: Int, name: String, outlineLevel: Int?, basedOn: Int?, pageBreakBefore: Bool) {
+    package mutating func add(number: Int, name: String, outlineLevel: Int?, basedOn: Int?, pageBreakBefore: Bool) {
         guard styles.count < Self.mostStyles || styles[number] != nil else { return }
         styles[number] = Style(
             name: name.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -94,7 +94,7 @@ struct RTFStyleSheet {
     /// `\sbasedon` chain is followed in a loop to the first style that says
     /// anything; a chain that loops back on itself, or runs to a style the
     /// sheet does not define, gives nil.
-    mutating func headingLevel(ofStyle number: Int) -> Int? {
+    package mutating func headingLevel(ofStyle number: Int) -> Int? {
         if let known = resolved[number] { return known }
         var visited: Set<Int> = []
         var current: Int? = number
@@ -113,7 +113,7 @@ struct RTFStyleSheet {
     /// Whether paragraphs of style `number` begin a page (`\pagebb` in the
     /// style or in the styles it is based on), following the chain as
     /// `headingLevel(ofStyle:)` does.
-    func beginsPage(ofStyle number: Int) -> Bool {
+    package func beginsPage(ofStyle number: Int) -> Bool {
         var visited: Set<Int> = []
         var current: Int? = number
         while let key = current, let style = styles[key], visited.insert(key).inserted {

@@ -42,4 +42,7 @@ enum PhoneControlKind: Hashable, Sendable, CaseIterable {
     case bookInfo
     /// The Export sheet.
     case export
+    /// Show text as: the button that changes how the book's text is shown
+    /// (FR78).
+    case showTextAs
 }

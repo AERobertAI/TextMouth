@@ -12,7 +12,7 @@ import Foundation
 /// function is the map of it. The steps of `decompress(_:...)` are close to
 /// that function's, which is what the format leaves room for, so the MIT
 /// notice for `mobi.js` covers it.
-struct MOBIHuffman {
+package struct MOBIHuffman {
 
     /// One dictionary entry: where its bytes lie in the file, and whether
     /// they are the entry's text (`isText`) or a coded string that must be
@@ -47,7 +47,7 @@ struct MOBIHuffman {
     /// records after it.
     /// - Throws: `MOBIError.damaged` for tables or a dictionary that do not
     ///   fit their records, or records that are not HUFF and CDIC.
-    init(database: MOBIPalmDatabase, firstRecord: Int, recordCount: Int) throws {
+    package init(database: MOBIPalmDatabase, firstRecord: Int, recordCount: Int) throws {
         guard recordCount >= 2, recordCount <= Self.maximumRecords else {
             throw MOBIError.damaged("the Huffman tables are in an impossible number of records")
         }
@@ -92,7 +92,7 @@ struct MOBIHuffman {
     /// its length held to `limit`).
     /// - Throws: `MOBIError.damaged` for a codeword the tables do not make
     ///   sense of, an index past the dictionary, or entries coded too deeply.
-    func decompress(_ range: Range<Int>, into output: inout [UInt8], limit: Int) throws {
+    package func decompress(_ range: Range<Int>, into output: inout [UInt8], limit: Int) throws {
         try decompress(range, into: &output, limit: limit, depth: 0)
     }
 

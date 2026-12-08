@@ -2,6 +2,9 @@ import Foundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// Search Library's search texts (`LibrarySearchTextStore`): what is kept
 /// reads back exactly as the reader's parse gave it, only under the key and

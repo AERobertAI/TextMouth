@@ -23,7 +23,7 @@ import os
 //
 // Compiled together with TextMouthProductionTests/LanguagePackTests.swift and InterfaceTextShippedPackTests.swift as
 // `-D PACK_PROBE`, which leaves those files' tests out and keeps their lookups, so the probe and the hosted tests read
-// a bundle in one way, and with the engine's core files (`TextMouth/Localization/InterfaceText/`, less the files that
+// a bundle in one way, and with the engine's core files (`TextMouth/Base/InterfaceText/`, less the files that
 // read the app's state), so the engine under test is the app's own code.
 //
 // Usage:

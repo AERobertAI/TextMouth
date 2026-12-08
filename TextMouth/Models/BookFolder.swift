@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 struct BookFolder: Identifiable, Codable, Hashable, KeepsUnknownKeysBesideSynthesizedCoding {
     let id: UUID

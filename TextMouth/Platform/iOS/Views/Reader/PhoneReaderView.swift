@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import TextMouthBase
 import UIKit
 
 /// The reader's screen: Book content, Play between the two skips, and a grid
@@ -12,6 +13,10 @@ import UIKit
 /// every word comes from `PhoneReaderModel` when VoiceOver asks; and every
 /// control is a UIKit view (`PhoneControl`, `PhoneBookContent`). The screen
 /// is never keyed by book, so focus survives the next book.
+///
+/// Book content's place holds the plain text, the formatted text
+/// (`PhoneFormattedText`), or nothing, as Show text as, the last button,
+/// chose (FR78).
 ///
 /// Nothing here has run on iOS. Unverified, and on the hand-check list: the
 /// flick order down the column, focus landing on Play at every open, and
@@ -30,6 +35,8 @@ struct PhoneReaderView: View {
     @AccessibilityFocusState private var failureFocused: Bool
     /// Whether a sleep timer runs, changing only when that does.
     @StateObject private var timer = PhoneSleepTimerWatcher.onTheReader()
+    /// How the book's text is shown (FR78), changing only when that does.
+    @StateObject private var textMode = PhoneTextModeWatcher()
 
     /// At accessibility text sizes the grid becomes one column.
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -87,6 +94,7 @@ struct PhoneReaderView: View {
             // The same reader keeps the same watch on its timer; the next book's is a new one.
             .task(id: session.reader.map(ObjectIdentifier.init)) {
                 timer.watch(session.reader?.sleepTimerService)
+                textMode.watch(session.reader)
             }
             // A protected book asks for its password over the reader (FR41).
             // One overlay for every book and none, so its identity never
@@ -137,17 +145,7 @@ struct PhoneReaderView: View {
         // here, as the reader is drawn, and not inside the frame's closure.
         let contentLines = Self.contentHeight.scaled(fromTwelveLines: Double(textHeight))
         return VStack(spacing: 12) {
-            PhoneBookContent(
-                model: model,
-                snapshot: session.snapshot,
-                followsInBraille: { PhoneReaderView.followsInBraille }
-            )
-            // The lines Settings choose, but never so tall that Play falls
-            // below the first screen at the largest text sizes: the share is
-            // of the reader's scroll view, the nearest container.
-            .containerRelativeFrame(.vertical) { visible, _ in
-                CGFloat(PhoneReaderControls.bookContentHeight(scaled: contentLines, visible: Double(visible)))
-            }
+            bookText(scaledLines: contentLines)
 
             playRow
 
@@ -171,6 +169,48 @@ struct PhoneReaderView: View {
                 }
             }
         }
+    }
+
+    /// What stands in Book content's place (FR78): the plain text, the
+    /// formatted text, or, while Show text as says Hidden, nothing, so Play's
+    /// row is the first thing on the screen. Either text has Book content's
+    /// height.
+    @ViewBuilder
+    private func bookText(scaledLines: Double) -> some View {
+        switch shownText {
+        case .plain:
+            PhoneBookContent(
+                model: model,
+                snapshot: session.snapshot,
+                followsInBraille: { PhoneReaderView.followsInBraille }
+            )
+            .atBookContentHeight(scaledLines: scaledLines)
+        case .formatted:
+            if let reader = session.reader {
+                // A view of each reader's own, as the Mac's reader is keyed
+                // by its book: the page, and all the coordinator keeps of
+                // it, belong to one book.
+                PhoneFormattedText(model: model, reader: reader)
+                    .id(ObjectIdentifier(reader))
+                    .atBookContentHeight(scaledLines: scaledLines)
+            }
+        case .hidden:
+            EmptyView()
+        }
+    }
+
+    /// How the screen shows the book's text now
+    /// (`PhoneReaderControls.textShown`); the plain text with no book open.
+    private var shownText: BookContentMode {
+        guard let reader = session.reader else { return .plain }
+        // The prompt is read here, not watched: it comes and goes with a
+        // change of the snapshot's isLoading, which redraws the screen.
+        return PhoneReaderControls.textShown(
+            mode: textMode.mode(of: reader),
+            isAudioBook: reader.isAudioBook,
+            isLoading: session.snapshot?.isLoading ?? true,
+            isLocked: reader.unlockPrompt != nil
+        )
     }
 
     /// Skip backward, Play, and Skip forward, in VoiceOver's order and the
@@ -227,7 +267,7 @@ struct PhoneReaderView: View {
             // FR55; Play has none), each done by the model.
             perform: { action in model.perform(action) },
             focusKind: item.focusKind,
-            showsValue: item == .navigationUnit || item == .speed || item == .sleepTimer,
+            showsValue: item == .navigationUnit || item == .speed || item == .sleepTimer || item == .showTextAs,
             rotors: rotors(for: item),
             menuItems: menuItems(for: item),
             refreshesEverySecond: item == .sleepTimer,
@@ -274,7 +314,7 @@ struct PhoneReaderView: View {
             items += PhoneBookActionCommand.commands(for: reader.book).map { command in
                 UIAction(title: command.title) { _ in
                     // On the next turn, once the menu has begun to close.
-                    Task { @MainActor in await Self.perform(command, in: reader) }
+                    Task { @MainActor in await Self.perform(command, in: reader, model: model) }
                 }
             }
         }
@@ -293,11 +333,15 @@ struct PhoneReaderView: View {
     ///   paused and stays paused once the editor has closed.
     /// - Describe Pictures…: VoiceOver says that the work began, about once
     ///   a minute how far a long run is, and what it did.
+    /// - Go to Spoken Passage (FR78) is the model's, which says what the
+    ///   command says a moment later, as every answer is said.
     @MainActor
-    private static func perform(_ command: PhoneBookActionCommand, in reader: ReaderViewModel) async {
+    private static func perform(_ command: PhoneBookActionCommand, in reader: ReaderViewModel, model: PhoneReaderModel) async {
         let library = reader.libraryViewModel
         let book = library.bookByID(reader.book.id) ?? reader.book
         switch command {
+        case .goToSpokenPassage:
+            model.goToSpokenPassage()
         case .editAudio:
             AudioEditorLauncher.edit(book, in: library, from: nil)
         case .describePictures:
@@ -339,6 +383,8 @@ struct PhoneReaderView: View {
             }
         case .returnToPlace:
             return { model.returnToPreviousPlace() }
+        case .showTextAs:
+            return { model.showTextTheNextWay() }
         case .searchInBook:
             return {
                 // Opens only for a book with text to search; any other is told
@@ -542,6 +588,18 @@ struct PhoneReaderView: View {
     /// Whether Settings' Follow in Braille is on, read from preferences.
     private static var followsInBraille: Bool {
         TextMouthRuntime.current.preferences.bool(forKey: PhoneDefaults.followInBrailleKey)
+    }
+}
+
+private extension View {
+    /// Gives the view Book content's height (FR48): the lines Settings
+    /// choose, `scaledLines` at the text size in force, but never so tall
+    /// that Play falls below the first screen at the largest text sizes.
+    /// The share is of the reader's scroll view, the nearest container.
+    func atBookContentHeight(scaledLines: Double) -> some View {
+        containerRelativeFrame(.vertical) { visible, _ in
+            CGFloat(PhoneReaderControls.bookContentHeight(scaled: scaledLines, visible: Double(visible)))
+        }
     }
 }
 

@@ -2,6 +2,7 @@ import AVFoundation
 import CryptoKit
 import Foundation
 import os
+import TextMouthBase
 
 /// The chapters one speech export (FMT43) has spoken, each kept in an audio
 /// file of its own in this Mac's Caches folder (never the library) until

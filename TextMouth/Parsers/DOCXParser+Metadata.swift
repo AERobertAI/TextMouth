@@ -3,21 +3,21 @@ import Foundation
 // MARK: - Metadata
 
 /// Basic metadata extracted from docProps/core.xml
-struct DOCXMetadata {
+package struct DOCXMetadata {
     /// The title and author as written, trimmed; empty when the core
     /// properties name none (an empty element, or one of only spaces).
-    var title: String
-    var author: String
+    package var title: String
+    package var author: String
 
     /// The title, or nil when the document names none, so that a document
     /// with an empty title is named as one without a title is.
-    var namedTitle: String? { title.isEmpty ? nil : title }
+    package var namedTitle: String? { title.isEmpty ? nil : title }
     /// The author, or nil when the document names none.
-    var namedAuthor: String? { author.isEmpty ? nil : author }
+    package var namedAuthor: String? { author.isEmpty ? nil : author }
 }
 
 /// SAX parser for docProps/core.xml to extract title and author
-class DOCXMetadataParser: DOCXSAXParser {
+package class DOCXMetadataParser: DOCXSAXParser {
     private var title = ""
     private var author = ""
     private var currentElement = ""
@@ -27,7 +27,7 @@ class DOCXMetadataParser: DOCXSAXParser {
     /// - Throws: `DOCXParserError.malformedXML` naming the part when it is
     ///   truncated or not well-formed, so no caller mistakes what was read
     ///   before the damage for the document's whole metadata.
-    func parse() throws -> DOCXMetadata {
+    package func parse() throws -> DOCXMetadata {
         try parseDocument()
         return DOCXMetadata(
             title: title.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -35,7 +35,7 @@ class DOCXMetadataParser: DOCXSAXParser {
         )
     }
 
-    func parser(_ parser: XMLParser, didStartElement elementName: String,
+    package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
         // Strip namespace prefix (e.g. "dc:title" -> "title", "cp:lastModifiedBy" -> "lastModifiedBy")
@@ -44,11 +44,11 @@ class DOCXMetadataParser: DOCXSAXParser {
         currentText = ""
     }
 
-    func parser(_ parser: XMLParser, foundCharacters string: String) {
+    package func parser(_ parser: XMLParser, foundCharacters string: String) {
         currentText += string
     }
 
-    func parser(_ parser: XMLParser, didEndElement elementName: String,
+    package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
         let localName = ParserUtilities.stripNamespacePrefix(elementName)
         switch localName {

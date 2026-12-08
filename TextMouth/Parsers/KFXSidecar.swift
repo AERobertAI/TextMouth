@@ -9,26 +9,26 @@ import Foundation
 /// link, visits at most `maximumEntries` names, and goes no deeper than
 /// `maximumDepth`. It reads at most the first bytes of a file to say what it
 /// is, and a file is read whole only when it is a container.
-enum KFXSidecar {
+package enum KFXSidecar {
 
     /// The most names visited in a book's folder.
-    static let maximumEntries = 200
+    package static let maximumEntries = 200
     /// The deepest level of the folder scanned (the folder itself is level 0).
-    static let maximumDepth = 3
+    package static let maximumDepth = 3
     /// The most containers taken from a folder.
-    static let maximumContainers = 16
+    package static let maximumContainers = 16
 
     /// What a book's neighbours hold.
-    struct Scan {
+    package struct Scan {
         /// A voucher is present, or a file starts with the protected mark.
-        var isProtected = false
+        package var isProtected = false
         /// The containers found in the folder, in name order.
-        var containers: [URL] = []
+        package var containers: [URL] = []
     }
 
     /// Looks at the places that belong to the book at `book`: its `.sdr`
     /// folder, and the files beside it that share its name.
-    static func scan(near book: URL) -> Scan {
+    package static func scan(near book: URL) -> Scan {
         var scan = Scan()
         let manager = FileManager.default
         let parent = book.deletingLastPathComponent()

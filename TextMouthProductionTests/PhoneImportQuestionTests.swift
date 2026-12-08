@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `PhoneImportQuestion`: what the iPhone's question sheet shows for each
 /// kind of import question, in the Mac's words and order, and which kinds the

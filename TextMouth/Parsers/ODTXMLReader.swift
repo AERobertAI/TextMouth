@@ -6,7 +6,7 @@ import Foundation
 /// (FMT27, FMT36): `meta.xml`, `styles.xml`, and `content.xml`. It is an
 /// `OfficeXMLReader` that reads names by OpenDocument's namespaces and ends a
 /// damaged part with the sentence for an unreadable OpenDocument document.
-class ODTXMLReader: OfficeXMLReader {
+package class ODTXMLReader: OfficeXMLReader {
     /// The prefix each OpenDocument namespace is read as. The reader of an
     /// OpenDocument presentation (FMT36) is one of these readers, so the
     /// table holds the presentation namespace too, which a text document
@@ -28,7 +28,7 @@ class ODTXMLReader: OfficeXMLReader {
     /// read of a part that cannot be read with `unreadable`: by default the
     /// sentence of an OpenDocument text document, and a spreadsheet's reader
     /// gives its own.
-    init(data: Data, file: String, unreadable: Error = TextutilConverter.Failure.unreadable(.odt)) {
+    package init(data: Data, file: String, unreadable: Error = TextutilConverter.Failure.unreadable(.odt)) {
         super.init(data: data, file: file, unreadable: unreadable, usualPrefixes: Self.usualPrefixes)
     }
 }

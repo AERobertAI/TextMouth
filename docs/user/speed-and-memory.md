@@ -75,7 +75,7 @@ The library list:
   Try again when that finishes."
 
 ## Searching the library's text
-<!-- id: speed-searching-text; keys: search texts, Preparing books, processor time, Low Power Mode, free space, background priority; src: TextMouth/Services/TextSearch/LibrarySearchPreparer.swift, TextMouth/Services/TextSearch/LibrarySearchEngine.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/TextCacheUpdateQueue.swift -->
+<!-- id: speed-searching-text; keys: search texts, Preparing books, processor time, Low Power Mode, free space, background priority; src: TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/TextCacheUpdateQueue.swift -->
 
 Searching the library's text:
 
@@ -129,7 +129,7 @@ Quitting while work is under way (0.4.4):
 - Work that cannot end gives up after its limit, so the waits add up to about 18 seconds at most (3, 10, and 5).
 
 ## Opening and importing books
-<!-- id: speed-opening-importing; keys: EPUB metadata, import speed, text cache, launch checks, package check; src: TextMouth/Models/EPUBMetadata.swift, TextMouth/Models/EPUBMetadataSave.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ReadingTextCache.swift -->
+<!-- id: speed-opening-importing; keys: EPUB metadata, import speed, text cache, launch checks, package check; src: TextMouth/Parsers/EPUBMetadata.swift, TextMouth/Models/EPUBMetadataSave.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ReadingTextCache.swift -->
 
 Opening and importing books:
 

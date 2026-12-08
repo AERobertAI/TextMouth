@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A place in the library as a view and a folder (the design of October 30,
 /// 2026, LIBRARY-VIEWS-RESEARCH-2026-10-30.md, sections 2 and 8): the

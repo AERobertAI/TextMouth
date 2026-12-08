@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthExport
 
 /// The Export dialog (FR05): a checkbox for each kind of item the chosen
 /// books hold, with its size, the folder they go to with a button choosing

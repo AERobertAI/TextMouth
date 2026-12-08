@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words of the imports under way (FR10), kept in one place so the
 /// Library window's import overlay, VoiceOver, and the tests say the same
@@ -33,11 +35,9 @@ enum ImportProgressWording {
     // MARK: - The Overlay's Lines
 
     /// `done` of a total that names what it counts, `total`: "3 of 10 books
-    /// processed". The total is a whole phrase with its own plural forms,
-    /// so each language agrees the noun with it.
+    /// processed" (`CountWording.part(_:of:)`, in TextMouthBase).
     static func part(_ done: Int, of total: String) -> String {
-        // Translators: A count done, then "of", then a phrase that names the total and what is counted, such as "3 of 10 books processed" or "12 of 176 tracks". %lld is the number done and %@ the total's phrase, which has its own plural forms.
-        InterfaceText.line("importProgress.part", "\(number: done) of \(total)")
+        CountWording.part(done, of: total)
     }
 
     /// The books done of the total, as the overlay's count says it:
@@ -153,10 +153,9 @@ enum ImportProgressWording {
     }
 
     /// The pages read of a book's total: "3 of 12 pages", as an import's line
-    /// says it.
+    /// says it (`PageImageWording.pages(done:of:)`, with the parsers).
     static func pages(done: Int, of total: Int) -> String {
-        // Translators: The total of a count of pages of a book of pictures read by text recognition at import. %lld is the number of pages. Follows "3 of".
-        part(done, of: InterfaceText.line("importProgress.pages", "\(number: total) pages"))
+        PageImageWording.pages(done: done, of: total)
     }
 
     /// `words` with their first letter in lowercase, to follow other words
@@ -438,14 +437,14 @@ enum ImportProgressWording {
         RefusedFormatAdvice.advice(for: files).map { [$0] } ?? []
     }
 
-    /// That the folder `name`, chosen to import, holds no DAISY book and no
-    /// audio tracks to import as one book, and what it holds instead, as
+    /// That the folder `name`, chosen to import, holds no unpacked book and
+    /// no audio tracks to import as one book, and what it holds instead, as
     /// `noBooksFound(in:holding:)` lists an archive's files (FR17): "“Harbor
-    /// Notes” holds no DAISY book and no audio tracks to import as one book.
+    /// Notes” holds no unpacked book and no audio tracks to import as one book.
     /// It holds 1 .txt file."
     static func noBookInFolder(named name: String, holding files: NonBookFiles) -> String {
-        // Translators: What the library says as a folder chosen to import holds no DAISY book and no audio tracks. %@ is the folder's name. A sentence about what it holds follows.
-        let opening = InterfaceText.line("importProgress.noBookInFolder", "“\(name)” holds no DAISY book and no audio tracks to import as one book.")
+        // Translators: What the library says as a folder chosen to import holds no unpacked book and no audio tracks. %@ is the folder's name. A sentence about what it holds follows.
+        let opening = InterfaceText.line("importProgress.noBookInFolder", "“\(name)” holds no unpacked book and no audio tracks to import as one book.")
         guard files.total > 0 else {
             return SentenceWording.joined([opening, holdsNoFiles])
         }

@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthParsers
 
 /// The walk of a book's content.md into the `ExportDocument` every text
 /// writer reads (FMT18), and the model's own helpers. Whole models are
