@@ -165,12 +165,19 @@ extension LibraryViewModel {
     /// one book: a folder whose top level holds several DAISY books' package
     /// files gives each of those files; any other item is imported as
     /// itself. A folder holding one DAISY book is imported as that book's
-    /// package with every file it needs, a folder of audio tracks as one
-    /// audiobook (FR17), and a folder holding neither is refused, saying
-    /// what it holds (`FileImportService.importFileWithReport`) (TODO I02).
+    /// package with every file it needs, a book kept unpacked (an EPUB, a
+    /// Word or OpenDocument file, FR79) as that book, whatever package
+    /// files it has, a folder of audio tracks as one audiobook (FR17), and
+    /// a folder holding none is refused, saying what it holds
+    /// (`FileImportService.importFileWithReport`) (TODO I02).
     nonisolated static func importSources(for url: URL) -> [URL] {
         let packageFiles = DAISYParser.packageEntryPoints(in: url)
-        return packageFiles.count > 1 ? packageFiles : [url]
+        // An unpacked book is one book, however many package files it has.
+        // Its marker files are read only when there are several, since this
+        // runs on the main thread, where a marker only in iCloud would be
+        // downloaded while the window waits; the names alone answer the rest.
+        guard packageFiles.count > 1, PublicationFolder.detect(at: url) == nil else { return [url] }
+        return packageFiles
     }
 
     /// Imports `item`, one item chosen or opened in the Library window
@@ -250,8 +257,8 @@ extension LibraryViewModel {
             allowsMultipleSelection: true,
             // Translators: Title of the panel that chooses folders to import. Title case.
             title: InterfaceText.line("libraryViewModel.makeDAISYFolderPanel.import", "Import Folder"),
-            // Translators: Message of the panel that chooses folders to import. ncc.html and .opf are file names inside a DAISY book.
-            message: InterfaceText.line("libraryViewModel.makeDAISYFolderPanel.audiobook", "Choose each folder to import: a DAISY book's folder, with its ncc.html or .opf file, or a folder of audio tracks, which becomes one audiobook."),
+            // Translators: Message of the panel that chooses folders to import. EPUB, Word, OpenDocument, and DAISY are format names; ncc.html and .opf are file names inside a DAISY book.
+            message: InterfaceText.line("libraryViewModel.makeDAISYFolderPanel.audiobook", "Choose each folder to import: a book kept unpacked in its folder (an EPUB, a Word or OpenDocument file, or a DAISY book with its ncc.html or .opf file), or a folder of audio tracks, which becomes one audiobook."),
             // Translators: Title of the button of the Import Folder panel that imports the chosen folders.
             prompt: InterfaceText.line("common.import", "Import")
         )

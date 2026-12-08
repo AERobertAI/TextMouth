@@ -26,10 +26,26 @@ package enum ContentChecksum {
     /// folder holding the same files under the same names has the same one.
     /// Internal so a cue sheet's import knows its book the same way
     /// (`FileImportService.importCueSheetWithReport`).
-    package static func folderHash(of paths: [String], in folder: URL) throws -> String {
+    /// - Parameter beforeEachFile: run before each file is read; an error it
+    ///   throws, such as an import's Cancel (`ImportCancellation`), ends the
+    ///   reading there.
+    package static func folderHash(of paths: [String], in folder: URL, beforeEachFile: () throws -> Void = {}) throws -> String {
+        folderHash(ofDigests: try paths.map { path in
+            try beforeEachFile()
+            return (path: path, digest: try md5Hash(of: folder.appendingPathComponent(path)))
+        })
+    }
+
+    /// The checksum `folderHash(of:in:)` makes, from `files` already read:
+    /// each a path in the folder and the MD5 of its bytes, spelled as
+    /// `md5Hash(of:)` spells it. The MD5 of a listing of each path and its
+    /// digest, in the order of the paths. Internal so an unpacked book's
+    /// packed file, whose entries are its folder's files, gives its folder's
+    /// checksum again (`PublicationFolder.contentHash(ofPackedFileAt:)`, FR79).
+    static func folderHash(ofDigests files: [(path: String, digest: String)]) -> String {
         var listing = ""
-        for path in paths.sortedStably() {
-            listing += "\(path)\n\(try md5Hash(of: folder.appendingPathComponent(path)))\n"
+        for file in files.sortedStably(by: { $0.path < $1.path }) {
+            listing += "\(file.path)\n\(file.digest)\n"
         }
         return FingerprintHasher.md5.digestOfData(Data(listing.utf8))
     }

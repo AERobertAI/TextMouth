@@ -105,7 +105,7 @@ final class RefusedFormatAdviceTests: XCTestCase {
     func testAFolderSaysTheAdviceAfterWhatItHolds() {
         XCTAssertEqual(
             ImportProgressWording.noBookInFolder(named: "Scans", holding: NonBookFiles(countsByExtension: ["djvu": 1])),
-            "“Scans” holds no DAISY book and no audio tracks to import as one book. It holds 1 .djvu file. "
+            "“Scans” holds no unpacked book and no audio tracks to import as one book. It holds 1 .djvu file. "
                 + RefusedFormatAdvice.djVu
         )
     }

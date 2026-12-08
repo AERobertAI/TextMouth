@@ -89,7 +89,7 @@ final class AddToLibraryTests: XCTestCase {
         XCTAssertEqual(AddToLibraryWording.summary(.openBook), LibraryView.importBookHint)
         XCTAssertEqual(
             AddToLibraryWording.summary(.importFolder),
-            "Imports a folder holding a DAISY book or audio tracks as one book."
+            "Imports a folder holding an unpacked book, such as an EPUB or a DAISY book, or audio tracks as one book."
         )
         XCTAssertEqual(AddToLibraryWording.summary(.newFromText), "Makes a book from text you paste or type.")
         XCTAssertEqual(AddToLibraryWording.summary(.newRecording), "Records from a microphone into a new audiobook.")

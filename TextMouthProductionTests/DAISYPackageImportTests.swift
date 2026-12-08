@@ -179,7 +179,7 @@ final class DAISYPackageImportTests: XCTestCase {
             XCTAssertEqual((error as? ImportFailure)?.step, .checkingFormat)
             XCTAssertEqual(
                 error.localizedDescription,
-                "Could not import “Harbor Notes”. Checking its format failed: “Harbor Notes” holds no DAISY book "
+                "Could not import “Harbor Notes”. Checking its format failed: “Harbor Notes” holds no unpacked book "
                     + "and no audio tracks to import as one book. It holds 1 .txt file."
             )
         }
@@ -188,7 +188,9 @@ final class DAISYPackageImportTests: XCTestCase {
 
     /// A folder in another book format is never taken for a DAISY package,
     /// even with a package file at its top: an unpacked EPUB named like one
-    /// fails as before, and nothing of it is copied.
+    /// is an EPUB (FR79), packed and read by the EPUB reader, which refuses
+    /// this one, whose package file is a DAISY book's and which has no
+    /// container; nothing of it is copied.
     func testFolderInAnotherFormatIsNeverTakenForADAISYPackage() throws {
         let folder = try Fixtures.writeFolder(
             ["content.opf": Fixtures.packageBook["book.opf", default: ""], "mimetype": "application/epub+zip"],
@@ -197,10 +199,13 @@ final class DAISYPackageImportTests: XCTestCase {
         )
 
         XCTAssertEqual(BookFormat.detect(from: folder), .epub)
-        XCTAssertThrowsError(try FileImportService.importHash(of: folder))
+        XCTAssertNoThrow(try FileImportService.importHash(of: folder))
         XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
-            XCTAssertEqual((error as? ImportFailure)?.step, .readingSource)
-            XCTAssertNil((error as? ImportFailure)?.underlying as? DAISYPackageError)
+            XCTAssertEqual((error as? ImportFailure)?.step, .readingText)
+            XCTAssertEqual(
+                error.localizedDescription,
+                "Could not import “Harbor Guide.epub”. Reading its text failed: The EPUB is missing META-INF/container.xml."
+            )
         }
         XCTAssertEqual(try folderEntries(), [])
     }
@@ -542,7 +547,7 @@ final class DAISYPackageImportTests: XCTestCase {
         // The refusal's sentence is the one for any folder without a book of its own.
         XCTAssertEqual(
             assertRefusedAsNoBook(parent),
-            "Could not import “Audiobooks”. Checking its format failed: “Audiobooks” holds no DAISY book and no "
+            "Could not import “Audiobooks”. Checking its format failed: “Audiobooks” holds no unpacked book and no "
                 + "audio tracks to import as one book. It holds 4 .mp3 files, 3 .css files, 3 .smil files, and 7 other files."
         )
         XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: parent.path).sorted(), before)
@@ -937,7 +942,7 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertTrue(eventually(within: 20) { model.showError }, "the import never reported its failure")
         XCTAssertEqual(
             model.errorMessage,
-            "Could not import “Harbor Notes”. Checking its format failed: “Harbor Notes” holds no DAISY book "
+            "Could not import “Harbor Notes”. Checking its format failed: “Harbor Notes” holds no unpacked book "
                 + "and no audio tracks to import as one book. It holds 1 .txt file."
         )
         XCTAssertTrue(model.library.books.isEmpty)
@@ -1018,8 +1023,8 @@ final class DAISYPackageImportTests: XCTestCase {
         XCTAssertEqual(panel.prompt, "Import")
         XCTAssertEqual(
             panel.message,
-            "Choose each folder to import: a DAISY book's folder, with its ncc.html or .opf file, "
-                + "or a folder of audio tracks, which becomes one audiobook."
+            "Choose each folder to import: a book kept unpacked in its folder (an EPUB, a Word or OpenDocument file, "
+                + "or a DAISY book with its ncc.html or .opf file), or a folder of audio tracks, which becomes one audiobook."
         )
     }
 

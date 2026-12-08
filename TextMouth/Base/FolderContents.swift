@@ -27,11 +27,17 @@ package enum FolderContents {
     /// hidden file or folder (a Finder's .DS_Store) is passed over, so
     /// browsing a folder in Finder never changes its checksum. An RTFD's
     /// stamp (`FileStamp`) measures exactly the files its checksum reads.
-    package static func regularFilePaths(in folder: URL) -> [String] {
+    ///
+    /// - Parameter keepsHidden: whether a hidden file at the relative path
+    ///   it is given belongs to the book all the same; none does by default.
+    ///   An unpacked Office Open XML book's `_rels/.rels` is hidden by its
+    ///   name and is the part that names the book's main part
+    ///   (`PublicationFolder.keepsHidden(_:)`).
+    package static func regularFilePaths(in folder: URL, keepsHidden: (String) -> Bool = { _ in false }) -> [String] {
         guard let walk = FileManager.default.enumerator(atPath: folder.path) else { return [] }
         var paths: [String] = []
         while let path = walk.nextObject() as? String {
-            if (path as NSString).lastPathComponent.hasPrefix(".") {
+            if (path as NSString).lastPathComponent.hasPrefix("."), !keepsHidden(path) {
                 walk.skipDescendants()
                 continue
             }
