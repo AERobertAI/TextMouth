@@ -417,20 +417,26 @@ final class PhoneReaderModelTests: XCTestCase {
     /// answered for. (Run at once, as built, the request went while the menu
     /// closed.)
     func testGoToSpokenPassageWaitsForTheMenuToClose() {
+        // The screen's book and the work waiting, which the test changes
+        // after the model's closures have taken them.
+        final class Stage {
+            var onScreen: ReaderViewModel?
+            var waiting: [@MainActor @Sendable () -> Void] = []
+        }
+        let stage = Stage()
         let first = makeReader()
-        var onScreen: ReaderViewModel? = first
-        var waiting: [@MainActor @Sendable () -> Void] = []
+        stage.onScreen = first
         let preferences = makeSandboxedPreferences("PhoneReaderModel")
         self.preferences = preferences
         let model = PhoneReaderModel(
-            currentReader: { onScreen },
+            currentReader: { stage.onScreen },
             readers: Just(first).map(Optional.some).eraseToAnyPublisher(),
             playOrPause: {},
             preferences: preferences,
             post: { [weak self] in self?.posted.append($0) },
             schedule: { [weak self] delay, work in
                 self?.delays.append(delay)
-                waiting.append(work)
+                stage.waiting.append(work)
             }
         )
 
@@ -440,20 +446,20 @@ final class PhoneReaderModelTests: XCTestCase {
 
         // The menu closed, the book still on the screen: the command runs,
         // and says, a moment later, where it works.
-        waiting.removeFirst()()
+        stage.waiting.removeFirst()()
         XCTAssertEqual(delays, [PhoneFocusPolicy.screenChangedDelay, PhoneAnnouncer.delay])
-        waiting.removeFirst()()
+        stage.waiting.removeFirst()()
         XCTAssertEqual(posted.map(\.message), ["Go to Spoken Passage works in formatted text."])
 
         // Chosen, then the book left before the menu had closed.
         posted = []
         delays = []
         model.goToSpokenPassage()
-        onScreen = makeReader()
-        waiting.removeFirst()()
+        stage.onScreen = makeReader()
+        stage.waiting.removeFirst()()
         XCTAssertEqual(delays, [PhoneFocusPolicy.screenChangedDelay], "the next book was answered for")
         XCTAssertEqual(posted, [])
-        XCTAssertTrue(waiting.isEmpty)
+        XCTAssertTrue(stage.waiting.isEmpty)
     }
 
     // MARK: - The State
