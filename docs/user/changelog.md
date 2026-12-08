@@ -4,6 +4,29 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.6 (December 8, 2026)
+
+### Formatted text in the reader
+- The reader can show a book's text formatted, as a page VoiceOver reads like a web page: its headings are headings, so VoiceOver's rotor and heading keys move between them; each paragraph is an item of its own; a picture's description is its caption; and page breaks are labelled.
+- On the Mac, choose View > Show Text As: Formatted Text, Plain Text, or Hidden; Option-Command-R switches between formatted and plain text.
+- On the iPhone, use the Show text as button, after Book Actions.
+- The sentence being spoken is highlighted and followed, as in the plain text, and with speech paused, activating a paragraph plays from it.
+- In a Mac reader window, Control-Tab moves between the book's text and the playback controls.
+- Go to Spoken Passage, in the Navigate menu on the Mac and in Book Actions on the iPhone, moves VoiceOver to the paragraph being spoken.
+- When a book's file names its language, VoiceOver reads its formatted text in a voice for that language.
+
+### Talking books
+- A DAISY talking book made only of audio keeps its heading levels: the Headings list shows its parts, chapters, and sections nested as in the book, and a heading named only in the audio is listed by its place, as "Section 3".
+
+### Books kept in folders
+- Import Folder, in the Library menu and in Add to Library, takes a book kept unpacked in a folder, such as an EPUB, Word, PowerPoint, Excel, or OpenDocument document's folder, and imports it as the one book it is; before, it was refused.
+
+### Fixes
+- Pause or Stop pressed just as speech starts now holds; before, the sentence could start anyway and play to its end.
+- With sync on, a book's download that starts while an earlier one is stopping no longer fails or undoes the newer download.
+- Importing an audio file whose reading stalls for a minute no longer crashes TextMouth.
+- TextMouth is smaller: about 0.3 MB on the Mac and 0.4 MB on the iPhone, with formatted text in.
+
 ## 0.6.5 (December 2, 2026)
 
 ### Export: Share or Save to a Folder
