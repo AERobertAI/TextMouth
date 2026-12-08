@@ -355,7 +355,6 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         shown = FormattedTextFollowPolicy.Shown(
             chapterIndex: index, window: formatted.range, textLength: chapter.text.utf16Length
         )
-        isReady = false
         problem = nil
         painted = nil
         scrollsOnNextPaint = true
@@ -367,9 +366,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         // that it finished or failed may come before this load reaches
         // WebKit: that word is the old page's, not this one's, and the map
         // set up against it would be this page's.
-        navigation = nil
+        dropPage()
         schemeHandler.document = Data(formatted.html.utf8)
-        generation += 1
         let generation = generation
         let ruleList = ruleList
         Task { [weak self] in
@@ -424,14 +422,19 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         onSettled?(isReady)
     }
 
-    /// Gives up on the page: no load or answer still on its way is taken for
-    /// it, and the view says the text cannot be shown.
+    /// Gives up on the page, and the view says the text cannot be shown.
     private func cannotShow() {
-        navigation = nil
-        generation += 1
-        isReady = false
+        dropPage()
         problem = .cannotShow
         settled()
+    }
+
+    /// Forgets the page shown: nothing is sent to it, and no load or answer
+    /// still on its way is taken for it.
+    private func dropPage() {
+        isReady = false
+        navigation = nil
+        generation += 1
     }
 
     // MARK: - The Script
@@ -561,11 +564,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         guard shown != nil else { return }
         DiagnosticLog.event(.playback, "FORMATTED_LOAD_FAILED: the page's web content process ended")
         guard mayLoad() else {
-            // Nothing is sent to the page that has gone, and no answer still
-            // on its way is taken for it, until it loads again.
-            isReady = false
-            navigation = nil
-            generation += 1
+            dropPage()
             owesReload = true
             return
         }
