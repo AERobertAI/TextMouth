@@ -70321,6 +70321,162 @@
         }
       }
     },
+    "bookContent.nextPart" : {
+      "comment" : "Button at the bottom of the book's formatted text, in a chapter too long to show at once. It shows the part of the chapter that comes after the part shown.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "الجزء التالي"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পরবর্তী অংশ"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nächster Teil"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Next part"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parte siguiente"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بخش بعدی"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Partie suivante"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "החלק הבא"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अगला भाग"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bagian berikutnya"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parte successiva"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "次のパート"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "다음 부분"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Volgend deel"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Następna część"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Próxima parte"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Следующая часть"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nästa del"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ส่วนถัดไป"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sonraki kısım"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Наступна частина"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اگلا حصہ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Phần tiếp theo"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "下一部分"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "下一部分"
+          }
+        }
+      }
+    },
     "bookContent.pageBreak" : {
       "comment" : "What VoiceOver calls the mark where a new printed page begins in the book's formatted text. It is read after the page's name, as in \"Page 12, page break\", so it is not capitalized in English.",
       "extractionState" : "manual",
@@ -70629,6 +70785,1566 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "純文字"
+          }
+        }
+      }
+    },
+    "bookContent.previousPart" : {
+      "comment" : "Button at the top of the book's formatted text, in a chapter too long to show at once. It shows the part of the chapter that comes before the part shown.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "الجزء السابق"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আগের অংশ"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vorheriger Teil"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Previous part"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parte anterior"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بخش قبلی"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Partie précédente"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "החלק הקודם"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पिछला भाग"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bagian sebelumnya"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parte precedente"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "前のパート"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이전 부분"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vorig deel"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Poprzednia część"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Parte anterior"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Предыдущая часть"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Föregående del"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ส่วนก่อนหน้า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Önceki kısım"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Попередня частина"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پچھلا حصہ"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Phần trước"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "上一部分"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "上一部分"
+          }
+        }
+      }
+    },
+    "bookContent.settings.highlightEachWord" : {
+      "comment" : "Title of a setting. When on, the book's formatted text marks the word being spoken as well as the sentence it is in.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تمييز كل كلمة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "প্রতিটি শব্দ হাইলাইট করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Jedes Wort hervorheben"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Highlight each word"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Resaltar cada palabra"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برجسته‌کردن هر کلمه"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Surligner chaque mot"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הדגשת כל מילה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "हर शब्द को हाइलाइट करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sorot setiap kata"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Evidenzia ogni parola"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "各単語をハイライト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "각 단어 강조"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Markeer elk woord"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wyróżniaj każde słowo"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Destacar cada palavra"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выделять каждое слово"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Markera varje ord"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฮไลต์ทุกคำ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Her kelimeyi vurgula"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Виділяти кожне слово"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ہر لفظ کو نمایاں کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đánh dấu từng từ"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "高亮每个词"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "醒目標示每個字詞"
+          }
+        }
+      }
+    },
+    "bookContent.settings.highlightEachWord.hint" : {
+      "comment" : "Hint of the \"Highlight each word\" setting. \"Formatted text\" is the book's text shown with its formatting.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "في النص المنسّق، يميّز الكلمة المنطوقة إلى جانب جملتها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফরম্যাট করা টেক্সটে বলা শব্দ এবং তার বাক্য চিহ্নিত করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hebt im formatierten Text das gesprochene Wort und seinen Satz hervor."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "In formatted text, marks the word being spoken as well as its sentence."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En el texto con formato, marca la palabra que se lee, además de su oración."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در متن قالب‌بندی‌شده، کلمهٔ در حال خوانده‌شدن را همراه با جمله‌اش برجسته می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dans le texte mis en forme, surligne le mot lu ainsi que sa phrase."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בטקסט מעוצב, מדגיש את המילה שמוקראת ואת המשפט שלה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ॉर्मैट किए गए टेक्स्ट में, बोले जा रहे शब्द को उसके वाक्य के साथ चिह्नित करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Di teks berformat, menandai kata yang sedang diucapkan beserta kalimatnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nel testo formattato, evidenzia la parola letta insieme alla sua frase."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書式付きテキストで、読み上げ中の単語と、その文をハイライトします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "서식 있는 텍스트에서 읽고 있는 단어를 문장과 함께 강조합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Markeert in opgemaakte tekst het uitgesproken woord en de bijbehorende zin."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "W tekście sformatowanym wyróżnia wypowiadane słowo oraz jego zdanie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No texto formatado, destaca a palavra falada junto com a frase dela."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В форматированном тексте выделяет произносимое слово и его предложение."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Markerar i formaterad text det ord som läses upp, tillsammans med dess mening."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ในข้อความที่จัดรูปแบบ จะทำเครื่องหมายคำที่กำลังอ่านพร้อมประโยคของคำนั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Biçimlendirilmiş metinde, okunan kelimeyi cümlesiyle birlikte vurgular."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У форматованому тексті виділяє слово, що читається, разом із його реченням."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فارمیٹ شدہ متن میں، بولے جانے والے لفظ کو اس کے جملے کے ساتھ نمایاں کرتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trong văn bản có định dạng, đánh dấu từ đang đọc cùng câu chứa từ đó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在带格式文本中，高亮正在朗读的词及其所在句子。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在格式化文字中，醒目標示正在朗讀的字詞及其所在句子。"
+          }
+        }
+      }
+    },
+    "bookContent.settings.moveVoiceOver" : {
+      "comment" : "Title of a setting. When on, VoiceOver's cursor, while it is in the book's text, moves to each paragraph as the book reads it aloud. VoiceOver is Apple's screen reader; keep its name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نقل VoiceOver إلى الفقرة المنطوقة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver-কে পঠিত অনুচ্ছেদে সরান"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver zum gesprochenen Absatz bewegen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Move VoiceOver to the spoken paragraph"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mover VoiceOver al párrafo en lectura"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "انتقال VoiceOver به بند در حال خوانده‌شدن"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Déplacer VoiceOver vers le paragraphe lu"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "העברת VoiceOver לפסקה המוקראת"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver को बोले जा रहे अनुच्छेद पर ले जाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pindahkan VoiceOver ke paragraf yang diucapkan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sposta VoiceOver sul paragrafo letto"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOverを読み上げ中の段落に移動"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver를 읽고 있는 단락으로 이동"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verplaats VoiceOver naar de uitgesproken alinea"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Przenoś VoiceOver do czytanego akapitu"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mover o VoiceOver para o parágrafo lido"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Перемещать VoiceOver к читаемому абзацу"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Flytta VoiceOver till stycket som läses upp"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ย้าย VoiceOver ไปยังย่อหน้าที่กำลังอ่าน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver'ı okunan paragrafa taşı"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Переміщувати VoiceOver до абзацу, що читається"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver کو بولے جانے والے پیراگراف پر لے جائیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chuyển VoiceOver đến đoạn đang đọc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "将VoiceOver移到正在朗读的段落"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "將VoiceOver移至正在朗讀的段落"
+          }
+        }
+      }
+    },
+    "bookContent.settings.moveVoiceOverHint.moves" : {
+      "comment" : "First sentence of the hint of the \"Move VoiceOver to the spoken paragraph\" setting. VoiceOver is Apple's screen reader; keep its name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أثناء وجود VoiceOver في نص الكتاب، ينقله مع القراءة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver বইয়ের টেক্সটে থাকলে তাকে পাঠের সঙ্গে এগিয়ে নেয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bewegt VoiceOver, solange es im Buchtext ist, mit dem Vorlesen weiter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While VoiceOver is in the book's text, moves it on with the speech."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mientras VoiceOver está en el texto del libro, lo mueve al ritmo de la lectura."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تا زمانی که VoiceOver در متن کتاب است، آن را همراه با خواندن پیش می‌برد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tant que VoiceOver est dans le texte du livre, le déplace au fil de la lecture."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כש-VoiceOver נמצא בטקסט הספר, מעביר אותו קדימה עם ההקראה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver के पुस्तक के टेक्स्ट में रहने पर, उसे बोलने के साथ आगे बढ़ाता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Selama VoiceOver berada di teks buku, memindahkannya mengikuti ucapan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Finché VoiceOver è nel testo del libro, lo sposta insieme alla lettura."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOverがブックのテキスト内にあるとき、読み上げに合わせて移動します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver가 책 텍스트에 있는 동안 읽기에 맞춰 함께 이동합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zolang VoiceOver in de boektekst staat, verplaatst het mee met het voorlezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gdy VoiceOver jest w tekście książki, przesuwa go razem z czytaniem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Enquanto o VoiceOver está no texto do livro, move-o junto com a leitura."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Пока VoiceOver находится в тексте книги, перемещает его вместе с чтением."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Medan VoiceOver finns i boktexten flyttas det med uppläsningen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ขณะที่ VoiceOver อยู่ในข้อความของหนังสือ จะย้าย VoiceOver ตามการอ่าน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver kitabın metnindeyken onu okumayla birlikte ilerletir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Поки VoiceOver у тексті книги, переміщує його разом із читанням."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جب VoiceOver کتاب کے متن میں ہو، تو اسے پڑھنے کے ساتھ آگے بڑھاتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khi VoiceOver ở trong văn bản sách, di chuyển VoiceOver theo giọng đọc."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver在书籍文本中时，使其随朗读一同移动。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver位於書籍文字中時，會隨朗讀一同移動。"
+          }
+        }
+      }
+    },
+    "bookContent.settings.moveVoiceOverHint.stays" : {
+      "comment" : "Last sentence of the hint of the \"Move VoiceOver to the spoken paragraph\" setting. \"It\" is VoiceOver.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عندما يغادر VoiceOver النص، يبقى حيث تضعه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver টেক্সট ছেড়ে গেলে সেটি আপনার রাখা জায়গাতেই থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sobald VoiceOver den Text verlässt, bleibt es dort, wo Sie es hingesetzt haben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Once VoiceOver leaves the text, it stays where you put it."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cuando VoiceOver sale del texto, se queda donde lo dejes."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وقتی VoiceOver از متن خارج شود، همان‌جا که گذاشته‌اید می‌ماند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Une fois que VoiceOver quitte le texte, il reste là où vous l’avez placé."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ברגע ש-VoiceOver עוזב את הטקסט, הוא נשאר במקום שבו הנחת אותו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver के टेक्स्ट से बाहर जाने पर, वह वहीं रहता है जहाँ आपने उसे रखा था।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Setelah VoiceOver meninggalkan teks, VoiceOver tetap di tempat Anda menaruhnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quando VoiceOver esce dal testo, resta dove lo hai messo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOverがテキストの外に出ると、指定した場所にとどまります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver가 텍스트를 벗어나면 지정한 위치에 그대로 머뭅니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zodra VoiceOver de tekst verlaat, blijft het staan waar je het hebt neergezet."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gdy VoiceOver opuści tekst, pozostaje tam, gdzie go ustawisz."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quando o VoiceOver sai do texto, ele fica onde você o colocou."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Когда VoiceOver покидает текст, он остаётся там, где вы его оставили."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "När VoiceOver lämnar texten stannar det där du placerade det."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เมื่อ VoiceOver ออกจากข้อความ จะอยู่ตรงที่คุณวางไว้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver metinden çıkınca, bıraktığınız yerde kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Коли VoiceOver залишає текст, він лишається там, де ви його поставили."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جب VoiceOver متن سے باہر جائے، تو وہ وہیں رہتا ہے جہاں آپ نے اسے رکھا تھا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khi VoiceOver rời khỏi văn bản, VoiceOver giữ nguyên vị trí bạn đặt."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver离开文本后，会停留在你放置的位置。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver離開文字後，會停留在你放置的位置。"
+          }
+        }
+      }
+    },
+    "bookContent.settings.playFromVoiceOver" : {
+      "comment" : "Title of a setting. When on, pressing Play while VoiceOver's cursor is in the book's formatted text starts reading from the paragraph VoiceOver is on. VoiceOver is Apple's screen reader; keep its name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "التشغيل من موضع VoiceOver"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver-এর জায়গা থেকে চালান"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Von der VoiceOver-Position abspielen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Play from VoiceOver's place"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reproducir desde la posición de VoiceOver"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پخش از جای VoiceOver"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lire depuis la position de VoiceOver"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הפעלה ממקום VoiceOver"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver की जगह से चलाएँ"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Putar dari posisi VoiceOver"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Riproduci dalla posizione di VoiceOver"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOverの位置から再生"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver 위치에서 재생"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Afspelen vanaf de plek van VoiceOver"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Odtwarzaj od miejsca VoiceOver"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Reproduzir da posição do VoiceOver"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Воспроизводить с места VoiceOver"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Spela från VoiceOvers plats"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เล่นจากตำแหน่งของ VoiceOver"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver'ın bulunduğu yerden oynat"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відтворювати з місця VoiceOver"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "VoiceOver کی جگہ سے چلائیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Phát từ vị trí của VoiceOver"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "从VoiceOver所在位置播放"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "從VoiceOver所在位置播放"
+          }
+        }
+      }
+    },
+    "bookContent.settings.playFromVoiceOver.hint" : {
+      "comment" : "Hint of the \"Play from VoiceOver's place\" setting on the Mac. %@ is the name of the command that plays or pauses the book, \"Play / Pause\" in English. \"Formatted text\" is the book's text shown with its formatting. VoiceOver is Apple's screen reader; keep its name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أثناء إيقاف الكتاب مؤقتًا ووجود VoiceOver في نص منسّق، يشغّل الأمر %@ من فقرة VoiceOver."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বই বিরতিতে থাকলে এবং VoiceOver ফরম্যাট করা টেক্সটে থাকলে %@ কমান্ড VoiceOver-এর অনুচ্ছেদ থেকে চালায়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solange das Buch pausiert ist und VoiceOver im formatierten Text steht, spielt der Befehl %@ ab dem Absatz von VoiceOver ab."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While the book is paused and VoiceOver is in formatted text, the %@ command plays from VoiceOver's paragraph."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Con el libro en pausa y VoiceOver en texto con formato, el comando %@ reproduce desde el párrafo de VoiceOver."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وقتی کتاب مکث شده و VoiceOver در متن قالب‌بندی‌شده است، فرمان %@ از بند VoiceOver پخش می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quand le livre est en pause et que VoiceOver est dans le texte mis en forme, la commande %@ lance la lecture au paragraphe de VoiceOver."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כשהספר מושהה ו-VoiceOver נמצא בטקסט מעוצב, הפקודה %@ מפעילה מהפסקה של VoiceOver."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक के रुके होने और VoiceOver के फ़ॉर्मैट किए गए टेक्स्ट में होने पर, %@ कमांड VoiceOver के अनुच्छेद से चलाता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Saat buku dijeda dan VoiceOver berada di teks berformat, perintah %@ memutar dari paragraf VoiceOver."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quando il libro è in pausa e VoiceOver è nel testo formattato, il comando %@ riproduce dal paragrafo di VoiceOver."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックが一時停止中でVoiceOverが書式付きテキストにあるとき、%@コマンドでVoiceOverの段落から再生します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책이 일시 정지되어 있고 VoiceOver가 서식 있는 텍스트에 있을 때 %@ 명령으로 VoiceOver의 단락부터 재생합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als het boek gepauzeerd is en VoiceOver in opgemaakte tekst staat, speelt de opdracht %@ af vanaf de alinea van VoiceOver."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gdy książka jest wstrzymana, a VoiceOver jest w tekście sformatowanym, polecenie %@ odtwarza od akapitu VoiceOver."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Com o livro pausado e o VoiceOver no texto formatado, o comando %@ reproduz a partir do parágrafo do VoiceOver."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Когда книга на паузе, а VoiceOver находится в форматированном тексте, команда %@ воспроизводит с абзаца VoiceOver."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "När boken är pausad och VoiceOver finns i formaterad text spelar kommandot %@ från VoiceOvers stycke."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ขณะที่หนังสือหยุดชั่วคราวและ VoiceOver อยู่ในข้อความที่จัดรูปแบบ คำสั่ง %@ จะเล่นจากย่อหน้าของ VoiceOver"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitap duraklatılmışken ve VoiceOver biçimlendirilmiş metindeyken %@ komutu VoiceOver'ın paragrafından oynatır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Коли книгу призупинено, а VoiceOver у форматованому тексті, команда %@ відтворює з абзацу VoiceOver."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جب کتاب موقوف ہو اور VoiceOver فارمیٹ شدہ متن میں ہو، تو %@ کمانڈ VoiceOver کے پیراگراف سے چلاتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khi sách đang tạm dừng và VoiceOver ở trong văn bản có định dạng, lệnh %@ phát từ đoạn của VoiceOver."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "书籍暂停且VoiceOver位于带格式文本中时，%@命令会从VoiceOver所在段落开始播放。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書籍暫停且VoiceOver位於格式化文字中時，%@指令會從VoiceOver所在段落開始播放。"
+          }
+        }
+      }
+    },
+    "bookContent.settings.playFromVoiceOver.phoneHint" : {
+      "comment" : "Hint of the \"Play from VoiceOver's place\" setting on the iPhone. The two-finger double tap is VoiceOver's gesture that plays or pauses. \"Formatted text\" is the book's text shown with its formatting. VoiceOver is Apple's screen reader; keep its name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أثناء إيقاف الكتاب مؤقتًا ووجود VoiceOver في نص منسّق، تشغّل النقرة المزدوجة بإصبعين من فقرة VoiceOver."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বই বিরতিতে থাকলে এবং VoiceOver ফরম্যাট করা টেক্সটে থাকলে দুই আঙুলে ডবল ট্যাপ VoiceOver-এর অনুচ্ছেদ থেকে চালায়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Solange das Buch pausiert ist und VoiceOver im formatierten Text steht, spielt ein Doppeltippen mit zwei Fingern ab dem Absatz von VoiceOver ab."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "While the book is paused and VoiceOver is in formatted text, a two-finger double tap plays from VoiceOver's paragraph."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Con el libro en pausa y VoiceOver en texto con formato, un toque doble con dos dedos reproduce desde el párrafo de VoiceOver."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وقتی کتاب مکث شده و VoiceOver در متن قالب‌بندی‌شده است، دوبار ضربه زدن با دو انگشت از بند VoiceOver پخش می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quand le livre est en pause et que VoiceOver est dans le texte mis en forme, un double toucher à deux doigts lance la lecture au paragraphe de VoiceOver."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כשהספר מושהה ו-VoiceOver נמצא בטקסט מעוצב, הקשה כפולה בשתי אצבעות מפעילה מהפסקה של VoiceOver."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक के रुके होने और VoiceOver के फ़ॉर्मैट किए गए टेक्स्ट में होने पर, दो उँगलियों से दो बार टैप VoiceOver के अनुच्छेद से चलाता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Saat buku dijeda dan VoiceOver berada di teks berformat, ketukan dua kali dengan dua jari memutar dari paragraf VoiceOver."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quando il libro è in pausa e VoiceOver è nel testo formattato, un doppio tocco con due dita riproduce dal paragrafo di VoiceOver."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックが一時停止中でVoiceOverが書式付きテキストにあるとき、2本指のダブルタップでVoiceOverの段落から再生します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책이 일시 정지되어 있고 VoiceOver가 서식 있는 텍스트에 있을 때 두 손가락으로 두 번 탭하면 VoiceOver의 단락부터 재생합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als het boek gepauzeerd is en VoiceOver in opgemaakte tekst staat, speelt dubbeltikken met twee vingers af vanaf de alinea van VoiceOver."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gdy książka jest wstrzymana, a VoiceOver jest w tekście sformatowanym, dwukrotne stuknięcie dwoma palcami odtwarza od akapitu VoiceOver."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Com o livro pausado e o VoiceOver no texto formatado, um toque duplo com dois dedos reproduz a partir do parágrafo do VoiceOver."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Когда книга на паузе, а VoiceOver находится в форматированном тексте, двойное касание двумя пальцами воспроизводит с абзаца VoiceOver."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "När boken är pausad och VoiceOver finns i formaterad text spelar ett dubbeltryck med två fingrar från VoiceOvers stycke."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ขณะที่หนังสือหยุดชั่วคราวและ VoiceOver อยู่ในข้อความที่จัดรูปแบบ การแตะสองครั้งด้วยสองนิ้วจะเล่นจากย่อหน้าของ VoiceOver"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitap duraklatılmışken ve VoiceOver biçimlendirilmiş metindeyken iki parmakla çift dokunma VoiceOver'ın paragrafından oynatır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Коли книгу призупинено, а VoiceOver у форматованому тексті, подвійний дотик двома пальцями відтворює з абзацу VoiceOver."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جب کتاب موقوف ہو اور VoiceOver فارمیٹ شدہ متن میں ہو، تو دو انگلیوں سے دو بار تھپتھپانا VoiceOver کے پیراگراف سے چلاتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khi sách đang tạm dừng và VoiceOver ở trong văn bản có định dạng, chạm đúp bằng hai ngón tay phát từ đoạn của VoiceOver."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "书籍暂停且VoiceOver位于带格式文本中时，双指轻点两下会从VoiceOver所在段落开始播放。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書籍暫停且VoiceOver位於格式化文字中時，用兩指點兩下會從VoiceOver所在段落開始播放。"
+          }
+        }
+      }
+    },
+    "bookContent.settings.section" : {
+      "comment" : "Header of a section of the Mac's Playback settings. Its settings are about the book's text shown with its formatting (headings, paragraphs, page breaks).",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نص منسّق"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফরম্যাট করা টেক্সট"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Formatierter Text"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Formatted Text"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto con formato"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "متن قالب‌بندی‌شده"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texte mis en forme"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "טקסט מעוצב"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ॉर्मैट किया गया टेक्स्ट"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks Berformat"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Testo formattato"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書式付きテキスト"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "서식 있는 텍스트"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opgemaakte tekst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tekst sformatowany"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Texto formatado"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Форматированный текст"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Formaterad text"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความที่จัดรูปแบบ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Biçimlendirilmiş Metin"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Форматований текст"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فارمیٹ شدہ متن"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản có định dạng"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "带格式文本"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "格式化文字"
           }
         }
       }
@@ -562297,474 +564013,6 @@
         }
       }
     },
-    "phoneSettings.followInBraille" : {
-      "comment" : "Switch in iPhone Settings: while a book plays, the book's text moves on with the speech, for a braille display.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "المتابعة في برايل"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ব্রেইলে অনুসরণ করুন"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "In Braille folgen"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Follow in Braille"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Seguir en braille"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "دنبال کردن در بریل"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Suivre en braille"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "עקוב בברייל"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ब्रेल में अनुसरण करें"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ikuti di Braille"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Segui in braille"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "点字で追従"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "점자로 따라가기"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Volg in braille"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Śledź w braille’u"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Acompanhar em braille"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Следовать в Брайле"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Följ i punktskrift"
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ติดตามในอักษรเบรลล์"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Braille'de Takip Et"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Стежити в брайлі"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "بریل میں پیروی کریں"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Theo dõi trên braille"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "盲文跟随"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "點字跟隨"
-          }
-        }
-      }
-    },
-    "phoneSettings.followInBrailleHint.display" : {
-      "comment" : "Last sentence of the hint of Follow in Braille in iPhone Settings.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "للتجربة مع شاشة برايل."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ব্রেইল ডিসপ্লে দিয়ে পরীক্ষার জন্য।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Zum Ausprobieren mit einer Braillezeile."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "For trying out with a braille display."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Para probar con una pantalla braille."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "برای آزمایش با نمایشگر بریل."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Pour essayer avec une plage braille."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "לצורך ניסוי עם צג ברייל."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ब्रेल डिस्प्ले के साथ आज़माने के लिए।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Untuk dicoba dengan layar braille."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Per provare con un display braille."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "点字ディスプレイでの試用向けです。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "점자 디스플레이로 시험해 볼 때 사용합니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Om uit te proberen met een brailleleesregel."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Do wypróbowania z monitorem brajlowskim."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Para experimentar com uma linha braille."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Для проверки с дисплеем Брайля."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "För att prova med en punktskriftsdisplay."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "สำหรับลองใช้กับจอแสดงผลอักษรเบรลล์"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Braille ekranla denemek için."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Для випробування з брайлівським дисплеєм."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "بریل ڈسپلے کے ساتھ آزمانے کے لیے۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Dành để thử với màn hình braille."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "用于在盲文显示器上试用。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "供搭配點字顯示器試用。"
-          }
-        }
-      }
-    },
-    "phoneSettings.followInBrailleHint.playing" : {
-      "comment" : "First sentence of the hint of Follow in Braille in iPhone Settings. \"Book content\" is the name of the element that holds the book's text, as VoiceOver reads it.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "أثناء التشغيل، ينقل محتوى الكتاب مع النطق، حتى أثناء قراءتك له."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "চালানোর সময়, আপনি পড়ার সময়েও স্পিচের সঙ্গে বইয়ের বিষয়বস্তুকে এগিয়ে নেয়।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Führt „Buchinhalt“ während der Wiedergabe mit der Sprache weiter, auch während du ihn liest."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "While playing, moves Book content on with the speech, even as you read it."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Mientras se reproduce, mueve el contenido del libro junto con la voz, incluso mientras lo lees."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "هنگام پخش، «محتوای کتاب» را با گفتار جلو می‌برد، حتی وقتی آن را می‌خوانید."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Pendant la lecture, fait avancer Contenu du livre avec la voix, même quand vous le lisez."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "בזמן ניגון, מעביר את תוכן הספר יחד עם הדיבור, גם בזמן הקריאה בו."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "चलते समय, पुस्तक की सामग्री को स्पीच के साथ आगे बढ़ाता है, आपके उसे पढ़ते समय भी।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Saat diputar, menggerakkan Isi buku mengikuti ucapan, bahkan saat Anda membacanya."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Durante la riproduzione, sposta il contenuto del libro insieme alla voce, anche mentre lo leggi."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "再生中は、読んでいるときでも、読み上げに合わせて「ブックの内容」を進めます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "재생하는 동안 책 내용을 음성에 맞춰 이동하며, 읽는 중에도 마찬가지입니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Verplaatst tijdens het afspelen Boekinhoud mee met de spraak, ook terwijl je erin leest."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Podczas odtwarzania przesuwa Zawartość książki razem z mową, nawet w trakcie czytania."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Durante a reprodução, move o Conteúdo do livro junto com a fala, mesmo enquanto você o lê."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Во время воспроизведения продвигает «Содержимое книги» вслед за речью, даже пока вы его читаете."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Under uppspelning flyttas Bokinnehåll fram med uppläsningen, även medan du läser det."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ขณะเล่น เลื่อนเนื้อหาหนังสือไปตามเสียงอ่านแม้ขณะที่คุณอ่านอยู่"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Oynatılırken Kitap içeriğini, siz okurken bile konuşmayla birlikte ilerletir."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Під час відтворення переміщує «Вміст книги» услід за озвученням, навіть коли ви читаєте його."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "چلتے وقت، “کتاب کا مواد” کو اسپیچ کے ساتھ آگے بڑھاتا ہے، چاہے آپ اسے پڑھ رہے ہوں۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Khi đang phát, đưa Nội dung sách đi theo giọng đọc, ngay cả khi bạn đang đọc."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "播放时，让“图书内容”随朗读一起前进，即使你正在阅读它。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "播放時，即使你正在閱讀，也會讓「書籍內容」隨朗讀一起前進。"
-          }
-        }
-      }
-    },
     "phoneSettings.hideSkipButtons" : {
       "comment" : "Switch in the Reading section of iPhone Settings: VoiceOver passes over the reader's Skip backward and Skip forward buttons. VoiceOver is Apple's screen reader; keep its name.",
       "extractionState" : "manual",
@@ -563234,7 +564482,7 @@
       }
     },
     "phoneSettings.readingSection" : {
-      "comment" : "Heading of the iPhone Settings section that holds Follow in Braille.",
+      "comment" : "Heading of the iPhone Settings section that holds the settings of how the book's text is shown and read on the reader screen.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
