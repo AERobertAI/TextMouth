@@ -97,7 +97,8 @@ enum BookContentWording {
     }
 
     /// `mode`'s name as the iPhone's Show text as button's value, and as
-    /// VoiceOver says it after the button changed the choice.
+    /// VoiceOver says it after the button, or the Mac's switching key,
+    /// changed the choice.
     static func value(for mode: BookContentMode) -> String {
         switch mode {
         case .formatted: return formattedText
@@ -123,17 +124,5 @@ enum BookContentWording {
         let command = ShortcutAction.goToSpokenPassage.title
         // Translators: Announced by VoiceOver when the Go to Spoken Passage command is used while the reader shows plain text or no text. %@ is the command's name, "Go to Spoken Passage" in English.
         return InterfaceText.line("bookContent.spokenPassageNeedsFormattedText", "\(command) works in formatted text.")
-    }
-
-    // MARK: - The Switching Key
-
-    /// The announcement after a switch to `mode`: the name of the text now
-    /// shown, or nil for Hidden, which the switching key never chooses.
-    static func announcement(for mode: BookContentMode) -> String? {
-        switch mode {
-        case .formatted: return formattedText
-        case .plain: return plainText
-        case .hidden: return nil
-        }
     }
 }

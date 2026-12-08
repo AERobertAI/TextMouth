@@ -488,9 +488,8 @@ struct ReaderBookContent: View {
         }
         let new = settingsViewModel.bookContentMode.switched
         show(new)
-        if let words = BookContentWording.announcement(for: new) {
-            VoiceOverAnnouncer.announce(words, from: viewModel.hostWindow)
-        }
+        // The name of the text now shown: the switch never hides the text.
+        VoiceOverAnnouncer.announce(BookContentWording.value(for: new), from: viewModel.hostWindow)
     }
 
     /// Shows the book's text as `mode`, saying nothing: the switching key

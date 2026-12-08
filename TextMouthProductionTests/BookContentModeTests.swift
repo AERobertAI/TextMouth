@@ -90,9 +90,11 @@ final class BookContentModeTests: XCTestCase {
         XCTAssertEqual(BookContentWording.pageBreak, "page break")
         XCTAssertEqual(BookContentWording.cannotFollow, "Formatted text can't follow the speech in this chapter.")
         XCTAssertEqual(BookContentWording.cannotShow, "Formatted text can't be shown.")
-        XCTAssertEqual(BookContentWording.announcement(for: .formatted), "Formatted text")
-        XCTAssertEqual(BookContentWording.announcement(for: .plain), "Plain text")
-        XCTAssertNil(BookContentWording.announcement(for: .hidden))
+        // The switch says the new text's name by the button's words, which
+        // FormattedTextCommandsTests holds; it never chooses Hidden.
+        for mode in BookContentMode.allCases {
+            XCTAssertNotEqual(BookContentWording.value(for: mode.switched), BookContentWording.hidden)
+        }
     }
 
     // MARK: - The Action
