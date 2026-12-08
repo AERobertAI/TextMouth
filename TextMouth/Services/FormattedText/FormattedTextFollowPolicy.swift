@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// A place speech has reached: a chapter, and a UTF-16 offset in its reading
 /// text. What the reader tells the formatted Book content each time its
@@ -26,6 +27,45 @@ enum FormattedTextFollowPolicy {
     /// GitHub (`FORMATTED_MEASURE`) are to confirm or move it.
     static let maximumWindowLength = 200_000
 
+    // MARK: - The Person's Choices
+
+    /// How the person has the text follow the speech (FR78's phase 2), from
+    /// Settings: the Formatted Text section of the Mac's Playback tab, and
+    /// the Reading section of the iPhone's Settings.
+    struct Following: Equatable, Sendable {
+        /// Highlight each word: whether the word being spoken is painted as
+        /// well as its sentence.
+        var highlightsEachWord = true
+        /// Move VoiceOver to the spoken paragraph: whether VoiceOver, while
+        /// it is in the text, is moved to each new paragraph speech reaches.
+        var movesVoiceOver = false
+        /// Play from VoiceOver's place: whether Play, asked for by a key or
+        /// VoiceOver's own gesture while the book is paused and VoiceOver is
+        /// in the text, starts from VoiceOver's paragraph.
+        var playsFromVoiceOverPlace = false
+    }
+
+    /// The preference that keeps Move VoiceOver to the spoken paragraph, on
+    /// each device alone (`ConfigService.AppConfig.Portability.localStoreKeys`),
+    /// as how the text is shown is: off until the person turns it on.
+    ///
+    /// On the iPhone it took the place of Follow in Braille, the plain
+    /// text's switch for the same wish, so until the person sets it, it
+    /// reads what Follow in Braille was left at (`carriedKey`), and their
+    /// choice is kept.
+    static let movesVoiceOverPreference = StoredPreference<Bool>(
+        key: "movesVoiceOverToSpokenParagraph", // l10n: no (a preferences key)
+        read: { store, key in
+            store.object(forKey: key) as? Bool ?? store.bool(forKey: carriedKey)
+        },
+        write: { value, store, key in store.set(value, forKey: key) }
+    )
+
+    /// The key the iPhone's Follow in Braille was kept under, whose value
+    /// Move VoiceOver to the spoken paragraph starts from. Nothing writes it
+    /// any more.
+    static let carriedKey = "phoneFollowInBraille" // l10n: no (a preferences key)
+
     // MARK: - What Is Painted
 
     /// The two ranges the view paints, in UTF-16 offsets of the chapter's
@@ -38,6 +78,12 @@ enum FormattedTextFollowPolicy {
 
         /// Nothing painted.
         static let none = Ranges(sentence: 0..<0, word: 0..<0)
+
+        /// These ranges as the person has them painted: without the word
+        /// when Highlight each word is off.
+        func painted(highlightingEachWord: Bool) -> Ranges {
+            highlightingEachWord ? self : Ranges(sentence: sentence, word: 0..<0)
+        }
     }
 
     /// The sentence and the word at `offset` in `text`.
@@ -108,6 +154,42 @@ enum FormattedTextFollowPolicy {
         VisibleTextWindowPolicy.bounds(in: text, around: offset, maximumLength: maximumLength)
     }
 
+    /// Which of a long chapter's parts a part button asks for.
+    enum PartDirection: Equatable, Sendable {
+        /// Previous part: the text just before the window shown.
+        case previous
+        /// Next part: the text just after it.
+        case next
+    }
+
+    /// The window Previous part or Next part shows, for a chapter whose
+    /// window shown is `shown`: the text that follows it, or comes before
+    /// it, up to `maximumLength`, with not a character between the two left
+    /// out or shown twice. Its far edge is cut as any window's is, on a
+    /// paragraph where it can be (`VisibleTextWindowPolicy.bounds`). Nil
+    /// when the window shown already reaches that end of the chapter.
+    static func part(
+        _ direction: PartDirection,
+        of text: String,
+        from shown: Range<Int>,
+        maximumLength: Int = maximumWindowLength
+    ) -> Range<Int>? {
+        let length = text.utf16Length
+        let half = maximumLength / 2
+        switch direction {
+        case .next:
+            guard shown.upperBound < length else { return nil }
+            // A window cut around the middle of the part, begun where the
+            // window shown ends.
+            let cut = VisibleTextWindowPolicy.bounds(in: text, around: shown.upperBound + half, maximumLength: maximumLength)
+            return shown.upperBound..<max(cut.upperBound, shown.upperBound)
+        case .previous:
+            guard shown.lowerBound > 0 else { return nil }
+            let cut = VisibleTextWindowPolicy.bounds(in: text, around: shown.lowerBound - half, maximumLength: maximumLength)
+            return min(cut.lowerBound, shown.lowerBound)..<shown.lowerBound
+        }
+    }
+
     /// What the view shows: a window of a chapter.
     struct Shown: Equatable, Sendable {
         /// The chapter shown.
@@ -121,21 +203,79 @@ enum FormattedTextFollowPolicy {
     // MARK: - When the View Moves
 
     /// Whether the view may scroll, move its window, or change chapter: only
-    /// while focus is outside it, and not within a few seconds of the
-    /// person's own scroll, as the iPhone's plain text holds still
+    /// while focus is outside it, unless the person has VoiceOver move with
+    /// the speech, and not within a few seconds of the person's own scroll,
+    /// as the iPhone's plain text holds still
     /// (`SpokenSentencePolicy.highlightFollows`).
     ///
     /// - Parameters:
     ///   - focusIsInView: Whether keyboard focus, and so VoiceOver's cursor,
     ///     is in the formatted text.
+    ///   - movesVoiceOver: Whether Move VoiceOver to the spoken paragraph is
+    ///     on, so the text may move under VoiceOver, which moves with it.
     ///   - secondsSinceScroll: How long ago the person last scrolled the
-    ///     view; nil when they have not since it was shown.
-    static func mayMove(focusIsInView: Bool, secondsSinceScroll: TimeInterval?) -> Bool {
+    ///     view, or used Previous part or Next part; nil when they have not
+    ///     since it was shown.
+    static func mayMove(focusIsInView: Bool, movesVoiceOver: Bool = false, secondsSinceScroll: TimeInterval?) -> Bool {
         SpokenSentencePolicy.highlightFollows(
             hasFocus: focusIsInView,
-            followsInBraille: false,
+            followsInBraille: movesVoiceOver,
             secondsSinceScroll: secondsSinceScroll
         )
+    }
+
+    // MARK: - Following VoiceOver
+
+    /// Whether VoiceOver is moved to the paragraph speech has reached (Move
+    /// VoiceOver to the spoken paragraph): only while the setting is on and
+    /// VoiceOver is in the text, and only when speech has come to another
+    /// paragraph than the one it was last seen in. So VoiceOver is never
+    /// brought into the text from outside it, a person who reads elsewhere
+    /// in the text while the book is paused is left there, and no timer
+    /// brings VoiceOver back: only the book's own move does.
+    ///
+    /// - Parameters:
+    ///   - spokenBlock: The block of the page shown that holds the spoken
+    ///     place; nil when the page does not hold it.
+    ///   - lastSpokenBlock: The block speech was in when this was last
+    ///     asked of the page shown; nil when it was in none, or the page is
+    ///     new.
+    ///   - settingIsOn: Whether Move VoiceOver to the spoken paragraph is on.
+    ///   - focusIsInView: Whether VoiceOver is in the formatted text.
+    static func movesVoiceOver(
+        to spokenBlock: Int?,
+        from lastSpokenBlock: Int?,
+        settingIsOn: Bool,
+        focusIsInView: Bool
+    ) -> Bool {
+        settingIsOn && focusIsInView && spokenBlock != nil && spokenBlock != lastSpokenBlock
+    }
+
+    /// Where Play starts when it is asked for from VoiceOver's place (Play
+    /// from VoiceOver's place): the start of VoiceOver's paragraph, as an
+    /// offset in the chapter shown. Nil, which plays as Play always does
+    /// (from where speech stopped), when the setting is off, VoiceOver is
+    /// not in the text or is on no paragraph of it, or VoiceOver's paragraph
+    /// is the one speech stopped in.
+    ///
+    /// - Parameters:
+    ///   - settingIsOn: Whether Play from VoiceOver's place is on.
+    ///   - focusIsInView: Whether VoiceOver is in the formatted text.
+    ///   - focusedBlock: Where the paragraph VoiceOver is on stands in the
+    ///     chapter shown; nil when VoiceOver is on none.
+    ///   - shownChapter: The chapter the page shows.
+    ///   - spoken: Where speech stopped; nil when the reader has given no
+    ///     place.
+    static func playStart(
+        settingIsOn: Bool,
+        focusIsInView: Bool,
+        focusedBlock: Range<Int>?,
+        shownChapter: Int,
+        spoken: ReaderSpokenPlace?
+    ) -> Int? {
+        guard settingIsOn, focusIsInView, let focusedBlock else { return nil }
+        if let spoken, spoken.chapterIndex == shownChapter, focusedBlock.contains(spoken.offset) { return nil }
+        return focusedBlock.lowerBound
     }
 
     // MARK: - A Focus That Waits for Its Page
