@@ -207,7 +207,7 @@ The microphone.
   Every other recording test hands the recorder an answer of its own (FakeMicrophonePermission) and a capture backend that writes CAF files of generated sound (FakeCaptureBackend), so the suite needs neither a microphone nor the permission.
 
 ## Speech a hosted test makes
-<!-- id: speech-hosted-test-makes; keys: B53, real-speech, real-sound-effects, real-alert-sound, SilentTestWindow, alert sound, silenceSpeechForTesting, speakers; src: TextMouthProductionTests/SilentSpeechTestSupport.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift, TextMouthProductionTests/IntegrationTestSupport.swift, TextMouthProductionTests/SoundEffectTestSupport.swift, TextMouthProductionTests/ViewsAndWindowsTestSupport.swift, Scripts/test/trap-lint.py, TextMouth/Services/SpeechService.swift; status: incomplete; issues: FU38 -->
+<!-- id: speech-hosted-test-makes; keys: FU41, beep, NSBeep, AVSpeechSynthesizer, audible, mute, silent suite, hosted-sound; src: TextMouthProductionTests/SilentSpeechTestSupport.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift, TextMouthProductionTests/IntegrationTestSupport.swift, TextMouthProductionTests/SoundEffectTestSupport.swift, TextMouthProductionTests/ViewsAndWindowsTestSupport.swift, Scripts/test/trap-lint.py, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift; status: incomplete; issues: FU38 -->
 
 A real `SpeechService` that is asked to speak is heard through the speakers, and a stop sent in the turn of the speak is not trusted to prevent it: the synthesizer refuses a stop sent before it starts the utterance, then speaks it to its end ([why](media-playback-speech-stops.md)).
 A test did read its text aloud on the development Mac until its host was ended (B53).
@@ -228,9 +228,10 @@ A test did read its text aloud on the development Mac until its host was ended (
   `real-alert-sound` fails a plain `NSWindow(` or `NSPanel(` in a file that sends keys, or one given a view.
   A window the app makes, or one given a window controller, still plays it, as do a key reaching a greyed-out menu item and AppKit's own refusals (a number field rejecting its entry, a find with no match).
 - The audiobook player and the rendered-audio engine, measured on GitHub by a probe: 315 tests start the player and 22 an engine on the default output device.
-  Every file is silence from `AudioTestFixtures` and every engine plays zeros, so nothing is heard, but they do open the device.
+  Every file played is silent, or on purpose not audio at all, and every engine plays zeros, so nothing is heard, but they do open the device.
   A tool that stops a run at any use of the output device would stop it early.
-- What no rule sees: the synthesizers of Where Am I, Speak Info, and the voice previews outside `SpeechService`, whose stop is refused as well (FU38); every test that reaches one through a view injects a recorder today.
+- What no rule sees: the synthesizers of Where Am I, Speak Info, and the voice previews outside `SpeechService`, whose stop is refused as well (FU38).
+  The probe heard none of them, and every test that makes a Speak Info speaker (`LibraryInfoSpeaker`) or an iPhone voice preview (`PhoneSettingsVoicePreview`) gives it a recorder, but a test that reaches one through a view gets the real synthesizer.
 
 ## Reader windows a test leaves open
 <!-- id: reader-windows-test-leaves-open; keys: window leak, XCTestObservation, leaked windows, close windows, test cleanup; src: TextMouthProductionTests/HostedTestObservers.swift -->
