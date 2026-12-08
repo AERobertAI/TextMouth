@@ -60,7 +60,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - Its timer ticks each second (`followInterval`), and `tickPlan` says what a tick does: it asks for the 10-second refresh when due, and it moves the highlight when the place has moved.
   - The highlight is the sentence at the place (`SpokenSentencePolicy.spokenSentence`), as a background color only: nothing is posted to VoiceOver and no focus moves.
   - `SpokenSentencePolicy.highlightFollows`: it moves, and the text scrolls to it, only while Book content has no focus (or Follow in Braille is on) and not for 5 quiet seconds (`SpokenSentencePolicy.touchQuietInterval`) after a finger scroll; the refresh waits then too.
-  - `SpokenSentencePolicy` (`Services/SpokenSentencePolicy.swift`) holds `highlightFollows`, `isTouchScrolling`, `touchQuietInterval`, and `spokenSentence`, which the Mac's formatted text shares ([The formatted Book content](formatted-text.md)).
+  - `SpokenSentencePolicy` (`Services/SpokenSentencePolicy.swift`) holds `highlightFollows`, `isTouchScrolling`, `touchQuietInterval`, and `spokenSentence`, which the formatted text shares on both apps ([The formatted Book content](formatted-text.md)).
     They live outside `TextMouth/Phone/` because the Mac compiles that folder but must never reach it (`IOSBranchTests`).
   - While Show text as says Formatted text, `PhoneFormattedText` takes the plain text's place and height: the plain text is not drawn, so `PhonePassagePolicy`'s refresh and tick do not run.
   - The height is twelve lines at the text size, at most 55% of the reader's scrolling column (`PhoneReaderControls.bookContentHeight`), so Play stays on the first screen and a finger has something outside the text to scroll by.
