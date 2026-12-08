@@ -10,7 +10,9 @@ import XCTest
 /// The audiobook tests play silent tracks through the real audio service.
 /// The speech tests report an end the way the speech service does, through
 /// the callback the reader gave it, and stop speech before the main run
-/// loop turns, so nothing is ever heard.
+/// loop turns; their utterances go to nothing
+/// (`silenceDirectSpeechForTesting()`), so nothing is ever heard, even
+/// should a stop be lost (B53).
 @MainActor
 final class CompletionGenerationReaderTests: XCTestCase {
 
@@ -320,6 +322,7 @@ final class CompletionGenerationReaderTests: XCTestCase {
                 notificationCenter: NotificationCenter(),
                 renderScheduler: HeldRenderQueue()
             )
+            reader.speechService.silenceDirectSpeechForTesting()
             reader.content = DocumentContent(title: "Quay Notes", author: "Test Author", chapters: chapters)
             reader.isLoading = false
             defer { reader.close() }

@@ -719,6 +719,51 @@ class SkipTests(RunnerTestCase):
         self.assertIn("Left out on the runner: 1 tests or classes", (self.out / "summary.md").read_text())
 
 
+class VoiceOverProbeHookTests(RunnerTestCase):
+    """A request sent by hand that asks for the VoiceOver probe (TL50, runner_voiceover_probe.py) runs the Mac's probe once,
+    on the first shard, before the tests, whatever classes it names; no other request runs it."""
+
+    # The request key, from the module that defines it (only the probe's own files spell it out).
+    KEY = runner.runner_voiceover_probe.REQUEST_KEY
+
+    def run_with_probe(self, request, extra=()):
+        """Runs main() on `request` with the probe and the test command replaced by recorders; returns what ran, in order:
+        ("probe", its folder) and "tests"."""
+        self.write_request(request)
+        happened = []
+
+        def tests(areas, classes, derived, log, jobs=3, extra=()):
+            happened.append("tests")
+            return self.child(SUMMARY_PASSED, LOG_PASSED)(areas, classes, derived, log)
+
+        with mock.patch.object(runner.runner_voiceover_probe, "probe", lambda folder: happened.append(("probe", folder))), \
+                mock.patch.object(runner, "classes_of", return_value=list(request.get("classes", []))), \
+                mock.patch.object(test_command, "area_command", tests):
+            self.run_main(extra=extra)
+        return happened
+
+    def test_a_request_that_asks_runs_the_probe_once_before_the_tests(self):
+        happened = self.run_with_probe({"classes": ["FooTests"], self.KEY: True})
+        self.assertEqual(happened, [("probe", self.out.resolve() / "voiceover-probe"), "tests"])
+
+    def test_a_request_naming_only_the_iphones_probe_class_still_runs_the_macs_probe(self):
+        # The iPhone's class leaves the Mac's shard nothing to test (read_request moves it to the iPhone's classes).
+        happened = self.run_with_probe({"classes": ["VoiceOverProbeUITests"], self.KEY: True})
+        self.assertEqual(happened, [("probe", self.out.resolve() / "voiceover-probe")])
+        self.assertIn("dealt no test classes", (self.out / "run.log").read_text())
+
+    def test_only_the_first_shard_runs_it(self):
+        happened = self.run_with_probe({"classes": ["FooTests", "BarTests"], self.KEY: True},
+                                       extra=["--shard", "2", "--of", "2"])
+        self.assertNotIn("probe", [entry[0] for entry in happened if isinstance(entry, tuple)])
+
+    def test_no_other_request_runs_it(self):
+        for request in ({"classes": ["FooTests"]}, {"classes": ["FooTests"], self.KEY: "true"},
+                        {"classes": ["FooTests"], self.KEY: 1}):
+            with self.subTest(request=request):
+                self.assertEqual(self.run_with_probe(request), ["tests"])
+
+
 class ShardTests(RunnerTestCase):
     """A job that runs its share of a request."""
 

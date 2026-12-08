@@ -11,30 +11,50 @@ import os
 ///
 /// Downloading goes through `SyncCenter`, which fetches from the sync folder
 /// and checks each blob. The state of a fetch in progress or failed is kept
-/// here, since a placeholder's own files can't say it.
+/// here, since a placeholder's own files can't say it. Two fetches of one
+/// book never run at once: a download's fetch begins only once the fetch of
+/// that book asked for before it has stopped, its work and not only its
+/// progress (B51).
 final class StoreBookStorage: BookCloudStorage {
+    /// Fetches a placeholder's files, telling `progress` after each, in the caller's task: cancelling the task stops
+    /// the fetch, and the fetcher returns or throws only once the fetch has stopped.
+    typealias Fetcher = @Sendable (
+        BookPackage, _ progress: @escaping @Sendable (BookDownloadProgress) -> Void
+    ) async throws -> Void
+
     /// What this storage knows of a book it is fetching or has failed to fetch.
     private enum Phase: Sendable {
         case fetching(BookDownloadProgress)
         case failed(String)
     }
 
+    /// The task that runs a download's fetch, with the token that names it in `lastFetches`.
+    private struct Fetch: Sendable {
+        let token: UUID
+        let task: Task<Void, Never>
+    }
+
     /// The live storage, which answers for every book that is on this device.
     private let live: any BookCloudStorage
-    /// Starts a fetch of a placeholder; the center's by default.
-    private let fetcher: @Sendable (BookPackage) -> AsyncThrowingStream<BookDownloadProgress, Error>
+    /// Fetches a placeholder; the center's by default.
+    private let fetcher: Fetcher
     /// Removes a whole book's files once the store is proven to hold them (FR46); the center's by default.
     private let remover: @Sendable (BookPackage, _ mayDownload: Bool) async throws -> Void
     /// Whether sync is on: no pointer is read while it is not (R1, R2).
     private let isSyncOn: @Sendable () -> Bool
     /// The fetches in progress or failed, by book ID.
     private let phases = OSAllocatedUnfairLock(initialState: [UUID: Phase]())
+    /// The last download asked for of each book whose task has not finished, by book ID: the next download of that
+    /// book waits for it before it fetches, and the task finishes only once its fetch has stopped. Two fetches of one
+    /// package at once would both move its files in and write its pointer: one's move can fail on a file the other
+    /// has just moved in, a late pointer can undo a newer one, and the late end of one clears the other's phase.
+    private let lastFetches = OSAllocatedUnfairLock(initialState: [UUID: Fetch]())
 
     /// Wraps the live storage; fetches go through `SyncCenter`, or through `fetcher` in a test.
     init(
         wrapping live: any BookCloudStorage,
         isSyncOn: @escaping @Sendable () -> Bool = { SyncActivity.isOn },
-        fetcher: @escaping @Sendable (BookPackage) -> AsyncThrowingStream<BookDownloadProgress, Error> = { SyncCenter.fetch($0) },
+        fetcher: @escaping Fetcher = { try await SyncCenter.fetch($0, progress: $1) },
         remover: @escaping @Sendable (BookPackage, Bool) async throws -> Void = { try await SyncCenter.removeDownload($0, mayDownload: $1) }
     ) {
         self.live = live
@@ -102,29 +122,78 @@ final class StoreBookStorage: BookCloudStorage {
 
     // MARK: Downloading
 
+    /// A placeholder's download fetches it, once the download of the same book asked for before it has finished
+    /// (`lastFetches`), which is once that download's fetch has stopped. A reader asked to load again cancels its
+    /// download and asks for a new one at once, while the cancelled fetch can still be finishing the file under way
+    /// (`SyncCenter.fetch`): the new fetch waits for that. The download's own stream ends as soon as it is let go.
     func download(_ package: BookPackage) -> AsyncThrowingStream<BookDownloadProgress, Error> {
         guard isSyncOn(), SyncPlaceholder.filesAreAway(package.url) else { return live.download(package) }
-        let fetches = fetcher(package)
+        let bookID = package.bookID
         return AsyncThrowingStream { continuation in
-            let task = Task {
-                do {
-                    for try await progress in fetches {
-                        phases.withLock { $0[package.bookID] = .fetching(progress) }
-                        continuation.yield(progress)
+            let token = UUID()
+            // The book's last download is read and this one put in its place under one lock, so each download
+            // follows the one asked for just before it.
+            let task: Task<Void, Never> = lastFetches.withLock { last in
+                let previous = last[bookID]?.task
+                let fetchTask = Task {
+                    await self.fetch(package, after: previous, into: continuation)
+                    // A later download of the book, put in its place meanwhile, stays.
+                    self.lastFetches.withLock { current in
+                        if current[bookID]?.token == token { current[bookID] = nil }
                     }
-                    phases.withLock { $0[package.bookID] = nil }
-                    continuation.finish()
-                } catch is CancellationError {
-                    phases.withLock { $0[package.bookID] = nil }
-                    continuation.finish(throwing: CancellationError())
-                } catch {
-                    let mapped = Self.cloudError(for: error)
-                    phases.withLock { $0[package.bookID] = .failed(String(describing: mapped)) }
-                    continuation.finish(throwing: mapped)
                 }
+                last[bookID] = Fetch(token: token, task: fetchTask)
+                return fetchTask
             }
             // Ending the iteration stops the fetch, as the contract says.
             continuation.onTermination = { _ in task.cancel() }
+        }
+    }
+
+    /// Fetches `package` for one download, handing its progress to `continuation`, once `previous`, the task of the
+    /// download of the same book asked for before it, has finished. The fetcher runs in this task and returns or
+    /// throws only once its fetch has stopped, so this task, which the book's next download waits for, finishes only
+    /// then: the two fetches' work never overlaps. The wait is a task's, never the main thread's.
+    ///
+    /// A download let go while it waited fetches nothing, and neither does one whose files the download before it
+    /// brought: that one ends finished, with no phase, since every file is here. Fetching again would read the
+    /// store's manifest once more, which can fail offline, and a web book's first load leaves no pointer to fetch
+    /// by. Nor is the live storage asked, as `download(_:)` asks it for a book that is whole: that first load puts
+    /// the book in a new package and removes the one this download names.
+    private func fetch(
+        _ package: BookPackage,
+        after previous: Task<Void, Never>?,
+        into continuation: AsyncThrowingStream<BookDownloadProgress, Error>.Continuation
+    ) async {
+        if let previous {
+            await previous.value
+            guard !Task.isCancelled else {
+                continuation.finish(throwing: CancellationError())
+                return
+            }
+            guard SyncPlaceholder.filesAreAway(package.url) else {
+                continuation.finish()
+                return
+            }
+        }
+        let bookID = package.bookID
+        do {
+            try await fetcher(package) { progress in
+                self.phases.withLock { $0[bookID] = .fetching(progress) }
+                continuation.yield(progress)
+            }
+            phases.withLock { $0[bookID] = nil }
+            continuation.finish()
+        } catch {
+            if Task.isCancelled || error is CancellationError {
+                // A download let go ends with no failure recorded, whatever its fetch threw as it stopped.
+                phases.withLock { $0[bookID] = nil }
+                continuation.finish(throwing: CancellationError())
+            } else {
+                let mapped = Self.cloudError(for: error)
+                phases.withLock { $0[bookID] = .failed(String(describing: mapped)) }
+                continuation.finish(throwing: mapped)
+            }
         }
     }
 

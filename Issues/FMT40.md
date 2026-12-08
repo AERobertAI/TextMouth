@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: mac
-assignee:
+assignee: ebrlreader
 created: 2026-10-17
-updated: 2026-11-16
+updated: 2026-12-06
 found-by: the research of 2026-10-17
-branch:
+branch: feature/ebraille-reader
 merged:
 reason:
 related: FMT20, FMT21
@@ -26,3 +26,16 @@ labels:
 ### 2026-11-16, issuelib, 1 line
 
 Moved from TODO-2026-09-04.md, line 5873 of the version this import read, where it was an open item; the description is its text as it was.
+
+### 2026-12-06, orchestrator, 3 lines
+
+User, December 6, 2026: "Somewhat smaller but I would like support for the new E-Braille package format for braille books", this week.
+Samples named in the user's paste (unverified): APH's Treasure Island (`https://media.aph.org/app/uploads/2025/03/Treasure-Island-braille.ebrl`) and the NFB's Braille Monitor, both listed on the DAISY Consortium's eBraille page (`https://daisy.org/activities/standards/ebraille/`); the specification is at `https://daisy.github.io/ebraille/published/1.0/`.
+The rendered view (FR78) could show an eBraille package's own XHTML.
+
+### 2026-12-06, formats, 4 lines
+
+Researched in `research/FORMATS-DEC7-2026-12-07.md` (formats, 48034fe48): read as a `.braille` book (no new format case), from the `.ebrl` or its folder, through `BrailleTranslator`'s back-translation with the table `a11y:brailleSystem` names.
+Treasure Island (APH, on the DAISY page) was read: one 740 kB content document, "UEB" with no grade (14.8% of words are one-cell contractions, so contracted), 323 braille pages marked by processing instructions, no print page list.
+Phases E1 (reader, 650 lines), E2 (import, 400), and E3 (the book's own cells to the display through macOS 27's `AXSpeechAttributeSSML`, after FR78, 400); all estimates.
+Questions 1 to 3 of that page wait on the user: what the display shows, guessing the grade, and which pages Go to Page uses.

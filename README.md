@@ -81,7 +81,8 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 ## For people building TextMouth
 
 - [Building TextMouth](docs/developer/building.md): make targets, versions, and the check gate.
-  - [Building the iOS app](docs/developer/building-ios.md): type-checks, the heavy-work lock, GitHub builds, the simulator.
+  - [Building the iOS app](docs/developer/building-ios.md): type-checks, GitHub builds, the simulator.
+  - [The heavy-work lock](docs/developer/heavy-work-lock.md): one heavy job at a time, and its guards.
   - [Release builds](docs/developer/building-release.md): the size settings, their profiles, and the Release golden tests.
 - [Testing TextMouth](docs/developer/testing.md): the hosted suite, baselines, cloud tests.
   - [Reusable test tools](docs/developer/testing-tools.md): the `Scripts/test/` tools.
@@ -92,7 +93,9 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [RAR reader tests](docs/developer/testing-rar.md): the `rar` area, the corpus, and the hostile-bytes tests.
   - [Tar and Zstandard tests](docs/developer/testing-tar.md): the `tar` and `zstd` areas and samples.
   - [Tests on GitHub Actions](docs/developer/testing-github.md): the runner, and how it differs.
+  - [Tests on GitHub Actions: safety](docs/developer/testing-github-safety.md): what the workflow may read and push.
   - [Testing the iPhone app](docs/developer/testing-iphone.md): the phone area, the two iOS test targets.
+  - [VoiceOver tests on GitHub](docs/developer/testing-voiceover.md): what runs, what works, never on this Mac.
   - [Testing library sync](docs/developer/testing-sync.md): the sync area, two devices, the log.
   - [The iPhone accessibility audit](docs/developer/testing-iphone-audit.md): the audit, its accepted findings, the UI tests.
 - [Translating TextMouth](docs/developer/translation.md): the translation tools, the glossary, and the rules.

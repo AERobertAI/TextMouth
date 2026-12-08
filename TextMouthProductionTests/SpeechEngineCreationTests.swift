@@ -322,6 +322,7 @@ final class SpeechEngineCreationTests: XCTestCase {
         }
         timingInitializer?(made.milliseconds)
         let reader = made.value
+        reader.silenceSpeechForTesting()
         defer { reader.close() }
         try recordingAnnouncements {
             try body(reader)

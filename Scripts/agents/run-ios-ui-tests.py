@@ -4,9 +4,9 @@
 
 The workflow's `ios` job (.github/workflows/tests.yml) calls this after run-ios-build.py has built the app and its test
 bundles (`build-for-testing`). It runs them with `xcodebuild test-without-building`, in an iPhone 17 simulator on the iOS
-runtime the job downloaded: the unit tests first, then, once the simulator's first minutes have passed, the interface tests
-with the unit tests that write with the system's voices, in a run of their own (see "The simulator's first minutes" below;
-tests of one kind alone are one run). Which classes
+runtime the job downloaded: the unit tests first, then, once the simulator's first minutes have passed, the unit tests that
+write with the system's voices and the interface tests, each in a run of its own, with a handoff between them (see "The
+simulator's first minutes" and "The handoff" below; tests of one kind alone are one run). Which classes
 run is decided by ios_ui_tests.py from the request the commit carries (.github/test-request.json): every full suite, a
 request for the phone area, and a request that names a class of either bundle ask for them; any other request does not,
 and this writes "NOT ASKED" and stops. The script keeps its name, and its summary's first line ("iOS UI tests: ..."),
@@ -21,18 +21,36 @@ and it runs only on a GitHub runner, where nobody listens: anywhere else, where 
 at once with exit status 2, before it reads a request, writes a file, or starts a simulator. Never set the variable
 anywhere else.
 
+**The VoiceOver probe (TL50).** A request sent by hand may ask for the VoiceOver probe, VoiceOverProbeUITests, which turns
+VoiceOver on in the simulator. Only then does this script add the probe's variable to the test run's environment
+(runner_voiceover_probe.runner_variables, which names the request key and the variable); no train or suite asks for it, so
+in every other run the probe skips at once.
+
 It writes these files into the output folder, which the workflow uploads (the result bundles only for a failed job):
 
   ios-ui-summary.txt   "iOS UI tests: PASSED", "FAILED", "NOT RUN" or "NOT ASKED", then the Executed line (both bundles),
                        a "Unit tests (TextMouthiOSTests): N ran, ..." line and an "Interface tests (TextMouthiOSUITests):
                        N ran, ..." line, the simulator, the minutes, a "FAILED Class.test (Bundle) at file:line: message"
                        line for each failed test (the form the Mac's runs print, with the bundle added), a
-                       "Skipped Class.test: why" line for each skipped one, and a "Reason:" line for a run that did not
-                       finish
+                       "RETRIED Class.test (Bundle) passed on try 2 of 2: why" line for each test that passed on a second
+                       try (see "SpringBoard's crash" below), a "Skipped Class.test: why" line for each skipped one, and a
+                       "Reason:" line for a run that did not finish
   ios-ui.log           the simulator set-up and the whole output of xcodebuild's runs
-  ios-unit-result.xcresult  the early run's result bundle (the unit tests), when there are two runs
-  ios-ui-result.xcresult  the late run's result bundle (the interface tests, with the screenshots and trees they attached,
-                       and the voice tests), or the only run's
+  ios-unit-result.xcresult  the unit tests' result bundle when there are two or three runs: the early run's, or, when the
+                       voice tests have a run of their own beside it, the two merged (ios-unit-early.xcresult and
+                       ios-unit-voice.xcresult stay beside it, not uploaded)
+  ios-ui-result.xcresult  the last run's result bundle (the interface tests, with the screenshots and trees they attached),
+                       or the only run's
+  ios-ui-rerun.xcresult  the second try's result bundle, when a test had one (the workflow does not upload it: the first
+                       try's bundle holds the crash, and the log holds the second try's output)
+
+**SpringBoard's crash (TL49).** On December 6, 2026 the simulator's SpringBoard, its home-screen process, crashed in Apple's
+own code for an app install's progress, before TextMouth ran, and XCTest failed the test that was running: "Critical
+process SpringBoard crashed in (null)". Such a test, and only such, gets a second try, after the runs: when every SpringBoard
+crash report the job's runner wrote shows that crash (the crashed thread on LaunchServices' install-progress queue, in
+its observer of an install's start), the tests it failed run once more. A pass is written as RETRIED, so that it stays in
+sight, and the job passes; any other SpringBoard crash, a report that is missing, or a second failure fails the job as before.
+The log holds each report's line (SPRINGBOARD_REPORT) and the second try's output, after a RERUN_SPRINGBOARD line.
 
 **The simulator's first minutes.** On the iOS 27.2 runtime a new simulator spends the minutes after its boot on iOS's own
 first-run work, and the runner's three cores are saturated by it. Every interface test of the 30 kept trains that stalled
@@ -49,6 +67,14 @@ of December 1, 2026 one began 9.6 minutes after the boot and waited 6.6 minutes 
 2 to 2.7 minutes, comes out of that wait. The
 log says when the boot began and ended (SIMULATOR_BOOT), how long the wait was (SETTLE), and the runner's one-minute load
 each minute after the boot (RUNNER_LOAD), against which each test's "Start Test at" time is read.
+
+**The handoff (TL51).** xcodebuild leaves the unit tests' host app running when its run ends, and the first launch of the app by
+an interface test has to end it. In train 1206-2321 it could not ("Failed to get background assertion for target app with
+pid 60025": the voice tests' host, still alive 23 seconds after its tests ended) and the first interface test failed. So when
+the late runs hold both kinds, the voice tests are a run of their own, and before the interface run `hand_off` ends the host
+app (`simctl terminate`) and waits, to a limit, until the simulator's process list has none of it; its HANDOFF line in the log
+says how long that took, or that the app was still running at the limit and the interface run began anyway. The unit tests'
+two bundles are merged into ios-unit-result.xcresult, one of the two the workflow uploads (RESULT_BUNDLES line).
 
 It exits 0 when the tests passed or were not asked for or could not start for a reason that is not theirs (the build
 did not pass), and 1 when an asked-for test of either bundle failed, or was missing, or the run could not be finished,
@@ -75,6 +101,7 @@ sys.dont_write_bytecode = True
 AGENTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTS))
 import ios_ui_tests  # noqa: E402
+import runner_voiceover_probe  # noqa: E402
 
 # The repository's root, where the tests run.
 ROOT = AGENTS.parents[1]
@@ -136,6 +163,46 @@ TEST_SECONDS = 300
 # 42952036750) and took no less time for the same 34 tests (17.1 minutes against 17.5), the runner having three slow cores,
 # and xcodebuild then printed no failure message or location for a failed test. So one simulator.
 PARALLEL_WORKERS = 1
+
+# The second try for SpringBoard's crash (TL49; see the module's comment). XCTest's words for a test it failed because
+# SpringBoard crashed while the test ran.
+SPRINGBOARD_CRASH = "Critical process SpringBoard crashed"
+# Where the runner's macOS writes its crash reports. The simulator's processes run on it, so SpringBoard's land here too
+# (the result bundle's diagnostics copied TL49's from this folder, its Retired subfolder beside it).
+CRASH_REPORTS = Path.home() / "Library" / "Logs" / "DiagnosticReports"
+# TL49's crash, as its report showed it: the thread that crashed served LaunchServices' install-progress queue, and was in
+# its observer of an install's start (-[LSApplicationWorkspaceRemoteObserver applicationInstallsDidStart:]).
+INSTALL_PROGRESS_QUEUE = "com.apple.launchservices.clientprogress"
+INSTALL_PROGRESS_METHOD = "applicationInstallsDidStart:"
+# SpringBoard's bundle identifier and process name, in a crash report's header.
+SPRINGBOARD_IDS = ("com.apple.springboard", "SpringBoard")
+# How long the runs' end waits for SpringBoard's reports to be written, and how often it looks, in seconds. The runner wrote
+# TL49's report 90 seconds after its crash, under load.
+REPORT_WAIT_SECONDS = 180
+REPORT_POLL_SECONDS = 10
+# The log's line before the second try's output, at which the reading of the log divides the first runs from it.
+RERUN_MARKER = "RERUN_SPRINGBOARD"
+# The second try's result bundle (xcodebuild writes a new one; it refuses a path that exists).
+RERUN_BUNDLE = "ios-ui-rerun.xcresult"
+
+# The result bundles the workflow uploads: the unit tests', and the interface tests' (or the only run's).
+UNIT_RESULT = "ios-unit-result.xcresult"
+UI_RESULT = "ios-ui-result.xcresult"
+# When the unit tests are two runs (the early run and the voice tests' run), each writes a bundle of its own, and
+# merge_result_bundles makes UNIT_RESULT of them (xcodebuild refuses a bundle path that exists, and nothing is deleted).
+UNIT_EARLY_RESULT = "ios-unit-early.xcresult"
+UNIT_VOICE_RESULT = "ios-unit-voice.xcresult"
+
+# The handoff between the voice tests' run and the interface run (TL51; see hand_off). The iPhone app's bundle identifier
+# (project.yml), which is also the unit tests' host app: xcodebuild leaves that host running when its run ends.
+APP_BUNDLE_ID = "com.textmouth.TextMouth.iOS"
+# How long the handoff waits for the host app's process to be gone after `simctl terminate`, and how often it looks, in
+# seconds. In train 1206-2321 the host was still alive 23 seconds after its tests ended; a terminate ends a process in a
+# second or two, so 30 leaves a margin, and the interface run starts anyway after it (the line says so).
+HANDOFF_SECONDS = 30
+HANDOFF_POLL_SECONDS = 1
+# How long `xcresulttool` may take to merge two result bundles, or to read the merged one's summary, in seconds.
+MERGE_SECONDS = 120
 
 
 class SimulatorFailure(Exception):
@@ -354,10 +421,11 @@ def on_github_runner(environment):
     return environment.get("GITHUB_ACTIONS") == "true"
 
 
-def test_environment():
-    """The environment of the run: this process's own, plus the variable that lets the tests make sound and type. It is
-    set here and nowhere else (see the module's comment)."""
-    return {**os.environ, RUNNER_SOUND_VARIABLE: "1"}
+def test_environment(request=None):
+    """The environment of the run: this process's own, plus the variable that lets the tests make sound and type, set here
+    and nowhere else (see the module's comment), and, when `request` asks for the VoiceOver probe, the variable that lets
+    VoiceOverProbeUITests turn VoiceOver on (runner_voiceover_probe.runner_variables)."""
+    return {**os.environ, RUNNER_SOUND_VARIABLE: "1", **runner_voiceover_probe.runner_variables(request)}
 
 
 # One test's result in an xcodebuild log, in the two forms Xcode prints: the test process's own,
@@ -559,6 +627,140 @@ def judge(status, timed_out, log_text, parsed, expected=0, expected_by_bundle=No
     return not reasons, reasons
 
 
+# The test a summary's FAILED line names, as Class.test.
+FAILED_NAME = re.compile(r"^FAILED ([A-Za-z0-9_]+\.[A-Za-z0-9_]+)(?: |$)")
+
+
+def failure_name(line):
+    """The Class.test a summary's FAILED line names ("FAILED Class.test (Bundle) at where: message"), or "" for any other
+    line."""
+    match = FAILED_NAME.match(line)
+    return match.group(1) if match else ""
+
+
+def springboard_failures(parsed):
+    """The tests (Class.test, in the summary's order) that parse_results' answer `parsed` says failed with XCTest's words
+    for SpringBoard's crash as their first message. A test that failed on its own before SpringBoard crashed is not among
+    them: its own failure came first, and is its cause."""
+    return [failure_name(line) for line in parsed["failures"] if failure_name(line) and SPRINGBOARD_CRASH in line]
+
+
+def read_crash_report(path):
+    """(the header, the body) of the .ips crash report at `path`, two JSON objects, the header on the first line; None when
+    the file cannot be read, or is not two objects (a report still being written, for one)."""
+    try:
+        header_text, _, body_text = path.read_text(encoding="utf-8", errors="replace").partition("\n")
+        header, body = json.loads(header_text), json.loads(body_text)
+    except (OSError, ValueError):
+        return None
+    return (header, body) if isinstance(header, dict) and isinstance(body, dict) else None
+
+
+def springboard_reports(folder, since):
+    """The SpringBoard crash reports in `folder` written at or after `since` (seconds since 1970), oldest first."""
+    found = []
+    for path in folder.glob("SpringBoard*.ips"):
+        try:
+            written = path.stat().st_mtime
+        except OSError:
+            continue  # gone since the folder was listed
+        if written >= since:
+            found.append((written, path))
+    return [path for _, path in sorted(found)]
+
+
+def crashed_thread(body):
+    """The thread that crashed, from a crash report's body (its "threads" entry at "faultingThread"), or {} when the body
+    does not say."""
+    threads, index = body.get("threads"), body.get("faultingThread")
+    if not isinstance(threads, list) or not isinstance(index, int) or not 0 <= index < len(threads):
+        return {}
+    return threads[index] if isinstance(threads[index], dict) else {}
+
+
+def frame_symbols(thread, limit=None):
+    """The symbols of a thread's frames, innermost first ("?" for a frame without one), at most `limit` of them."""
+    frames = thread.get("frames")
+    frames = frames[:limit] if isinstance(frames, list) else []
+    return [frame.get("symbol", "?") if isinstance(frame, dict) else "?" for frame in frames]
+
+
+def is_install_progress_crash(report):
+    """Whether a crash report (read_crash_report's answer) is TL49's crash: SpringBoard's, with the crashed thread on
+    LaunchServices' install-progress queue, inside its observer of an install's start. An unreadable report is not."""
+    if not report:
+        return False
+    header, body = report
+    if header.get("bundleID") not in SPRINGBOARD_IDS and header.get("app_name") not in SPRINGBOARD_IDS:
+        return False
+    thread = crashed_thread(body)
+    return thread.get("queue") == INSTALL_PROGRESS_QUEUE and any(INSTALL_PROGRESS_METHOD in symbol
+                                                                 for symbol in frame_symbols(thread))
+
+
+def report_line(path, report):
+    """The log's line for one SpringBoard report: its file, whether it is TL49's crash, its exception and when it was
+    caught, and the crashed thread's queue and first frames."""
+    if not report:
+        return f"SPRINGBOARD_REPORT {path.name}: not readable as a crash report, so not TL49's crash"
+    _, body = report
+    exception = body.get("exception") if isinstance(body.get("exception"), dict) else {}
+    thread = crashed_thread(body)
+    kind = "TL49's crash" if is_install_progress_crash(report) else "not TL49's crash"
+    return (f"SPRINGBOARD_REPORT {path.name}: {kind}; {exception.get('type', '?')} ({exception.get('signal', '?')}), "
+            f"caught {body.get('captureTime', '?')}, on {thread.get('queue') or thread.get('name') or 'an unnamed thread'}: "
+            f"{' < '.join(frame_symbols(thread, limit=8)) or 'no frames'}")
+
+
+def rerun_plan(failed, reports):
+    """(the tests to try again, why none is) for the tests `failed` that XCTest failed when SpringBoard crashed, given the
+    job's SpringBoard reports `reports` ((path, read_crash_report's answer) pairs). They are tried again only when every
+    report is TL49's crash and the reports are at least as many as the tests, so that each failure has its crash; else
+    none is, and the words say why. No failed test: nothing to try, and no words."""
+    if not failed:
+        return [], ""
+    others = [path.name for path, report in reports if not is_install_progress_crash(report)]
+    if others:
+        return [], f"SpringBoard crashed in another way than TL49's crash ({', '.join(others)}), so no test was tried again"
+    if len(reports) < len(failed):
+        return [], (f"{len(failed)} test(s) failed when SpringBoard crashed, and {len(reports)} SpringBoard report(s) "
+                    f"showed TL49's crash, so no test was tried again")
+    return list(failed), ""
+
+
+def first_try_words(report_names):
+    """The words a RETRIED line, or a second failure's FAILED line, gives the first try, with the reports that showed the
+    crash."""
+    return f"try 1 failed when SpringBoard crashed in Apple's install-progress code (TL49; {', '.join(report_names)})"
+
+
+def merge_second_try(parsed, second, names, why):
+    """parse_results' answer for the whole job once the tests `names` had a second try, from `parsed` (the first runs')
+    and `second` (the second try's run alone). Each of `names` takes its second try's outcome. One that passed is no
+    longer a failure, and gets a RETRIED line (under "retried"), so that it stays in sight. One that did anything else
+    failed: failed again, gave no result, or skipped, which is no pass. It keeps a single FAILED line, its second try's,
+    which ends with `why`, the first try's words."""
+    names = set(names)
+    cases = dict(parsed["cases"])
+    failures = [line for line in parsed["failures"] if failure_name(line) not in names]
+    retried = []
+    # In the first runs' order, so that the lines come in the order the tests ran.
+    for name in [name for name in parsed["cases"] if name in names]:
+        bundle = parsed["bundles"].get(name, "")
+        named = f"{name} ({bundle})" if bundle else name
+        if second["cases"].get(name) == "passed":
+            cases[name] = "passed"
+            retried.append(f"RETRIED {named} passed on try 2 of 2: {why}")
+            continue
+        cases[name] = "failed"
+        again = next((line for line in second["failures"] if failure_name(line) == name), None)
+        if again is None:
+            what = "skipped" if second["cases"].get(name) == "skipped" else "gave no result"
+            again = f"FAILED {named} at (no location): {what}"
+        failures.append(f"{again} (on try 2 of 2; {why})")
+    return {**parsed, "cases": cases, "failures": failures, "retried": retried}
+
+
 def bundle_line(parsed, bundle, asked):
     """The line of ios-ui-summary.txt that counts one bundle's tests: "Unit tests (TextMouthiOSTests): 19 ran, 0 skipped,
     0 failed", or "...: not asked" for a bundle no asked class is in."""
@@ -583,7 +785,8 @@ def summary_lines(verdict, parsed, seconds, setup_seconds, simulator, classes, r
             f"Classes: {shown}", f"Simulator: {simulator}",
             f"Sound: allowed ({SOUND_VARIABLE}=1, set by this script alone, so the interface tests press Play and type)",
             f"Minutes: {(seconds + setup_seconds) / 60:.1f} (the simulator's set-up took {setup_seconds / 60:.1f})",
-            *parsed["failures"], *[f"Skipped {line}" for line in parsed["skips"]],
+            # A test that passed on a second try (merge_second_try) is listed after the failures, so it stays in sight.
+            *parsed["failures"], *parsed.get("retried", []), *[f"Skipped {line}" for line in parsed["skips"]],
             *[f"Reason: {reason}" for reason in reasons]]
 
 
@@ -621,25 +824,32 @@ class Run(NamedTuple):
     classes: list
     # Where the run writes its result bundle.
     result_bundle: Path
-    # Whether the run waits for the simulator's first minutes to pass before it begins (the late run).
+    # Whether the run is one of the late runs, which begin after the simulator's first minutes have passed (the first of
+    # them waits for those minutes; see settle_seconds).
     late: bool
+    # Whether the run begins by handing off the host app of the run before it (hand_off): the interface run that follows the
+    # voice tests' run. The unit tests' host app must be gone before an interface test launches the app (TL51).
+    handoff_first: bool = False
 
 
 def planned_runs(named, asked, out, root=ROOT):
     """The xcodebuild runs (Run), in order: an early run of the unit tests, which need nothing of the simulator's first
-    minutes and so are run in them, and a late run, which waits for those minutes to pass, of the interface tests and of the
-    unit tests that write with the system's voices (ios_ui_tests.voice_classes). Those wait on the simulator's voice
+    minutes and so are run in them, and the late runs, which wait for those minutes to pass: the unit tests that write with
+    the system's voices (ios_ui_tests.voice_classes) and the interface tests. The voice tests wait on the simulator's voice
     service, as the interface tests' app does: in the merge suite of December 1, 2026 (run 46696909334, job 2 of 4, first
     attempt) SpeechRenderCompletenessTests began 9.6 minutes after the boot and its voice lookup waited 6.6 minutes, past
-    its 5-minute allowance (TL38). Tests of one kind alone are one run. `named` empty means the whole bundles `asked`, each
-    in a run of its own; when they hold a voice test, each run names its classes instead. The late run, or the only one,
-    writes ios-ui-result.xcresult, and an early run before it ios-unit-result.xcresult; the workflow uploads both when a
-    test failed."""
+    its 5-minute allowance (TL38). When the late runs hold both, the voice tests have a run of their own and the interface
+    run follows them with a handoff of the voice tests' host app (TL51: in one xcodebuild run, the host stayed alive past
+    the first interface launch, which failed on it in train 1206-2321). Tests of one kind alone are one run. `named` empty
+    means the whole bundles `asked`, each in a run of its own; when they hold a voice test, each run names its classes
+    instead. The last run writes ios-ui-result.xcresult, and the runs before it ios-unit-result.xcresult (UNIT_RESULT, the
+    one the workflow uploads), or, when the unit tests are two runs, a bundle each (merge_result_bundles makes UNIT_RESULT
+    of them)."""
     unit_bundle, ui_bundle = ios_ui_tests.UNIT_BUNDLE, ios_ui_tests.UI_BUNDLE
     voices = set(ios_ui_tests.voice_classes(root))
     if not named and not voices:
         # The whole bundles, none of whose tests uses the voices: the unit bundle, then the interface bundle, each whole.
-        runs = [((bundle,), [], bundle == ui_bundle) for bundle in BUNDLES if bundle in asked]
+        runs = [Run((bundle,), [], out / UI_RESULT, bundle == ui_bundle) for bundle in BUNDLES if bundle in asked]
     else:
         if named:
             unit, interface = split_by_bundle(named, root)
@@ -647,15 +857,19 @@ def planned_runs(named, asked, out, root=ROOT):
             unit = ios_ui_tests.unit_classes(root) if unit_bundle in asked else []
             interface = ios_ui_tests.ui_classes(root) if ui_bundle in asked else []
         early = [name for name in unit if ios_ui_tests.shard.class_of(name) not in voices]
-        # The voice tests first in the late run, as xcodebuild runs the unit bundle before the interface bundle.
         late_unit = [name for name in unit if ios_ui_tests.shard.class_of(name) in voices]
-        late_bundles = tuple(bundle for bundle, held in ((unit_bundle, late_unit), (ui_bundle, interface)) if held)
-        runs = [(bundles, classes, late)
-                for bundles, classes, late in (((unit_bundle,), early, False), (late_bundles, late_unit + interface, True))
-                if classes]
-    # The last run writes ios-ui-result.xcresult, and an early run before it ios-unit-result.xcresult.
-    return [Run(bundles, classes, out / ("ios-ui-result.xcresult" if index == len(runs) - 1 else "ios-unit-result.xcresult"),
-                late) for index, (bundles, classes, late) in enumerate(runs)]
+        runs = [Run((unit_bundle,), early, out / UI_RESULT, False)] if early else []
+        if late_unit and interface:
+            # The voice tests, then the interface tests after a handoff.
+            runs += [Run((unit_bundle,), late_unit, out / UI_RESULT, True),
+                     Run((ui_bundle,), interface, out / UI_RESULT, True, handoff_first=True)]
+        elif late_unit or interface:
+            runs.append(Run((unit_bundle,) if late_unit else (ui_bundle,), late_unit or interface, out / UI_RESULT, True))
+    # The last run writes ios-ui-result.xcresult; the unit runs before it write ios-unit-result.xcresult, or (an early run
+    # and a voice run) a bundle each, from which merge_result_bundles makes it.
+    earlier = runs[:-1]
+    names = [UNIT_RESULT] if len(earlier) == 1 else [UNIT_EARLY_RESULT, UNIT_VOICE_RESULT]
+    return [run._replace(result_bundle=out / name) for run, name in zip(earlier, names)] + runs[-1:]
 
 
 def interface_need_seconds(classes, root=ROOT):
@@ -664,6 +878,12 @@ def interface_need_seconds(classes, root=ROOT):
     INTERFACE_TIME_MARGIN, and the run's start-up."""
     estimated = ios_ui_tests.estimated_seconds(classes, root)
     return sum(estimated.values()) * INTERFACE_TIME_MARGIN + INTERFACE_RUN_OVERHEAD_MINUTES * 60
+
+
+def run_need_seconds(run, root=ROOT):
+    """The seconds of the step one late run (Run) is left: interface_need_seconds of its classes (all the interface classes
+    when it runs that bundle whole), so each late run counts its own start-up."""
+    return interface_need_seconds(run.classes or ios_ui_tests.ui_classes(root), root)
 
 
 def settle_seconds(boot_done, now, left_seconds, need_seconds, settle_minutes=SETTLE_MINUTES):
@@ -685,10 +905,131 @@ def wait_for_settle(seconds):
     time.sleep(seconds)
 
 
-def run_tests(command, log, limit_minutes):
-    """Runs `command` with its whole output appended to `log`; returns (its exit status, whether the limit stopped it).
-    A run past the limit is asked to end, then killed KILL_GRACE_SECONDS later."""
-    process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=test_environment())
+# MARK: - The Handoff Between the Voice Tests and the Interface Tests (TL51)
+
+# A running app's line in `launchctl list` inside the simulator: its PID, its status, and its label, "UIKitApplication:<bundle
+# id>[0x1a2b][rb-legacy]" (older runtimes: "application.<bundle id>.<numbers>"). The bundle id must end there, so that the
+# interface tests' runner (its own bundle id, which begins with the app's) and the app's extensions are not the app.
+def app_pids(listing, bundle_id=APP_BUNDLE_ID):
+    """The process ids of the app `bundle_id` in `listing`, the text of `launchctl list` run inside the simulator: the lines
+    whose first column is a number (a loaded job that is not running has "-") and whose label names the app."""
+    label = re.compile(r"(?:UIKitApplication:|application\.)" + re.escape(bundle_id) + r"(?:\[|\.\d|$)")
+    pids = []
+    for line in listing.splitlines():
+        columns = line.split(None, 2)
+        if len(columns) == 3 and columns[0].isdigit() and label.match(columns[2].strip()):
+            pids.append(int(columns[0]))
+    return pids
+
+
+def running_pids(udid, bundle_id=APP_BUNDLE_ID):
+    """(the process ids of the app in the simulator `udid`, "") from the simulator's own process list, or (None, why) when the
+    list could not be read: simctl did not answer, or launchctl failed."""
+    try:
+        listed = simctl("spawn", udid, "launchctl", "list", tolerate_timeout=True)
+    except SimulatorFailure as failure:
+        return None, str(failure)
+    if listed.returncode != 0:
+        return None, f"launchctl list answered {listed.returncode}: {(listed.stderr or listed.stdout).strip()[-200:]}"
+    return app_pids(listed.stdout, bundle_id), ""
+
+
+def hand_off(udid, log, limit_seconds=HANDOFF_SECONDS, clock=time.monotonic, pause=time.sleep):
+    """Ends the voice tests' host app before the interface run, and writes one HANDOFF line to `log` saying what happened
+    (TL51). xcodebuild leaves the unit tests' host app running when its run ends, and the interface run's first launch of
+    the app has to end it: in train 1206-2321 that launch failed, "Failed to get background assertion for target app with
+    pid 60025", the pid of the voice tests' host, alive 23 seconds after its tests ended. So: `simctl terminate` (an app that
+    is not running answers with an error, which is fine), then a wait of up to `limit_seconds` until the simulator's process
+    list holds no process of the app. At the limit the interface run starts anyway, and the line says so. Nothing here fails
+    the job: whatever the answer, the line holds it. Returns whether the app is known to be gone. `clock` and `pause` stand in
+    for the time, so that a test need not wait."""
+    before, _ = running_pids(udid)
+    began = clock()
+    try:
+        ended = simctl("terminate", udid, APP_BUNDLE_ID, tolerate_timeout=True)
+        # simctl answers a missing app in four lines; the log's line holds them as one.
+        said = "" if ended.returncode == 0 else " ".join((ended.stderr or ended.stdout).split())[-200:] or f"status {ended.returncode}"
+    except SimulatorFailure as failure:
+        said = str(failure)
+    while True:
+        pids, why = running_pids(udid)
+        waited = clock() - began
+        # Done when the list is read and holds no process of the app, or cannot be read (waiting would not mend that), or
+        # the limit has passed.
+        if not pids or waited >= limit_seconds:
+            break
+        pause(HANDOFF_POLL_SECONDS)
+    if pids is None:
+        outcome = f"{pid_words(before)} could not be looked for ({why}); the interface run starts anyway"
+    elif pids:
+        outcome = f"{pid_words(pids)} still running after {waited:.0f} s; the interface run starts anyway"
+    elif before == []:
+        outcome = f" was not in the simulator's process list before simctl terminate (gone at {waited:.1f} s)"
+    else:
+        outcome = f"{pid_words(before)} ended {waited:.1f} s after simctl terminate"
+    log.write(f"HANDOFF the voice tests' host app{outcome}" + (f"; simctl terminate said: {said}" if said else "") + "\n")
+    log.flush()
+    return pids == []
+
+
+def pid_words(pids):
+    """" (pid 60025)" for a handoff line, or "" when no process is known; a leading space joins it to the words before."""
+    return f" (pid {', '.join(map(str, pids))})" if pids else ""
+
+
+def merge_result_bundles(parts, final, log, run=subprocess.run):
+    """Makes the bundle `final` (UNIT_RESULT, which the workflow uploads) of the unit runs' bundles `parts`, and writes one
+    RESULT_BUNDLES line to `log`: `xcresulttool merge` of the ones that exist, and the merged bundle's test count read back,
+    which shows that it holds both runs. A bundle that is missing (a run stopped at its limit writes none) or a merge that
+    fails never fails the job, since the bundle is only for looking into a failure: `final` is then the first bundle there is,
+    renamed (nothing is deleted), and the line says so. `run` stands in for subprocess.run."""
+    present = [part for part in parts if part.exists()]
+    absent = [part.name for part in parts if part not in present]
+    if final.exists() or not present:
+        log.write("RESULT_BUNDLES none made: " + (f"{final.name} exists already" if final.exists()
+                                                  else f"{', '.join(absent)} was not written") + "\n")
+        return False
+    why = f"{', '.join(absent)} was not written" if absent else ""
+    if not why:
+        try:
+            merged = run(["xcrun", "xcresulttool", "merge", *map(str, present), "--output-path", str(final)],
+                         capture_output=True, text=True, timeout=MERGE_SECONDS)
+            if merged.returncode != 0 or not final.exists():
+                why = f"xcresulttool merge answered {merged.returncode}: {(merged.stderr or merged.stdout).strip()[-300:]}"
+        except (subprocess.TimeoutExpired, OSError) as failure:
+            why = f"xcresulttool merge could not finish: {failure}"
+    if not why:
+        log.write(f"RESULT_BUNDLES merged {' and '.join(part.name for part in present)} into {final.name}; "
+                  f"{bundle_test_count(final, run)}\n")
+        return True
+    # The first bundle there is stands as the unit tests' bundle; the rest stay beside it, not uploaded.
+    if final.exists():
+        # A merge that failed after it began its output: the half-made bundle is all that can be uploaded.
+        log.write(f"RESULT_BUNDLES {final.name} is a partial merge: {why}; {', '.join(part.name for part in present)} stay beside it\n")
+        return False
+    present[0].rename(final)
+    beside = f"; {', '.join(part.name for part in present[1:])} stays beside it, not uploaded" if present[1:] else ""
+    log.write(f"RESULT_BUNDLES {final.name} is {present[0].name} alone: {why}{beside}\n")
+    return False
+
+
+def bundle_test_count(bundle, run=subprocess.run):
+    """What xcresulttool says of the tests `bundle` holds, in words for a log line ("holds 120 tests, 120 passed"), or why it
+    could not say."""
+    try:
+        read = run(["xcrun", "xcresulttool", "get", "test-results", "summary", "--path", str(bundle), "--compact"],
+                   capture_output=True, text=True, timeout=MERGE_SECONDS)
+        summary = json.loads(read.stdout)
+        return f"it holds {summary['totalTestCount']} tests, {summary['passedTests']} passed, {summary['failedTests']} failed"
+    except (subprocess.TimeoutExpired, OSError, ValueError, KeyError, TypeError) as failure:
+        return f"its summary could not be read ({type(failure).__name__}: {failure})"
+
+
+def run_tests(command, log, limit_minutes, request=None):
+    """Runs `command` with its whole output appended to `log`, in the environment `request` calls for (test_environment);
+    returns (its exit status, whether the limit stopped it). A run past the limit is asked to end, then killed
+    KILL_GRACE_SECONDS later."""
+    process = subprocess.Popen(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, env=test_environment(request))
     try:
         return process.wait(timeout=limit_minutes * 60), False
     except subprocess.TimeoutExpired:
@@ -699,6 +1040,109 @@ def run_tests(command, log, limit_minutes):
             process.kill()
             process.wait()
         return process.returncode, True
+
+
+class SecondTry(NamedTuple):
+    """What the second try for SpringBoard's crash did (try_again; see the module's comment)."""
+
+    # The tests tried again (Class.test), in the order they failed; none when there was no second try.
+    tests: list
+    # The words each RETRIED or FAILED line gives the first try (first_try_words), when there was a second try.
+    words: str
+    # Why there was none though a test failed when SpringBoard crashed (rerun_plan's words, or the step's time); "" else.
+    why_not: str
+    # The second run's exit status, and whether its limit stopped it (0 and False when there was no second run).
+    status: int
+    timed_out: bool
+    # Where the second try's part of the log begins, in bytes: the log's length after the first runs when there was none.
+    begins: int
+
+
+def log_size(log):
+    """How many bytes `log` holds, its own lines and xcodebuild's output together (both write through its descriptor)."""
+    log.flush()
+    return os.fstat(log.fileno()).st_size
+
+
+def wait_for_report(seconds):
+    """Waits `seconds` for a crash report to be written (a function of its own, so a test can stand in for it)."""
+    time.sleep(seconds)
+
+
+def gather_reports(count, since, wait_seconds):
+    """The SpringBoard reports written since `since` (seconds since 1970), as (path, read_crash_report's answer) pairs,
+    once at least `count` of them are there and each reads whole, or once `wait_seconds` have passed. The runner writes a
+    report a while after its crash (TL49's 90 seconds after), and a report still being written does not read yet."""
+    waited = 0
+    while True:
+        reports = [(path, read_crash_report(path)) for path in springboard_reports(CRASH_REPORTS, since)]
+        if (len(reports) >= count and all(report for _, report in reports)) or waited >= wait_seconds:
+            return reports
+        wait_for_report(REPORT_POLL_SECONDS)
+        waited += REPORT_POLL_SECONDS
+
+
+def try_again(log, out, since, started, udid, derived_data, limit_minutes, iterations=1, request=None):
+    """The second try for SpringBoard's crash (see the module's comment), after the first runs, whose output `log` holds.
+    When tests failed with XCTest's words for SpringBoard's crash, it waits for the job's SpringBoard reports (those
+    written since `since`, when the job began) and writes each one's line to the log. When rerun_plan allows it and the
+    step has time left (`started` is when the step began, by time.monotonic), it runs those tests once more, each by name,
+    with their output after a RERUN_MARKER line, no longer than `limit_minutes`, and in the environment `request` calls
+    for, as the first runs were. A request that runs each test `iterations` times (more than one: a flaky hunt) gets no
+    second try, as it gets no Xcode retry: it counts every failure. Returns a SecondTry."""
+    begins = log_size(log)
+    text = (out / "ios-ui.log").read_text(encoding="utf-8", errors="replace")
+    # Most jobs never see SpringBoard crash, and their log is not read a second time.
+    failed = springboard_failures(parse_results(text)) if SPRINGBOARD_CRASH in text else []
+    if not failed:
+        return SecondTry([], "", "", 0, False, begins)
+    if iterations > 1:
+        why_not = (f"the request runs each test {iterations} times (test_iterations) to count every failure, so no test "
+                   f"was tried again")
+        log.write(f"SECOND_TRY none: {why_not}\n")
+        return SecondTry([], "", why_not, 0, False, log_size(log))
+
+    def left():
+        """The seconds the step has left for a run, its end's grace kept back."""
+        return STEP_BUDGET_MINUTES * 60 - (time.monotonic() - started) - KILL_GRACE_SECONDS
+
+    # The wait for the reports never takes the time a second run needs.
+    reports = gather_reports(len(failed), since, max(0.0, min(REPORT_WAIT_SECONDS, left() - LEAST_TEST_MINUTES * 60)))
+    for path, report in reports:
+        log.write(report_line(path, report) + "\n")
+    tests, why_not = rerun_plan(failed, reports)
+    if tests and left() < LEAST_TEST_MINUTES * 60:
+        tests, why_not = [], f"the step had {left() / 60:.1f} minutes left, too few for a second try (TL49)"
+    if not tests:
+        log.write(f"SECOND_TRY none: {why_not}\n")
+        return SecondTry([], "", why_not, 0, False, log_size(log))
+    words = first_try_words([path.name for path, _ in reports])
+    # A line of its own, after whatever the last run printed, so that the log divides at it.
+    begins = log_size(log)
+    log.write(f"\n{RERUN_MARKER} {' '.join(tests)}: {words}\n")
+    log.flush()
+    command = test_command(udid, derived_data, out / RERUN_BUNDLE, [name.replace(".", "/", 1) for name in tests])
+    print("command:", " ".join(command), flush=True)
+    status, timed_out = run_tests(command, log, min(limit_minutes, left() / 60), request)
+    return SecondTry(tests, words, "", status, timed_out, begins)
+
+
+def status_after_second_try(results, segments, second, passed_again):
+    """The job's xcodebuild status once a second try has run. It is 0 when the second run ended 0 within its limit, and
+    every first run that did not end 0 failed only by tests that then passed (`passed_again`) and was not stopped at its
+    limit; else the first runs' own status (the first that was not 0). `results` holds each first run's (status, timed out)
+    and `segments` its part of the log: a run that ended badly with no test failure (xcodebuild's own error) is no test's
+    doing, and stays a failure."""
+    first = next((status for status, _ in results if status), 0)
+    if second.status != 0 or second.timed_out:
+        return first
+    for (status, timed_out), segment in zip(results, segments):
+        if status == 0:
+            continue
+        own = {failure_name(line) for line in parse_results(segment)["failures"]}
+        if timed_out or not own or not own <= passed_again:
+            return first
+    return 0
 
 
 def main(argv):
@@ -778,46 +1222,80 @@ def main(argv):
             return finish(not_run_lines("FAILED", f"the simulator's set-up took {setup_seconds / 60:.1f} minutes, leaving "
                                         f"{left:.1f} of the step's {STEP_BUDGET_MINUTES} for the tests"), 1)
         runs = planned_runs(named, asked, out, ROOT)
-        # The time the late run is left, from its classes (all the interface classes when it runs that bundle whole).
-        late_run = next((run for run in runs if run.late), None)
-        need = interface_need_seconds(late_run.classes or ios_ui_tests.ui_classes(ROOT), ROOT) if late_run else 0.0
+        # The time the late runs are left, from their classes (all the interface classes when a run has that bundle whole),
+        # each with its own start-up.
+        need = sum(run_need_seconds(run, ROOT) for run in runs if run.late)
         began = time.monotonic()
         # The runner's load, read while the tests run and written after them, so no line of it lands inside xcodebuild's.
         samples, stop = [], threading.Event()
         sampler = threading.Thread(target=sample_load, args=(stop, samples), daemon=True)
         sampler.start()
         status, timed_out = 0, False
-        for run in runs:
+        # Each run's (status, whether its limit stopped it), and where its output begins in the log, in bytes, so that a
+        # second try (try_again) can tell which run each failure was in.
+        results, starts = [], []
+        settled = False
+        for index, run in enumerate(runs):
+            if run.handoff_first:
+                # The voice tests' host app ends before the interface run's first launch (TL51).
+                hand_off(udid, log)
             remaining = STEP_BUDGET_MINUTES * 60 - (time.monotonic() - started) - KILL_GRACE_SECONDS
-            if run.late:
-                # The late run waits for the simulator's first minutes to pass, if the step leaves room.
+            if run.late and not settled:
+                # The first late run waits for the simulator's first minutes to pass, if the step leaves room.
                 wait = settle_seconds(boot_done, time.time(), remaining, need, settle_minutes=SETTLE_MINUTES)
                 log.write(settle_line(wait, time.time() + wait - boot_done, need) + "\n")
                 log.flush()
                 if wait > 0:
                     wait_for_settle(wait)
                     remaining -= wait
-                room = remaining
-            else:
-                # The early run leaves the late run that follows it the time that run needs.
-                room = remaining - (need if len(runs) > 1 else 0.0)
+                settled = True
+            # A run leaves the late runs after it the time they need.
+            room = remaining - sum(run_need_seconds(later, ROOT) for later in runs[index + 1:] if later.late)
             # Each run has its own limit (DEFAULT_LIMIT_MINUTES), within the room the step leaves it.
             limit_minutes = min(args.limit_minutes, max(room / 60, LEAST_TEST_MINUTES))
             command = test_command(udid, ROOT / args.derived_data, run.result_bundle, run.classes,
                                    iterations=iterations_of(request), bundles=run.bundles)
             print("command:", " ".join(command), flush=True)
-            run_status, run_timed_out = run_tests(command, log, limit_minutes)
+            starts.append(log_size(log))
+            run_status, run_timed_out = run_tests(command, log, limit_minutes, request)
+            results.append((run_status, run_timed_out))
             # The verdict is of every run: one that failed, or was stopped, fails them all.
             status = status or run_status
             timed_out = timed_out or run_timed_out
+        # Two runs of the unit tests (the early run and the voice tests') have two bundles, of which the workflow uploads one.
+        if len(runs) > 2:
+            merge_result_bundles([run.result_bundle for run in runs[:-1]], out / UNIT_RESULT, log)
+        # A test XCTest failed because SpringBoard crashed in TL49's way gets a second try. Never after a run its limit
+        # stopped: the tests it cut off fail the job whatever a second try did.
+        if timed_out:
+            second = SecondTry([], "", "", 0, False, log_size(log))
+        else:
+            second = try_again(log, out, boot_began, started, udid, ROOT / args.derived_data, args.limit_minutes,
+                               iterations=iterations_of(request), request=request)
         stop.set()
         sampler.join(timeout=5)
         seconds = time.monotonic() - began
         log.write(load_line(list(samples), boot_began) + "\n")
-    log_text = (out / "ios-ui.log").read_text(encoding="utf-8", errors="replace")
-    parsed = parse_results(log_text)
+    log_bytes = (out / "ios-ui.log").read_bytes()
+    log_text = log_bytes.decode("utf-8", errors="replace")
+    if second.tests:
+        # The first runs are read up to the second try, and the second try alone after it: each test then has the
+        # outcome of its own try, and the first runs' list of failing tests cannot mark a test that passed later.
+        parsed = merge_second_try(parse_results(log_bytes[:second.begins].decode("utf-8", errors="replace")),
+                                  parse_results(log_bytes[second.begins:].decode("utf-8", errors="replace")),
+                                  second.tests, second.words)
+        passed_again = {name for name in second.tests if parsed["cases"].get(name) == "passed"}
+        segments = [log_bytes[begin:end].decode("utf-8", errors="replace")
+                    for begin, end in zip(starts, [*starts[1:], second.begins])]
+        status = status_after_second_try(results, segments, second, passed_again)
+        timed_out = timed_out or second.timed_out
+    else:
+        parsed = parse_results(log_text)
     # Each bundle's own count is checked (the total would say the same thing twice).
     passed, reasons = judge(status, timed_out, log_text, parsed, expected_by_bundle=expected_by_bundle)
+    if second.why_not and not passed:
+        # Why a test that failed when SpringBoard crashed had no second try.
+        reasons.append(second.why_not)
     lines = summary_lines("PASSED" if passed else "FAILED", parsed, seconds, setup_seconds, simulator, named,
                           reasons, asked)
     if sharded:

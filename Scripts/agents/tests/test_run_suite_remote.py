@@ -90,9 +90,12 @@ class RunSuiteRemoteTests(RemoteTestCase):
                          "the full suite is every test, dealt out as widely as the workflow allows")
         self.assertEqual(request["requests"], [{"agent": "orchestrator-suite", "head": self.head}])
         self.assertIs(request["ios_size"], True, "the release check also measures the iPhone app")
+        # The gate of every push of main measures the Mac app already; the Mac's build in the size job would make the
+        # release check longer (run_remote's comment says why).
+        self.assertNotIn("mac_size", request, "the release check does not ask for the Mac app's size")
 
     def test_a_merges_gate_leaves_out_the_iphone_apps_size(self):
-        # Every iPhone job makes the device build when the request asks for the size, about 14 minutes apiece.
+        # The size job makes the device build when the request asks for the size: a full suite's sixth macOS job.
         self.gh_runs(results("PASSED\n", SUITE_PASSED))
         status, out, _ = self.run_remote("gate", ios_size=False)
         self.assertEqual(status, 0, out)
@@ -236,6 +239,16 @@ class RunSuiteRemoteTests(RemoteTestCase):
         self.assertIn("run_suite: iPhone tests on GitHub", out)
         self.assertIn("FAILED; Executed 30 tests, with 6 tests skipped and 1 failures", out)
         self.assertIn("run_suite:   FAILED PlaybackUITests.testA at TextMouthiOSUITests/PlaybackUITests.swift:9: no Pause", out)
+
+    def test_an_interface_test_that_passed_on_a_second_try_is_reported(self):
+        retried = ("RETRIED ReaderUITests.testA (TextMouthiOSUITests) passed on try 2 of 2: try 1 failed when "
+                   "SpringBoard crashed in Apple's install-progress code (TL49; SpringBoard-2026-12-06-151237.ips)")
+        summary = ("iOS UI tests: PASSED\nExecuted 30 tests, with 6 tests skipped and 0 failures (0 unexpected) in 200.000 (200.000) seconds\n"
+                   f"{retried}\n")
+        self.gh_runs(self.with_interface_tests(summary))
+        status, out, _ = self.run_remote()
+        self.assertEqual(status, 0)
+        self.assertIn(f"run_suite:   {retried}\n", out)
 
     def test_interface_tests_not_asked_for_are_not_mentioned(self):
         self.gh_runs(self.with_interface_tests("iOS UI tests: NOT ASKED\nReason: x\n"))

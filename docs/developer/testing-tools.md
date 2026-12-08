@@ -31,7 +31,9 @@ An agent commits its work on its branch and asks the train to test it (`build-tr
 A test that hangs doesn't hold the train: when a run writes nothing to its log for 15 minutes, the train kills its test host, which fails that test as a crash, and the run goes on with the tests after it.
 That watches only the train's own copy of the app.
 
-- `--ios-size` has the train's GitHub run also build the iPhone app for a device and report its size (see [Building TextMouthiOS](building-ios.md)).
+- `--ios-size` has the train's GitHub run also build the iPhone app for a device and report its size (see [The iPhone app's size](building-ios.md#the-iphone-apps-size)).
+- `--mac-size` has it build the Mac app as it ships and report its size, by file and by library (see [The Mac app's size on GitHub](building-release.md#the-mac-apps-size-on-github)).
+  One request for a size gives the whole train's run that size job.
 - Each train merges the commit each request names, not the branch's newest, onto a shared base, `train/base`, in a worktree of its own.
   It builds once, in one build folder of its own that is kept between trains, so each build is incremental, with two jobs, which needs about half the memory.
   It runs the union of the classes and areas asked for, and posts each agent its result on the message board.
@@ -42,7 +44,7 @@ That watches only the train's own copy of the app.
 - A name in `--classes` may be `Class/testMethod`, of a Mac or an iPhone class: a Mac method goes to run-area, an iPhone method to the iPhone job as `-only-testing:<bundle>/Class/testMethod`, and the agent's result counts the failures of its own method.
 - The train checks the test names, methods included, against the merged tree before the run, leaving out and reporting the names it does not know, since run-area.py refuses a whole run for one unknown name, so one agent's typo, or a file name given for a class, never sinks every agent's train.
   A request with names the main branch lacks gets a warning when it is queued.
-- A train takes the machine-wide heavy-work lock before it merges anything, as the type-checks do (see [The heavy-work lock](building-ios.md#the-heavy-work-lock)).
+- A train takes the machine-wide heavy-work lock before it merges anything, as the type-checks do (see [The heavy-work lock](heavy-work-lock.md)).
   It waits for the lock first in line, so no other job takes it first, for up to 50 minutes, and never runs without it: a train that waited in vain leaves its requests queued for the next one and tells the orchestrator who held the lock.
   The requests are taken once the train has the lock, so those made while it waited go with it.
   After its tests it counts the iOS errors in the merged tree, as `make typecheck-ios CENSUS=1` does, and lists those in the files each branch changes.
@@ -64,7 +66,7 @@ That watches only the train's own copy of the app.
 A remote train keeps its run when the Mac loses GitHub (a closed lid on battery does), since the run goes on, and may pass, without the Mac:
 
 - **A lost connection is a missed poll.**
-  A poll of `gh run view` that fails after its four tries does not end the wait: it goes on to the run's limit (125 minutes, by a clock that leaves out the Mac's sleep), and says when GitHub was lost and when it was back.
+  A poll of `gh run view` that fails after its four tries does not end the wait: it goes on to the run's limit (140 minutes, by a clock that leaves out the Mac's sleep), and says when GitHub was lost and when it was back.
   The train's `remote.json` then holds `lost_minutes`.
 - **The download tries again.**
   Only gh's own "no artifact" answers mean a run without results; any other failure that survives the tries fails the train, and is never read as a run with no results.
@@ -132,6 +134,9 @@ They compare against `main`; `LINT_BASE=REF` on the `make` line compares against
 - `make lint-tests` runs
   - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library, and
   - `test-diff.py`, which lists what the branch did to tests that already existed: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out test code, or changed a fixture.
+- The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.
+  It passes when the function holding the line silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
+  Why, and what it cannot see: [Speech a hosted test makes](../architecture/state/hosted-test-sandbox.md#speech-a-hosted-test-makes).
 - `make lint-a11y` runs `a11y-lint.py`, which flags SwiftUI lines that VoiceOver or the keyboard cannot use: a control with no VoiceOver label or action, a tap with no VoiceOver action, a drag with no keyboard alternative, and the like.
 - `make lint-l10n` runs `scan.py lint`, which fails when a file has more interface text outside an `InterfaceText.line` call than `Scripts/l10n/scan-baseline.json` records, or any lookup into Apple's tables (see [Localizing TextMouth's code](localization.md#the-scanners-lint)).
   `make check` also runs `make l10n-check` on the catalog, as its first step.

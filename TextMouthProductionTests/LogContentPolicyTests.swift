@@ -11,14 +11,16 @@ final class LogContentPolicyTests: XCTestCase {
 
     /// Speech's transition lines describe a chunk by its offsets and
     /// lengths, never by its words. The text is long enough to be spoken in
-    /// chunks and too long to render, and speech stops before the main run
-    /// loop turns, so nothing is heard.
+    /// chunks and too long to render. Its utterances go to nothing
+    /// (`silenceDirectSpeechForTesting()`), so nothing is heard even should
+    /// the stop be lost: this test once read its text aloud (B53).
     func testSpeechTransitionLinesHoldLengthsNotText() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         setAppTracing(true)
         let text = String(repeating: "Quillwort edges the salt flats beyond the ferry slip. ", count: 2_000)
         XCTAssertGreaterThan(text.utf16.count, SpeechRenderCoordinator.maximumTextLength)
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("log-policy.speech"))
+        speech.silenceDirectSpeechForTesting()
         defer { speech.stop() }
 
         let lines = logLines(in: .speechTransitions) {
@@ -37,7 +39,8 @@ final class LogContentPolicyTests: XCTestCase {
     }
 
     /// With tracing off, ordinary speech writes nothing to speech's log:
-    /// starting a chunk is routine, not an event.
+    /// starting a chunk is routine, not an event. Its utterances go to
+    /// nothing, so nothing is heard (B53).
     func testOrdinarySpeechWritesNoTransitionLinesWhileTracingIsOff() throws {
         try XCTSkipIf(
             DiagnosticLog.TraceSwitch.environmentTurnsTracingOn(ProcessInfo.processInfo.environment),
@@ -47,6 +50,7 @@ final class LogContentPolicyTests: XCTestCase {
         setAppTracing(false)
         let text = String(repeating: "Tide tables hang in the harbor office. ", count: 300)
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("log-policy.speech-quiet"))
+        speech.silenceDirectSpeechForTesting()
         defer { speech.stop() }
 
         let lines = logLines(in: .speechTransitions) {
@@ -456,6 +460,12 @@ final class LogContentPolicyTests: XCTestCase {
         // Each media command from the AirPods, the keyboard, or Control Center: received, with what MediaPlayer heard,
         // and performed, with how long it waited and took (B48).
         "REMOTE_COMMAND_RECEIVED", "REMOTE_COMMAND_PERFORMED",
+        // An utterance direct speech had let go of, which its synthesizer started all the same, stopped
+        // (B53); B53's tests on GitHub's runners look for it.
+        "DIRECT_STALE_STOPPED",
+        // A start of the live utterance while speech showed itself paused, its pause lost: the synthesizer
+        // stopped, and the place kept for Play (B53).
+        "DIRECT_PAUSED_START_STOPPED",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was

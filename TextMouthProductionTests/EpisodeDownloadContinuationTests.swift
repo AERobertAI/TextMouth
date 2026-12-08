@@ -1013,6 +1013,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
             renderScheduler: nil,
             sleepTimer: SleepTimerService()
         )
+        reader.silenceSpeechForTesting()
         addTeardownBlock { @MainActor in reader.close() }
         await waitFor("the episode loads in its reader") { !reader.isLoading }
         XCTAssertTrue(reader.isOpenedFromReadingList, "The reader does not read its book from the list")
@@ -1319,6 +1320,7 @@ final class EpisodeDownloadContinuationTests: FeedItemIndexTestCase {
             nowPlaying: nowPlaying,
             sleepTimer: SleepTimerService()
         )
+        reader.silenceSpeechForTesting()
         addTeardownBlock { @MainActor in reader.close() }
         return reader
     }

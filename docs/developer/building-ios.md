@@ -61,34 +61,7 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
 
 The two type-checks print their result and write it to `build/typecheck/results/` in the main checkout, which git ignores, in a folder for each run, named by who ran it, the platform, the mode, the commit, and the time.
 The folder holds `summary.md` (the result, the errors and warnings in the app, the link, the errors by file, and the kinds of error), `errors.txt`, `warnings.txt`, and `build.log`, and the last line of the output names it.
-A run exits with status 0 when the build succeeded, 1 when it found errors, 2 when it could not set up, 3 when the lock stayed busy or the Mac stayed short of disk or memory for the whole wait, and 4 when it was stopped to protect the Mac (see [the heavy-work lock](#the-heavy-work-lock)).
-
-## The heavy-work lock
-<!-- id: heavy-work-lock; keys: heavy_lock.py, run_locked.py, lock folder, build train, 8 GB memory, run_suite.py, free disk, resource_guard.py; src: Scripts/agents/heavy_lock.py, Scripts/agents/resource_guard.py, Scripts/agents/run_locked.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py, Scripts/agents/tests/test_resource_guard.py -->
-
-**The heavy-work lock.**
-The Mac has 8 GB of memory, and several builds at once freeze it, so one heavy job runs on it at a time.
-The type-checks and the build train both take a lock (`Scripts/agents/heavy_lock.py`) before they start: a folder made with mkdir, build/orchestrator/heavy-lock in the main checkout, holding its owner's process ID, name, and start time.
-A job that finds it held says its place in line and whom it waits for, and waits, a type-check by default up to three hours.
-The waiting jobs are served first come, first served: each takes a ticket (a JSON file in `heavy-lock-line/` beside the lock), and takes the lock only when no live older ticket remains; a ticket whose process ended or whose wait ran out counts for nothing.
-`python3 -I -B Scripts/agents/heavy_lock.py status` prints the holder, the first-in-line mark, and the line, and changes nothing.
-A lock whose owner has ended, from a crash or a killed agent, is taken over.
-So a type-check started while the train builds waits for the train, and the reverse.
-The build train waits first in line: while it waits, no other job takes the lock, even a free one, so the train goes next, and it never runs without the lock.
-
-**Free disk and memory.**
-A type-check that ran with about 8 GB of disk free let swap fill the disk, so memory ran out and the watchdog reset the Mac (TL30).
-So a job that has the lock still waits, within the same wait, while the Mac has under 20 GB of free disk or a memory level (`sysctl kern.memorystatus_level`, the percent of memory available) under 25.
-When the wait ends first, the lock goes back and the job is refused with a sentence naming the line it crossed.
-While a type-check's build or a `run_locked.py` command runs, `Scripts/agents/resource_guard.py` looks every 5 seconds and stops the job's whole process group when the memory level falls under 10 or free disk under 5 GB: exit status 4, "stopped to protect the Mac".
-A reading that cannot be had counts as short at the start, and stops a running job after three looks in a row.
-A short type-check also names its own work folders under `build/typecheck/` that could be removed (never `results/`), and removes nothing.
-A remote train or suite takes no lock, so neither is held back.
-`python3 -I -B Scripts/agents/resource_guard.py` prints the readings and any line crossed; the `TEXTMOUTH_GUARD_*` variables move the lines, and 0 turns one off.
-
-`Scripts/agents/tests` holds the tests of the lock, the train, `run_locked.py`, `run_suite.py`, `copy_phases.py`, and `regenerate-project.py`: `python3 -I -B -m unittest discover -s Scripts/agents/tests`.
-They use temporary locks and folders, a fake command for the suite, and a stand-in for xcodegen, so none runs xcodebuild or touches the real lock.
-The tests of the GitHub runs add a fake `gh`, a bare throwaway repository as the push target, and a pretend clock, so none reaches GitHub or waits.
+A run exits with status 0 when the build succeeded, 1 when it found errors, 2 when it could not set up, 3 when the lock stayed busy or the Mac stayed short of disk or memory for the whole wait, and 4 when it was stopped to protect the Mac (see [the heavy-work lock](heavy-work-lock.md)).
 
 ## Builds on GitHub Actions
 <!-- id: builds-github-actions; keys: TestBuild, test-build.yml, tests.yml, run-on-runner.py, github_run.py, shards, actions/cache, setup-xcode; src: .github/workflows/test-build.yml, .github/workflows/tests.yml, .github/workflows/check.yml, .github/actions/setup-xcode/action.yml, Scripts/agents/run-on-runner.py, Scripts/agents/test_command.py, Scripts/agents/run-ios-build.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/restore_mtimes.py, Scripts/agents/shard.py, Scripts/agents/plan_shards.py, Scripts/agents/merge_shards.py, Scripts/agents/runner-skips.conf -->
@@ -101,7 +74,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), and free hosted ru
   It only calls `.github/workflows/tests.yml`, which holds the jobs and which `check.yml` calls too (so the repository has one way to run its suite on GitHub), and the local action `.github/actions/setup-xcode` holds the toolchain pins once.
   A job:
   - selects Xcode 27.2 on the `xcode-27` image;
-  - installs XcodeGen 2.45.3 (checked against its published digest);
+  - installs XcodeGen 2.49.0 (checked against its published digest);
   - runs `make generate`;
   - and then `Scripts/agents/run-on-runner.py`, which reads the request file `.github/test-request.json` in the pushed tree and runs what it names: areas and classes through `Scripts/test/run-area.py`, or the full suite.
 
@@ -114,7 +87,7 @@ It names the runner's own architecture (`ARCHS=arm64`), since both would compile
   It writes `ios-summary.txt`, `ios-errors.txt` (each error as `path:line:col: error: message`, repository-relative), and `ios.log`, and its errors are a result, not a failure: they never decide whether the tests passed.
   A request that says `"ios": false` leaves it out.
   Then `Scripts/agents/run-ios-ui-tests.py` runs the unit tests (`TextMouthiOSTests`: about 2,330 tests, 46 its own and the rest the Mac's, which make no sound) and then the interface tests (`TextMouthiOSUITests`) in an iPhone 17 simulator on the image's iOS 27.2 runtime.
-  Each bundle has an `xcodebuild` run of its own, for [a new simulator's first minutes](testing-iphone.md#a-new-simulators-first-minutes).
+  Each bundle has an `xcodebuild` run of its own, and the unit tests that write with the voices another before the interface run, for [a new simulator's first minutes](testing-iphone.md#a-new-simulators-first-minutes).
   It does so when the request asks for them (every full suite, the phone area, or a class of either bundle).
   The interface tests press Play and type as a person does, which is why the iPhone tests run there and not here: no iPhone test of either bundle needs a simulator on this Mac.
   It writes `ios-ui-summary.txt` (the unit tests and the interface tests counted apart) and `ios-ui.log`.
@@ -127,7 +100,7 @@ It names the runner's own architecture (`ARCHS=arm64`), since both would compile
   `Scripts/agents/github_run.py` is the Mac's side:
   - it makes the commit with git's plumbing in a temporary index (no checkout is touched);
   - refuses a tree holding a path under `build/`, `humanQuestions/`, or `humanReports/`;
-  - waits (up to 125 minutes, asking GitHub every 30 seconds) while a run is queued or going on `TestBuild`, because a newer push cancels the run before it;
+  - waits (up to 140 minutes, asking GitHub every 30 seconds) while a run is queued or going on `TestBuild`, because a newer push cancels the run before it;
   - and fails with a sentence naming that run, having pushed nothing, if it is still there then (the train puts its requests back, like any failed push);
   - pushes only `<commit>:refs/heads/TestBuild`;
   - finds the run by its SHA;
@@ -191,11 +164,12 @@ The user's limits are the same for both apps: 30 MB, and 40 MB a strict one (see
   The report gives the app (the files' sizes, counted as `make check` counts the Mac app's), the IPA, an estimate of the App Store download, the 15 biggest files, and each library's share of the executable from the linker's map.
   The app is stripped as an archive strips it, since that is what ships; a plain build is about twice as large, with 14 MB of symbols.
   `app-size.py build --check` exits 3 above the strict limit.
-- **On GitHub,** a request with `ios_size` makes `run-ios-build.py` build the device app after the Simulator build, and add `Size:` lines (and `Size detail:` lines) to `ios-summary.txt`, which the train's summary, each agent's result, and the suite's output print.
-  The device build has 15 minutes and whatever the Simulator build left of its 20 (`size_limit`).
-  `build-train.py request --ios-size` sets it, and `run_suite.py --remote` always does.
-  The device build is only run when asked, and took about 7 to 11 minutes of the iPhone job.
-  A device build that fails or runs late says `Size: not measured` and changes nothing else: the Simulator build's verdict stands.
+- **On GitHub,** a request with `ios_size` gives the run its size job ([How a run goes](testing-github.md#how-a-run-goes)), where `run-ios-build.py --size-only` builds the device app alone, with 35 minutes, and writes `Size:` and `Size detail:` lines.
+  The join adds them to `ios-summary.txt`, which the train's summary, each agent's result, and the suite's output print.
+  `build-train.py request --ios-size` sets it, and so does `run_suite.py --remote` without `--no-ios-size`.
+  The device build took 12 to 18 minutes; the iPhone jobs build for the Simulator only (`--no-size`).
+  A device build that fails or runs late says `Size: not measured` and changes nothing else.
+  Its executable, link map, and whole log go to the run's artifact `size-files`, kept three days ([The Mac app's size on GitHub](building-release.md#the-mac-apps-size-on-github)).
   It checks the toolchain stamp as the Simulator build does, and any failure but the time limit runs once more from an empty device folder, on a runner only, since emptying the module caches alone left the build database claiming modules that were gone.
 - The device build takes `-Osize` and the settings of `Scripts/size_settings.py`'s profile `auto` (see [The Release size settings](building-release.md#the-release-size-settings)): `app-size.py` passes `size_settings.settings()` to `xcodebuild`.
   That is every setting on GitHub Actions, where the trains measure the iPhone app, and the light ones on a Mac.
@@ -352,3 +326,4 @@ This is how the iPhone team builds and runs the app there.
   The interface tests that press Play or type run on GitHub's runners, where nobody listens, and so do the unit tests, which make no sound and so never skip.
   On this Mac the interface tests that make sound skip unless `TEXTMOUTH_UI_SOUND` is 1, and only `Scripts/agents/run-ios-ui-tests.py` sets it, which refuses to run anywhere but on a GitHub runner (see [Testing the iPhone app](testing-iphone.md)).
   Nothing records audio anywhere.
+  The VoiceOver tests turn VoiceOver on, which would take over the user's own, so they run only in a request sent by hand on GitHub ([VoiceOver tests on GitHub](testing-voiceover.md)).

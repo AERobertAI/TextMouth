@@ -36,6 +36,42 @@ LOW_MEMORY = {**FINE, "memory": 12}
 # The lines as the defaults give them, whatever the environment of the test run says.
 DEFAULT_LINES = {"disk": resource_guard.MIN_FREE_DISK_GB, "memory": resource_guard.MIN_MEMORY_LEVEL}
 STOP_LINES = {"disk": resource_guard.STOP_FREE_DISK_GB, "memory": resource_guard.STOP_MEMORY_LEVEL}
+# The developer page that tells people when a heavy job waits and when the running guard stops it; the docs tests
+# below keep its numbers from drifting from the code.
+LOCK_DOCS = AGENTS.parent.parent / "docs" / "developer" / "heavy-work-lock.md"
+
+
+class MeasuredLinesTests(unittest.TestCase):
+    """The start lines come from TL47's measurements, and the developer docs state the lines the code has."""
+
+    def test_each_start_line_clears_its_stop_line_by_the_measured_need_and_a_margin(self):
+        # A job that needs the most measured, begun right at a start line, must end above the stop line, with room to
+        # spare: the disk line leaves the need twice over, the memory line the drop and at least one point.
+        disk_room = resource_guard.MIN_FREE_DISK_GB - resource_guard.STOP_FREE_DISK_GB
+        self.assertGreaterEqual(disk_room, 2 * resource_guard.MEASURED_DISK_GB)
+        level_room = resource_guard.MIN_MEMORY_LEVEL - resource_guard.STOP_MEMORY_LEVEL
+        self.assertGreater(level_room, resource_guard.MEASURED_LEVEL_DROP)
+
+    def test_the_developer_docs_state_the_lines_the_code_has(self):
+        docs = LOCK_DOCS.read_text(encoding="utf-8")
+        self.assertIn(f"under {resource_guard.MIN_FREE_DISK_GB:g} GB of free disk", docs)
+        self.assertIn(f"under {resource_guard.MIN_MEMORY_LEVEL:g}.", docs)
+        self.assertIn(f"falls under {resource_guard.STOP_MEMORY_LEVEL:g} or free disk under {resource_guard.STOP_FREE_DISK_GB:g} GB", docs)
+
+
+class ReactionTimeTests(unittest.TestCase):
+    """The running guard stops a job soon after it crosses a line (TL47)."""
+
+    def test_a_job_is_stopped_within_three_seconds_of_crossing_a_line(self):
+        # The worst case is a look just missed, then the full grace after SIGTERM; SIGKILL acts at once. On November
+        # 29 swap grew by about 1 GB every 6 seconds, so 3 seconds cost at most half a gigabyte.
+        self.assertLessEqual(resource_guard.POLL_SECONDS + resource_guard.KILL_GRACE_SECONDS, 3)
+
+    def test_the_developer_docs_state_the_reaction_time_the_code_has(self):
+        docs = LOCK_DOCS.read_text(encoding="utf-8")
+        self.assertIn("looks every second" if resource_guard.POLL_SECONDS == 1
+                      else f"looks every {resource_guard.POLL_SECONDS:g} seconds", docs)
+        self.assertIn(f"within about {resource_guard.POLL_SECONDS + resource_guard.KILL_GRACE_SECONDS:g} seconds", docs)
 
 
 class ParsingTests(unittest.TestCase):

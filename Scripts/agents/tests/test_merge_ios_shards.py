@@ -85,6 +85,17 @@ class JoiningTests(JoinCase):
         self.assertIn(failed, tests)
         self.assertIn("Reason: job 2 of 2: 1 test(s) failed", tests)
 
+    def test_a_test_that_passed_on_a_second_try_is_kept_in_sight_and_the_join_still_passes(self):
+        # run-ios-ui-tests.py's line for TL49's SpringBoard crash: the job passed, and the line must reach the train.
+        retried = ("RETRIED ReaderUITests.testA (TextMouthiOSUITests) passed on try 2 of 2: try 1 failed when SpringBoard "
+                   "crashed in Apple's install-progress code (TL49; SpringBoard-2026-12-06-151237.ips)")
+        self.job(1, build_summary(), test_summary(extra=[retried]))
+        self.job(2, build_summary(), test_summary())
+        merge_ios_shards.join(self.ios, self.out, 2)
+        tests = self.joined("ios-ui-summary.txt")
+        self.assertTrue(tests.startswith("iOS UI tests: PASSED\n"), tests)
+        self.assertIn(retried + "\n", tests)
+
     def test_a_job_that_reported_nothing_is_named_and_the_others_passing_is_not_a_pass(self):
         self.job(1, build_summary(), test_summary())
         merge_ios_shards.join(self.ios, self.out, 2)
@@ -284,7 +295,7 @@ class SizeJobTests(JoinCase):
                 merge_shards.merge(root / "shards", root / "out", 1, root / "ios", 1, root / "size")
                 self.assertNotIn("Size", (root / "out" / "ios-summary.txt").read_text())
 
-    def test_merge_shards_passes_the_size_folder_on_and_the_command_line_takes_it_last(self):
+    def test_merge_shards_passes_the_size_folder_on_and_the_command_line_takes_it_as_an_option(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             (root / "shards").mkdir()
@@ -297,11 +308,14 @@ class SizeJobTests(JoinCase):
             shard.mkdir()
             (shard / "request.json").write_text('{"ios_size": true}')
             with contextlib.redirect_stdout(io.StringIO()):
-                merge_shards.main([str(root / "shards"), str(root / "out"), "1", str(root / "ios"), "1", str(root / "size")])
+                merge_shards.main(["--size", str(root / "size"), str(root / "shards"), str(root / "out"), "1",
+                                   str(root / "ios"), "1"])
             lines = (root / "out" / "ios-summary.txt").read_text().splitlines()
             self.assertEqual(merge_ios_shards.size_lines(lines), SIZE_LINES)
             with contextlib.redirect_stderr(io.StringIO()):
-                self.assertEqual(merge_shards.main(["a", "b", "1", "c", "1", "d", "e"]), 2)
+                # The size folder is no sixth argument any more, and the option needs its folder.
+                self.assertEqual(merge_shards.main(["a", "b", "1", "c", "1", "d"]), 2)
+                self.assertEqual(merge_shards.main(["a", "b", "1", "--size"]), 2)
 
 
 if __name__ == "__main__":

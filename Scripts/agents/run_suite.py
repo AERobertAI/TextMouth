@@ -166,7 +166,8 @@ IOS_FILES_NAMED = 30
 
 def report_interface_tests(folder):
     """Prints what the remote run's iPhone interface tests made (they press Play and type in the iOS Simulator, for a
-    full suite): their verdict and Executed line, then each failed test, named as the Mac's failures are. Prints nothing
+    full suite): their verdict and Executed line, then each failed test, named as the Mac's failures are, and each test
+    that passed only on a second try (its RETRIED line, after TL49's SpringBoard crash). Prints nothing
     when the run made no summary or was not asked for them. Like the iPhone build, it is information: the suite's
     verdict and exit status are the Mac tests'. The details are in ios-ui-summary.txt and ios-ui.log in `folder`."""
     found = _train.remote_ios_ui_result(Path(folder))
@@ -176,6 +177,8 @@ def report_interface_tests(folder):
     print(f"run_suite:{line[1:]}", flush=True)
     for failure in found[2]:
         print(f"run_suite:   {failure}", flush=True)
+    for retried in _train.remote_ios_retried(Path(folder)):
+        print(f"run_suite:   {retried}", flush=True)
 
 
 def report_ios_size(folder):
@@ -227,9 +230,15 @@ def run_remote(name, log, commit, cwd=None, ios_size=True):
         # the runner can deal its classes out: the area "all" is every test of the scheme (11,854 counted in
         # the sources, 11,853 run on the Mac on November 9, 2026), so the shards' classes add up to the suite.
         # It also asks for the iPhone app's size (a device build, measured), since this is the release check, unless
-        # `ios_size` is False: a merge's gate, whose branches each measured the size on their last train. In the workflow
-        # on main every iPhone job makes that device build when asked (14.6, 14.4, and 12.7 minutes in the three of run
-        # 45729639701), so a gate without it ends about a quarter of an hour sooner.
+        # `ios_size` is False: a merge's gate, whose branches each measured the size on their last train. The size job
+        # makes that device build once (until TL44 every iPhone job made it, 14.6, 14.4, and 12.7 minutes in the three of
+        # run 45729639701). In a full suite the size job is a sixth macOS job, which waits for the first of the other five
+        # to end (plan_shards.py), so a gate without it ends sooner by what the size job runs past the others: not yet
+        # measured.
+        # It never asks for the Mac app's size ("mac_size"). The gate of every push of main (check.yml, make check)
+        # already builds the Mac app as it ships and holds it to the size limits; the Mac's build would add an
+        # estimated 20 to 35 minutes to that waiting sixth job and likely make it the run's last; and splitting the Mac
+        # executable by library is a diagnosis, which a train with --mac-size makes when the size needs one.
         request = {"areas": ["all"], "classes": [], "full": True, "shards": shard.MAX_SHARDS, "ios_size": ios_size,
                    "requests": [{"agent": name, "head": commit}]}
         try:

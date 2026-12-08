@@ -15,7 +15,8 @@ there were several:
   a job of its own (run-ios-build.py --size-only), the jobs have none, and join_size adds the size job's to the joined summary.
 - ios-ui-summary.txt: the verdict is FAILED if any job's was (or a job reported nothing), else NOT RUN if any was, else PASSED
   if any job ran tests, else NOT ASKED. The Executed line and each bundle's count are the jobs' added up (a bundle no job
-  was asked for stays "not asked"); each FAILED, Skipped and Reason line is kept, in job order, with the job named in a Reason.
+  was asked for stays "not asked"); each FAILED, RETRIED (a test that passed on a second try, kept so that it stays in
+  sight), Skipped and Reason line is kept, in job order, with the job named in a Reason.
 - ios.log and ios-ui.log: the jobs' logs one after another, each under a heading.
 
 Python 3 standard library only, and importing it leaves no __pycache__ folder.
@@ -190,7 +191,7 @@ def join_tests(summaries, expected):
         if lines is None:
             out.append(f"Reason: iPhone job {number} of {expected} reported nothing (it failed before the tests, or was cancelled)")
             continue
-        out += [line for line in lines if line.startswith(("FAILED ", "Skipped "))]
+        out += [line for line in lines if line.startswith(("FAILED ", "RETRIED ", "Skipped "))]
         out += [f"Reason: job {number} of {expected}: {line.removeprefix('Reason: ')}" for line in lines if line.startswith("Reason: ")]
     return out
 

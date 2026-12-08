@@ -17,6 +17,7 @@ The reference pages are under `docs/` (see `README.md` and `ARCHITECTURE.md`).
 - [FEED-ITEMS-ADDENDUM-2026-10-07.md](FEED-ITEMS-ADDENDUM-2026-10-07.md): Addendum to FR11: a package per item, each feed its own small…
 - [FEED-ITEMS-RESEARCH-2026-10-07.md](FEED-ITEMS-RESEARCH-2026-10-07.md): Every feed item keeps its record (FR11)
 - [FORMAT-LIBRARIES-RESEARCH-2026-11-04.md](FORMAT-LIBRARIES-RESEARCH-2026-11-04.md): Readers for the formats iOS can't read, and for Kindle books (November…
+- [FORMATS-DEC7-2026-12-07.md](FORMATS-DEC7-2026-12-07.md): eBraille, talking-book chapter names, and folder import (FMT40, FMT63, FR79)
 - [FORMATS-RESEARCH-2026-10-17.md](FORMATS-RESEARCH-2026-10-17.md): New formats and export: research (October 17, 2026)
 - [FR53-IPHONE-FEEDS-RECORDING-EDITING-2026-11-27.md](FR53-IPHONE-FEEDS-RECORDING-EDITING-2026-11-27.md): Feeds, recording, and audio editing on the iPhone: plan (FR53)
 - [FR56-FEED-SYNC-2026-11-27.md](FR56-FEED-SYNC-2026-11-27.md): Syncing feeds between devices: design and phases (FR56)
@@ -33,15 +34,20 @@ The reference pages are under `docs/` (see `README.md` and `ARCHITECTURE.md`).
 - [NEXTBOOK-WINDOW-RESEARCH-2026-11-01.md](NEXTBOOK-WINDOW-RESEARCH-2026-11-01.md): Next book in this window (0.2.5), design note
 - [PAGES-RESEARCH-2026-10-21.md](PAGES-RESEARCH-2026-10-21.md): Pages across formats: research (October 21, 2026)
 - [PLAN-0.2.0-2026-10-23.md](PLAN-0.2.0-2026-10-23.md): The plan for the official 0.2.0 install (October 23, 2026)
+- [RENDERED-VIEW-2026-12-06.md](RENDERED-VIEW-2026-12-06.md): The book as an HTML page in the reader: design (FR78)
+- [RENDERED-VIEW-BUILD-2026-12-07.md](RENDERED-VIEW-BUILD-2026-12-07.md): The formatted Book content: the build plan in six phases (FR78)
 - [RSS-READER-RESEARCH-2026-10-03.md](RSS-READER-RESEARCH-2026-10-03.md): A podcast and article reader fed by RSS and Atom feeds
 - [SETTINGS-SCOPES-PLAN-2026-11-15.md](SETTINGS-SCOPES-PLAN-2026-11-15.md): Speech and playback settings for a feed, folder, or Reading List (FR23)
 - [SHORTCUT-LABELS-RESEARCH-2026-11-15.md](SHORTCUT-LABELS-RESEARCH-2026-11-15.md): Menu and context menu items that show their keyboard shortcuts (FR22)
 - [SPEECH-MESSAGES-2026-12-03.md](SPEECH-MESSAGES-2026-12-03.md): Spoken messages in categories, and what apps can tell about VoiceOver (FR75)
 - [SPEECH-TESTS-PLAN-2026-11-28.md](SPEECH-TESTS-PLAN-2026-11-28.md): Tests of real speech synthesis: a plan, after B31
 - [STRINGS-SYSTEM-DESIGN-2026-11-21.md](STRINGS-SYSTEM-DESIGN-2026-11-21.md): TextMouth's own interface strings: IDs, one compressed pack, overrides, a picker (FR39)
+- [SWIFT-REFLECTION-LIBRARIES-2026-12-05.md](SWIFT-REFLECTION-LIBRARIES-2026-12-05.md): The six libraries without reflection metadata: measured on both apps
+- [SWIFT-REFLECTION-METADATA-2026-11-23.md](SWIFT-REFLECTION-METADATA-2026-11-23.md): What reads Swift's reflection metadata, and whether TextMouth can ship without it
 - [TEXT-ANCHORS-ADDENDUM-2026-10-10.md](TEXT-ANCHORS-ADDENDUM-2026-10-10.md): Addendum to T06: finding places again by diff when a book's text…
 - [TEXT-ANCHORS-RESEARCH-2026-10-10.md](TEXT-ANCHORS-RESEARCH-2026-10-10.md): Reading places that survive re-extraction (T06)
 - [TITLE-ARTICLES-RESEARCH-2026-11-13.md](TITLE-ARTICLES-RESEARCH-2026-11-13.md): Leading articles in the Library: research and design
 - [TRANSCRIPT-CLEANUP-RESEARCH-2026-10-04.md](TRANSCRIPT-CLEANUP-RESEARCH-2026-10-04.md): Which words the recognizer gets wrong, and what a cleanup can fix
 - [TRANSCRIPTION-RESEARCH-2026-10-03.md](TRANSCRIPTION-RESEARCH-2026-10-03.md): Transcribing audio with Apple's on-device speech APIs
+- [VOICEOVER-TESTS-2026-12-07.md](VOICEOVER-TESTS-2026-12-07.md): VoiceOver tests on GitHub, iPhone and Mac: probe results (TL50)
 - [WINDOW-SLEEP-TIMER-DESIGN-2026-11-13.md](WINDOW-SLEEP-TIMER-DESIGN-2026-11-13.md): The sleep timer, one for each reader window: design (November 13, 2026)

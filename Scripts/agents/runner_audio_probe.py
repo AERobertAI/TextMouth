@@ -31,11 +31,14 @@ def say(text):
     print("AUDIOPROBE " + text, flush=True)
 
 
-def run(command, seconds=COMMAND_SECONDS):
-    """Runs `command`; returns (exit status, or None when it timed out or could not start; its output). Never raises."""
+def run(command, seconds=COMMAND_SECONDS, environment=None, capture=True):
+    """Runs `command` in `environment` (this process's own when None); returns (exit status, or None when it timed out or
+    could not start; its output). With `capture` false the command's output goes straight to this job's log instead, so a
+    program stopped at its limit keeps what it printed, and the output returned is empty. Shared by the probes (the
+    accessibility and VoiceOver ones import this module for it). Never raises."""
     try:
-        result = subprocess.run(command, capture_output=True, text=True, timeout=seconds)
-        return result.returncode, (result.stdout + result.stderr).strip()
+        result = subprocess.run(command, capture_output=capture, text=True, timeout=seconds, env=environment)
+        return result.returncode, ((result.stdout or "") + (result.stderr or "")).strip()
     except subprocess.TimeoutExpired:
         return None, "(timed out)"
     except OSError as error:

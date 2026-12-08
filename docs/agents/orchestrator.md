@@ -15,6 +15,19 @@ The orchestrator itself may run on Opus too; the launches still name the model.
 The usage script's `binding` window can then be a weekly cap scoped to one model, such as "Weekly (Fable)", which Opus work does not count.
 Read only the unscoped windows ("5-hour session", "Weekly (all models)"), watch them with `Scripts/agents/usage-watch-unscoped.py <left%>` as a background task, and say in every launch message that the scoped window does not apply, or an agent following the usage rule stops at once.
 
+## Fable builds, Opus waits
+<!-- id: fable-builds-opus-waits; keys: Fable, handoff note, train wait, prompt cache, checker, Opus, Sonnet; src: Scripts/agents/build-train.py, Scripts/agents/wait-for-result.py -->
+
+When the user asks for a Fable agent to build or review, it hands off before any train wait, so that its prompt cache stays warm (the user's wish).
+- The Fable agent codes until the type-checks are clean, requests a train, writes a handoff note in its report, and stops without waiting.
+  The note gives the branch, its tip, the train request, what to watch, and the known risks.
+- The orchestrator then starts a fresh Opus agent (Sonnet for mechanical work) with the note, to wait for the train, fix its failures, and report.
+- When a train only confirms, with no fix expected, no agent waits: the orchestrator runs `wait-for-result.py` in the background and starts an Opus fixer only if the train fails.
+- A Fable agent stops its own background waits before it reports, or it wakes again on Fable when they end.
+- The reason: a train takes about 50 minutes, often over an hour with the queue, and the prompt cache lasts an hour; resuming a long Fable agent then rereads its whole context at full price (700,000 to 800,000 tokens a resume, as measured).
+- A Fable agent idle for more than an hour is never resumed; a fresh agent starts from its note.
+- Reviews split the same way: a Fable checker reviews and fixes, requests the train, and hands off to an Opus agent that waits.
+
 ## One brief per task
 <!-- id: one-brief-per-task; keys: brief, wave, launch message, origin/main, shared contract, core branch, issuelib assign; src: .claude/skills/issue-library/scripts/issuestore.py -->
 
@@ -150,7 +163,9 @@ The jobs that wait go first come, first served: a waiting job takes a ticket in 
 `python3 -I Scripts/agents/run_locked.py NAME COMMAND...` runs one command under the lock and exits with its status.
 `python3 -I Scripts/agents/run_suite.py NAME LOG` runs the full hosted suite under the lock from the checkout to test (as a background task), ends an xcodebuild that outlives its tests, prints the log's Executed line, and exits 0 only when every test passed.
 `run_suite.py --remote COMMIT NAME LOG` runs the same suite on GitHub for COMMIT's tree, takes no heavy-work lock, writes the run's log to LOG, and judges it the same way (exit 4: the push or the run failed, not the tests; exit 3: a train held TestBuild throughout).
-It also measures the iPhone app's size, as the release check; `--no-ios-size` after COMMIT leaves that out for a merge's gate, whose branches each measured it on their last train, and ends about 14 minutes sooner.
+It also measures the iPhone app's size, as the release check; `--no-ios-size` after COMMIT leaves that out for a merge's gate, whose branches each measured it on their last train.
+The size job makes that measurement beside the other jobs, as a full suite's sixth macOS job, which waits for a runner; how much sooner a gate without it ends is not yet measured.
+It never asks for the Mac app's size, which the gate of every push of main already holds to the limits; a train with `--mac-size` measures it.
 `python3 -I Scripts/agents/copy_phases.py A.pbxproj B.pbxproj` says whether two projects copy the same files to the same places.
 `Scripts/agents/regenerate-project.py` is what `make generate` runs.
 Their tests are in `Scripts/agents/tests`.
@@ -199,7 +214,7 @@ The testing and compiling can run on GitHub Actions instead of this Mac's CPU.
 `.github/workflows/test-build.yml` runs only for a push to the branch `TestBuild` of the public repository (`AERobertAI/TextMouth`), with a read-only token, no secrets, and GitHub's own pinned actions.
 A remote train (`build-train.py run --remote`, or `loop --remote`) merges the requests here as always, then pushes the merged tree plus `.github/test-request.json` to `TestBuild` with `--force`.
 Nothing else is ever pushed (`Scripts/agents/github_run.py` builds the refspec itself and refuses a tree holding a path under `build/`, `humanQuestions/`, or `humanReports/`).
-It waits for that commit's run, found by its SHA, for up to 125 minutes, downloads the run's artifact into the train's folder (`run.log`, `run-summary.txt`, `remote-N/`), and reports from it exactly as a local train does.
+It waits for that commit's run, found by its SHA, for up to 140 minutes, downloads the run's artifact into the train's folder (`run.log`, `run-summary.txt`, `remote-N/`), and reports from it exactly as a local train does.
 The test command is made in one place, `Scripts/agents/test_command.py`, which the local train, `run_suite.py`, and the runner script (`Scripts/agents/run-on-runner.py`) all call.
 A remote train takes no heavy-work lock, skips the disk check and the iOS census, and shares the train's own lock with a remote suite, since a newer push to `TestBuild` cancels the older run.
 If its push or run fails, it puts every request back in the queue, tells each agent and the orchestrator, and the loop waits 15 minutes before the next try.
@@ -214,7 +229,7 @@ Each remote result says which of an agent's requested tests were among them ("No
 A remote suite is therefore not the last check before a release: run those on this Mac too, with a local `build-train.py run`, which takes the heavy-work lock.
 A push to `TestBuild` also refuses a tree whose `.github/workflows/` or `.github/actions/` differs from origin's main, once origin's main holds `test-build.yml`.
 Origin's main has held it since 0.4.10 (a1214dc0): **the guard is on**, so a workflow or action change runs on `TestBuild` only after it is on GitHub's main.
-A push waits, up to 125 minutes, while another run is queued or going on `TestBuild` (a newer push cancels the older run), and fails, pushing nothing, if the branch stays busy; so a train, a remote suite, and a hand-sent run take turns, and a train leaves 5 minutes after a request.
+A push waits, up to 140 minutes, while another run is queued or going on `TestBuild` (a newer push cancels the older run), and fails, pushing nothing, if the branch stays busy; so a train, a remote suite, and a hand-sent run take turns, and a train leaves 5 minutes after a request.
 The jobs are in `.github/workflows/tests.yml`, which `test-build.yml` (a push to `TestBuild`) and `check.yml` (main and pull requests) both call, and each run also builds the iPhone app and its UI-test bundle for the iOS Simulator (`Scripts/agents/run-ios-build.py`).
 A train's result and `run_suite.py --remote` list its errors by file, and the iPhone build's errors never change the tests' verdict.
 The train's verdict does count the iPhone tests ("FAILED (iPhone tests)"), and the board post counts the agent's Mac and iPhone failures apart.

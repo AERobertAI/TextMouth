@@ -100,6 +100,7 @@ Speech, for text books.
   The count is forgotten by a word reported past the place (forgetIdleRecoveries(passedBy:), DIRECT_IDLE_PLACE_PASSED; a word at the place itself is not past it), by stop(), and as speech pauses after the stalls.
   Never by an utterance's start, which shows that the synthesizer can start, not that it speaks.
   The third idle at the place calls pauseAfterStalls(at:because:) with .wentIdle (DIRECT_IDLE_STALLED), which pauses speech as a start stall does, with the same reader settlement and announcement, and forgets both watchdogs' records.
+  A start heard from an utterance speech let go of, and one heard while speech is paused, are handled in [Speech starts after a stop or a pause](media-playback-speech-stops.md).
 
 #### A refused text
 <!-- id: speech-refused-text; keys: refusal; src: TextMouth/Services/SpeechService.swift -->
