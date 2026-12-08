@@ -1,4 +1,6 @@
 import Foundation
+import TextMouthBase
+import TextMouthParsers
 
 /// The words of the Record window and its commands (FR04): what each
 /// control shows, what VoiceOver speaks for it and a braille display shows,

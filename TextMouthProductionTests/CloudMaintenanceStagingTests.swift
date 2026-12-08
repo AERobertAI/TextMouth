@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Where imports build the packages they publish (FR02, `ImportStaging`):
 /// in this Mac's Import Staging folder while the data directory shares its

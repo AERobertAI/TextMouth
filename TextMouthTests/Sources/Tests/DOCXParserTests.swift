@@ -3,6 +3,7 @@ import Foundation
 import ZIPFoundation
 
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Production-backed adapters retaining the legacy scenario bodies and names.
 private func parseDOCXMetadata(from url: URL) throws -> DOCXMetadata {

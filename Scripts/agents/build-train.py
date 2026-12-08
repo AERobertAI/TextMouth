@@ -91,6 +91,7 @@ import merge_ios_shards  # noqa: E402
 import repo_paths  # noqa: E402
 import runner_skips  # noqa: E402
 import shard  # noqa: E402
+import test_bundles  # noqa: E402
 import test_command  # noqa: E402
 import test_tries  # noqa: E402
 
@@ -192,9 +193,10 @@ def known_names(cwd):
 
 
 def methods_in(cls, cwd):
-    """The test methods the class `cls` declares in the checkout at `cwd`: a Mac class's, from its file (as
-    run-area.py reads them), and an iPhone class's, from the iPhone bundles' sources. A class that is both has both."""
-    hosted = testkit.hosted_test_classes(Path(cwd)).get(cls)
+    """The test methods the class `cls` declares in the checkout at `cwd`: a Mac class's, from its file in either Mac
+    bundle (as run-area.py reads them), and an iPhone class's, from the iPhone bundles' sources. A class that is both
+    has both."""
+    hosted = testkit.mac_test_classes(Path(cwd)).get(cls)
     mac = testkit.declared_methods(Path(cwd), hosted) if hosted else []
     return list(dict.fromkeys(mac + ios_ui_tests.methods_of(cls, cwd)))
 
@@ -425,12 +427,17 @@ def errors_in_branch(errors, base, commit):
 
 def tests_have_ended(log):
     """Whether a run's log ends with its last test suite's summary, so that all
-    its results are already written and only xcodebuild's own wrapping up is left."""
+    its results are already written and only xcodebuild's own wrapping up is left.
+
+    A run of several test bundles (TL43) starts the next bundle's root suite after
+    one bundle's summary, and the bundle after it may be quiet in a long test: the
+    summary must be the tail's last suite line, with no suite started after it."""
     with open(log, "rb") as handle:
         handle.seek(0, os.SEEK_END)
         handle.seek(max(0, handle.tell() - 4096))
         tail = handle.read().decode("utf-8", "replace")
-    return re.search(r"Test Suite '(Selected tests|All tests)' (passed|failed) at", tail) is not None
+    summaries = list(re.finditer(r"Test Suite '(Selected tests|All tests)' (passed|failed) at", tail))
+    return bool(summaries) and re.search(r"Test Suite '[^']*' started at", tail[summaries[-1].end():]) is None
 
 
 def tests_all_passed(log):
@@ -443,13 +450,23 @@ def tests_all_passed(log):
     TEST FAILED. So a restart anywhere in the log means not passed.
 
     A run that retries failing tests prints a `failed` suite line though every test finally passed (a test
-    that failed on try 1 and passed on try 2 fails its suite), so there the tests' own last results decide."""
+    that failed on try 1 and passed on try 2 fails its suite), so there the tests' own last results decide.
+
+    A run of several test bundles (TL43) closes each bundle under a root suite of its own, so the last root suite
+    speaks for the last bundle alone: a bundle whose own suite failed (test_bundles.py) is not passed, unless the run
+    retries and every test's last result passed. And a run stopped inside a bundle, whose suite started and never
+    ended, is not passed, whatever the bundles before it said; xcodebuild prints TEST SUCCEEDED only when every
+    bundle ended, so a log with it is judged by its suites alone, as before."""
     text = Path(log).read_text(encoding="utf-8", errors="replace")
     if "Restarting after unexpected exit, crash, or test timeout" in text:
         return False
-    if re.search(r"Test Suite '(Selected tests|All tests)' passed at", text[-4096:]) is not None:
+    lines = text.splitlines()
+    if "** TEST SUCCEEDED **" not in text[-4096:] and test_bundles.unfinished(lines):
+        return False
+    bundle_failed = test_bundles.any_failed(test_bundles.bundle_totals(lines))
+    if not bundle_failed and re.search(r"Test Suite '(Selected tests|All tests)' passed at", text[-4096:]) is not None:
         return True
-    if not test_tries.has_retries(text) or test_tries.last_suite_verdict(text) != "failed":
+    if not test_tries.has_retries(text) or (test_tries.last_suite_verdict(text) != "failed" and not bundle_failed):
         return False
     found = test_tries.outcomes(text)
     return bool(found) and all(outcome.result != "failed" for outcome in found.values())

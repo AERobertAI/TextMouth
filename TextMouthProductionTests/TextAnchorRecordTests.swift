@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The fields that carry saved places' anchors (T06): a reading position's
 /// and a bookmark's anchor, and a book's skipped headings, kept in step

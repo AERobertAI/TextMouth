@@ -1,6 +1,7 @@
 import Foundation
 
 @testable import TextMouth
+@testable import TextMouthParsers
 
 private func parseEPUB(url: URL) throws -> DocumentContent {
     try EPUBParser.parse(url: url)

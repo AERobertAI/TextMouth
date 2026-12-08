@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Names in Office XML
 
@@ -13,11 +14,11 @@ import Foundation
 /// each `xmlns:` declaration and turns a name whose prefix is bound to a
 /// namespace the format knows into the name with the usual prefix. A reader
 /// then matches `text:p` and `text:style-name` only.
-struct OfficeNameScope {
+package struct OfficeNameScope {
     /// The prefix each namespace of the format is read as.
     private let usualPrefixes: [String: String]
 
-    init(usualPrefixes: [String: String]) {
+    package init(usualPrefixes: [String: String]) {
         self.usualPrefixes = usualPrefixes
     }
 
@@ -45,7 +46,7 @@ struct OfficeNameScope {
 
     /// Opens an element whose attributes are `attributes`, noting any
     /// namespace declarations they hold.
-    mutating func enter(_ attributes: [String: String]) {
+    package mutating func enter(_ attributes: [String: String]) {
         var made: [Change] = []
         for (name, uri) in attributes {
             if name == "xmlns" {
@@ -66,7 +67,7 @@ struct OfficeNameScope {
     }
 
     /// Closes the element opened last, undoing its declarations.
-    mutating func leave() {
+    package mutating func leave() {
         guard let made = changes.popLast() else { return }
         for change in made.reversed() {
             if let prefix = change.prefix {
@@ -79,7 +80,7 @@ struct OfficeNameScope {
 
     /// The name of an element, as written, with its prefix translated to the
     /// usual one; a name without a prefix is in the default namespace.
-    func usualElement(_ name: String) -> String {
+    package func usualElement(_ name: String) -> String {
         guard let colon = name.firstIndex(of: ":") else {
             return defaultPrefix.map { $0 + ":" + name } ?? name
         }
@@ -88,7 +89,7 @@ struct OfficeNameScope {
 
     /// `name` (an attribute's, as written) with its prefix translated to the
     /// usual one. An attribute without a prefix is in no namespace.
-    func usual(_ name: String) -> String {
+    package func usual(_ name: String) -> String {
         guard !translations.isEmpty, let colon = name.firstIndex(of: ":") else { return name }
         return usual(name, colon: colon)
     }
@@ -99,7 +100,7 @@ struct OfficeNameScope {
     }
 
     /// `attributes` with every name translated.
-    func usual(_ attributes: [String: String]) -> [String: String] {
+    package func usual(_ attributes: [String: String]) -> [String: String] {
         guard !translations.isEmpty else { return attributes }
         var result: [String: String] = [:]
         for (name, value) in attributes { result[usual(name)] = value }
@@ -130,14 +131,14 @@ struct OfficeNameScope {
 /// `TextutilConverter.Failure.unreadable`, the sentence TextMouth has always
 /// given for a document it cannot read, naming the format it was read as;
 /// a spreadsheet's reader gives its own.
-class OfficeXMLReader: PackageSAXParser {
+package class OfficeXMLReader: PackageSAXParser {
     /// The deepest nesting of elements read. Office text nests a dozen
     /// levels in a long table of lists. The parser itself reads far deeper
     /// (5,000 levels parse on this Mac), so this limit is the only guard.
     private static let deepestNesting = 200
 
     /// How many elements are open.
-    private(set) var depth = 0
+    package private(set) var depth = 0
 
     /// The depth of the element whose subtree is being skipped, if any.
     private var skippedDepth: Int?
@@ -148,7 +149,7 @@ class OfficeXMLReader: PackageSAXParser {
     /// The error of a part that is damaged, declares a document type, or
     /// nests too deeply: the sentence of a document of its format that
     /// cannot be read.
-    let unreadable: Error
+    package let unreadable: Error
 
     /// The error a subclass ended the read with, if any.
     private var failure: Error?
@@ -159,7 +160,7 @@ class OfficeXMLReader: PackageSAXParser {
     /// Prepares to read `data`, the part at `file` in the package, whose
     /// names have the prefixes `usualPrefixes` (namespace to prefix), ending
     /// the read of a part that cannot be read with `unreadable`.
-    init(data: Data, file: String, unreadable: Error, usualPrefixes: [String: String]) {
+    package init(data: Data, file: String, unreadable: Error, usualPrefixes: [String: String]) {
         self.unreadable = unreadable
         names = OfficeNameScope(usualPrefixes: usualPrefixes)
         super.init(data: data, file: file) { _, _ in unreadable }
@@ -168,7 +169,7 @@ class OfficeXMLReader: PackageSAXParser {
     /// Prepares to read `data`, the part at `file` in the package, as a
     /// document of `format`, one of the formats textutil read once, whose
     /// sentence for a document that cannot be read names that format.
-    init(data: Data, file: String, format: TextutilInputFormat, usualPrefixes: [String: String]) {
+    package init(data: Data, file: String, format: TextutilInputFormat, usualPrefixes: [String: String]) {
         let unreadable = TextutilConverter.Failure.unreadable(format)
         self.unreadable = unreadable
         names = OfficeNameScope(usualPrefixes: usualPrefixes)
@@ -181,7 +182,7 @@ class OfficeXMLReader: PackageSAXParser {
     /// - Throws: `unreadable` for markup that is damaged, declares a
     ///   document type, or nests too deeply, and whatever error a subclass
     ///   ended the read with.
-    final func read() throws {
+    package final func read() throws {
         // No part has a document type declaration (entities declared there
         // can expand into gigabytes). It is found in the raw bytes, in any
         // encoding (`XMLInputGuard`). A start tag too long for the parser
@@ -211,7 +212,7 @@ class OfficeXMLReader: PackageSAXParser {
     }
 
     /// Ends the read with `error`, which `read()` throws.
-    final func fail(_ error: Error) {
+    package final func fail(_ error: Error) {
         guard failure == nil else { return }
         failure = error
         running?.abortParsing()
@@ -224,13 +225,13 @@ class OfficeXMLReader: PackageSAXParser {
     /// the part (a sheet cut at its row limit, a title that comes before the
     /// text), and `read()` returns as if the part had ended there. What
     /// follows in the part is neither parsed nor checked for damage.
-    final func finishEarly() {
+    package final func finishEarly() {
         fail(FinishedEarly())
     }
 
     /// Skips the element being started and everything inside it: the
     /// subclass hears of neither its content nor its end.
-    final func skipSubtree() {
+    package final func skipSubtree() {
         if skippedDepth == nil { skippedDepth = depth }
     }
 
@@ -238,17 +239,17 @@ class OfficeXMLReader: PackageSAXParser {
 
     /// An element starts. `name` and `attributes` are read by namespace
     /// (`OfficeNameScope`).
-    func startElement(_ name: String, attributes: [String: String]) {}
+    package func startElement(_ name: String, attributes: [String: String]) {}
 
     /// An element ends.
-    func endElement(_ name: String) {}
+    package func endElement(_ name: String) {}
 
     /// Text inside the element open now.
-    func characters(_ text: String) {}
+    package func characters(_ text: String) {}
 
     // MARK: XMLParserDelegate
 
-    final func parser(
+    package final func parser(
         _ parser: XMLParser,
         didStartElement elementName: String,
         namespaceURI: String?,
@@ -272,7 +273,7 @@ class OfficeXMLReader: PackageSAXParser {
         startElement(names.usualElement(elementName), attributes: names.usual(attributeDict))
     }
 
-    final func parser(
+    package final func parser(
         _ parser: XMLParser,
         didEndElement elementName: String,
         namespaceURI: String?,
@@ -291,7 +292,7 @@ class OfficeXMLReader: PackageSAXParser {
         endElement(names.usualElement(elementName))
     }
 
-    final func parser(_ parser: XMLParser, foundCharacters string: String) {
+    package final func parser(_ parser: XMLParser, foundCharacters string: String) {
         running = parser
         // A paragraph of millions of characters arrives in a few calls.
         stopIfCancelled()
@@ -299,7 +300,7 @@ class OfficeXMLReader: PackageSAXParser {
         characters(string)
     }
 
-    final func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
+    package final func parser(_ parser: XMLParser, foundCDATA CDATABlock: Data) {
         running = parser
         guard skippedDepth == nil, let text = String(data: CDATABlock, encoding: .utf8) else { return }
         characters(text)

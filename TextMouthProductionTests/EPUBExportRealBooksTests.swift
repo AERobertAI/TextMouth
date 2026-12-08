@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// Real books through the EPUB export (FMT28): each book of `TestData/` is
 /// imported as the library imports it, exported as an EPUB the way the dialog

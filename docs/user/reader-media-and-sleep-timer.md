@@ -60,13 +60,13 @@ Saving a book's metadata, in its window or the Library window, or any other chan
 So a save never takes the AirPods from the app or the book you were listening to.
 
 ## The sleep timer
-<!-- id: reader-windows-sleep-timer; keys: sleep timer sheet, Stop At, presets, minutes, SleepTimerService, SleepTimerView; src: TextMouth/Services/SleepTimerService.swift, TextMouth/Views/Reader/SleepTimerView.swift, TextMouth/Models/DocumentContent.swift -->
+<!-- id: reader-windows-sleep-timer; keys: sleep timer sheet, Stop At, presets, minutes, SleepTimerService, SleepTimerView; src: TextMouth/Services/SleepTimerService.swift, TextMouth/Views/Reader/SleepTimerView.swift, TextMouth/Models/SleepTimerDuration.swift -->
 
 The sleep timer runs for a set number of minutes, a preset or typed, or stops at a place in the book: its sheet's Stop At section sets one that stops at the end of the heading, or at the end of the book, for text books and audiobooks alike.
 Headings are one concept for any book: where the next heading of any level begins, as Next Heading finds it, or the book ends, in a text book of any format or an audiobook, whose chapters, tracks, and chapter markers are its headings.
 
 ### End of heading
-<!-- id: reader-end-heading; keys: End of chapter, End of document, stop at heading, Restart Sleep Timer, chapter end; src: TextMouth/Services/SleepTimerService.swift, TextMouth/Models/DocumentContent.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
+<!-- id: reader-end-heading; keys: End of chapter, End of document, stop at heading, Restart Sleep Timer, chapter end; src: TextMouth/Services/SleepTimerService.swift, TextMouth/Models/SleepTimerDuration.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
 
 End of heading pauses playback where the heading playing ends:
 

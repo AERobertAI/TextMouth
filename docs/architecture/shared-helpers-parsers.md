@@ -4,9 +4,9 @@
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 
 ## ImportCancellation.throwIfCancelled
-<!-- id: importcancellation-throwifcancelled; keys: cooperative cancellation, abort import, long loop, cancel check; src: TextMouth/Services/ArchiveExtraction.swift -->
+<!-- id: importcancellation-throwifcancelled; keys: cooperative cancellation, abort import, long loop, cancel check; src: TextMouth/Base/ImportCancellation.swift -->
 
-ImportCancellation.throwIfCancelled() (Services/ArchiveExtraction.swift): the one question a reader that starts no helper process asks to hear Cancel in the import overlay.
+ImportCancellation.throwIfCancelled() (Base/ImportCancellation.swift): the one question a reader that starts no helper process asks to hear Cancel in the import overlay.
 It throws ImportCancelled, as a cancelled textutil conversion ends, and does nothing outside an import (a reader window, startup maintenance, Redo Text Extraction).
 Call it in a loop of a reader that can run long.
 The rich text, DOCX, MOBI, KFX, OpenDocument, Word 2003 XML, and Word 97-2003 readers ask it.
@@ -121,7 +121,7 @@ A test binds others with `MarkupGuard.$limits.withValue(_:operation:)`, a task-l
   The most in a real document is 1,300.
 
 ## Feed discovery's nesting limit
-<!-- id: feed-discovery-nesting-limit; keys: feed autodiscovery, link rel alternate, HTML page, discover feeds, web page; src: TextMouth/Services/Feeds/FeedDiscovery.swift -->
+<!-- id: feed-discovery-nesting-limit; keys: feed autodiscovery, link rel alternate, HTML page, discover feeds, web page; src: TextMouth/Feeds/FeedDiscovery.swift -->
 
 Feed discovery (`FeedDiscovery.deepestNesting`) has a limit of its own, 512, passed as `deepestNesting`, because it walks the page with a stack of its own and converts nothing.
 What still calls itself for each level is SwiftSoup's own recursion, which reads at least 3,002 levels in Release and 2,002 in debug, so at 512 the deepest tree is 1,026.
@@ -156,20 +156,20 @@ KF8Book and KF8Layout call no SwiftSoup parse of their own, which the policy tes
 KF8 also ends in MOBIParser.preparedBook, where a section that continues the chapter before it (Section.continuesPrevious) is joined to it.
 
 ## ByteSearch and String.forEachCharacter
-<!-- id: bytesearch-foreachcharacter; keys: memchr, containsUTF8Byte, containsByte, splitAtLineFeeds, white space count, import speed-up, Character stepping; src: TextMouth/Parsers/ByteSearch.swift, TextMouth/Models/DocumentContent.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthProductionTests/ByteSearchTests.swift, TextMouthProductionTests/ImportSpeedUpPinTests.swift -->
+<!-- id: bytesearch-foreachcharacter; keys: memchr, containsUTF8Byte, containsByte, splitAtLineFeeds, white space count, import speed-up, Character stepping; src: TextMouth/Parsers/ByteSearch.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthProductionTests/ByteSearchTests.swift, TextMouthModuleTests/ImportSpeedUpPinTests.swift -->
 
 `ByteSearch.contains(_:in:count:)` (Parsers/ByteSearch.swift) is the C library's `memchr`, and three extensions give its answer the shape a reader needs: `String.containsUTF8Byte(_:)`, `Data.containsByte(_:)`, and `String.splitAtLineFeeds()`.
 Each gives exactly the answer of the plain walk it replaces (`utf8.contains`, `contains`, and `split(separator: "\n", omittingEmptySubsequences: false)`); a string that is not contiguous UTF-8 is walked as before, so the answer never depends on how the text is stored.
 Callers: the text decoders' ESC (0x1B) and carriage return (0x0D) tests, the plain text reader's form feed (0x0C) test, and the DOCX converter's split of each run.
 `splitAtLineFeeds()` relies on a line feed Character being a 0x0A byte that no carriage return precedes, so a string with no 0x0A byte is the one line it is.
 
-`String.forEachCharacter(_:)` (Models/DocumentContent.swift) steps a string's Characters over its UTF-8 bytes and says for each whether it is white space.
+`String.forEachCharacter(_:)` (Parsers/DocumentContent.swift) steps a string's Characters over its UTF-8 bytes and says for each whether it is white space.
 An ASCII byte followed by another ASCII byte, or by the end, is a whole Character and is judged alone; CR LF is stepped as one; any other Character is read whole from its first byte.
 The word count of a book's text and the RTF heading census use it, and both give the count the Character split gives.
 `ByteSearchTests` and `ImportSpeedUpPinTests` compare each with the plain expression on random texts, and on the edge cases by name.
 
 ## PlainTextLines
-<!-- id: plaintextlines; keys: newlines, trimming, line split, plain text import, CharacterSet.newlines; src: TextMouth/Parsers/PlainTextLines.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthProductionTests/PlainTextLinesTests.swift -->
+<!-- id: plaintextlines; keys: newlines, trimming, line split, plain text import, CharacterSet.newlines; src: TextMouth/Parsers/PlainTextLines.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthModuleTests/PlainTextLinesTests.swift -->
 
 `PlainTextLines.trimmedLines(of:)` (Parsers/PlainTextLines.swift) splits a plain text book into its trimmed lines in one pass over its UTF-8 bytes.
 It makes what `components(separatedBy: .newlines)` and `trimmingCharacters(in: .whitespaces)` made: a line ends at each scalar of `CharacterSet.newlines` (U+000A to U+000D, U+0085, U+2028, and U+2029), each by itself, and the text always has a last line, empty when it ends with a line ending.
@@ -188,7 +188,7 @@ An index is a picture of the tree when it was made, so it is made again after an
 `EPUBXMLIndexTests` keeps the old XPath as the reference and compares the two on 1,000 random packages, the container, an NCX, and a 2,000-deep document.
 
 ## Blank chapters and EPUB types by name
-<!-- id: blank-chapters-epub-types-by-name; keys: holdsOnlyWhitespaceAndPageMarkers, typeAttributeNames, ReadingFlow.typeNames, epub:type, page marker, blank chapter; src: TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/MarkdownPageMarker.swift, TextMouthProductionTests/EPUBBlankChapterTests.swift, TextMouthProductionTests/PublicationSemanticsTypeNamesTests.swift -->
+<!-- id: blank-chapters-epub-types-by-name; keys: holdsOnlyWhitespaceAndPageMarkers, typeAttributeNames, ReadingFlow.typeNames, epub:type, page marker, blank chapter; src: TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/PublicationSemantics.swift, TextMouth/Parsers/MarkdownPageMarker.swift, TextMouthModuleTests/EPUBBlankChapterTests.swift, TextMouthModuleTests/PublicationSemanticsTypeNamesTests.swift -->
 
 `EPUBParser.holdsOnlyWhitespaceAndPageMarkers(_:)` says a converted chapter is blank by reading it from its start, skipping white space and page markers, until the first other character.
 A marker is `MarkdownPageMarker.prefix`, one or more characters that are neither "<" nor ">", and `MarkdownPageMarker.suffix`; a chapter with words is judged by its first few characters, and no copy of it is made.

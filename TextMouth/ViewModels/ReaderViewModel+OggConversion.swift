@@ -1,3 +1,5 @@
+import TextMouthBase
+
 #if os(macOS)
 import AppKit
 #else

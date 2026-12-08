@@ -1,10 +1,10 @@
 # The diagnostic logs
-<!-- id: library-logs-diagnostic-logs; keys: log files, debug log, diagnostics, troubleshooting; src: TextMouth/Services/DiagnosticLog.swift, TextMouth/Services/LogWriter.swift, TextMouth/Views/Settings/LogsSettingsSection.swift -->
+<!-- id: library-logs-diagnostic-logs; keys: log files, debug log, diagnostics, troubleshooting; src: TextMouth/Base/DiagnosticLog.swift, TextMouth/Services/LogWriter.swift, TextMouth/Views/Settings/LogsSettingsSection.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 
 ## The Logs folder
-<!-- id: logs-folder; keys: privacy, no book text, redaction, log contents; src: TextMouth/Services/DiagnosticLog.swift, TextMouth/Services/LogWriter.swift, TextMouth/Services/TextMouthPaths.swift -->
+<!-- id: logs-folder; keys: privacy, no book text, redaction, log contents; src: TextMouth/Base/DiagnosticLog.swift, TextMouth/Services/LogWriter.swift, TextMouth/Services/TextMouthPaths.swift -->
 
 Logs: the diagnostic logs, which TextMouth writes here unless Storage settings put them on this Mac, so they sit beside your books, move with the library, and sync with it when it is in the cloud.
 They never hold your substitution rules, and they name files by their place inside the data directory or this Mac's TextMouth folder.
@@ -20,7 +20,7 @@ A transcript is a book's text too:
 A feed is named by its host, never by its whole address, which can carry a private feed's token.
 
 ## textmouth_debug.log, the main log
-<!-- id: textmouth-debug-log-main-log; keys: log lines, events, troubleshooting, speech refusal, Where Am I; src: TextMouth/Services/DiagnosticLog.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/FileImportService.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Services/LibraryPersistenceService.swift -->
+<!-- id: textmouth-debug-log-main-log; keys: log lines, events, troubleshooting, speech refusal, Where Am I; src: TextMouth/Base/DiagnosticLog.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/FileImportService.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Services/LibraryPersistenceService.swift -->
 
 textmouth_debug.log, the main log.
 - Its PLAYBACK_STOPPED_AFTER_REFUSAL line tells of a reader that stopped at a passage the speech engine refused,
@@ -41,7 +41,7 @@ Its LIBRARY_ROWS_KEPT line tells, when library.json is read, how many of its row
 The debug log names these playback events: AUDIO_PLAYBACK_STALLED (a player whose time stopped moving), AUDIO_MEMORY_RUNAWAY (the memory guard stopping playback or quitting), and SOUND_EFFECT_STUCK (sounds dropped behind one that didn't start).
 
 ## textmouth_timer.log, the sleep timer's log
-<!-- id: textmouth-timer-log-sleep-timer; keys: sleep timer, timer log; src: TextMouth/Services/DiagnosticLog.swift -->
+<!-- id: textmouth-timer-log-sleep-timer; keys: sleep timer, timer log; src: TextMouth/Base/DiagnosticLog.swift -->
 
 textmouth_timer.log, the sleep timer's log.
 
@@ -62,7 +62,7 @@ Its RENDER_QUIET_END line tells of a write of prepared speech that the speech en
 So each such write took 10 seconds longer than its speech needed.
 
 ## Trace lines
-<!-- id: trace-lines; keys: tracing, verbose logging, defaults write, environment variable; src: TextMouth/Services/DiagnosticLog.swift -->
+<!-- id: trace-lines; keys: tracing, verbose logging, defaults write, environment variable; src: TextMouth/Base/DiagnosticLog.swift -->
 
 Routine trace lines are written only while tracing is on: set the TEXTMOUTH_TRACE_LOG environment variable for one launch, or run `defaults write com.textmouth.TextMouth diagnosticTraceLogging -bool YES` until you turn it off again with `-bool NO`.
 

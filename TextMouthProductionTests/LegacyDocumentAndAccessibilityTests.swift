@@ -1,6 +1,7 @@
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 final class LegacyDocumentContentModelTests: XCTestCase {
     private func document(lengths: [Int]) -> DocumentContent {

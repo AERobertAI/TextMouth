@@ -4,6 +4,7 @@ import AppKit
 import UIKit
 #endif
 import Combine
+import TextMouthBase
 
 /// Manages customizable keyboard shortcuts using NSEvent monitoring.
 /// Posts notifications when shortcuts are triggered, so the rest of the app

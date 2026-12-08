@@ -3,7 +3,7 @@ import Foundation
 // MARK: - Results
 
 /// The kinds of braille file TextMouth reads (FMT20).
-enum BrailleFileKind: Equatable, Sendable {
+package enum BrailleFileKind: Equatable, Sendable {
     /// Braille in finished pages, each cell a character of the file's
     /// braille file code (`BrailleFileCode`).
     case brf
@@ -23,18 +23,18 @@ enum BrailleFileKind: Equatable, Sendable {
 /// file as one byte in `cells`, where each row ends in `rowEnds`, and where
 /// each page ends in `pageEnds`. A file's limits (`maxPages`, `maxRows`, and
 /// the size the offsets can count) keep every offset in an `Int32`.
-struct BrailleFilePages: Equatable, Sendable {
-    var kind: BrailleFileKind
+package struct BrailleFilePages: Equatable, Sendable {
+    package var kind: BrailleFileKind
     /// A PEF's dc:title, dc:creator, and dc:language; nil for BRF and
     /// BRL, and for a PEF that names none.
-    var title: String? = nil
-    var author: String? = nil
-    var language: String? = nil
+    package var title: String? = nil
+    package var author: String? = nil
+    package var language: String? = nil
     /// The line width a PEF declares in its volume's `cols` attribute, when
     /// that is a whole number from 18 to 80; nil for BRF and BRL, and for a
     /// PEF that declares none or a number outside the range. The analyzer
     /// takes it as the width before it measures any row (FMT20).
-    var lineWidth: Int? = nil
+    package var lineWidth: Int? = nil
     /// Whether the file marks where its pages end (PG12, the review of
     /// October 24): a PEF by its page elements, a BRF by the form feeds
     /// between its braille text. A BRF without one (a form feed only at its
@@ -43,47 +43,47 @@ struct BrailleFilePages: Equatable, Sendable {
     /// (`repage(every:)`), and those are no pages an embosser counts unless
     /// braille page numbers mark them (`BrailleBookReader.marksItsPages(_:_:)`).
     /// A BRL marks none.
-    var marksItsPages = false
+    package var marksItsPages = false
     /// For a book of several volumes (an NLS BARD braille book, FMT56), the
     /// index of the page each volume begins at, in reading order; empty for
     /// every other file, and for a book with one volume. The analyzer lays
     /// each volume out on its own (`BraillePageAnalyzer.structure(of:)`), so
     /// a paragraph never runs from one volume into the next.
-    private(set) var volumeStarts: [Int] = []
+    package private(set) var volumeStarts: [Int] = []
     /// The number of each volume in its book, as its place in the package's
     /// spine says (1 for the first), parallel to `volumeStarts`.
-    private(set) var volumeNumbers: [Int] = []
+    package private(set) var volumeNumbers: [Int] = []
 
     /// Every cell of the file, a byte each, page after page and row after
     /// row: the cell's dots (dot 1 is 1, dot 8 is 128), so the byte is the
     /// Unicode braille pattern less U+2800 and 0 is the blank cell. Blank
     /// cells are kept, trailing ones too.
-    private(set) var cells: [UInt8] = []
+    package private(set) var cells: [UInt8] = []
     /// Where each row ends in `cells` (exclusive); a row starts where the
     /// row before it ended, the first at 0.
-    private(set) var rowEnds: [Int32] = []
+    package private(set) var rowEnds: [Int32] = []
     /// For each page, the number of rows in the pages up to and including
     /// it: the page's rows are those from the previous entry (0 for the
     /// first) up to this one.
-    private(set) var pageEnds: [Int32] = []
+    package private(set) var pageEnds: [Int32] = []
 
     /// The most pages a braille file may have: a 64 MB book of real
     /// braille has about 65,000.
-    static let maxPages = 100_000
+    package static let maxPages = 100_000
     /// The most rows a braille file may have: a 64 MB book of real braille
     /// has about 1,700,000.
-    static let maxRows = 4_000_000
+    package static let maxRows = 4_000_000
     /// The most cells a file may hold, which its offsets can count.
-    static let maxCells = Int(Int32.max)
+    package static let maxCells = Int(Int32.max)
 
     /// An empty set of pages of `kind`.
-    init(kind: BrailleFileKind) { self.kind = kind }
+    package init(kind: BrailleFileKind) { self.kind = kind }
 
     /// The pages made of `pages`, each a list of rows of Unicode braille
     /// patterns (a scalar that is no pattern, which a reader never gives,
     /// is kept as the cell of all eight dots). For tests and for a caller
     /// that has its pages as text; no limit is applied.
-    init(kind: BrailleFileKind, pages: [[String]]) {
+    package init(kind: BrailleFileKind, pages: [[String]]) {
         self.kind = kind
         // Pages given one by one are marked, but for a BRL's, which has none.
         marksItsPages = kind != .brl
@@ -99,13 +99,13 @@ struct BrailleFilePages: Equatable, Sendable {
     // MARK: Reading the pages
 
     /// The number of pages.
-    var pageCount: Int { pageEnds.count }
+    package var pageCount: Int { pageEnds.count }
     /// The number of rows in all the pages.
-    var rowCount: Int { rowEnds.count }
+    package var rowCount: Int { rowEnds.count }
 
     /// The indexes of the rows of page `page` (empty for an index past the
     /// last page).
-    func rows(ofPage page: Int) -> Range<Int> {
+    package func rows(ofPage page: Int) -> Range<Int> {
         guard pageEnds.indices.contains(page) else { return 0..<0 }
         let start = page == 0 ? 0 : Int(pageEnds[page - 1])
         return start..<Int(pageEnds[page])
@@ -113,7 +113,7 @@ struct BrailleFilePages: Equatable, Sendable {
 
     /// The offsets in `cells` of row `row`, trailing blank cells included
     /// (empty for an index past the last row).
-    func cellRange(ofRow row: Int) -> Range<Int> {
+    package func cellRange(ofRow row: Int) -> Range<Int> {
         guard rowEnds.indices.contains(row) else { return 0..<0 }
         let start = row == 0 ? 0 : Int(rowEnds[row - 1])
         return start..<Int(rowEnds[row])
@@ -122,7 +122,7 @@ struct BrailleFilePages: Equatable, Sendable {
     /// Each page's rows as text, Unicode braille patterns with the blank
     /// cells and trailing ones as the file wrote them. For tests: it is a
     /// full copy of the book, so no reader of a book uses it.
-    var pages: [[String]] {
+    package var pages: [[String]] {
         (0..<pageCount).map { page in
             rows(ofPage: page).map { row in Self.string(of: cells[cellRange(ofRow: row)]) }
         }
@@ -132,7 +132,7 @@ struct BrailleFilePages: Equatable, Sendable {
     /// Written straight into the string's own storage, three bytes of UTF-8
     /// to a cell (U+2800 to U+28FF), so a book's text takes no more room
     /// than the string itself.
-    static func string<Cells: Collection>(of cells: Cells) -> String where Cells.Element == UInt8 {
+    package static func string<Cells: Collection>(of cells: Cells) -> String where Cells.Element == UInt8 {
         String(unsafeUninitializedCapacity: cells.count * 3) { buffer in
             var length = 0
             for cell in cells {
@@ -156,7 +156,7 @@ struct BrailleFilePages: Equatable, Sendable {
     /// Whether the last page holds no cell at all: the empty page a form
     /// feed at a file's end leaves, which no embosser counts. False for a
     /// file with no page.
-    var endsWithAnEmptyPage: Bool {
+    package var endsWithAnEmptyPage: Bool {
         guard pageCount > 0 else { return false }
         return rows(ofPage: pageCount - 1).allSatisfy { cellRange(ofRow: $0).isEmpty }
     }
@@ -169,7 +169,7 @@ struct BrailleFilePages: Equatable, Sendable {
     /// far and one when nil.
     /// - Throws: `BrailleFileError.tooManyPages`, `.tooManyRows`, or
     ///   `DocumentTooLargeError` for a book past the limits of one file.
-    mutating func append(volume: BrailleFilePages, number: Int? = nil) throws {
+    package mutating func append(volume: BrailleFilePages, number: Int? = nil) throws {
         guard volume.pageCount > 0 else { return }
         guard pageCount + volume.pageCount <= Self.maxPages else { throw BrailleFileError.tooManyPages }
         guard rowCount + volume.rowCount <= Self.maxRows else { throw BrailleFileError.tooManyRows }
@@ -195,7 +195,7 @@ struct BrailleFilePages: Equatable, Sendable {
 
     /// Volume `index` as a file of its own, its pages renumbered from the
     /// first; the whole book for a book that has no volumes marked.
-    func volume(at index: Int) -> BrailleFilePages {
+    package func volume(at index: Int) -> BrailleFilePages {
         guard volumeStarts.indices.contains(index) else { return self }
         let firstPage = volumeStarts[index]
         let endPage = index + 1 < volumeStarts.count ? volumeStarts[index + 1] : pageCount
@@ -218,25 +218,25 @@ struct BrailleFilePages: Equatable, Sendable {
     /// Makes room for the most `cells`, `rows`, and `pages` a file can
     /// hold, so that building the pages never copies an array to grow it.
     /// Room that is not used is never touched, so it is not memory in use.
-    mutating func reserveCapacity(cells cellCount: Int, rows rowCount: Int, pages pageCount: Int) {
+    package mutating func reserveCapacity(cells cellCount: Int, rows rowCount: Int, pages pageCount: Int) {
         cells.reserveCapacity(cellCount)
         rowEnds.reserveCapacity(min(rowCount, Self.maxRows))
         pageEnds.reserveCapacity(min(pageCount, Self.maxPages))
     }
 
     /// Adds a cell, given by its dots, to the row being read.
-    mutating func append(cell: UInt8) { cells.append(cell) }
+    package mutating func append(cell: UInt8) { cells.append(cell) }
 
     /// Ends the row being read.
     /// - Throws: `BrailleFileError.tooManyRows` for a row past `maxRows`.
-    mutating func endRow() throws(BrailleFileError) {
+    package mutating func endRow() throws(BrailleFileError) {
         guard rowEnds.count < Self.maxRows else { throw .tooManyRows }
         rowEnds.append(Int32(clamping: cells.count))
     }
 
     /// Ends the page being read, which holds the rows ended since the last.
     /// - Throws: `BrailleFileError.tooManyPages` for a page past `maxPages`.
-    mutating func endPage() throws(BrailleFileError) {
+    package mutating func endPage() throws(BrailleFileError) {
         guard pageEnds.count < Self.maxPages else { throw .tooManyPages }
         pageEnds.append(Int32(clamping: rowEnds.count))
     }
@@ -244,7 +244,7 @@ struct BrailleFilePages: Equatable, Sendable {
     /// Cuts all the rows into pages of `rowsPerPage` rows, the last page
     /// shorter, for a file that marks no page of its own; no row, no page.
     /// - Throws: `BrailleFileError.tooManyPages` for more than `maxPages`.
-    mutating func repage(every rowsPerPage: Int) throws(BrailleFileError) {
+    package mutating func repage(every rowsPerPage: Int) throws(BrailleFileError) {
         let count = rowCount
         guard rowsPerPage > 0, (count + rowsPerPage - 1) / rowsPerPage <= Self.maxPages else {
             throw .tooManyPages
@@ -259,10 +259,10 @@ struct BrailleFilePages: Equatable, Sendable {
 /// Why a braille file is refused (FMT20). Each sentence is read to the
 /// listener after the import's own ("Could not import “book.brf”. Reading
 /// its text failed: "), so none names the file.
-enum BrailleFileError: LocalizedError, Equatable {
+package enum BrailleFileError: LocalizedError, Equatable {
     /// What a BRF or BRL file held where a cell of its braille file code
     /// belongs.
-    enum Found: Equatable {
+    package enum Found: Equatable {
         /// A printable character, such as é.
         case character(Character)
         /// A control character (Unicode category Cc), by its code.
@@ -316,7 +316,7 @@ enum BrailleFileError: LocalizedError, Equatable {
     /// no book could be: a long novel's BRF is 2 to 5 MB (review finding E5).
     case fileTooLarge
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case let .notBrailleASCII(found, line):
             return Self.sentence(found, line: line, isNot: BrailleFileCode.northAmerican.characterName)
@@ -381,15 +381,15 @@ enum BrailleFileError: LocalizedError, Equatable {
 /// American Braille ASCII when none is, as every braille file was read
 /// before files had a code. A PEF's rows are Unicode braille patterns,
 /// whatever the code.
-enum BrailleFileReader {
+package enum BrailleFileReader {
     /// The lines on a page of a BRF file that has no form feed between its
     /// braille text.
-    static let linesPerUnmarkedPage = 25
+    package static let linesPerUnmarkedPage = 25
     /// How much of a PEF file `pefMetadata(of:)` reads: its head comes first.
-    static let metadataByteCount = 65_536
+    package static let metadataByteCount = 65_536
     /// How much of a BRF or BRL file `certainCode(ofFileAt:)` reads: the
     /// first character after its blank lines is all it looks at.
-    static let detectionByteCount = 65_536
+    package static let detectionByteCount = 65_536
     /// The bytes of a UTF-8 byte order mark (U+FEFF).
     private static let utf8ByteOrderMark: [UInt8] = [0xEF, 0xBB, 0xBF]
     /// The bytes of a UTF-16 byte order mark, big-endian and little-endian
@@ -405,7 +405,7 @@ enum BrailleFileReader {
     ///   `DocumentTooLargeError` for one past the limit, a
     ///   `BrailleFileError` for one that is not braille in the code, and the
     ///   file system's error for one that cannot be read.
-    static func read(_ url: URL, as kind: BrailleFileKind,
+    package static func read(_ url: URL, as kind: BrailleFileKind,
                      code: BrailleFileCode = .northAmerican) throws -> BrailleFilePages {
         // An NLS BARD braille book (a .bopf, its folder, or its ZIP) is the
         // pages of all its volumes, in the package's order (FMT56).
@@ -431,7 +431,7 @@ enum BrailleFileReader {
     /// The pages of a BRF or BRL file's `data` in North American Braille
     /// ASCII, as every braille file was read before files had a code
     /// (`pages(fromText:kind:code:)`).
-    static func pages(fromASCII data: Data, kind: BrailleFileKind) throws -> BrailleFilePages {
+    package static func pages(fromASCII data: Data, kind: BrailleFileKind) throws -> BrailleFilePages {
         try pages(fromText: data, kind: kind, code: .northAmerican)
     }
 
@@ -449,7 +449,7 @@ enum BrailleFileReader {
     ///   `.tooManyPages` and `.tooManyRows` for a file past those limits;
     ///   and `DocumentTooLargeError` for data too large for the pages'
     ///   offsets.
-    static func pages(fromText data: Data, kind: BrailleFileKind,
+    package static func pages(fromText data: Data, kind: BrailleFileKind,
                       code: BrailleFileCode) throws -> BrailleFilePages {
         guard kind != .pef else { return try pages(fromPEF: data) }
         try requireOffsetsFit(data)
@@ -734,7 +734,7 @@ enum BrailleFileReader {
     /// write their cells with the same printable characters, so no byte
     /// tells them apart for certain (research section 7.2). An empty prefix,
     /// or a blank one, gives nil.
-    static func certainCode(of prefix: Data) -> BrailleFileCode? {
+    package static func certainCode(of prefix: Data) -> BrailleFileCode? {
         prefix.withUnsafeBytes { (raw: UnsafeRawBufferPointer) -> BrailleFileCode? in
             let bytes = raw.bindMemory(to: UInt8.self)
             var index = bytes.starts(with: utf8ByteOrderMark) ? utf8ByteOrderMark.count : 0
@@ -756,7 +756,7 @@ enum BrailleFileReader {
     /// written in (`certainCode(of:)`), from its first `detectionByteCount`
     /// bytes only, or nil. It never throws: a file that cannot be read, or
     /// is empty, gives nil.
-    static func certainCode(ofFileAt url: URL) -> BrailleFileCode? {
+    package static func certainCode(ofFileAt url: URL) -> BrailleFileCode? {
         // A BARD braille book's volumes are BRF files, in no code for certain.
         guard !BardBraillePackage.isPackage(at: url) else { return nil }
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
@@ -771,7 +771,7 @@ enum BrailleFileReader {
     /// - Throws: `BrailleFileError.damagedPEF`, `.eightDotBraille`,
     ///   `.tooManyPages` or `.tooManyRows`, and `DocumentTooLargeError` for
     ///   data too large for the pages' offsets.
-    static func pages(fromPEF data: Data) throws -> BrailleFilePages {
+    package static func pages(fromPEF data: Data) throws -> BrailleFilePages {
         try requireOffsetsFit(data)
         // A tag the parser would take too long over is a damaged PEF
         // (`XMLInputGuard`).
@@ -799,7 +799,7 @@ enum BrailleFileReader {
     /// The title, author, and language the PEF file at `url` names, read
     /// from its first 65,536 bytes only, for the import's title and author.
     /// It never throws: a file that cannot be read gives three nils.
-    static func pefMetadata(of url: URL) -> (title: String?, author: String?, language: String?) {
+    package static func pefMetadata(of url: URL) -> (title: String?, author: String?, language: String?) {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return (nil, nil, nil) }
         defer { try? handle.close() }
         guard let prefix = try? handle.read(upToCount: metadataByteCount), !prefix.isEmpty else {

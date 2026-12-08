@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// What the import of a format only FFmpeg reads writes, decided before
 /// anything is decoded (FMT31, FMT32, FMT50): the target of each sound the

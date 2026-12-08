@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## Feed records
-<!-- id: feed-records; keys: FeedRecord, FeedEvent, Feeds/<id>.json, podcast, subscription store, FeedPaths; src: TextMouth/Models/Feed.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Services/Feeds/FeedCenter+DeleteFeed.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/LibraryViewModel+DeleteFeed.swift, TextMouth/Services/Feeds/FeedParser.swift, TextMouth/ViewModels/LibraryViewModel+FeedDownloadReturn.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/Services/SavedFile.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift -->
+<!-- id: feed-records; keys: FeedRecord, FeedEvent, Feeds/<id>.json, podcast, subscription store, FeedPaths; src: TextMouth/Models/Feed.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Services/Feeds/FeedCenter+DeleteFeed.swift, TextMouth/ViewModels/LibraryViewModel+Feeds.swift, TextMouth/ViewModels/LibraryViewModel+DeleteFeed.swift, TextMouth/Feeds/FeedParser.swift, TextMouth/ViewModels/LibraryViewModel+FeedDownloadReturn.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift -->
 
 Feed records (FR03): each subscription and the episodes and articles it keeps.
 
@@ -80,7 +80,7 @@ This Mac's fetch details.
 - How others observe it: the refresher's conditional requests, and FeedCenter.fetchState(of:).
 
 ## A refresh
-<!-- id: refresh; keys: FeedRefresher, RSS, Atom, JSON Feed, Refresh All Feeds, App Transport Security, digest; src: TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Services/Feeds/FeedNetwork.swift, TextMouth/Services/Feeds/FeedParser.swift, TextMouth/Services/Feeds/FeedDates.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Services/Feeds/FeedDiscovery.swift, TextMouth/Services/Feeds/JSONFeedParser.swift, TextMouth/Services/Feeds/FeedJSON.swift, TextMouth/Resources/Info.plist, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift -->
+<!-- id: refresh; keys: FeedRefresher, RSS, Atom, JSON Feed, Refresh All Feeds, App Transport Security, digest; src: TextMouth/Services/Feeds/FeedRefresher.swift, TextMouth/Feeds/FeedNetwork.swift, TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/FeedDates.swift, TextMouth/Services/Feeds/FeedReconciler.swift, TextMouth/Feeds/FeedDiscovery.swift, TextMouth/Feeds/JSONFeedParser.swift, TextMouth/Parsers/FeedJSON.swift, TextMouth/Resources/Info.plist, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedWording.swift, TextMouth/Models/FeedItem.swift, TextMouth/Feeds/FeedEnclosure.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift -->
 
 A refresh.
 
@@ -105,12 +105,12 @@ A refresh.
   A feed that moved for good, by a permanent redirect or itunes:new-feed-url, is fetched from its new address from then on (FEED_MOVED).
   Each refresh ends in a FeedRefreshReport, and a refresh of every feed in a FeedRefreshSummary, which FeedCenter sends as events.
   Each refresh's end (refreshEnded) then asks for a sweep of played downloads and a pass of the newest-N rule over its feed, which downloads what the feed's List and download choice keeps downloaded ([List and download choice, newest-N rule](feeds-interface.md)).
-  The transfers and fetches wait on a FeedOnceContinuation (Services/Feeds/FeedNetwork.swift), resumed once only, by whichever comes first, the task's end or its cancel, since a CheckedContinuation resumed twice traps.
+  The transfers and fetches wait on a FeedOnceContinuation (Feeds/FeedNetwork.swift), resumed once only, by whichever comes first, the task's end or its cancel, since a CheckedContinuation resumed twice traps.
   A transfer or fetch cancelled before it begins throws its cancelled failure before any URLSession task exists (even offline).
   And one cancelled between the check and the delegate is caught by URLSessionTask.resumeUnlessCancelled(otherwise:), so a cancel in the turn a download starts never leaves FeedDownloadManager.run waiting for good.
 
 ## Downloads
-<!-- id: downloads; keys: FeedDownloadManager, episode, enclosure, quit, Command-Q, partial download, queue; src: TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/Feeds/FeedDownloadManager+PartialDownloads.swift, TextMouth/Services/Feeds/FeedTransfer.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Services/Feeds/FeedTextConverter.swift, TextMouth/Models/FeedBookLink.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/ImportStaging.swift, TextMouth/App/QuitFinisher.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift -->
+<!-- id: downloads; keys: FeedDownloadManager, episode, enclosure, quit, Command-Q, partial download, queue; src: TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Services/Feeds/FeedDownloadManager+PartialDownloads.swift, TextMouth/Feeds/FeedTransfer.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Parsers/FeedTextConverter.swift, TextMouth/Models/FeedBookLink.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/Book.swift, TextMouth/Services/FileImportService.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Models/FeedItem.swift, TextMouth/Services/ImportStaging.swift, TextMouth/App/QuitFinisher.swift, TextMouth/Platform/macOS/Views/QuitNotice.swift -->
 
 Downloads.
 

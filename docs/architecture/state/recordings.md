@@ -41,7 +41,7 @@ Takes left behind (FR04): takes in this Mac's Recordings folder that no window h
   A recovered take's origin.json names no microphone, since its file doesn't say which recorded it.
 
 ## Microphones and the chosen one
-<!-- id: microphones-chosen-one; keys: Microphone pop-up, input device, RecordingInputCatalog, AVCaptureDevice, default input, recordingInputDeviceID; src: TextMouth/Services/RecordingInputDevices.swift, TextMouth/Services/RecordingPreferences.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Models/StoredPreference.swift, TextMouth/ViewModels/AudioEditorModel+PunchIn.swift -->
+<!-- id: microphones-chosen-one; keys: Microphone pop-up, input device, RecordingInputCatalog, AVCaptureDevice, default input, recordingInputDeviceID; src: TextMouth/Services/RecordingInputDevices.swift, TextMouth/Services/RecordingPreferences.swift, TextMouth/ViewModels/RecordingWindowModel.swift, TextMouth/Base/StoredPreference.swift, TextMouth/ViewModels/AudioEditorModel+PunchIn.swift -->
 
 Microphones, and which one records.
 

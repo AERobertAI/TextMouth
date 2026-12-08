@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Plain text's form feeds begin pages (PG13): page 1 at the book's start,
 /// and each form feed between words the next, at the first line after it

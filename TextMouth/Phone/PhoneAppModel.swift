@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import TextMouthBase
 
 /// Everything the iPhone app holds for as long as it runs: the library, the
 /// settings, the sounds, the session that owns the open readers, the navigation

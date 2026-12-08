@@ -2,6 +2,8 @@ import Combine
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A content analysis can run for minutes on a copy of its book taken when it
 /// started. Its result must change only the fields an analysis owns, and
@@ -963,7 +965,22 @@ final class ContentAnalysisMergeTests: XCTestCase {
     /// `a` and `b`.
     static func fieldsThatDiffer(_ a: Book, _ b: Book) -> [String] {
         zip(a.reflectedFields.children, b.reflectedFields.children).compactMap { left, right in
-            String(reflecting: left.value) == String(reflecting: right.value) ? nil : left.label
+            valuesAreEqual(left.value, right.value) ? nil : left.label
         }
+    }
+
+    /// Whether two fields of a `Book` hold the same value: by `==` when the value's type has one (an optional
+    /// or an array of such a type has one too), and by `String(reflecting:)` for a type with none. The text
+    /// alone cannot say: a field of a library's type (a fingerprint, a transcript note) prints as its bare name,
+    /// the libraries being built without reflection metadata, so two different values print alike.
+    private static func valuesAreEqual(_ left: Any, _ right: Any) -> Bool {
+        // Opens the existential, so that `==` runs on the concrete type; two values of different types differ.
+        func equal<Value: Equatable>(_ left: Value) -> Bool {
+            (right as? Value).map { $0 == left } ?? false
+        }
+        if let comparable = left as? any Equatable {
+            return equal(comparable)
+        }
+        return String(reflecting: left) == String(reflecting: right)
     }
 }

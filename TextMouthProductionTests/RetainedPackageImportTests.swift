@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Importing a package of a book that Remove from Library Only took out takes
 /// back the package the removal retained, where it is, instead of copying

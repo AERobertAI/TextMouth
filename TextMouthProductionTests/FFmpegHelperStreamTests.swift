@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The reading of the FFmpeg session's stream (FMT50, `FFmpegHelperStream`)
 /// and what it reports (`FFmpegReport`), from streams written by hand

@@ -3,6 +3,7 @@ import SwiftSoup
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Exercise the actual EPUB import, Markdown cache, and reader index together.
 final class EPUBHeadingRecoveryTests: XCTestCase {

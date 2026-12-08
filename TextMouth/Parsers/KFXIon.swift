@@ -1,19 +1,19 @@
 import Foundation
 
 /// One member of an Ion struct: a field's symbol id and its value.
-struct IonField: Equatable {
-    var id: Int
-    var value: IonValue
+package struct IonField: Equatable {
+    package var id: Int
+    package var value: IonValue
 }
 
 /// An Ion struct: its members in the order the file wrote them. Structs in
 /// a KFX book hold a handful of members, so a lookup is a plain search; when
 /// a file repeats a field the first member is the one read.
-struct IonStruct: Equatable {
-    var fields: [IonField]
+package struct IonStruct: Equatable {
+    package var fields: [IonField]
 
     /// The value of the field with symbol id `id`, nil when absent.
-    subscript(id: Int) -> IonValue? {
+    package subscript(id: Int) -> IonValue? {
         fields.first { $0.id == id }?.value
     }
 }
@@ -23,7 +23,7 @@ struct IonStruct: Equatable {
 /// timestamps, clobs, blobs, and integers past 64 bits are present in a book
 /// but of no use to a reader of its text, so they are `opaque`: found, their
 /// length checked, and not decoded.
-indirect enum IonValue: Equatable {
+package indirect enum IonValue: Equatable {
     /// A null of any type, or a pad.
     case null
     case bool(Bool)
@@ -42,49 +42,49 @@ indirect enum IonValue: Equatable {
     // MARK: Typed access
 
     /// The value without its annotations.
-    var unannotated: IonValue {
+    package var unannotated: IonValue {
         if case .annotated(_, let inner) = self { return inner.unannotated }
         return self
     }
 
     /// The integer, or nil when this is not one.
-    var intValue: Int? {
+    package var intValue: Int? {
         if case .int(let number) = unannotated { return Int(exactly: number) }
         return nil
     }
 
     /// The string, or nil when this is not one.
-    var stringValue: String? {
+    package var stringValue: String? {
         if case .string(let text) = unannotated { return text }
         return nil
     }
 
     /// The symbol id, or nil when this is not a symbol.
-    var symbolID: Int? {
+    package var symbolID: Int? {
         if case .symbol(let id) = unannotated { return id }
         return nil
     }
 
     /// The elements, or nil when this is not a list.
-    var listValue: [IonValue]? {
+    package var listValue: [IonValue]? {
         if case .list(let items) = unannotated { return items }
         return nil
     }
 
     /// The struct, or nil when this is not one.
-    var structValue: IonStruct? {
+    package var structValue: IonStruct? {
         if case .structure(let members) = unannotated { return members }
         return nil
     }
 
     /// The boolean, or nil when this is not one.
-    var boolValue: Bool? {
+    package var boolValue: Bool? {
         if case .bool(let flag) = unannotated { return flag }
         return nil
     }
 
     /// The annotations' symbol ids; empty for an unannotated value.
-    var annotations: [Int] {
+    package var annotations: [Int] {
         if case .annotated(let ids, _) = self { return ids }
         return []
     }
@@ -97,14 +97,14 @@ indirect enum IonValue: Equatable {
 /// - nesting is walked with an explicit stack, never by recursion, and is
 ///   cut at `maximumDepth`;
 /// - the values one container may hold are counted against a budget.
-enum IonReader {
+package enum IonReader {
 
     /// The deepest nesting read. A node takes two levels (a struct, and a list of
     /// its children), and a book's nodes nest a dozen levels at most.
-    static let maximumDepth = 128
+    package static let maximumDepth = 128
 
     /// The version marker that starts every Ion document.
-    static let versionMarker: [UInt8] = [0xE0, 0x01, 0x00, 0xEA]
+    package static let versionMarker: [UInt8] = [0xE0, 0x01, 0x00, 0xEA]
 
     /// The most bytes a variable-length unsigned integer may take (nine
     /// bytes hold 63 bits, more than any length, count, or id here).
@@ -132,7 +132,7 @@ enum IonReader {
     ///   by each value read, and the read throws when it runs out.
     /// - Throws: `MOBIError.damaged` for data that is not valid Ion, nests
     ///   too deep, or holds more values than the budget.
-    static func values(in view: KFXView, budget: inout Int) throws -> [IonValue] {
+    package static func values(in view: KFXView, budget: inout Int) throws -> [IonValue] {
         var values: [IonValue] = []
         var position = 0
         while position < view.count {
@@ -152,7 +152,7 @@ enum IonReader {
 
     /// The first value of the Ion document in `view`, nil for a document
     /// with none.
-    static func firstValue(in view: KFXView, budget: inout Int) throws -> IonValue? {
+    package static func firstValue(in view: KFXView, budget: inout Int) throws -> IonValue? {
         try values(in: view, budget: &budget).first
     }
 

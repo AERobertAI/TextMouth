@@ -1,4 +1,6 @@
 import SwiftUI
+import TextMouthBase
+import TextMouthParsers
 
 /// The Shortcuts settings tab: the double-press time, then every action's
 /// shortcuts, by group, each changeable; the audio editor's actions are a

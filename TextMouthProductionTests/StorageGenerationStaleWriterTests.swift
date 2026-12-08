@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Writers that captured paths before a data-directory move published, and
 /// write after it (TODO S04): each re-resolves its paths under the current

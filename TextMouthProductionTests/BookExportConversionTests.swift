@@ -2,6 +2,7 @@ import AppKit
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// The export's job runner converting instead of copying (FMT18): a text
 /// book's "Text as Markdown" item, when a writer is chosen, is walked from

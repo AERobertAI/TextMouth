@@ -92,7 +92,7 @@ macOS may empty it.
 The next refresh then reads each feed whole once.
 
 ## Search Text cache
-<!-- id: search-text-cache; keys: Search Library, search index, Time Machine, Preparing books; src: TextMouth/Services/TextSearch/LibrarySearchEngine.swift, TextMouth/Services/TextSearch/LibrarySearchPreparer.swift, TextMouth/Models/CloudStorageContract.swift -->
+<!-- id: search-text-cache; keys: Search Library, search index, Time Machine, Preparing books; src: TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Models/CloudStorageContract.swift -->
 
 ~/Library/Caches/com.textmouth.TextMouth/Search Text: the text of each book, ready to search, one file for each book, so that Search Library (see [Search Library](search-library.md)) can search the whole library in a second or two.
 It holds about as much as the library's text, 650 MB for 676 MB of text on the library it was measured on.
@@ -113,7 +113,7 @@ A book's file is removed a day after the book was last opened, at once when its 
 Time Machine leaves it out of backups, and macOS may empty it when the disk runs low; the next open simply reads the book again.
 
 ## Braille Tables cache
-<!-- id: braille-tables-cache; keys: braille tables, liblouis, unpacked tables, Caches, Time Machine; src: TextMouth/Packs/BrailleTableUnpacker.swift, TextMouth/Models/CloudStorageContract.swift -->
+<!-- id: braille-tables-cache; keys: braille tables, liblouis, unpacked tables, Caches, Time Machine; src: TextMouth/Parsers/BrailleTableUnpacker.swift, TextMouth/Models/CloudStorageContract.swift -->
 
 ~/Library/Caches/com.textmouth.TextMouth/BrailleTables: the braille tables TextMouth has used, one folder for each liblouis version, each table beside the files it includes.
 TextMouth carries its tables inside the app, packed, and writes the ones it needs here the first time a braille book is read or written with them.

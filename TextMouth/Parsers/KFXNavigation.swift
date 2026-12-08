@@ -7,25 +7,25 @@ import Foundation
 ///
 /// The book's own marks come first. A page list named `APPROXIMATE_PAGE_LIST`
 /// was made by a machine and is not the print pages, so it is left out.
-struct KFXNavigation {
+package struct KFXNavigation {
 
     /// One entry: what it says and where it points.
-    struct Entry: Equatable {
-        var label: String
-        var node: Int
-        var offset: Int
+    package struct Entry: Equatable {
+        package var label: String
+        package var node: Int
+        package var offset: Int
         /// How deep the entry stands in its list: 1 for a top-level entry.
-        var depth: Int
+        package var depth: Int
     }
 
     /// The table of contents, in the book's order, nested entries after their parent.
-    private(set) var contents: [Entry] = []
+    package private(set) var contents: [Entry] = []
     /// The print page list, in the book's order.
-    private(set) var pages: [Entry] = []
+    package private(set) var pages: [Entry] = []
     /// The heading level (1 to 6) the headings container gives a node, by id.
-    private(set) var headingLevels: [Int: Int] = [:]
+    package private(set) var headingLevels: [Int: Int] = [:]
     /// Every position a link in the book points at (the anchors' positions).
-    private(set) var linkTargets: [(node: Int, offset: Int)] = []
+    package private(set) var linkTargets: [(node: Int, offset: Int)] = []
 
     // MARK: Symbols
 
@@ -46,7 +46,7 @@ struct KFXNavigation {
     private static let approximatePageList = "APPROXIMATE_PAGE_LIST"
 
     /// The most units read in all, so a list that claims millions is cut.
-    static let maximumUnits = 200_000
+    package static let maximumUnits = 200_000
 
     // MARK: Reading
 
@@ -54,7 +54,7 @@ struct KFXNavigation {
     /// - Parameters:
     ///   - maximumUnits: The most units read in all.
     ///   - maximumPages: The most pages read; a test gives small limits.
-    init(
+    package init(
         _ fragments: KFXFragments, maximumUnits: Int = KFXNavigation.maximumUnits,
         maximumPages: Int = MarkdownPageMarker.maximumPagesPerBook
     ) {
@@ -155,7 +155,7 @@ struct KFXNavigation {
 
     /// The positions the walk writes anchors at: the contents' entries,
     /// those of the page list when pages are wanted, and where links point.
-    func targets(includingPages: Bool) -> KFXTargets {
+    package func targets(includingPages: Bool) -> KFXTargets {
         var targets = KFXTargets()
         for entry in contents { targets.add(node: entry.node, offset: entry.offset) }
         if includingPages { for entry in pages { targets.addPage(node: entry.node, offset: entry.offset, label: entry.label) } }

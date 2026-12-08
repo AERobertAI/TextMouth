@@ -24,9 +24,9 @@ import Foundation
 /// Anything else (a name test, an axis, a function, a position, `|`) is
 /// refused with `PortableXMLError.unsupportedXPath`, so that an expression
 /// the tree does not understand can never read as "matches nothing".
-struct PortableXMLPath {
+package struct PortableXMLPath {
     /// One condition an element must meet.
-    enum Predicate: Equatable {
+    package enum Predicate: Equatable {
         /// `local-name()='x'`.
         case localName(String)
         /// `@a`, or `@a='v'` when a value is given.
@@ -34,11 +34,11 @@ struct PortableXMLPath {
     }
 
     /// A step: the conditions of one element along the path (`*` plus its predicates).
-    struct Step: Equatable {
-        var predicates: [Predicate] = []
+    package struct Step: Equatable {
+        package var predicates: [Predicate] = []
 
         /// Whether `element` meets every predicate of the step.
-        func matches(_ node: PortableXMLNode) -> Bool {
+        package func matches(_ node: PortableXMLNode) -> Bool {
             guard let element = node as? PortableXMLElement else { return false }
             return predicates.allSatisfy { predicate in
                 switch predicate {
@@ -56,9 +56,9 @@ struct PortableXMLPath {
     }
 
     /// Whether the path started with `//`.
-    let isAbsolute: Bool
+    package let isAbsolute: Bool
     /// The steps, first to last; never empty.
-    let steps: [Step]
+    package let steps: [Step]
     /// The expression as given, for the error.
     private let expression: String
 
@@ -66,7 +66,7 @@ struct PortableXMLPath {
 
     /// Read `expression`.
     /// - Throws: `PortableXMLError.unsupportedXPath` when it is outside the subset.
-    init(_ expression: String) throws {
+    package init(_ expression: String) throws {
         self.expression = expression
         var scanner = PathScanner(characters: Array(expression))
         let absolute = scanner.consume("//")
@@ -157,7 +157,7 @@ struct PortableXMLPath {
     /// The nodes the path selects from `context`, in document order.
     /// - Throws: `PortableXMLError.unsupportedXPath` for a `//` path
     ///   evaluated from anything but a document.
-    func evaluate(from context: PortableXMLNode) throws -> [PortableXMLNode] {
+    package func evaluate(from context: PortableXMLNode) throws -> [PortableXMLNode] {
         if isAbsolute {
             guard context.kind == .document else { throw PortableXMLError.unsupportedXPath(expression) }
             return descendants(of: context)

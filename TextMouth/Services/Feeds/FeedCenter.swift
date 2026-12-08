@@ -1,5 +1,9 @@
 import Combine
 import Foundation
+import TextMouthArchives
+import TextMouthBase
+import TextMouthFeeds
+import TextMouthParsers
 
 // MARK: - What the Feed Engine Works With (FR03)
 
@@ -1213,18 +1217,5 @@ final class FeedCenter: ObservableObject {
     func setListeningOptions(_ options: ListeningOptions?, of feedID: UUID) {
         let stored = options.flatMap { $0.isStandard ? nil : $0 }
         store.update(feedID) { $0.feed.listeningOptions = stored }
-    }
-}
-
-extension FeedAddress {
-    /// What two addresses of one feed share whatever their scheme, letter
-    /// case of host, or trailing slash: its host, path, and query.
-    static func comparisonKey(_ url: URL) -> String {
-        let host = url.host?.lowercased() ?? ""
-        var path = url.path
-        while path.hasSuffix("/") {
-            path.removeLast()
-        }
-        return host + path + (url.query.map { "?" + $0 } ?? "")
     }
 }

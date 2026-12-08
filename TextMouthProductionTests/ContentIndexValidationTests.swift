@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A persisted content index is trusted only after validation (TODO T01).
 /// Each malformed case starts from an index the builder made, damages one

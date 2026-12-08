@@ -2,15 +2,15 @@ import Foundation
 
 /// A navigation destination stored separately from the words read aloud.
 /// Base64 keeps arbitrary TOC labels out of Markdown/HTML syntax in content.md.
-struct MarkdownHeadingAnnotation: Codable {
-    var level: Int
-    var text: String
+package struct MarkdownHeadingAnnotation: Codable {
+    package var level: Int
+    package var text: String
 
     private static let prefix = "<!-- textmouth-heading: "
     private static let suffix = " -->"
 
     /// Emit an inert HTML comment that the cache parser can recognize.
-    var markdown: String {
+    package var markdown: String {
         guard let data = try? Self.encoder.encode(self) else { return "" }
         return Self.prefix + data.base64EncodedString() + Self.suffix
     }
@@ -29,7 +29,7 @@ struct MarkdownHeadingAnnotation: Codable {
 
     /// Accept only our complete, well-formed annotation; ordinary source HTML
     /// comments remain invisible to both speech and the headings navigator.
-    static func decode(_ comment: String) -> Self? {
+    package static func decode(_ comment: String) -> Self? {
         let trimmed = comment.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.hasPrefix(prefix), trimmed.hasSuffix(suffix),
               let data = Data(base64Encoded: String(trimmed.dropFirst(prefix.count).dropLast(suffix.count))),

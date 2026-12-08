@@ -17,23 +17,23 @@ import Foundation
 ///
 /// Every byte is looked at a bounded number of times, so a pass is linear in
 /// the size of the markup whatever the markup holds.
-struct MarkupScanner {
+package struct MarkupScanner {
 
     /// A start or end tag.
-    struct Tag: Equatable {
+    package struct Tag: Equatable {
         /// Where the name is in the bytes: as the markup spells it, in any letter case.
-        var name: Range<Int>
+        package var name: Range<Int>
         /// What follows the name, up to the tag's `>`: two start tags with the
         /// same bytes here have the same attributes.
-        var attributes: Range<Int>
+        package var attributes: Range<Int>
         /// How many attributes the tag names, a repeated one each time.
-        var attributeCount: Int
+        package var attributeCount: Int
         /// Whether the tag ends `/>`.
-        var isSelfClosing: Bool
+        package var isSelfClosing: Bool
     }
 
     /// What the markup holds next.
-    enum Token: Equatable {
+    package enum Token: Equatable {
         /// Words, or anything else that stands as text: a CDATA section, or a
         /// `<` that begins no tag.
         case text(Range<Int>)
@@ -54,7 +54,7 @@ struct MarkupScanner {
 
     /// The states of SwiftSoup's tokeniser in which a tag cannot begin, which
     /// its tree builder turns on after certain start tags.
-    enum RawText {
+    package enum RawText {
         /// `<title>`: text that an end tag ends, or the first thing that looks
         /// like a tag when no end tag follows at all (SwiftSoup's own departure from the
         /// HTML standard).
@@ -66,9 +66,9 @@ struct MarkupScanner {
     }
 
     /// The markup.
-    let bytes: [UInt8]
+    package let bytes: [UInt8]
     /// How far the pass has come.
-    private(set) var position = 0
+    package private(set) var position = 0
     /// What SwiftSoup has spent on `<title>`s since `takeWork()`: at each tag
     /// in one, it searches on for an end tag, a byte a nanosecond.
     private var work = 0
@@ -80,14 +80,14 @@ struct MarkupScanner {
     /// asks whether an end tag still lies ahead at every `<` it holds.
     private lazy var lastTitleEnd: Int = lastOccurrence(of: "</title", or: "</TITLE")
 
-    init(bytes: [UInt8]) {
+    package init(bytes: [UInt8]) {
         self.bytes = bytes
     }
 
     // MARK: Data
 
     /// The next thing the markup holds, where tags may begin.
-    mutating func next() -> Token {
+    package mutating func next() -> Token {
         var textStart = position
         var cursor = position
         while true {
@@ -531,7 +531,7 @@ struct MarkupScanner {
     /// Passes over the text of the element whose start tag `name` (in lower
     /// case) has just been read, up to and including its end tag.
     /// - Returns: the end tag, or `.finished` when the markup ends first.
-    mutating func skipRawText(_ kind: RawText, name: String) -> Token {
+    package mutating func skipRawText(_ kind: RawText, name: String) -> Token {
         let endName = Array(name.utf8)
         switch kind {
         case .replaceable: return skipReplaceableText(endName: endName)
@@ -805,7 +805,7 @@ struct MarkupScanner {
     /// What the rest of the markup could possibly hold, whatever state it is
     /// read in: how many times `<` and a letter come (a start tag at each, at
     /// most), and how many times `<`, or `</`, and a letter do (a tag at each).
-    func tagsPossiblyAhead() -> (starts: Int, tags: Int) {
+    package func tagsPossiblyAhead() -> (starts: Int, tags: Int) {
         var starts = 0, tags = 0
         var cursor = position
         while cursor < bytes.count {
@@ -824,18 +824,18 @@ struct MarkupScanner {
 
     /// The name at `range` as text in lower case, with ASCII letters alone
     /// changed, as SwiftSoup's HTML parser normalizes a name.
-    func lowercasedName(_ range: Range<Int>) -> String {
+    package func lowercasedName(_ range: Range<Int>) -> String {
         String(decoding: bytes[range].map(Ascii.lowercased), as: UTF8.self)
     }
 
     /// What SwiftSoup has spent on `<title>`s since this was last asked.
-    mutating func takeWork() -> Int {
+    package mutating func takeWork() -> Int {
         defer { work = 0 }
         return work
     }
 
     /// Passes over everything left, once the rest of the markup can hold no tag.
-    mutating func skipToEnd() {
+    package mutating func skipToEnd() {
         position = bytes.count
     }
 }
@@ -843,39 +843,39 @@ struct MarkupScanner {
 // MARK: - ASCII
 
 /// The bytes markup is made of.
-enum Ascii {
-    static let lessThan = UInt8(ascii: "<")
-    static let greaterThan = UInt8(ascii: ">")
-    static let slash = UInt8(ascii: "/")
-    static let bang = UInt8(ascii: "!")
-    static let question = UInt8(ascii: "?")
-    static let dash = UInt8(ascii: "-")
-    static let equals = UInt8(ascii: "=")
-    static let ampersand = UInt8(ascii: "&")
-    static let doubleQuote = UInt8(ascii: "\"")
-    static let singleQuote = UInt8(ascii: "'")
-    static let backtick = UInt8(ascii: "`")
-    static let hash = UInt8(ascii: "#")
-    static let semicolon = UInt8(ascii: ";")
-    static let verticalTab: UInt8 = 0x0B
+package enum Ascii {
+    package static let lessThan = UInt8(ascii: "<")
+    package static let greaterThan = UInt8(ascii: ">")
+    package static let slash = UInt8(ascii: "/")
+    package static let bang = UInt8(ascii: "!")
+    package static let question = UInt8(ascii: "?")
+    package static let dash = UInt8(ascii: "-")
+    package static let equals = UInt8(ascii: "=")
+    package static let ampersand = UInt8(ascii: "&")
+    package static let doubleQuote = UInt8(ascii: "\"")
+    package static let singleQuote = UInt8(ascii: "'")
+    package static let backtick = UInt8(ascii: "`")
+    package static let hash = UInt8(ascii: "#")
+    package static let semicolon = UInt8(ascii: ";")
+    package static let verticalTab: UInt8 = 0x0B
 
     /// Whether `byte` is an ASCII letter.
-    static func isLetter(_ byte: UInt8) -> Bool {
+    package static func isLetter(_ byte: UInt8) -> Bool {
         (byte >= 0x41 && byte <= 0x5A) || (byte >= 0x61 && byte <= 0x7A)
     }
 
     /// Whether `byte` is an ASCII digit.
-    static func isDigit(_ byte: UInt8) -> Bool {
+    package static func isDigit(_ byte: UInt8) -> Bool {
         byte >= 0x30 && byte <= 0x39
     }
 
     /// Whether `byte` is one of the five characters that separate things in a tag.
-    static func isTagSpace(_ byte: UInt8) -> Bool {
+    package static func isTagSpace(_ byte: UInt8) -> Bool {
         byte == 0x20 || byte == 0x09 || byte == 0x0A || byte == 0x0D || byte == 0x0C
     }
 
     /// `byte` with an ASCII capital in lower case.
-    static func lowercased(_ byte: UInt8) -> UInt8 {
+    package static func lowercased(_ byte: UInt8) -> UInt8 {
         (byte >= 0x41 && byte <= 0x5A) ? byte + 0x20 : byte
     }
 }

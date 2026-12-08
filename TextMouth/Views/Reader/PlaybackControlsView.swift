@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthBase
 
 struct PlaybackControlsView: View {
     @ObservedObject var viewModel: ReaderViewModel

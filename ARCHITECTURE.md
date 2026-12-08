@@ -9,6 +9,7 @@ In these pages, paths are relative to the TextMouth source folder unless they st
 Each part below is a page of its own under docs/architecture, so an agent can read only the parts its task touches.
 
 - [The parts of the app](docs/architecture/parts-of-the-app.md)
+- [The libraries](docs/architecture/libraries.md): the six libraries, their layers, and their rules.
 - [The two apps and the platform folders](docs/architecture/platforms.md)
   - [The iPhone interface: announcements, text, sheets, and search](docs/architecture/platforms-phone-interface.md)
   - [The iPhone reader's controls: Book Actions, the timer, and the skips](docs/architecture/platforms-phone-reader.md)

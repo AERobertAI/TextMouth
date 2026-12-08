@@ -1,6 +1,7 @@
 import AppKit
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// Where the next book opens (0.2.5): the rule as a pure type, the
 /// feed's or folder's own choice as data, the global setting and its

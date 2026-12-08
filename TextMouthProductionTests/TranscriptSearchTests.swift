@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
+@testable import TextMouthParsers
 
 /// Search in Book over a transcribed audiobook (T2): the search reads the
 /// transcript's text, each result says when it is heard, and choosing one
@@ -123,7 +125,7 @@ final class TranscriptSearchTests: XCTestCase {
         XCTAssertEqual(corpus.chapterTitles, reader.content?.chapters.map(\.title))
         XCTAssertTrue(corpus.headings.isEmpty)
         XCTAssertEqual(corpus.bookTitle, reader.book.title)
-        let starts = try XCTUnwrap(corpus.timing?.chapterStarts)
+        let starts = try XCTUnwrap((corpus.timing as? BookSearchTiming)?.chapterStarts)
         XCTAssertEqual(starts.count, 2)
         // Read through `[safe:]` and unwrapped, so a break in the timing
         // fails here rather than trapping the test host on the subscript.
@@ -249,7 +251,7 @@ final class TranscriptSearchTests: XCTestCase {
         XCTAssertTrue(reader.hasSavedPosition)
         // The chapter's title names the place unless it only repeats the
         // book's title or is empty.
-        let expectedLocations = BookSearchView.locationTitles(
+        let expectedLocations = BookSearchEngine.locationTitles(
             of: [(chapterIndex: 1, characterOffset: ferry.characterOffset)],
             headings: [],
             chapterTitles: try XCTUnwrap(reader.content?.chapters.map(\.title)),

@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The walk and its writers are in [Exports](exports.md).
 
 ## The decision, the lines, and the question
-<!-- id: export-deep-chapter-question; keys: ExportDeepChapterDecider, RawChapterLines, blocksAsWritten, ExportDeepChapterQuestioner, DeepChapterPrompt, ExportDeepChapterAlert, FR24; src: TextMouth/Services/Export/ExportDeepChapter.swift, TextMouth/Services/Export/ExportDocumentWalker.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift -->
+<!-- id: export-deep-chapter-question; keys: ExportDeepChapterDecider, RawChapterLines, blocksAsWritten, ExportDeepChapterQuestioner, DeepChapterPrompt, ExportDeepChapterAlert, FR24; src: TextMouth/Export/ExportDeepChapter.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouth/Models/BookExportDeepChapterWording.swift, TextMouth/Platform/macOS/Views/Export/ExportDeepChapterAlert.swift, TextMouth/ViewModels/BookExportModel.swift, TextMouth/Services/BookExportService.swift -->
 
 - The walk's decider: `Walk.blocks(ofSectionTitled:number:chaptersAfter:content:)` hands a chapter past the nesting limit to its ExportDeepChapterDecider, which answers `.writeAsWritten` or `.cancel`.
   `.cancel` throws CancellationError, so the export ends as Stop does: that book's text file is not written, no later file is, and the files already written stay.

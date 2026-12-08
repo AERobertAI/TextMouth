@@ -1,0 +1,122 @@
+import Foundation
+
+/// Folders that belong to this Mac rather than to the data directory: they
+/// never sync, and they stay usable while the data directory is unavailable.
+/// Under hosted tests they are inside the test sandbox (`TextMouthRuntime`).
+package enum MachineLocalPaths {
+    /// ~/Library/Application Support/com.textmouth.TextMouth. (Not
+    /// ~/Library/Application Support/TextMouth, where the oldest releases
+    /// kept their library and which the legacy migration still reads.)
+    package static var root: URL {
+        TextMouthRuntime.current.homeDirectory
+            .appendingPathComponent("Library/Application Support/com.textmouth.TextMouth", isDirectory: true)
+    }
+
+    /// ~/Library/Logs/TextMouth: the diagnostic logs when Storage settings
+    /// put them on this Mac, and while the data directory can't take them
+    /// (`TextMouthPaths.logDestination`).
+    package static var logs: URL {
+        TextMouthRuntime.current.homeDirectory.appendingPathComponent(logsInHome, isDirectory: true)
+    }
+
+    /// How Storage settings, VoiceOver, and log lines name `logs`.
+    package static let logsName = "~/" + logsInHome
+
+    /// Where `logs` is inside the home directory.
+    private static let logsInHome = "Library/Logs/TextMouth"
+
+    /// Copies of the books open in readers, so an open audiobook keeps
+    /// playing when the sync service removes its download or the network
+    /// goes away.
+    package static var workingCopies: URL {
+        root.appendingPathComponent("Working Copies", isDirectory: true)
+    }
+
+    /// Books' old text, each copied aside with the book's saved places as
+    /// they were while a rebuild of its text moves them to the new text
+    /// (T06's branch D, `PlaceSnapshot`): this Mac's own, never in the data
+    /// directory, which a cloud library would upload.
+    package static var placeSnapshots: URL {
+        root.appendingPathComponent("Place Snapshots", isDirectory: true)
+    }
+
+    /// The text of each book being edited with Edit Text, as TextMouth last
+    /// took or wrote it, kept with the book's places, from which each edit
+    /// taken moves them (T06's branch E, `PlaceSnapshot`): this Mac's own,
+    /// never in the data directory. It is apart from `placeSnapshots`, whose
+    /// launch recovery finishes rebuilds' leftovers and removes any folder
+    /// there it cannot read. Never nest one folder in the other.
+    package static var editTextSnapshots: URL {
+        root.appendingPathComponent("Edit Text Snapshots", isDirectory: true)
+    }
+
+    /// Archives being extracted for import, while the data directory is on
+    /// the startup volume.
+    package static var archiveExtraction: URL {
+        root.appendingPathComponent("Archive Extraction", isDirectory: true)
+    }
+
+    /// Packages being built by imports, while the data directory is on the
+    /// startup volume.
+    package static var importStaging: URL {
+        root.appendingPathComponent("Import Staging", isDirectory: true)
+    }
+
+    /// The books this Mac keeps downloaded (Keep on This Mac, `KeptBooks`):
+    /// a choice of this Mac's own, which another Mac sharing the library
+    /// never reads, so it is kept here rather than in the data directory.
+    package static var keptBooks: URL {
+        root.appendingPathComponent("Kept Books.json", isDirectory: false)
+    }
+
+    /// Whether this Mac keeps the reading list's books downloaded in a cloud
+    /// library (`KeptBooks.keepsReadingListBooks`): a choice of this Mac's
+    /// own, beside `keptBooks`, since another Mac sharing the library
+    /// decides for itself.
+    package static var keepReadingListBooks: URL {
+        root.appendingPathComponent("Keep Reading List Books.json", isDirectory: false)
+    }
+
+    /// The conflict copies this Mac has told the listener about
+    /// (`ConflictCopyMemory`), each once: a choice of this Mac's own, since
+    /// another Mac sharing the library reports for itself.
+    package static var conflictCopiesReported: URL {
+        root.appendingPathComponent("Conflict Copies Reported.json", isDirectory: false)
+    }
+
+    /// The hidden staging folders data-directory moves have begun and not yet
+    /// cleaned up (`MigrationStagingLeftovers`): a journal of this Mac's own,
+    /// since the folders are on a volume that may be away, and a sweep at
+    /// launch removes only what it lists.
+    package static var moveLeftovers: URL {
+        root.appendingPathComponent("Move Leftovers.json", isDirectory: false)
+    }
+
+    /// ~/Library/Caches/com.textmouth.TextMouth: what TextMouth can always
+    /// make again from the data directory. Time Machine leaves the Caches
+    /// folder out of backups, and macOS may empty it when the disk runs low.
+    package static var caches: URL {
+        TextMouthRuntime.current.homeDirectory
+            .appendingPathComponent("Library/Caches/com.textmouth.TextMouth", isDirectory: true)
+    }
+
+    /// The braille tables unpacked from `BrailleTables.pack` at first use (`BrailleTableUnpacker`), one folder for each liblouis
+    /// release: made again from the pack whenever a file is missing, so macOS or iOS may empty the Caches folder.
+    package static var brailleTables: URL {
+        caches.appendingPathComponent("BrailleTables", isDirectory: true)
+    }
+
+    /// The reading text of the large books this Mac opened lately
+    /// (`ReadingTextCache`), each kept for a day after it was last used.
+    package static var readingTextCache: URL {
+        caches.appendingPathComponent("Reading Text", isDirectory: true)
+    }
+
+    /// Each book's reading text, kept for Search Library
+    /// (`LibrarySearchTextStore`): made again by a search whenever a book's
+    /// content.md changes, and by the next search when macOS empties the
+    /// Caches folder.
+    package static var librarySearchText: URL {
+        caches.appendingPathComponent("Search Text", isDirectory: true)
+    }
+}

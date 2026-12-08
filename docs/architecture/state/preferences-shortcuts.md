@@ -92,7 +92,7 @@ SettingsViewModel.applyConfigChanges adopts it through doublePressTimePreference
 A change of either in the store reaches the manager through its PreferenceObserver.
 
 ### How shortcuts are observed
-<!-- id: how-shortcuts-are-observed; keys: Shortcuts tab, record a key, Works in picker, Try a Double Press, menu hints; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/ShortcutPressDispatcher.swift, TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Views/Recording/RecordingWindowView.swift, TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/AudioEditorModel.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/Models/CountWording.swift, TextMouth/Models/StoredPreference.swift -->
+<!-- id: how-shortcuts-are-observed; keys: Shortcuts tab, record a key, Works in picker, Try a Double Press, menu hints; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/ShortcutPressDispatcher.swift, TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Views/Recording/RecordingWindowView.swift, TextMouth/Views/Recording/RecordingWording.swift, TextMouth/ViewModels/AudioEditorModel.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift, TextMouth/Base/CountWording.swift, TextMouth/Base/StoredPreference.swift -->
 
 - How others observe it: the manager publishes once for each change of the record (take(_:)), a change another writer makes in the store included, such as applying config.json (PreferenceObserver), and once for each change of the double-press time.
   Key presses go by both at once ([Windows](windows.md), Key presses).

@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthParsers
 
 final class AudioZIPClassificationTests: XCTestCase {
     func testZIPContainingOnlyAudioAndManifestIsClassifiedAsAudio() throws {

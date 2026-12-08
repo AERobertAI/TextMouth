@@ -8,9 +8,9 @@ import Foundation
 /// the point: weights' histories, medians, and the hybrid mode's levels.
 /// These are the format's own two tables and the two functions that use
 /// them, which every decoder must follow bit for bit.
-enum WavPackLog {
+package enum WavPackLog {
     /// The fraction bits of the logarithm of 1.0 to 2.0, in 256 steps.
-    static let log2Table: [UInt8] = [
+    package static let log2Table: [UInt8] = [
         0x00, 0x01, 0x03, 0x04, 0x06, 0x07, 0x09, 0x0A, 0x0B, 0x0D, 0x0E, 0x10, 0x11, 0x12, 0x14, 0x15,
         0x16, 0x18, 0x19, 0x1A, 0x1C, 0x1D, 0x1E, 0x20, 0x21, 0x22, 0x24, 0x25, 0x26, 0x28, 0x29, 0x2A,
         0x2C, 0x2D, 0x2E, 0x2F, 0x31, 0x32, 0x33, 0x34, 0x36, 0x37, 0x38, 0x39, 0x3B, 0x3C, 0x3D, 0x3E,
@@ -30,7 +30,7 @@ enum WavPackLog {
     ]
 
     /// The mantissa of two to the power of 0.0 to 1.0, in 256 steps.
-    static let exp2Table: [UInt8] = [
+    package static let exp2Table: [UInt8] = [
         0x00, 0x01, 0x01, 0x02, 0x03, 0x03, 0x04, 0x05, 0x06, 0x06, 0x07, 0x08, 0x08, 0x09, 0x0A, 0x0B,
         0x0B, 0x0C, 0x0D, 0x0E, 0x0E, 0x0F, 0x10, 0x10, 0x11, 0x12, 0x13, 0x13, 0x14, 0x15, 0x16, 0x16,
         0x17, 0x18, 0x19, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1D, 0x1E, 0x1F, 0x20, 0x20, 0x21, 0x22, 0x23,
@@ -51,13 +51,13 @@ enum WavPackLog {
 
     /// How many bits `value` needs: 0 for 0, 32 for a number with its top
     /// bit set.
-    static func bitCount(_ value: UInt32) -> Int {
+    package static func bitCount(_ value: UInt32) -> Int {
         32 - value.leadingZeroBitCount
     }
 
     /// The logarithm of `value` as WavPack counts it: the whole part times
     /// 256, plus the table's fraction.
-    static func log2(_ value: UInt32) -> Int32 {
+    package static func log2(_ value: UInt32) -> Int32 {
         let adjusted = value &+ (value >> 9)
         let bits = bitCount(adjusted)
         if adjusted < 256 {
@@ -69,7 +69,7 @@ enum WavPackLog {
     /// The whole number a stored logarithm stands for. `log` may be
     /// negative (the number is then negative) and may be any 32-bit value:
     /// a damaged file's value gives some number, never a trap.
-    static func exp2(_ log: Int32) -> Int32 {
+    package static func exp2(_ log: Int32) -> Int32 {
         if log < 0 {
             // The negative of what the positive logarithm gives, wrapping at the one value with no positive.
             return 0 &- exp2(log == Int32.min ? Int32.max : -log)
@@ -84,7 +84,7 @@ enum WavPackLog {
 
     /// A weight as stored in one signed byte, back to its range of about
     /// -1024 to 1024.
-    static func restoredWeight(_ stored: UInt8) -> Int32 {
+    package static func restoredWeight(_ stored: UInt8) -> Int32 {
         var result = Int32(Int8(bitPattern: stored)) * 8
         if result > 0 { result += (result + 64) >> 7 }
         return result

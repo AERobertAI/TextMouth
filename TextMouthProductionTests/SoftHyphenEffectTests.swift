@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
 
 /// What a soft hyphen (U+00AD) left inside a word does to the things that read a book's words, measured on
 /// November 9, 2026 (readers/kf8-followups). These tests pin the measurements that decided to leave soft hyphens out

@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // The reader's text area (TODO A11): the window of a long chapter's text it
 // shows, which holds the reading position and begins and ends on whole

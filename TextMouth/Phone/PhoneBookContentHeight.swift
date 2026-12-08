@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// How tall the reader's Book content stands (FR54): Settings' "Book content
 /// height", a small choice of three, Medium the twelve lines round 1 gave it

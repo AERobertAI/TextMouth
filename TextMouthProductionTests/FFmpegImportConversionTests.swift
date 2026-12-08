@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The FFmpeg import's conversions and imports (FMT31, FMT32, FMT50), through
 /// the session the app carries: on the Mac the helper TextMouthFFmpeg, which

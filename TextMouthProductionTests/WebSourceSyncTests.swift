@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The sync of books added from web addresses (FR69), between two devices
 /// that share registers: the `source` register carries the address and the

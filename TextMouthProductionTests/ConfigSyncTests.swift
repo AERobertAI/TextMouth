@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Regression coverage for config/AppStorage mapping and watcher replacement.
 @MainActor

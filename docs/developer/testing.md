@@ -6,12 +6,14 @@ Part of [TextMouth's documentation](../../README.md).
 ## The hosted test suite
 <!-- id: hosted-test-suite; keys: test host, hosted tests, unit tests, test bundle; src: project.yml, TextMouthProductionTests/Info.plist -->
 
-The tests are one XCTest bundle, TextMouthProductionTests, hosted by the app itself: Xcode launches TextMouth.app and runs the tests inside it, so they exercise the real code through `@testable import TextMouth`.
-New tests belong in TextMouthProductionTests/.
+The tests are two XCTest bundles.
+TextMouthProductionTests is hosted by the app: Xcode launches TextMouth.app and runs the tests inside it, so they reach the real code through `@testable import TextMouth`.
+TextMouthModuleTests has no host and holds the libraries' tests that need nothing of the app ([Testing the libraries](testing-libraries.md)).
+New tests belong in TextMouthProductionTests/, unless they name only a library.
 The files under TextMouthTests/Sources/Tests are older scenario groups that project.yml lists one by one.
 
 ### Hosted tests touch no user data
-<!-- id: hosted-tests-touch-no-user; keys: isHostedTest, test isolation, no user data, TextMouthRuntime, notifications, media keys; src: TextMouth/App/TextMouthRuntime.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Services/AudioInputPermission.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/Services/Feeds/FeedNetwork.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedArrivals.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/HostedTestObservers.swift, TextMouth/Platform/macOS/Services/FolderPanelSettings.swift -->
+<!-- id: hosted-tests-touch-no-user; keys: isHostedTest, test isolation, no user data, TextMouthRuntime, notifications, media keys; src: TextMouth/Base/TextMouthRuntime.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouth/Services/AudioInputPermission.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/Feeds/FeedNetwork.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/Views/Feeds/FeedArrivals.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/HostedTestObservers.swift, TextMouth/Platform/macOS/Services/FolderPanelSettings.swift -->
 
 A process hosting tests never touches your data.
 When the XCTestConfigurationFilePath environment variable is set, as XCTest sets it, TextMouth keeps these in a sandbox folder named TextMouthTests- followed by the process number, in the temporary directory:
@@ -27,12 +29,11 @@ Nor does that process post a notification, or ask permission for one.
 A test reads a folder panel's settings as a value (`FolderPanelSettings`) and never builds a real `NSOpenPanel`: in a sandboxed host that starts the open-and-save panel service, which can take the person's keyboard focus.
 
 ### Test sandboxes
-<!-- id: test-sandboxes; keys: temporary directory, sandbox sweep, abandonedSandboxes, TEXTMOUTH_KEEP_SANDBOX, leftover sandboxes; src: TextMouth/App/TextMouthRuntime.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, TextMouthProductionTests/HostedTestObservers.swift -->
+<!-- id: test-sandboxes; keys: temporary directory, sandbox sweep, abandonedSandboxes, TEXTMOUTH_KEEP_SANDBOX, leftover sandboxes; src: TextMouth/Base/TextMouthRuntime.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, TextMouthProductionTests/HostedTestObservers.swift -->
 
 Each run deletes its sandbox as it finishes, and, as it starts, deletes in the background the sandboxes that earlier runs left behind, such as one that crashed.
 The system reuses process numbers, so a sandbox counts as left behind once no process with its number is running, or the one running started more than an hour after the sandbox was made.
 With TEST_RUNNER_TEXTMOUTH_KEEP_SANDBOX=1, a run keeps its sandbox for you to look inside, with a KEPT-SANDBOX.txt file in it that keeps later sweeps away; a later run given the same process number moves it aside, adding -kept- and a short suffix to its name.
-Delete a kept sandbox when you are done with it.
 
 ### Running the suite
 <!-- id: running-suite; keys: ProductionTestRunner, test runner, Package.swift, DerivedData, parallel testing, one test class; src: Makefile, project.yml, TextMouthTests/Package.swift, TextMouthTests/ProductionTestRunner/main.swift, Scripts/test/run-area.py, Scripts/test/areas.conf -->
@@ -42,11 +43,11 @@ Delete a kept sandbox when you are done with it.
   - With `TEST_DERIVED_DATA=<folder>`, as in `make test TEST_DERIVED_DATA=build/DerivedData`, the runner builds in that folder, counted from the repository root, instead of Xcode's default DerivedData folder.
   - `xcodebuild test -project TextMouth.xcodeproj -scheme TextMouth -destination 'platform=macOS' CODE_SIGNING_ALLOWED=NO`
 - Every target compiles in the Swift 6 language mode: `project.yml` sets `SWIFT_VERSION` to `6.0` for the whole project, beside `SWIFT_STRICT_CONCURRENCY` set to `complete`, and TextMouthTests/Package.swift builds the test runner in the same mode.
-  So Xcode, `make build`, `make test`, and `make check` all report the same diagnostics, and a data race the compiler can find is an error.
+  So every build reports the same diagnostics, and a data race the compiler can find is an error.
   The mode also checks at run time that main-actor code called from Objective-C, such as a closure handed to a framework callback, runs on the main thread, and stops the app if it does not.
-  The project's coding agents run the suite without parallel testing and with a build folder of their own; the `SWIFT_STRICT_CONCURRENCY=complete` in their command is redundant, and harmless:
+  The project's coding agents run it without parallel testing, in a build folder of their own (the `SWIFT_STRICT_CONCURRENCY=complete` is redundant):
   - `xcodebuild test -project TextMouth.xcodeproj -scheme TextMouth -destination 'platform=macOS' -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=NO SWIFT_STRICT_CONCURRENCY=complete -derivedDataPath /tmp/TextMouth-DerivedData`
-- To run one test class, add `-only-testing:TextMouthProductionTests/` followed by the class name, such as `-only-testing:TextMouthProductionTests/CountWordingTests`.
+- To run one test class, add `-only-testing:` and its bundle and name, such as `-only-testing:TextMouthProductionTests/CountWordingTests`, or `TextMouthModuleTests/` for a library's.
   To run several classes, or whole areas, in one build, use `Scripts/test/run-area.py` (see [Reusable test tools](testing-tools.md)).
 
 ### Tests that skip in an ordinary run
@@ -54,8 +55,7 @@ Delete a kept sandbox when you are done with it.
 
 - A full run compiles the app and runs every test; [Reusable test tools](testing-tools.md) gives how long that takes.
   Some tests skip in an ordinary run:
-  - Opt-in tests that need a copied book or a library to profile, set up as TextMouthTests/README.md describes.
-    That file also explains the playback profiling script, Scripts/profile-production-playback.sh.
+  - Opt-in tests that need a copied book or a library to profile, set up as TextMouthTests/README.md describes, with Scripts/profile-production-playback.sh.
   - No test skips for want of an accessibility client: hosted tests read the window through the accessibility server, as VoiceOver does ([how](../architecture/state/hosted-test-sandbox.md#hosted-controls-read-as-voiceover-reads-them)).
     Its rules ([here](../architecture/state/hosted-test-sandbox.md#hosted-windows-and-accessibility-controls)): words spoken once, a placeholder only while its field is empty, `control(labelled:)` requires a control, title texts.
   - Tests that open a pop-up's menu, as VoiceOver does, skip anywhere but on a GitHub runner, since the menu opens on the screen.
@@ -120,7 +120,7 @@ Delete a kept sandbox when you are done with it.
   The performance baselines tests skip too, since their baselines belong to the development Mac's model (so a request for strict baselines checks no baseline on a runner).
 
 ### A test that may crash the host
-<!-- id: test-may-crash-host; keys: skipUnlessGitHubRunner, isGitHubRunner, TEXTMOUTH_TEST_TIME_SCALE, Objective-C exception, stack overflow, crash report, no-crash rule; src: TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/ObjCExceptionTests.swift, TextMouthProductionTests/AudioEditRenderingTests+WideSamples.swift, TextMouthProductionTests/MarkdownDepthLimitTests.swift, TextMouthProductionTests/ExportDocumentWalkerNestingTests.swift, Scripts/agents/run-on-runner.py, TextMouthProductionTests/StackProbe.swift, TextMouthProductionTests/FFmpegHelperHostileFileTests.swift; status: incomplete; issues: B20 -->
+<!-- id: test-may-crash-host; keys: skipUnlessGitHubRunner, isGitHubRunner, TEXTMOUTH_TEST_TIME_SCALE, Objective-C exception, stack overflow, crash report, no-crash rule; src: TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/ObjCExceptionTests.swift, TextMouthProductionTests/AudioEditRenderingTests+WideSamples.swift, TextMouthModuleTests/MarkdownDepthLimitTests.swift, TextMouthProductionTests/ExportDocumentWalkerNestingTests.swift, Scripts/agents/run-on-runner.py, TextMouthProductionTests/StackProbe.swift, TextMouthProductionTests/FFmpegHelperHostileFileTests.swift; status: incomplete; issues: B20 -->
 
 - A test that crashes the test host when the code it checks is broken runs on GitHub's runner only, because a crash on the user's Mac puts macOS's crash report on their screen, and on a runner it is only a failed run.
   Such a test raises an Objective-C exception on purpose with only the code under test to catch it, or fills a thread's stack with a pattern to measure how much of it a walk of a deep tree uses.

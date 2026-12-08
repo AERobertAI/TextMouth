@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A book that plays to its end, in a real reader (TODO P07): where it
 /// rests, what Play and a rewind do there, and how often it is counted.

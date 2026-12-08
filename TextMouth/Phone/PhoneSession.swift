@@ -1,5 +1,6 @@
 import Combine
 import Foundation
+import TextMouthBase
 
 /// The owner of the iPhone's open readers, above the navigation: leaving a
 /// reader's screen never closes a book by itself, as a Mac window's closing

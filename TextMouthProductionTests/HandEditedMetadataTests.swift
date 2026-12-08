@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The record of which metadata fields the user edited by hand
 /// (`Book.handEdits`): the fields it names, how a row and a package record

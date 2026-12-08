@@ -18,37 +18,37 @@ private import TextMouthBrailleProtocol
 /// exactly (UEB's), checked by the helper on each run. EBAE's signs, which
 /// liblouis misreads, are read where the helper can tell them from print,
 /// and never written (October 24, 2026).
-struct BrailleEmphasis: OptionSet, Hashable, Sendable {
-    let rawValue: UInt8
+package struct BrailleEmphasis: OptionSet, Hashable, Sendable {
+    package let rawValue: UInt8
 
     /// A set of flags; bits the protocol does not have are dropped.
-    init(rawValue: UInt8) {
+    package init(rawValue: UInt8) {
         self.rawValue = rawValue & UInt8(TMB_EMPHASIS_ALL)
     }
 
     /// Italic: liblouis's "italic" class.
-    static let italic = BrailleEmphasis(rawValue: UInt8(TMB_EMPHASIS_ITALIC))
+    package static let italic = BrailleEmphasis(rawValue: UInt8(TMB_EMPHASIS_ITALIC))
     /// Bold: liblouis's "bold" class.
-    static let bold = BrailleEmphasis(rawValue: UInt8(TMB_EMPHASIS_BOLD))
+    package static let bold = BrailleEmphasis(rawValue: UInt8(TMB_EMPHASIS_BOLD))
     /// Underline: liblouis's "underline" class.
-    static let underline = BrailleEmphasis(rawValue: UInt8(TMB_EMPHASIS_UNDERLINE))
+    package static let underline = BrailleEmphasis(rawValue: UInt8(TMB_EMPHASIS_UNDERLINE))
     /// Script: liblouis's "script" class, which UEB has.
-    static let script = BrailleEmphasis(rawValue: UInt8(TMB_EMPHASIS_SCRIPT))
+    package static let script = BrailleEmphasis(rawValue: UInt8(TMB_EMPHASIS_SCRIPT))
     /// A transcriber-defined typeface: liblouis's "trans1" to "trans5", one
     /// flag for all five, which UEB has for typefaces of the print it has no
     /// indicator of its own for.
-    static let transcriber = BrailleEmphasis(rawValue: UInt8(TMB_EMPHASIS_TRANSCRIBER))
+    package static let transcriber = BrailleEmphasis(rawValue: UInt8(TMB_EMPHASIS_TRANSCRIBER))
 
     // MARK: Codes
 
     /// The protocol's code for these flags: one printable ASCII byte, "@"
     /// for none, "A" for italic, "B" for bold, "C" for both, up to "_".
-    var code: UInt8 {
+    package var code: UInt8 {
         UInt8(TMB_EMPHASIS_CODE_PLAIN) + rawValue
     }
 
     /// The flags `code` stands for, or nil for a byte that is no code.
-    init?(code: UInt8) {
+    package init?(code: UInt8) {
         let plain = UInt8(TMB_EMPHASIS_CODE_PLAIN)
         guard code >= plain, code - plain <= UInt8(TMB_EMPHASIS_ALL) else { return nil }
         self.init(rawValue: code - plain)
@@ -56,7 +56,7 @@ struct BrailleEmphasis: OptionSet, Hashable, Sendable {
 
     /// The first line of every file the helper reads and writes: the
     /// protocol and its version.
-    static let protocolHeader: String = TMB_PROTOCOL_HEADER
+    package static let protocolHeader: String = TMB_PROTOCOL_HEADER
 
     // MARK: Markdown
 
@@ -71,7 +71,7 @@ struct BrailleEmphasis: OptionSet, Hashable, Sendable {
     /// carried as emphasis, the nearest thing the reader holds, rather than
     /// lost (the user, October 21, 2026: "keeping all text formatting
     /// extractable from the braille").
-    var markdownStyle: MarkdownEmphasis.Style {
+    package var markdownStyle: MarkdownEmphasis.Style {
         var style: MarkdownEmphasis.Style = []
         if !isDisjoint(with: [.italic, .underline, .script, .transcriber]) { style.insert(.emphasis) }
         if contains(.bold) { style.insert(.strong) }
@@ -89,18 +89,18 @@ struct BrailleEmphasis: OptionSet, Hashable, Sendable {
 /// Most paragraphs have no emphasis at all, so a text with none keeps no
 /// array for it: `emphasis` is empty, never a list of plain flags, which is
 /// also what makes two equal texts compare equal.
-struct EmphasizedText: Equatable, Sendable {
+package struct EmphasizedText: Equatable, Sendable {
     /// The text.
-    private(set) var text: String
+    package private(set) var text: String
     /// The emphasis of each Unicode scalar of `text`, in order; empty when
     /// no scalar has any.
-    private(set) var emphasis: [BrailleEmphasis]
+    package private(set) var emphasis: [BrailleEmphasis]
     /// How many Unicode scalars `text` has, kept so that appending never
     /// counts them again.
     private var scalarCount: Int
 
     /// `text` with no emphasis.
-    init(_ text: String = "") {
+    package init(_ text: String = "") {
         self.text = text
         emphasis = []
         scalarCount = text.unicodeScalars.count
@@ -109,7 +109,7 @@ struct EmphasizedText: Equatable, Sendable {
     /// `text` with `emphasis`, one for each of its Unicode scalars in order
     /// (or none at all); nil when the counts differ, which no caller can
     /// make sense of. Emphasis that is all plain is kept as none.
-    init?(_ text: String, emphasis: [BrailleEmphasis]) {
+    package init?(_ text: String, emphasis: [BrailleEmphasis]) {
         let count = text.unicodeScalars.count
         guard emphasis.isEmpty || emphasis.count == count else { return nil }
         self.text = text
@@ -118,31 +118,31 @@ struct EmphasizedText: Equatable, Sendable {
     }
 
     /// Whether any scalar has emphasis.
-    var hasEmphasis: Bool {
+    package var hasEmphasis: Bool {
         !emphasis.isEmpty
     }
 
     /// The emphasis of the first scalar: none for an empty text, or one
     /// with no emphasis.
-    var firstEmphasis: BrailleEmphasis {
+    package var firstEmphasis: BrailleEmphasis {
         emphasis.first ?? []
     }
 
     /// The emphasis of the last scalar: none for an empty text, or one with
     /// no emphasis.
-    var lastEmphasis: BrailleEmphasis {
+    package var lastEmphasis: BrailleEmphasis {
         emphasis.last ?? []
     }
 
     /// Adds `scalar`, with `flags`.
-    mutating func append(_ scalar: Unicode.Scalar, _ flags: BrailleEmphasis) {
+    package mutating func append(_ scalar: Unicode.Scalar, _ flags: BrailleEmphasis) {
         if keepsEmphasis(adding: !flags.isEmpty) { emphasis.append(flags) }
         text.unicodeScalars.append(scalar)
         scalarCount += 1
     }
 
     /// Adds every scalar of `string`, each with `flags`.
-    mutating func append(contentsOf string: String, _ flags: BrailleEmphasis) {
+    package mutating func append(contentsOf string: String, _ flags: BrailleEmphasis) {
         let count = string.unicodeScalars.count
         guard count > 0 else { return }
         if keepsEmphasis(adding: !flags.isEmpty) { emphasis.append(contentsOf: repeatElement(flags, count: count)) }
@@ -151,7 +151,7 @@ struct EmphasizedText: Equatable, Sendable {
     }
 
     /// Adds `other`, with its emphasis.
-    mutating func append(_ other: EmphasizedText) {
+    package mutating func append(_ other: EmphasizedText) {
         guard other.scalarCount > 0 else { return }
         if keepsEmphasis(adding: other.hasEmphasis) {
             if other.hasEmphasis {
@@ -167,7 +167,7 @@ struct EmphasizedText: Equatable, Sendable {
     /// The text with the white space and line breaks at both of its ends
     /// removed, and their emphasis with them, as `trimmingCharacters(in:
     /// .whitespacesAndNewlines)` trims a string: a scalar at a time.
-    func trimmingWhitespace() -> EmphasizedText {
+    package func trimmingWhitespace() -> EmphasizedText {
         let scalars = Array(text.unicodeScalars)
         var lower = 0
         var upper = scalars.count

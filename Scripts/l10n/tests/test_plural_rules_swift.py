@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent))
 import catalog  # noqa: E402  (imported by path, after sys.path is set)
 
-SWIFT = HERE.parent.parent.parent / "TextMouth" / "Localization" / "InterfaceText" / "PluralRules.swift"
+SWIFT = HERE.parent.parent.parent / "TextMouth" / "Base" / "InterfaceText" / "PluralRules.swift"
 # One language to a line: `"pt-BR": ["one", "many", "other"],`.
 LINE = re.compile(r'^\s*"([A-Za-z-]+)": \[((?:"[a-z]+"(?:, )?)+)\],$')
 

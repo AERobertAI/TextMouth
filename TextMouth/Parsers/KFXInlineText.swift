@@ -10,7 +10,7 @@ import Foundation
 /// unicode scalars. Runs may overlap or nest, so the text is cut at every
 /// run boundary and each piece carries the emphasis and link of every run
 /// over it, which makes the HTML well nested whatever the runs do.
-struct KFXInlineText {
+package struct KFXInlineText {
 
     /// The emphasis and link in force over one piece of the text.
     private struct Marks: Equatable {
@@ -28,12 +28,12 @@ struct KFXInlineText {
 
     /// The most runs one text block may have. Beyond it the block is written
     /// without emphasis, so a hostile list of runs cannot cost time or memory.
-    static let maximumRuns = 2_000
+    package static let maximumRuns = 2_000
 
     /// Stands for an inline node in a text that is built from a list of
     /// strings and nodes: a noncharacter, which no book's words hold. The
     /// node counts as one code point, as the book's offsets count it.
-    static let placeholder: Unicode.Scalar = Unicode.Scalar(0xFDD0 as UInt32) ?? "\u{FFFD}"
+    package static let placeholder: Unicode.Scalar = Unicode.Scalar(0xFDD0 as UInt32) ?? "\u{FFFD}"
 
     /// Writes `scalar` as HTML into `out`: the characters HTML gives meaning
     /// to escaped, and the control characters (other than the line and tab
@@ -50,7 +50,7 @@ struct KFXInlineText {
     }
 
     /// Escapes the characters HTML gives meaning to.
-    static func escaped(_ text: String) -> String {
+    package static func escaped(_ text: String) -> String {
         var out = ""
         out.reserveCapacity(text.utf8.count)
         for scalar in text.unicodeScalars { append(scalar, to: &out) }
@@ -58,20 +58,20 @@ struct KFXInlineText {
     }
 
     /// What `html(of:...)` is told of the text it writes.
-    struct Context {
+    package struct Context {
         /// The HTML of the anchor to write at each offset, in code points,
         /// where the book's navigation points into the text.
-        var anchorAt: [Int: String] = [:]
+        package var anchorAt: [Int: String] = [:]
         /// The HTML of each inline node, in order; the text holds a
         /// `placeholder` for each.
-        var inserts: [String] = []
+        package var inserts: [String] = []
         /// The text to leave out, by its offset and length in code points: a
         /// page's own number that stands where the page begins (the EPUB
         /// reader leaves such a number out as well).
-        var skipAt: [Int: Int] = [:]
+        package var skipAt: [Int: Int] = [:]
         /// Emphasis the whole text has, from its node's own style.
-        var baseBold = false
-        var baseItalic = false
+        package var baseBold = false
+        package var baseItalic = false
     }
 
     /// The HTML for `text`.
@@ -81,7 +81,7 @@ struct KFXInlineText {
     ///     or ignored.
     ///   - context: Anchors, inline nodes, text to leave out, and base emphasis.
     ///   - resolveRun: What a run's style and link mean (bold, italic, address).
-    static func html(
+    package static func html(
         of text: String,
         runs: [IonValue],
         context: Context = Context(),

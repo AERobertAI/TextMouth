@@ -23,9 +23,9 @@ import Foundation
 /// The records go to the writer one at a time and are never held. A cell's
 /// text is its own: nothing is read as a number or a date, since a file of
 /// text has no formats to read one by.
-enum DelimitedTextReader {
+package enum DelimitedTextReader {
     /// The delimiters looked for, in the order that settles a tie.
-    static let delimiters: [Character] = [",", ";", "\t", "|"]
+    package static let delimiters: [Character] = [",", ";", "\t", "|"]
 
     /// How many of the file's first records the delimiter is found from.
     private static let sniffedRecords = 20
@@ -40,7 +40,7 @@ enum DelimitedTextReader {
     /// endings normalized, from a file whose extension is `fileExtension`.
     /// - Throws: `DocumentTooLargeError` for a text past the byte limit, and
     ///   `ImportCancelled` when the import was cancelled.
-    static func markdown(text: String, fileExtension: String) throws -> String {
+    package static func markdown(text: String, fileExtension: String) throws -> String {
         var body = Substring(text)
         var separator = Self.delimiter(of: text, fileExtension: fileExtension)
         if let named = namedDelimiter(in: text) {
@@ -59,7 +59,7 @@ enum DelimitedTextReader {
     /// The table in `text` as a book's content titled `title`, read from
     /// the same Markdown the cache holds.
     /// - Throws: As `markdown(text:fileExtension:)`.
-    static func parse(text: String, fileExtension: String, title: String) throws -> DocumentContent {
+    package static func parse(text: String, fileExtension: String, title: String) throws -> DocumentContent {
         try MarkdownDocParser.parse(markdown: markdown(text: text, fileExtension: fileExtension), title: title)
     }
 
@@ -85,7 +85,7 @@ enum DelimitedTextReader {
     /// makes more fields wins, then the one the file's name suggests (a tab
     /// for `.tsv` and `.tab`), then the order of `delimiters`. A file no
     /// candidate cuts (one column) is read by the one its name suggests.
-    static func delimiter(of text: String, fileExtension: String) -> Character {
+    package static func delimiter(of text: String, fileExtension: String) -> Character {
         let lowered = fileExtension.lowercased()
         let suggested: Character = lowered == "tsv" || lowered == "tab" ? "\t" : ","
         let sample = text.prefix(sniffedCharacters)
@@ -134,7 +134,7 @@ enum DelimitedTextReader {
     /// needs no line break after it, and a quoted field that never closes
     /// ends with the text.
     /// - Throws: What `record` throws.
-    static func forEachRecord(
+    package static func forEachRecord(
         in text: Substring, delimiter: Character, record: ([String]) throws -> Bool
     ) throws {
         let limits = SheetLimits.current

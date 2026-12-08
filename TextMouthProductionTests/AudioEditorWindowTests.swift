@@ -3,6 +3,7 @@ import Combine
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The audio editor window's controls as VoiceOver, a braille display, and
 /// the keyboard meet them (FR04): every command has one button, in a group

@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Book Information's Braille Code pop-up (FMT21), which follows the Braille
 /// File Characters pop-up (`BrailleFileCodeBookInfoTests`) and the Text

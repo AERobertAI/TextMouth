@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The guess at the encoding of a text file whose bytes name none (FMT16):
 /// Mac Roman, Central European, Cyrillic, Greek, Hebrew, Arabic, Thai,

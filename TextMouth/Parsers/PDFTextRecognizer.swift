@@ -6,24 +6,24 @@ import PDFKit
 
 /// One line of text that optical character recognition (OCR) found on a
 /// PDF page, with where it was found.
-struct PDFRecognizedLine: Equatable, Sendable {
+package struct PDFRecognizedLine: Equatable, Sendable {
     /// The line's text as recognized.
-    var text: String
+    package var text: String
     /// The line's bounding box in the page's default user space: the
     /// coordinates of its media box, before the page's rotation, which are
     /// the coordinates PDFKit gives embedded characters.
-    var bounds: CGRect
+    package var bounds: CGRect
 }
 
 /// Why OCR could not read part of a page.
-enum PDFTextRecognitionError: Error, Equatable, Sendable {
+package enum PDFTextRecognitionError: Error, Equatable, Sendable {
     /// OCR cannot run in this process at all, so no other page should try.
     case unavailable(String)
     /// OCR could not read this region; other regions may still be read.
     case failed(String)
 
     /// Why, in words that complete a sentence a reader hears.
-    var reason: String {
+    package var reason: String {
         switch self {
         case .unavailable(let reason), .failed(let reason):
             return reason
@@ -36,7 +36,7 @@ enum PDFTextRecognitionError: Error, Equatable, Sendable {
 /// Recognizes printed text in part of a PDF page. The parser asks it only
 /// about regions whose text may exist only as pixels; tests supply their
 /// own recognizer to check those decisions without depending on Vision.
-protocol PDFPageTextRecognizer: Sendable {
+package protocol PDFPageTextRecognizer: Sendable {
     /// The lines of text in `region` of `page`, in reading order. `region`
     /// and every returned line's bounds use the page's default user space.
     /// - Throws: `PDFTextRecognitionError.unavailable` when OCR cannot run
@@ -48,8 +48,8 @@ protocol PDFPageTextRecognizer: Sendable {
 /// (`VisionTextRecognition`, which pictures of pages are read with too), on
 /// an upright picture of the region drawn at a resolution suited to OCR,
 /// and places each line found back on the page.
-struct VisionPDFTextRecognizer: PDFPageTextRecognizer {
-    func recognizeLines(in region: CGRect, of page: PDFPage) throws -> [PDFRecognizedLine] {
+package struct VisionPDFTextRecognizer: PDFPageTextRecognizer {
+    package func recognizeLines(in region: CGRect, of page: PDFPage) throws -> [PDFRecognizedLine] {
         guard let cgPage = page.pageRef, let rendering = PDFRegionRendering(page: cgPage, region: region) else {
             throw PDFTextRecognitionError.failed("the page could not be drawn for text recognition") // l10n: no (a parser's damage reason)
         }
@@ -70,26 +70,26 @@ struct VisionPDFTextRecognizer: PDFPageTextRecognizer {
 /// The page is drawn with Core Graphics through a transform this type
 /// builds itself, rather than through PDFKit's drawing, so the mapping back
 /// to user space is exactly the inverse of the mapping used to draw.
-struct PDFRegionRendering {
+package struct PDFRegionRendering {
     /// The longest side, in pixels, a picture is drawn at when the region
     /// is small enough to be enlarged that far: about the size at which
     /// Vision reads body text on a full page.
-    static let targetLongestSide: CGFloat = 1_600
+    package static let targetLongestSide: CGFloat = 1_600
     /// Pixels per point at least (a full page is drawn at about this) and
     /// at most (enlarging a small region further adds nothing legible).
-    static let scaleRange: ClosedRange<CGFloat> = 2...4
+    package static let scaleRange: ClosedRange<CGFloat> = 2...4
     /// No side is drawn longer than this many pixels, whatever the page
     /// size, so a poster-sized page cannot exhaust memory.
-    static let maximumSide: CGFloat = 8_000
+    package static let maximumSide: CGFloat = 8_000
 
     /// The picture: white where the page draws nothing.
-    let image: CGImage
+    package let image: CGImage
     /// Maps a point in the picture's pixels to the page's user space.
     private let pixelsToPage: CGAffineTransform
 
     /// Draws `region` of `page`. Nil when the region is empty or the
     /// picture could not be made.
-    init?(page: CGPDFPage, region: CGRect) {
+    package init?(page: CGPDFPage, region: CGRect) {
         // User space → upright (shown) space, then → the picture's pixels.
         let upright = Self.uprightTransform(forRotation: Int(page.rotationAngle))
         let shown = region.applying(upright).standardized
@@ -124,7 +124,7 @@ struct PDFRegionRendering {
     /// The page rectangle, in user space, for `rect` given as fractions of
     /// the picture's width and height with the origin at the bottom left,
     /// as Vision reports boxes.
-    func pageRect(forNormalizedRect rect: CGRect) -> CGRect {
+    package func pageRect(forNormalizedRect rect: CGRect) -> CGRect {
         let width = CGFloat(image.width)
         let height = CGFloat(image.height)
         let pixels = CGRect(
@@ -138,7 +138,7 @@ struct PDFRegionRendering {
     /// turn of the opposite sign. Written out for each quarter turn so the
     /// matrix holds exact zeros and ones; any other angle, which a valid
     /// PDF never has, is treated as no rotation.
-    static func uprightTransform(forRotation degrees: Int) -> CGAffineTransform {
+    package static func uprightTransform(forRotation degrees: Int) -> CGAffineTransform {
         switch ((degrees % 360) + 360) % 360 {
         case 90: return CGAffineTransform(a: 0, b: -1, c: 1, d: 0, tx: 0, ty: 0)
         case 180: return CGAffineTransform(a: -1, b: 0, c: 0, d: -1, tx: 0, ty: 0)

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The launch's metadata refresh: a row an older metadata reader read is
 /// read again and takes what its file names where the row may

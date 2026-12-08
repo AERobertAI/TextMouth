@@ -1,5 +1,6 @@
 import Foundation
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Small makers shared by the sync tests (FR43): books, folders, entries, and
 /// registers, so each test says only what it is about. Nothing here touches a

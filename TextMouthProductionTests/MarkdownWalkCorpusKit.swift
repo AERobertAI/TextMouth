@@ -1,6 +1,8 @@
 import Foundation
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthParsers
 
 // The pieces of the Markdown walk corpus (`MarkdownWalkCorpusTests`): the
 // Markdown it generates, the damage it does to real books' Markdown, and the
@@ -357,6 +359,49 @@ enum MarkdownWalkCorpusKit {
         TextPipelineFixtures.digest(text)
     }
 
+    /// `description`, a value or an error as Swift describes it, with each
+    /// type's module written as the app's, `TextMouth.`. Swift names a type
+    /// by the module that declares it (`TextMouthParsers.BrailleBlock`), the
+    /// records were made when the app was one module, and which of the
+    /// app's modules declares a type (R108) is no part of what a walk or a
+    /// writer makes, so moving a type changes no record. Quoted text, a
+    /// document's words, is left as it is.
+    static func appModuleNames(_ description: String) -> String {
+        // A quoted string is matched whole, escapes and all, and kept;
+        // a module name of the app's before a dot is the other match.
+        description.replacing(#/"(?:[^"\\]|\\.)*"|\bTextMouth\w+\./#) { match in
+            match.output.hasPrefix("\"") ? match.output : "TextMouth."
+        }
+    }
+
+    /// `blocks` as Swift's reflection printed them (`String(reflecting:)` of the array) while the libraries held
+    /// their reflection metadata, which they are built without now (December 6, 2026), so that the record's
+    /// digests, made from this text on November 15, stay as they were: the array's brackets, each block's type
+    /// and its two fields, the `BrailleBlock` case with its labelled values, and the emphasis flags' raw values,
+    /// each type by the module that declares it (`appModuleNames` then writes them as the app's).
+    /// `testAReflectedBlockReadsAsReflectionPrintedIt` pins the text to what the metadata gave.
+    static func reflectedText(of blocks: [BraillePrintBlock]) -> String {
+        "[" + blocks.map(reflectedText(of:)).joined(separator: ", ") + "]"
+    }
+
+    /// One block as `reflectedText(of:)` writes it.
+    private static func reflectedText(of printBlock: BraillePrintBlock) -> String {
+        let emphasis = printBlock.emphasis.map { "\(String(reflecting: BrailleEmphasis.self))(rawValue: \($0.rawValue))" }
+        return "\(String(reflecting: BraillePrintBlock.self))(block: \(reflectedText(of: printBlock.block)), "
+            + "emphasis: [\(emphasis.joined(separator: ", "))])"
+    }
+
+    /// One `BrailleBlock` as reflection printed it: its type, a dot, its case, and its labelled values, a
+    /// string quoted and escaped as `String(reflecting:)` writes it.
+    private static func reflectedText(of block: BrailleBlock) -> String {
+        let type = String(reflecting: BrailleBlock.self)
+        switch block {
+        case let .heading(level, text): return "\(type).heading(level: \(level), text: \(String(reflecting: text)))"
+        case let .paragraph(text): return "\(type).paragraph(text: \(String(reflecting: text)))"
+        case let .listItem(depth, text): return "\(type).listItem(depth: \(depth), text: \(String(reflecting: text)))"
+        }
+    }
+
     /// The record of `markdown`: lines that say everything the reader
     /// (`MarkdownDocParser`) and the export walk (`ExportDocumentWalker`) make
     /// of it, and with `Detail.writers` what each writer writes from the walk.
@@ -407,7 +452,7 @@ enum MarkdownWalkCorpusKit {
                     lines += writerLines(document, structure: options == .bookStructure, detail: detail, scratch: scratch)
                 }
             } catch {
-                lines.append("failed: \(String(describing: error))")
+                lines.append("failed: \(appModuleNames(String(describing: error)))")
             }
         }
         return lines.joined(separator: "\n") + "\n"
@@ -421,7 +466,7 @@ enum MarkdownWalkCorpusKit {
         do {
             chapter = try read()
         } catch {
-            return ["refused: \(String(describing: error))"]
+            return ["refused: \(appModuleNames(String(describing: error)))"]
         }
         var lines = ["text \(quoted(chapter.text))", "title \(quoted(chapter.title))"]
         for heading in chapter.headings {
@@ -533,7 +578,7 @@ enum MarkdownWalkCorpusKit {
             "html \(readable ? quoted(html) : digest(html))",
             "markdown \(readable ? quoted(markdown) : digest(markdown))",
             "rtf \(digest(outcome { try RTFExportWriter.rtf(of: document) }))",
-            "braille blocks \(digest(String(reflecting: BrailleExportBlocks.printBlocks(of: document))))",
+            "braille blocks \(digest(appModuleNames(reflectedText(of: BrailleExportBlocks.printBlocks(of: document)))))",
         ]
     }
 
@@ -543,7 +588,7 @@ enum MarkdownWalkCorpusKit {
         do {
             return try write()
         } catch {
-            return "failed: \(String(describing: error))"
+            return "failed: \(appModuleNames(String(describing: error)))"
         }
     }
 

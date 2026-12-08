@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// A format the audio editor exports edited audio in (FR04), as Export
 /// lists them: those Core Audio writes, and MP3, which it can't, written

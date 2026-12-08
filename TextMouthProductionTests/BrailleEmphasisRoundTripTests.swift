@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
+@testable import TextMouthParsers
 
 /// Emphasis through braille and back (October 21, 2026): a book whose
 /// content.md has italic, bold, and both is exported to BRF through the

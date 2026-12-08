@@ -8,7 +8,7 @@ import Foundation
 /// begins and when it begins again, and the text that stands before an item:
 /// the level's number text, with a placeholder where the number of a level
 /// goes.
-struct WordListLevel {
+package struct WordListLevel {
 
     /// The number format of the level, an MSONFC ([MS-OSHARED] 2.2.1.3):
     /// 0 Arabic numerals, 1 and 2 upper- and lower-case Roman numerals, 3
@@ -16,39 +16,39 @@ struct WordListLevel {
     /// 0x17 a bullet, and 0xFF no number; others (ordinals and words, the
     /// numerals of other scripts) are written in Arabic numerals, as page
     /// numbers in those formats are (`DOCXPageNumberFormat`).
-    let numberFormat: Int
+    package let numberFormat: Int
     /// The number the level counts from (`iStartAt`), held to what a list
     /// item can show.
-    let start: Int
+    package let start: Int
     /// When the level counts from its start again: nil for after any more
     /// significant level; otherwise `ilvlRestartLim`, the level from which on
     /// a more significant item no longer restarts it (`fNoRestart`), 0 being never.
-    let restartLimit: Int?
+    package let restartLimit: Int?
     /// Whether the level writes every number it names in Arabic numerals
     /// (`fLegal`: "1.1.2" in legal documents, whatever the levels' own formats).
-    let isLegal: Bool
+    package let isLegal: Bool
     /// Whether the number is hidden text (`sprmCFVanish` in the level's
     /// character properties): it counts but is not shown.
-    let numberIsHidden: Bool
+    package let numberIsHidden: Bool
     /// The characters of the number text (`xst`), at most `longestText`.
-    let text: [UInt16]
+    package let text: [UInt16]
     /// The one-based positions in `text` of the placeholders (`rgbxchNums`,
     /// up to its first zero); the character at each is the level it stands for.
-    let placeholders: Set<Int>
+    package let placeholders: Set<Int>
 
     /// The most characters of number text kept: a level's text is short, and
     /// a file could ask for 64 thousand, for every paragraph.
-    static let longestText = 255
+    package static let longestText = 255
 
     /// Whether the level's items are bullets (no number is written).
-    var isBullet: Bool { numberFormat == 0x17 }
+    package var isBullet: Bool { numberFormat == 0x17 }
     /// Whether the level numbers nothing.
-    var hasNoNumber: Bool { numberFormat == 0xFF }
+    package var hasNoNumber: Bool { numberFormat == 0xFF }
 
     /// The name of the format as the DOCX numbering part names it
     /// (`w:numFmt`), which is how the shared counters and
     /// `DOCXPageNumberFormat` know it.
-    var formatName: String {
+    package var formatName: String {
         switch numberFormat {
         case 1: return "upperRoman"
         case 2: return "lowerRoman"
@@ -61,13 +61,13 @@ struct WordListLevel {
     }
 
     /// The level as the shared counters (`DOCXListCounter`) take it.
-    var counterFormat: ListLevelFormat {
+    package var counterFormat: ListLevelFormat {
         ListLevelFormat(numFmt: formatName, start: start, restartAfter: restartLimit)
     }
 
     /// `number` written in this level's format, or in Arabic numerals when
     /// `legal` says so (`fLegal`; a leading zero is kept).
-    func label(forNumber number: Int, legal: Bool) -> String {
+    package func label(forNumber number: Int, legal: Bool) -> String {
         if numberFormat == 0x16 { return number < 10 ? "0\(number)" : String(number) }
         return DOCXPageNumberFormat(legal ? "decimal" : formatName).label(forNumber: number)
     }
@@ -80,7 +80,7 @@ struct WordListLevel {
     /// `LVLF`), and the number text: a 16-bit length and that many UTF-16
     /// characters.
     /// - Throws: `OLEDamage` for a level that runs past the table stream.
-    static func read(at position: Int, in table: OLEBytes) throws -> (level: WordListLevel, end: Int) {
+    package static func read(at position: Int, in table: OLEBytes) throws -> (level: WordListLevel, end: Int) {
         let flags = try table.u8(position + 5)
         let sizeOfCharacterProperties = try table.u8(position + 24)
         let sizeOfParagraphProperties = try table.u8(position + 25)
@@ -132,24 +132,24 @@ struct WordListLevel {
 /// Word stores no number in the text of a numbered paragraph, so the numbers
 /// are made from these tables and the paragraphs that name them
 /// (`WordListNumbering`). Every length and count is checked.
-struct WordListTables {
+package struct WordListTables {
 
     // MARK: Fields
 
     /// How a list instance (`LFO`) changes one level of its list.
-    struct Override {
+    package struct Override {
         /// The number the level starts from here (`LFOLVL.fStartAt`), if it does.
-        let startAt: Int?
+        package let startAt: Int?
         /// The level in place of the list's own (`LFOLVL.fFormatting`), if one.
-        let level: WordListLevel?
+        package let level: WordListLevel?
     }
 
     /// One list instance: the list it uses, and its changes to the list's levels.
-    struct Instance {
+    package struct Instance {
         /// The identifier of the list (`lsid`).
-        let listIdentifier: Int
+        package let listIdentifier: Int
         /// The changes, by level.
-        let overrides: [Int: Override]
+        package let overrides: [Int: Override]
     }
 
     /// The levels of each list (one for a simple list, nine otherwise), by list identifier.
@@ -158,7 +158,7 @@ struct WordListTables {
     private let instances: [Instance]
 
     /// A document with no lists.
-    static let none = WordListTables()
+    package static let none = WordListTables()
 
     private init() {
         lists = [:]
@@ -170,7 +170,7 @@ struct WordListTables {
     /// of list instance `i + 1`, a list of its own, with no overrides.
     /// - Parameter endedByPlainText: the instances (one-based) whose count begins again after a paragraph
     ///   of ordinary text (see `endedByPlainText`).
-    init(legacyInstances levels: [[WordListLevel]], endedByPlainText: Set<Int> = []) {
+    package init(legacyInstances levels: [[WordListLevel]], endedByPlainText: Set<Int> = []) {
         lists = Dictionary(uniqueKeysWithValues: levels.enumerated().map { ($0.offset + 1, $0.element) })
         instances = levels.indices.map { Instance(listIdentifier: $0 + 1, overrides: [:]) }
         self.endedByPlainText = endedByPlainText
@@ -181,15 +181,15 @@ struct WordListTables {
     /// their numbers in themselves and are stored with the numbers they were counted to, in the files
     /// seen, when plain text lies between them. (The levels of an outline go on counting through text.)
     /// Empty for a Word 97 document.
-    private(set) var endedByPlainText: Set<Int> = []
+    package private(set) var endedByPlainText: Set<Int> = []
 
     /// Whether the document has no list a paragraph could be in.
-    var isEmpty: Bool { instances.isEmpty || lists.isEmpty }
+    package var isEmpty: Bool { instances.isEmpty || lists.isEmpty }
 
     /// The most levels a list has.
-    static let levelCount = 9
+    package static let levelCount = 9
     /// The most list instances a paragraph can name (`sprmPIlfo`, 0x07FE).
-    static let mostInstances = 0x07FE
+    package static let mostInstances = 0x07FE
 
     // MARK: Reading
 
@@ -201,7 +201,7 @@ struct WordListTables {
     ///   - listOverrides: where the `PlfLfo` lies in `table`: a 32-bit count,
     ///     that many `LFO`s of 16 bytes, and an `LFOData` for each.
     /// - Throws: `OLEDamage` for a count or level that does not fit.
-    init(listFormats: Range<Int>?, listOverrides: Range<Int>?, table: OLEBytes) throws {
+    package init(listFormats: Range<Int>?, listOverrides: Range<Int>?, table: OLEBytes) throws {
         var lists: [Int: [WordListLevel]] = [:]
         if let listFormats {
             let count = try table.i16(listFormats.lowerBound)
@@ -271,7 +271,7 @@ struct WordListTables {
     /// `sprmPIlfo` counts): the instance's own definition of it, if it has
     /// one, or else its list's. Nil when the instance, its list, or the level
     /// does not exist.
-    func level(instance: Int, level: Int) -> WordListLevel? {
+    package func level(instance: Int, level: Int) -> WordListLevel? {
         guard instance >= 1, instance <= instances.count else { return nil }
         let entry = instances[instance - 1]
         if let replacement = entry.overrides[level]?.level { return replacement }
@@ -284,7 +284,7 @@ struct WordListTables {
     /// instance a list instance named by its one-based index, with the
     /// levels it starts again or replaces. Word counts the paragraphs of one
     /// list together whichever instance they name, and so do the counters.
-    var numbering: DOCXNumbering {
+    package var numbering: DOCXNumbering {
         var numbering = DOCXNumbering()
         for (identifier, levels) in lists {
             numbering.abstractNums[String(identifier)] = Dictionary(
@@ -309,7 +309,7 @@ struct WordListTables {
     /// and 0xF801 are not in a list; a positive value up to 0x07FE is an
     /// index; a negative value down to 0xF802 is the negation of one, with
     /// the paragraph's indents kept (which does not matter here).
-    static func instanceNumber(ofIlfo raw: Int) -> Int? {
+    package static func instanceNumber(ofIlfo raw: Int) -> Int? {
         let signed = raw >= 0x8000 ? raw - 0x10000 : raw
         if (1...0x07FE).contains(signed) { return signed }
         if (-0x07FE ... -1).contains(signed) { return -signed }
@@ -338,10 +338,10 @@ struct WordListTables {
 /// list again after a paragraph that is not in one, this keeps counting:
 /// Word does, and a chapter's number must not start again at each chapter's
 /// body text.
-struct WordListNumbering {
+package struct WordListNumbering {
 
     /// What stands before a paragraph.
-    enum Marker: Equatable {
+    package enum Marker: Equatable {
         /// Nothing: the paragraph is not in a list, or its level shows nothing.
         case none
         /// A bullet.
@@ -360,30 +360,30 @@ struct WordListNumbering {
     private var counter: DOCXListCounter
 
     /// A numbering that has counted nothing yet.
-    init(tables: WordListTables) {
+    package init(tables: WordListTables) {
         self.tables = tables
         numbering = tables.numbering
         counter = DOCXListCounter(numbering: numbering)
     }
 
     /// A paragraph of ordinary text has been met: the lists it ends begin again (`WordListTables.endedByPlainText`).
-    mutating func plainTextEndsCounts() {
+    package mutating func plainTextEndsCounts() {
         for instance in tables.endedByPlainText { counter.restart(numId: String(instance)) }
     }
 
     /// Forgets every count: the paragraphs after this are in another story
     /// (a note, a text box), whose lists count from their own start.
-    mutating func startAgain() {
+    package mutating func startAgain() {
         counter = DOCXListCounter(numbering: numbering)
     }
 
     /// Whether no paragraph can be in a list.
-    var isEmpty: Bool { tables.isEmpty }
+    package var isEmpty: Bool { tables.isEmpty }
 
     /// The marker of the next paragraph, which is in list instance
     /// `instance` (one-based) at `level` (0 to 8). It counts the paragraph,
     /// so each paragraph of a list must be asked about once, in order.
-    mutating func marker(instance: Int, level: Int) -> Marker {
+    package mutating func marker(instance: Int, level: Int) -> Marker {
         guard let definition = tables.level(instance: instance, level: level) else { return .none }
         let name = String(instance)
         // Count the paragraph first, whatever its level shows, so that it

@@ -1,6 +1,8 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// How a reader responds when a chapter's audio cannot be played: it stops
 /// exactly as Stop stops it, names the chapter and the file, says what to

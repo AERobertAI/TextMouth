@@ -4,6 +4,7 @@ import Darwin
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Opt-in measurements for the views and windows review (PERF26 to PERF33):
 /// what one publish costs the library list and the reader's sheets, what a

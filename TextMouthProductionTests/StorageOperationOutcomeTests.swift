@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// Data-directory maintenance started from Storage settings reports what
 /// really happened (TODO A07): a refused rebuild or a blocked move returns

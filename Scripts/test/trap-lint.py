@@ -32,8 +32,10 @@ sys.dont_write_bytecode = True
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 import difflint  # noqa: E402
 from difflint import ERROR, REVIEW, Rule  # noqa: E402
+import testkit  # noqa: E402
 
-DEFAULT_PATHS = ["TextMouthProductionTests"]
+# Every Mac test bundle's folder, the host-free one's too (TL43); a folder not in the tree yet adds nothing.
+DEFAULT_PATHS = list(testkit.MAC_TEST_FOLDERS)
 
 
 # ---------------------------------------------------------------------------

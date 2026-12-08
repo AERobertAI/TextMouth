@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// A library row, a package record, config.json, and every object inside
 /// them keep the keys this TextMouth does not know (V04, `UnknownKeys`): a
@@ -569,24 +571,38 @@ final class UnknownKeysTests: XCTestCase {
         try assertWritesAsPlainStruct(try XCTUnwrap(book.editedText), PlainEditedText.self)
         try assertWritesAsPlainStruct(try XCTUnwrap(book.handEdits), PlainHandEdits.self)
         try assertWritesAsPlainStruct(try XCTUnwrap(book.feedLink), PlainFeedBookLink.self)
-        try assertWritesAsPlainStruct(fingerprints.source, PlainFileFingerprint.self)
-        try assertWritesAsPlainStruct(fingerprints, PlainTextCacheFingerprint.self)
-        try assertWritesAsPlainStruct(note, PlainTranscriptNote.self)
+        // The types of the Parsers library, built without reflection metadata: their fields are their coding keys.
+        try assertWritesAsPlainStruct(fingerprints.source, PlainFileFingerprint.self, codingKeys: FileFingerprint.keySchema)
         try assertWritesAsPlainStruct(
-            TranscriptNote(version: 1, locale: "en-GB", createdAt: Self.date), PlainTranscriptNote.self
+            fingerprints, PlainTextCacheFingerprint.self, codingKeys: TextCacheFingerprint.keySchema
         )
-        try assertWritesAsPlainStruct(try XCTUnwrap(note.source), PlainTranscriptSource.self)
+        try assertWritesAsPlainStruct(note, PlainTranscriptNote.self, codingKeys: TranscriptNote.keySchema)
         try assertWritesAsPlainStruct(
-            TranscriptSource(origin: .podcast, format: .subRip), PlainTranscriptSource.self
+            TranscriptNote(version: 1, locale: "en-GB", createdAt: Self.date), PlainTranscriptNote.self,
+            codingKeys: TranscriptNote.keySchema
+        )
+        try assertWritesAsPlainStruct(
+            try XCTUnwrap(note.source), PlainTranscriptSource.self, codingKeys: TranscriptSource.keySchema
+        )
+        try assertWritesAsPlainStruct(
+            TranscriptSource(origin: .podcast, format: .subRip), PlainTranscriptSource.self,
+            codingKeys: TranscriptSource.keySchema
         )
     }
 
     /// Asserts that `value` is written as the bytes the synthesized encoder
     /// of `Plain`, a struct of the same fields, writes for it; that `value`
     /// reads back from them equal; and that the two have the same fields.
+    ///
+    /// A value of a library's type (`codingKeys` given, its `keySchema`) shows `Mirror` no fields, since the
+    /// libraries are built without reflection metadata, so its fields are taken from its coding keys: each
+    /// field of the twin is one of them, and, the bytes written being equal, the value writes no key the
+    /// twin lacks. A key the schema knows that the twin lacks is not found this way, as it would be by the
+    /// fields; the coding keys are what the encoder and the decoder of such a type both read.
     private func assertWritesAsPlainStruct<Value: Codable & Equatable, Plain: Codable>(
         _ value: Value,
         _ plain: Plain.Type,
+        codingKeys: StoredKeySchema? = nil,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
@@ -598,10 +614,23 @@ final class UnknownKeysTests: XCTestCase {
             "\(Value.self)", file: file, line: line
         )
         XCTAssertEqual(try Self.decoder.decode(Value.self, from: asPlain), value, "\(Value.self)", file: file, line: line)
-        XCTAssertEqual(
-            Self.fieldNames(of: value).subtracting(["unknownKeys"]), Self.fieldNames(of: twin),
-            "\(Value.self) and \(Plain.self) must have the same fields", file: file, line: line
-        )
+        if let codingKeys {
+            let known = Self.fieldNames(of: twin).filter { codingKeys.member($0) != nil }
+            XCTAssertEqual(
+                known, Self.fieldNames(of: twin),
+                "\(Plain.self) has a field that is no coding key of \(Value.self)", file: file, line: line
+            )
+            XCTAssertTrue(
+                Self.fieldNames(of: value).isEmpty,
+                "\(Value.self) shows Mirror fields: its library has reflection metadata again, so compare its fields",
+                file: file, line: line
+            )
+        } else {
+            XCTAssertEqual(
+                Self.fieldNames(of: value).subtracting(["unknownKeys"]), Self.fieldNames(of: twin),
+                "\(Value.self) and \(Plain.self) must have the same fields", file: file, line: line
+            )
+        }
     }
 
     /// The names of `value`'s stored properties.

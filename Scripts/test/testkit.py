@@ -3,7 +3,9 @@
 A script in this folder does `import testkit`. It holds what every area script
 needs, and nothing that builds:
 
-  * the inventory of the hosted test classes (hosted_test_classes);
+  * the inventory of the Mac's test classes (mac_test_classes, over the
+    hosted bundle and the host-free one, each class knowing its bundle; and
+    hosted_test_classes, one folder);
   * the area list (parse_areas, Area) and the resolution of names to classes
     (resolve_names);
   * the xcodebuild command (build_command);
@@ -28,11 +30,17 @@ sys.dont_write_bytecode = True
 # The reader of a retried test's tries lives beside the agents' scripts; this folder's scripts run
 # with `python3 -I`, which leaves their own folder out of the path, so it is added by location.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agents"))
+import test_bundles  # noqa: E402
 import test_tries  # noqa: E402
 
 # The folder of hosted test sources, the project and scheme, and the wrapper
 # that holds one of the machine's three build slots (all relative to the root).
 TESTS_FOLDER = "TextMouthProductionTests"
+# The host-free Mac bundle of the modules' tests (TL43): no app, so its tests share no app state.
+MODULE_TESTS_FOLDER = "TextMouthModuleTests"
+# The Mac's test bundles, each a folder at the root named for its target, the hosted one first. A class's bundle is
+# the folder its file is in (HostedClass.bundle), so areas.conf and the requests keep naming classes alone.
+MAC_TEST_FOLDERS = (TESTS_FOLDER, MODULE_TESTS_FOLDER)
 # The iPhone unit bundle's folder: `hosted_test_classes` reads it too, with `folder_name`.
 IOS_TESTS_FOLDER = "TextMouthiOSTests"
 TEST_TARGET = "TextMouthProductionTests"
@@ -79,6 +87,12 @@ class HostedClass:
     @property
     def runnable(self) -> bool:
         return self.test_count > 0
+
+    @property
+    def bundle(self) -> str:
+        """The test bundle (and target) that runs the class: the top folder of its file, such as
+        TextMouthProductionTests or TextMouthModuleTests, each named for its target."""
+        return self.path.split("/", 1)[0]
 
 
 # A top-level declaration starts in column 0, with any attributes and modifiers
@@ -155,6 +169,48 @@ def hosted_test_classes(root: Path, folder_name: str = TESTS_FOLDER) -> Dict[str
 
     return {name: HostedClass(name, path, line, total(name))
             for name, (path, line, _super) in declared.items()}
+
+
+def _classes_by_folder(root: Path) -> List[Dict[str, HostedClass]]:
+    """hosted_test_classes of each Mac test bundle's folder, in MAC_TEST_FOLDERS's order; a folder not in the tree (the
+    host-free bundle's, before it exists) has none."""
+    return [hosted_test_classes(root, folder) for folder in MAC_TEST_FOLDERS]
+
+
+def mac_test_classes(root: Path) -> Dict[str, HostedClass]:
+    """Every class of the Mac's test bundles, {class name: HostedClass}, the hosted bundle's first. Each class knows its
+    bundle (HostedClass.bundle), so a run names it under the right one. A name declared in two bundles keeps the first
+    runnable declaration (bundle_clashes lists a runnable name in both); with one bundle this is hosted_test_classes."""
+    merged: Dict[str, HostedClass] = {}
+    for found in _classes_by_folder(root):
+        for name, hosted in found.items():
+            kept = merged.get(name)
+            if kept is None or (hosted.runnable and not kept.runnable):
+                merged[name] = hosted
+    return merged
+
+
+def bundle_clashes(root: Path) -> List[str]:
+    """The runnable class names declared in more than one Mac test bundle, each as "Name: path and path". A run names
+    a class under one bundle only, so the other's class of that name would never run by name."""
+    first: Dict[str, str] = {}
+    clashes = []
+    for found in _classes_by_folder(root):
+        for name, hosted in found.items():
+            if not hosted.runnable:
+                continue
+            if name in first:
+                clashes.append(f"{name}: {first[name]} and {hosted.path}")
+            else:
+                first[name] = hosted.path
+    return clashes
+
+
+def bundle_of(name: str, classes: Optional[Dict[str, HostedClass]] = None) -> str:
+    """The bundle that runs the class (or `Class/testMethod`) `name`: its file's folder in `classes`, or the hosted
+    bundle for a class `classes` lacks, as every class was before there were two bundles."""
+    hosted = (classes or {}).get(split_method(name)[0])
+    return hosted.bundle if hosted else TEST_TARGET
 
 
 # ---------------------------------------------------------------------------
@@ -330,7 +386,8 @@ def drop_covered_methods(names: Sequence[str]) -> List[str]:
 # ---------------------------------------------------------------------------
 
 def build_command(root: Path, classes: Sequence[str], derived_data: str, jobs: int = 4,
-                  use_slot: bool = True, action: str = "test", extra: Sequence[str] = ()) -> List[str]:
+                  use_slot: bool = True, action: str = "test", extra: Sequence[str] = (),
+                  inventory: Optional[Dict[str, HostedClass]] = None) -> List[str]:
     """The argv of one xcodebuild run of all `classes`, behind the slot wrapper.
 
     `action` is xcodebuild's own: "test" (the default), or "build-for-testing"
@@ -338,11 +395,15 @@ def build_command(root: Path, classes: Sequence[str], derived_data: str, jobs: i
 
     One invocation carries every class as its own -only-testing: argument, so
     several areas launch the test host once (each launch leaves about 23 MB in
-    a system cache). Run it from the repository root. The wrapper is left out
-    when use_slot is false. `extra` is more xcodebuild arguments, put before the
-    classes (the GitHub runner passes its test time limits this way). xcodebuild
-    refuses an option given twice, so an `extra` that carries
-    `-parallel-testing-enabled` takes the place of the default `NO`.
+    a system cache). Each class is named under its own bundle, which
+    `inventory` (mac_test_classes) knows; a class it lacks is the hosted
+    bundle's. A class named under the wrong bundle would run no test while
+    xcodebuild still said TEST SUCCEEDED (measured with Xcode 27.2). Run it from
+    the repository root. The wrapper is left out when use_slot is false. `extra`
+    is more xcodebuild arguments, put before the classes (the GitHub runner
+    passes its test time limits this way). xcodebuild refuses an option given
+    twice, so an `extra` that carries `-parallel-testing-enabled` takes the
+    place of the default `NO`.
     """
     command = [str(root / SLOT_WRAPPER)] if use_slot else []
     command += [
@@ -357,7 +418,7 @@ def build_command(root: Path, classes: Sequence[str], derived_data: str, jobs: i
         "-derivedDataPath", derived_data,
     ]
     command += list(extra)
-    command += [f"-only-testing:{TEST_TARGET}/{name}" for name in classes]
+    command += [f"-only-testing:{bundle_of(name, inventory)}/{name}" for name in classes]
     return command
 
 
@@ -436,9 +497,11 @@ def summarize_log(text: str, root: Path) -> Summary:
     """Reads an xcodebuild log into a Summary.
 
     The last "Executed" line wins (several print, one per suite, the total
-    last). A failed test is named by its "Test Case ... failed" line and gets
-    the file, line and message of its first error line. Compile errors and
-    warnings are de-duplicated (xcodebuild prints errors twice).
+    last). A run of several test bundles prints one total for each bundle and
+    none for the run, so there the bundles' totals are added up
+    (test_bundles.py). A failed test is named by its "Test Case ... failed"
+    line and gets the file, line and message of its first error line. Compile
+    errors and warnings are de-duplicated (xcodebuild prints errors twice).
     """
     executed_line, executed, failures = None, 0, 0
     test_errors: Dict[str, Tuple[str, str, str]] = {}   # "Class.test" -> first (file, line, message)
@@ -500,6 +563,13 @@ def summarize_log(text: str, root: Path) -> Summary:
                 and ".swift:" not in line:
             crash = line.strip()[:240]
     retried: Tuple[str, ...] = ()
+    # A run of several bundles closes each with its own Executed line and prints none for the run (test_bundles.py), so
+    # the run's line adds up the bundles' lines. A log of one bundle keeps its last Executed line, as it always did.
+    bundles = test_bundles.bundle_totals(lines)
+    if executed_line is not None and test_bundles.adds_up(bundles, "\n".join(lines[-20:])):
+        executed_line = test_bundles.run_line(bundles)
+        executed = sum(totals.tests for totals in bundles.values())
+        failures = sum(totals.failures for totals in bundles.values())
     if test_tries.has_retries(text):
         # A run that retries: its Executed line counts every try, so the tests' last results are read instead.
         found = test_tries.outcomes(text)

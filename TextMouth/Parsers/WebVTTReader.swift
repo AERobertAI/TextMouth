@@ -14,7 +14,7 @@ import Foundation
 ///
 /// The file is third-party data: it is never trusted, and the reader never
 /// logs (its callers do, without the file's words).
-enum WebVTTReader {
+package enum WebVTTReader {
 
     /// The words that begin a block holding no cue: a comment, a style
     /// sheet, and a region's definition, each ignored.
@@ -27,7 +27,7 @@ enum WebVTTReader {
     ///   not begin with its `WEBVTT` line, or is not text;
     ///   `.noCues(.webVTT)` when it holds no cue that can be used; and
     ///   `.tooManyCues` as soon as it holds more than `maximumCues`.
-    static func read(_ data: Data, maximumCues: Int = TimedTextLimits.maximumCues) throws -> TimedTextDocument {
+    package static func read(_ data: Data, maximumCues: Int = TimedTextLimits.maximumCues) throws -> TimedTextDocument {
         let lines = try TimedTextMarkup.lines(of: data, format: .webVTT)
         guard let signature = lines.first, line(signature, isWord: "WEBVTT") else {
             throw TimedTextError.notTimedText(.webVTT)

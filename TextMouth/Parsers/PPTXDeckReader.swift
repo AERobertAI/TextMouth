@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - TextMouth's Own Reader of PowerPoint Presentations
 
@@ -32,7 +33,7 @@ import Foundation
 /// (`SlideDeckError.unreadable`), so no listener takes a deck read in part
 /// for the whole; damaged notes, a damaged diagram or chart, and damaged
 /// properties lose only themselves, and are logged.
-enum PPTXDeckReader {
+package enum PPTXDeckReader {
     /// The parts found by a fixed path.
     private enum Part {
         /// Where the presentation part is when the root relationships name none.
@@ -59,7 +60,7 @@ enum PPTXDeckReader {
     ///   presentation part or a slide is damaged,
     ///   `SlideDeckError.tooManySlides`, `DocumentTooLargeError` past the
     ///   budget, and `ImportCancelled` when the import is cancelled.
-    static func deck(in package: ODTDocumentReader.Package, budget: SlideReadingBudget) throws -> SlideDeck? {
+    package static func deck(in package: ODTDocumentReader.Package, budget: SlideReadingBudget) throws -> SlideDeck? {
         let mainPath = try presentationPath(in: package, budget: budget)
         guard let presentationData = try package.part(mainPath) else { return nil }
         try budget.spend(part: presentationData)
@@ -187,7 +188,7 @@ enum PPTXDeckReader {
     /// when they name none, or when the properties are damaged (which is
     /// logged): a deck is never refused for its properties. Nil when the
     /// package holds no core properties.
-    static func names(in package: ODTDocumentReader.Package) -> (title: String, author: String)? {
+    package static func names(in package: ODTDocumentReader.Package) -> (title: String, author: String)? {
         do {
             guard let data = try package.part(Part.coreProperties) else { return nil }
             let core = try DOCXMetadataParser(data: data, file: Part.coreProperties).parse()
@@ -205,7 +206,7 @@ enum PPTXDeckReader {
 /// `OfficeXMLReader` that reads names by the format's namespaces, in their
 /// transitional and strict forms, and ends a damaged part with the refusal
 /// of a presentation that cannot be read.
-class PPTXXMLReader: OfficeXMLReader {
+package class PPTXXMLReader: OfficeXMLReader {
     /// The prefix each namespace is read as.
     private static let usualPrefixes: [String: String] = [
         "http://schemas.openxmlformats.org/presentationml/2006/main": "p",
@@ -225,17 +226,17 @@ class PPTXXMLReader: OfficeXMLReader {
     ]
 
     /// Prepares to read `data`, the part at `file` in the package.
-    init(data: Data, file: String) {
+    package init(data: Data, file: String) {
         super.init(data: data, file: file, unreadable: SlideDeckError.unreadable, usualPrefixes: Self.usualPrefixes)
     }
 
     /// Whether `value`, an attribute of the format's on-or-off type, says on.
-    static func isOn(_ value: String?) -> Bool {
+    package static func isOn(_ value: String?) -> Bool {
         value == "1" || value == "true" || value == "on"
     }
 
     /// Whether `value`, an attribute of the format's on-or-off type, says off.
-    static func isOff(_ value: String?) -> Bool {
+    package static func isOff(_ value: String?) -> Bool {
         value == "0" || value == "false" || value == "off"
     }
 }
@@ -244,17 +245,17 @@ class PPTXXMLReader: OfficeXMLReader {
 
 /// Reads the presentation part for the order of its slides: the
 /// relationship ID of each `p:sldId` of its `p:sldIdLst`.
-final class PPTXPresentationReader: PPTXXMLReader {
+package final class PPTXPresentationReader: PPTXXMLReader {
     /// Whether the part's root is a presentation's.
-    private(set) var isPresentation = false
+    package private(set) var isPresentation = false
     /// The relationship ID of each slide, in the order they are shown.
-    private(set) var slideRelationshipIDs: [String] = []
+    package private(set) var slideRelationshipIDs: [String] = []
 
     /// Whether the slide list is open.
     private var inSlideList = false
 
     /// An element starts: the root, the slide list, or a slide of it.
-    override func startElement(_ name: String, attributes: [String: String]) {
+    package override func startElement(_ name: String, attributes: [String: String]) {
         switch name {
         case "p:presentation" where depth == 1:
             isPresentation = true
@@ -273,7 +274,7 @@ final class PPTXPresentationReader: PPTXXMLReader {
     }
 
     /// An element ends: the slide list closes.
-    override func endElement(_ name: String) {
+    package override func endElement(_ name: String) {
         if name == "p:sldIdLst" { inSlideList = false }
     }
 }
@@ -317,9 +318,9 @@ final class PPTXPresentationReader: PPTXXMLReader {
 /// **What is not read:** a hidden shape (`hidden="1"`); the date, footer,
 /// header, and slide-number placeholders, which repeat on every slide; and,
 /// on a notes slide, everything but the body placeholder's text.
-final class PPTXSlideReader: PPTXXMLReader {
+package final class PPTXSlideReader: PPTXXMLReader {
     /// What kind of part is read.
-    enum Mode {
+    package enum Mode {
         /// A slide: everything it shows.
         case slide
         /// A notes slide: its body placeholder's paragraphs.
@@ -331,7 +332,7 @@ final class PPTXSlideReader: PPTXXMLReader {
     }
 
     /// One thing read, in order.
-    enum Item: Equatable {
+    package enum Item: Equatable {
         /// Something read whole from this part.
         case block(SlideBlock)
         /// A diagram whose words are in the part its relationship names.
@@ -341,11 +342,11 @@ final class PPTXSlideReader: PPTXXMLReader {
     }
 
     /// Whether the slide is hidden from the show.
-    private(set) var isHidden = false
+    package private(set) var isHidden = false
     /// The words of the slide's title placeholder, empty when it has none.
-    private(set) var title = ""
+    package private(set) var title = ""
     /// What the part holds, in reading order, its title apart.
-    private(set) var items: [Item] = []
+    package private(set) var items: [Item] = []
 
     private let mode: Mode
     private let budget: SlideReadingBudget
@@ -415,7 +416,7 @@ final class PPTXSlideReader: PPTXXMLReader {
     private var table = SlideTableAccumulator()
 
     /// Prepares to read `data`, the part at `file`, as `mode` says.
-    init(data: Data, file: String, mode: Mode, budget: SlideReadingBudget) {
+    package init(data: Data, file: String, mode: Mode, budget: SlideReadingBudget) {
         self.mode = mode
         self.budget = budget
         super.init(data: data, file: file)
@@ -424,7 +425,7 @@ final class PPTXSlideReader: PPTXXMLReader {
     // MARK: Elements
 
     /// An element starts.
-    override func startElement(_ name: String, attributes: [String: String]) {
+    package override func startElement(_ name: String, attributes: [String: String]) {
         switch name {
         case "p:sld" where depth == 1:
             isHidden = Self.isOff(attributes["show"])
@@ -499,7 +500,7 @@ final class PPTXSlideReader: PPTXXMLReader {
     }
 
     /// An element ends.
-    override func endElement(_ name: String) {
+    package override func endElement(_ name: String) {
         switch name {
         case "a:t", "m:t":
             inText = false
@@ -527,7 +528,7 @@ final class PPTXSlideReader: PPTXXMLReader {
     }
 
     /// Text inside the element open now: read only inside a run's text.
-    override func characters(_ text: String) {
+    package override func characters(_ text: String) {
         guard inText else { return }
         addText(text)
     }

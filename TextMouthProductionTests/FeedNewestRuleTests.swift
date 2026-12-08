@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
 
 /// The newest-N rule of the "List and download" choice (FR11, branch B), and
 /// what it needs: each download knowing who asked for it, so the rule

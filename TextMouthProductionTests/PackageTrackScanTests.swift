@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A package's track scan takes no converted format (review item 7). What
 /// Open Book and an import accept (`BookFormat.audio.fileExtensions`) is

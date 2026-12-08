@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// Speaking a chapter of a speech export (FMT43) into a 16-bit CAF through
 /// the synthesizer seam (`SpeechBufferSynthesizing`): one file of the

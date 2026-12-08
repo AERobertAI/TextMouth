@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Remove Download for a synced book (FR46): a device frees a book's files only when the sync folder
 /// is proven to hold every one of them, and never removes the last copy. Each test names the behavior

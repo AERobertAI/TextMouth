@@ -2,6 +2,7 @@ import AVFoundation
 import os
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The playback watchdog (B07): the audio service's start check, extended
 /// to the whole play. While audio plays, not paused, the player's time must

@@ -10,15 +10,14 @@
 // An alias is added only when shared code needs the type itself; a call that
 // only the Mac makes belongs in `#if os(macOS)` or in TextMouth/Platform/macOS/.
 // Keep one alias per line, in the form `typealias PlatformX = NSX`, which the
-// projection script reads.
+// projection script reads. PlatformFont is declared with the parsers, which
+// name it (TextMouth/Parsers/PlatformFont.swift).
 
 #if os(macOS)
 import AppKit
 
 /// A window: AppKit's, on the Mac.
 typealias PlatformWindow = NSWindow
-/// A font: AppKit's, on the Mac.
-typealias PlatformFont = NSFont
 /// A view: AppKit's, on the Mac.
 typealias PlatformView = NSView
 #else
@@ -26,8 +25,6 @@ import UIKit
 
 /// A window: UIKit's, on iOS.
 typealias PlatformWindow = UIWindow
-/// A font: UIKit's, on iOS.
-typealias PlatformFont = UIFont
 /// A view: UIKit's, on iOS.
 typealias PlatformView = UIView
 #endif

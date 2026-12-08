@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Reading a Slide Deck's File
 
@@ -19,7 +20,7 @@ import Foundation
 ///
 /// A presentation saved with a password and unlocked for now
 /// (`UnlockedSources`) is read from its plain package in memory.
-enum SlideDeckReader {
+package enum SlideDeckReader {
 
     /// The deck in the file at `url`.
     /// - Throws: `FileImportError.noTextToRead` for an empty file,
@@ -29,7 +30,7 @@ enum SlideDeckReader {
     ///   that holds more than TextMouth reads from one document, the file
     ///   system's error for a file that cannot be read, and
     ///   `ImportCancelled` when the import is cancelled.
-    static func deck(at url: URL) throws -> SlideDeck {
+    package static func deck(at url: URL) throws -> SlideDeck {
         let budget = SlideReadingBudget()
         switch try container(at: url) {
         case .package(let package):
@@ -49,7 +50,7 @@ enum SlideDeckReader {
     /// each empty when it names none, read without reading its slides; nil
     /// when the file cannot be read as a deck at all. Reading names never
     /// fails an import: the reading of the slides gives the refusal.
-    static func names(at url: URL) -> (title: String, author: String)? {
+    package static func names(at url: URL) -> (title: String, author: String)? {
         guard let held = try? container(at: url) else { return nil }
         switch held {
         case .package(let package):
@@ -138,12 +139,12 @@ enum SlideDeckReader {
 /// (`SlideBookWriter`), and that into Markdown by the converter every HTML
 /// book goes through, for the Markdown cache and for the direct reader
 /// alike.
-enum SlideBookReader {
+package enum SlideBookReader {
 
     /// The Markdown of the deck at `url`, as the Markdown cache holds it.
     /// - Parameter includesPages: whether each slide begins a page.
     /// - Throws: what `SlideDeckReader.deck(at:)` throws.
-    static func extractMarkdown(from url: URL, includesPages: Bool = true) throws -> String {
+    package static func extractMarkdown(from url: URL, includesPages: Bool = true) throws -> String {
         let deck = try SlideDeckReader.deck(at: url)
         // Cancel is heard between the steps of a very large deck's reading.
         try ImportCancellation.throwIfCancelled()
@@ -155,20 +156,20 @@ enum SlideBookReader {
     /// The deck at `url` for the direct reader: titled by its own
     /// properties, or else by its file's name, with an unknown author when
     /// it names none.
-    static func parse(url: URL) throws -> DocumentContent {
+    package static func parse(url: URL) throws -> DocumentContent {
         let deck = try SlideDeckReader.deck(at: url)
         let named = names(title: deck.title, author: deck.author)
         let title = named.title.isEmpty ? url.deletingPathExtension().lastPathComponent : named.title
         let markdown = try HTMLToMarkdownConverter.convert(SlideBookWriter.html(of: deck, includesPages: true))
         let content = try MarkdownDocParser.parse(markdown: markdown, title: title)
         return DocumentContent(
-            title: title, author: named.author.isEmpty ? Book.unknownAuthor : named.author, chapters: content.chapters
+            title: title, author: named.author.isEmpty ? AuthorPlaceholder.unknownAuthor : named.author, chapters: content.chapters
         )
     }
 
     /// The title and author the deck at `url` names, each empty when it
     /// names none or cannot be read: what an import lists the book by.
-    static func readMetadata(from url: URL) -> (title: String, author: String) {
+    package static func readMetadata(from url: URL) -> (title: String, author: String) {
         guard let named = SlideDeckReader.names(at: url) else { return ("", "") }
         return names(title: named.title, author: named.author)
     }
@@ -183,7 +184,7 @@ enum SlideBookReader {
     /// PowerPoint wrote by itself ("PowerPoint Presentation", or "Slide 1",
     /// the first slide's stand-in title), so that such a deck is listed by
     /// its file's name, which its owner chose.
-    static func names(title: String, author: String) -> (title: String, author: String) {
+    package static func names(title: String, author: String) -> (title: String, author: String) {
         let tidyTitle = SlideBookWriter.tidied(title)
         let lowered = tidyTitle.lowercased()
         let isStandIn = standInTitles.contains(lowered)

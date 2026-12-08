@@ -1,12 +1,12 @@
 # Interface text and the interface language
-<!-- id: interface-text-page; keys: InterfaceText, InterfaceLanguage, Strings.pack, interface text state, language switch, FR39; src: TextMouth/Localization/InterfaceText/InterfaceTextEngine.swift, TextMouth/Localization/InterfaceText/InterfaceLanguage.swift -->
+<!-- id: interface-text-page; keys: InterfaceText, InterfaceLanguage, Strings.pack, interface text state, language switch, FR39; src: TextMouth/Base/InterfaceText/InterfaceTextEngine.swift, TextMouth/Base/InterfaceText/InterfaceLanguage.swift -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 How to write a line, and the tools that keep the catalog, are in [Localizing TextMouth's code](../../developer/localization.md); this page says who owns the state.
 
 ## The lookup of a line
-<!-- id: interface-text-engine-state; keys: InterfaceTextEngine.shared, Strings.pack, pack, lookup, fallback to English, INTERFACE_TEXT_PROBLEM, reportProblemsToDiagnosticLog; src: TextMouth/Localization/InterfaceText/InterfaceTextEngine.swift, TextMouth/Localization/InterfaceText/InterfaceTextLine.swift, TextMouth/Localization/InterfaceText/InterfaceTextPack.swift, TextMouth/Localization/InterfaceText/InterfaceTextTables.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift -->
+<!-- id: interface-text-engine-state; keys: InterfaceTextEngine.shared, Strings.pack, pack, lookup, fallback to English, INTERFACE_TEXT_PROBLEM, reportProblemsToDiagnosticLog; src: TextMouth/Base/InterfaceText/InterfaceTextEngine.swift, TextMouth/Base/InterfaceText/InterfaceTextLine.swift, TextMouth/Base/InterfaceText/InterfaceTextPack.swift, TextMouth/Base/InterfaceText/InterfaceTextTables.swift, TextMouth/Platform/macOS/App/TextMouthApp.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift -->
 
 The interface's words.
 
@@ -24,7 +24,7 @@ The interface's words.
   The engine imports no type of the app, so that a command-line probe compiles it (Scripts/l10n/pack-probe).
 
 ## The language in use
-<!-- id: interface-language-state; keys: InterfaceLanguage.current, select, InterfaceLanguageChoice, InterfaceLanguageStore, AppleLanguages, observer, didChange, scopedLanguage; src: TextMouth/Localization/InterfaceText/InterfaceLanguage.swift, TextMouth/Localization/InterfaceText/InterfaceLanguageChoice.swift, TextMouth/Models/InterfaceLanguagePicker.swift, TextMouth/Views/InterfaceLanguageEnvironment.swift, TextMouth/Platform/macOS/Views/WindowTitleFollower.swift, TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift -->
+<!-- id: interface-language-state; keys: InterfaceLanguage.current, select, InterfaceLanguageChoice, InterfaceLanguageStore, AppleLanguages, observer, didChange, scopedLanguage; src: TextMouth/Base/InterfaceText/InterfaceLanguage.swift, TextMouth/Base/InterfaceText/InterfaceLanguageChoice.swift, TextMouth/Models/InterfaceLanguagePicker.swift, TextMouth/Views/InterfaceLanguageEnvironment.swift, TextMouth/Platform/macOS/Views/WindowTitleFollower.swift, TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift -->
 
 The language and locale every lookup reads, and the person's choice.
 
@@ -53,7 +53,7 @@ The language and locale every lookup reads, and the person's choice.
 - Formatted numbers and dates follow the state's locale (interfaceFormatted in InterfaceFormatting.swift), not Locale.current.
 
 ## The person's own lines
-<!-- id: interface-text-own-lines; keys: interface_text.json, InterfaceTextOverrides, setOverrides, InterfaceLanguage.refresh, INTERFACE_TEXT_LOADED, INTERFACE_TEXT_IGNORED, Edit Interface Text, Export Interface Text; src: TextMouth/Services/InterfaceTextOverrides.swift, TextMouth/Localization/InterfaceText/InterfaceTextOverridesFile.swift, TextMouth/Localization/InterfaceText/InterfaceTextOverridesWriter.swift, TextMouth/Platform/macOS/Services/InterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/FileEventWatcher.swift, TextMouth/Services/TextMouthPaths.swift -->
+<!-- id: interface-text-own-lines; keys: interface_text.json, InterfaceTextOverrides, setOverrides, InterfaceLanguage.refresh, INTERFACE_TEXT_LOADED, INTERFACE_TEXT_IGNORED, Edit Interface Text, Export Interface Text; src: TextMouth/Services/InterfaceTextOverrides.swift, TextMouth/Base/InterfaceText/InterfaceTextOverridesFile.swift, TextMouth/Base/InterfaceText/InterfaceTextOverridesWriter.swift, TextMouth/Platform/macOS/Services/InterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/FileEventWatcher.swift, TextMouth/Services/TextMouthPaths.swift -->
 
 The lines the person wrote in interface_text.json, which win over the pack's.
 

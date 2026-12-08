@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthFeeds
 
 /// Feeds on the iPhone's Library (FR53, phase F1): the Feeds section's rows, a
 /// feed's folder listing its items, the commands each row offers, and the words

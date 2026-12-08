@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // Shared fixtures for the integration tests (TODO Q04). Each of those tests
 // enters a repaired workflow at its real boundary (a menu command's import,

@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 The translator that uses the tables is in [Braille tables and the translator](imports-braille-tables.md).
 
 ## The pack
-<!-- id: braille-table-pack; keys: BrailleTables.pack, TMBT, PackContainer, packfile.py, LZMA, group blob, index blob, liblouis 3.39.0; src: TextMouth/Packs/BrailleTablePack.swift, TextMouth/Packs/PackContainer.swift, Scripts/packs/braille_tables.py, Scripts/packs/packfile.py, Vendor/liblouis/tables -->
+<!-- id: braille-table-pack; keys: BrailleTables.pack, TMBT, PackContainer, packfile.py, LZMA, group blob, index blob, liblouis 3.39.0; src: TextMouth/Parsers/BrailleTablePack.swift, TextMouth/Base/PackContainer.swift, Scripts/packs/braille_tables.py, Scripts/packs/packfile.py, Vendor/liblouis/tables -->
 
 Neither app ships a raw table.
 Each carries its tables in one file, BrailleTables.pack, in its resources, and unpacks the ones it needs when it first needs them (see The unpacker, below).
@@ -26,7 +26,7 @@ Each carries its tables in one file, BrailleTables.pack, in its resources, and u
   It opens the pack by reading and checking the index alone, and decodes no group until a file of it is wanted.
 
 ## The index
-<!-- id: braille-table-pack-index; keys: index blob, group, offset, length, SHA-256, includes, include-only, catalog fields; src: Scripts/packs/braille_tables.py, TextMouth/Packs/BrailleTablePack.swift, TextMouthProductionTests/BrailleTablePackTests.swift -->
+<!-- id: braille-table-pack-index; keys: index blob, group, offset, length, SHA-256, includes, include-only, catalog fields; src: Scripts/packs/braille_tables.py, TextMouth/Parsers/BrailleTablePack.swift, TextMouthProductionTests/BrailleTablePackTests.swift -->
 
 The index is JSON: `{"v": 1, "liblouis": "3.39.0", "files": [...], "f": [...]}`, in sorted-key compact form so the same files give the same bytes.
 Each entry of `files`, in name order, holds:
@@ -84,7 +84,7 @@ A damaged or hostile pack throws `BrailleTablePackFailure`, never traps.
 - `make check-selftest` runs `Scripts/packs/tests`.
 
 ## The unpacker
-<!-- id: braille-table-unpacker; keys: BrailleTableUnpacker, Caches, first use, unpackedFolder, closure, rename, fsync, SHA-256 check; src: TextMouth/Packs/BrailleTableUnpacker.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthProductionTests/BrailleTablePackTests.swift -->
+<!-- id: braille-table-unpacker; keys: BrailleTableUnpacker, Caches, first use, unpackedFolder, closure, rename, fsync, SHA-256 check; src: TextMouth/Parsers/BrailleTableUnpacker.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/BrailleTranslator.swift, TextMouthProductionTests/BrailleTablePackTests.swift -->
 
 liblouis and the Mac's helper read tables as files of one folder, each beside the files it includes.
 `BrailleTableUnpacker.unpackedFolder(for:)` writes a table and its closure into a folder, and returns the folder.
@@ -108,7 +108,7 @@ liblouis and the Mac's helper read tables as files of one folder, each beside th
 - `BrailleTableUnpackerTests` count group decodes and file hashes through hooks and prove the rename with a hard link and inodes.
 
 ## The table catalog
-<!-- id: table-catalog; keys: liblouis tables, table list, VoiceOver tables, table metadata, language names, bundled resource; src: TextMouth/Models/BrailleTableCatalog.swift, TextMouth/Packs/BrailleTablePack.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouthProductionTests/MacBrailleTableCatalogTests.swift, TextMouthProductionTests/BrailleTableCatalogTests.swift -->
+<!-- id: table-catalog; keys: liblouis tables, table list, VoiceOver tables, table metadata, language names, bundled resource; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Parsers/BrailleTablePack.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouthProductionTests/MacBrailleTableCatalogTests.swift, TextMouthProductionTests/BrailleTableCatalogTests.swift -->
 
 The catalog: BrailleTableCatalog reads the tables' own metadata, from two sources (BrailleTableSource).
 Adding a bundled table is adding its file to Vendor/liblouis/tables, which the pack's builder reads.
@@ -136,7 +136,7 @@ Adding a bundled table is adding its file to Vendor/liblouis/tables, which the p
 - In words: description(ofTableID:) says a table for Book Information and Speak Info (Book.brailleCodeDescription), such as "Unified English Braille, contracted (Grade 2)", with ", in French" after a Mac table's, and the stored value itself when no offered table has it.
 
 ## The catalog's lists
-<!-- id: braille-table-lists; keys: bundled, bundledAll, offeredCodes, exportCodes, isPrintOnly, ReleaseDirections, direction forward, twin; src: TextMouth/Models/BrailleTableCatalog.swift, TextMouth/Packs/BrailleTablePack.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift, TextMouthProductionTests/BrailleTablePackTests.swift, TextMouthProductionTests/MacBrailleTableCatalogTests.swift -->
+<!-- id: braille-table-lists; keys: bundled, bundledAll, offeredCodes, exportCodes, isPrintOnly, ReleaseDirections, direction forward, twin; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Parsers/BrailleTablePack.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift, TextMouthProductionTests/BrailleTablePackTests.swift, TextMouthProductionTests/MacBrailleTableCatalogTests.swift -->
 
 `BrailleTableCatalog` lists the pack's tables from its index by the rules it applies to a folder of the same files (`table(fields:fileName:source:release:)`, `allTables(in: pack)`).
 
@@ -165,7 +165,7 @@ Adding a bundled table is adding its file to Vendor/liblouis/tables, which the p
 - `BrailleTablePrintOnlyTests` check each list, VoiceOver's wrappers, the stored values, and print the test log line `BRAILLE_COUNTS`, which gives each platform's counts.
 
 ## Stored values on each platform
-<!-- id: braille-table-stored-values; keys: mac:<file>, bare file name, storableValue, bundledID, readsFromMacFolder, liblouisVersionRead, changedTable, tablesOfEveryPack; src: TextMouth/Models/BrailleTableCatalog.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Phone/PhoneImportRefusal.swift, TextMouthProductionTests/BrailleTablePackTests.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift, TextMouthiOSTests/BrailleLibraryTests.swift -->
+<!-- id: braille-table-stored-values; keys: mac:<file>, bare file name, storableValue, bundledID, readsFromMacFolder, liblouisVersionRead, changedTable, tablesOfEveryPack; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouthProductionTests/BrailleTablePackTests.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift, TextMouthiOSTests/BrailleLibraryTests.swift -->
 
 A bundled table's value is its bare file name, and a Mac table's is `mac:<file>`.
 A platform never rewrites a value it reads: `table(withID:)` answers with the id it was asked for (`BrailleTable.withID(_:)`), so Replace Existing and the setters store `mac:X` as `mac:X`.

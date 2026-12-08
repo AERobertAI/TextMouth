@@ -3,6 +3,7 @@ import AVFoundation
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// The Library list's letter navigation that passes over leading articles
 /// (`LibraryTitleTyping`, TITLE-ARTICLES-RESEARCH-2026-11-13.md): which keys

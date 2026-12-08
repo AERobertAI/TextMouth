@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The speech engine is made the first time speech needs one, at its first
 /// render or the first chapter played from audio rendered ahead, and never

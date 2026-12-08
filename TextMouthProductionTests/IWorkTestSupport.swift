@@ -1,6 +1,6 @@
 import XCTest
 import ZIPFoundation
-@testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - Building Keynote, Numbers, and Pages Objects for the Tests
 

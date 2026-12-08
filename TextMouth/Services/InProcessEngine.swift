@@ -1,5 +1,6 @@
 import Foundation
 import os
+import TextMouthBase
 
 /// Runs the calls of one C library inside TextMouth's own process, one at a
 /// time on a thread of its own, each within a time limit (DR34, November 16,

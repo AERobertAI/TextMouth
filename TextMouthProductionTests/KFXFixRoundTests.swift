@@ -1,6 +1,7 @@
 import XCTest
 import os
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The fix round of the KFX reader (FMT52, after the review of November 6):
 /// paragraphs that hold inline nodes, the work limit, overlapping fragments,

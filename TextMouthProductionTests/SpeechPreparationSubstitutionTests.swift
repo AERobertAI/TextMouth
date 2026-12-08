@@ -1,6 +1,7 @@
 import Foundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The substitution rules build each rule's text in one forward pass
 /// (PERF01). These tests hold the pass to the algorithm it replaced, kept

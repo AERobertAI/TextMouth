@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// Per-folder sort configuration. Stored in library.json keyed by folder
 /// path, or by a category's reserved key (see `LibraryLocation`). A window

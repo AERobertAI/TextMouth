@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// A DTBook file on its own, and a NIMAS package (a DTBook, an OPF, and
 /// images), import as DAISY books (FMT04). Other XML files are refused by

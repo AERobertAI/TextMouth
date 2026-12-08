@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// Verify effective reader settings without producing speech or changing the
 /// user's saved global preferences.

@@ -1,6 +1,7 @@
 import Combine
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 // MARK: - What the Test Reads of a Pop-up's Model
 

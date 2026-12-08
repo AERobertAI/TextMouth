@@ -3,6 +3,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthExport
 
 /// Share or Save to a Folder on the Export screen (FR72): the choice, its default and its memory; the folder an
 /// export for sharing is written to, made and cleared; the decision to open the share sheet; and the screen's controls

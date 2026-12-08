@@ -238,6 +238,7 @@ Collection
 Void
 Bool
 Double
+Int
 Int32
 Int64
 Set

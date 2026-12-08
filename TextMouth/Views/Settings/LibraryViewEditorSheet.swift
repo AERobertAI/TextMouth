@@ -1,4 +1,5 @@
 import SwiftUI
+import TextMouthParsers
 
 /// A folder a Folder condition can name, as the editor's folder pop-up
 /// lists it: by its identity, which survives renaming and moving it, and

@@ -10,7 +10,7 @@ import Foundation
 /// A document's names are a convenience, so reading them never fails: a
 /// stream that does not fit the format gives no names. Every offset and
 /// length in it is still checked against the stream.
-enum WordSummaryInformation {
+package enum WordSummaryInformation {
 
     /// The property numbers of the title and the author (`PIDSI_TITLE`, `PIDSI_AUTHOR`).
     private static let titleIdentifier = 2
@@ -27,7 +27,7 @@ enum WordSummaryInformation {
 
     /// The title and author in the SummaryInformation `stream`, each empty
     /// when the stream names none (or is nil, or is damaged).
-    static func names(in stream: Data?) -> (title: String, author: String) {
+    package static func names(in stream: Data?) -> (title: String, author: String) {
         guard let stream, let names = try? read(OLEBytes(stream)) else { return ("", "") }
         return names
     }

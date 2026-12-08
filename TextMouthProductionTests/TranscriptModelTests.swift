@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The transcript model and its file (FR05): what transcript.json holds and
 /// how it is written, what makes a transcript unusable, how a damaged file

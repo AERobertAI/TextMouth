@@ -80,7 +80,7 @@ A remote train keeps its run when the Mac loses GitHub (a closed lid on battery 
   When a job that ran also failed, nothing is re-run and the first attempt is the verdict: `--failed` would run that job again, and a pass on its second try would hide its failure (TL39).
 
 ## Portable XML differential tests
-<!-- id: portable-xml-differential-tests; keys: XMLDocument, PortableXMLDocument, differential, EPUB, OPML, iOS XML, knownDifferences; src: TextMouthProductionTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/PortableXMLCorpus.swift, TextMouth/Parsers/PortableXML.swift, TextMouth/Parsers/PortableXMLBuilder.swift, TextMouth/Platform/iOS/Parsers/XMLTree+iOS.swift -->
+<!-- id: portable-xml-differential-tests; keys: XMLDocument, PortableXMLDocument, differential, EPUB, OPML, iOS XML, knownDifferences; src: TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/PortableXMLCorpus.swift, TextMouth/Parsers/PortableXML.swift, TextMouth/Parsers/PortableXMLBuilder.swift, TextMouth/Platform/iOS/Parsers/XMLTree+iOS.swift -->
 
 `PortableXMLDifferentialTests` (in the import and feeds areas) tests the portable XML tree that the iOS app reads EPUB, feed, and OPML files with (see [The two apps and the platform folders](../architecture/platforms.md)).
 It compares that tree with Foundation's `XMLDocument` on 104 documents, each read strictly and tidied: the XML documents of the test EPUBs, the feed, OPML, and OPF fixtures, and 61 small documents in `PortableXMLCorpus`.
@@ -98,7 +98,7 @@ If that test fails again, rerun its class: `python3 -I Scripts/agents/build-trai
 If it fails again, run the same class on main, to show that the failure predates the change; any other test failing beside it is not this.
 
 ## Golden tests against a Release build
-<!-- id: golden-tests-against-release-build; keys: release-goldens, Release, Osize, optimizer, miscompile, goldens, testability; src: Scripts/test/release-goldens.sh, Makefile, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouthProductionTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/ParserContentFidelityTests.swift, TextMouthProductionTests/ReflectionNamesTests.swift, Scripts/size_settings.py -->
+<!-- id: golden-tests-against-release-build; keys: release-goldens, Release, Osize, optimizer, miscompile, goldens, testability; src: Scripts/test/release-goldens.sh, Makefile, TextMouthProductionTests/TextPipelineGoldenTests.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouthModuleTests/PortableXMLDifferentialTests.swift, TextMouthProductionTests/ParserContentFidelityTests.swift, TextMouthProductionTests/ReflectionNamesTests.swift, Scripts/size_settings.py -->
 
 Run the golden tests against a Release build with `make release-goldens` (`Scripts/test/release-goldens.sh`), once before a release, so that an optimizer miscompile cannot hide behind the Debug suite, which is the only build the ordinary suite tests.
 [The Release golden tests](building-release.md#the-release-golden-tests) says which six classes it runs, how it builds them, and what it costs.
@@ -112,7 +112,7 @@ Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `mak
 - Each name is an area from `Scripts/test/areas.conf`, a test class, or one test method written `Class/testMethod`.
   The method must be a `func testX()` in the class's own file, and a typo is refused with the closest names.
   Classes and methods mix in one run, and a method whose class is also named runs once, with its class.
-  The file has 34 areas, such as `feeds`, `bookmarks`, `export`, `braille`, `readers`, `playback-end`, and `shortcuts`, which between them place every hosted test class.
+  The file has 34 areas, such as `feeds`, `bookmarks`, `export`, `braille`, `readers`, `playback-end`, and `shortcuts`, which between them place every test class of both Mac bundles ([Testing the libraries](testing-libraries.md)).
   A merge that adds test classes should place them: `--unassigned` lists the classes no area names, and ends "0 unassigned classes" when every class is placed.
 - Name every area in one command.
   One `xcodebuild` runs them all, through the build-slot wrapper, so no registration on the agents' message board is needed (an agent sets `BBS_AGENT=<name>` to report to the board).

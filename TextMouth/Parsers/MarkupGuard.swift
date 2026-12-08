@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 
 // MARK: - The Guard
 
@@ -33,27 +34,27 @@ import SwiftSoup
 /// Even a wrong count cannot overflow SwiftSoup's own recursion, because the
 /// parse, that walk, and the release of a refused tree all run on a thread
 /// whose stack holds the deepest tree the memory limit allows (`onLargeStack`).
-enum MarkupGuard {
+package enum MarkupGuard {
 
     // MARK: Limits
 
     /// What markup may hold and still be read.
-    struct Limits: Equatable, Sendable {
+    package struct Limits: Equatable, Sendable {
         /// The deepest nesting read, by `Inspection.deepest`.
-        var deepestNesting: Int
+        package var deepestNesting: Int
         /// The most memory one document may take, by `Inspection.memoryUnits`.
-        var mostMemoryUnits: Int
+        package var mostMemoryUnits: Int
         /// The most attributes read on one tag.
-        var mostAttributesOnATag: Int
+        package var mostAttributesOnATag: Int
         /// The most work the parser may be set, by `Inspection.work`.
-        var mostWork: Int
+        package var mostWork: Int
         /// The deepest tree the second layer lets pass, by `requireDepth(of:atMost:)`;
         /// `deepestNesting` when nil. Only a test sets it, to lift the first
         /// layer's count and still see the second refuse.
-        var deepestTree: Int? = nil
+        package var deepestTree: Int? = nil
 
         /// The depth the second layer holds a parsed tree to.
-        var deepestParsedTree: Int { deepestTree ?? deepestNesting }
+        package var deepestParsedTree: Int { deepestTree ?? deepestNesting }
 
         /// The limits every reading has, set on November 7, 2026 from 3,236 documents
         /// of 327 real files (EPUB, HTML, Kindle, Word, OpenDocument, and rich text,
@@ -80,7 +81,7 @@ enum MarkupGuard {
         ///   time grows with the square of them.
         /// - **Work, 30,000,000,000.** The most in a real document is 1,300; the limit
         ///   is about half a minute.
-        static let standard = Limits(
+        package static let standard = Limits(
             deepestNesting: 128, mostMemoryUnits: 1_000_000, mostAttributesOnATag: 1_000, mostWork: 30_000_000_000
         )
     }
@@ -88,7 +89,7 @@ enum MarkupGuard {
     /// The limits in force: `Limits.standard`, unless a test binds others with
     /// `MarkupGuard.$limits.withValue(_:operation:)`, which changes only the
     /// reading that operation does on its own thread.
-    @TaskLocal static var limits = Limits.standard
+    @TaskLocal package static var limits = Limits.standard
 
     // MARK: Parsing
 
@@ -103,7 +104,7 @@ enum MarkupGuard {
     /// and the parsed tree's depth is measured before it is handed on, which
     /// keeps a reader's recursion safe even where the count were wrong.
     /// - Throws: `MarkupRefusal` when the markup passes a limit, or SwiftSoup's error.
-    static func parse(_ markup: String, baseURI: String = "", deepestNesting: Int? = nil) throws -> Document {
+    package static func parse(_ markup: String, baseURI: String = "", deepestNesting: Int? = nil) throws -> Document {
         if opensAsXML(markup) {
             return try parseXML(markup, baseURI: baseURI, deepestNesting: deepestNesting)
         }
@@ -118,7 +119,7 @@ enum MarkupGuard {
     /// nesting read up to `deepestNesting`, or the limit in force, in the same
     /// two layers as `parse(_:baseURI:deepestNesting:)`.
     /// - Throws: `MarkupRefusal` when the markup passes a limit, or SwiftSoup's error.
-    static func parseXML(_ markup: String, baseURI: String = "", deepestNesting: Int? = nil) throws -> Document {
+    package static func parseXML(_ markup: String, baseURI: String = "", deepestNesting: Int? = nil) throws -> Document {
         var limits = limits
         if let deepestNesting { limits.deepestNesting = deepestNesting }
         let neutral = try neutralized(markup, limits: limits)
@@ -132,7 +133,7 @@ enum MarkupGuard {
     /// `SwiftSoup.parseBodyFragment(_:)` makes one, by its HTML parser, in the
     /// same two layers as `parse(_:baseURI:deepestNesting:)`.
     /// - Throws: `MarkupRefusal` when the markup passes a limit, or SwiftSoup's error.
-    static func parseBodyFragment(_ markup: String) throws -> Document {
+    package static func parseBodyFragment(_ markup: String) throws -> Document {
         _ = try inspect(Array(markup.utf8), as: .bodyFragment, limits: limits)
         let treeLimit = limits.deepestParsedTree
         return try onLargeStack { try requireDepth(of: SwiftSoup.parseBodyFragment(markup), atMost: treeLimit) }
@@ -143,7 +144,7 @@ enum MarkupGuard {
     /// with a stack of its own: the second layer, after the parse and before
     /// any reader that calls itself for each level, such as the converter.
     /// - Throws: `MarkupRefusal.nestedTooDeeply` when an element is deeper.
-    static func requireDepth(of document: Document, atMost limit: Int) throws -> Document {
+    package static func requireDepth(of document: Document, atMost limit: Int) throws -> Document {
         var pending: [(node: Node, depth: Int)] = [(document, 0)]
         while let (node, depth) = pending.popLast() {
             guard depth < limit else {
@@ -164,7 +165,7 @@ enum MarkupGuard {
     /// node as at least one unit, and refuses a document past
     /// `Limits.standard.mostMemoryUnits` (1,000,000), so no tree that is parsed
     /// is deeper.
-    static let deepestTreeParsed = 1_000_000
+    package static let deepestTreeParsed = 1_000_000
 
     /// The stack SwiftSoup is given for each level of the tree, in bytes.
     ///
@@ -178,13 +179,13 @@ enum MarkupGuard {
     /// none, since SwiftSoup 2.13.9's `Node.deinit` takes a deep tree apart
     /// with a loop. 512 is two and a half times the worst, and the old limit
     /// of an import thread's 512 KiB stack is 1,000 levels of it.
-    static let stackBytesPerLevel = 512
+    package static let stackBytesPerLevel = 512
 
     /// The stack for a tree `levels` deep: `stackBytesPerLevel` for each, and
     /// a megabyte for the parser's own frames and what is below them, which a
     /// whole number of megabytes keeps a multiple of the page size, as
     /// `pthread_attr_setstacksize` asks (16 KiB on Apple silicon).
-    static func stackBytes(forTreeDepth levels: Int) -> Int {
+    package static func stackBytes(forTreeDepth levels: Int) -> Int {
         let megabyte = 1 << 20
         let needed = levels * stackBytesPerLevel + megabyte
         return (needed + megabyte - 1) / megabyte * megabyte
@@ -234,7 +235,7 @@ enum MarkupGuard {
     ///   490 MiB, then 122 and 30 MiB, the last holding a tree of about 59,000
     ///   levels. Only then does the body run on the caller's own thread, as it
     ///   did before, with the first layer's count as the only guard.
-    static func onLargeStack<Value>(_ body: @escaping () throws -> Value) throws -> Value {
+    package static func onLargeStack<Value>(_ body: @escaping () throws -> Value) throws -> Value {
         var outcome: Result<Value, any Error>?
         let job = StackJob { outcome = Result { try body() } }
         var attributes = pthread_attr_t()
@@ -269,7 +270,7 @@ enum MarkupGuard {
 
     /// Which of SwiftSoup's parsers reads a document: its HTML parser for a
     /// document or for a fragment in a body (`parseBodyFragment`), or its XML parser.
-    enum Dialect {
+    package enum Dialect {
         case html, xml, bodyFragment
     }
 
@@ -277,7 +278,7 @@ enum MarkupGuard {
     /// `looksLikeXml`, which passes over its own idea of whitespace (not a
     /// no-break space, say) and compares characters, not bytes. The guard
     /// chooses now, and asks for that parser by name.
-    static func opensAsXML(_ markup: String) -> Bool {
+    package static func opensAsXML(_ markup: String) -> Bool {
         markup.drop { openingWhitespace.contains($0) }.hasPrefix("<?xml")
     }
 
@@ -287,34 +288,34 @@ enum MarkupGuard {
     // MARK: The Pass
 
     /// What a pass found in markup it did not refuse.
-    struct Inspection: Equatable {
+    package struct Inspection: Equatable {
         /// How deep the tree's deepest element will be, `html` at 1: never less
         /// than the parser's real tree, which the limit is on.
-        var deepest = 0
+        package var deepest = 0
         /// What takes a node in the tree: start tags, comments, and declarations
         /// read, and the elements the parser makes beyond them. An end tag takes none.
-        var tags = 0
+        package var tags = 0
         /// How many of those nodes hold attributes.
-        var tagsWithAttributes = 0
+        package var tagsWithAttributes = 0
         /// The attributes they hold.
-        var attributes = 0
+        package var attributes = 0
         /// The most attributes on any one tag.
-        var mostAttributesOnATag = 0
+        package var mostAttributesOnATag = 0
         /// What SwiftSoup spends where its time grows with the square of the
         /// markup, in about a nanosecond each; next to nothing in a real book.
-        var work = 0
+        package var work = 0
         /// Declarations that would trap SwiftSoup's XML parser, whole, in order.
-        var brokenDeclarations: [Range<Int>] = []
+        package var brokenDeclarations: [Range<Int>] = []
 
         /// What the tree will take, in plain elements with their text, about 800
         /// bytes each: a tag's first attribute takes about twice that again, and
         /// each further one about a third of it.
-        var memoryUnits: Int { tags + 2 * tagsWithAttributes + attributes / 3 }
+        package var memoryUnits: Int { tags + 2 * tagsWithAttributes + attributes / 3 }
     }
 
     /// One pass over `bytes`, as the parser for `dialect` will read them.
     /// - Throws: `MarkupRefusal` as soon as a limit is passed.
-    static func inspect(_ bytes: [UInt8], as dialect: Dialect, limits: Limits) throws -> Inspection {
+    package static func inspect(_ bytes: [UInt8], as dialect: Dialect, limits: Limits) throws -> Inspection {
         var pass = Pass(bytes: bytes, limits: limits)
         switch dialect {
         case .xml: try pass.readXML()
@@ -500,10 +501,10 @@ enum MarkupGuard {
 
 /// What SwiftSoup's XML parser does with a declaration
 /// (`XmlTreeBuilder.insert(_:)` for a comment token).
-enum MarkupDeclaration {
+package enum MarkupDeclaration {
     /// Whether SwiftSoup takes the declaration whose text is `data` apart: it
     /// has two or more characters and begins `?` or `!`. Any other is a comment to it.
-    static func isTakenApart(_ data: ArraySlice<UInt8>) -> Bool {
+    package static func isTakenApart(_ data: ArraySlice<UInt8>) -> Bool {
         let text = String(decoding: data, as: UTF8.self)
         return text.count > 1 && (text.hasPrefix("?") || text.hasPrefix("!"))
     }
@@ -516,7 +517,7 @@ enum MarkupDeclaration {
     /// mark runs through the `>` so that the tag never ends. What begins another
     /// way is taken to make none, without looking further: a real declaration
     /// never does, and what such a one is rewritten as reads the same.
-    static func tagOfTakenApartDeclaration(_ data: ArraySlice<UInt8>) -> MarkupScanner.Tag? {
+    package static func tagOfTakenApartDeclaration(_ data: ArraySlice<UInt8>) -> MarkupScanner.Tag? {
         guard isTakenApart(data) else { return nil }
         let inner = Array(String(decoding: data, as: UTF8.self).dropFirst().dropLast().utf8)
         guard let first = inner.first, Ascii.isLetter(first) else { return nil }
@@ -527,7 +528,7 @@ enum MarkupDeclaration {
 
     /// Whether the declaration whose text is `data` stops the process: SwiftSoup
     /// takes it apart, and asks the result for an element it does not hold.
-    static func wouldTrap(_ data: ArraySlice<UInt8>) -> Bool {
+    package static func wouldTrap(_ data: ArraySlice<UInt8>) -> Bool {
         isTakenApart(data) && tagOfTakenApartDeclaration(data) == nil
     }
 }
@@ -536,7 +537,7 @@ enum MarkupDeclaration {
 
 /// Why markup is not read. Each sentence is one a listener can act on, and none
 /// says the file is damaged, since it may not be.
-enum MarkupRefusal: LocalizedError, LogDescribing, Equatable {
+package enum MarkupRefusal: LocalizedError, LogDescribing, Equatable, SelfDescribingCase {
     /// The markup holds elements nested more than `limit` levels deep.
     case nestedTooDeeply(limit: Int)
     /// One document's tree would take too much memory.
@@ -546,7 +547,7 @@ enum MarkupRefusal: LocalizedError, LogDescribing, Equatable {
     /// The markup would take the parser far longer than its size warrants.
     case tooMuchWork
 
-    var errorDescription: String? {
+    package var errorDescription: String? {
         switch self {
         case let .nestedTooDeeply(limit):
             return SentenceWording.joined([
@@ -585,7 +586,7 @@ enum MarkupRefusal: LocalizedError, LogDescribing, Equatable {
 
     /// The refusal in English for the debug log, which stays English
     /// whatever language the interface speaks (FR34).
-    var logDescription: String {
+    package var logDescription: String {
         let advice = "Get another copy of the file, or save it in another format, then import it again." // l10n: no (debug log)
         switch self {
         case let .nestedTooDeeply(limit):
@@ -596,6 +597,21 @@ enum MarkupRefusal: LocalizedError, LogDescribing, Equatable {
             return "One tag in this file has more than \(limit) attributes, which TextMouth can't read safely. \(advice)" // l10n: no (debug log)
         case .tooMuchWork:
             return "This file's markup would take TextMouth far too long to read. \(advice)" // l10n: no (debug log)
+        }
+    }
+}
+
+// MARK: - Their Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the value of one that has any in parentheses.
+extension MarkupRefusal {
+    package var description: String {
+        switch self {
+        case .nestedTooDeeply(let limit): return "nestedTooDeeply(limit: \(limit))"  // l10n: no (log text)
+        case .tooMuchMarkup: return "tooMuchMarkup"  // l10n: no (log text)
+        case .tooManyAttributes(let limit): return "tooManyAttributes(limit: \(limit))"  // l10n: no (log text)
+        case .tooMuchWork: return "tooMuchWork"  // l10n: no (log text)
         }
     }
 }

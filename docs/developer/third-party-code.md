@@ -4,15 +4,15 @@
 Part of [TextMouth's documentation](../../README.md).
 
 TextMouth itself is under the MIT License, in LICENSE at the top of the repository.
-It builds in four libraries by other authors (LAME, liblouis, SwiftSoup, and FFmpeg), follows a fourth author's code closely in its Kindle reader, and follows 7-Zip's public-domain LZMA SDK in its 7z reader.
-It follows zstd's educational decoder in its Zstandard decoder, and uses two Swift packages, ZIPFoundation and swift-cmark.
-The licence files of all thirteen ship inside the Mac app, in Contents/Resources/Licenses, one folder for each:
+It builds in five libraries by other authors (LAME, liblouis, SwiftSoup, swift-cmark, and FFmpeg), follows a sixth author's code closely in its Kindle reader, and follows 7-Zip's public-domain LZMA SDK in its 7z reader.
+It follows zstd's educational decoder in its Zstandard decoder, and uses one Swift package, ZIPFoundation.
+The licence files of all fourteen ship inside the Mac app, in Contents/Resources/Licenses, one folder for each:
 - Licenses/LAME holds COPYING and LICENSE;
 - Licenses/liblouis holds COPYING.LESSER and README;
 - Licenses/foliate-js and Licenses/SwiftSoup hold LICENSE;
 - Licenses/ZIPFoundation holds LICENSE;
 - Licenses/FFmpeg holds LICENSE.md, COPYING.LGPLv2.1, and a README that names the release, its patches, and its configure lines;
-- Licenses/swift-cmark holds COPYING;
+- Licenses/swift-cmark holds COPYING, copied from the vendored code in Vendor/swift-cmark;
 - Licenses/TrueAudio holds COPYRIGHT and README, Licenses/WavPack holds COPYING, and Licenses/MonkeysAudio holds License.txt: the notices of the decoders TextMouth's own TTA, WavPack, and Monkey's Audio readers are ported from;
 - Licenses/rardecode holds LICENSE and Licenses/rars holds COPYING: the notices of the decoders the RAR reader is ported from;
 - Licenses/zstd holds LICENSE: the BSD notice of the decoder the Zstandard reader follows, which the Mac's credits name too;
@@ -20,9 +20,9 @@ The licence files of all thirteen ship inside the Mac app, in Contents/Resources
 
 Both apps ship the same folders.
 The file project.yml copies them from Vendor, never into the repository a second time, so each stays its author's own text.
-The package and decoder licences are in Vendor/package-licenses, unchanged from their sources.
+The package and decoder licences are in Vendor/package-licenses, unchanged from their sources; a vendored library's own licence is in its folder of Vendor.
 BundledLicenseTests and BundledLicenseIOSTests check that they reach the built apps.
-`make check-ios-licenses` (Scripts/ios/check-licenses.py) reads project.yml and Package.resolved with no build.
+`make check-ios-licenses` (Scripts/ios/check-licenses.py) reads project.yml and Package.resolved with no build; a vendored library such as cmark-gfm is found by its target in project.yml (CMarkGFM_iOS).
 It fails when a library the iPhone app links has no licence in it, when a copied licence is not the file its entry names, or when the app copies the licence of a library it no longer links.
 
 ## LAME, the MP3 encoder
@@ -81,7 +81,7 @@ TextMouth reads and writes braille with it (see [What TextMouth reads: DAISY and
   It reads them where they are on the system volume and never copies, changes, or downloads them, so the app does not grow (see the Braille tab, under [Settings: the Braille tab](../user/settings-braille.md)).
 
 ## rardecode and rars, the RAR readers it is ported from
-<!-- id: rar-ported-code; keys: rardecode, rars, RAR, BSD 2-clause, Apache 2.0, FMT58, ported, unrar; src: Vendor/package-licenses/rardecode/LICENSE, Vendor/package-licenses/rars/COPYING, TextMouth/Parsers/RAR/RARUnpacker.swift, TextMouth/Parsers/RAR/Legacy/RAR15Decoder.swift, Scripts/ios/check-licenses.py, project.yml -->
+<!-- id: rar-ported-code; keys: rardecode, rars, RAR, BSD 2-clause, Apache 2.0, FMT58, ported, unrar; src: Vendor/package-licenses/rardecode/LICENSE, Vendor/package-licenses/rars/COPYING, TextMouth/Archives/RAR/RARUnpacker.swift, TextMouth/Archives/RAR/Legacy/RAR15Decoder.swift, Scripts/ios/check-licenses.py, project.yml -->
 
 TextMouth's RAR reader (FMT58; see [Imports: RAR archives](../architecture/state/imports-rar.md)) is Swift ported from two readers of other authors.
 Nothing of RARLAB's unrar is read or used.
@@ -95,7 +95,7 @@ Nothing of RARLAB's unrar is read or used.
 - No other RAR code is in the repository, and TextMouth never runs a RAR program.
 
 ## 7-Zip's LZMA SDK, the 7z reader it follows
-<!-- id: lzma-sdk-7z; keys: 7-Zip, LZMA SDK, Igor Pavlov, public domain, 7zFormat.txt, FMT60, 7zAES, Ppmd7; src: TextMouth/Parsers/SevenZip/SevenZipArchive.swift, TextMouth/Parsers/SevenZip/SevenZipHeader.swift, TextMouth/Parsers/SevenZip/LZMADecoder.swift, TextMouth/Parsers/SevenZip/SevenZipFilters.swift, TextMouth/Parsers/SevenZip/SevenZipPPMd.swift, TextMouth/Parsers/SevenZip/SevenZipStreams.swift -->
+<!-- id: lzma-sdk-7z; keys: 7-Zip, LZMA SDK, Igor Pavlov, public domain, 7zFormat.txt, FMT60, 7zAES, Ppmd7; src: TextMouth/Archives/SevenZip/SevenZipArchive.swift, TextMouth/Archives/SevenZip/SevenZipHeader.swift, TextMouth/Archives/SevenZip/LZMADecoder.swift, TextMouth/Archives/SevenZip/SevenZipFilters.swift, TextMouth/Archives/SevenZip/SevenZipPPMd.swift, TextMouth/Archives/SevenZip/SevenZipStreams.swift -->
 
 TextMouth's 7z reader (FMT60; see [Imports: 7z archives](../architecture/state/imports-7z.md)) is Swift written after 7-Zip's LZMA SDK by Igor Pavlov (https://www.7-zip.org), which he has placed in the public domain.
 Nothing of 7-Zip's program is read or used, and no C is copied.
@@ -109,7 +109,7 @@ Nothing of 7-Zip's program is read or used, and no C is copied.
 - The test archives in TestData/format-samples/7z come from libarchive's tests (BSD 2-Clause) or are made here; that folder's README names each file's source and licence.
 
 ## libarchive's tests, the tar samples
-<!-- id: libarchive-tar-samples; keys: libarchive, BSD 2-Clause, tar samples, FMT61, uudecode, make-tar-samples; src: Scripts/make-tar-samples.py, TestData/format-samples/tar/README.md, TextMouth/Parsers/Tar/TarArchive.swift -->
+<!-- id: libarchive-tar-samples; keys: libarchive, BSD 2-Clause, tar samples, FMT61, uudecode, make-tar-samples; src: Scripts/make-tar-samples.py, TestData/format-samples/tar/README.md, TextMouth/Archives/Tar/TarArchive.swift -->
 
 TextMouth's tar reader (FMT61; see [Imports: tar archives and compressed files](../architecture/state/imports-tar.md)) is Swift written from the formats' own descriptions.
 They are IEEE Std 1003.1's ustar and pax, the GNU tar manual's "Basic Tar Format", libarchive's tar.5, RFC 1952 for gzip, and the xz file format (xz-file-format.txt, public domain).
@@ -120,7 +120,7 @@ No code of libarchive, GNU tar, or xz is read or used.
 - gzip is zlib's and bzip2 the system's libbz2; xz's LZMA2 and filters are the 7z reader's (see the section above).
 
 ## zstd's educational decoder, the Zstandard reader it follows
-<!-- id: zstd-educational-decoder; keys: zstd, Zstandard, Meta Platforms, BSD, xxHash, XXH64, FMT62, RFC 8878; src: Vendor/package-licenses/zstd/LICENSE, TextMouth/Parsers/Zstandard/ZstdDecoder.swift, TextMouth/Parsers/Zstandard/ZstdXXHash64.swift, Scripts/make-zstd-samples.py, TestData/format-samples/zstd/README.md, project.yml -->
+<!-- id: zstd-educational-decoder; keys: zstd, Zstandard, Meta Platforms, BSD, xxHash, XXH64, FMT62, RFC 8878; src: Vendor/package-licenses/zstd/LICENSE, TextMouth/Archives/Zstandard/ZstdDecoder.swift, TextMouth/Archives/Zstandard/ZstdXXHash64.swift, Scripts/make-zstd-samples.py, TestData/format-samples/zstd/README.md, project.yml -->
 
 TextMouth's Zstandard decoder (FMT62; see [Imports: Zstandard](../architecture/state/imports-zstd.md)) is Swift written from RFC 8878.
 It follows the educational decoder in zstd (doc/educational_decoder/zstd_decompress.c, version 1.5.7), by Meta Platforms, Inc. and affiliates (https://github.com/facebook/zstd).
@@ -164,12 +164,36 @@ The build is in [Building TextMouth](building.md), and the helper in [Imports: a
   BundledLicenseTests checks both.
 - LGPL 2.1 section 6 asks that the source travel with a binary carrying FFmpeg, which holds while only source is published; before a binary leaves the project (a release download, TestFlight), host the source tarball beside it or give a written offer (FU-FFMPEG2).
 
-## The Swift packages
-<!-- id: swift-packages; keys: ZIPFoundation, swift-cmark, MarkdownTree, Package.resolved, exact version; src: project.yml, Vendor/package-licenses/swift-cmark/COPYING, TextMouth/Parsers/MarkdownTree.swift -->
+## The Swift package
+<!-- id: swift-packages; keys: ZIPFoundation, Package.resolved, exact version, Swift package, update-packages; src: project.yml, Vendor/package-licenses/ZIPFoundation/LICENSE, TextMouth.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved -->
 
-The Swift packages ZIPFoundation and swift-cmark, each under its own licence, which both apps carry (from Vendor/package-licenses, above).
+ZIPFoundation is the one Swift package the apps use, under its own licence, which both apps carry (from Vendor/package-licenses, above).
+project.yml requires its exact version, and `Package.resolved` pins its revision: the pin check of [The make check gate](building.md) covers this one package.
+Everything else is vendored, as the sections below say.
+
+## swift-cmark, the Markdown parser
+<!-- id: swift-cmark-vendored; keys: swift-cmark, cmark-gfm, CMarkGFM, make_vendor.py, MarkdownTree, REVISION, COPYING, Vendor/swift-cmark; src: project.yml, Vendor/swift-cmark/COPYING, Vendor/swift-cmark/REVISION, Scripts/vendor/swiftcmark/make_vendor.py, Scripts/vendor/swiftcmark/test_make_vendor.py, TextMouth/Parsers/MarkdownTree.swift, Scripts/ios/check-licenses.py -->
+
+swift-cmark 0.9.0 (https://github.com/swiftlang/swift-cmark, cmark-gfm and its extensions, under cmark's BSD licence) is copied into Vendor/swift-cmark, no longer a Swift package.
 TextMouth reads Markdown through cmark-gfm directly (MarkdownTree), with no swift-markdown in either app.
-[The make check gate](building.md) says how their versions are pinned.
+
+- **Why it is copied.**
+  The Markdown reader is in a library of its own ([The libraries](../architecture/libraries.md)), and that library found cmark's headers in the folder where Xcode downloads packages, a path an Xcode update can move.
+- **What the copy holds**, byte for byte from the release:
+  - the C sources and headers of `src` (cmark-gfm) and `extensions` (cmark-gfm-extensions), the two `.inc` tables the C files include, and the two Clang module maps (`src/include` and `extensions/include`) through which Swift imports them;
+  - COPYING, the licence both apps copy into Licenses/swift-cmark;
+  - and REVISION, three lines naming the release, its repository, and its commit.
+- **What it leaves out:** the re2c sources `*.re` (the committed scanners.c and ext_scanners.c came from them), CMakeLists.txt, the `.in` templates, the command-line tool, the API tests, and everything else in the release.
+- **How it is built.**
+  The CMarkGFM target (CMarkGFM_iOS for the iPhone) compiles every `.c` file, with warnings off and no Clang modules for the C files.
+  The apps and the test bundles link it once; the libraries only compile against its headers, which `TEXTMOUTH_CMARK_INCLUDES` puts on their Swift include path.
+- **The script.**
+  `Scripts/vendor/swiftcmark/make_vendor.py` writes the copy from a checkout of swift-cmark, and refuses a checkout that is not at the pinned revision (`RELEASE_REVISION`).
+  - `--source DIR`, required, names a checkout of swift-cmark at the pinned revision; no build makes one.
+  - `--output DIR` writes elsewhere; `--check` writes nothing and exits 1 if a file differs, is missing, or is extra; a file the release dropped is named and never deleted.
+  - `Scripts/vendor/swiftcmark/test_make_vendor.py` tests it on a small made-up release, and `make check-selftest` runs it.
+- **To upgrade,** change `RELEASE_VERSION` and `RELEASE_REVISION` in the script, run it on the new release, and run `MarkdownTreeTests` and `MarkdownWalkCorpusTests`: the Markdown output must not change.
+- `make check-ios-licenses` expects the iPhone app to link CMarkGFM_iOS and to copy Vendor/swift-cmark/COPYING.
 
 ## SwiftSoup, the HTML and XML parser
 <!-- id: swiftsoup-vendored; keys: SwiftSoup, jsoup, vendored, markup guard, make_vendor.py, MarkupScanner, Licenses/SwiftSoup; src: project.yml, Vendor/SwiftSoup/README.md, Scripts/vendor/swiftsoup/make_vendor.py, TextMouth/Parsers/MarkupScanner.swift, TextMouth/Parsers/MarkupNesting.swift, TextMouthProductionTests/BundledLicenseTests.swift -->

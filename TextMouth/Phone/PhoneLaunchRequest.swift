@@ -1,9 +1,12 @@
 import Foundation
+import TextMouthBase
 
 // The whole of this file is compiled into debug builds only: each of its
-// uses (`TextMouthRuntime.detect`, the iPhone's scene delegate, and its Export
-// sheet) is inside `#if DEBUG`, so a release build holds neither the type nor its three variable
-// names, and no environment variable can steer it.
+// uses (the iPhone's scene delegate, its Export sheet, and the stand-in feed
+// server) is inside `#if DEBUG`, so a release build holds neither the type nor its variable
+// names, and no environment variable can steer it. The sandbox request is the
+// runtime's (`TextMouthRuntime.uiTestSandboxVariable`, debug builds' alone too),
+// which reads it at launch, below the app.
 #if DEBUG
 
 /// What a UI test, or a run in the iOS simulator, asks of the iPhone app at
@@ -38,8 +41,9 @@ import Foundation
 /// From a Mac's shell, `xcrun simctl launch` passes each variable with the
 /// prefix `SIMCTL_CHILD_`, as in `SIMCTL_CHILD_TEXTMOUTH_UI_TEST=1`.
 enum PhoneLaunchRequest {
-    /// Set to "1": the launch runs in a sandbox of its own, as a hosted test does.
-    static let sandboxVariable = "TEXTMOUTH_UI_TEST"
+    /// Set to "1": the launch runs in a sandbox of its own, as a hosted test does
+    /// (`TextMouthRuntime.uiTestSandboxVariable`, which the runtime reads at launch).
+    static let sandboxVariable = TextMouthRuntime.uiTestSandboxVariable
     /// An absolute path: the file the launch is sent, as another app would send it.
     static let openVariable = "TEXTMOUTH_OPEN_AT_LAUNCH"
     /// An absolute path: the folder the Export sheet exports to, with no
@@ -49,10 +53,11 @@ enum PhoneLaunchRequest {
     /// (`PhoneUITestFeedStub`), so that a UI test subscribes, downloads, and plays without the network.
     static let feedEpisodeVariable = "TEXTMOUTH_UI_FEED_EPISODE"
 
-    /// Whether `environment` asks for a sandbox: only the exact value "1", so
-    /// an empty or mistyped value leaves the app as it is.
+    /// Whether `environment` asks for a sandbox, as the runtime decides it at
+    /// launch (`TextMouthRuntime.asksForUITestSandbox(_:)`): only the exact
+    /// value "1", so an empty or mistyped value leaves the app as it is.
     static func runsInSandbox(_ environment: [String: String]) -> Bool {
-        environment[sandboxVariable] == "1"
+        TextMouthRuntime.asksForUITestSandbox(environment)
     }
 
     /// The file `environment` sends, or none. Only an absolute path counts: a

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// `TextMouthRuntime` as only the iPhone app compiles it. Its home is the
 /// app's own container, never the home the user database names, which in the
