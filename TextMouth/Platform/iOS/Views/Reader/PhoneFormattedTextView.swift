@@ -235,11 +235,13 @@ final class PhoneFormattedFocusWatcher {
         endScreenHold = nil
     }
 
-    /// Whether a screen is presented over the one that holds `view` (a sheet
-    /// or an alert), which keeps VoiceOver to itself: the topmost screen
-    /// presented in `view`'s window does not hold `view`.
+    /// Whether VoiceOver cannot be in `view`: it is in no window (its screen
+    /// has been left), or a screen is presented over the one that holds it
+    /// (a sheet or an alert), which keeps VoiceOver to itself: the topmost
+    /// screen presented in its window does not hold it.
     static func isCovered(_ view: UIView) -> Bool {
-        guard var top = view.window?.rootViewController else { return false }
+        guard let window = view.window else { return true }
+        guard var top = window.rootViewController else { return false }
         while let presented = top.presentedViewController {
             top = presented
         }
