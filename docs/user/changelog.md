@@ -11,15 +11,19 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - On the Mac, choose View > Show Text As: Formatted Text, Plain Text, or Hidden; Option-Command-R switches between formatted and plain text.
 - On the iPhone, use the Show text as button, after Book Actions.
 - The sentence being spoken is highlighted and followed, as in the plain text, and with speech paused, activating a paragraph plays from it.
-- In a Mac reader window, Control-Tab moves between the book's text and the playback controls.
+- In a Mac reader window, Control-Tab moves the keyboard and VoiceOver between the book's text and Play.
 - Go to Spoken Passage, in the Navigate menu on the Mac and in Book Actions on the iPhone, moves VoiceOver to the paragraph being spoken.
 - When a book's file names its language, VoiceOver reads its formatted text in a voice for that language.
+- See [Formatted text, and Show Text As](reader-windows.md#formatted-text-and-show-text-as) for the Mac and [Show text as](reader-on-iphone.md#show-text-as) for the iPhone.
 
 ### Talking books
-- A DAISY talking book made only of audio keeps its heading levels: the Headings list shows its parts, chapters, and sections nested as in the book, and a heading named only in the audio is listed by its place, as "Section 3".
+- A DAISY talking book in a ZIP keeps its heading levels: the Headings list shows its parts, chapters, and sections nested as in the book, and a heading named only in the audio is listed by its place, as "Section 3".
+  One imported by an earlier version shows them once you import it again.
+- See [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip).
 
 ### Books kept in folders
 - Import Folder, in the Library menu and in Add to Library, takes a book kept unpacked in a folder, such as an EPUB, Word, PowerPoint, Excel, or OpenDocument document's folder, and imports it as the one book it is; before, it was refused.
+- See [Import Folder…](adding-books.md#import-folder).
 
 ### Fixes
 - Pause or Stop pressed just as speech starts now holds; before, the sentence could start anyway and play to its end.
