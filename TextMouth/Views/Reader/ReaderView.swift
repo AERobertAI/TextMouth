@@ -509,7 +509,9 @@ struct ReaderBookContent: View {
     private var focusIsInContent: Bool {
         switch shownMode {
         case .plain: return plainTextHasFocus
-        case .formatted: return viewModel.formattedText?.focusIsInView() ?? false
+        // A focus that waits for a loading page counts: the person asked
+        // for focus in the text (B57).
+        case .formatted: return viewModel.formattedText.map { $0.focusIsInView() || $0.owesFocus } ?? false
         case .hidden: return false
         }
     }
@@ -534,6 +536,8 @@ struct ReaderBookContent: View {
 
     /// Puts keyboard focus, and VoiceOver, on the reader's Play button.
     private func moveFocusToControls() {
+        // A focus still waiting for a loading page would pull focus back.
+        viewModel.formattedText?.focusWentElsewhere()
         #if os(macOS)
         guard let window = viewModel.hostWindow else { return }
         ReaderControlsFocus.place(in: window)

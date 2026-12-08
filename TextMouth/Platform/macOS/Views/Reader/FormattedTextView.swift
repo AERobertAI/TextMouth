@@ -74,6 +74,10 @@ struct FormattedTextView: NSViewRepresentable {
             guard let webView else { return }
             webView.window?.makeFirstResponder(webView)
         }
+        // How the coordinator tells that the person moved elsewhere while a
+        // focus waited for its page (B57).
+        coordinator.keyboardHolderElsewhere = { [weak webView] in Self.keyboardHolder(outside: webView) }
+        coordinator.windowIsActive = { [weak webView] in webView?.window?.isKeyWindow ?? false }
         return webView
     }
 
@@ -84,5 +88,13 @@ struct FormattedTextView: NSViewRepresentable {
     static func holdsFocus(_ view: NSView?) -> Bool {
         guard let view, let responder = view.window?.firstResponder as? NSView else { return false }
         return responder === view || responder.isDescendant(of: view)
+    }
+
+    /// The view that holds the keyboard in `view`'s window, when it is a
+    /// view outside `view`; nil when the window itself holds it, or `view`,
+    /// or a view inside `view` (`holdsFocus`).
+    static func keyboardHolder(outside view: NSView?) -> ObjectIdentifier? {
+        guard !holdsFocus(view), let responder = view?.window?.firstResponder as? NSView else { return nil }
+        return ObjectIdentifier(responder)
     }
 }

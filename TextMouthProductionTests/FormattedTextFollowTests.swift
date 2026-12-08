@@ -94,6 +94,23 @@ final class FormattedTextFollowTests: XCTestCase {
         XCTAssertTrue(Policy.mayMove(focusIsInView: false, secondsSinceScroll: 5))
     }
 
+    /// A focus that waited for its page stands only in the window the
+    /// person works in, and only while no view outside the text took the
+    /// keyboard since it was asked for; the keyboard leaving a view for
+    /// none is no move (B57).
+    func testAPendingFocusStandsOnlyWhileThePersonStayed() {
+        let slider = NSObject(), field = NSObject()
+        let onSlider = ObjectIdentifier(slider), onField = ObjectIdentifier(field)
+        let stands = Policy.pendingFocusStands
+        XCTAssertTrue(stands(true, nil, nil))
+        XCTAssertTrue(stands(true, onSlider, onSlider), "the keyboard stayed on its control")
+        XCTAssertTrue(stands(true, onSlider, nil), "the keyboard left a view for none")
+        XCTAssertFalse(stands(true, nil, onField), "a control took the keyboard")
+        XCTAssertFalse(stands(true, onSlider, onField), "another control took the keyboard")
+        XCTAssertFalse(stands(false, nil, nil), "the person left the window")
+        XCTAssertFalse(stands(false, onSlider, onSlider))
+    }
+
     // MARK: - The Steps
 
     /// A chapter shown whole: the first place loads it whatever has focus,

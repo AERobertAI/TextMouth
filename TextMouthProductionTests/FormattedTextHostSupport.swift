@@ -22,6 +22,10 @@ final class FormattedTextHost {
     var isPaused = true
     /// Whether the test says keyboard focus is in the view.
     var focusIsInView = false
+    /// The view the test says holds the keyboard outside the text, or nil.
+    var keyboardHolderElsewhere: ObjectIdentifier?
+    /// Whether the test says the view's window is the one the person works in.
+    var windowIsActive = true
     /// Each place the coordinator asked the reader to play from.
     private(set) var played: [ReaderSpokenPlace] = []
     /// How each loaded page settled: whether its map held.
@@ -50,6 +54,8 @@ final class FormattedTextHost {
             play: { [weak self] place in self?.played.append(place) }
         )
         coordinator.focusIsInView = { [weak self] in self?.focusIsInView ?? false }
+        coordinator.keyboardHolderElsewhere = { [weak self] in self?.keyboardHolderElsewhere }
+        coordinator.windowIsActive = { [weak self] in self?.windowIsActive ?? false }
         coordinator.onSettled = { [weak self] follows in self?.settled.append(follows) }
         coordinator.takeKeyboardFocus = { [weak self] in self?.focusRequests += 1 }
     }

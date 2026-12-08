@@ -247,6 +247,107 @@ final class FormattedTextScriptTests: XCTestCase {
         XCTAssertEqual(waited["active"] as? String, "b0")
     }
 
+    /// Asks for focus on the spoken block while chapter 1's page loads in
+    /// `host`, lets `move` say where the person went meanwhile, and waits
+    /// for the page; returns the page's focused element's id, or nil when
+    /// the page never settled.
+    private func focusAskedDuringALoad(in host: FormattedTextHost, then move: () -> Void) async -> String? {
+        let before = host.settled.count
+        host.coordinator.show(place(20, chapter: 1))
+        host.coordinator.focusSpokenBlock()
+        XCTAssertTrue(host.coordinator.owesFocus, "the focus asked for while the page loads does not wait")
+        move()
+        guard await host.wait(until: { host.settled.count > before }) else {
+            XCTFail("the next chapter's page did not settle")
+            return nil
+        }
+        XCTAssertFalse(host.coordinator.owesFocus, "a focus still waits after the page settled")
+        return await host.coordinator.scriptState()["active"] as? String
+    }
+
+    /// Two chapters, for the tests of a focus that waits for a page.
+    private func twoChapters() -> [Chapter] {
+        [Fixtures.sample().chapter, Chapter(title: "Two", text: "Another chapter. It has two sentences.")]
+    }
+
+    /// A focus asked for while a page loads is dropped, and the page takes
+    /// no focus at the load's end, when the person moved elsewhere first:
+    /// by a command of the app's or a move of VoiceOver's the app saw, to
+    /// another window, or to another control of the same window (B57).
+    func testAFocusThatWaitsIsDroppedWhenFocusMovedElsewhere() async throws {
+        // Three views that may hold the keyboard, kept alive to the end.
+        let slider = NSView(), field = NSView()
+        let moves: [(name: String, move: (FormattedTextHost) -> Void)] = [
+            ("the app said focus went elsewhere", { $0.coordinator.focusWentElsewhere() }),
+            ("the window is no longer the key window", { $0.windowIsActive = false }),
+            ("another control took the keyboard", { $0.keyboardHolderElsewhere = ObjectIdentifier(field) }),
+        ]
+        for (name, move) in moves {
+            let host = FormattedTextHost(chapters: twoChapters())
+            defer { host.takeDown() }
+            guard await host.load(place(0)) else { return }
+            // The keyboard is on a control outside the text when focus is asked for.
+            host.keyboardHolderElsewhere = ObjectIdentifier(slider)
+            guard let active = await focusAskedDuringALoad(in: host, then: { move(host) }) else { return }
+            XCTAssertEqual(active, "", "the page took focus at the load's end though \(name)")
+            XCTAssertEqual(host.focusRequests, 0, "the view took the keyboard though \(name)")
+        }
+    }
+
+    /// A focus asked for while a page loads is given at the load's end when
+    /// nothing moved: the keyboard stayed where it was, or left a view for
+    /// no view, as it does when the text a switch replaced goes (B57).
+    func testAFocusThatWaitsIsGivenWhenNothingMoved() async throws {
+        let slider = NSView()
+        let moves: [(name: String, move: (FormattedTextHost) -> Void)] = [
+            ("nothing moved", { _ in }),
+            ("the keyboard left its view for none", { $0.keyboardHolderElsewhere = nil }),
+        ]
+        for (name, move) in moves {
+            let host = FormattedTextHost(chapters: twoChapters())
+            defer { host.takeDown() }
+            guard await host.load(place(0)) else { return }
+            host.keyboardHolderElsewhere = ObjectIdentifier(slider)
+            guard let active = await focusAskedDuringALoad(in: host, then: { move(host) }) else { return }
+            XCTAssertEqual(active, "b0", "the page did not take the focus that waited, though \(name)")
+            XCTAssertEqual(host.focusRequests, 1)
+        }
+    }
+
+    /// A newer focus request replaces an older one that waits: it is given
+    /// once, judged by where the keyboard was when the newer was made, and
+    /// a request made after one was dropped is given too (B57).
+    func testANewerFocusRequestReplacesAnOlderOne() async throws {
+        let slider = NSView(), field = NSView()
+        let host = FormattedTextHost(chapters: twoChapters())
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+
+        // Asked with the keyboard on one control, then again from another:
+        // by the older request's measure the person moved, by the newer's
+        // they did not.
+        host.keyboardHolderElsewhere = ObjectIdentifier(slider)
+        var active = await focusAskedDuringALoad(in: host) {
+            host.keyboardHolderElsewhere = ObjectIdentifier(field)
+            host.coordinator.focusLastOrSpokenBlock()
+        }
+        XCTAssertEqual(active, "b0", "the newer request did not replace the older one")
+        XCTAssertEqual(host.focusRequests, 1, "the two requests were both given")
+
+        // Dropped, then asked again before the page was ready.
+        let before = host.settled.count
+        host.coordinator.show(place(0))
+        host.coordinator.focusSpokenBlock()
+        host.coordinator.focusWentElsewhere()
+        XCTAssertFalse(host.coordinator.owesFocus)
+        host.coordinator.focusSpokenBlock()
+        let settled = await host.wait { host.settled.count > before }
+        XCTAssertTrue(settled, "the first chapter's page did not settle")
+        active = await host.coordinator.scriptState()["active"] as? String
+        XCTAssertEqual(active, "b0", "a request made after a dropped one was not given")
+        XCTAssertEqual(host.focusRequests, 2)
+    }
+
     // MARK: - Activation
 
     /// A click with `detail` 0, which is what VoiceOver's press sends, and a
