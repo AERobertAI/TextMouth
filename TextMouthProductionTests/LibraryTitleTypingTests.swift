@@ -315,7 +315,7 @@ final class LibraryTitleTypingTests: XCTestCase {
                 .environmentObject(model)
                 .environmentObject(settings)
             )
-            let window = NSWindow(contentViewController: controller)
+            let window = SilentTestWindow(contentViewController: controller)
             window.isReleasedWhenClosed = false
             window.title = "Hosted search field test"
             window.setContentSize(NSSize(width: 900, height: 700))
@@ -465,7 +465,7 @@ final class LibraryTitleTypingTests: XCTestCase {
 
     /// A titled window, never shown, which the test closes.
     private static func window() -> NSWindow {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
+        let window = SilentTestWindow(contentRect: NSRect(x: 0, y: 0, width: 320, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
         // The test owns the window; AppKit must not release it again on close.
         window.isReleasedWhenClosed = false
         window.title = "Hosted test view"

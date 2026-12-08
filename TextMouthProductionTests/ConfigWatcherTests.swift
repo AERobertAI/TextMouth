@@ -617,7 +617,7 @@ final class ConfigWatcherTests: XCTestCase {
         let defaults = try isolatedDefaults()
         let counter = FileOperationCounter()
         let (service, settings) = launch(url, defaults: defaults, counter: counter)
-        let sounds = SoundEffectService(preferences: defaults)
+        let sounds = SoundEffectService(preferences: defaults, player: SilentSoundEffectPlayer())
         let recorder = EditRecorder(service)
         var publications = 0
         let subscription = sounds.objectWillChange.sink { publications += 1 }
@@ -649,7 +649,7 @@ final class ConfigWatcherTests: XCTestCase {
         let defaults = try isolatedDefaults()
         let counter = FileOperationCounter()
         let (service, settings) = launch(url, defaults: defaults, counter: counter)
-        let sounds = SoundEffectService(preferences: defaults)
+        let sounds = SoundEffectService(preferences: defaults, player: SilentSoundEffectPlayer())
         let recorder = EditRecorder(service)
 
         sounds.volume = 0.65

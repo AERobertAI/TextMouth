@@ -10,11 +10,108 @@ import XCTest
 
 // MARK: - Hosting
 
+/// A window a hosted test sends keys to, or whose view closes itself, which
+/// makes no sound (FU41).
+///
+/// AppKit plays the system alert sound, through the speakers of whoever runs
+/// the suite, and does nothing else, for:
+/// - a key no view takes, which falls off the end of the responder chain
+///   (`noResponder(for:)`): on December 7, 2026 the probe of every sound
+///   the hosted suite starts heard it from `LibraryTypeSelectBehaviorTests`;
+/// - a command or text a view read a key as and no responder took, such
+///   as an arrow's move at the end of a list or Escape's cancel with nothing
+///   to cancel, which `NSResponder` sounds at that end itself, without
+///   `noResponder(for:)`;
+/// - a request to close a window with no close button (`performClose(_:)`),
+///   which SwiftUI's `dismiss()` makes for the root view of a window with a
+///   title bar: that evening make check heard it from
+///   `BookmarkKeyboardAccessTests`, where Return goes to a bookmark and
+///   closes the panel.
+///
+/// Here each is counted instead (`keysNoViewTook`, `closesRefused`). A window
+/// a test makes and sends keys to is one, as `hostOffscreen` and
+/// `withHostedView` make; `trap-lint.py`'s `real-alert-sound` rule fails a
+/// plain window in a file that sends keys. A window the app makes still
+/// sounds, as does one given a window controller, which takes the place
+/// after the window in its chain.
+class SilentTestWindow: NSWindow {
+    /// The responder after the window, the last in its chain, where what no
+    /// responder took ends up (`SilentChainEnd`).
+    private let chainEnd = SilentChainEnd()
+
+    /// The keys that fell off the end of the responder chain, as a key, a
+    /// command, or text, where AppKit would have played the alert sound for
+    /// each.
+    var keysNoViewTook: Int { chainEnd.keysTaken }
+
+    /// The requests to close this window that AppKit would have answered
+    /// with the alert sound alone, since the window has no close button.
+    private(set) var closesRefused = 0
+
+    /// Makes the window, with `chainEnd` after it in its responder chain. The
+    /// other initializers, inherited from `NSWindow`, come through this one.
+    override init(
+        contentRect: NSRect,
+        styleMask style: NSWindow.StyleMask,
+        backing backingStoreType: NSWindow.BackingStoreType,
+        defer flag: Bool
+    ) {
+        super.init(contentRect: contentRect, styleMask: style, backing: backingStoreType, defer: flag)
+        nextResponder = chainEnd
+    }
+
+    /// Counts a request to close the window in place of the alert sound when
+    /// AppKit would close nothing: when the window is not full screen and
+    /// has no close button that works, as a test's window has none. Any
+    /// other request is left to AppKit, which closes the window.
+    override func performClose(_ sender: Any?) {
+        guard !styleMask.contains(.fullScreen), standardWindowButton(.closeButton)?.isEnabled != true else {
+            super.performClose(sender)
+            return
+        }
+        closesRefused += 1
+    }
+}
+
+/// The last responder in a `SilentTestWindow`'s chain, after the window: a
+/// key, command, or text that neither a view nor the window took ends up
+/// here, where `NSResponder` would play the system alert sound, and is
+/// counted instead. The window's own handling comes first: Escape still
+/// closes a popover the window holds, for one.
+private final class SilentChainEnd: NSResponder {
+    /// The keys, commands, and text that reached the end of the chain.
+    private(set) var keysTaken = 0
+
+    /// Counts a key no responder took; any other message is left to AppKit,
+    /// which does nothing with it.
+    override func noResponder(for eventSelector: Selector) {
+        guard eventSelector == #selector(NSResponder.keyDown(with:)) else {
+            super.noResponder(for: eventSelector)
+            return
+        }
+        keysTaken += 1
+    }
+
+    /// Counts a command no responder took, which `NSResponder` passes along
+    /// the chain and sounds at its end, past every responder's
+    /// `noResponder(for:)`.
+    override func doCommand(by selector: Selector) {
+        keysTaken += 1
+    }
+
+    /// Counts text no responder took, which `NSResponder` passes along the
+    /// chain and sounds at its end, as it does a command.
+    override func insertText(_ insertString: Any) {
+        keysTaken += 1
+    }
+}
+
 /// A window for hosted views that never comes on screen, even when the
 /// app's VoiceOver focus code asks it forward, as the standard focus request
 /// does when no other window is key: a test's window must never appear in
-/// front of the user or move VoiceOver.
-final class OffscreenTestWindow: NSWindow {
+/// front of the user or move VoiceOver. A key no view takes in it makes no
+/// sound (`SilentTestWindow`).
+final class OffscreenTestWindow: SilentTestWindow {
     override func makeKeyAndOrderFront(_ sender: Any?) {}
     override func orderFront(_ sender: Any?) {}
     override func orderFrontRegardless() {}

@@ -103,7 +103,7 @@ final class PreferenceStoreTests: XCTestCase {
     /// service at once, each published once.
     func testSoundEffectsFollowChangesMadeInTheirStore() {
         let store = makeSandboxedPreferences("sounds-follow")
-        let sounds = SoundEffectService(preferences: store)
+        let sounds = SoundEffectService(preferences: store, player: SilentSoundEffectPlayer())
         var publications = 0
         let subscription = sounds.objectWillChange.sink { publications += 1 }
 
@@ -123,7 +123,7 @@ final class PreferenceStoreTests: XCTestCase {
     /// its button words. Nothing is played: only preferences change.
     func testTheSoundEffectsTabsResetResetsAndSaysSo() {
         let store = makeSandboxedPreferences("sounds-reset-says-so")
-        let sounds = SoundEffectService(preferences: store)
+        let sounds = SoundEffectService(preferences: store, player: SilentSoundEffectPlayer())
         sounds.assignments[.play] = "Glass"
         sounds.volume = 0.9
         sounds.soundsEnabled = false
@@ -146,7 +146,7 @@ final class PreferenceStoreTests: XCTestCase {
         let store = makeSandboxedPreferences("sounds-no-write-back")
         store.set(false, forKey: "soundEffectsEnabled")
         store.set(Float(0.3), forKey: "soundEffectsVolume")
-        let sounds = SoundEffectService(preferences: store)
+        let sounds = SoundEffectService(preferences: store, player: SilentSoundEffectPlayer())
 
         store.removeObject(forKey: "soundEffectsEnabled")
         store.removeObject(forKey: "soundEffectsVolume")

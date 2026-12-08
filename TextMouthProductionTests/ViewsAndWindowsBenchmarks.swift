@@ -175,7 +175,7 @@ final class ViewsAndWindowsBenchmarks: XCTestCase {
         if let reader {
             let hosted = hostingAView ? hostOffscreen(
                 ReaderView(viewModel: reader)
-                    .environmentObject(SoundEffectService())
+                    .environmentObject(SoundEffectService(player: SilentSoundEffectPlayer()))
                     .environmentObject(settings)
             ) : nil
             _ = waitUntil(timeout: 60) {

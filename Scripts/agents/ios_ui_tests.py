@@ -73,13 +73,19 @@ TEST_METHOD = re.compile(r"^[ \t]*" + _BEFORE + r"func\s+(test[A-Za-z0-9_]*)\s*\
 #   `startPunchIn()` and `.play(at:)` (any arguments), and any call beginning with play or speak, and `resume(` (a Swift continuation's is not one; `resumeIndexWrites(` is a library helper).
 #   A call on a `…Wording` type (`PhoneReaderWording.playHint(movingBy:)`) only returns the text a control says, so it is
 #   not one either; the same name called on anything else still counts.
+#   Nor is a method's own declaration (`func play(contentsOf url: URL, volume: Float) {}`, the sound effects player that
+#   plays nothing, FU41): its body is read with the rest of the file, and a call of it still counts. Only `func` and one
+#   space before the name mark a declaration, so any other spacing is a false red.
 # A bare `record(...)` is not read: in these tests it is the feed store, the log, or a test's own list recording a value, and the
 # recorder types and `startRecording` are named above.
 # A false red is the safe side. The check of the unit bundle's files (test_run_ios_ui_tests.py) and the tests census
 # (Scripts/ios/typecheck.py) both read this one pattern, through `sound_in_source`.
+# What may not come just before a call's name: `func` and one space, which make it the method's declaration (above).
+_NOT_A_DECLARATION = r"(?<!\bfunc\s)"
 _SOUND_CALLS = (
     r"Recorder|RecordingService|togglePlay|playOrResume|playSelection|playAudioChapter|startPunchIn|startRecording|"
-    r"\.(?:play|speak)\(|(?<!Wording\.)\b(?:play|speak)\w*\(|(?<!continuation\.)\bresume\("
+    r"\.(?:play|speak)\(|(?<!Wording\.)" + _NOT_A_DECLARATION + r"\b(?:play|speak)\w*\(|"
+    r"(?<!continuation\.)" + _NOT_A_DECLARATION + r"\bresume\("
 )
 SOUND_PATTERN = re.compile(
     r"AVFoundation|AVAudio|AVSpeech|AVPlayer|AVQueuePlayer|AudioToolbox|AudioUnit|CoreAudio|MediaPlayer|import Speech|"

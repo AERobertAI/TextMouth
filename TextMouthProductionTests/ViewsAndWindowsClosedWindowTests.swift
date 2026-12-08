@@ -97,7 +97,7 @@ final class ViewsAndWindowsClosedWindowTests: XCTestCase {
         )
         let hosted = showingIt ? hostOffscreen(
             ReaderView(viewModel: reader)
-                .environmentObject(SoundEffectService())
+                .environmentObject(SoundEffectService(player: SilentSoundEffectPlayer()))
                 .environmentObject(settings)
         ) : nil
         if let hosted {
