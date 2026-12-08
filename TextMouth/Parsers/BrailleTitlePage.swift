@@ -137,7 +137,7 @@ package enum BrailleTitlePage {
     /// the book under its file's name and an unknown author instead.
     package static func names(ofFileAt url: URL, table: String, fileCode: String?) -> (title: String?, author: String?) {
         let kind = BrailleBookReader.kind(of: url)
-        guard kind == .brf,
+        guard kind == .brf, !BrailleBookReader.isEBraille(url),
               let code = BrailleFileCode.code(forStored: fileCode),
               let pages = try? BrailleFileReader.read(url, as: kind, code: code),
               let named = Self.names(of: pages) else {

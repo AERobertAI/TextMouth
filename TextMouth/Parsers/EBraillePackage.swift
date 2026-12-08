@@ -18,14 +18,14 @@ import SwiftSoup
 /// the DAISY reader's file providers, which read a ZIP archive and a folder
 /// alike (`DAISYFileProvider`), as `BardBraillePackage` does for NLS books.
 ///
-/// Nothing here imports a book: `FileImportService`, the `.ebrl` type, and
-/// Book Information come with the import (E2).
-struct EBraillePackage {
+/// Nothing here imports a book: `FileImportService` does, from this type's
+/// `isPackage(at:)` and `readMetadata(from:)` (E2).
+package struct EBraillePackage {
 
     // MARK: - Recognizing a Package
 
     /// The extension of a packaged eBraille publication.
-    static let fileExtension = "ebrl"
+    package static let fileExtension = "ebrl"
 
     /// The package document's name at the root of every eBraille publication.
     static let packageDocumentName = "package.opf"
@@ -41,7 +41,7 @@ struct EBraillePackage {
     /// document names the format eBraille (`dc:format`, "eBraille 1.0"). A
     /// plain EPUB, a DAISY or BARD book, and any file that is no ZIP archive
     /// are not, and no other kind of file is opened to find out.
-    static func isPackage(at url: URL) -> Bool {
+    package static func isPackage(at url: URL) -> Bool {
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder),
               isFolder.boolValue || packagedExtensions.contains(url.pathExtension.lowercased()),
@@ -268,7 +268,7 @@ struct EBraillePackage {
     /// The title and author of the eBraille publication at `url`, read from
     /// its package document; nil when `url` is no publication or its package
     /// cannot be read.
-    static func readMetadata(from url: URL) -> (title: String, author: String, epub: EPUBMetadata)? {
+    package static func readMetadata(from url: URL) -> (title: String, author: String, epub: EPUBMetadata)? {
         guard let metadata = try? open(at: url).metadata() else { return nil }
         let author = AuthorPlaceholder.isUnknownAuthor(metadata.author) ? "" : metadata.author
         return (metadata.title, author, metadata)

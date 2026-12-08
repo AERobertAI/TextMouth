@@ -3,7 +3,9 @@ import Foundation
 /// Reads a braille book (FMT20, FMT21) into the Markdown the library keeps
 /// and into a parsed book, the way `PlainTextParser` does for a text file.
 ///
-/// A braille book is a BRF, a BRL, or a PEF file. The reader puts the
+/// A braille book is a BRF, a BRL, or a PEF file, or an eBraille book
+/// (`.ebrl`, FMT40), which `EBrailleReader` reads and this reader only hands
+/// on to. For the others, the reader puts the
 /// pieces the braille types provide in a row: `BrailleFileReader` reads the
 /// file's pages, a BRF's or BRL's in the braille file characters the book
 /// records (`BrailleFileCode`, braillecodes; North American Braille ASCII
@@ -31,6 +33,31 @@ package enum BrailleBookReader {
         case "pef", "xml": return .pef
         default: return .brf
         }
+    }
+
+    /// Whether the file at `url` is an eBraille book (FMT40), by its extension:
+    /// `.ebrl`, which no BRF, BRL, or PEF has. An eBraille book is Unicode
+    /// braille in the HTML of a ZIP package (`EBrailleReader`), read by its
+    /// own reader, and `kind(of:)` has no kind for it. One saved as `.epub` is
+    /// staged under an `.ebrl` name at import, so this one test tells every
+    /// eBraille book's file.
+    package static func isEBraille(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == EBraillePackage.fileExtension
+    }
+
+    /// Whether the source of a braille book imported from `url` is an eBraille
+    /// book: an `.ebrl` file, or one saved as `.epub`, which is a braille
+    /// book only when it is eBraille (`BookFormat.promotingEBraille(_:at:)`).
+    package static func isEBrailleSource(_ url: URL) -> Bool {
+        isEBraille(url) || url.pathExtension.lowercased() == "epub"
+    }
+
+    /// Whether the braille book whose file is at `url` writes its cells in a
+    /// braille file code (`BrailleFileCode`): a BRF or a BRL does, while a PEF
+    /// and an eBraille book always write Unicode braille patterns, so no code
+    /// is recorded for them, guessed for them, or offered for them.
+    package static func usesFileCode(_ url: URL) -> Bool {
+        kind(of: url) != .pef && !isEBraille(url)
     }
 
     // MARK: - The size
@@ -177,6 +204,13 @@ package enum BrailleBookReader {
         of url: URL, table: String, recordedVersion: String? = nil, fileCode: String? = nil,
         includesPages: Bool = false
     ) throws -> String {
+        // An eBraille book (FMT40) is read by its own reader, which writes the
+        // same Markdown from its blocks and pages and has no file code.
+        if isEBraille(url) {
+            return try EBrailleReader.markdown(
+                of: url, table: table, recordedVersion: recordedVersion, includesPages: includesPages
+            )
+        }
         #if os(iOS)
         // One of a Mac's own tables is refused first, in the phone's words:
         // the iPhone has none of them, so the version check below and the

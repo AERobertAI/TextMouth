@@ -52,7 +52,7 @@ package enum BrailleTableGuess {
         guessing: Bool
     ) -> (table: String, origin: BrailleTableOrigin?) {
         guard guessing,
-              BrailleBookReader.kind(of: url) != .pef,
+              BrailleBookReader.usesFileCode(url),
               isContractedUEB(settingTable),
               BrailleTableCatalog.table(withID: ebaeTableID) != nil,
               BrailleCodeDetector.isClearlyEBAE(fileAt: url, fileCode: fileCode)
