@@ -76,7 +76,7 @@ final class PhoneRecordingInputsTests: XCTestCase {
         )
         let window = try source("Platform/iOS/App/MagicTapWindow.swift")
         let magicTap = try XCTUnwrap(window.range(of: "RecordingWindowController.shared.performMagicTap()"))
-        let playPause = try XCTUnwrap(window.range(of: "session?.togglePlayPauseFromAnywhere()"))
+        let playPause = try XCTUnwrap(window.range(of: "session?.performMagicTap()"))
         XCTAssertLessThan(magicTap.lowerBound, playPause.lowerBound, "the book would play before the Record screen is asked")
     }
 

@@ -122,7 +122,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     /// audio editor takes the tap while it shows.
     override func accessibilityPerformMagicTap() -> Bool {
         if PhoneAudioEditorHub.shared.performMagicTap() { return true }
-        return Self.model.session.togglePlayPauseFromAnywhere()
+        return Self.model.session.performMagicTap()
     }
 
     /// Begins a background task named `name`, and returns what ends it, once,

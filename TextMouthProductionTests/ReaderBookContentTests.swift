@@ -171,6 +171,59 @@ final class ReaderBookContentTests: XCTestCase {
         XCTAssertNotNil(reader.formattedText)
     }
 
+    /// Runs the main run loop, up to `seconds` (scaled for the machine),
+    /// until `condition` holds; returns whether it came to hold.
+    private func wait(_ seconds: TimeInterval = 20, in view: NSView, until condition: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(TestMachine.allowed(seconds))
+        while !condition() {
+            if Date() > end { return false }
+            settle(view, seconds: 0.05)
+        }
+        return true
+    }
+
+    /// Play from VoiceOver's place, through the reader: with the setting on,
+    /// the book paused, and VoiceOver on a paragraph of the formatted text
+    /// other than the spoken one, the reader's Play / Pause from the key
+    /// plays from that paragraph; with the setting off, or while Where Am I?
+    /// has the book in hand, it is left to Play / Pause. The play itself is
+    /// caught, so the reader never speaks.
+    func testPlayFromVoiceOversPlaceGoesThroughTheReader() throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        let settings = makeSettings()
+        settings.bookContentMode = .formatted
+        let reader = makeReader(format: .txt, settings: settings)
+        let hosted = hostOffscreen(ReaderBookContent(viewModel: reader).frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
+        defer { takeDown(hosted.window) }
+        XCTAssertTrue(
+            wait(in: hosted.hostingView) { reader.formattedText?.isReady == true },
+            "the formatted text never became ready"
+        )
+        let coordinator = try XCTUnwrap(reader.formattedText)
+
+        // The play is caught here, and VoiceOver is said to be in the text.
+        var played: [ReaderSpokenPlace] = []
+        coordinator.reader?.play = { played.append($0) }
+        coordinator.focusIsInView = { true }
+        // VoiceOver goes to the second paragraph; speech is in the first.
+        coordinator.webView.callAsyncJavaScript(
+            "return textmouth.focusBlock(1)", arguments: [:], in: nil, in: FormattedTextLockdown.world
+        ) { _ in }
+        XCTAssertTrue(wait(in: hosted.hostingView) { coordinator.focusedBlock == 1 }, "the page never reported VoiceOver's move")
+
+        XCTAssertFalse(reader.playFromVoiceOverPlace(), "the setting is off")
+        settings.playsFromVoiceOverPlace = true
+        reader.isWhereAmISpeaking = true
+        XCTAssertFalse(reader.playFromVoiceOverPlace(), "Where Am I? has the book in hand: Play / Pause ends the announcement")
+        reader.isWhereAmISpeaking = false
+        XCTAssertEqual(played, [])
+
+        reader.togglePlayPauseFromVoiceOverPlace()
+        let secondParagraph = "First chapter. It has two sentences.\n\n".utf16.count
+        XCTAssertEqual(played, [ReaderSpokenPlace(chapterIndex: 0, offset: secondParagraph)])
+        XCTAssertFalse(reader.isPlaybackUnderWay, "the reader itself played")
+    }
+
     /// An audiobook shows the plain text area whatever the choice, and the
     /// command leaves the choice alone and says the text is plain.
     func testAnAudiobookStaysPlainAndTheCommandSaysSo() throws {

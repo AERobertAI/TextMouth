@@ -58,7 +58,7 @@ final class MagicTapWindow: UIWindow {
     override func accessibilityPerformMagicTap() -> Bool {
         if RecordingWindowController.shared.performMagicTap() { return true }
         if PhoneAudioEditorHub.shared.performMagicTap() { return true }
-        return session?.togglePlayPauseFromAnywhere() ?? false
+        return session?.performMagicTap() ?? false
     }
 
     /// A shake ended: within a minute after the open book's sleep timer ended,
