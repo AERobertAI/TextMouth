@@ -202,7 +202,9 @@ struct PhoneSettingsView: View {
             // Its own view, the Mac's: the pop-up, the instructions field, and its reset.
             PictureSettingsRows(settings: settings)
         case .reading:
-            switchRow(.followInBraille, isOn: followsInBraille)
+            switchRow(.moveVoiceOverToSpokenParagraph, isOn: noted($settings.movesVoiceOverToSpokenParagraph))
+            switchRow(.highlightEachWord, isOn: noted($settings.highlightsEachWord))
+            switchRow(.playFromVoiceOverPlace, isOn: noted($settings.playsFromVoiceOverPlace))
             choiceRow(.bookContentHeight, value: bookContentHeight.title)
             switchRow(.hideSkipButtons, isOn: hidesSkipsFromVoiceOver)
         case .braille:
@@ -610,11 +612,6 @@ struct PhoneSettingsView: View {
     /// What an audiobook moves by until it has a unit of its own.
     private var audioNavigationUnit: SkipUnit {
         PhoneSettingsModel.audioNavigationUnit(in: TextMouthRuntime.current.preferences)
-    }
-
-    /// Follow in Braille, as kept in `PhoneDefaults`.
-    private var followsInBraille: Binding<Bool> {
-        phonePreference(get: PhoneDefaults.followInBraille(in:), set: PhoneDefaults.setFollowInBraille(_:in:))
     }
 
     /// How tall the reader's Book content stands (FR54), as kept in

@@ -48,9 +48,10 @@ enum PhoneSettingsWording {
 
     // MARK: Reading
 
-    /// The section holding Follow in Braille.
+    /// The section holding how the book's text is read: the settings of
+    /// following the speech, Book content's height, and the skip buttons.
     static var readingSection: String {
-        // Translators: Heading of the iPhone Settings section that holds Follow in Braille.
+        // Translators: Heading of the iPhone Settings section that holds the settings of how the book's text is shown and read on the reader screen.
         InterfaceText.line("phoneSettings.readingSection", "Reading")
     }
     /// What the Braille code row does, spoken after its label and value: the iPhone only reads braille files, so unlike the
@@ -63,11 +64,6 @@ enum PhoneSettingsWording {
     static var brailleCaption: String {
         // Translators: The caption under the Braille code row in the iPhone's Settings. A book keeps the braille code it was added with.
         InterfaceText.line("phoneSettings.brailleCaption", "TextMouth reads braille files you add from now on with this code. A book keeps the code it was added with.")
-    }
-    /// The switch that lets Book content follow the speech.
-    static var followInBraille: String {
-        // Translators: Switch in iPhone Settings: while a book plays, the book's text moves on with the speech, for a braille display.
-        InterfaceText.line("phoneSettings.followInBraille", "Follow in Braille")
     }
     /// The row choosing how tall the reader's Book content stands (FR54).
     static var bookContentHeight: String {
@@ -85,15 +81,6 @@ enum PhoneSettingsWording {
     static var hideSkipButtonsHint: String {
         // Translators: Hint of the Hide skip buttons from VoiceOver switch in iPhone Settings. Adjusting Play is VoiceOver's swipe up or down on the Play button.
         InterfaceText.line("phoneSettings.hideSkipButtonsHint", "Adjusting Play makes the same moves.")
-    }
-    /// What Follow in Braille does.
-    static var followInBrailleHint: String {
-        SentenceWording.joined([
-            // Translators: First sentence of the hint of Follow in Braille in iPhone Settings. "Book content" is the name of the element that holds the book's text, as VoiceOver reads it.
-            InterfaceText.line("phoneSettings.followInBrailleHint.playing", "While playing, moves Book content on with the speech, even as you read it."),
-            // Translators: Last sentence of the hint of Follow in Braille in iPhone Settings.
-            InterfaceText.line("phoneSettings.followInBrailleHint.display", "For trying out with a braille display."),
-        ])
     }
 
     // MARK: Statistics and About

@@ -520,6 +520,28 @@ final class PhoneSession: ObservableObject {
         }
     }
 
+    /// VoiceOver's magic tap, the two-finger double tap: with the book on
+    /// screen paused, nothing else audible, and Play from VoiceOver's place
+    /// on, it plays from the paragraph VoiceOver is on in the formatted text
+    /// (`ReaderViewModel.playFromVoiceOverPlace()`, FR78), by Listen from
+    /// Here's way in, which counts the book as opened; otherwise it plays or
+    /// pauses as from anywhere (`togglePlayPauseFromAnywhere()`).
+    /// The gesture is made wherever VoiceOver is, which the remote commands
+    /// and the Library's Play button are not, so only it asks.
+    ///
+    /// - Returns: False when there is no book to play, so that the system's
+    ///   own fallback runs.
+    func performMagicTap() -> Bool {
+        if audible == nil, let reader, !reader.isLoading, reader.playFromVoiceOverPlace() { return true }
+        return togglePlayPauseFromAnywhere()
+    }
+
+    /// The reader heard now, the one listened to behind the book on screen
+    /// first: what the magic tap and the remote commands pause.
+    private var audible: OpenReader? {
+        [listening, current].compactMap { $0 }.first { $0.reader.isPlaybackActivelyAdvancing }
+    }
+
     /// What the magic tap does, and the fallback of the remote commands: with
     /// anything audible, pauses it; from silence, plays the book on screen, or
     /// else the book in reach (`bookInReach`), opened where the listener is,
@@ -529,7 +551,7 @@ final class PhoneSession: ObservableObject {
     /// - Returns: False when there is no book to play, so that the system's
     ///   own fallback runs.
     func togglePlayPauseFromAnywhere() -> Bool {
-        if let audible = [listening, current].compactMap({ $0 }).first(where: { $0.reader.isPlaybackActivelyAdvancing }) {
+        if let audible {
             audible.reader.togglePlayPause()
             return true
         }

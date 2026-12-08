@@ -540,18 +540,14 @@ struct PlaybackSettingsView: View {
             // left and total time count at. An explicit binding, so the
             // model's setter publishes the change to open readers.
             Section {
-                Toggle(ReaderTimeWording.settingTitle, isOn: Binding(
-                    get: { settingsViewModel.includeSpeedWithTimes },
-                    set: { settingsViewModel.includeSpeedWithTimes = $0 }
-                ))
-                    .accessibilityHint(ReaderTimeWording.settingHint)
-
-                // The hint for the eye; VoiceOver hears it once, as the
-                // checkbox's hint (TODO A10).
-                Text(ReaderTimeWording.settingHint)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .accessibilityHidden(true)
+                hintedToggle(
+                    ReaderTimeWording.settingTitle,
+                    hint: ReaderTimeWording.settingHint,
+                    isOn: Binding(
+                        get: { settingsViewModel.includeSpeedWithTimes },
+                        set: { settingsViewModel.includeSpeedWithTimes = $0 }
+                    )
+                )
             } header: {
                 Text(ReaderTimeWording.settingSection)
             }
@@ -560,32 +556,58 @@ struct PlaybackSettingsView: View {
             // read. An explicit binding, so the model's setter publishes
             // the change to open readers.
             Section {
-                Toggle(ReaderPageWording.showInReaderTitle, isOn: Binding(
-                    get: { settingsViewModel.showsPageInReader },
-                    set: { settingsViewModel.showsPageInReader = $0 }
-                ))
-                    .accessibilityHint(ReaderPageWording.showInReaderHint)
-
-                // The hint for the eye; VoiceOver hears it once, as the
-                // checkbox's hint.
-                Text(ReaderPageWording.showInReaderHint)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .accessibilityHidden(true)
+                hintedToggle(
+                    ReaderPageWording.showInReaderTitle,
+                    hint: ReaderPageWording.showInReaderHint,
+                    isOn: Binding(
+                        get: { settingsViewModel.showsPageInReader },
+                        set: { settingsViewModel.showsPageInReader = $0 }
+                    )
+                )
 
                 // Whether Where Am I?'s summaries say the page (PG04).
-                Toggle(ReaderPageWording.sayInWhereAmITitle, isOn: Binding(
-                    get: { settingsViewModel.saysPageInWhereAmI },
-                    set: { settingsViewModel.saysPageInWhereAmI = $0 }
-                ))
-                    .accessibilityHint(ReaderPageWording.sayInWhereAmIHint)
-
-                Text(ReaderPageWording.sayInWhereAmIHint)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                    .accessibilityHidden(true)
+                hintedToggle(
+                    ReaderPageWording.sayInWhereAmITitle,
+                    hint: ReaderPageWording.sayInWhereAmIHint,
+                    isOn: Binding(
+                        get: { settingsViewModel.saysPageInWhereAmI },
+                        set: { settingsViewModel.saysPageInWhereAmI = $0 }
+                    )
+                )
             } header: {
                 Text(ReaderPageWording.settingSection)
+            }
+
+            // Formatted Text (FR78): how the formatted Book content follows
+            // the speech. Explicit bindings, so the model's setters publish
+            // the changes to open readers.
+            Section {
+                hintedToggle(
+                    BookContentWording.highlightEachWordTitle,
+                    hint: BookContentWording.highlightEachWordHint,
+                    isOn: Binding(
+                        get: { settingsViewModel.highlightsEachWord },
+                        set: { settingsViewModel.highlightsEachWord = $0 }
+                    )
+                )
+                hintedToggle(
+                    BookContentWording.moveVoiceOverTitle,
+                    hint: BookContentWording.moveVoiceOverHint,
+                    isOn: Binding(
+                        get: { settingsViewModel.movesVoiceOverToSpokenParagraph },
+                        set: { settingsViewModel.movesVoiceOverToSpokenParagraph = $0 }
+                    )
+                )
+                hintedToggle(
+                    BookContentWording.playFromVoiceOverTitle,
+                    hint: BookContentWording.playFromVoiceOverHint,
+                    isOn: Binding(
+                        get: { settingsViewModel.playsFromVoiceOverPlace },
+                        set: { settingsViewModel.playsFromVoiceOverPlace = $0 }
+                    )
+                )
+            } header: {
+                Text(BookContentWording.settingsSection)
             }
 
             // The reader's toolbar (FR05): File > Export… is always there;
@@ -617,6 +639,21 @@ struct PlaybackSettingsView: View {
     /// second", "3 seconds" (TODO A10; it said "1 seconds").
     nonisolated static func fadeOutText(_ seconds: Double) -> String {
         seconds > 0 ? CountWording.seconds(Int(seconds)) : SettingsWording.off
+    }
+}
+
+extension PlaybackSettingsView {
+    /// A checkbox titled `title` with `hint` as its VoiceOver hint, and the
+    /// hint again under it for the eye, hidden from VoiceOver, which hears
+    /// it once, as the checkbox's hint.
+    @ViewBuilder
+    func hintedToggle(_ title: String, hint: String, isOn: Binding<Bool>) -> some View {
+        Toggle(title, isOn: isOn)
+            .accessibilityHint(hint)
+        Text(hint)
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .accessibilityHidden(true)
     }
 }
 

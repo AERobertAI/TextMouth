@@ -111,6 +111,237 @@ final class FormattedTextFollowTests: XCTestCase {
         XCTAssertFalse(stands(false, onSlider, onSlider))
     }
 
+    /// With Move VoiceOver to the spoken paragraph on, the view may move
+    /// under focus, since VoiceOver moves with it; the person's own scroll
+    /// still holds it for five seconds.
+    func testTheViewMovesUnderFocusWhenVoiceOverMovesWithIt() {
+        XCTAssertTrue(Policy.mayMove(focusIsInView: true, movesVoiceOver: true, secondsSinceScroll: nil))
+        XCTAssertTrue(Policy.mayMove(focusIsInView: true, movesVoiceOver: true, secondsSinceScroll: 5))
+        XCTAssertFalse(Policy.mayMove(focusIsInView: true, movesVoiceOver: true, secondsSinceScroll: 4.9))
+        XCTAssertTrue(Policy.mayMove(focusIsInView: false, movesVoiceOver: true, secondsSinceScroll: nil))
+        XCTAssertFalse(Policy.mayMove(focusIsInView: true, movesVoiceOver: false, secondsSinceScroll: nil))
+    }
+
+    // MARK: - The Person's Choices
+
+    /// The choices start as Settings starts them: the word highlighted,
+    /// VoiceOver never moved, and Play from where speech stopped.
+    func testTheChoicesStartWithTheWordHighlightedAndVoiceOverLeftAlone() {
+        let following = Policy.Following()
+        XCTAssertTrue(following.highlightsEachWord)
+        XCTAssertFalse(following.movesVoiceOver)
+        XCTAssertFalse(following.playsFromVoiceOverPlace)
+    }
+
+    /// Highlight each word off paints the sentence alone; on, both.
+    func testTheWordIsPaintedOnlyWhenHighlightEachWordIsOn() {
+        let ranges = Policy.Ranges(sentence: 18..<36, word: 25..<28)
+        XCTAssertEqual(ranges.painted(highlightingEachWord: true), ranges)
+        XCTAssertEqual(ranges.painted(highlightingEachWord: false), Policy.Ranges(sentence: 18..<36, word: 0..<0))
+        XCTAssertEqual(Policy.Ranges.none.painted(highlightingEachWord: false), .none)
+    }
+
+    /// VoiceOver is moved only with the setting on, only while it is in the
+    /// text, and only when speech has come to another paragraph: never from
+    /// outside the text, never back to a paragraph speech has not left, and
+    /// never to nothing.
+    func testVoiceOverMovesOnlyWithTheBookAndOnlyInsideTheText() {
+        let moves = Policy.movesVoiceOver
+        XCTAssertTrue(moves(4, 3, true, true), "speech came to a new paragraph under VoiceOver")
+        XCTAssertTrue(moves(0, nil, true, true), "a new page's first spoken paragraph")
+        XCTAssertFalse(moves(4, 4, true, true), "speech stayed in its paragraph: a tick must not pull VoiceOver back")
+        XCTAssertFalse(moves(4, 3, true, false), "VoiceOver is outside the text and must stay there")
+        XCTAssertFalse(moves(4, 3, false, true), "the setting is off")
+        XCTAssertFalse(moves(nil, 3, true, true), "the page does not hold the spoken place")
+        XCTAssertFalse(moves(nil, nil, true, true))
+    }
+
+    /// Play starts from VoiceOver's paragraph only with the setting on and
+    /// VoiceOver on a paragraph of the text other than the one speech
+    /// stopped in; everywhere else Play resumes as it always does.
+    func testPlayStartsFromVoiceOversParagraphOnlyWhenAsked() {
+        let spoken = ReaderSpokenPlace(chapterIndex: 2, offset: 150)
+        func start(on: Bool = true, inView: Bool = true, block: Range<Int>? = 400..<520, chapter: Int = 2) -> Int? {
+            Policy.playStart(settingIsOn: on, focusIsInView: inView, focusedBlock: block, shownChapter: chapter, spoken: spoken)
+        }
+        XCTAssertEqual(start(), 400)
+        XCTAssertNil(start(on: false), "the setting is off")
+        XCTAssertNil(start(inView: false), "VoiceOver is outside the text")
+        XCTAssertNil(start(block: nil), "VoiceOver is on no paragraph")
+        XCTAssertNil(start(block: 100..<200), "VoiceOver is on the paragraph speech stopped in: the book resumes")
+        XCTAssertEqual(start(block: 100..<150), 100, "speech stopped just past VoiceOver's paragraph")
+        // The same offsets in another chapter are another paragraph.
+        XCTAssertEqual(start(block: 100..<200, chapter: 3), 100)
+        // A reader that has given no place plays from VoiceOver's paragraph.
+        XCTAssertEqual(
+            Policy.playStart(settingIsOn: true, focusIsInView: true, focusedBlock: 7..<9, shownChapter: 0, spoken: nil), 7
+        )
+    }
+
+    /// Move VoiceOver to the spoken paragraph is off until it is set, reads
+    /// back either way, and is kept under its own key.
+    func testMoveVoiceOverIsOffUntilSetAndRoundTrips() {
+        let store = makeSandboxedPreferences("movesVoiceOver")
+        let preference = Policy.movesVoiceOverPreference
+        XCTAssertEqual(preference.key, "movesVoiceOverToSpokenParagraph")
+        XCTAssertFalse(preference.read(from: store))
+        preference.write(true, to: store)
+        XCTAssertTrue(preference.read(from: store))
+        XCTAssertEqual(store.object(forKey: "movesVoiceOverToSpokenParagraph") as? Bool, true)
+        preference.write(false, to: store)
+        XCTAssertFalse(preference.read(from: store))
+    }
+
+    /// On the iPhone the setting took Follow in Braille's place: until the
+    /// person sets it, it reads what Follow in Braille was left at, and once
+    /// they set it, their new choice alone counts. Nothing writes the old key.
+    func testMoveVoiceOverStartsFromFollowInBraille() {
+        let preference = Policy.movesVoiceOverPreference
+        XCTAssertEqual(Policy.carriedKey, "phoneFollowInBraille")
+
+        let wasOn = makeSandboxedPreferences("movesVoiceOver-carried-on")
+        wasOn.set(true, forKey: "phoneFollowInBraille")
+        XCTAssertTrue(preference.read(from: wasOn), "Follow in Braille's choice was not carried")
+        preference.write(false, to: wasOn)
+        XCTAssertFalse(preference.read(from: wasOn), "the person's new choice did not replace the carried one")
+        XCTAssertEqual(wasOn.object(forKey: "phoneFollowInBraille") as? Bool, true, "the old key was written")
+
+        let wasOff = makeSandboxedPreferences("movesVoiceOver-carried-off")
+        wasOff.set(false, forKey: "phoneFollowInBraille")
+        XCTAssertFalse(preference.read(from: wasOff))
+        preference.write(true, to: wasOff)
+        XCTAssertTrue(preference.read(from: wasOff))
+    }
+
+    // MARK: - Previous Part and Next Part
+
+    /// Next part begins where the window shown ends and Previous part ends
+    /// where it begins, so no character between two parts is left out or
+    /// shown twice; each is at most the limit long; and walking Next part
+    /// from the chapter's first window reaches its end, as Previous part
+    /// walks back to its start.
+    func testThePartsTileALongChapter() {
+        let long = (0..<1_000).map { "Paragraph \($0) goes here." }.joined(separator: "\n\n")
+        let length = long.utf16Length
+        let limit = 400
+        var window = Policy.window(in: long, around: 0, maximumLength: limit)
+        XCTAssertEqual(window.lowerBound, 0)
+        XCTAssertNil(Policy.part(.previous, of: long, from: window, maximumLength: limit), "a part before the chapter's start")
+
+        var steps = 0
+        while let next = Policy.part(.next, of: long, from: window, maximumLength: limit) {
+            XCTAssertEqual(next.lowerBound, window.upperBound, "text was left out or shown twice between two parts")
+            XCTAssertFalse(next.isEmpty)
+            XCTAssertLessThanOrEqual(next.count, limit)
+            window = next
+            steps += 1
+            if steps > length { break }
+        }
+        XCTAssertEqual(window.upperBound, length, "Next part never reached the chapter's end")
+        XCTAssertGreaterThan(steps, length / limit - 1)
+
+        while let previous = Policy.part(.previous, of: long, from: window, maximumLength: limit) {
+            XCTAssertEqual(previous.upperBound, window.lowerBound)
+            XCTAssertFalse(previous.isEmpty)
+            XCTAssertLessThanOrEqual(previous.count, limit)
+            window = previous
+            steps -= 1
+            if steps < -length { break }
+        }
+        XCTAssertEqual(window.lowerBound, 0, "Previous part never reached the chapter's start")
+    }
+
+    /// A part's far edge falls on a paragraph break where one is in reach,
+    /// as any window's does, and a chapter shown whole has no parts.
+    func testAPartEndsOnAParagraphAndAShortChapterHasNone() {
+        let long = (0..<1_000).map { "Paragraph \($0) goes here." }.joined(separator: "\n\n")
+        let units = Array(long.utf16)
+        let limit = 400
+        let window = Policy.window(in: long, around: 5_000, maximumLength: limit)
+        let next = Policy.part(.next, of: long, from: window, maximumLength: limit)
+        let previous = Policy.part(.previous, of: long, from: window, maximumLength: limit)
+        // Each edge is read only where the text has a unit there, so a
+        // wrong part fails the test and never traps it.
+        if let end = next?.upperBound, units.indices.contains(end) {
+            XCTAssertEqual(units[end], 0x0A, "Next part's end is not at a paragraph break")
+        } else {
+            XCTFail("the fixture has no next part that ends inside the chapter")
+        }
+        if let start = previous?.lowerBound, units.indices.contains(start - 1) {
+            XCTAssertEqual(units[start - 1], 0x0A, "Previous part's start is not after a paragraph break")
+        } else {
+            XCTFail("the fixture has no previous part that begins inside the chapter")
+        }
+        let whole = 0..<text.utf16Length
+        XCTAssertNil(Policy.part(.next, of: text, from: whole))
+        XCTAssertNil(Policy.part(.previous, of: text, from: whole))
+    }
+
+    /// A paragraph longer than a part is cut between two words at each
+    /// part's far edge, and its parts still tile it both ways. A chapter one
+    /// character over the limit has a part after its first window, and one
+    /// at the limit is shown whole, with none (the app's limit is 200,000
+    /// characters; this test's is 400).
+    func testAParagraphLongerThanAPartIsCutBetweenWords() {
+        let paragraph = (0..<1_000).map { "w\($0)" }.joined(separator: " ")
+        let units = Array(paragraph.utf16)
+        let limit = 400
+        // Whether `edge` falls between two words: at an end of the text, or
+        // beside a space. Units are read only where the text has them, so a
+        // wrong part fails the test and never traps it.
+        func isBetweenWords(_ edge: Int) -> Bool {
+            if edge == 0 || edge == units.count { return true }
+            return [edge - 1, edge].contains { units.indices.contains($0) && units[$0] == 0x20 }
+        }
+
+        var window = Policy.window(in: paragraph, around: 0, maximumLength: limit)
+        var steps = 0
+        while let next = Policy.part(.next, of: paragraph, from: window, maximumLength: limit) {
+            XCTAssertEqual(next.lowerBound, window.upperBound, "text was left out or shown twice between two parts")
+            XCTAssertFalse(next.isEmpty)
+            XCTAssertLessThanOrEqual(next.count, limit)
+            XCTAssertTrue(isBetweenWords(next.upperBound), "Next part ends inside a word, at \(next.upperBound)")
+            window = next
+            steps += 1
+            if steps > units.count { break }
+        }
+        XCTAssertEqual(window.upperBound, units.count, "Next part never reached the paragraph's end")
+        while let previous = Policy.part(.previous, of: paragraph, from: window, maximumLength: limit) {
+            XCTAssertEqual(previous.upperBound, window.lowerBound, "text was left out or shown twice between two parts")
+            XCTAssertFalse(previous.isEmpty)
+            XCTAssertLessThanOrEqual(previous.count, limit)
+            XCTAssertTrue(isBetweenWords(previous.lowerBound), "Previous part begins inside a word, at \(previous.lowerBound)")
+            window = previous
+            steps -= 1
+            if steps < -units.count { break }
+        }
+        XCTAssertEqual(window.lowerBound, 0, "Previous part never reached the paragraph's start")
+
+        let over = String(paragraph.prefix(limit + 1))
+        let first = Policy.window(in: over, around: 0, maximumLength: limit)
+        XCTAssertLessThan(first.upperBound, limit + 1, "a chapter over the limit was shown whole")
+        XCTAssertEqual(Policy.part(.next, of: over, from: first, maximumLength: limit)?.upperBound, limit + 1)
+        let atLimit = String(paragraph.prefix(limit))
+        XCTAssertEqual(Policy.window(in: atLimit, around: 0, maximumLength: limit), 0..<limit)
+        XCTAssertNil(Policy.part(.next, of: atLimit, from: 0..<limit, maximumLength: limit))
+    }
+
+    /// After Next part the view holds the part while it may not move (focus
+    /// in it, or the seconds after the command), painting nothing of speech
+    /// that is elsewhere; once it may move, it goes back to the speech.
+    func testAPartIsHeldUntilTheViewMayMove() {
+        let long = (0..<1_000).map { "Paragraph \($0) goes here." }.joined(separator: "\n\n")
+        let limit = 400
+        let spoken = ReaderSpokenPlace(chapterIndex: 0, offset: 5_000)
+        let window = Policy.window(in: long, around: spoken.offset, maximumLength: limit)
+        guard let part = Policy.part(.next, of: long, from: window, maximumLength: limit) else {
+            return XCTFail("the fixture has no next part")
+        }
+        let shown = Policy.Shown(chapterIndex: 0, window: part, textLength: long.utf16Length)
+        XCTAssertEqual(Policy.step(for: spoken, in: long, shown: shown, mayMove: false, maximumLength: limit), .clear)
+        XCTAssertEqual(Policy.step(for: spoken, in: long, shown: shown, mayMove: true, maximumLength: limit), .load(window: window))
+    }
+
     // MARK: - The Steps
 
     /// A chapter shown whole: the first place loads it whatever has focus,

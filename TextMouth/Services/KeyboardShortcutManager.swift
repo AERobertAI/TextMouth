@@ -625,6 +625,13 @@ final class KeyboardShortcutManager: ObservableObject {
            TitleTypingSpaceClaim.shared.takesSpace(in: keyWindow) {
             return false
         }
+        // A Return while the formatted text's Previous part or Next part
+        // has the page's focus is the page's, which presses the button with
+        // it (FR78); at any other time it is the shortcut's that has it,
+        // Open Selected Book by default.
+        if stroke == KeyBinding(key: "return"), FormattedTextView.takesReturn(firstResponder) {
+            return false
+        }
         return dispatcher.handle(ShortcutPressDispatcher.Press(
             stroke: stroke,
             time: event.timestamp,

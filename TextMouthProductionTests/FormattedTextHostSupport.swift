@@ -26,6 +26,8 @@ final class FormattedTextHost {
     var keyboardHolderElsewhere: ObjectIdentifier?
     /// Whether the test says the view's window is the one the person works in.
     var windowIsActive = true
+    /// How the test says the person has the text follow the speech.
+    var following = FormattedTextFollowPolicy.Following()
     /// Each place the coordinator asked the reader to play from.
     private(set) var played: [ReaderSpokenPlace] = []
     /// How each loaded page settled: whether its map held.
@@ -51,7 +53,8 @@ final class FormattedTextHost {
                 return self.chapters[index]
             },
             isPaused: { [weak self] in self?.isPaused ?? false },
-            play: { [weak self] place in self?.played.append(place) }
+            play: { [weak self] place in self?.played.append(place) },
+            following: { [weak self] in self?.following ?? FormattedTextFollowPolicy.Following() }
         )
         coordinator.focusIsInView = { [weak self] in self?.focusIsInView ?? false }
         coordinator.keyboardHolderElsewhere = { [weak self] in self?.keyboardHolderElsewhere }

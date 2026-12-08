@@ -170,6 +170,44 @@ class TextMouthUITestCase: XCTestCase {
         return app
     }
 
+    // MARK: - Show Text As (FR78)
+
+    /// The reader's Show text as button, which must be there. The choice it
+    /// makes is kept between launches, so Plain text is put back when the
+    /// test ends, whatever happens: no later test then opens a reader
+    /// without its plain text.
+    func showTextAsButton(in app: XCUIApplication) throws -> XCUIElement {
+        let button = app.buttons["Show text as"]
+        XCTAssertTrue(button.appears(within: Self.patience), "No Show text as on the reader:\n\(app.debugDescription)")
+        addTeardownBlock { @MainActor in
+            for _ in 0..<3 where button.exists && (button.value as? String) != "Plain text" {
+                button.tap()
+                _ = Self.waitForChange(of: button)
+            }
+        }
+        return button
+    }
+
+    /// Taps `button`, the reader's Show text as, and waits for its value to
+    /// become `value`.
+    func press(_ button: XCUIElement, expecting value: String, in app: XCUIApplication) throws {
+        button.tap()
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", value), object: button)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [changed], timeout: Self.patience), .completed,
+            "Show text as never said \(value); it says \(String(describing: button.value)):\n\(app.debugDescription)"
+        )
+    }
+
+    /// Waits up to five seconds for `button`'s value to change from what it
+    /// is now; returns whether it did.
+    @MainActor
+    static func waitForChange(of button: XCUIElement) -> Bool {
+        let before = button.value as? String ?? ""
+        let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: button)
+        return XCTWaiter().wait(for: [changed], timeout: 5) == .completed
+    }
+
     // MARK: - Playing and Typing
 
     /// Presses Play and waits for the control to read "Pause". Skips the test

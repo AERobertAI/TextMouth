@@ -64,6 +64,111 @@ final class BookContentModeTests: XCTestCase {
         XCTAssertFalse(portability.localFields.contains(key))
     }
 
+    // MARK: - Following the Speech (Phase 2)
+
+    /// The three settings start as the plan has them: the word highlighted,
+    /// VoiceOver left alone, and Play from where speech stopped. Each is
+    /// kept, and the coordinator reads all three as one value.
+    func testTheFollowingSettingsStartAsPlannedAndAreKept() {
+        let defaults = makeSandboxedPreferences("following-settings")
+        let model = settings(on: defaults)
+        XCTAssertTrue(model.highlightsEachWord)
+        XCTAssertFalse(model.movesVoiceOverToSpokenParagraph)
+        XCTAssertFalse(model.playsFromVoiceOverPlace)
+        XCTAssertEqual(model.formattedTextFollowing, FormattedTextFollowPolicy.Following())
+
+        model.highlightsEachWord = false
+        model.movesVoiceOverToSpokenParagraph = true
+        model.playsFromVoiceOverPlace = true
+        let expected = FormattedTextFollowPolicy.Following(
+            highlightsEachWord: false, movesVoiceOver: true, playsFromVoiceOverPlace: true
+        )
+        XCTAssertEqual(model.formattedTextFollowing, expected)
+        XCTAssertEqual(settings(on: defaults).formattedTextFollowing, expected, "the settings were not kept")
+        XCTAssertEqual(defaults.object(forKey: "highlightsEachWord") as? Bool, false)
+        XCTAssertEqual(defaults.object(forKey: "playsFromVoiceOverPlace") as? Bool, true)
+        XCTAssertEqual(defaults.object(forKey: "movesVoiceOverToSpokenParagraph") as? Bool, true)
+    }
+
+    /// Highlight each word and Move VoiceOver to the spoken paragraph are
+    /// published, so an open reader's formatted text follows them at once.
+    func testTheFollowingSettingsThatOpenReadersShowArePublished() {
+        let model = settings(on: makeSandboxedPreferences("following-published"))
+        var changes = 0
+        let watching = model.objectWillChange.sink { changes += 1 }
+        defer { watching.cancel() }
+        model.highlightsEachWord = false
+        XCTAssertGreaterThanOrEqual(changes, 1, "Highlight each word's change was not published")
+        changes = 0
+        model.movesVoiceOverToSpokenParagraph = true
+        XCTAssertGreaterThanOrEqual(changes, 1, "Move VoiceOver to the spoken paragraph's change was not published")
+    }
+
+    /// Highlight each word and Play from VoiceOver's place travel in
+    /// config.json; Move VoiceOver to the spoken paragraph stays on this
+    /// device, as how the text is shown does, with the key it starts from
+    /// on the iPhone.
+    func testWhichFollowingSettingsConfigJSONCarries() throws {
+        let portability = ConfigService.AppConfig.Portability.self
+        for key in ["highlightsEachWord", "playsFromVoiceOverPlace"] {
+            XCTAssertTrue(portability.mirrored.contains { $0.storeKey == key && $0.field == key }, key)
+            XCTAssertFalse(portability.localStoreKeys.contains(key), key)
+        }
+        let local = FormattedTextFollowPolicy.movesVoiceOverPreference.key
+        XCTAssertEqual(local, "movesVoiceOverToSpokenParagraph")
+        XCTAssertTrue(portability.localStoreKeys.contains(local))
+        XCTAssertFalse(portability.mirrored.contains { $0.storeKey == local || $0.field == local })
+        XCTAssertFalse(portability.fileOnly.contains(local))
+        XCTAssertFalse(portability.localFields.contains(local))
+
+        let named = try JSONDecoder().decode(
+            ConfigService.AppConfig.self,
+            from: Data(#"{"highlightsEachWord": false, "playsFromVoiceOverPlace": true}"#.utf8)
+        )
+        XCTAssertEqual(named.highlightsEachWord, false)
+        XCTAssertEqual(named.playsFromVoiceOverPlace, true)
+        let silent = try JSONDecoder().decode(ConfigService.AppConfig.self, from: Data("{}".utf8))
+        XCTAssertNil(silent.highlightsEachWord, "a file that names no choice must leave the device's own")
+        XCTAssertNil(silent.playsFromVoiceOverPlace)
+    }
+
+    /// On an iPhone whose Follow in Braille was on, the settings model
+    /// starts with Move VoiceOver to the spoken paragraph on, and the
+    /// person's later choice is the one kept.
+    func testTheSettingsModelCarriesFollowInBraille() {
+        let defaults = makeSandboxedPreferences("following-carried")
+        defaults.set(true, forKey: "phoneFollowInBraille")
+        let model = settings(on: defaults)
+        XCTAssertTrue(model.movesVoiceOverToSpokenParagraph, "Follow in Braille's choice was not carried")
+        model.movesVoiceOverToSpokenParagraph = false
+        XCTAssertFalse(settings(on: defaults).movesVoiceOverToSpokenParagraph)
+    }
+
+    /// The settings' words, and the Formatted Text section's header.
+    func testTheFollowingSettingsWords() {
+        XCTAssertEqual(BookContentWording.settingsSection, "Formatted Text")
+        XCTAssertEqual(BookContentWording.highlightEachWordTitle, "Highlight each word")
+        XCTAssertEqual(
+            BookContentWording.highlightEachWordHint,
+            "In formatted text, marks the word being spoken as well as its sentence."
+        )
+        XCTAssertEqual(BookContentWording.moveVoiceOverTitle, "Move VoiceOver to the spoken paragraph")
+        XCTAssertEqual(
+            BookContentWording.moveVoiceOverHint,
+            "While VoiceOver is in the book's text, moves it on with the speech. "
+                + "Once VoiceOver leaves the text, it stays where you put it."
+        )
+        XCTAssertEqual(BookContentWording.playFromVoiceOverTitle, "Play from VoiceOver's place")
+        XCTAssertEqual(
+            BookContentWording.playFromVoiceOverHint,
+            "While the book is paused and VoiceOver is in formatted text, the Play / Pause command plays from VoiceOver's paragraph."
+        )
+        XCTAssertEqual(
+            BookContentWording.playFromVoiceOverPhoneHint,
+            "While the book is paused and VoiceOver is in formatted text, a two-finger double tap plays from VoiceOver's paragraph."
+        )
+    }
+
     /// The switching key shows Plain Text from Formatted Text, and
     /// Formatted Text from Plain Text and from Hidden.
     func testTheSwitch() {

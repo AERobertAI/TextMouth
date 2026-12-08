@@ -14,3 +14,6 @@ webSource.reloadEvery
 webSource.reloadEveryHint
 webSource.reloadOnlyWhenAskedHint
 bookExport.shareDestinationName
+phoneSettings.followInBraille
+phoneSettings.followInBrailleHint.display
+phoneSettings.followInBrailleHint.playing

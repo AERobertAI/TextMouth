@@ -5,28 +5,29 @@ import XCTest
 /// The phone's own settings as the Settings screen reads and writes them,
 /// through `PhoneDefaults`, the one place they're kept: the two navigation
 /// units' rows, which never say a unit they don't offer, and Follow in
-/// Braille. Each test has a sandboxed preferences store of its own.
+/// Braille's key, which Move VoiceOver to the spoken paragraph starts from.
+/// Each test has a sandboxed preferences store of its own.
 @MainActor
 final class PhoneSettingsDefaultsTests: XCTestCase {
     /// The keys are the ones the phone's frame and reader read.
     func testTheKeysAreThePhonesOwn() {
         XCTAssertEqual(PhoneDefaults.textNavigationUnitKey, "phoneTextNavigationUnit")
         XCTAssertEqual(PhoneDefaults.audioNavigationUnitKey, "phoneAudioNavigationUnit")
-        XCTAssertEqual(PhoneDefaults.followInBrailleKey, "phoneFollowInBraille")
         XCTAssertEqual(PhoneDefaults.shakeRestartsSleepTimerKey, "phoneShakeRestartsSleepTimer")
         XCTAssertEqual(PhoneDefaults.hidesSkipsFromVoiceOverKey, "phoneHidesSkipsFromVoiceOver")
         XCTAssertEqual(PhoneDefaults.bookContentHeightKey, "phoneBookContentHeight")
     }
 
     /// Nothing stored, the rows say the defaults the reviews gave: Sentence
-    /// for a text book, 15 seconds for an audiobook; Follow in Braille is
-    /// off, Shake to restart the timer is on (FR55), and Hide skip buttons
-    /// from VoiceOver is off (FR54).
+    /// for a text book, 15 seconds for an audiobook; Move VoiceOver to the
+    /// spoken paragraph is off, as Follow in Braille was; Shake to restart
+    /// the timer is on (FR55), and Hide skip buttons from VoiceOver is off
+    /// (FR54).
     func testNothingStoredSaysTheDefaults() {
         let store = makeSandboxedPreferences("PhoneSettingsDefaults")
         XCTAssertEqual(PhoneSettingsModel.textNavigationUnit(in: store), .sentence)
         XCTAssertEqual(PhoneSettingsModel.audioNavigationUnit(in: store), .seconds15)
-        XCTAssertFalse(PhoneDefaults.followInBraille(in: store))
+        XCTAssertFalse(FormattedTextFollowPolicy.movesVoiceOverPreference.read(from: store))
         XCTAssertTrue(PhoneDefaults.shakeRestartsSleepTimer(in: store))
         XCTAssertFalse(PhoneDefaults.hidesSkipsFromVoiceOver(in: store))
         XCTAssertEqual(PhoneDefaults.bookContentHeight(in: store), .medium)
@@ -118,16 +119,22 @@ final class PhoneSettingsDefaultsTests: XCTestCase {
         }
     }
 
-    /// Follow in Braille is kept as a Boolean, and reads back either way.
-    func testFollowInBrailleIsKeptAsItIsSet() {
+    /// Follow in Braille became Move VoiceOver to the spoken paragraph
+    /// (FR78): the switch reads what Follow in Braille was left at until
+    /// the person sets it, then keeps their choice under its own key, and
+    /// the old key is the one the phone always used.
+    func testMoveVoiceOverCarriesFollowInBraillesChoice() {
         let store = makeSandboxedPreferences("PhoneSettingsDefaults")
+        let preference = FormattedTextFollowPolicy.movesVoiceOverPreference
 
-        PhoneDefaults.setFollowInBraille(true, in: store)
-        XCTAssertTrue(PhoneDefaults.followInBraille(in: store))
-        XCTAssertEqual(store.object(forKey: "phoneFollowInBraille") as? Bool, true)
+        // Follow in Braille's own key, as the phone wrote it.
+        store.set(true, forKey: "phoneFollowInBraille")
+        XCTAssertTrue(preference.read(from: store), "Follow in Braille's choice was not carried")
 
-        PhoneDefaults.setFollowInBraille(false, in: store)
-        XCTAssertFalse(PhoneDefaults.followInBraille(in: store))
+        preference.write(false, to: store)
+        XCTAssertFalse(preference.read(from: store))
+        XCTAssertEqual(store.object(forKey: "movesVoiceOverToSpokenParagraph") as? Bool, false)
+        XCTAssertEqual(store.object(forKey: "phoneFollowInBraille") as? Bool, true, "the old key was written")
     }
 
     // MARK: - The Braille Table in config.json

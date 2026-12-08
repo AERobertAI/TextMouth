@@ -273,6 +273,7 @@ final class OnDiskContractTests: XCTestCase {
             "restartTimerGestureEnabled", "restartTimerGesturePattern", "restartTimerGestureWindow",
             "playbackNavigationUnitControlMode", "showBookmarkInPlaybackControls", "showSpeedInPlaybackControls",
             "showExportInReaderToolbar", "includeSpeedWithTimes", "showsPageInReader", "saysPageInWhereAmI",
+            "highlightsEachWord", "playsFromVoiceOverPlace",
             "soundEffectsEnabled", "soundEffectsVolume", "soundEffectAssignments", "substitutionsEnabled",
             "repeatedSymbolStyle", "repeatedSymbolThreshold", "repeatedSymbolSet", "recordingInputDeviceID",
             "recordingAnnouncesLevel", "recordingLevelAnnouncementSeconds", "recordingOriginalPolicy",
@@ -763,6 +764,8 @@ final class OnDiskContractTests: XCTestCase {
         config.includeSpeedWithTimes = true
         config.showsPageInReader = true
         config.saysPageInWhereAmI = true
+        config.highlightsEachWord = true
+        config.playsFromVoiceOverPlace = true
         config.soundEffectsEnabled = true
         config.soundEffectsVolume = 0.5
         config.substitutionsEnabled = true

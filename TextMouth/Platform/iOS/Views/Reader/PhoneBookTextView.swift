@@ -30,7 +30,8 @@ struct PhoneBookContent: UIViewRepresentable {
     /// What the screen shows of the book now, from the session's snapshot:
     /// a change of book, of loading, or of playing reaches the text here.
     let snapshot: PhoneReaderSnapshot?
-    /// Whether Settings' Follow in Braille is on, asked at each tick.
+    /// Whether Settings' Move VoiceOver to the spoken paragraph is on, which
+    /// was Follow in Braille (FR78), asked at each tick.
     let followsInBraille: @MainActor () -> Bool
 
     func makeUIView(context: Context) -> PhoneBookTextView {

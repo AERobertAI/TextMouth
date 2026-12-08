@@ -1355,7 +1355,9 @@ final class ReaderViewModel: ObservableObject {
         nc.publisher(for: .togglePlayback)
             .sink { [weak self] notification in
                 guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.togglePlayPause()
+                // The key or the menu: from VoiceOver's place, if the person
+                // has Play start there (FR78).
+                self.togglePlayPauseFromVoiceOverPlace()
             }
             .store(in: &cancellables)
 

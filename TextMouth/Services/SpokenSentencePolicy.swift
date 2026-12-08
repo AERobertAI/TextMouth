@@ -20,7 +20,8 @@ enum SpokenSentencePolicy {
     ///
     /// - Parameters:
     ///   - hasFocus: Whether Book content has VoiceOver's focus.
-    ///   - followsInBraille: Whether Settings' Follow in Braille is on.
+    ///   - followsInBraille: Whether Settings' Move VoiceOver to the spoken
+    ///     paragraph is on, which was Follow in Braille (FR78).
     ///   - secondsSinceScroll: How long ago the person last scrolled the
     ///     text; nil when they haven't since it was shown.
     static func highlightFollows(hasFocus: Bool, followsInBraille: Bool, secondsSinceScroll: TimeInterval?) -> Bool {

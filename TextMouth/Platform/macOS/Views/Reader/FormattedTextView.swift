@@ -97,4 +97,19 @@ struct FormattedTextView: NSViewRepresentable {
         guard !holdsFocus(view), let responder = view?.window?.firstResponder as? NSView else { return nil }
         return ObjectIdentifier(responder)
     }
+
+    /// Whether a Return pressed while `responder` has the keyboard is the
+    /// formatted text's: `responder` is a formatted text's web view, or one
+    /// of WebKit's views inside it, and the page's focus is on Previous part
+    /// or Next part, which WebKit presses with Return. The app's key monitor
+    /// then leaves Return to the page (`KeyboardShortcutManager`), though
+    /// Open Selected Book has it in every other place.
+    static func takesReturn(_ responder: NSResponder?) -> Bool {
+        var view = responder as? NSView
+        while let inner = view, !(inner is WKWebView) {
+            view = inner.superview
+        }
+        let coordinator = (view as? WKWebView)?.navigationDelegate as? FormattedTextCoordinator
+        return coordinator?.partButtonHasFocus == true
+    }
 }

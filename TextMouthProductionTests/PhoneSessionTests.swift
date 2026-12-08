@@ -263,15 +263,17 @@ final class PhoneSessionTests: XCTestCase {
     // MARK: - The Magic Tap
 
     /// With a book audible behind the one on screen, the magic tap pauses it;
-    /// from silence, the next plays the book on screen.
+    /// from silence, the next plays the book on screen. With no formatted
+    /// text on screen there is no place of VoiceOver's to play from (FR78),
+    /// so the tap is Play/Pause from anywhere, as it always was.
     func testTheMagicTapPausesWhatIsAudibleThenPlaysTheBookOnScreen() throws {
         let pair = try makePlayingPair("PhoneTapPair")
 
-        XCTAssertTrue(pair.session.togglePlayPauseFromAnywhere())
+        XCTAssertTrue(pair.session.performMagicTap())
         XCTAssertTrue(eventually(within: 30) { !pair.first.isPlaybackActivelyAdvancing }, "The audible book played on")
         XCTAssertFalse(pair.second.isPlaybackUnderWay, "The tap played the book on screen")
 
-        XCTAssertTrue(pair.session.togglePlayPauseFromAnywhere())
+        XCTAssertTrue(pair.session.performMagicTap())
         XCTAssertTrue(eventually(within: 30) { pair.session.snapshot?.isPlaying == true }, "Never played")
         XCTAssertEqual(pair.session.snapshot?.bookID, pair.secondBook.id)
     }
@@ -285,7 +287,7 @@ final class PhoneSessionTests: XCTestCase {
         ConfigService.shared.config.lastOpenedBookID = book.id.uuidString
         let session = makeSession(in: world)
 
-        XCTAssertTrue(session.togglePlayPauseFromAnywhere())
+        XCTAssertTrue(session.performMagicTap())
 
         let reader = try XCTUnwrap(session.reader, "No reader opened")
         XCTAssertEqual(reader.book.id, book.id)
@@ -303,7 +305,7 @@ final class PhoneSessionTests: XCTestCase {
         ConfigService.shared.config.lastOpenedBookID = UUID().uuidString
 
         XCTAssertNil(session.bookInReach)
-        XCTAssertFalse(session.togglePlayPauseFromAnywhere())
+        XCTAssertFalse(session.performMagicTap())
         XCTAssertNil(session.reader)
     }
 

@@ -371,6 +371,40 @@ final class SettingsViewModel: ObservableObject {
             BookContentMode.preference.write(bookContentMode, to: preferences)
         }
     }
+    /// Highlight each word (FR78): whether formatted text paints the word
+    /// being spoken as well as its sentence. On by default, portable, and
+    /// published, so open readers follow it at once.
+    @AppStorage var highlightsEachWord: Bool {
+        didSet { objectWillChange.send(); syncToConfig() }
+    }
+    /// Play from VoiceOver's place (FR78): whether Play, asked for by a key
+    /// or VoiceOver's own gesture while the book is paused and VoiceOver is
+    /// in formatted text, starts from VoiceOver's paragraph. Off by default,
+    /// and portable. It is read as Play is pressed, so nothing is published.
+    @AppStorage var playsFromVoiceOverPlace: Bool {
+        didSet { syncToConfig() }
+    }
+    /// Move VoiceOver to the spoken paragraph (FR78): whether VoiceOver,
+    /// while it is in the book's text, moves on with the speech. Off by
+    /// default. Like `bookContentMode` it is kept on this device alone, so
+    /// it is written to the store here and is no `@AppStorage`; on the
+    /// iPhone it starts from what Follow in Braille was left at
+    /// (`FormattedTextFollowPolicy.movesVoiceOverPreference`).
+    @Published var movesVoiceOverToSpokenParagraph: Bool {
+        didSet {
+            guard movesVoiceOverToSpokenParagraph != oldValue else { return }
+            FormattedTextFollowPolicy.movesVoiceOverPreference.write(movesVoiceOverToSpokenParagraph, to: preferences)
+        }
+    }
+    /// How the person has formatted text follow the speech: the three
+    /// settings above, as the formatted text's coordinator reads them.
+    var formattedTextFollowing: FormattedTextFollowPolicy.Following {
+        FormattedTextFollowPolicy.Following(
+            highlightsEachWord: highlightsEachWord,
+            movesVoiceOver: movesVoiceOverToSpokenParagraph,
+            playsFromVoiceOverPlace: playsFromVoiceOverPlace
+        )
+    }
     @AppStorage var playbackNavigationUnitControlModeRaw: String {
         didSet { publishPlaybackControlsChange(); syncToConfig() }
     }
@@ -651,6 +685,11 @@ final class SettingsViewModel: ObservableObject {
         _showsPageInReader = AppStorage(wrappedValue: true, "showsPageInReader", store: userDefaults)
         _saysPageInWhereAmI = AppStorage(wrappedValue: true, "saysPageInWhereAmI", store: userDefaults)
         _bookContentMode = Published(initialValue: BookContentMode.preference.read(from: userDefaults))
+        _highlightsEachWord = AppStorage(wrappedValue: true, "highlightsEachWord", store: userDefaults)
+        _playsFromVoiceOverPlace = AppStorage(wrappedValue: false, "playsFromVoiceOverPlace", store: userDefaults)
+        _movesVoiceOverToSpokenParagraph = Published(
+            initialValue: FormattedTextFollowPolicy.movesVoiceOverPreference.read(from: userDefaults)
+        )
         _playbackNavigationUnitControlModeRaw =
             SettingsPolicy.playbackNavigationUnitControlMode.appStorage(in: userDefaults)
         _bluetoothMonitoringEnabled = AppStorage(
@@ -814,6 +853,8 @@ final class SettingsViewModel: ObservableObject {
         config.includeSpeedWithTimes = includeSpeedWithTimes
         config.showsPageInReader = showsPageInReader
         config.saysPageInWhereAmI = saysPageInWhereAmI
+        config.highlightsEachWord = highlightsEachWord
+        config.playsFromVoiceOverPlace = playsFromVoiceOverPlace
         writeServicePreferences(into: &config)
         // Preserve dataDirectoryPath — it's managed by the Storage settings tab
         config.dataDirectoryPath = ConfigService.AppConfig.currentDataDirectoryPath
@@ -916,6 +957,8 @@ final class SettingsViewModel: ObservableObject {
             adopt(config.includeSpeedWithTimes, into: \.includeSpeedWithTimes)
             adopt(config.showsPageInReader, into: \.showsPageInReader)
             adopt(config.saysPageInWhereAmI, into: \.saysPageInWhereAmI)
+            adopt(config.highlightsEachWord, into: \.highlightsEachWord)
+            adopt(config.playsFromVoiceOverPlace, into: \.playsFromVoiceOverPlace)
             shortcutsWereRepaired = adoptServicePreferences(from: config)
             requestDataDirectoryMove(to: config.dataDirectoryPath)
         }

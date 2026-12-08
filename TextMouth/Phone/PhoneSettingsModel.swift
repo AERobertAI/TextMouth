@@ -341,11 +341,30 @@ struct PhoneSettingsSwitch: Sendable {
         )
     }
 
-    /// Under Reading: the phone's own, from the spec's outside reviews.
-    static var followInBraille: PhoneSettingsSwitch {
+    /// Under Reading: Move VoiceOver to the spoken paragraph (FR78), which
+    /// took Follow in Braille's place and serves both kinds of text.
+    static var moveVoiceOverToSpokenParagraph: PhoneSettingsSwitch {
         PhoneSettingsSwitch(
-            title: PhoneSettingsWording.followInBraille,
-            hint: PhoneSettingsWording.followInBrailleHint,
+            title: BookContentWording.moveVoiceOverTitle,
+            hint: BookContentWording.moveVoiceOverHint,
+            showsHintAsCaption: true
+        )
+    }
+
+    /// Under Reading: Highlight each word, in formatted text (FR78).
+    static var highlightEachWord: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(
+            title: BookContentWording.highlightEachWordTitle,
+            hint: BookContentWording.highlightEachWordHint,
+            showsHintAsCaption: true
+        )
+    }
+
+    /// Under Reading: Play from VoiceOver's place, in formatted text (FR78).
+    static var playFromVoiceOverPlace: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(
+            title: BookContentWording.playFromVoiceOverTitle,
+            hint: BookContentWording.playFromVoiceOverPhoneHint,
             showsHintAsCaption: true
         )
     }

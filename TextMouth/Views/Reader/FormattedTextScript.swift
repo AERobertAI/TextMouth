@@ -26,6 +26,8 @@ enum FormattedTextScript {
     ///   of its taps reaches the script as a click.
     /// - Colors are the system's (`color-scheme`), and the font is the
     ///   system's body text, which on the iPhone follows Dynamic Type.
+    /// - Previous part and Next part, the buttons at the ends of a long
+    ///   chapter's window, are the system's own buttons, in the body's font.
     static let styleSheet = """
     :root{color-scheme:light dark}\
     html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
@@ -38,6 +40,7 @@ enum FormattedTextScript {
     [role=doc-pagebreak]{display:inline-block;margin:0 .4em;padding:0 .4em;border:1px solid GrayText;\
     border-radius:4px;font:-apple-system-footnote;color:GrayText;white-space:nowrap}\
     body>[role=doc-pagebreak]{display:block;width:max-content;margin:0 auto 1em}\
+    button{display:block;margin:0 auto 1em;padding:.4em 1em;font:inherit}\
     ::highlight(tm-sentence){background-color:rgba(255,204,0,.28)}\
     ::highlight(tm-word){background-color:rgba(255,149,0,.55);text-decoration:underline;text-decoration-thickness:.15em}\
     @media (prefers-color-scheme:dark){\
@@ -48,8 +51,16 @@ enum FormattedTextScript {
     ::highlight(tm-word){background-color:rgba(255,149,0,.85);text-decoration-thickness:.2em}}
     """ // l10n: no (a style sheet)
 
+    /// The id of the Previous part button, which stands before the blocks
+    /// of a window that does not begin its chapter.
+    static let previousPartID = "tm-previous-part" // l10n: no (an element id)
+
+    /// The id of the Next part button, which stands after the blocks of a
+    /// window that does not end its chapter.
+    static let nextPartID = "tm-next-part" // l10n: no (an element id)
+
     /// The script. The app calls five functions of `textmouth` in the
-    /// script's world, and the script posts five kinds of message.
+    /// script's world, and the script posts six kinds of message.
     ///
     /// Functions:
     /// - `setup(map)`: pairs the writer's map (each block's start and length
@@ -85,6 +96,9 @@ enum FormattedTextScript {
     /// - `blur`: the page lost focus.
     /// - `scroll`: the person scrolled the page (not this script), at most
     ///   once a second.
+    /// - `part`: Previous part (`block` -1) or Next part (`block` 1) was
+    ///   pressed, by a click of any kind: the buttons are buttons, so
+    ///   VoiceOver's press, a click, and a tap all press them.
     ///
     /// A text block's words may be several text nodes: a page break parts
     /// them, and WebKit's parser splits a long run of text. The script takes
@@ -163,6 +177,12 @@ enum FormattedTextScript {
           blocks = [];
           return {ok: false, block: count, expected: -1, found: 0};
         }
+        // Previous part and Next part, where the window has them (the ids
+        // are `previousPartID` and `nextPartID`).
+        [['tm-previous-part', -1], ['tm-next-part', 1]].forEach(([id, direction]) => {
+          const button = document.getElementById(id);
+          if (button) { button.addEventListener('click', () => post('part', direction)); }
+        });
         new MutationObserver((records) => {
           for (const record of records) {
             if (record.type === 'attributes' && record.attributeName === 'aria-current') {

@@ -47,6 +47,8 @@ extension ConfigService.AppConfig {
         config.includeSpeedWithTimes = true
         config.showsPageInReader = false
         config.saysPageInWhereAmI = false
+        config.highlightsEachWord = false
+        config.playsFromVoiceOverPlace = true
         config.soundEffectsEnabled = false
         config.soundEffectsVolume = 0.35
         // Every event, as TextMouth writes them, each with another sound.

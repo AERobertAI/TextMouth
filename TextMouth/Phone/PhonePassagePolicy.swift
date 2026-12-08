@@ -68,7 +68,8 @@ enum PhonePassagePolicy {
     ///   - placeMoved: Whether the reading place differs from the one the
     ///     highlight was last placed for.
     ///   - hasFocus: Whether Book content has VoiceOver's focus.
-    ///   - followsInBraille: Whether Settings' Follow in Braille is on.
+    ///   - followsInBraille: Whether Settings' Move VoiceOver to the spoken
+    ///     paragraph is on, which was Follow in Braille (FR78).
     ///   - secondsSinceScroll: How long ago the person last scrolled the
     ///     text by touch; nil when they haven't since it was shown.
     static func tickPlan(
@@ -97,7 +98,8 @@ enum PhonePassagePolicy {
     ///   - event: What happened.
     ///   - hasFocus: Whether Book content has VoiceOver's focus.
     ///   - isPlaying: Whether the book plays.
-    ///   - followsInBraille: Whether Settings' Follow in Braille is on.
+    ///   - followsInBraille: Whether Settings' Move VoiceOver to the spoken
+    ///     paragraph is on, which was Follow in Braille (FR78).
     static func changesPassage(
         on event: Event,
         hasFocus: Bool,

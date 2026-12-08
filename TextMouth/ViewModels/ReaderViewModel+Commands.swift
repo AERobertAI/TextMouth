@@ -28,4 +28,29 @@ extension ReaderViewModel {
         }
         formattedText.goToSpokenPassage()
     }
+
+    /// Play from VoiceOver's place (FR78): plays from the paragraph
+    /// VoiceOver is on in this reader's formatted text, when the book is
+    /// paused and the person has the setting on
+    /// (`FormattedTextCoordinator.playFromVoiceOverPlace()`).
+    ///
+    /// Asked only where Play comes from wherever VoiceOver is: the Mac's
+    /// Play / Pause key and menu command, and the iPhone's two-finger double
+    /// tap. A press of the Play button itself is made with VoiceOver on the
+    /// button, and a headphone's or the lock screen's Play from away, so
+    /// both play as they always do. While Where Am I? has the book in hand,
+    /// Play / Pause ends the announcement, as always.
+    ///
+    /// - Returns: Whether it played. False leaves Play / Pause to the caller.
+    func playFromVoiceOverPlace() -> Bool {
+        !isWhereAmIUnderWay && formattedText?.playFromVoiceOverPlace() == true
+    }
+
+    /// Play / Pause as the Mac's key and menu command ask for it: from
+    /// VoiceOver's place when `playFromVoiceOverPlace()` plays, and
+    /// otherwise as the Play button does (`togglePlayPause()`).
+    func togglePlayPauseFromVoiceOverPlace() {
+        if playFromVoiceOverPlace() { return }
+        togglePlayPause()
+    }
 }
