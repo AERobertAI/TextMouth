@@ -324,6 +324,31 @@ final class FormattedTextCommandsTests: XCTestCase {
         XCTAssertNil(host.coordinator.problem)
     }
 
+    /// Each focus the page reports is told to `pageTookFocus`, which is how
+    /// the iPhone learns of VoiceOver's moves inside web content; a point the
+    /// iPhone read from the frame of VoiceOver's element is not, since it is
+    /// that news already. Nothing takes keyboard focus for either.
+    func testThePagesOwnFocusIsTold() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        var told = 0
+        host.coordinator.pageTookFocus = { told += 1 }
+
+        _ = try? await host.coordinator.webView.callAsyncJavaScript(
+            "return textmouth.focusBlock(2)", arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world
+        )
+        _ = await host.coordinator.scriptState()
+        XCTAssertEqual(told, 1, "the page's focus was not told")
+        XCTAssertEqual(host.coordinator.focusedBlock, 2)
+
+        host.coordinator.noteVoiceOverFocus(atViewPoint: CGPoint(x: 1, y: 1))
+        _ = await host.coordinator.scriptState()
+        XCTAssertEqual(told, 1, "a point read from frames was told as the page's focus")
+        XCTAssertEqual(host.focusRequests, 0)
+    }
+
     /// Where VoiceOver presses by a plain click, as on the iPhone, any click
     /// on a paragraph plays from it while the book is paused. Without
     /// VoiceOver only a double tap does: a second click on the same

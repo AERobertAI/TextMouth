@@ -88,14 +88,19 @@ struct PhoneFormattedTextView: UIViewRepresentable {
 
 /// Tells a formatted text's coordinator where VoiceOver is, on the iPhone.
 ///
-/// The iPhone's VoiceOver moves no keyboard focus, so the page's script
-/// cannot say where it is, as it does on the Mac. The watcher hears each move
-/// of VoiceOver's (`UIAccessibility.elementFocusedNotification`) and compares
-/// the focused element's frame with the web view's, by the plain rule
-/// `FormattedTextFollowPolicy.voiceOverPoint(focused:view:)`: inside, the
-/// coordinator is given the point, which the page turns into a paragraph
-/// (logged as `FORMATTED_FOCUS`, its number alone); outside, the coordinator
-/// is told once that focus left, and catches up with the speech.
+/// The iPhone's VoiceOver moves no keyboard focus, so the app learns where it
+/// is from two kinds of news (`FormattedTextFollowPolicy.VoiceOverPresence`):
+/// - each move of VoiceOver's that the app hears
+///   (`UIAccessibility.elementFocusedNotification`), read by the focused
+///   element's frame against the web view's
+///   (`FormattedTextFollowPolicy.voiceOverLanding`): inside, the coordinator
+///   is given the point, which the page turns into a paragraph (logged as
+///   `FORMATTED_FOCUS ... by=point`); outside, or under a sheet, the
+///   coordinator is told once that VoiceOver left, and catches up with the
+///   speech; where the app can read no element, the view holds still;
+/// - each focus the page reports, which is how a move inside the web
+///   content reaches the app if WebKit gives the paragraph VoiceOver lands
+///   on the page's focus, as the Mac's probe saw.
 ///
 /// It also gives the coordinator the iPhone's ways: focus is asked of
 /// VoiceOver by a layout change, and a paragraph is activated by any click
@@ -106,8 +111,8 @@ final class PhoneFormattedFocusWatcher {
     private weak var webView: WKWebView?
     /// Its coordinator.
     private weak var text: FormattedTextCoordinator?
-    /// Whether VoiceOver's cursor is in the web view.
-    private(set) var focusIsInView = false
+    /// Whether VoiceOver is in the web view, as far as the app can tell.
+    private var presence = FormattedTextFollowPolicy.VoiceOverPresence()
     /// The observers of VoiceOver's moves and of its turning on and off.
     private var observers: [NSObjectProtocol] = []
 
@@ -115,7 +120,7 @@ final class PhoneFormattedFocusWatcher {
     func watch(_ webView: WKWebView, for text: FormattedTextCoordinator) {
         self.webView = webView
         self.text = text
-        text.focusIsInView = { [weak self] in self?.focusIsInView ?? false }
+        text.focusIsInView = { [weak self] in self?.presence.isInText ?? false }
         // VoiceOver goes where a layout change points it; the page then
         // focuses the paragraph, which VoiceOver follows inside web content.
         text.takeKeyboardFocus = { [weak webView] in
@@ -124,6 +129,7 @@ final class PhoneFormattedFocusWatcher {
         }
         text.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
         text.doubleTapSeconds = FormattedTextFollowPolicy.doubleTapSeconds
+        text.pageTookFocus = { [weak self] in self?.pageTookFocus() }
         guard observers.isEmpty else { return }
         // Each observer is told on the main queue, then claims the main
         // actor. Nothing of the notification crosses: the focused element is
@@ -148,22 +154,49 @@ final class PhoneFormattedFocusWatcher {
     /// cursor, and the view follows the speech.
     private func voiceOverMoved() {
         guard let webView, let text else { return }
-        let focused = UIAccessibility.isVoiceOverRunning
-            ? (UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject)?.accessibilityFrame
-            : nil
+        guard UIAccessibility.isVoiceOverRunning else {
+            apply(presence.land(nil))
+            return
+        }
         let view = UIAccessibility.convertToScreenCoordinates(webView.bounds, in: webView)
-        let point = FormattedTextFollowPolicy.voiceOverPoint(focused: focused, view: view)
-        let wasInView = focusIsInView
-        focusIsInView = point != nil
-        if let point {
+        let landing = FormattedTextFollowPolicy.voiceOverLanding(
+            focused: (UIAccessibility.focusedElement(using: .notificationVoiceOver) as? NSObject)?.accessibilityFrame,
+            view: view,
+            viewIsCovered: Self.isCovered(webView)
+        )
+        let change = presence.land(landing)
+        if case .inText(let point) = landing {
             // From the screen to the web view, then to the page, which is
             // scaled by the scroll view's zoom (1, since the page fixes its
             // text's size).
             let zoom = max(webView.scrollView.zoomScale, 0.01)
             text.noteVoiceOverFocus(atViewPoint: CGPoint(x: (point.x - view.minX) / zoom, y: (point.y - view.minY) / zoom))
-        } else if wasInView {
-            text.noteVoiceOverFocus(atViewPoint: nil)
         }
+        apply(change)
+    }
+
+    /// The page reported focus on one of its elements: while VoiceOver runs,
+    /// VoiceOver moved inside the text.
+    private func pageTookFocus() {
+        apply(presence.pageFocused(voiceOverRuns: UIAccessibility.isVoiceOverRunning))
+    }
+
+    /// Acts on a change of VoiceOver's place: once it has left the text, the
+    /// view catches up with the speech.
+    private func apply(_ change: FormattedTextFollowPolicy.VoiceOverPresence.Change?) {
+        guard change == .left else { return }
+        text?.noteVoiceOverFocus(atViewPoint: nil)
+    }
+
+    /// Whether a screen is presented over the one that holds `view` (a sheet
+    /// or an alert), which keeps VoiceOver to itself: the topmost screen
+    /// presented in `view`'s window does not hold `view`.
+    static func isCovered(_ view: UIView) -> Bool {
+        guard var top = view.window?.rootViewController else { return false }
+        while let presented = top.presentedViewController {
+            top = presented
+        }
+        return !view.isDescendant(of: top.view)
     }
 }
 

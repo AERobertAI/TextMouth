@@ -80,6 +80,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// `FormattedTextFollowPolicy.doubleTapSeconds`); nil where it can.
     var doubleTapSeconds: TimeInterval?
 
+    /// Told at each focus the page reports (a `focusin` in it). It is how
+    /// the iPhone, whose VoiceOver moves no keyboard focus, learns that
+    /// VoiceOver moved inside the text, where WebKit gives the paragraph
+    /// VoiceOver lands on the page's focus (`PhoneFormattedFocusWatcher`).
+    var pageTookFocus: () -> Void = {}
+
     /// The time, which a test sets.
     var now: () -> Date = { Date() }
 
@@ -280,7 +286,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         let generation = generation
         call("return textmouth.blockAtPoint(x, y)", ["x": Double(point.x), "y": Double(point.y)]) { [weak self] result in // l10n: no (script)
             guard let self, generation == self.generation else { return }
-            self.noteFocus(onBlock: (try? result.get()) as? Int ?? -1)
+            self.noteFocus(onBlock: (try? result.get()) as? Int ?? -1, byPoint: true)
         }
     }
 
@@ -458,6 +464,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             }
         case "focus": // l10n: no (a message's type)
             noteFocus(onBlock: block)
+            pageTookFocus()
         case "blur": // l10n: no (a message's type)
             focusLeft()
         case "scroll": // l10n: no (a message's type)
@@ -477,12 +484,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// Keyboard focus, or VoiceOver's cursor, came to `block` of the page
-    /// (-1 for anything else in it).
-    private func noteFocus(onBlock block: Int) {
+    /// (-1 for anything else in it): by the page's own focus, or `byPoint`,
+    /// the place the iPhone read from the frame of VoiceOver's element.
+    private func noteFocus(onBlock block: Int, byPoint: Bool = false) {
         focusedBlock = block >= 0 ? block : nil
         // The block's number alone, never its text: the hand tests read
-        // these lines to see whether VoiceOver's moves reach the app.
-        DiagnosticLog.event(.focus, "FORMATTED_FOCUS block=\(block)")
+        // these lines to see whether VoiceOver's moves reach the app, and
+        // by which way, which decides how phase 2 follows VoiceOver.
+        DiagnosticLog.event(.focus, "FORMATTED_FOCUS block=\(block)\(byPoint ? " by=point" : "")")
     }
 
     /// Focus left the view: catch up with speech.
