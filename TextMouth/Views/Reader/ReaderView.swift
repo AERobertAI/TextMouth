@@ -456,8 +456,8 @@ struct ReaderBookContent: View {
             FormattedTextArea(viewModel: viewModel, takesFocus: newTextTakesFocus)
                 .onAppear { newTextTakesFocus = false }
             #else
-            // The iPhone's formatted text is FR78's phase 1; its reader has
-            // a screen of its own and never draws this view.
+            // The iPhone's reader has a screen of its own, whose formatted
+            // text is `PhoneFormattedText`; it never draws this view.
             plainText
             #endif
         case .hidden:
