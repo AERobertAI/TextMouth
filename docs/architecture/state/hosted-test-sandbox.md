@@ -206,7 +206,7 @@ The microphone.
   Every other recording test hands the recorder an answer of its own (FakeMicrophonePermission) and a capture backend that writes CAF files of generated sound (FakeCaptureBackend), so the suite needs neither a microphone nor the permission.
 
 ## Speech a hosted test makes
-<!-- id: speech-hosted-test-makes; keys: B53, real-speech, silenceSpeechForTesting, silenceDirectSpeechForTesting, SpeechStopSameTurnProbeTests, speakers, stop before start; src: TextMouthProductionTests/SilentSpeechTestSupport.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift, TextMouthProductionTests/IntegrationTestSupport.swift, Scripts/test/trap-lint.py, TextMouth/Services/SpeechService.swift; status: incomplete; issues: FU38, FU41 -->
+<!-- id: speech-hosted-test-makes; keys: FU41, beep, NSBeep, AVSpeechSynthesizer, audible, mute, silent suite, hosted-sound; src: TextMouthProductionTests/SilentSpeechTestSupport.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift, TextMouthProductionTests/IntegrationTestSupport.swift, TextMouthProductionTests/SoundEffectTestSupport.swift, TextMouthProductionTests/ViewsAndWindowsTestSupport.swift, Scripts/test/trap-lint.py, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift; status: incomplete; issues: FU38 -->
 
 A real `SpeechService` that is asked to speak is heard through the speakers, and a stop sent in the turn of the speak is not trusted to prevent it: the synthesizer refuses a stop sent before it starts the utterance, then speaks it to its end ([why](media-playback-speech-stops.md)).
 A test did read its text aloud on the development Mac until its host was ended (B53).
