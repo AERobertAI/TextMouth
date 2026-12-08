@@ -277,6 +277,55 @@ final class FormattedTextFollowTests: XCTestCase {
         XCTAssertNil(Policy.part(.previous, of: text, from: whole))
     }
 
+    /// A paragraph longer than a part is cut between two words at each
+    /// part's far edge, and its parts still tile it both ways. A chapter one
+    /// character over the limit has a part after its first window, and one
+    /// at the limit is shown whole, with none (the app's limit is 200,000
+    /// characters; this test's is 400).
+    func testAParagraphLongerThanAPartIsCutBetweenWords() {
+        let paragraph = (0..<1_000).map { "w\($0)" }.joined(separator: " ")
+        let units = Array(paragraph.utf16)
+        let limit = 400
+        // Whether `edge` falls between two words: at an end of the text, or
+        // beside a space. Units are read only where the text has them, so a
+        // wrong part fails the test and never traps it.
+        func isBetweenWords(_ edge: Int) -> Bool {
+            if edge == 0 || edge == units.count { return true }
+            return [edge - 1, edge].contains { units.indices.contains($0) && units[$0] == 0x20 }
+        }
+
+        var window = Policy.window(in: paragraph, around: 0, maximumLength: limit)
+        var steps = 0
+        while let next = Policy.part(.next, of: paragraph, from: window, maximumLength: limit) {
+            XCTAssertEqual(next.lowerBound, window.upperBound, "text was left out or shown twice between two parts")
+            XCTAssertFalse(next.isEmpty)
+            XCTAssertLessThanOrEqual(next.count, limit)
+            XCTAssertTrue(isBetweenWords(next.upperBound), "Next part ends inside a word, at \(next.upperBound)")
+            window = next
+            steps += 1
+            if steps > units.count { break }
+        }
+        XCTAssertEqual(window.upperBound, units.count, "Next part never reached the paragraph's end")
+        while let previous = Policy.part(.previous, of: paragraph, from: window, maximumLength: limit) {
+            XCTAssertEqual(previous.upperBound, window.lowerBound, "text was left out or shown twice between two parts")
+            XCTAssertFalse(previous.isEmpty)
+            XCTAssertLessThanOrEqual(previous.count, limit)
+            XCTAssertTrue(isBetweenWords(previous.lowerBound), "Previous part begins inside a word, at \(previous.lowerBound)")
+            window = previous
+            steps -= 1
+            if steps < -units.count { break }
+        }
+        XCTAssertEqual(window.lowerBound, 0, "Previous part never reached the paragraph's start")
+
+        let over = String(paragraph.prefix(limit + 1))
+        let first = Policy.window(in: over, around: 0, maximumLength: limit)
+        XCTAssertLessThan(first.upperBound, limit + 1, "a chapter over the limit was shown whole")
+        XCTAssertEqual(Policy.part(.next, of: over, from: first, maximumLength: limit)?.upperBound, limit + 1)
+        let atLimit = String(paragraph.prefix(limit))
+        XCTAssertEqual(Policy.window(in: atLimit, around: 0, maximumLength: limit), 0..<limit)
+        XCTAssertNil(Policy.part(.next, of: atLimit, from: 0..<limit, maximumLength: limit))
+    }
+
     /// After Next part the view holds the part while it may not move (focus
     /// in it, or the seconds after the command), painting nothing of speech
     /// that is elsewhere; once it may move, it goes back to the speech.
