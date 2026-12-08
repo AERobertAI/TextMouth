@@ -99,6 +99,19 @@ final class ReaderUITests: TextMouthUITestCase {
 
     // MARK: - Show Text As (FR78)
 
+    /// The text book Show text as is tried on, its title its file's name.
+    /// Alice opens on its cover, a chapter with one picture and no words,
+    /// where neither way of showing the text has any to find, so this book's
+    /// first chapter is words alone.
+    private static let sampleTitle = "Show Text Sample"
+    /// Its text: two paragraphs, so the formatted text holds two blocks.
+    private static let sampleText = """
+        The ferry left the north pier at seven, its deck stacked with crates of oranges.
+
+        On the far bank a brass band was tuning up for the evening.
+
+        """
+
     /// Show text as starts at "Plain text" and each press shows the book's
     /// text the next way, in Book content's place:
     /// - "Formatted text": a web view holding the book's own words (its
@@ -107,7 +120,8 @@ final class ReaderUITests: TextMouthUITestCase {
     /// - "Plain text" again: the screen as it began.
     /// Play is reached in each. Nothing here sounds: the book stays paused.
     func testShowTextAsGoesThroughItsThreeWays() throws {
-        let app = try launchIntoTheReader()
+        let book = try writeFileToSend(named: "\(Self.sampleTitle).txt", data: Data(Self.sampleText.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: book)
         let button = app.buttons["Show text as"]
         XCTAssertTrue(button.appears(within: Self.patience), "No Show text as on the reader:\n\(app.debugDescription)")
         // The choice is kept between launches: put Plain text back whatever
@@ -148,14 +162,14 @@ final class ReaderUITests: TextMouthUITestCase {
         XCTAssertFalse(app.textViews["Book content"].exists, "The plain text shows while hidden")
         let hidden = try elementsInOrder(of: app)
         XCTAssertFalse(hidden.contains { $0.label == "Book content" }, "Book content is on the screen while hidden: \(Self.describe(hidden))")
-        assertOrder(["Library", Self.bookTitle] + Self.controls.dropFirst(), in: hidden)
+        assertOrder(["Library", Self.sampleTitle] + Self.controls.dropFirst(), in: hidden)
         XCTAssertTrue(app.buttons["Play"].isHittable, "Play cannot be reached with the text hidden")
         keepScreenshot(of: app, named: "Text hidden")
 
         // Plain text again.
         try press(button, expecting: "Plain text", in: app)
         XCTAssertTrue(app.textViews["Book content"].waitForExistence(timeout: Self.patience), "The plain text did not come back")
-        assertOrder(["Library", Self.bookTitle] + Self.controls, in: try elementsInOrder(of: app))
+        assertOrder(["Library", Self.sampleTitle] + Self.controls, in: try elementsInOrder(of: app))
         XCTAssertTrue(app.buttons["Play"].exists)
     }
 

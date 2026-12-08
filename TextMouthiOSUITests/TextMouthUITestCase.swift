@@ -96,6 +96,17 @@ class TextMouthUITestCase: XCTestCase {
         return app
     }
 
+    /// Writes `data` as a file named `name` to a folder of its own in the test's temporary folder, and returns its
+    /// path: a book to send the app (`launch(sendingBookAt:)`). The folder is removed as the test ends.
+    func writeFileToSend(named name: String, data: Data) throws -> String {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("sent-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let file = folder.appendingPathComponent(name)
+        try data.write(to: file)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return file.path
+    }
+
     /// Writes a silent 16-bit mono WAV file of `seconds` seconds, named `name`, to a folder of its own in the test's
     /// temporary folder, and returns its path: an audiobook to send the app, or a feed's episode, which makes no
     /// sound when it plays. The folder is removed as the test ends.
@@ -122,12 +133,7 @@ class TextMouthUITestCase: XCTestCase {
         append(16, bytes: 2)
         header.append(contentsOf: Array("data".utf8))
         append(dataSize, bytes: 4)
-        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("silent-wav-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appendingPathComponent(name)
-        try (header + Data(count: dataSize)).write(to: file)
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        return file.path
+        return try writeFileToSend(named: name, data: header + Data(count: dataSize))
     }
 
     /// The book's path in this test bundle, where project.yml copies it.
