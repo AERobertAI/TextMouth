@@ -162,9 +162,22 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private(set) var navigation: WKNavigation?
 
     /// Whether the page shown was loaded again after its web content process
-    /// ended. A page is loaded again once: one whose process ends after
-    /// every load would otherwise load forever.
-    private var reloadedAfterEnd = false
+    /// ended and has not become ready since. If its process ends again first,
+    /// the page cannot be shown: one whose process ends at every load would
+    /// otherwise load forever. Once ready, it has shown that it loads, and a
+    /// later end (the iPhone's system ends a page's process in the
+    /// background) loads it again.
+    private var reloadAwaitsReady = false
+
+    /// Whether the page shown waits to load again: its process ended while
+    /// the app could not load (`mayLoad`), and it loads once the app is
+    /// active (`appBecameActive()`).
+    private var owesReload = false
+
+    /// Whether a page may load now: false while the iPhone's app is in the
+    /// background, where the system suspends a page's process and may end
+    /// it again before it is ready. The platform's view answers.
+    var mayLoad: () -> Bool = { true }
 
     /// Whether the content rules are in the view.
     private var hasRules = false
@@ -344,7 +357,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         scrollsOnNextPaint = true
         focusedBlock = nil
         lastClick = nil
-        reloadedAfterEnd = false
+        reloadAwaitsReady = false
+        owesReload = false
         // The page this load replaces may still be loading, and WebKit's word
         // that it finished or failed may come before this load reaches
         // WebKit: that word is the old page's, not this one's, and the map
@@ -381,6 +395,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             let answer = (try? result.get()) as? [String: Any]
             if answer?["ok"] as? Bool == true { // l10n: no (the script's answer)
                 self.isReady = true
+                self.reloadAwaitsReady = false
                 self.follow()
             } else {
                 // A bug of the writer's or the script's: say so, and paint
@@ -531,20 +546,48 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// The page's web content process ended: WebKit ends one that takes too
-    /// much memory, and the system may end one under pressure. The view is
-    /// left blank, and each paint's call would fail and be logged, so the
-    /// page is loaded again, once; a page whose process ends again cannot be
-    /// shown.
+    /// much memory, and the system may end one under pressure, as the
+    /// iPhone's does in the background. The view is left blank, and each
+    /// paint's call would fail and be logged, so the page is loaded again:
+    /// now, or, while the app may not load, once it is active. A page whose
+    /// process ends again before its reload is ready cannot be shown.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        guard let shown else { return }
+        guard shown != nil else { return }
         DiagnosticLog.event(.playback, "FORMATTED_LOAD_FAILED: the page's web content process ended")
-        guard !reloadedAfterEnd, let chapter = reader?.chapter(shown.chapterIndex) else {
+        guard !reloadAwaitsReady else {
+            cannotShow()
+            return
+        }
+        guard mayLoad() else {
+            // Nothing is sent to the page that has gone, and no answer still
+            // on its way is taken for it, until it loads again.
+            isReady = false
+            navigation = nil
+            generation += 1
+            owesReload = true
+            return
+        }
+        reloadShownPage()
+    }
+
+    /// The app is active again, as the platform's view tells: a page whose
+    /// process ended while it was in the background loads again now.
+    func appBecameActive() {
+        guard owesReload else { return }
+        owesReload = false
+        reloadShownPage()
+    }
+
+    /// Loads the page shown again, at its window; a reader that no longer
+    /// has its chapter cannot show it.
+    private func reloadShownPage() {
+        guard let shown, let chapter = reader?.chapter(shown.chapterIndex) else {
             cannotShow()
             return
         }
         load(chapter, index: shown.chapterIndex, window: shown.window)
         // Set after load(), which clears it for each new page.
-        reloadedAfterEnd = true
+        reloadAwaitsReady = true
     }
 
     /// Whether `navigation` is the latest load's: not one a later load

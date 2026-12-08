@@ -146,6 +146,10 @@ final class PhoneFormattedFocusWatcher {
         text.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
         text.doubleTapSeconds = FormattedTextFollowPolicy.doubleTapSeconds
         text.pageTookFocus = { [weak self] in self?.pageTookFocus() }
+        // In the background the system suspends the page's process and may
+        // end it; a page whose process ended there loads once the app is
+        // active again.
+        text.mayLoad = { UIApplication.shared.applicationState != .background }
         guard observers.isEmpty else { return }
         // Each observer is told on the main queue, then claims the main
         // actor. Nothing of the notification crosses: the focused element is
@@ -155,9 +159,15 @@ final class PhoneFormattedFocusWatcher {
                 MainActor.assumeIsolated { self?.voiceOverMoved() }
             })
         }
+        observers.append(NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.text?.appBecameActive() }
+        })
     }
 
-    /// Stops hearing VoiceOver, and lets the screen sleep again.
+    /// Stops hearing VoiceOver and the app's return to the foreground, and
+    /// lets the screen sleep again.
     func stop() {
         for observer in observers {
             NotificationCenter.default.removeObserver(observer)
