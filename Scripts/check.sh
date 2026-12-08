@@ -56,7 +56,12 @@
 # the gate. Other tools' warnings, such as the linker's, and anything a test
 # prints are not Swift warnings, and package warnings never reach the logs:
 # Xcode builds packages with their warnings suppressed. A failing step names
-# the first five warnings; its log holds them all.
+# the first five warnings; its log holds them all. Nor is a warning XCTest
+# reports while a test runs, which names the test after "warning: ", as in
+# "<unknown>:0: warning: -[Module.Class testMethod] : Thread running at
+# User-interactive quality-of-service class waiting on a lower QoS thread":
+# the Thread Performance Checker's and XCTest's other runtime issues. Step 4
+# reports how many there were, by test class, without failing on them.
 #
 # Both builds start from scratch, because xcodebuild reports a file's
 # warnings only when it compiles that file. Before step 3 the gate removes
@@ -178,6 +183,11 @@ readonly APP_SIZE_WARNING_MB=30
 readonly APP_SIZE_LIMIT_MB=40
 # A line in which the Swift compiler reports a warning (see the header).
 readonly SWIFT_WARNING_PATTERN='^(.+\.swift:[0-9]+:[0-9]+|<unknown>:0): warning: '
+# A warning XCTest reports while a test runs (see the header): after
+# "warning: " it names the test, "-[Module.Class testMethod] : ". It may
+# begin "<unknown>:0:" as the compiler's own warnings do, so the Swift
+# warnings are found with this pattern's lines left out.
+readonly XCTEST_RUNTIME_WARNING_PATTERN=': warning: -\[[^] ]+ [^]]+\] : '
 # How many warnings a step that fails on them names.
 readonly WARNINGS_NAMED=5
 
@@ -464,14 +474,32 @@ remove_earlier_builds() {
 # swift_warnings <log>: prints each Swift warning in <log> once, in the order
 # the build first reported it, with the repository root left off its path.
 # A Release build compiles every file once for each architecture, so the
-# same warning can appear twice.
+# same warning can appear twice. XCTest's runtime warnings are left out.
 swift_warnings() {
   local line
   grep -E "$SWIFT_WARNING_PATTERN" "$1" 2>/dev/null |
+    grep -v -E "$XCTEST_RUNTIME_WARNING_PATTERN" |
     awk '!seen[$0]++' |
     while IFS= read -r line; do
       printf '%s\n' "${line#"$ROOT/"}"
     done
+}
+
+# report_xctest_runtime_warnings <log>: says how many warnings XCTest
+# reported while the tests in <log> ran, each counted once, and how many
+# came from each test class, most first. They are not Swift warnings, so
+# they never fail the gate; the report keeps them from passing unseen.
+report_xctest_runtime_warnings() {
+  local log=$1 warnings count
+  (( dry_run )) && return 0
+  [[ -f $log ]] || return 0
+  warnings=$(grep -E "$XCTEST_RUNTIME_WARNING_PATTERN" "$log" 2>/dev/null | awk '!seen[$0]++')
+  [[ -n $warnings ]] || return 0
+  count=$(grep -c '' <<<"$warnings")
+  detail "$(count_of "$count" "runtime warning") from XCTest in $log, which are not Swift warnings and do not fail the gate, by test class:"
+  detail_lines "| " "$(grep -o -E -- '-\[[^] ]+ ' <<<"$warnings" |
+    sed -E 's/^-\[//; s/ $//' | sort | uniq -c | sort -k1,1nr -k2,2 |
+    awk '{ printf "%s: %s\n", $2, $1 }')"
 }
 
 # require_no_swift_warnings <log>: says that the current step's build log
@@ -944,6 +972,7 @@ main() {
     run_step test yes make test "TEST_DERIVED_DATA=$DERIVED_DATA" PERFORMANCE_STRICT=1 || step_failed test $?
     report_tests
     report_performance
+    report_xctest_runtime_warnings "$LOG_DIR/test.log"
     require_no_swift_warnings "$LOG_DIR/test.log"
   fi
 

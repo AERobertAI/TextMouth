@@ -255,6 +255,9 @@ Run `make check` before merging.
 - builds Release and runs the hosted test suite, with the performance baselines tests measuring even on a busy Mac;
 - and fails on any Swift warning in either build, about concurrency or anything else, naming the first five.
 
+A warning XCTest reports while a test runs names the test (`-[Module.Class testMethod] :`), such as the Thread Performance Checker's warning that a thread waits on one of lower priority.
+It is no Swift warning: the hosted step counts those warnings by test class and doesn't fail on them.
+
 It also reports the size of the Release app it built, build/TextMouth.app, the app `make install` copies, counted as Finder counts it (the sizes of its files, a megabyte being a million bytes), as in "build/TextMouth.app is 17.9 MB (17,888,466 bytes), within the 30 MB limit".
 It warns, without failing, above 30 MB and fails above 40 MB, limits set once, as APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB in Scripts/check.sh, which `app-size.py` reads for the iPhone app too ([the gate's step](#the-iphone-app-in-the-gate)).
 It fails when either app ships a table of Apple's, or a `.lproj` folder without its `InfoPlist.strings` ([what the apps ship](localization.md#what-the-apps-ship)).
