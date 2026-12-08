@@ -113,9 +113,10 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - Cancel works while a big folder is read and packed, once the file being read is done; the progress counts nothing meanwhile.
   - An unpacked book that is damaged is refused in the words of its format's reader, such as "Reading its text failed: The EPUB package document could not be parsed."
   - A folder holding only an EPUB's package document, or only its mimetype file, has no container to read and is refused with "The EPUB is missing META-INF/container.xml."
-  - Choosing a folder named like a file, such as "Guide.epub", does not work in the window Import Folder… opens on a Mac with Apple Books installed, which treats it as a package, not a folder.
+  - A folder whose name ends in .epub, such as "Guide.epub", can't be chosen in the window Import Folder… opens, which chooses only folders: macOS shows such a folder as one file, since its Books app declares it a book.
+    Remove .epub from the folder's name to choose it; TextMouth tells the book by its files, not its name.
 - Not built yet: opening a book's package or index file with Open Book… does not import the whole unpacked book, a folder holding several unpacked books is refused, and an unpacked talking book is read as text, without its audio.
-- A folder that holds an eBraille book (a package.opf that says it is one) is recognized and refused with the same words as a folder with no book: TextMouth does not read eBraille yet.
+- TextMouth does not read eBraille books yet, and a folder that holds one (a package.opf that says it is one) is refused in words that are not true of it: the alert says the folder "holds no unpacked book and no audio tracks to import as one book", then lists its files.
 - A folder you import is never deleted or offered for deletion, whatever Storage settings say about originals, since it holds files that were not copied.
 - Deleting an original also refuses a folder, or a link to one, whatever asked for it: nothing is deleted or sent to the Trash, and the debug log records ORIGINAL_KEPT with the folder's name.
 - A folder that is a link (a symbolic link, such as `ln -s` makes) is read as the folder it points to, since you named it, and is imported as choosing that folder would be.
