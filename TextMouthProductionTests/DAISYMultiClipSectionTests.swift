@@ -214,8 +214,9 @@ final class DAISYMultiClipSectionTests: XCTestCase {
 
     /// A heading that the next heading starts at the same place as, such as
     /// a part's heading followed at once by its first chapter's, has no
-    /// audio of its own and is left out; the later heading plays it.
-    func testHeadingSharingItsStartWithTheNextIsLeftOut() throws {
+    /// audio of its own: the later heading's section plays it, and the
+    /// earlier heading opens that section.
+    func testHeadingSharingItsStartWithTheNextOpensItsSection() throws {
         let smil = """
         <?xml version="1.0" encoding="UTF-8"?>
         <smil xmlns="http://www.w3.org/2001/SMIL20/"><body><seq id="root">
@@ -230,6 +231,7 @@ final class DAISYMultiClipSectionTests: XCTestCase {
         )
 
         XCTAssertEqual(Self.describe(manifest.segments), ["Chapter 1: a.mp3 0.0–9.0"])
+        XCTAssertEqual(manifest.segments?.map(\.headingsBefore), [[AudioSectionHeading(title: "Part One", level: 1)]])
     }
 
     /// A heading whose SMIL file holds no audio is left out, as it always
@@ -379,7 +381,11 @@ final class DAISYMultiClipSectionTests: XCTestCase {
         XCTAssertEqual(index.chapters[1].audio?.duration, 2)
         XCTAssertEqual(index.chapters[1].audio?.clips?.count, 3)
         XCTAssertNil(index.validationFailure(for: .audio, audioBaseURL: audioDirectory))
-        XCTAssertEqual(index.restoredAudioSegments()?.last, survey)
+        // The index restores what playback needs, the title and every clip;
+        // the name clip stays in manifest.json.
+        let restored = try XCTUnwrap(index.restoredAudioSegments()?.last)
+        XCTAssertEqual(restored.title, survey.title)
+        XCTAssertEqual(restored.clips, survey.clips)
     }
 
     /// The converted heading, played as the reader plays it from its start,
@@ -499,7 +505,7 @@ final class DAISYMultiClipSectionTests: XCTestCase {
     /// order when nil), navigation.ncx naming each of `headings` (title and
     /// content source), and the SMIL files. With an audio extension, the
     /// book's audio folder also holds a stand-in file of each name.
-    private static func daisy3Files(
+    static func daisy3Files(
         headings: [(String, String)],
         smilFiles: [String: String],
         spine: [String]? = nil,
@@ -544,7 +550,7 @@ final class DAISYMultiClipSectionTests: XCTestCase {
 
     /// Stand-in audio for every file the fixtures name, in the folder
     /// `prefix`: conversion copies audio without decoding it.
-    private static func standInAudio(prefix: String, extension ext: String = "mp3") -> [String: String] {
+    static func standInAudio(prefix: String, extension ext: String = "mp3") -> [String: String] {
         let names = ["intro", "a", "b", "c", "d"]
         return Dictionary(uniqueKeysWithValues: names.map { ("\(prefix)\($0).\(ext)", "stand-in audio \($0)") })
     }
@@ -552,7 +558,7 @@ final class DAISYMultiClipSectionTests: XCTestCase {
     /// A DAISY 3 SMIL file of one `par` per clip, each with its ID, its
     /// audio file in the book's audio folder, and its start and end in
     /// seconds, written as DAISY 3 clock values.
-    private static func smil(_ clips: [(String, String, Double, Double)]) -> String {
+    static func smil(_ clips: [(String, String, Double, Double)]) -> String {
         let pars = clips.map { id, file, start, end in
             "<par id=\"\(id)\"><text src=\"book.xml#\(id)\"/>"
                 + "<audio src=\"../audio/\(file)\" clipBegin=\"\(clock(start))\" clipEnd=\"\(clock(end))\"/></par>"
@@ -567,7 +573,7 @@ final class DAISYMultiClipSectionTests: XCTestCase {
 
     /// A DAISY 2.02 SMIL file of one `par` per clip, its audio beside it and
     /// its times written as "npt" values.
-    private static func smil202(_ clips: [(String, String, Double, Double)]) -> String {
+    static func smil202(_ clips: [(String, String, Double, Double)]) -> String {
         let pars = clips.map { id, file, start, end in
             "<par endsync=\"last\" id=\"\(id)\"><text src=\"content.html#\(id)\"/>"
                 + "<audio src=\"\(file)\" clip-begin=\"npt=\(String(format: "%.3f", start))s\" "
