@@ -93,6 +93,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
   - [Picture description tests](docs/developer/testing-pictures.md): the `pictures` area and its classes.
   - [RAR reader tests](docs/developer/testing-rar.md): the `rar` area, the corpus, and the hostile-bytes tests.
   - [Tar and Zstandard tests](docs/developer/testing-tar.md): the `tar` and `zstd` areas and samples.
+  - [Formatted Book content tests](docs/developer/testing-formatted-text.md): the `formatted` area and its printed lines.
   - [Tests on GitHub Actions](docs/developer/testing-github.md): the runner, and how it differs.
   - [Tests on GitHub Actions: safety](docs/developer/testing-github-safety.md): what the workflow may read and push.
   - [Testing the iPhone app](docs/developer/testing-iphone.md): the phone area, the two iOS test targets.
