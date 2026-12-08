@@ -11,7 +11,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 <!-- id: formatted-text-choice; keys: BookContentMode, Show Text As, Option-Command-R, textShown, bookContentMode, ReaderBookContent, audiobook; src: TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneReaderModel.swift -->
 
 - `BookContentMode` is plain, formatted, or hidden.
-  `SettingsViewModel.bookContentMode` holds the choice for every reader on a device, in the preference `bookContentMode`, which `ConfigService.localStoreKeys` keeps out of config.json: a Mac and an iPhone choose apart.
+  `SettingsViewModel.bookContentMode` holds the choice for every reader on a device, in the preference `bookContentMode`, which `ConfigService.AppConfig.Portability.localStoreKeys` keeps out of config.json: a Mac and an iPhone choose apart.
 - An audiobook shows plain text whatever the choice (`shown(forAudiobook:)`).
   The Mac's switching key and the iPhone's button still answer, saying "Plain text".
 - The Mac's `ReaderBookContent` (`ReaderView.swift`) draws the text shown and answers the four commands, each posted as a notification that `ReaderViewModel.acceptsCommand` routes to the reader of the window it came from.
@@ -30,7 +30,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - A blank line ends a block: a `p` that keeps its white space, a heading where a `Heading` of the chapter starts at its first character and spells its text, or a `figure` whose caption is a picture's words.
   A block with nothing to see or hear (`XMLEscaping.showsNothing`) is left out.
 - The invariant: each block's text in the page is the reading text at the block's offsets, unit for unit.
-  So the writer puts no white space between tags, and escapes with `XMLEscaping.lengthKeepingHTML`, which writes a carriage return as a character reference and NUL as U+FFFD, where `XMLEscaping.text` would leave them out.
+  So the writer puts no white space between tags, and escapes with `XMLEscaping.lengthKeepingHTML`, which leaves nothing out, as `XMLEscaping.text` leaves out what XML forbids.
+  It writes a carriage return as `&#13;`, since the HTML parser turns a raw one into a line feed and a carriage return with its line feed into one character, and NUL, which the parser drops, as U+FFFD.
   A test holds it on every book of `TestData/`.
 - The map is each block's start and length, sent to the script after the load and never put in the page.
   A page break is a labelled `span` whose visible number is hidden from assistive technology and stands outside the map.
@@ -61,13 +62,14 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   There is no live region and no timer: the reader's own refresh drives each paint.
 - The page paints two ranges with CSS Custom Highlight, the sentence and the word, and moves `aria-current="location"` to the sentence's block, the one change it makes to the page.
   The two look different without color, with a light, a dark, and a higher-contrast form.
-- `FormattedTextFollowPolicy` holds the Mac's rules and `SpokenSentencePolicy`, outside `TextMouth/Phone/`, the four shared with the iPhone's plain text: `highlightFollows`, `isTouchScrolling`, `touchQuietInterval` (5 seconds after a person's own scroll), and `spokenSentence`.
+- `FormattedTextFollowPolicy` holds the formatted text's rules on both apps.
+  `SpokenSentencePolicy`, outside `TextMouth/Phone/`, holds the four shared with the iPhone's plain text: `highlightFollows`, `isTouchScrolling`, `touchQuietInterval` (5 seconds after a person's own scroll), and `spokenSentence`.
   It was moved there because the Mac must never reach into `Phone/` (`IOSBranchTests`).
 - The sentence is sought only inside the block that holds the place.
   Otherwise a heading with no full stop would run on into the next paragraph, and text with no full stop (Chinese, Japanese, Hindi, Thai) would be rescanned to the chapter's end at every block.
 - A chapter longer than `maximumWindowLength` (200,000 units) shows a window of whole paragraphs around the place (`VisibleTextWindowPolicy.bounds`), and loads another only when focus is outside the view.
   The size is an estimate from the design's probe; phase 0's measurements on GitHub (`FORMATTED_MEASURE`) loaded 1,000,000 units in about 170 ms with 49 MB in the web process, and 3,400,000 in about 520 ms with 131 MB.
-- If the script finds a block whose text is not as long as the map says, it answers `FORMATTED_MAP_MISMATCH`: the highlights stop rather than paint the wrong words, and the view says "Formatted text can't follow the speech in this chapter."
+- If the script finds a block whose text is not as long as the map says, the coordinator logs `FORMATTED_MAP_MISMATCH`: the highlights stop rather than paint the wrong words, and the view says "Formatted text can't follow the speech in this chapter."
 - Planned (FR78): the setting that moves VoiceOver to the spoken paragraph, the one that plays from VoiceOver's place (`noteVoiceOverFocus` and `goToSpokenPassage` are its hooks), Previous part and Next part for long chapters, and a setting for how much of the book the page shows.
 
 ## Reloads and failures
@@ -87,7 +89,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 <!-- id: formatted-text-focus; keys: focusIsInView, focusBlock, ReaderControlsFocus, PhoneFormattedFocusWatcher, FORMATTED_FOCUS, blockAtPoint, double tap, Control-Tab; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift; status: incomplete; issues: FR78 -->
 
 - The coordinator moves focus only for a command of the person's: `focusSpokenBlock` (a switch that came from VoiceOver in the plain text), `focusLastOrSpokenBlock` (Control-Tab into the page), and `goToSpokenPassage`.
-  A focused block is a block with `tabindex` that the script's `focusBlock` focuses; VoiceOver's cursor follows keyboard focus on the Mac.
+  A focused block is a block with `tabindex` that the script's `focusBlock` focuses; on the Mac, VoiceOver's cursor follows keyboard focus while VoiceOver Utility's "Synchronize keyboard focus and VoiceOver cursor" is on, as it is by default.
 - On the Mac, "in the view" is the window's first responder being the web view or a view inside it (`FormattedTextView.holdsFocus`).
   `BookContentMode.move(focusIsInContent:)` decides Control-Tab: to Play from the page, into the page or the plain text from anywhere else, and a spoken "Book content is hidden." with no text.
 - `ReaderControlsFocus.place` gives the keyboard up first (AppKit's makeFirstResponder with no view), then focuses Play: SwiftUI draws Play, and a web view left as first responder would count as holding focus and never follow again.
@@ -100,10 +102,10 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   `FORMATTED_FOCUS` logs the block, with `by=point` when it was read from a frame.
   `PhoneReaderModel.goToSpokenPassage` waits 0.35 seconds so the closing Book Actions menu doesn't take focus back, and only for the same book.
 - Pressing a paragraph while the book is paused plays from its start: on the Mac a double click or VoiceOver's press, on the iPhone every click with VoiceOver on and a second tap within 0.4 seconds (an estimate) without it.
-  It counts the book as opened, as Listen from Here does.
+  On the iPhone it plays through `PhoneReaderModel.listen`, Listen from Here's way in, so the book counts as opened.
 - Each iPhone reader has its own view and coordinator (`.id` of the reader), so a book that takes the screen's place never gets the last book's page.
-- Unverified on a real iPhone with VoiceOver:
-  - that `UIAccessibility.focusedElement` is readable inside web content, and that VoiceOver follows the page's `focus()` after a layout change;
-  - the two-finger double tap in the text, and the swipes from the text to Play.
-  On the Mac, Control-Tab after VoiceOver was moved to Play by hand, with its keyboard-follows-cursor setting off, goes to Play again, since the web view keeps the keyboard.
+- Unverified on a real iPhone with VoiceOver, so left to hand checks:
+  - that `UIAccessibility.focusedElement` is readable inside web content, so the view holds still under VoiceOver, and that VoiceOver follows the page's `focus()` after a layout change, as Go to Spoken Passage needs;
+  - what VoiceOver's double tap on a paragraph sends the page, the two-finger double tap in the text, and the swipes from the text to Play.
+- On the Mac the view knows only where the keyboard is, so with "Synchronize keyboard focus and VoiceOver cursor" off it may scroll under VoiceOver, and Control-Tab after VoiceOver was moved to Play by hand goes to Play again, since the web view keeps the keyboard; neither is checked by hand.
 - Control-Tab into the plain text moves VoiceOver only (`@AccessibilityFocusState`); with VoiceOver off it does nothing there, since the plain text is no Tab stop.
