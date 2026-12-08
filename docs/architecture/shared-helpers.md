@@ -325,6 +325,10 @@ XMLEscaping.attribute(_:) is for a double-quoted attribute whose line breaks mus
 XMLEscaping.markup(_:) is for markup that an HTML or XML parser reads, in content or in a double-quoted attribute where a tab or line break may stay: it does what text(_:) does, and writes " as &quot;.
 Every character XML 1.0 forbids is left out, but a vertical tab and a form feed, which are white space and each become a space, so the words they kept apart stay apart; it walks scalars, as a parser reads.
 The feed, OPML, SSML, and export writers use it (see [Known duplication](known-duplication.md) for the one copy left).
+XMLEscaping.lengthKeepingHTML(_:) is for the formatted Book content's page (FR78, [the page](formatted-text.md)): an HTML parser reads back text exactly as long as the text, unit for unit, so offsets into the reading text are offsets into the page.
+It escapes as text(_:) does, writes a carriage return as `&#13;` (a raw one becomes a line feed, and with its line feed one character), and NUL as U+FFFD, and leaves out nothing, so it is not for XML.
+XMLEscaping.showsNothing(_:) is whether a scalar shows nothing: white space of any width, or a format character such as a zero-width space or a left-to-right mark.
+XMLEscaping.hasVisibleText(_:) and the page writer's blank rule both ask it, so a block of em spaces or right-to-left marks is no paragraph.
 
 ## MarkdownNesting
 <!-- id: markdownnesting; keys: block quote depth, list depth, stack overflow, nested lists; src: TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Export/MarkdownNestingWording.swift -->

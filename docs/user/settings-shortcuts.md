@@ -57,6 +57,7 @@ Reset to Defaults, at the foot of the tab, asks first, in an alert, "Reset Keybo
 Works in, a pop-up button on the row of each action that can work in more than one kind of window, sets where its shortcuts work: Every window, Library windows, or Reader windows.
 Its label is "Works in", its value the choice, as in "Library windows" on New from Text…'s row, and its hint "Choosing makes the shortcut yours; Reset to Default restores where it works by default."
 By default New from Text… works in Library windows and Show Sleep Timer in reader windows, so Shift-Command-T is each one's in its own kind of window.
+The formatted text's three actions work in reader windows by default too (see [Switching the text, Control-Tab, and Go to Spoken Passage](#switching-the-text-control-tab-and-go-to-spoken-passage)).
 Import Folder… and Add Feed… always work in Library windows, and Copy Reading Position and Search in Book in reader windows, where their menus are; the audio editor's actions work in its windows, and the New Recording window's buttons in that window.
 Every other action works by default in every window but an audio editor's, though a File menu command that works in every window, as Open Book… and New Recording… do by default, works in an audio editor's window too, as menus do, and any menu command works when no window is open.
 So such a command's key is its own in an editor's window too: giving it a key an editor action has takes the key from that action, as in "Command + S, recorded for Open Book… Taken from Audio Editor: Save."
@@ -146,6 +147,17 @@ Its menu item exists only while sync is on (see [Syncing your library between yo
 
 Next in Folder and Previous in Folder, under Navigation, go to the next or the previous item of the reader's folder or feed (see [Reader windows](reader-book-end.md)).
 Like Next in Reading List and Previous in Reading List, they have no keys until you give them some, and they work in every window but an audio editor's by default, though the Navigate menu offers them in a reader window alone.
+
+### Switching the text, Control-Tab, and Go to Spoken Passage
+<!-- id: shortcuts-formatted-text-actions; keys: Switch Formatted and Plain Text, Option-Command-R, Move Between Book Content and Playback Controls, Control-Tab, Go to Spoken Passage, Panels, Navigation, FR78; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift -->
+
+Three actions belong to the formatted text (see [Reader windows](reader-windows.md#formatted-text-and-show-text-as)), and all three work in reader windows by default.
+- Switch Formatted and Plain Text, under Panels, has Option-Command-R.
+- Move Between Book Content and Playback Controls, under Panels, has Control-Tab and Control-Shift-Tab.
+  A sheet keeps those two keys for its own controls, so a sheet in front takes them whatever you record here.
+- Go to Spoken Passage, under Navigation, has no key until you give it one, and the Navigate menu has it too.
+
+Each is changed, recorded, and reset like any other shortcut.
 
 ## Keys a text field keeps
 <!-- id: keys-text-field-keeps; keys: search field, Command-Delete, text editing keys, Control-A, field focus; src: TextMouth/Models/TextEditingKeys.swift, TextMouth/Services/KeyboardShortcutManager.swift -->

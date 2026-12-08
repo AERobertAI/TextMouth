@@ -15,6 +15,7 @@ After Back and the title, VoiceOver passes these, one swipe each:
 - Where Am I?, Navigation unit, and Speed.
 - Add bookmark, Bookmarks, and Headings.
 - Go To, Return, and Book Actions.
+- Show text as, last.
 
 Play is adjustable: swipe up or down on it to move forward or back by the navigation unit, which can be a heading, so the reader has no Previous Heading or Next Heading buttons.
 Skip backward and Skip forward make the same moves.
@@ -33,11 +34,12 @@ It is the main area of the screen, about twelve lines by default (see Settings f
 - While the book plays, a new passage replaces the text about every 10 seconds, under the same rules.
 
 ## Book Actions and the Sleep Timer
-<!-- id: iphone-reader-book-actions; keys: menu, Sleep Timer, Reset Timer, Cancel Timer, shake, Search in Book, Voice, focus; src: TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneShakeRestart.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift -->
+<!-- id: iphone-reader-book-actions; keys: menu, Sleep Timer, Reset Timer, Cancel Timer, shake, Search in Book, Voice, focus; src: TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneShakeRestart.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Phone/PhoneReaderState.swift -->
 
 - Book Actions is a menu: double tap it, then choose Search in Book, Sleep Timer, Voice, Book Info, or Export this book.
   Each opens its sheet, and when the sheet closes, VoiceOver's focus returns to Book Actions.
-- Edit Audio… follows Export this book, for the audiobooks whose Library row offers it and by the same rule; Describe Pictures…, for a book with pictures to describe, follows it.
+- In a text book, Go to Spoken Passage follows Export this book and opens no sheet: it takes VoiceOver to the paragraph being spoken (see Show text as, below).
+- Edit Audio… follows Export this book, for the audiobooks whose Library row offers it and by the same rule; Describe Pictures…, for a book with pictures to describe, comes after them.
   Neither opens a sheet of the reader's.
   Edit Audio… closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
   See [Editing audio](editing-audio.md).
@@ -49,6 +51,44 @@ It is the main area of the screen, about twelve lines by default (see Settings f
 - Within a minute after a timer ends by itself, shaking the iPhone starts the same timer again and plays the book.
   This works anywhere a book is open while TextMouth is in front, and Settings' Shake to restart the timer switch, which is on, turns it off.
   A timer you cancelled is not restarted by a shake.
+
+## Show text as
+<!-- id: iphone-reader-show-text-as; keys: Formatted text, Plain text, Hidden, web view, paragraph, Go to Spoken Passage, page language; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift; status: planned; issues: FR78 -->
+
+Show text as is the last button on the screen, after Book Actions.
+VoiceOver reads it as "Show text as, Plain text, button", and each double tap changes the value to the next of three: Plain text, Formatted text, Hidden, and back to Plain text.
+Its choice is kept on this iPhone, not synced, and it is the same for every book.
+Plain text, until you choose, is the text described under Book content above.
+
+- Formatted text takes Book content's place, at the same height.
+  VoiceOver reads it as a web page named Book content: one element to a paragraph, and each heading on the headings rotor.
+  A page break reads as "Page 12, page break".
+  The sentence being spoken has a light background and the word a darker one with an underline, so they differ without color, in light and dark mode and with Increase Contrast.
+  They move with the speech, and the text scrolls to keep them in view.
+  While VoiceOver is in the text, and for 5 seconds after you scroll it, the text holds still: it neither scrolls nor loads another chapter or another part of this one, and the highlights move on only while the speech stays in the part shown.
+  Unlike the plain text, it holds still even with Follow in Braille on.
+- Hidden removes Book content from the screen, so Play's row comes first.
+  Nothing else moves, and VoiceOver stays on Show text as.
+- When the book names its language, each paragraph and heading says it, so VoiceOver reads the book in a voice for that language.
+  A book that names none says none, and VoiceOver reads it as it reads any text that names no language.
+- With the book paused, double tapping a paragraph plays from its start.
+  Without VoiceOver, tap a paragraph twice within 0.4 seconds.
+- Go to Spoken Passage, in Book Actions, scrolls the text to the paragraph being spoken and puts VoiceOver on it.
+  In plain text or Hidden it says "Go to Spoken Passage works in formatted text."
+  Nothing else moves VoiceOver.
+- An audiobook has no text to format: Show text as stays, and pressing it says "Plain text".
+- While a book is loading, or locked behind a password, the plain text's words stand in place of formatted text.
+- If the page can't be shown, it says "Formatted text can't be shown." under Book content, and if its highlight can't follow the speech in a chapter, "Formatted text can't follow the speech in this chapter."
+  The book goes on playing, and Plain text shows it as before.
+
+Not yet built (FR78): settings to move VoiceOver with the speech and to play from where VoiceOver is, so that today only the speech moves the highlight, never VoiceOver.
+A long chapter shows a window of up to 200,000 characters around the place, without Previous part and Next part buttons.
+Links, a book's own style and markup, and show notes in the page come in later phases.
+The formatted text has not yet been tried on an iPhone with VoiceOver, so these are still to be checked by hand:
+- whether the text holds still while VoiceOver is in it;
+- whether a double tap on a paragraph plays from it, and a two-finger double tap plays and pauses from inside the text;
+- whether Go to Spoken Passage puts VoiceOver on the paragraph;
+- how many swipes it takes to go from the text to Play in a long chapter.
 
 ## Settings for the reader
 <!-- id: iphone-reader-settings; keys: Book content height, Short, Medium, Tall, Hide skip buttons, Shake to restart the timer; src: TextMouth/Phone/PhoneBookContentHeight.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneDefaults.swift -->

@@ -46,6 +46,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 - [Media playback](docs/architecture/state/media-playback.md)
   - [Speech starts after a stop or a pause](docs/architecture/state/media-playback-speech-stops.md)
   - [Voices](docs/architecture/state/voices.md)
+- [The formatted Book content](docs/architecture/formatted-text.md): the web page, its map, and focus.
 - [Timers and statistics](docs/architecture/state/timers-and-statistics.md)
 - [Windows](docs/architecture/state/windows.md)
   - [Windows: sheets, search, Speak Info](docs/architecture/state/windows-sheets.md)
@@ -73,6 +74,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Kindle books](docs/architecture/state/imports-kindle.md): KFX, MOBI 6, and KF8.
   - [Braille files](docs/architecture/state/imports-braille.md): BRF, BRL, PEF, and BARD braille books, and their records.
   - [Braille tables](docs/architecture/state/imports-braille-tables.md): the translator helper, the table check, and the guess.
+  - [eBraille books](docs/architecture/state/imports-ebraille.md): the eBraille reader, built and not yet imported.
   - [Braille table pack](docs/architecture/state/braille-table-pack.md): the catalog, the pack, the unpacker, and the lists.
   - [Text in other encodings](docs/architecture/state/imports-text-encodings.md): finding and guessing the encoding.
   - [Choosing the encoding](docs/architecture/state/imports-text-encoding-choice.md): the listener's way to mend a guess.

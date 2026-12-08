@@ -4,9 +4,11 @@
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 
 ## AudioSegment and AudioClipChain
-<!-- id: audiosegment-audioclipchain; keys: chapter time, file time, split audio, offset; src: TextMouth/Parsers/AudioSegment.swift, TextMouth/Services/AudioPlaybackService.swift -->
+<!-- id: audiosegment-audioclipchain; keys: chapter time, file time, split audio, offset; src: TextMouth/Parsers/AudioSegment.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/AudioBookParser.swift -->
 
 AudioSegment and AudioClipChain (Parsers/AudioSegment.swift, Services/AudioPlaybackService.swift): a segmented chapter's clips, never an empty list, and the one conversion between a time in the chapter and a time in a clip's file.
+A section also carries its heading's `level` (clamped to 1 to 6), a `nameClip` (the audio that speaks the heading's name), and `headingsBefore` (`AudioSectionHeading`s that begin where it does, which a part whose first chapter starts with it needs); nothing plays a `nameClip` yet.
+`AudioBookParser.headings(of:chapterIndex:)` makes a section's headings at the chapter's start, dropping an earlier one with the identity of a later, since the Headings list keys by `Heading.id` and traps on a repeat.
 
 ## TimeLeftEstimate and WorkTiming
 <!-- id: timeleftestimate-worktiming; keys: ETA, time remaining, rounding; src: TextMouth/Models/TimeLeftEstimate.swift, TextMouth/Models/ImportProgressWording.swift -->

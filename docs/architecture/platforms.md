@@ -35,7 +35,7 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
     - the window controllers of the Record window and the audio editor, and the audio editor's Edit menu and launcher;
     - the Search Library window (`LibrarySearch/LibrarySearchWindowController` and `LibrarySearchWindowView`);
     - and QuitNotice, VoiceOverFocus, ReadOnlyTextArea, SilentKeyEquivalent, SwitchedWindowFocus, LogsInFinder, and `Reader/WindowAccessor`.
-- `TextMouth/Platform/iOS/` holds what only the iPhone's targets compile: the iPhone app's own code (its app and scene delegates, views, and services), IOSUnavailable, and a stand-in for each Mac-only type that shared code still names, in folders that mirror the Mac's.
+- `TextMouth/Platform/iOS/` holds what only the iPhone's targets compile: the iPhone app's own code (its app and scene delegates, views, and services), IOSUnavailable, and a stand-in for each Mac-only type shared code still names, in folders that mirror the Mac's.
   The iPhone's plain types, the ones that import no UIKit, are in the shared folder `TextMouth/Phone/` instead, so the Mac's tests reach them.
   A stand-in's file name ends `+iOS` and starts with the comment `// Phase 0 stand-in:`, which says what the Mac version does and what iOS does instead.
 
@@ -114,8 +114,8 @@ One limit: it pools the removed lines of all the files, so a real deletion of a 
 The final review of phase 0 read the 13 files it listed with a stricter matcher and found nothing hidden.
 
 In phase 0 the projection read 105 changed Swift files, of which 92 are unchanged for the Mac.
-The other 13 are new shared code that only tests and aliases use (the portable XML tree and the three shared files directly in `Platform/`), the three declarations split out unchanged, which add only their imports and an `extension` line, and four closures reflowed around a `#if`.
-Each of the four closures is a one-line default or argument made into a closure so that an `#if` has a place to sit (LibrarySessionLease's quit, ReadingStatsService's workspace notifications, LibraryViewModel's reveal in Finder, and ContentView's Quit): the Mac still runs the same statement.
+The other 13 are new shared code that only tests and aliases use (the portable XML tree and the three shared files directly in `Platform/`), the three declarations split out unchanged, adding only imports and an `extension` line, and four closures reflowed around a `#if`.
+Each of the four closures is a one-line default or argument made into a closure for an `#if` to sit in (LibrarySessionLease's quit, ReadingStatsService's workspace notifications, LibraryViewModel's reveal in Finder, and ContentView's Quit), and the Mac runs the same statement.
 
 ## The iOS stand-ins and IOSUnavailable
 <!-- id: ios-stand-ins-iosunavailable; keys: stub, Mac-only types, not available on iPhone, no-op, fallback, UIKit stand-in; status: incomplete; issues: FR34; src: TextMouth/Platform/iOS/Parsers/IOSUnavailable.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Platform/iOS/Services/OrphanedConversionSweep+iOS.swift, TextMouth/Platform/iOS/Services/PackageFileEditing+iOS.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/iOS/Services/BookManifestEditor+iOS.swift, TextMouth/Platform/iOS/Services/NowPlayingService+iOS.swift, TextMouth/Platform/iOS/Services/NSAccessibilityPriorityLevel+iOS.swift, TextMouth/Platform/iOS/App/FrontWindowKind+iOS.swift, TextMouth/Platform/iOS/Views/Reader/WindowAccessor+iOS.swift, TextMouth/Platform/iOS/Views/SilentKeyEquivalent+iOS.swift, TextMouth/Platform/iOS/Views/SwitchedWindowFocus+iOS.swift, TextMouth/Platform/iOS/Views/LogsInFinder+iOS.swift, TextMouth/Platform/iOS/Views/VoiceOverFocus+iOS.swift, TextMouth/Platform/iOS/Views/ReadOnlyTextArea+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorLauncher+iOS.swift, TextMouth/Platform/iOS/Views/AudioEditor/AudioEditorWindowController+iOS.swift, TextMouth/Platform/iOS/Views/Recording/RecordingWindowController+iOS.swift, TextMouth/Platform/iOS/Models/FunctionKeyConstants+iOS.swift, TextMouth/Platform/iOS/Parsers/UIFontDescriptorSymbolicTraits+iOS.swift, TextMouth/Platform/iOS/Windows/PlatformWindow+iOS.swift, TextMouth/Services/RecordingCaptureBackend.swift, TextMouth/Services/AudioEditing/FFmpeg.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Platform/macOS/Services/Export/WordDocExportWriter.swift -->
@@ -130,8 +130,8 @@ Each of the four closures is a one-line default or argument made into a closure 
   - `feature(_:)` takes an English phrase that completes "… is not available on iPhone yet", for the callers that have not converted (ImportAudioConverter and three more).
 - The stand-ins phase 1 inherits, by what they stand in for:
   - Helper programs: WatchedProcess throws `IOSUnavailable` from `run`, `runCapturingOutput`, and `runStreaming` and has no memory reading; OrphanedConversionSweep does nothing.
-    The only document reading that needs textutil, and so a helper, is a compound-file Word document older than Word 6, which iOS therefore refuses with "Converting this kind of file isn't available on iPhone yet."
-    Every other document format reads on iOS through TextMouth's own readers, which are shared code with no AppKit and no process: rich text and RTFD, Word 6 to Word 2003, Word, OpenDocument text, Word 2003 XML, MOBI, and KFX (see [Imports](state/imports.md)).
+    The only document reading that needs textutil, and so a helper, is a compound-file Word document older than Word 6, which iOS refuses with "Converting this kind of file isn't available on iPhone yet."
+    Every other document format reads on iOS through TextMouth's own shared readers, with no AppKit and no process: rich text and RTFD, Word 6 to Word 2003, Word, OpenDocument text, Word 2003 XML, MOBI, and KFX (see [Imports](state/imports.md)).
   - Editing in another app: PackageFileEditing's workspace opener throws, and BookTextEditor and BookManifestEditor start no session (`canEditText` is false).
   - Windows and keys:
     - WindowAccessor reports no window;
@@ -194,19 +194,20 @@ So phase 0 added a portable tree that has the part of the interface those reader
   On iOS it throws `IOSUnavailable` for "Saving a book's details into its EPUB file".
 
 ## Where the iPhone differs
-<!-- id: where-iphone-differs; keys: fenced tests, shared tests, simulator, Core Foundation, XMLParser, Licenses folder, LAME licence; src: project.yml, TextMouthProductionTests/TextEncodingCatalogTests.swift, TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouthProductionTests/BundledLicenseTests.swift, TextMouthProductionTests/ImportRefusalTestSupport.swift; status: incomplete; issues: QN01 -->
+<!-- id: where-iphone-differs; keys: fenced tests, shared tests, simulator, Core Foundation, XMLParser, Licenses folder, LAME licence; src: project.yml, TextMouthProductionTests/TextEncodingCatalogTests.swift, TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouthProductionTests/BundledLicenseTests.swift, TextMouthProductionTests/ImportRefusalTestSupport.swift; status: incomplete; issues: QN01, FU39, FU40 -->
 
-The Mac's tests that the iPhone's unit bundle shares (see [Testing the iPhone app](../developer/testing-iphone.md)) found these.
+The Mac's tests that the iPhone's unit bundle shares ([Testing the iPhone app](../developer/testing-iphone.md)) found these.
 Each is fenced with `#if os(macOS)` unless it says otherwise.
 
 - iPhone lists keep titles as written whatever the leading-articles setting (`LeadingArticlesSortTests` 3), as `LibraryViewModel.leadingArticles` says.
-- Core Foundation on iOS names GBK "cp936" and has 36 distinct encodings, not 37, so the IANA round trip fails (`TextEncodingCatalogTests` 2).
-- `XMLParser`'s error code for a package document that is not XML is 111 on iOS and 4 on the Mac (`EPUBStructureFailureTests` 1).
-- In the simulator a case-variant package fails with "file already exists" (`FolderDuplicateRepairTests` 1), cause unknown.
-- The iPhone's runtime detection reads a launch request, by design (`PhoneLaunchRequestTests` 1).
-- An import's refusal alert is titled "Nothing Imported" on iOS and has no title on the Mac, by design; `ImportRefusalTestSupport` expects each, for the 10 EPUB and DOCX refusal tests.
-- Not a fence: `BundledLicenseTests` stays Mac-only, and the iPhone's Licenses folder (the libraries it links and the code its readers follow) is checked by `BundledLicenseIOSTests`.
+- Core Foundation on iOS names GBK "cp936" and has 36 distinct encodings, not 37, so the IANA round trip fails (`TextEncodingCatalogTests`).
+- `XMLParser`'s error code for a package document that is not XML is 111 on iOS and 4 on the Mac (`EPUBStructureFailureTests`).
+- In the simulator a case-variant package fails with "file already exists" (`FolderDuplicateRepairTests`), cause unknown.
+- The iPhone's runtime detection reads a launch request, by design (`PhoneLaunchRequestTests`).
+- An import's refusal alert is titled "Nothing Imported" on iOS and has no title on the Mac, by design; `ImportRefusalTestSupport` expects each in the 10 EPUB and DOCX refusal tests.
+- Not a fence: `BundledLicenseTests` stays Mac-only, and `BundledLicenseIOSTests` checks the iPhone's Licenses folder (the libraries it links and the code its readers follow).
   An in-app notice naming the LGPL libraries, beside that folder, is not built (QN01).
+- Folder import and the eBraille reader have no iPhone tests (FU39, FU40).
 
 ## The iPhone app
 <!-- id: iphone-app; keys: interface spec, hand-check list, phone code; src: TextMouth/Phone/PhoneSession.swift -->

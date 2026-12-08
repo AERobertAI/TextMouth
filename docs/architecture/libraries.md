@@ -32,7 +32,8 @@ From the bottom up, with the folders each takes (under `TextMouth/`) and what it
   It imports no other library.
 - **TextMouthArchives** (`Archives`): the decompressors (RAR, 7z, tar with gzip, bzip2 and xz, Zstandard, and PPMd), the ZIP central directory and its decryptor, `ArchiveBudget` and its limits, and the stand-in that unpacks an archive into a ZIP.
   It imports Base, ZIPFoundation, and the system's bzip2.
-- **TextMouthParsers** (`Parsers`, `Phone/Parsers`, and on the iPhone `Platform/iOS/Parsers`): the reader of every format, `BookFormat`, `DocumentContent`, and what the readers share.
+- **TextMouthParsers** (`Parsers`, `Phone/Parsers`, and on the iPhone `Platform/iOS/Parsers`): the reader of every format, `BookFormat`, `DocumentContent`, and what the readers share, such as `PublicationFolder`.
+  It tells an unpacked book's folder by its marker files and packs it, and `BookFormat.detect` asks it.
   It imports Base, Archives, SwiftSoup, ZIPFoundation, and cmark-gfm.
 - **TextMouthFeeds** (`Feeds`): the feed, OPML, and JSON Feed readers, feed discovery, dates, and the feed network and transfers.
 - **TextMouthSearch** (`Search`): the engines of Search in Book and Search Library, and the matcher they share (`BookTextSearch`).

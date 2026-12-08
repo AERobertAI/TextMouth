@@ -113,7 +113,7 @@ With TEST_RUNNER_TEXTMOUTH_KEEP_SANDBOX=1, a run keeps its sandbox for you to lo
 
 - GitHub's macOS runner, where the gate's suite runs for every push to main and every pull request from this repository, skips more tests than the development Mac.
   [The make check gate](building.md#the-make-check-gate) says in what ways that suite is weaker than `make check` here.
-  It skips the 14 of `Scripts/agents/runner-skips.conf` (see [Tests on GitHub Actions](testing-github.md)), and the following.
+  It skips the entries of `Scripts/agents/runner-skips.conf` (see [Tests on GitHub Actions](testing-github.md)), and the following.
   There SwiftUI builds no accessibility structure, a hosted window exposes none of its AppKit controls to accessibility.
   Keyboard navigation is off there until `Scripts/agents/runner_settings.py` turns it on, so most tests that need it run.
   So the kinds of test above that read accessibility skip rather than fail, as do the opt-in tests and benchmarks.

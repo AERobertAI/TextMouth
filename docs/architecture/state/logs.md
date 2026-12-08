@@ -116,6 +116,17 @@ The diagnostic logs.
   -  FEED_ITEM_MOVED_TO_LIBRARY, FEED_MOVE_TO_LIBRARY_FAILED, FEED_MOVE_TO_LIBRARY_PUT_OFF, FEED_DOWNLOADS_RETURN, FEED_DOWNLOADS_RETURNED, FEED_DOWNLOAD_RETURN_FAILED, FEED_RECORD_ABSENT, and FEED_RECORD_BACK, for moves of downloads into their feeds, into the library, and back from a gone feed;
   - and FEED_DELETED, FEED_DELETE_PUT_OFF, FEED_DELETE_STOPPED, FEED_DELETE_REFUSED, FEED_DELETE_FOLDER_LEFT, and FEED_DELETE_FOLDER_KEPT, for Delete Feed… (FR14).
 
+### Log tags: the formatted Book content
+<!-- id: log-tags-formatted-text; keys: FORMATTED_RULES_FAILED, FORMATTED_LOAD_FAILED, FORMATTED_MAP_MISMATCH, FORMATTED_SCRIPT_FAILED, FORMATTED_FOCUS, formatted text; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
+
+- The formatted Book content (FR78; [the page](../formatted-text.md)), every tag pinned:
+  - FORMATTED_RULES_FAILED, in the app category, for content rules that WebKit gave no list for or failed to compile: no page loads, and the view says it can't be shown;
+  - FORMATTED_LOAD_FAILED, in playback, for a page whose load failed, or whose web content process ended;
+  - FORMATTED_MAP_MISMATCH, in playback, for a block whose text in the page is not as long as the writer's map says, with the counts only (block, expected, found, blocks) and whether the script answered, so the highlights stop;
+  - FORMATTED_SCRIPT_FAILED, in playback, for a call of the page's script that failed, with a system error's words;
+  - and FORMATTED_FOCUS, in focus, for keyboard focus, or on the iPhone VoiceOver's, reaching a block, with its number, never its text, and `by=point` where it was read from VoiceOver's frame: the hand tests read it.
+- Tests print other FORMATTED_ lines that are not log lines (see [Tests of the formatted Book content](../../developer/testing-formatted-text.md)).
+
 ### Log tags: export, edited text, nesting, search, and encodings
 <!-- id: log-tags-export-text-encodings; keys: BOOK_EXPORT, TEXT_EDIT_ADOPTED, MOVE_SHEET_SHOWN, MARKDOWN_NESTING_KEPT_RAW, LIBRARY_SEARCH_PREPARATION, TEXT_ENCODING_CHANGED; src: TextMouth/Services/BookExportService.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
 
