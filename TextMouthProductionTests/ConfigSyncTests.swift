@@ -1184,6 +1184,8 @@ final class ConfigSyncTests: XCTestCase {
             "includeSpeedWithTimes": true,
             "showsPageInReader": false,
             "saysPageInWhereAmI": false,
+            "highlightsEachWord": false,
+            "playsFromVoiceOverPlace": true,
             // Shortcuts, text, and sounds, kept by their services.
             "keyboardShortcutEdits": try XCTUnwrap(shortcuts.storedData),
             "shortcutDoublePressSeconds": 1.2,

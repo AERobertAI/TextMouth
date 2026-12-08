@@ -316,6 +316,12 @@ final class ConfigService: ObservableObject {
         /// Whether Where Am I?'s summaries say the page being read (PG04),
         /// such as "Page 112 of 300", for a book with pages.
         var saysPageInWhereAmI: Bool?
+        /// Whether formatted text paints the word being spoken as well as
+        /// its sentence (Highlight each word, FR78).
+        var highlightsEachWord: Bool?
+        /// Whether Play, asked for from the paragraph VoiceOver is on in
+        /// formatted text, starts there (Play from VoiceOver's place, FR78).
+        var playsFromVoiceOverPlace: Bool?
         /// Whether sound effects play.
         var soundEffectsEnabled: Bool?
         /// How loud sound effects play, from 0 to 1, written to the
@@ -569,6 +575,8 @@ final class ConfigService: ObservableObject {
             includeSpeedWithTimes = fields.optionalFlag(.includeSpeedWithTimes)
             showsPageInReader = fields.optionalFlag(.showsPageInReader)
             saysPageInWhereAmI = fields.optionalFlag(.saysPageInWhereAmI)
+            highlightsEachWord = fields.optionalFlag(.highlightsEachWord)
+            playsFromVoiceOverPlace = fields.optionalFlag(.playsFromVoiceOverPlace)
             soundEffectsEnabled = fields.optionalFlag(.soundEffectsEnabled)
             soundEffectsVolume = fields.optionalNumber(.soundEffectsVolume, rule: SettingsPolicy.soundEffectsVolume)
             soundEffectAssignments = fields.entries(
@@ -691,7 +699,7 @@ final class ConfigService: ObservableObject {
                     "autoPlayOnNavigate", "endOfBookBehavior", "nextBookWindow", "sleepFadeOutDuration", "sleepTimerAutoClose",
                     "playbackNavigationUnitControlMode", "showBookmarkInPlaybackControls",
                     "showSpeedInPlaybackControls", "showExportInReaderToolbar", "includeSpeedWithTimes",
-                    "showsPageInReader", "saysPageInWhereAmI",
+                    "showsPageInReader", "saysPageInWhereAmI", "highlightsEachWord", "playsFromVoiceOverPlace",
                 ])
                 // Shortcuts: the record of the ones the user edited (FR12),
                 // which the file lists with every other action's defaults,
@@ -804,10 +812,16 @@ final class ConfigService: ObservableObject {
             ///   text, as Formatted Text, Plain Text, or not at all
             ///   (`BookContentMode`, FR78): a choice for this screen, which
             ///   a Mac and a phone make apart.
+            /// - `movesVoiceOverToSpokenParagraph`: whether VoiceOver moves on
+            ///   with the speech in the book's text
+            ///   (`FormattedTextFollowPolicy.movesVoiceOverPreference`, FR78):
+            ///   a choice about this device's VoiceOver and braille display,
+            ///   as the iPhone's Follow in Braille, which it replaced, was.
             static let localStoreKeys = DataDirectoryPreferences.keys
                 + [LibrarySessionLease.macIDPreference.key, "sleepTimer.lastUsedDuration", "NSQuitAlwaysKeepsWindows"]
                 + [BookTextEditor.explainedPreference.key, BookManifestEditor.explainedPreference.key]
                 + [LibraryViewModel.finishedBooksAtEndKey, BookContentMode.preference.key]
+                + [FormattedTextFollowPolicy.movesVoiceOverPreference.key]
                 + SyncPreferences.keys
 
             /// Pairs each key with the config.json field of the same name.
