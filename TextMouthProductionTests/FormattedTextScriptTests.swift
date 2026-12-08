@@ -406,7 +406,8 @@ final class FormattedTextScriptTests: XCTestCase {
     /// While the app may not load (the iPhone in the background), a page
     /// whose process ended takes no paints and loads nothing; it loads once
     /// the app is active again, and only then. An app that becomes active
-    /// with no page owed loads nothing.
+    /// with no page owed loads nothing, and a reload under way whose process
+    /// ends in the background is put off, not given up.
     func testAPageWhoseProcessEndsInTheBackgroundLoadsOnceTheAppIsActive() async throws {
         let sample = Fixtures.sample()
         let host = FormattedTextHost(chapters: [sample.chapter])
@@ -437,6 +438,20 @@ final class FormattedTextScriptTests: XCTestCase {
         host.coordinator.appBecameActive()
         _ = await host.wait(1) { host.settled.count > 2 }
         XCTAssertEqual(host.settled, [true, true], "an app become active with no page owed loaded one")
+
+        // A reload under way, its process ended in the background before it
+        // was ready: the system's doing, so the reload is put off, never
+        // given up for a page whose process ends at every load.
+        delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
+        mayLoad = false
+        delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
+        XCTAssertNil(host.coordinator.problem, "an end in the background gave the page up")
+        mayLoad = true
+        host.coordinator.appBecameActive()
+        let reloadedAgain = await host.wait { host.settled.count == 3 }
+        XCTAssertTrue(reloadedAgain, "the page put off in the background did not load once the app was active")
+        XCTAssertEqual(host.settled, [true, true, true])
+        XCTAssertNil(host.coordinator.problem)
     }
 
     /// The page the coordinator loads declares the language its reader
