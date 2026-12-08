@@ -92,7 +92,7 @@ Details: [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
 - A document of these kinds saved with a password is added locked or refused, as the Word documents are.
 
 ## DAISY and braille books
-<!-- id: formats-list-daisy-braille; keys: DAISY, DTBook, NIMAS, BRF, BRL, PEF, braille; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift; status: incomplete; issues: FR33 -->
+<!-- id: formats-list-daisy-braille; keys: DAISY, DTBook, NIMAS, BRF, BRL, PEF, braille; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/EBraillePackage.swift; status: incomplete; issues: FR33, FMT40 -->
 
 Details: [DAISY and braille books](reads-daisy-and-braille.md).
 
@@ -101,6 +101,8 @@ Details: [DAISY and braille books](reads-daisy-and-braille.md).
 - BRF braille file (.brf): the text, translated back from braille by liblouis, in the braille code that TextMouth guesses or you choose, with pages; iPhone: yes, with the tables the app carries for many languages; Tested with made samples.
 - BRL braille file (.brl): the same, with no pages, since it has no page layout; iPhone: yes, as BRF; Basic, since its layout was inferred from a guide and not checked against real files.
 - PEF braille file (.pef): the same, with pages; iPhone: yes, as BRF; Tested with made samples.
+- eBraille book (.ebrl, or its folder): not read yet.
+  An .ebrl file is refused as an unsupported file format, and an eBraille folder, which Import Folder… recognizes, is refused as a folder with no book.
 - BARD braille book (a .bopf package with its BRF volumes, its folder, or its ZIP): one braille book, a heading for each volume, its title, author, and braille code from the package; iPhone: yes for the ZIP or the folder, not for a lone .bopf; Tested with real files.
 - The iPhone reads braille books with the table chosen in the Braille section of its Settings, and has no Braille Code pop-up yet, and a book that needs one of a Mac's own tables the iPhone lacks is refused there (see [DAISY and braille books](reads-daisy-and-braille.md)).
 
@@ -128,7 +130,7 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
 - What a file holds decides, not its name, so an Ogg file named .m4a is converted all the same.
 
 ## Playlists, manifests, and packages
-<!-- id: formats-list-playlists-packages; keys: M3U, M3U8, ZIP, manifest.json, folder of tracks, TextMouth package, tmb, Nero chapters; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: formats-list-playlists-packages; keys: M3U, M3U8, ZIP, manifest.json, folder of tracks, TextMouth package, tmb, unpacked EPUB; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/PublicationFolder.swift; status: incomplete; issues: FR79 -->
 
 Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-manifest.md), and [Transcripts, feeds, and packages](reads-transcripts-and-feeds.md).
 
@@ -142,6 +144,8 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - ZIP of audio tracks (.zip): one book with a heading for each track; iPhone: yes, except for tracks that need converting; Tested with made samples.
 - manifest.json in such a ZIP: the book's name and author, the tracks' order and titles, groups, and pauses; iPhone: yes; Tested with made samples.
 - Folder of audio files: one book of its tracks, in their order; iPhone: yes, except for tracks that need converting; Tested with made samples.
+- Book kept unpacked in a folder, chosen with Import Folder… (an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file, unzipped): the book the files make, as the file itself reads; iPhone: yes, but its tests run on the Mac only; Tested with made samples.
+  Not yet: opening its package or index file with Open Book… for the whole book, a folder holding several such books, and an unpacked talking book's audio.
 - DAISY audio book in a ZIP: one audiobook whose sections are headings; iPhone: yes; Tested with made samples.
 - TextMouth package (.tmb): a book TextMouth already describes, with its place and bookmarks; iPhone: yes; Tested with made samples.
 
