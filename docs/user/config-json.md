@@ -58,6 +58,7 @@ Playback: skipForwardUnit, skipBackwardUnit, shiftSkipForwardUnit, shiftSkipBack
 <!-- id: shortcuts-settings; keys: keyboardShortcuts, worksIn, shortcutDoublePressSeconds, hotkeys, key names, twice; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/ShortcutEdits.swift -->
 
 Shortcuts: keyboardShortcuts, an object naming every action as Settings shows it, the audio editor's and the New Recording window's with their group's name first, as in "Audio Editor: Play / Pause" and "New Recording: Stop".
+The three actions of the formatted text are "Switch Formatted and Plain Text", "Move Between Book Content and Playback Controls", and "Go to Spoken Passage", which has no keys until you give it some.
 TextMouth reads a name in any letter case, and one ending in "…" with three periods or none.
 It still reads the names earlier versions wrote, as in "Recording Window: Stop" for the New Recording window's buttons and "Add Bookmark" for the bookmark command, now Toggle Bookmark in the menu, the Shortcuts tab, and config.json, writing only the new names.
 An action whose shortcuts you changed (see the Shortcuts tab, under [Finding your way around](settings-shortcuts.md)) is a list of its shortcuts, written like `option+shift+command+b`, as in "Release Media Controls": ["shift+r"], and an empty list leaves it without a shortcut.
@@ -284,6 +285,7 @@ What stays out of config.json:
 - this Mac's identifier for the Sessions folder,
 - whether Edit Text has explained itself on this Mac (editTextExplained),
 - whether this Mac has made the one-time move of finished books to their ends (library.finishedBooksAtEndVersion),
+- how this Mac's reader windows show a book's text, the View menu's Show Text As (bookContentMode), which each device keeps for itself,
 - the copy of every action's shortcuts that earlier versions saved, which TextMouth reads once to make the record of the ones you changed (customKeyboardBindings),
 - and the hidden switch for trace logging.
 
