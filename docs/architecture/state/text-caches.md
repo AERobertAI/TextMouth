@@ -8,6 +8,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 content.md: each text book's text cache, its text as Markdown.
 A transcribed audiobook's content.md is its transcript's text instead (see [Transcripts](package-records-places-and-files.md)).
+An eBraille book's `EBrailleReader.markdown(of:table:)` is meant to write both its cache and its direct parse, but nothing calls it yet, so no eBraille book has a cache (see [eBraille books](imports-ebraille.md)).
 - Owner: MarkdownCacheService.
   The format's version is MarkdownCacheService.currentCacheVersion ("3.0.7"), and a book whose recorded cacheFormatVersion is older (SemanticVersion.isOutdated, which judges the metadata reader's version the same way; see [Metadata reader version](package-records.md)) is extracted again.
 - Who may write it: MarkdownCacheService, which writes a new cache only after extraction succeeds and replaces the old one atomically (writeCache), and, through Edit Text, the user's own editor (see [Edited text](text-caches-rereads-edits.md)).
