@@ -196,6 +196,9 @@ final class PhoneFormattedFocusWatcher {
             viewIsCovered: Self.isCovered(webView)
         )
         let change = presence.land(landing)
+        // VoiceOver went to another control: a focus still waiting for a
+        // loading page must not bring it back (B57).
+        if landing == .outside { text.focusWentElsewhere() }
         if case .inText(let point) = landing {
             // From the screen to the web view, then to the page, which is
             // scaled by the scroll view's zoom (1, since the page fixes its

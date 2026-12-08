@@ -138,6 +138,33 @@ enum FormattedTextFollowPolicy {
         )
     }
 
+    // MARK: - A Focus That Waits for Its Page
+
+    /// Whether a focus asked for while a page loaded is still given once
+    /// the page is ready (B57): only if the person has not moved elsewhere
+    /// in between, since giving it then would pull the keyboard, and
+    /// VoiceOver with it, back into the text.
+    ///
+    /// They moved elsewhere when the view's window is no longer the one
+    /// they work in, or when a view outside the text holds the keyboard that
+    /// did not hold it when the focus was asked for. A keyboard that went
+    /// from a view to no view moved nowhere: the text a switch replaced
+    /// gives the keyboard up as it goes.
+    ///
+    /// - Parameters:
+    ///   - windowIsActive: Whether the view's window is the key window.
+    ///   - keyboardHolderAtRequest: The view outside the text that held the
+    ///     keyboard when the focus was asked for, or nil.
+    ///   - keyboardHolderNow: The view outside the text that holds it now,
+    ///     or nil.
+    static func pendingFocusStands(
+        windowIsActive: Bool,
+        keyboardHolderAtRequest: ObjectIdentifier?,
+        keyboardHolderNow: ObjectIdentifier?
+    ) -> Bool {
+        windowIsActive && (keyboardHolderNow == nil || keyboardHolderNow == keyboardHolderAtRequest)
+    }
+
     // MARK: - Where VoiceOver Is, on the iPhone
 
     /// Where an element VoiceOver landed on stands, for the iPhone's formatted

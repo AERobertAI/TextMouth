@@ -74,6 +74,19 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Gives the web view keyboard focus. The platform's view does it.
     var takeKeyboardFocus: () -> Void = {}
 
+    /// The view that holds the keyboard, when one outside the text does; nil
+    /// when none does, or the text itself. Asked when a focus is put off
+    /// until its page is ready and again when it is, to tell whether the
+    /// person moved elsewhere in between (B57). The Mac's view answers; the
+    /// iPhone, which has no keyboard focus, tells of VoiceOver's moves
+    /// instead (`focusWentElsewhere()`).
+    var keyboardHolderElsewhere: () -> ObjectIdentifier? = { nil }
+
+    /// Whether the view's window is the one the person works in: a focus put
+    /// off until a page is ready is not given in a window they have left
+    /// (B57). The Mac's view answers.
+    var windowIsActive: () -> Bool = { true }
+
     /// Whether VoiceOver runs, where its press of a paragraph comes as a
     /// plain click (the iPhone); false where the page tells a press from a
     /// click itself (the Mac, by the click's `detail`).
@@ -143,8 +156,17 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// The block the view takes focus on once its page is ready
     /// (`focusSpokenBlock()` or `focusLastOrSpokenBlock()` asked before
-    /// then); nil when none is owed.
-    private var focusWhenReady: FocusTarget?
+    /// then), with the view that held the keyboard elsewhere when it was
+    /// asked; nil when none is owed. The newest request replaces an older
+    /// one, and it is dropped when focus moves elsewhere before the page is
+    /// ready (`focusWentElsewhere()`, `settled()`).
+    private var focusWhenReady: (target: FocusTarget, keyboardHolder: ObjectIdentifier?)?
+
+    /// Whether a focus waits for the page to be ready: the person asked for
+    /// focus in the text, so a command that asks where focus is counts it as
+    /// in the text already (Control-Tab pressed twice while a page loads
+    /// goes in and out again).
+    var owesFocus: Bool { focusWhenReady != nil }
 
     /// Whether the follow rules are passed over for one step, because a
     /// command of the person's own moves the view (`goToSpokenPassage()`).
@@ -265,11 +287,20 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         focusSpokenBlock()
     }
 
+    /// Focus went somewhere else than the text, by a command of the app's
+    /// (Control-Tab to the controls) or by a move of VoiceOver's the
+    /// platform's view saw: a focus still waiting for its page is dropped,
+    /// so the page's readiness never pulls focus back (B57).
+    func focusWentElsewhere() {
+        focusWhenReady = nil
+    }
+
     /// Gives the view keyboard focus, on `target`'s block where the page
-    /// shown has it; asked while a page loads, it waits for the page.
+    /// shown has it; asked while a page loads, it waits for the page, in
+    /// place of any focus that waited already.
     private func focus(_ target: FocusTarget) {
         guard isReady || problem != nil else {
-            focusWhenReady = target
+            focusWhenReady = (target, keyboardHolderElsewhere())
             return
         }
         focusWhenReady = nil
@@ -416,9 +447,20 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// Ends a load, ready or with a problem: gives the view the focus a
-    /// switch asked for while the page loaded, and tells a waiting test.
+    /// command asked for while the page loaded, unless the person has moved
+    /// elsewhere since (`FormattedTextFollowPolicy.pendingFocusStands`), and
+    /// tells a waiting test.
     private func settled() {
-        if let target = focusWhenReady { focus(target) }
+        if let pending = focusWhenReady {
+            focusWhenReady = nil
+            if FormattedTextFollowPolicy.pendingFocusStands(
+                windowIsActive: windowIsActive(),
+                keyboardHolderAtRequest: pending.keyboardHolder,
+                keyboardHolderNow: keyboardHolderElsewhere()
+            ) {
+                focus(pending.target)
+            }
+        }
         onSettled?(isReady)
     }
 
