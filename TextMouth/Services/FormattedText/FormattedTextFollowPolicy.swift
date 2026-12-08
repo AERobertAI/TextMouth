@@ -138,6 +138,137 @@ enum FormattedTextFollowPolicy {
         )
     }
 
+    // MARK: - Where VoiceOver Is, on the iPhone
+
+    /// Where an element VoiceOver landed on stands, for the iPhone's formatted
+    /// text (`voiceOverLanding(focused:view:viewIsCovered:)`).
+    enum VoiceOverLanding: Equatable, Sendable {
+        /// On the text, at this point of the screen: the middle of the part
+        /// of the element the view shows, which the page's script turns into
+        /// a block (`blockAtPoint`).
+        case inText(CGPoint)
+        /// Off the text: on another control, or on a screen over the reader.
+        case outside
+        /// Somewhere the app cannot place: VoiceOver runs, but no element the
+        /// app can read a frame of is focused, as when VoiceOver is on an
+        /// element of WebKit's own process. The view holds still, as with
+        /// VoiceOver in the text, since it may be.
+        case unknown
+    }
+
+    /// Where the element VoiceOver focused stands, by its frame.
+    ///
+    /// The iPhone's VoiceOver moves no keyboard focus, so the app is told
+    /// which element VoiceOver focused
+    /// (`UIAccessibility.elementFocusedNotification`) and compares frames.
+    /// - While a screen covers the reader (a sheet or an alert), VoiceOver
+    ///   is on that screen, not in the text, wherever its element lies.
+    /// - With no element, or one with no frame, the place is unknown, and
+    ///   the view holds still: VoiceOver may be in the text, on an element
+    ///   the app cannot read. (Taken for "outside", as before, the view
+    ///   would scroll under VoiceOver as speech moved.)
+    /// - The element is in the text when its frame lies within the view's
+    ///   width and shares some of its height: a paragraph taller than the
+    ///   view, or scrolled half out of it, is still in it, while Play, right
+    ///   under the view, is not.
+    ///
+    /// - Parameters:
+    ///   - focused: The frame of the element VoiceOver focused, in screen
+    ///     coordinates; nil when there is none the app can read.
+    ///   - view: The web view's frame, in screen coordinates.
+    ///   - viewIsCovered: Whether a screen is presented over the reader.
+    static func voiceOverLanding(focused: CGRect?, view: CGRect, viewIsCovered: Bool) -> VoiceOverLanding {
+        guard !viewIsCovered else { return .outside }
+        guard let focused, !focused.isEmpty else { return .unknown }
+        guard !view.isEmpty, focused.minX >= view.minX - frameSlack, focused.maxX <= view.maxX + frameSlack else {
+            return .outside
+        }
+        let shared = focused.intersection(view)
+        guard !shared.isNull, shared.height >= 1 else { return .outside }
+        return .inText(CGPoint(x: shared.midX, y: shared.midY))
+    }
+
+    /// Whether the iPhone's VoiceOver is in the formatted text, from the two
+    /// kinds of news the app gets of it: VoiceOver's landings, read by
+    /// `voiceOverLanding(focused:view:viewIsCovered:)`, and the focus the
+    /// page reports. The page's focus is how a move of VoiceOver's inside
+    /// web content reaches the app if WebKit gives the paragraph VoiceOver
+    /// lands on the page's focus, as the Mac's probe saw (unverified on an
+    /// iPhone). Each piece of news replaces the last.
+    struct VoiceOverPresence: Equatable, Sendable {
+        /// A change of place, which the platform's view acts on.
+        enum Change: Equatable, Sendable {
+            /// VoiceOver came into the text.
+            case entered
+            /// VoiceOver left the text.
+            case left
+        }
+
+        /// Whether VoiceOver is in the text, as far as the app can tell.
+        private(set) var isInText = false
+
+        /// VoiceOver landed: in the text, or where the app cannot tell, it is
+        /// in; elsewhere it is out. Nil says VoiceOver is off, so out.
+        /// Returns the change, if the place changed.
+        mutating func land(_ landing: VoiceOverLanding?) -> Change? {
+            switch landing {
+            case .inText?, .unknown?: return set(true)
+            case .outside?, nil: return set(false)
+            }
+        }
+
+        /// The page reported focus on one of its elements: VoiceOver is in
+        /// the text, while it runs. Without VoiceOver it says nothing, since
+        /// a finger's tap gives a paragraph the page's focus too.
+        mutating func pageFocused(voiceOverRuns: Bool) -> Change? {
+            voiceOverRuns ? set(true) : nil
+        }
+
+        /// Puts VoiceOver in or out of the text, and returns the change.
+        private mutating func set(_ inText: Bool) -> Change? {
+            guard inText != isInText else { return nil }
+            isInText = inText
+            return inText ? .entered : .left
+        }
+    }
+
+    /// How far, in points, a focused element's sides may stand outside the
+    /// view's and still count as within its width: a rounding's worth.
+    static let frameSlack: CGFloat = 1
+
+    // MARK: - Clicks
+
+    /// How long after a tap on a paragraph a second tap on it makes a double
+    /// tap, on the iPhone, where the page gets each tap as a click of its
+    /// own. An estimate: UIKit does not publish its own double-tap time.
+    static let doubleTapSeconds: TimeInterval = 0.4
+
+    /// Whether a single click on a paragraph counts as activating it.
+    ///
+    /// - While VoiceOver runs where its press comes as a plain click (the
+    ///   iPhone), every click does: a touch's click and VoiceOver's look
+    ///   alike, and with VoiceOver on, a click is its double tap.
+    /// - Otherwise only a second click on the same paragraph within
+    ///   `doubleTapSeconds` does, where the page cannot count taps itself;
+    ///   where it can (the Mac, by the click's `detail`), none does.
+    ///
+    /// - Parameters:
+    ///   - voiceOverRuns: Whether VoiceOver runs and presses by plain clicks.
+    ///   - secondsSinceClickOnBlock: How long ago the same paragraph was
+    ///     last clicked once; nil when the last click was elsewhere, or
+    ///     there was none.
+    ///   - doubleTapSeconds: The double tap's time, or nil where the page
+    ///     counts taps itself.
+    static func clickActivates(
+        voiceOverRuns: Bool,
+        secondsSinceClickOnBlock: TimeInterval?,
+        doubleTapSeconds: TimeInterval?
+    ) -> Bool {
+        if voiceOverRuns { return true }
+        guard let doubleTapSeconds, let secondsSinceClickOnBlock else { return false }
+        return secondsSinceClickOnBlock >= 0 && secondsSinceClickOnBlock <= doubleTapSeconds
+    }
+
     /// What the view does about a place.
     enum Step: Equatable, Sendable {
         /// Write and load `window` of the place's chapter.

@@ -13,4 +13,19 @@ extension ReaderViewModel {
             keyWindow: PlatformApplication.keyWindow
         )
     }
+
+    /// Go to Spoken Passage (FR78): where this reader shows formatted text,
+    /// the view comes to the place speech is at and keyboard focus, which
+    /// VoiceOver follows, goes to the paragraph there; anywhere else (plain
+    /// text, no text, an audiobook) the command says where it works. The
+    /// Mac's Navigate menu and shortcut and the iPhone's Book Actions menu
+    /// both come here.
+    func goToSpokenPassage() {
+        let shown = settingsViewModel.bookContentMode.shown(forAudiobook: isAudioBook)
+        guard shown == .formatted, let formattedText else {
+            VoiceOverAnnouncer.announce(BookContentWording.spokenPassageNeedsFormattedText, from: hostWindow)
+            return
+        }
+        formattedText.goToSpokenPassage()
+    }
 }

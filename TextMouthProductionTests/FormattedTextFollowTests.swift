@@ -181,6 +181,129 @@ final class FormattedTextFollowTests: XCTestCase {
         }
     }
 
+    // MARK: - Where VoiceOver Is, on the iPhone
+
+    /// A web view 300 points wide and 400 tall, 100 points down the screen.
+    private let view = CGRect(x: 20, y: 100, width: 300, height: 400)
+
+    /// Where VoiceOver landed, by `view` and nothing over it.
+    private func landing(_ focused: CGRect?) -> Policy.VoiceOverLanding {
+        Policy.voiceOverLanding(focused: focused, view: view, viewIsCovered: false)
+    }
+
+    /// VoiceOver is in the text when the element it focused lies within the
+    /// view's width and shares some of its height; the point is the middle
+    /// of the part of the element the view shows.
+    func testVoiceOverIsInTheTextWhileItsElementIsInTheView() {
+        // A paragraph wholly inside.
+        XCTAssertEqual(landing(CGRect(x: 36, y: 150, width: 268, height: 60)), .inText(CGPoint(x: 170, y: 180)))
+        // A paragraph taller than the view, scrolled so it runs past both ends.
+        XCTAssertEqual(landing(CGRect(x: 36, y: 40, width: 268, height: 900)), .inText(CGPoint(x: 170, y: 300)))
+        // A paragraph half scrolled out at the top: the part still shown.
+        XCTAssertEqual(landing(CGRect(x: 36, y: 60, width: 268, height: 80)), .inText(CGPoint(x: 170, y: 120)))
+        // The web area itself.
+        XCTAssertEqual(landing(view), .inText(CGPoint(x: 170, y: 300)))
+        // A side a rounding's worth outside still counts.
+        XCTAssertEqual(landing(CGRect(x: 19.5, y: 150, width: 301, height: 60)), .inText(CGPoint(x: 170, y: 180)))
+    }
+
+    /// VoiceOver is outside the text on Play, right under the view; on a
+    /// control wider than the view; on an element scrolled out of it or
+    /// touching it by less than a point; and while the view is not laid out.
+    func testVoiceOverIsOutsideTheTextEverywhereElse() {
+        // Play's row, 12 points under the view.
+        XCTAssertEqual(landing(CGRect(x: 20, y: 512, width: 300, height: 88)), .outside)
+        // The title bar above it.
+        XCTAssertEqual(landing(CGRect(x: 0, y: 44, width: 340, height: 44)), .outside)
+        // Something that overlaps the view's height but is wider than it.
+        XCTAssertEqual(landing(CGRect(x: 0, y: 0, width: 340, height: 700)), .outside)
+        // A paragraph scrolled wholly out, above and below.
+        XCTAssertEqual(landing(CGRect(x: 36, y: 10, width: 268, height: 60)), .outside)
+        XCTAssertEqual(landing(CGRect(x: 36, y: 520, width: 268, height: 60)), .outside)
+        // One that shares half a point of the view's height.
+        XCTAssertEqual(landing(CGRect(x: 36, y: 40, width: 268, height: 60.5)), .outside)
+        // A view not laid out yet.
+        XCTAssertEqual(
+            Policy.voiceOverLanding(focused: CGRect(x: 36, y: 150, width: 268, height: 60), view: .zero, viewIsCovered: false),
+            .outside
+        )
+    }
+
+    /// With no element the app can read, or one with no frame, VoiceOver may
+    /// be in the text, on an element of WebKit's own process: the place is
+    /// unknown, and the view holds still. Taken for "outside" (phase 1 as
+    /// built), the view scrolled under VoiceOver as speech moved.
+    func testAnElementTheAppCannotReadLeavesThePlaceUnknown() {
+        XCTAssertEqual(landing(nil), .unknown)
+        XCTAssertEqual(landing(.zero), .unknown)
+        XCTAssertEqual(landing(CGRect(x: 40, y: 150, width: 0, height: 0)), .unknown)
+    }
+
+    /// While a screen is presented over the reader (a sheet or an alert),
+    /// VoiceOver is on it, not in the text, even where its element's frame
+    /// lies over the text, or the app can read none.
+    func testAScreenOverTheReaderHoldsVoiceOver() {
+        let row = CGRect(x: 36, y: 150, width: 268, height: 44)
+        XCTAssertEqual(landing(row), .inText(CGPoint(x: 170, y: 172)), "the sheet's row lies over the text")
+        XCTAssertEqual(Policy.voiceOverLanding(focused: row, view: view, viewIsCovered: true), .outside)
+        XCTAssertEqual(Policy.voiceOverLanding(focused: nil, view: view, viewIsCovered: true), .outside)
+    }
+
+    /// VoiceOver comes into the text by a landing in it, a landing the app
+    /// cannot place, or the page's focus while VoiceOver runs; it leaves by
+    /// a landing outside or by turning off. Each change is told once, and
+    /// the page's focus without VoiceOver (a finger's tap) changes nothing.
+    func testVoiceOverPresenceFollowsEachPieceOfNews() {
+        let inside = Policy.VoiceOverLanding.inText(CGPoint(x: 170, y: 180))
+        var presence = Policy.VoiceOverPresence()
+        XCTAssertFalse(presence.isInText)
+
+        XCTAssertNil(presence.pageFocused(voiceOverRuns: false), "a tap without VoiceOver moved VoiceOver into the text")
+        XCTAssertFalse(presence.isInText)
+        XCTAssertEqual(presence.land(inside), .entered)
+        XCTAssertNil(presence.land(inside), "a move within the text was told again")
+        XCTAssertNil(presence.land(.unknown))
+        XCTAssertTrue(presence.isInText)
+        XCTAssertEqual(presence.land(.outside), .left)
+        XCTAssertNil(presence.land(.outside))
+        XCTAssertFalse(presence.isInText)
+
+        // Into the text by a move only the page saw, then out.
+        XCTAssertEqual(presence.pageFocused(voiceOverRuns: true), .entered)
+        XCTAssertNil(presence.pageFocused(voiceOverRuns: true))
+        XCTAssertEqual(presence.land(.outside), .left)
+
+        // A landing the app cannot place holds the view still.
+        XCTAssertEqual(presence.land(.unknown), .entered)
+        // VoiceOver turned off: no cursor, and the view follows the speech.
+        XCTAssertEqual(presence.land(nil), .left)
+        XCTAssertNil(presence.land(nil))
+    }
+
+    // MARK: - Clicks
+
+    /// On the Mac the page counts a click's taps itself, so a single click
+    /// never activates. On the iPhone every click does while VoiceOver runs,
+    /// and without it only the second of two on the same paragraph within
+    /// the double tap's time.
+    func testWhichSingleClicksActivate() {
+        let limit = Policy.doubleTapSeconds
+        XCTAssertEqual(limit, 0.4)
+        // The Mac: no double-tap time, and its VoiceOver presses otherwise.
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: nil, doubleTapSeconds: nil))
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: 0.1, doubleTapSeconds: nil))
+        // The iPhone with VoiceOver: any click.
+        XCTAssertTrue(Policy.clickActivates(voiceOverRuns: true, secondsSinceClickOnBlock: nil, doubleTapSeconds: limit))
+        XCTAssertTrue(Policy.clickActivates(voiceOverRuns: true, secondsSinceClickOnBlock: 9, doubleTapSeconds: limit))
+        // The iPhone without it: a double tap alone.
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: nil, doubleTapSeconds: limit))
+        XCTAssertTrue(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: 0.2, doubleTapSeconds: limit))
+        XCTAssertTrue(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: limit, doubleTapSeconds: limit))
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: 0.41, doubleTapSeconds: limit))
+        // A clock set back between two clicks makes no double tap.
+        XCTAssertFalse(Policy.clickActivates(voiceOverRuns: false, secondsSinceClickOnBlock: -1, doubleTapSeconds: limit))
+    }
+
     /// The window of a chapter no longer than the limit is the whole
     /// chapter, and the app's limit is 200,000 characters.
     func testAChapterWithinTheLimitIsShownWhole() {

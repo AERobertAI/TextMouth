@@ -60,6 +60,8 @@ struct TextMouthApp: App {
             // Edit > Find > Search Library…, with its key in force.
             EditCommands(shortcuts: shortcutManager)
             PlaybackCommands(shortcuts: shortcutManager)
+            // View > Show Text As (FR78).
+            ViewCommands(settings: settingsViewModel)
             NavigationCommands()
             LibraryCommands(shortcuts: shortcutManager)
             BookmarkCommands()

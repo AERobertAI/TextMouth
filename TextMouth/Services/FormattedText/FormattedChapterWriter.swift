@@ -79,6 +79,13 @@ struct FormattedChapter: Equatable, Sendable {
 ///   block or between two blocks. Its visible number is hidden from
 ///   assistive technology and stands outside the map.
 /// - Every block has an id and `tabindex="-1"`, so the script can focus it.
+/// - Where the book names its language, each paragraph and heading declares
+///   it (`lang`), so VoiceOver reads the book's words in that language's
+///   voice, and each page break declares the interface language its words
+///   are in. Nothing else claims a language: the web area's name is the
+///   app's, and a picture's words may be the computer's, written in the
+///   language the app had when it described them, which the chapter does
+///   not keep.
 ///
 /// The invariant, which a test holds on every book of `TestData/`: each
 /// block's text in the document is the reading text at the block's offsets,
@@ -93,13 +100,16 @@ enum FormattedChapterWriter {
         var pageBreak: String
         /// A page break's name from the page's label: "Page 12".
         var pageName: @Sendable (String) -> String
+        /// The language the words are in, as a language tag: "en".
+        var language: String
 
         /// The app's words, in the interface language.
         static var current: Labels {
             Labels(
                 contentName: ReaderTextArea.accessibilityLabel,
                 pageBreak: BookContentWording.pageBreak,
-                pageName: { ReaderPageWording.arrived(at: $0) }
+                pageName: { ReaderPageWording.arrived(at: $0) },
+                language: InterfaceLanguage.current.language
             )
         }
     }
@@ -121,11 +131,15 @@ enum FormattedChapterWriter {
     ///   - chapter: The chapter, with its headings, pages, and pictures.
     ///   - range: The window to write, in UTF-16 offsets of the chapter's
     ///     text, clamped to it; nil writes the whole chapter.
+    ///   - language: The book's language, a well-formed language tag
+    ///     (`ExportBookDetails.languageTag(_:)`), or nil when the book names
+    ///     none.
     ///   - labels: The words that are not the book's.
     ///   - styleSheet: The document's style sheet.
     static func write(
         _ chapter: Chapter,
         range: Range<Int>? = nil,
+        language: String? = nil,
         labels: Labels = .current,
         styleSheet: String = FormattedTextScript.styleSheet
     ) -> FormattedChapter {
@@ -134,6 +148,11 @@ enum FormattedChapterWriter {
         let units = Array(chapter.text.utf16.dropFirst(window.lowerBound).prefix(window.count))
         let blocks = blocks(of: units, startingAt: window.lowerBound, chapter: chapter)
         let breaks = pageBreaks(of: chapter, in: window, blocks: blocks)
+        // The book's words declare its language, and the app's words among
+        // them declare theirs; with no language named, nothing claims one.
+        let bookLang = language.map(lang) ?? ""
+        let appLang = language == nil ? "" : lang(labels.language)
+        let pageBreak = { (page: Int) in pageBreakMarkup(page, of: chapter, labels: labels, lang: appLang) }
 
         var html = "<!DOCTYPE html><html aria-label=\"\(XMLEscaping.attribute(labels.contentName))\"><head>" // l10n: no (markup)
         html += "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" // l10n: no (markup)
@@ -141,16 +160,16 @@ enum FormattedChapterWriter {
         for (index, block) in blocks.enumerated() {
             // The breaks that fall before this block's first character.
             for page in breaks.before[index] ?? [] {
-                html += pageBreakMarkup(page, of: chapter, labels: labels)
+                html += pageBreak(page)
             }
             // The breaks inside it, each with the offset it cuts the text at.
             let inner = (breaks.inside[index] ?? []).map {
-                (offset: chapter.pages[$0].characterOffset, markup: pageBreakMarkup($0, of: chapter, labels: labels))
+                (offset: chapter.pages[$0].characterOffset, markup: pageBreak($0))
             }
-            html += markup(of: block, index: index, units: units, windowStart: window.lowerBound, breaks: inner)
+            html += markup(of: block, index: index, units: units, windowStart: window.lowerBound, breaks: inner, lang: bookLang)
         }
         for page in breaks.before[blocks.count] ?? [] {
-            html += pageBreakMarkup(page, of: chapter, labels: labels)
+            html += pageBreak(page)
         }
         html += "</body></html>" // l10n: no (markup)
         return FormattedChapter(html: html, blocks: blocks, range: window)
@@ -319,9 +338,10 @@ enum FormattedChapterWriter {
     /// The page break of the chapter's page `index`: a `span` VoiceOver reads
     /// as "Page 12, page break", holding the page's label for the eye in a
     /// child hidden from assistive technology, which the script's map skips.
-    private static func pageBreakMarkup(_ index: Int, of chapter: Chapter, labels: Labels) -> String {
+    /// `lang` is its language attribute (`lang(_:)`), or empty.
+    private static func pageBreakMarkup(_ index: Int, of chapter: Chapter, labels: Labels, lang: String) -> String {
         let label = chapter.pages[index].label
-        return "<span id=\"\(pageID(index))\" role=\"doc-pagebreak\"" // l10n: no (markup)
+        return "<span id=\"\(pageID(index))\"\(lang) role=\"doc-pagebreak\"" // l10n: no (markup)
             + " aria-roledescription=\"\(XMLEscaping.attribute(labels.pageBreak))\"" // l10n: no (markup)
             + " aria-label=\"\(XMLEscaping.attribute(labels.pageName(label)))\">" // l10n: no (markup)
             + "<span aria-hidden=\"true\">\(XMLEscaping.text(label))</span></span>" // l10n: no (markup)
@@ -332,12 +352,15 @@ enum FormattedChapterWriter {
     /// Block `index`'s element, its text escaped so that every length is
     /// kept, with each of `breaks` (the page breaks inside the block,
     /// ascending by the chapter offset each cuts the text at) in its place.
+    /// `lang`, the book's language attribute (`lang(_:)`) or empty, goes on
+    /// a paragraph or a heading, never on a picture's words.
     private static func markup(
         of block: FormattedBlock,
         index: Int,
         units: [UInt16],
         windowStart: Int,
-        breaks: [(offset: Int, markup: String)]
+        breaks: [(offset: Int, markup: String)],
+        lang: String
     ) -> String {
         // The block's text, in pieces parted by its page breaks; two breaks
         // at one offset have an empty piece between them.
@@ -352,12 +375,18 @@ enum FormattedChapterWriter {
         let attributes = "id=\"\(blockID(index))\" tabindex=\"-1\"" // l10n: no (markup)
         switch block.kind {
         case .paragraph:
-            return "<p \(attributes) dir=\"auto\">\(text)</p>" // l10n: no (markup)
+            return "<p \(attributes)\(lang) dir=\"auto\">\(text)</p>" // l10n: no (markup)
         case .heading(let level):
-            return "<h\(level) \(attributes) dir=\"auto\">\(text)</h\(level)>" // l10n: no (markup)
+            return "<h\(level) \(attributes)\(lang) dir=\"auto\">\(text)</h\(level)>" // l10n: no (markup)
         case .picture:
             return "<figure \(attributes)><figcaption dir=\"auto\">\(text)</figcaption></figure>" // l10n: no (markup)
         }
+    }
+
+    /// The attribute that declares language `tag`, with the space before it:
+    /// ` lang="fr"`.
+    private static func lang(_ tag: String) -> String {
+        " lang=\"\(XMLEscaping.attribute(tag))\"" // l10n: no (markup)
     }
 
     /// The text of `units` in `range`, escaped for an element's content with

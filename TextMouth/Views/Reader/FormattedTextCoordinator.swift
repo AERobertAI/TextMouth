@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import WebKit
 import TextMouthBase
+import TextMouthExport
 import TextMouthParsers
 
 /// Runs the formatted Book content (FR78): it owns the locked-down web view,
@@ -11,8 +12,9 @@ import TextMouthParsers
 /// hosts `webView` and tells the coordinator where keyboard focus is.
 ///
 /// What it never does: move VoiceOver. While focus is in the view it neither
-/// scrolls nor loads; it gives the view focus only when asked
-/// (`focusSpokenBlock()`), and it has no live region and no timer.
+/// scrolls nor loads; it gives the view focus only when a command of the
+/// person's asks (`focusSpokenBlock()`, `focusLastOrSpokenBlock()`,
+/// `goToSpokenPassage()`), and it has no live region and no timer.
 @MainActor
 final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDelegate {
     /// What the coordinator asks of the reader whose book it shows. A struct
@@ -27,6 +29,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// Moves the book to a place, keeping the old one for Go Back, and
         /// plays from it.
         var play: (_ place: ReaderSpokenPlace) -> Void
+        /// The book's language, a well-formed language tag, which its page
+        /// declares (`FormattedChapterWriter.write`); nil when it names none.
+        var language: String? = nil
     }
 
     // MARK: State the views read
@@ -41,6 +46,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// No page could be shown: the content rules did not compile, or the
         /// load failed (`BookContentWording.cannotShow`).
         case cannotShow
+
+        /// The line the platform's view shows, and VoiceOver reads, under
+        /// the web view.
+        var line: String {
+            switch self {
+            case .cannotFollow: return BookContentWording.cannotFollow
+            case .cannotShow: return BookContentWording.cannotShow
+            }
+        }
     }
 
     /// What keeps the view from following speech in the page shown; nil
@@ -60,13 +74,29 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Gives the web view keyboard focus. The platform's view does it.
     var takeKeyboardFocus: () -> Void = {}
 
+    /// Whether VoiceOver runs, where its press of a paragraph comes as a
+    /// plain click (the iPhone); false where the page tells a press from a
+    /// click itself (the Mac, by the click's `detail`).
+    var voiceOverRuns: () -> Bool = { false }
+
+    /// How long after a click on a paragraph a second click on it makes a
+    /// double tap, where the page cannot count taps itself (the iPhone,
+    /// `FormattedTextFollowPolicy.doubleTapSeconds`); nil where it can.
+    var doubleTapSeconds: TimeInterval?
+
+    /// Told at each focus the page reports (a `focusin` in it). It is how
+    /// the iPhone, whose VoiceOver moves no keyboard focus, learns that
+    /// VoiceOver moved inside the text, where WebKit gives the paragraph
+    /// VoiceOver lands on the page's focus (`PhoneFormattedFocusWatcher`).
+    var pageTookFocus: () -> Void = {}
+
     /// The time, which a test sets.
     var now: () -> Date = { Date() }
 
-    /// Writes a window of a chapter as its document: the writer, unless a
-    /// test hands in a document whose map does not fit.
-    var write: (_ chapter: Chapter, _ window: Range<Int>) -> FormattedChapter = {
-        FormattedChapterWriter.write($0, range: $1)
+    /// Writes a window of a chapter as its document, in the book's language:
+    /// the writer, unless a test hands in a document whose map does not fit.
+    var write: (_ chapter: Chapter, _ window: Range<Int>, _ language: String?) -> FormattedChapter = {
+        FormattedChapterWriter.write($0, range: $1, language: $2)
     }
 
     /// The compiled content rules: the app's, unless a test hands in none.
@@ -102,9 +132,27 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// a page, which loads scrolled to its top.
     private var scrollsOnNextPaint = false
 
-    /// Whether the view takes focus on the spoken block once its page is
-    /// ready (`focusSpokenBlock()` asked before then).
-    private var focusesWhenReady = false
+    /// A block of the page for focus to go to.
+    private enum FocusTarget {
+        /// The block being spoken.
+        case spoken
+        /// The block focus was last on in the page shown, or the spoken one
+        /// when it was on none.
+        case lastVisited
+    }
+
+    /// The block the view takes focus on once its page is ready
+    /// (`focusSpokenBlock()` or `focusLastOrSpokenBlock()` asked before
+    /// then); nil when none is owed.
+    private var focusWhenReady: FocusTarget?
+
+    /// Whether the follow rules are passed over for one step, because a
+    /// command of the person's own moves the view (`goToSpokenPassage()`).
+    private var commandMovesView = false
+
+    /// The block last clicked once, and when: a second click on it soon
+    /// after makes a double tap (`doubleTapSeconds`).
+    private var lastClick: (block: Int, at: Date)?
 
     /// When the person last scrolled the view.
     private(set) var lastScroll: Date?
@@ -118,9 +166,22 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private(set) var navigation: WKNavigation?
 
     /// Whether the page shown was loaded again after its web content process
-    /// ended. A page is loaded again once: one whose process ends after
-    /// every load would otherwise load forever.
-    private var reloadedAfterEnd = false
+    /// ended and has not become ready since. If its process ends again first,
+    /// the page cannot be shown: one whose process ends at every load would
+    /// otherwise load forever. Once ready, it has shown that it loads, and a
+    /// later end (the iPhone's system ends a page's process in the
+    /// background) loads it again.
+    private var reloadAwaitsReady = false
+
+    /// Whether the page shown waits to load again: its process ended while
+    /// the app could not load (`mayLoad`), and it loads once the app is
+    /// active (`appBecameActive()`).
+    private var owesReload = false
+
+    /// Whether a page may load now: false while the iPhone's app is in the
+    /// background, where the system suspends a page's process and may end
+    /// it again before it is ready. The platform's view answers.
+    var mayLoad: () -> Bool = { true }
 
     /// Whether the content rules are in the view.
     private var hasRules = false
@@ -181,17 +242,69 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// or when no page could be shown, the view itself takes focus, so focus
     /// is never left on the text that has gone. Only a command of the
     /// person's calls it: the switch from Plain Text made with focus on the
-    /// text.
+    /// text, and Go to Spoken Passage.
     func focusSpokenBlock() {
+        focus(.spoken)
+    }
+
+    /// Puts keyboard focus on the block it was last on in the page shown,
+    /// or on the block being spoken when it was on none, by the rules of
+    /// `focusSpokenBlock()`. The Mac's Control-Tab calls it, coming into the
+    /// text from the controls.
+    func focusLastOrSpokenBlock() {
+        focus(.lastVisited)
+    }
+
+    /// Go to Spoken Passage: brings the view to the place speech is at,
+    /// whatever has focus and however lately the person scrolled, since the
+    /// command is their own, and puts keyboard focus on the block there.
+    func goToSpokenPassage() {
+        commandMovesView = true
+        follow()
+        commandMovesView = false
+        focusSpokenBlock()
+    }
+
+    /// Gives the view keyboard focus, on `target`'s block where the page
+    /// shown has it; asked while a page loads, it waits for the page.
+    private func focus(_ target: FocusTarget) {
         guard isReady || problem != nil else {
-            focusesWhenReady = true
+            focusWhenReady = target
             return
         }
-        focusesWhenReady = false
+        focusWhenReady = nil
         takeKeyboardFocus()
-        guard isReady, let chapter, let place, shown?.chapterIndex == place.chapterIndex,
-              let block = chapter.blockIndex(at: place.offset) else { return }
+        guard isReady, let chapter else { return }
+        // The block focus was last on, while the page shown still holds it.
+        var block: Int? = target == .lastVisited
+            ? focusedBlock.flatMap { chapter.blocks.indices.contains($0) ? $0 : nil }
+            : nil
+        if block == nil, let place, shown?.chapterIndex == place.chapterIndex {
+            block = chapter.blockIndex(at: place.offset)
+        }
+        guard let block else { return }
         call("return textmouth.focusBlock(block)", ["block": block]) // l10n: no (script)
+    }
+
+    /// VoiceOver's cursor, where the page cannot report it (the iPhone, whose
+    /// VoiceOver moves no keyboard focus): it is on the element at `point`
+    /// of the web view, or, with nil, it has left the view.
+    ///
+    /// In the view, the block there is asked of the page, remembered, and
+    /// logged as the Mac's is; outside, the view catches up with speech, as
+    /// when the Mac's page loses focus. The platform's view calls it at each
+    /// move of VoiceOver's.
+    func noteVoiceOverFocus(atViewPoint point: CGPoint?) {
+        guard let point else {
+            focusLeft()
+            return
+        }
+        guard isReady else { return }
+        let generation = generation
+        call("return textmouth.blockAtPoint(x, y)", ["x": Double(point.x), "y": Double(point.y)]) { [weak self] result in // l10n: no (script)
+            guard let self, generation == self.generation else { return }
+            self.noteFocus(onBlock: (try? result.get()) as? Int ?? -1, byPoint: true)
+        }
     }
 
     // MARK: - Following
@@ -199,7 +312,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Acts on the latest place by the follow rules.
     private func follow() {
         guard let place, let chapter = reader?.chapter(place.chapterIndex) else { return }
-        let mayMove = FormattedTextFollowPolicy.mayMove(
+        let mayMove = commandMovesView || FormattedTextFollowPolicy.mayMove(
             focusIsInView: focusIsInView(),
             secondsSinceScroll: lastScroll.map { now().timeIntervalSince($0) }
         )
@@ -236,25 +349,25 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Writes `window` of `chapter` and loads it, once the content rules are
     /// compiled.
     private func load(_ chapter: Chapter, index: Int, window: Range<Int>) {
-        let formatted = write(chapter, window)
+        let formatted = write(chapter, window, reader?.language)
         self.chapter = formatted
         shownText = chapter.text
         shown = FormattedTextFollowPolicy.Shown(
             chapterIndex: index, window: formatted.range, textLength: chapter.text.utf16Length
         )
-        isReady = false
         problem = nil
         painted = nil
         scrollsOnNextPaint = true
         focusedBlock = nil
-        reloadedAfterEnd = false
+        lastClick = nil
+        reloadAwaitsReady = false
+        owesReload = false
         // The page this load replaces may still be loading, and WebKit's word
         // that it finished or failed may come before this load reaches
         // WebKit: that word is the old page's, not this one's, and the map
         // set up against it would be this page's.
-        navigation = nil
+        dropPage()
         schemeHandler.document = Data(formatted.html.utf8)
-        generation += 1
         let generation = generation
         let ruleList = ruleList
         Task { [weak self] in
@@ -284,6 +397,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             let answer = (try? result.get()) as? [String: Any]
             if answer?["ok"] as? Bool == true { // l10n: no (the script's answer)
                 self.isReady = true
+                self.reloadAwaitsReady = false
                 self.follow()
             } else {
                 // A bug of the writer's or the script's: say so, and paint
@@ -304,18 +418,23 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Ends a load, ready or with a problem: gives the view the focus a
     /// switch asked for while the page loaded, and tells a waiting test.
     private func settled() {
-        if focusesWhenReady { focusSpokenBlock() }
+        if let target = focusWhenReady { focus(target) }
         onSettled?(isReady)
     }
 
-    /// Gives up on the page: no load or answer still on its way is taken for
-    /// it, and the view says the text cannot be shown.
+    /// Gives up on the page, and the view says the text cannot be shown.
     private func cannotShow() {
-        navigation = nil
-        generation += 1
-        isReady = false
+        dropPage()
         problem = .cannotShow
         settled()
+    }
+
+    /// Forgets the page shown: nothing is sent to it, and no load or answer
+    /// still on its way is taken for it.
+    private func dropPage() {
+        isReady = false
+        navigation = nil
+        generation += 1
     }
 
     // MARK: - The Script
@@ -352,25 +471,55 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private func receive(_ type: String, block: Int) {
         switch type {
         case "activate": // l10n: no (a message's type)
-            // Pressed through accessibility, or double-clicked: while the
-            // book is paused, play from the block's start.
-            guard let reader, reader.isPaused(), let shown, let chapter,
-                  chapter.blocks.indices.contains(block) else { return }
-            reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: chapter.blocks[block].range.lowerBound))
+            // Pressed through accessibility, or double-clicked.
+            activate(block)
+        case "click": // l10n: no (a message's type)
+            // Clicked once: a press of VoiceOver's where its press is a
+            // plain click, or one tap of two.
+            let sinceClick = lastClick.flatMap { $0.block == block ? now().timeIntervalSince($0.at) : nil }
+            if FormattedTextFollowPolicy.clickActivates(
+                voiceOverRuns: voiceOverRuns(), secondsSinceClickOnBlock: sinceClick, doubleTapSeconds: doubleTapSeconds
+            ) {
+                activate(block)
+            } else {
+                lastClick = (block, now())
+            }
         case "focus": // l10n: no (a message's type)
-            focusedBlock = block >= 0 ? block : nil
-            // The block's number alone, never its text: the hand tests read
-            // these lines to see whether VoiceOver's moves reach the app.
-            DiagnosticLog.event(.focus, "FORMATTED_FOCUS block=\(block)")
+            noteFocus(onBlock: block)
+            pageTookFocus()
         case "blur": // l10n: no (a message's type)
-            // Focus left the view: catch up with speech.
-            painted = nil
-            follow()
+            focusLeft()
         case "scroll": // l10n: no (a message's type)
             lastScroll = now()
         default:
             break
         }
+    }
+
+    /// A block was activated: while the book is paused, play from its
+    /// start. A block the page shown does not hold is passed over.
+    private func activate(_ block: Int) {
+        lastClick = nil
+        guard let reader, reader.isPaused(), let shown, let chapter,
+              chapter.blocks.indices.contains(block) else { return }
+        reader.play(ReaderSpokenPlace(chapterIndex: shown.chapterIndex, offset: chapter.blocks[block].range.lowerBound))
+    }
+
+    /// Keyboard focus, or VoiceOver's cursor, came to `block` of the page
+    /// (-1 for anything else in it): by the page's own focus, or `byPoint`,
+    /// the place the iPhone read from the frame of VoiceOver's element.
+    private func noteFocus(onBlock block: Int, byPoint: Bool = false) {
+        focusedBlock = block >= 0 ? block : nil
+        // The block's number alone, never its text: the hand tests read
+        // these lines to see whether VoiceOver's moves reach the app, and
+        // by which way, which decides how phase 2 follows VoiceOver.
+        DiagnosticLog.event(.focus, "FORMATTED_FOCUS block=\(block)\(byPoint ? " by=point" : "")")
+    }
+
+    /// Focus left the view: catch up with speech.
+    private func focusLeft() {
+        painted = nil
+        follow()
     }
 
     // MARK: - WKNavigationDelegate
@@ -404,20 +553,46 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// The page's web content process ended: WebKit ends one that takes too
-    /// much memory, and the system may end one under pressure. The view is
-    /// left blank, and each paint's call would fail and be logged, so the
-    /// page is loaded again, once; a page whose process ends again cannot be
-    /// shown.
+    /// much memory, and the system may end one under pressure, as the
+    /// iPhone's does in the background. The view is left blank, and each
+    /// paint's call would fail and be logged, so the page is loaded again:
+    /// now, or, while the app may not load, once it is active. A page whose
+    /// process ends again before its reload is ready cannot be shown; an end
+    /// in the background is the system's doing, never the page's, so it
+    /// only puts the reload off.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        guard let shown else { return }
+        guard shown != nil else { return }
         DiagnosticLog.event(.playback, "FORMATTED_LOAD_FAILED: the page's web content process ended")
-        guard !reloadedAfterEnd, let chapter = reader?.chapter(shown.chapterIndex) else {
+        guard mayLoad() else {
+            dropPage()
+            owesReload = true
+            return
+        }
+        guard !reloadAwaitsReady else {
+            cannotShow()
+            return
+        }
+        reloadShownPage()
+    }
+
+    /// The app is active again, as the platform's view tells: a page whose
+    /// process ended while it was in the background loads again now.
+    func appBecameActive() {
+        guard owesReload else { return }
+        owesReload = false
+        reloadShownPage()
+    }
+
+    /// Loads the page shown again, at its window; a reader that no longer
+    /// has its chapter cannot show it.
+    private func reloadShownPage() {
+        guard let shown, let chapter = reader?.chapter(shown.chapterIndex) else {
             cannotShow()
             return
         }
         load(chapter, index: shown.chapterIndex, window: shown.window)
         // Set after load(), which clears it for each new page.
-        reloadedAfterEnd = true
+        reloadAwaitsReady = true
     }
 
     /// Whether `navigation` is the latest load's: not one a later load
@@ -433,20 +608,23 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 extension FormattedTextCoordinator {
     /// Follows `viewModel`: shows its place now and at each refresh of it,
     /// loads again when its text is replaced, and plays from an activated
-    /// paragraph through it.
-    func follow(_ viewModel: ReaderViewModel) {
+    /// paragraph through it, or through `play` when one is given (the
+    /// iPhone's Listen from Here, which counts the book as engaged).
+    func follow(_ viewModel: ReaderViewModel, play: ((ReaderSpokenPlace) -> Void)? = nil) {
         reader = Reader(
             chapter: { [weak viewModel] index in
                 guard let chapters = viewModel?.content?.chapters, chapters.indices.contains(index) else { return nil }
                 return chapters[index]
             },
             isPaused: { [weak viewModel] in viewModel.map { !$0.isPlaybackUnderWay } ?? false },
-            play: { [weak viewModel] place in
+            play: play ?? { [weak viewModel] place in
                 guard let viewModel, viewModel.navigatePreservingReturnPosition(
                     chapterIndex: place.chapterIndex, characterOffset: place.offset
                 ) else { return }
                 viewModel.playUnlessUnderWay()
-            }
+            },
+            // Checked as an exported book's is, since it comes from the file.
+            language: ExportBookDetails(viewModel.book).language
         )
         subscriptions = [
             viewModel.spokenPlace.sink { [weak self] place in self?.show(place) },

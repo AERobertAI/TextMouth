@@ -22,7 +22,7 @@ struct FormattedTextArea: View {
         VStack(spacing: 0) {
             FormattedTextView(coordinator: coordinator)
             if let problem = coordinator.problem {
-                Text(problem == .cannotFollow ? BookContentWording.cannotFollow : BookContentWording.cannotShow)
+                Text(problem.line)
                     .font(.callout)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal)
@@ -34,6 +34,28 @@ struct FormattedTextArea: View {
             coordinator.follow(viewModel)
             if takesFocus { coordinator.focusSpokenBlock() }
         }
+    }
+}
+
+/// Moves keyboard focus, and VoiceOver, to a reader window's Play button:
+/// where Control-Tab goes from the book's text, and where focus goes when
+/// the text is hidden from under it (FR78).
+@MainActor
+enum ReaderControlsFocus {
+    /// Puts focus on the Play button of the reader in `window`, the element
+    /// its view marks for VoiceOver's focus (`voiceOverFocusID`,
+    /// `PlaybackControlsView`).
+    ///
+    /// The window's text gives up the keyboard first: SwiftUI draws Play
+    /// itself, so Play may be no view to hand the keyboard to, and a web
+    /// view left as first responder would go on counting as holding focus
+    /// (`FormattedTextView.holdsFocus`) and never follow the speech again.
+    /// The reader's keys still work: the app's key monitor takes them
+    /// whatever the first responder is.
+    static func place(in window: NSWindow) {
+        window.makeFirstResponder(nil)
+        guard let play = StandardVoiceOverFocusTriggerView().findMarkedElement(in: window) else { return }
+        StandardVoiceOverFocusTriggerView.placeFocus(on: play, in: window)
     }
 }
 

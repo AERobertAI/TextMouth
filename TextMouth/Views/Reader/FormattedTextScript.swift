@@ -22,11 +22,13 @@ enum FormattedTextScript {
     ///   each has a light, a dark, and a higher-contrast form. A highlight
     ///   takes only properties that change no layout, so nothing VoiceOver
     ///   reads moves with it.
+    /// - A double tap never zooms (`touch-action`), so on the iPhone each
+    ///   of its taps reaches the script as a click.
     /// - Colors are the system's (`color-scheme`), and the font is the
     ///   system's body text, which on the iPhone follows Dynamic Type.
     static let styleSheet = """
     :root{color-scheme:light dark}\
-    html{-webkit-text-size-adjust:100%}\
+    html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
     body{margin:0;padding:16px;font:-apple-system-body;line-height:1.5;overflow-wrap:break-word}\
     p,h1,h2,h3,h4,h5,h6,figcaption{white-space:pre-wrap;margin:0 0 1em}\
     h1,h2,h3,h4,h5,h6{line-height:1.25}\
@@ -46,8 +48,8 @@ enum FormattedTextScript {
     ::highlight(tm-word){background-color:rgba(255,149,0,.85);text-decoration-thickness:.2em}}
     """ // l10n: no (a style sheet)
 
-    /// The script. The app calls four functions of `textmouth` in the
-    /// script's world, and the script posts four kinds of message.
+    /// The script. The app calls five functions of `textmouth` in the
+    /// script's world, and the script posts five kinds of message.
     ///
     /// Functions:
     /// - `setup(map)`: pairs the writer's map (each block's start and length
@@ -63,6 +65,9 @@ enum FormattedTextScript {
     ///   `aria-current` is the only change it makes to the document.
     /// - `focusBlock(n)`: gives block `n` keyboard focus, which VoiceOver's
     ///   cursor follows. It answers whether the block took it.
+    /// - `blockAtPoint(x, y)`: the number of the block at a point of the
+    ///   view, or -1: how the iPhone, whose VoiceOver moves no keyboard
+    ///   focus, learns which block VoiceOver is on.
     /// - `state(full)`: what the page holds, for tests and diagnosis: the
     ///   highlights' text, the blocks with `aria-current`, the live regions
     ///   (always none), and the count of document changes other than
@@ -71,7 +76,10 @@ enum FormattedTextScript {
     /// Messages, each `{type, block}`:
     /// - `activate`: a block was pressed through accessibility (a click
     ///   whose `detail` is 0, as VoiceOver's press is) or double-clicked
-    ///   (`detail` 2). A single click posts nothing.
+    ///   (`detail` 2).
+    /// - `click`: a block was clicked once (`detail` 1). The app takes it for
+    ///   a press only where VoiceOver's press, or a tap of a double tap,
+    ///   comes as a plain click: on the iPhone.
     /// - `focus`: keyboard focus, and so VoiceOver's cursor, came to a block
     ///   (-1 for anything else in the page).
     /// - `blur`: the page lost focus.
@@ -143,7 +151,11 @@ enum FormattedTextScript {
           blocks.push({element: element, start: map[2 * index], length: text.length, nodes: text.nodes});
           // A listener of its own gives the block accessibility's press.
           element.addEventListener('click', (event) => {
-            if (event.detail === 0 || event.detail === 2) { post('activate', index); }
+            if (event.detail === 0 || event.detail === 2) {
+              post('activate', index);
+            } else if (event.detail === 1) {
+              post('click', index);
+            }
           });
         }
         if (document.getElementById('b' + count)) {
@@ -266,11 +278,18 @@ enum FormattedTextScript {
         return result;
       }
 
-      document.addEventListener('focusin', (event) => {
-        const element = event.target instanceof Element ? event.target.closest('[tabindex][id^="b"]') : null;
+      // The number of the block that holds a node of the page, or -1.
+      function blockOf(node) {
+        const element = node instanceof Element ? node.closest('[tabindex][id^="b"]') : null;
         const index = element ? Number(element.id.slice(1)) : -1;
-        post('focus', Number.isInteger(index) && blocks[index] && blocks[index].element === element ? index : -1);
-      });
+        return Number.isInteger(index) && blocks[index] && blocks[index].element === element ? index : -1;
+      }
+
+      function blockAtPoint(x, y) {
+        return blockOf(document.elementFromPoint(x, y));
+      }
+
+      document.addEventListener('focusin', (event) => post('focus', blockOf(event.target)));
       window.addEventListener('blur', () => post('blur', -1));
       window.addEventListener('scroll', () => {
         const now = performance.now();
@@ -280,7 +299,7 @@ enum FormattedTextScript {
         post('scroll', -1);
       }, {passive: true});
 
-      window.textmouth = {setup: setup, show: show, focusBlock: focusBlock, state: state};
+      window.textmouth = {setup: setup, show: show, focusBlock: focusBlock, blockAtPoint: blockAtPoint, state: state};
     })();
     """# // l10n: no (a script)
 }

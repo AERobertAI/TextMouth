@@ -793,9 +793,12 @@ final class ShortcutPressDispatcherTests: XCTestCase {
         let bookInfo = try ShortcutKeyPresses.keyPress(of: KeyBinding(key: "i", command: true))
         XCTAssertTrue(manager.handleKeyEvent(bookInfo, keyWindow: dialog, firstResponder: nil))
         XCTAssertEqual(posted.names.last, ShortcutAction.showBookInfo.rawValue)
+        // Control-Tab and Control-Shift-Tab are a dialog's too (FR78;
+        // `FormattedTextCommandsTests.testASheetKeepsControlTab`).
         XCTAssertEqual(
             KeyBinding.dialogKeys,
-            [KeyBinding(key: "return"), keypadEnter, KeyBinding(key: "escape"), KeyBinding(key: ".", command: true)]
+            Set([KeyBinding(key: "return"), keypadEnter, KeyBinding(key: "escape"), KeyBinding(key: ".", command: true)]
+                + KeyBinding.contentAndControlsKeys)
         )
     }
 

@@ -129,6 +129,8 @@ final class OnDiskContractTests: XCTestCase {
                 "Next Heading",
                 "Previous Heading",
                 "Go to Page…",
+                // FR78, December 7, 2026: a new action, which an older TextMouth leaves out of its list.
+                "Go to Spoken Passage",
                 "Next in Reading List",
                 "Previous in Reading List",
                 "Next in Folder",
@@ -143,6 +145,8 @@ final class OnDiskContractTests: XCTestCase {
                 "Restart Sleep Timer",
                 // FR78, December 7, 2026: a new action, which an older TextMouth leaves out of its list.
                 "Switch Formatted and Plain Text",
+                // FR78, December 7, 2026: a new action, which an older TextMouth leaves out of its list.
+                "Move Between Book Content and Playback Controls",
                 "Where Am I?",
                 "Where Am I? Full Summary",
                 "Speak Info",

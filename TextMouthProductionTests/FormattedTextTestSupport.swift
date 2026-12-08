@@ -13,7 +13,8 @@ enum FormattedTextFixtures {
     static let labels = FormattedChapterWriter.Labels(
         contentName: "Book content",
         pageBreak: "page break",
-        pageName: { "Page \($0)" }
+        pageName: { "Page \($0)" },
+        language: "en"
     )
 
     /// A chapter and the offsets of its named pieces.

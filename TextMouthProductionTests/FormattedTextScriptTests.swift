@@ -322,7 +322,7 @@ final class FormattedTextScriptTests: XCTestCase {
         let sample = Fixtures.sample()
         let host = FormattedTextHost(chapters: [sample.chapter])
         defer { host.takeDown() }
-        host.coordinator.write = { chapter, window in
+        host.coordinator.write = { chapter, window, _ in
             var written = FormattedChapterWriter.write(chapter, range: window)
             // The first block's map made one unit longer than its text.
             if let first = written.blocks.first {
@@ -368,29 +368,111 @@ final class FormattedTextScriptTests: XCTestCase {
     }
 
     /// A page whose web content process ended (WebKit ends one that takes
-    /// too much memory) is loaded again, once; when its process ends again,
-    /// the view says the text cannot be shown. (The view stayed blank, and
-    /// each paint's call failed and was logged.) WebKit's word is sent here
-    /// by hand: no process is ended.
-    func testAPageWhoseProcessEndsIsLoadedAgainOnce() async throws {
+    /// too much memory, and the iPhone's system ends one in the background)
+    /// is loaded again; once the reloaded page is ready, a later end loads it
+    /// again. (Phase 0 loaded a page again once, so its second end in a long
+    /// chapter, on the iPhone, left "can't be shown" until the chapter
+    /// changed.) When its process ends again before the reload is ready, the
+    /// view says the text cannot be shown. WebKit's word is sent here by
+    /// hand: no process is ended.
+    func testAPageWhoseProcessEndsIsLoadedAgainUntilAReloadFails() async throws {
         let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
         defer { host.takeDown() }
         guard await host.load(place(0)) else { return }
         let delegate: WKNavigationDelegate = host.coordinator
 
-        delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
-        XCTAssertFalse(host.coordinator.isReady, "a page whose process ended still takes the highlights")
-        let reloaded = await host.wait { host.settled.count == 2 }
-        XCTAssertTrue(reloaded, "the page was not loaded again")
-        XCTAssertEqual(host.settled, [true, true])
-        XCTAssertNil(host.coordinator.problem)
-        let state = await host.coordinator.scriptState()
-        XCTAssertEqual(state["blocks"] as? Int, host.coordinator.chapter?.blocks.count)
+        for loads in 2...3 {
+            delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
+            XCTAssertFalse(host.coordinator.isReady, "a page whose process ended still takes the highlights")
+            let reloaded = await host.wait { host.settled.count == loads }
+            XCTAssertTrue(reloaded, "the page was not loaded again after end \(loads - 1)")
+            XCTAssertEqual(host.settled, Array(repeating: true, count: loads))
+            XCTAssertNil(host.coordinator.problem)
+            let state = await host.coordinator.scriptState()
+            XCTAssertEqual(state["blocks"] as? Int, host.coordinator.chapter?.blocks.count)
+        }
 
+        // The process ends, and ends again while the reload is on its way.
+        delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
         delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
         XCTAssertEqual(host.coordinator.problem, .cannotShow)
         XCTAssertFalse(host.coordinator.isReady)
         XCTAssertNil(host.coordinator.navigation, "a load still on its way would be taken for the page")
-        XCTAssertEqual(host.settled, [true, true, false])
+        XCTAssertEqual(host.settled, [true, true, true, false])
+        _ = await host.wait(1) { host.settled.count > 4 }
+        XCTAssertEqual(host.settled, [true, true, true, false], "the abandoned reload settled after all")
+    }
+
+    /// While the app may not load (the iPhone in the background), a page
+    /// whose process ended takes no paints and loads nothing; it loads once
+    /// the app is active again, and only then. An app that becomes active
+    /// with no page owed loads nothing, and a reload under way whose process
+    /// ends in the background is put off, not given up.
+    func testAPageWhoseProcessEndsInTheBackgroundLoadsOnceTheAppIsActive() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let delegate: WKNavigationDelegate = host.coordinator
+        var mayLoad = false
+        host.coordinator.mayLoad = { mayLoad }
+
+        host.coordinator.appBecameActive()
+        delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
+        XCTAssertFalse(host.coordinator.isReady, "a page whose process ended still takes the highlights")
+        XCTAssertNil(host.coordinator.problem, "a page waiting to load again said it cannot be shown")
+        XCTAssertNil(host.coordinator.navigation, "the page loaded in the background")
+        host.coordinator.show(place(sample.mark("second").lowerBound))
+        _ = await host.wait(1) { host.settled.count > 1 }
+        XCTAssertEqual(host.settled, [true], "the page loaded in the background")
+
+        mayLoad = true
+        host.coordinator.appBecameActive()
+        let reloaded = await host.wait { host.settled.count == 2 }
+        XCTAssertTrue(reloaded, "the page did not load once the app was active")
+        XCTAssertEqual(host.settled, [true, true])
+        XCTAssertNil(host.coordinator.problem)
+        let state = await host.coordinator.scriptState()
+        XCTAssertEqual(state["currentBlocks"] as? [String], ["b8"], "the reloaded page does not show the place")
+
+        host.coordinator.appBecameActive()
+        _ = await host.wait(1) { host.settled.count > 2 }
+        XCTAssertEqual(host.settled, [true, true], "an app become active with no page owed loaded one")
+
+        // A reload under way, its process ended in the background before it
+        // was ready: the system's doing, so the reload is put off, never
+        // given up for a page whose process ends at every load.
+        delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
+        mayLoad = false
+        delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
+        XCTAssertNil(host.coordinator.problem, "an end in the background gave the page up")
+        mayLoad = true
+        host.coordinator.appBecameActive()
+        let reloadedAgain = await host.wait { host.settled.count == 3 }
+        XCTAssertTrue(reloadedAgain, "the page put off in the background did not load once the app was active")
+        XCTAssertEqual(host.settled, [true, true, true])
+        XCTAssertNil(host.coordinator.problem)
+    }
+
+    /// The page the coordinator loads declares the language its reader
+    /// names, as WebKit parsed it: on a paragraph, and not on a picture's
+    /// words or the document element.
+    func testTheCoordinatorsPageDeclaresItsReadersLanguage() async throws {
+        let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
+        defer { host.takeDown() }
+        host.coordinator.reader?.language = "he"
+        var written: [String?] = []
+        host.coordinator.write = { chapter, window, language in
+            written.append(language)
+            return FormattedChapterWriter.write(chapter, range: window, language: language)
+        }
+        guard await host.load(place(0)) else { return }
+
+        XCTAssertEqual(written, ["he"])
+        let languages = try await host.coordinator.webView.callAsyncJavaScript(
+            "return [document.getElementById('b1').lang, document.getElementById('b3').lang, document.documentElement.lang]",
+            arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world
+        ) as? [String]
+        XCTAssertEqual(languages, ["he", "", ""])
     }
 }

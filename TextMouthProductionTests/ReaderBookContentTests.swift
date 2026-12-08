@@ -8,7 +8,9 @@ import XCTest
 
 /// The book's text in a reader window (`ReaderBookContent`, FR78): the
 /// switching command shows the other text in the same place and says which,
-/// and an audiobook's text stays plain.
+/// and an audiobook's text stays plain; the View menu's choice shows the
+/// text that way and says nothing; and Control-Tab and Go to Spoken Passage
+/// say why when there is no text for them to act on.
 ///
 /// These tests make a real reader, which never plays. Until hosted tests
 /// that make one are silenced for certain (B53), they run on GitHub only.
@@ -93,6 +95,80 @@ final class ReaderBookContentTests: XCTestCase {
         settle(hosted.hostingView, seconds: 0.5)
         XCTAssertEqual(settings.bookContentMode, .formatted)
         XCTAssertEqual(announced(since: said), ["Formatted text"])
+    }
+
+    /// Posts the View menu's choice of `mode`, as Show Text As does.
+    private func choose(_ mode: BookContentMode) {
+        NotificationCenter.default.post(
+            name: .showBookContentAs, object: nil, userInfo: [BookContentMode.userInfoKey: mode.rawValue]
+        )
+    }
+
+    /// View > Show Text As shows the text the way chosen, in the text's own
+    /// place, and says nothing, since VoiceOver reads the menu's item; a
+    /// choice with no way named, or of the way in force, changes nothing.
+    func testTheMenusChoiceShowsTheTextThatWayAndSaysNothing() throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        let settings = makeSettings()
+        let reader = makeReader(format: .txt, settings: settings)
+        let hosted = hostOffscreen(ReaderBookContent(viewModel: reader).frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
+        defer { takeDown(hosted.window) }
+        settle(hosted.hostingView, seconds: 0.2)
+        let said = VoiceOverAnnouncer.recordedAnnouncements.count
+
+        choose(.formatted)
+        settle(hosted.hostingView, seconds: 0.5)
+        XCTAssertEqual(settings.bookContentMode, .formatted)
+        XCTAssertTrue(showsWebView(hosted.hostingView), "the formatted text is not in the window")
+
+        choose(.hidden)
+        settle(hosted.hostingView, seconds: 0.3)
+        XCTAssertEqual(settings.bookContentMode, .hidden)
+        XCTAssertFalse(showsWebView(hosted.hostingView), "the formatted text stayed in the window")
+
+        NotificationCenter.default.post(name: .showBookContentAs, object: nil)
+        choose(.hidden)
+        settle(hosted.hostingView, seconds: 0.2)
+        XCTAssertEqual(settings.bookContentMode, .hidden)
+
+        choose(.plain)
+        settle(hosted.hostingView, seconds: 0.3)
+        XCTAssertEqual(settings.bookContentMode, .plain)
+        XCTAssertEqual(announced(since: said), [], "the menu's choice was announced")
+    }
+
+    /// Control-Tab with the text hidden says "Book content is hidden.", and
+    /// Go to Spoken Passage says where it works in plain text and with no
+    /// text, and nothing where it works, in formatted text.
+    func testTheFocusCommandsSayWhyWhenThereIsNoTextForThem() throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        let settings = makeSettings()
+        let reader = makeReader(format: .txt, settings: settings)
+        let hosted = hostOffscreen(ReaderBookContent(viewModel: reader).frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
+        defer { takeDown(hosted.window) }
+        settle(hosted.hostingView, seconds: 0.2)
+
+        var said = VoiceOverAnnouncer.recordedAnnouncements.count
+        NotificationCenter.default.post(name: .goToSpokenPassage, object: nil)
+        settle(hosted.hostingView, seconds: 0.2)
+        XCTAssertEqual(announced(since: said), ["Go to Spoken Passage works in formatted text."])
+
+        settings.bookContentMode = .hidden
+        settle(hosted.hostingView, seconds: 0.2)
+        said = VoiceOverAnnouncer.recordedAnnouncements.count
+        NotificationCenter.default.post(name: .moveBetweenContentAndControls, object: nil)
+        NotificationCenter.default.post(name: .goToSpokenPassage, object: nil)
+        settle(hosted.hostingView, seconds: 0.2)
+        XCTAssertEqual(announced(since: said), ["Book content is hidden.", "Go to Spoken Passage works in formatted text."])
+        XCTAssertEqual(settings.bookContentMode, .hidden, "a focus command changed how the text is shown")
+
+        settings.bookContentMode = .formatted
+        settle(hosted.hostingView, seconds: 0.5)
+        said = VoiceOverAnnouncer.recordedAnnouncements.count
+        NotificationCenter.default.post(name: .goToSpokenPassage, object: nil)
+        settle(hosted.hostingView, seconds: 0.3)
+        XCTAssertEqual(announced(since: said), [], "Go to Spoken Passage said it could not work in formatted text")
+        XCTAssertNotNil(reader.formattedText)
     }
 
     /// An audiobook shows the plain text area whatever the choice, and the
