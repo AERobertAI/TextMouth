@@ -255,7 +255,9 @@ final class AVSpeechEngineHardware: SpeechEngineHardware, @unchecked Sendable {
 struct StuckSpeechEngineCall: Equatable, Sendable {
     /// The call's name, as the log names it: "a resume".
     let name: String
-    /// How long ago it was handed over, in seconds.
+    /// How long it had held up the queue, in seconds: since the queue began
+    /// it, or, should the queue never have begun it, since its turn came;
+    /// never the time it waited behind the calls before it.
     let seconds: TimeInterval
 }
 
@@ -267,15 +269,19 @@ struct StuckSpeechEngineCall: Equatable, Sendable {
 /// were handed over, so the engine's commands keep their order, as a sleep
 /// fade's stop keeps its place before the volume is restored. The player
 /// node's reports are handed over too, so the queue holds nothing but calls
-/// handed over, and the oldest call not yet returned is the one under way.
+/// handed over.
 ///
-/// A call that has not returned `stuckLimit` seconds after it was handed
-/// over is reported once, on the main queue (`whenStuck(_:)`). The queue is
-/// let go of then: every later hand-over is dropped, since it could only
-/// wait behind the stuck call, and a call still waiting is skipped should
-/// the stuck one ever return, so nothing reaches the old engine after the
+/// A call that has not returned `stuckLimit` seconds after the queue began
+/// it is reported once, on the main queue (`whenStuck(_:)`), and the queue
+/// is let go of: every later hand-over is dropped, since it could only wait
+/// behind the stuck call, and a call still waiting is skipped should the
+/// stuck one ever return, so nothing reaches the old engine after the
 /// listener was told it stopped. As with B07's sound effects
 /// (`SoundEffectGate`), nothing queues up behind a call that never returns.
+///
+/// Each call is timed alone: the time it waited behind the calls before it
+/// is theirs. So a slow call and one handed over with it, as a cold graph's
+/// build and the first play are, never add up to a stuck one.
 ///
 /// Every stored property is a `let` and Sendable: what changes is kept
 /// under `state`'s lock, which is never held during a call.
@@ -298,19 +304,51 @@ final class SpeechEngineQueue: Sendable {
             /// The call's name.
             let name: String
             /// When it was handed over, in seconds of system uptime.
-            let at: TimeInterval
+            let handedOverAt: TimeInterval
+            /// When the serial queue began it, in seconds of system uptime,
+            /// or nil while it waits its turn.
+            var beganAt: TimeInterval?
         }
 
         /// The calls handed over and not yet returned, oldest first.
         var outstanding: [HandedOver] = []
         /// How many calls have been handed over.
         var handedOverCount = 0
+        /// When the last call returned, in seconds of system uptime: a call
+        /// waiting its turn has waited on the queue only since then.
+        var lastReturnedAt: TimeInterval = 0
         /// Whether a watch is scheduled.
         var isWatching = false
         /// Whether a call stuck and the queue was let go of.
         var isLetGo = false
         /// Told, on the main queue, of the call that stuck.
         var onStuck: (@Sendable (StuckSpeechEngineCall) -> Void)?
+
+        /// Marks call `number` begun by the serial queue at `uptime`.
+        mutating func begin(_ number: Int, at uptime: TimeInterval) {
+            guard let index = outstanding.firstIndex(where: { $0.number == number }) else { return }
+            outstanding[index].beganAt = uptime
+        }
+
+        /// Forgets call `number`, which returned at `uptime`. Only that call
+        /// is forgotten: a call handed over just before it from another
+        /// thread can reach the serial queue just after it, and still waits.
+        mutating func finish(_ number: Int, at uptime: TimeInterval) {
+            outstanding.removeAll { $0.number == number }
+            lastReturnedAt = uptime
+        }
+
+        /// The call the watch times, and since when: the call under way,
+        /// from when the serial queue began it; between two calls, the
+        /// oldest waiting, from when it was handed over or the call before
+        /// it returned, whichever came later. Nil while none is outstanding.
+        var timedCall: (name: String, since: TimeInterval)? {
+            if let underWay = outstanding.first(where: { $0.beganAt != nil }), let beganAt = underWay.beganAt {
+                return (underWay.name, beganAt)
+            }
+            guard let oldest = outstanding.first else { return nil }
+            return (oldest.name, max(oldest.handedOverAt, lastReturnedAt))
+        }
     }
 
     /// Where every queue's watch looks, off the main thread, so that a busy
@@ -353,7 +391,7 @@ final class SpeechEngineQueue: Sendable {
         let handOver: (number: Int, startsWatch: Bool)? = state.withLock { state in
             guard !state.isLetGo else { return nil }
             state.handedOverCount += 1
-            state.outstanding.append(State.HandedOver(number: state.handedOverCount, name: name, at: now))
+            state.outstanding.append(State.HandedOver(number: state.handedOverCount, name: name, handedOverAt: now))
             let startsWatch = !state.isWatching
             state.isWatching = true
             return (state.handedOverCount, startsWatch)
@@ -362,19 +400,24 @@ final class SpeechEngineQueue: Sendable {
         let state = self.state
         queue.async {
             // A call left waiting behind one that stuck is skipped, should
-            // that call ever return.
-            guard !state.withLock({ $0.isLetGo }) else { return }
-            work()
-            state.withLock { state in
-                state.outstanding.removeAll { $0.number <= handOver.number }
+            // that call ever return; any other is timed from now.
+            let beganAt = ProcessInfo.processInfo.systemUptime
+            let begins = state.withLock { state -> Bool in
+                guard !state.isLetGo else { return false }
+                state.begin(handOver.number, at: beganAt)
+                return true
             }
+            guard begins else { return }
+            work()
+            let returnedAt = ProcessInfo.processInfo.systemUptime
+            state.withLock { $0.finish(handOver.number, at: returnedAt) }
         }
         if handOver.startsWatch {
             scheduleWatch(after: stuckLimit)
         }
     }
 
-    /// Looks again at the oldest call outstanding `delay` seconds from now.
+    /// Looks again at the call under way `delay` seconds from now.
     private func scheduleWatch(after delay: TimeInterval) {
         Self.watchQueue.asyncAfter(deadline: .now() + max(0, delay)) { [weak self] in
             self?.watch()
@@ -385,29 +428,29 @@ final class SpeechEngineQueue: Sendable {
     private enum Watch {
         /// Nothing is outstanding: the watch rests until the next hand-over.
         case idle
-        /// The oldest call outstanding is younger than the limit: look
-        /// again once it reaches it, so many seconds from now.
+        /// The call under way is younger than the limit: look again once it
+        /// reaches it, so many seconds from now.
         case again(after: TimeInterval)
         /// A call stuck, and whom to tell.
         case stuck(StuckSpeechEngineCall, (@Sendable (StuckSpeechEngineCall) -> Void)?)
     }
 
-    /// The watch: whether the oldest call outstanding, the one under way,
-    /// has waited out the limit. If it has, it stuck, and the queue is let
-    /// go of.
+    /// The watch: whether the call under way (`State.timedCall`) has been
+    /// under way for the limit. If it has, it stuck, and the queue is let go
+    /// of.
     private func watch() {
         let now = ProcessInfo.processInfo.systemUptime
         let limit = stuckLimit
         let found: Watch = state.withLock { state in
-            guard !state.isLetGo, let oldest = state.outstanding.first else {
+            guard !state.isLetGo, let timed = state.timedCall else {
                 state.isWatching = false
                 return .idle
             }
-            let waited = now - oldest.at
+            let waited = now - timed.since
             guard waited >= limit else { return .again(after: limit - waited) }
             state.isLetGo = true
             state.isWatching = false
-            return .stuck(StuckSpeechEngineCall(name: oldest.name, seconds: waited), state.onStuck)
+            return .stuck(StuckSpeechEngineCall(name: timed.name, seconds: waited), state.onStuck)
         }
         switch found {
         case .idle:

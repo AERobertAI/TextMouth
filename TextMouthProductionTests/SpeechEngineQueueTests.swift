@@ -139,6 +139,55 @@ final class SpeechEngineQueueTests: XCTestCase {
         XCTAssertFalse(engine.resume(), "the engine let go of took a resume")
     }
 
+    // MARK: - Each Call Timed Alone
+
+    /// Calls handed over together are each timed from when the queue
+    /// begins them: three that each take well under the limit, the last
+    /// returning longer than the limit after it was handed over, are slow,
+    /// not stuck, as a cold graph's build (2.5 s, PERF08) and the first
+    /// play handed over with it are.
+    func testCallsWaitingBehindSlowOnesAreTimedFromTheirOwnStart() {
+        let queue = SpeechEngineQueue(stuckLimit: 1)
+        let reports = StuckReports(watching: queue)
+        for _ in 0..<3 {
+            queue.hand("a slow call") { Thread.sleep(forTimeInterval: 0.4) }
+        }
+
+        XCTAssertTrue(queue.waitUntilIdle(limit: 5), "the slow calls did not return")
+        // Room for a report the watch made meanwhile to reach the main queue.
+        spinMainRunLoop(for: 0.2)
+
+        XCTAssertEqual(reports.calls, [], "a call that waited behind slow ones was taken for stuck")
+        XCTAssertFalse(queue.isLetGo)
+    }
+
+    /// A call that waits behind a slow one and then never returns is
+    /// reported once it has been under way for the limit, not once the
+    /// limit has passed since it was handed over, and the report counts
+    /// only the time it was under way.
+    func testAStuckCallIsTimedFromWhenTheQueueBeganIt() {
+        let queue = SpeechEngineQueue(stuckLimit: 1)
+        let reports = StuckReports(watching: queue)
+        let gate = DispatchSemaphore(value: 0)
+        defer {
+            gate.signal()
+            XCTAssertTrue(queue.waitUntilIdle(limit: 5), "the call held up did not return once let go")
+        }
+        let handedOver = ProcessInfo.processInfo.systemUptime
+        queue.hand("a slow call") { Thread.sleep(forTimeInterval: 0.6) }
+        queue.hand("a call that never returns") { _ = gate.wait(timeout: .now() + 10) }
+
+        XCTAssertTrue(eventually(within: 5) { !reports.calls.isEmpty }, "the call that never returned was not noticed")
+
+        XCTAssertEqual(reports.calls.map(\.name), ["a call that never returns"])
+        let report = reports.all.first
+        let sinceHandOver = (report?.at ?? handedOver) - handedOver
+        // Begun 0.6 s after its hand-over, behind the slow call.
+        XCTAssertGreaterThanOrEqual(sinceHandOver, 1.5, "the call was taken for stuck before it had been under way for the limit")
+        XCTAssertGreaterThanOrEqual(sinceHandOver - (report?.call.seconds ?? 0), 0.5, "the report counted the wait behind the slow call")
+        XCTAssertTrue(queue.isLetGo)
+    }
+
     // MARK: - Speech on a Stuck Engine
 
     /// Speech that moved onto rendered audio whose engine's start never
@@ -260,6 +309,34 @@ final class SpeechEngineQueueTests: XCTestCase {
     /// Whether `line` holds a match of the regular expression `pattern`.
     private static func matches(_ line: String, _ pattern: String) -> Bool {
         line.range(of: pattern, options: .regularExpression) != nil
+    }
+}
+
+// MARK: - Reports of a Stuck Call
+
+/// The stuck calls a `SpeechEngineQueue` reported (`whenStuck(_:)`), each
+/// with when its report reached the main queue, in seconds of system
+/// uptime. Every stored property is a `let` and Sendable.
+private final class StuckReports: Sendable {
+    /// The reports so far, oldest first.
+    private let reports = OSAllocatedUnfairLock<[(call: StuckSpeechEngineCall, at: TimeInterval)]>(initialState: [])
+
+    /// Records every stuck call `queue` reports from now on.
+    init(watching queue: SpeechEngineQueue) {
+        let reports = self.reports
+        queue.whenStuck { call in
+            reports.withLock { $0.append((call, ProcessInfo.processInfo.systemUptime)) }
+        }
+    }
+
+    /// The reports so far, oldest first.
+    var all: [(call: StuckSpeechEngineCall, at: TimeInterval)] {
+        reports.withLock { $0 }
+    }
+
+    /// The calls reported so far, oldest first.
+    var calls: [StuckSpeechEngineCall] {
+        all.map(\.call)
     }
 }
 
