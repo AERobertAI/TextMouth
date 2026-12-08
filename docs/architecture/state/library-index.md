@@ -215,7 +215,7 @@ The on-disk contract (V02): what 0.2.0 writes, pinned so that a change is a deli
   It compares each value against a literal, never against the code's own constant, so a rename fails even when every other test passes.
   It pins:
   - every BookFormat, SkipUnit, LibrarySortField, and LibraryCategory raw value;
-  - the shortcut action names, with their former names;
+  - the shortcut action names, with their former names (FR78 added 3);
   - the keys of config.json, of a fully populated library row and package record, and of the records of a user's places;
   - the file and folder names a package and the data directory keep;
   - and the versions that say how a file was written.

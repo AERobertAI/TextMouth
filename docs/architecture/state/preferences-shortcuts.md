@@ -19,6 +19,11 @@ Keyboard shortcuts (FR12): the record of the shortcuts the user edited, every ac
   An entry naming a scope this build doesn't know, or one its action can't be given, keeps its keys at its default scope with such a line.
   Each action works in a scope (ShortcutScope: .app, every window but an audio editor's; .library; .reader; .audioEditor; .recording, the Record window).
   Its defaultScope is its group's or one of its own (ShortcutAction.defaultScopesOfTheirOwn: New from Text… and the Library menu's Import Folder… and Add Feed… in Library windows, Show Sleep Timer and the Playback menu's Copy Reading Position and Search in Book in reader windows).
+  The formatted Book content's three actions (FR78) all work in reader windows by default (ShortcutScope.reader).
+  The actions switchBookContent ("Switch Formatted and Plain Text", Option-Command-R) and moveBetweenContentAndControls ("Move Between Book Content and Playback Controls", Control-Tab and Control-Shift-Tab) are in the Panels group.
+  The action goToSpokenPassage ("Go to Spoken Passage"), in Navigation, has no default key.
+  The constant KeyBinding.contentAndControlsKeys, the two Control-Tab keys, are also in KeyBinding.dialogKeys, so a sheet keeps them for AppKit's own move between its controls.
+  The View menu's Show Text As is no action: ViewCommands (App/MenuCommands.swift) posts showBookContentAs, and no shortcut takes its keys.
   The user may change it among availableScopes, which offer .app, .library, and .reader to the app's actions and the File menu's commands and fix every other's.
   The record keeps a chosen scope beside the action's keys only when it is not the default (scopesByEditedAction, setScope(_:for:keys:), cleared by Reset to Default).
   The Record window's buttons are the group ShortcutAction.recordingWindowCategory, "New Recording", the window's own title (RecordingWording.windowTitle), which begins their names, as in "New Recording: Stop".
