@@ -174,7 +174,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 
 - **Tests left out.**
   `Scripts/agents/runner-skips.conf` lists what the runner does not run: 28 entries, each a test or, for one, a class.
-  Each is `Class.testName  # reason`, and each reason says why the test cannot work on the runner and that it still runs on this Mac.
+  Each is `Class.testName  # reason`, or `Class  # reason` for a whole class, and each reason says why the test cannot work on the runner and that it still runs on this Mac.
   The audio tests are no longer among them (see Audio under What differs from this Mac).
   The families that stay out:
   - `AudioEngineBehaviorTests` (2): AudioQueue cannot start there;
@@ -187,7 +187,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
     They skip on this Mac too unless its test host holds the permission, so no machine tests the tree until FU42 does it in a Mac UI test through `XCUIElement` (see [Tests of the formatted Book content](testing-formatted-text.md)).
   - `IntegrationPersistenceTests`, `MenuKeyShortcutTests`, `LibraryLaunchFilesTests`, and `RecordingSaveTests` (1 each): the flaky ones below.
   A request that says `"no_skips": true` (sent by hand with `github_run.py`; no train or suite sets it) runs with none of the skips, as a probe of which entries are still needed.
-  The file is read strictly: a line that does not parse stops the job, and `test_run_on_runner.py` checks that each entry names a test of its own class, that its reason says the Mac still runs it, and that version control keeps the file.
+  The file is read strictly: a line that does not parse stops the job, and `test_run_on_runner.py` checks that each entry names a test class, and a test of that class where it names one, that its reason says the Mac still runs it, and that version control keeps the file.
   A run's `summary.md` says how many entries it left out.
 - **What an agent is told about them.**
   A remote result has a line "Not run on GitHub, no verdict: X (reason)" for each class or test the agent asked for (its classes, and the classes of its areas) that the merged tree's skips file leaves out, so a PASSED verdict is never read as covering them.

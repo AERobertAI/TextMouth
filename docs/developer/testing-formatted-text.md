@@ -9,13 +9,13 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
   - `FormattedTextLockdownTests`, `FormattedTextFollowTests`, and `FormattedTextScriptTests`;
   - `BookContentModeTests`, `ReaderBookContentTests`, and `FormattedTextCommandsTests`;
   - `FormattedTextMeasurementTests` and `FormattedTextAccessibilityTreeTests`.
-- The iPhone's half runs in the area `phone`, in `PhoneReaderControlsTests`, `PhoneReaderModelTests`, and `PhoneFocusRequestsTests`, and in the interface test `ReaderUITests`.
+- The iPhone's half runs in the area `phone`, in `PhoneReaderControlsTests`, `PhoneReaderModelTests`, `PhoneFocusRequestsTests`, and `PhoneAudioEditorTests` (Go to Spoken Passage in Book Actions), and in the interface test `ReaderUITests`.
 - The tests that load a page host a real web view in a window (`FormattedTextHostSupport.swift`), and fail rather than wait out their time when a page can't be shown.
 - Some tests print lines that are not log lines, for reading in a train's result:
   - `FORMATTED_MEASURE`, a line for each of four page sizes (20,000 to 3,400,000 units): the write and load times, a highlight update's median, 95th percentile, and worst time, and the web process's memory.
     `FormattedTextMeasurementTests` runs on GitHub only, so no page of millions of characters loads on this Mac.
-    It asserts only that each size loads and its map holds, since a busy runner moves the numbers.
-  - `FORMATTED_AX`, from the accessibility tree tests: how many elements the tree held.
+    It asserts that each size loads, that its map holds, and that the highlight updates change nothing else in the page, but no time, since a busy runner moves the numbers.
+  - `FORMATTED_AX`, from the accessibility tree tests: how many elements and web areas the tree held, and after how many seconds.
   - `FORMATTED_UI texts=N firstLength=L`, from `ReaderUITests.testShowTextAsGoesThroughItsThreeWays`, which checks the web view's first words against the plain text and reaches Play with each of Show text as's three choices.
     Its teardown puts Plain text back, since the choice is kept between launches.
 - The two tree tests skip unless the test host holds the Accessibility permission.
