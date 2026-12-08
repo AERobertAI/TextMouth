@@ -52,7 +52,9 @@ Playback: skipForwardUnit, skipBackwardUnit, shiftSkipForwardUnit, shiftSkipBack
 
 - nextBookWindow ("This Window", the default, or "A New Window", the choice's name as Settings shows it, like endOfBookBehavior; see [Settings](settings.md)),
 - sleepFadeOutDuration, sleepTimerAutoClose, playbackNavigationUnitControlMode, showBookmarkInPlaybackControls, showSpeedInPlaybackControls, showExportInReaderToolbar, includeSpeedWithTimes, showsPageInReader,
-- and saysPageInWhereAmI (the Pages group's two checkboxes, true by default; see [Settings](settings.md)).
+- saysPageInWhereAmI (the Pages group's two checkboxes, true by default; see [Settings](settings.md)),
+- highlightsEachWord (true by default) and playsFromVoiceOverPlace (false by default), the Formatted Text group's Highlight each word and Play from VoiceOver's place (see [Formatted text: following the speech](settings.md#formatted-text-following-the-speech)).
+  The iPhone's Settings has them under Reading, and config.json holds them for both.
 
 ### Shortcuts settings
 <!-- id: shortcuts-settings; keys: keyboardShortcuts, worksIn, shortcutDoublePressSeconds, hotkeys, key names, twice; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/ShortcutEdits.swift -->
@@ -286,6 +288,7 @@ What stays out of config.json:
 - whether Edit Text has explained itself on this Mac (editTextExplained),
 - whether this Mac has made the one-time move of finished books to their ends (library.finishedBooksAtEndVersion),
 - how this Mac's reader windows show a book's text, the View menu's Show Text As (bookContentMode), which each device keeps for itself,
+- whether VoiceOver moves on with the speech in the book's text, Move VoiceOver to the spoken paragraph (movesVoiceOverToSpokenParagraph), which each device keeps for itself, since it is about that device's VoiceOver and braille display,
 - the copy of every action's shortcuts that earlier versions saved, which TextMouth reads once to make the record of the ones you changed (customKeyboardBindings),
 - and the hidden switch for trace logging.
 

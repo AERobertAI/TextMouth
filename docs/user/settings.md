@@ -115,6 +115,32 @@ The Playback tab's Pages group has two checkboxes, both on by default.
 Each hint is shown as a caption under its checkbox, and VoiceOver says it once, as the checkbox's hint.
 The Page navigation unit and Go to Page… work whichever way the checkboxes are set (see [Reader windows](reader-pages.md)). config.json holds them as showsPageInReader and saysPageInWhereAmI (see [Editing settings in config.json](config-json.md)).
 
+## Formatted text: following the speech
+<!-- id: formatted-text-settings; keys: highlightsEachWord, playsFromVoiceOverPlace, Highlight each word, Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, Formatted Text group, FR78; src: TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
+
+The Playback tab's Formatted Text group, after the Pages group, has three checkboxes about the book's text shown as formatted text (see [Reader windows](reader-windows.md#formatted-text-and-show-text-as)).
+Each hint is shown as a caption under its checkbox, and VoiceOver says it once, as the checkbox's hint.
+
+- "Highlight each word", on by default, marks the word being spoken as well as its sentence.
+  Off, only the sentence is marked.
+  Open readers change at once.
+- "Move VoiceOver to the spoken paragraph", off by default, takes VoiceOver on with the speech while it is in the text.
+  VoiceOver goes to each paragraph as the book reaches it, and the text scrolls, or changes chapter or part, under it.
+  Once VoiceOver leaves the text it stays where you put it, and nothing brings it back, so it never pulls you away from Play.
+  A paused book moves nothing.
+- "Play from VoiceOver's place", off by default, plays from the paragraph VoiceOver is on.
+  It works while the book is paused and VoiceOver is on a paragraph of the formatted text: the Play / Pause key, and Play / Pause in the Playback menu, then play from the start of that paragraph.
+  On the paragraph where the speech stopped, they play on from where it stopped, as they always do.
+  The Play button, the media keys, and a headphone's button play as before.
+
+Play from VoiceOver's place asks where the keyboard is, which is where VoiceOver is only while "Synchronize keyboard focus and VoiceOver cursor", in VoiceOver Utility's Navigation settings, is on, as it is by default.
+With it off, Play / Pause may play from a paragraph VoiceOver has left, or from where the speech stopped.
+Move VoiceOver to the spoken paragraph has the same limit: with VoiceOver away from the keyboard, it may pull VoiceOver back into the text.
+
+The iPhone's Settings has the same three switches under Reading (see [The reader on the iPhone](reader-on-iphone.md#settings-for-the-reader)).
+config.json holds Highlight each word and Play from VoiceOver's place as highlightsEachWord and playsFromVoiceOverPlace.
+Each device keeps its own Move VoiceOver to the spoken paragraph (see [Editing settings in config.json](config-json.md)).
+
 ## Transcription
 <!-- id: settings-transcription; keys: transcriptionLocale, offerTranscriptionAfterImport, speech recognition, language, Transcribe Audio; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Views/Transcription/TranscriptionSettingsSection.swift -->
 
