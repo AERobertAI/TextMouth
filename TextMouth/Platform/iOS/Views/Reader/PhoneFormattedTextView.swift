@@ -31,7 +31,7 @@ struct PhoneFormattedText: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            PhoneFormattedTextView(text: coordinator)
+            PhoneFormattedTextView(text: coordinator, noteReading: { model.noteReading() })
             if let problem = coordinator.problem {
                 Text(problem.line)
                     .font(.callout)
@@ -61,6 +61,9 @@ struct PhoneFormattedText: View {
 struct PhoneFormattedTextView: UIViewRepresentable {
     /// Runs the web view hosted.
     let text: FormattedTextCoordinator
+    /// Counts the book as read, as VoiceOver comes into the text
+    /// (`PhoneReaderModel.noteReading()`).
+    let noteReading: @MainActor () -> Void
 
     func makeCoordinator() -> PhoneFormattedFocusWatcher {
         PhoneFormattedFocusWatcher()
@@ -72,7 +75,7 @@ struct PhoneFormattedTextView: UIViewRepresentable {
         webView.isOpaque = false
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
-        context.coordinator.watch(webView, for: text)
+        context.coordinator.watch(webView, for: text, noteReading: noteReading)
         // Known as Book content, so a request for focus on the text finds it.
         PhoneFocusRegistry.shared.register(webView, as: .bookContent)
         return webView
@@ -80,7 +83,8 @@ struct PhoneFormattedTextView: UIViewRepresentable {
 
     func updateUIView(_ webView: WKWebView, context: Context) {}
 
-    /// Stops the watcher's observers as the view goes.
+    /// Stops the watcher's observers, and its hold on the screen's sleep, as
+    /// the view goes.
     static func dismantleUIView(_ webView: WKWebView, coordinator: PhoneFormattedFocusWatcher) {
         coordinator.stop()
     }
@@ -102,6 +106,11 @@ struct PhoneFormattedTextView: UIViewRepresentable {
 ///   content reaches the app if WebKit gives the paragraph VoiceOver lands
 ///   on the page's focus, as the Mac's probe saw.
 ///
+/// While VoiceOver is in the text, it does what the plain text does with
+/// VoiceOver on it (`PhoneBookTextView`): the screen stays awake, since a
+/// person reading by braille may not touch the phone for minutes, and the
+/// book counts as opened, as reading it has.
+///
 /// It also gives the coordinator the iPhone's ways: focus is asked of
 /// VoiceOver by a layout change, and a paragraph is activated by any click
 /// while VoiceOver runs, or by a double tap without it.
@@ -115,11 +124,18 @@ final class PhoneFormattedFocusWatcher {
     private var presence = FormattedTextFollowPolicy.VoiceOverPresence()
     /// The observers of VoiceOver's moves and of its turning on and off.
     private var observers: [NSObjectProtocol] = []
+    /// Counts the book as read (`PhoneReaderModel.noteReading()`).
+    private var noteReading: @MainActor () -> Void = {}
+    /// Lets the screen sleep again: the hold taken while VoiceOver is in the
+    /// text, or nil.
+    private var endScreenHold: (@MainActor () -> Void)?
 
-    /// Watches VoiceOver for `text`, whose web view is `webView`.
-    func watch(_ webView: WKWebView, for text: FormattedTextCoordinator) {
+    /// Watches VoiceOver for `text`, whose web view is `webView`; VoiceOver's
+    /// coming into the text counts the book as read by `noteReading`.
+    func watch(_ webView: WKWebView, for text: FormattedTextCoordinator, noteReading: @escaping @MainActor () -> Void) {
         self.webView = webView
         self.text = text
+        self.noteReading = noteReading
         text.focusIsInView = { [weak self] in self?.presence.isInText ?? false }
         // VoiceOver goes where a layout change points it; the page then
         // focuses the paragraph, which VoiceOver follows inside web content.
@@ -141,12 +157,13 @@ final class PhoneFormattedFocusWatcher {
         }
     }
 
-    /// Stops hearing VoiceOver.
+    /// Stops hearing VoiceOver, and lets the screen sleep again.
     func stop() {
         for observer in observers {
             NotificationCenter.default.removeObserver(observer)
         }
         observers = []
+        allowScreenSleep()
     }
 
     /// VoiceOver's cursor moved, or VoiceOver turned on or off: tell the
@@ -181,11 +198,27 @@ final class PhoneFormattedFocusWatcher {
         apply(presence.pageFocused(voiceOverRuns: UIAccessibility.isVoiceOverRunning))
     }
 
-    /// Acts on a change of VoiceOver's place: once it has left the text, the
-    /// view catches up with the speech.
+    /// Acts on a change of VoiceOver's place. Coming into the text, it keeps
+    /// the screen awake and counts the book as read; once VoiceOver has left
+    /// it, the screen may sleep, and the view catches up with the speech.
     private func apply(_ change: FormattedTextFollowPolicy.VoiceOverPresence.Change?) {
-        guard change == .left else { return }
-        text?.noteVoiceOverFocus(atViewPoint: nil)
+        switch change {
+        case .entered?:
+            if endScreenHold == nil { endScreenHold = PhoneScreenSleep.hold() }
+            noteReading()
+        case .left?:
+            allowScreenSleep()
+            text?.noteVoiceOverFocus(atViewPoint: nil)
+        case nil:
+            break
+        }
+    }
+
+    /// Lets go of this watcher's hold on the screen's sleep, if it has one;
+    /// another owner's hold stays.
+    private func allowScreenSleep() {
+        endScreenHold?()
+        endScreenHold = nil
     }
 
     /// Whether a screen is presented over the one that holds `view` (a sheet
