@@ -223,9 +223,9 @@ final class EBrailleImportTests: XCTestCase {
     /// An eBraille folder whose package document is named by a container, as an
     /// EPUB's is, imports the same, and is no EPUB or DAISY book.
     func testAnEBrailleFolderWithAContainerImports() throws {
-        var book = try files(table: grade2, systems: ["UEB grade 2"])
-        book["META-INF/container.xml"] = PublicationFolderFixtures.epubContainer(packagePath: "package.opf")
-        let folder = try Fixtures.folder(book, named: "Salt Ledger with Container", for: self)
+        var fileSet = try files(table: grade2, systems: ["UEB grade 2"])
+        fileSet["META-INF/container.xml"] = PublicationFolderFixtures.epubContainer(packagePath: "package.opf")
+        let folder = try Fixtures.folder(fileSet, named: "Salt Ledger with Container", for: self)
 
         let book = try imported(folder).book
 
