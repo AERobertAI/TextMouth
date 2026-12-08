@@ -43,3 +43,7 @@ Questions 1 to 3 of that page wait on the user: what the display shows, guessing
 ### 2026-12-07, ebrlreader, 1 line
 
 E1 built on feature/ebraille-reader: EBraillePackage, EBrailleTableChoice, EBrailleReader (no import wiring). First train: all EBraille tests passed but one (the EBAE contraction share), fixed in 1bee10379 and not yet proven by a train.
+
+### 2026-12-08, orchestrator, 1 line
+
+E1 merged 5fe50c73b on December 8: the eBraille reader. Open: FU40 (no iPhone tests), questions 58-60, E2 (import) and E3.
