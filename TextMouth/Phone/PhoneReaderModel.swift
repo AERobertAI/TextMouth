@@ -575,8 +575,19 @@ final class PhoneReaderModel {
     /// Go to Spoken Passage, from the Book Actions menu (FR78): the Mac's
     /// command (`ReaderViewModel.goToSpokenPassage()`), and whatever it says
     /// said a moment later.
+    ///
+    /// The command asks VoiceOver to come to the text, by a layout change,
+    /// and a request made while the menu closes is lost to the system's own
+    /// return of focus to the menu's button, as one made while a sheet
+    /// closes is (`PhoneFocusRequests`); so it runs after the same 0.35
+    /// seconds (`PhoneFocusPolicy.screenChangedDelay`), and only if the
+    /// screen still shows the book it was chosen for.
     func goToSpokenPassage() {
-        answer { $0.goToSpokenPassage() }
+        guard let chosenFor = reader else { return }
+        schedule(PhoneFocusPolicy.screenChangedDelay) { [weak self] in
+            guard let self, self.reader === chosenFor else { return }
+            self.answer { $0.goToSpokenPassage() }
+        }
     }
 
     // MARK: - Search in Book
