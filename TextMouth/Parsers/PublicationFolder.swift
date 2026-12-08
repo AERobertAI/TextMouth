@@ -392,8 +392,8 @@ private final class MarkerFacts: NSObject, XMLParserDelegate {
         switch elementName {
         case "format": formatText = ""
         case "rootfile": rootfiles.append((attributeDict["full-path"] ?? "", attributeDict["media-type"]))
-        case "Relationship":
-            relationships.append((attributeDict["Type"] ?? "", attributeDict["Target"] ?? ""))
+        case "Relationship": // l10n: no (an XML element name, not interface text)
+            relationships.append((attributeDict["Type"] ?? "", attributeDict["Target"] ?? "")) // l10n: no (XML attribute names, not interface text)
         default: break
         }
     }
