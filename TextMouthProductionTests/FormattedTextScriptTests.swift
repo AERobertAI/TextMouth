@@ -1,0 +1,396 @@
+import AppKit
+import WebKit
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// The formatted Book content's page and script in a hosted `WKWebView`
+/// (FR78), driven through the coordinator with made-up places: the page's
+/// contract (block texts, `aria-current` on one block, the highlights' text,
+/// no live region, no change to the document but `aria-current`'s), the
+/// follow rules as the page shows them, activation, and a map that does not
+/// fit. No reader is made, and nothing speaks.
+@MainActor
+final class FormattedTextScriptTests: XCTestCase {
+    private typealias Fixtures = FormattedTextFixtures
+
+    /// The first string of `state`'s list `key`, or "" when it has none.
+    private func first(_ key: String, of state: [String: Any]) -> String {
+        (state[key] as? [String])?.first ?? ""
+    }
+
+    /// A place in chapter 0.
+    private func place(_ offset: Int, chapter: Int = 0) -> ReaderSpokenPlace {
+        ReaderSpokenPlace(chapterIndex: chapter, offset: offset)
+    }
+
+    // MARK: - The Contract
+
+    /// Once WebKit has parsed the document, each block's text is the
+    /// reading text at its offsets (a paragraph longer than one text node
+    /// among them), each block has its element, and there is no live region.
+    func testThePageHoldsEachBlocksReadingText() async throws {
+        let sample = Fixtures.sample(longParagraph: true)
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+
+        XCTAssertEqual(host.settled, [true])
+        XCTAssertNil(host.coordinator.problem)
+        XCTAssertTrue(host.coordinator.isReady)
+        let written = try XCTUnwrap(host.coordinator.chapter)
+        let state = await host.coordinator.scriptState(full: true)
+        let texts = state["texts"] as? [String] ?? []
+        XCTAssertEqual(texts.count, written.blocks.count)
+        for (index, block) in written.blocks.enumerated() where index < texts.count {
+            XCTAssertTrue(
+                Fixtures.sameUnits(texts[index], Fixtures.pageText(sample.chapter.text, block.range)),
+                "block \(index) at \(block.range) does not hold the reading text there"
+            )
+        }
+        XCTAssertEqual(state["tags"] as? [String], ["h1", "p", "p", "figure", "p", "p", "h2", "p", "p", "p"])
+        XCTAssertEqual(state["starts"] as? [Int], written.blocks.map(\.range.lowerBound))
+        XCTAssertEqual(state["live"] as? Int, 0)
+        XCTAssertEqual(state["blocks"] as? Int, written.blocks.count)
+    }
+
+    /// As speech moves, the sentence and the word are painted where the
+    /// reading text has them, `aria-current` is on exactly one block, the
+    /// block being spoken, and the document changes in no other way: no
+    /// node, no other attribute, no live region.
+    func testSpeechMovesTheHighlightsAndAriaCurrentAndNothingElse() async throws {
+        let sample = Fixtures.sample(longParagraph: true)
+        let text = sample.chapter.text
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let paints = (await host.coordinator.scriptState())["paints"] as? Bool ?? false
+
+        // Each step: where speech is, the sentence and the word painted there, and the spoken block.
+        let longSentence = sample.mark("longStart").lowerBound..<sample.mark("longEnd").lowerBound
+        let steps: [(place: Int, sentence: Range<Int>, word: String, block: String)] = [
+            (sample.mark("second").lowerBound + 3, sample.mark("second"), "Second", "b9"),
+            (sample.mark("emoji").lowerBound, sample.mark("emoji"), "An", "b1"),
+            (sample.mark("needle").lowerBound + 2, longSentence, "Needle", "b8"),
+            (sample.mark("rtl").lowerBound, sample.mark("rtl"), "\u{5E9}\u{5DC}\u{5D5}\u{5DD}", "b2"),
+            (sample.mark("h1").lowerBound + 8, sample.mark("h1"), "One", "b0"),
+        ]
+        for step in steps {
+            host.coordinator.show(place(step.place))
+            let state = await host.coordinator.scriptState()
+            XCTAssertEqual(state["currentBlocks"] as? [String], [step.block], "at \(step.place)")
+            if paints {
+                XCTAssertTrue(
+                    Fixtures.sameUnits(first("sentence", of: state), Fixtures.pageText(text, step.sentence)),
+                    "the sentence at \(step.place) is painted as “\(first("sentence", of: state).prefix(60))”"
+                )
+                XCTAssertTrue(Fixtures.sameUnits(first("word", of: state), step.word), "the word at \(step.place) is “\(first("word", of: state))”")
+            }
+        }
+
+        // A place past the text paints nothing and leaves no block marked.
+        host.coordinator.show(place(text.utf16Length))
+        // A turn for the page's observer to report the last change.
+        try await Task.sleep(nanoseconds: 100_000_000)
+        let last = await host.coordinator.scriptState()
+        XCTAssertEqual(last["currentBlocks"] as? [String], [])
+        XCTAssertEqual(last["sentence"] as? [String], [])
+        XCTAssertEqual(last["word"] as? [String], [])
+        XCTAssertEqual(last["otherChanges"] as? Int, 0, "speech changed the document beyond aria-current")
+        XCTAssertGreaterThanOrEqual(last["currentChanges"] as? Int ?? 0, steps.count)
+        XCTAssertEqual(last["live"] as? Int, 0)
+    }
+
+    // MARK: - Holding Still
+
+    /// With focus in the view, speech in another chapter loads nothing and
+    /// paints nothing on the page that stays; once focus is out, the next
+    /// place loads the chapter being spoken.
+    func testFocusInTheViewKeepsThePageAndLeavingItCatchesUp() async throws {
+        let sample = Fixtures.sample()
+        let next = Chapter(title: "Two", text: "Another chapter. It has two sentences.")
+        let host = FormattedTextHost(chapters: [sample.chapter, next])
+        defer { host.takeDown() }
+        guard await host.load(place(sample.mark("second").lowerBound)) else { return }
+
+        host.focusIsInView = true
+        host.coordinator.show(place(3, chapter: 1))
+        let held = await host.coordinator.scriptState(full: true)
+        XCTAssertEqual(host.settled.count, 1, "the page loaded again under focus")
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 0)
+        XCTAssertEqual((held["texts"] as? [String])?.first, "Chapter One")
+        XCTAssertEqual(held["currentBlocks"] as? [String], [])
+        XCTAssertEqual(held["sentence"] as? [String], [])
+
+        host.focusIsInView = false
+        guard await host.load(place(20, chapter: 1)) else { return }
+        let caughtUp = await host.coordinator.scriptState(full: true)
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1)
+        XCTAssertEqual(caughtUp["texts"] as? [String], [next.text])
+        XCTAssertEqual(caughtUp["currentBlocks"] as? [String], ["b0"])
+    }
+
+    /// A page's first paint scrolls to the sentence. After that the view
+    /// scrolls to speech only with focus outside it, and not within five
+    /// seconds of the person's own scroll.
+    func testTheViewScrollsOnlyWhenItMayMove() async throws {
+        let sample = Fixtures.sample(longParagraph: true)
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        var now = Date(timeIntervalSinceReferenceDate: 1_000)
+        host.coordinator.now = { now }
+        guard await host.load(place(sample.mark("second").lowerBound)) else { return }
+        /// How far down the page is scrolled.
+        func scrollY() async -> Double {
+            ((await host.coordinator.scriptState())["scrollY"] as? NSNumber)?.doubleValue ?? -1
+        }
+        let atTheEnd = await scrollY()
+        XCTAssertGreaterThan(atTheEnd, 1_000, "the first paint did not scroll down to the last paragraph")
+
+        // Under focus the highlight moves to the chapter's start and the view stays.
+        host.focusIsInView = true
+        host.coordinator.show(place(sample.mark("h1").lowerBound))
+        let underFocus = await host.coordinator.scriptState()
+        XCTAssertEqual((underFocus["scrollY"] as? NSNumber)?.doubleValue ?? -1, atTheEnd, accuracy: 1)
+        XCTAssertEqual(underFocus["currentBlocks"] as? [String], ["b0"])
+
+        // Focus out: the next word scrolls up to it.
+        host.focusIsInView = false
+        host.coordinator.show(place(sample.mark("h1").lowerBound + 8))
+        let atTheStart = await scrollY()
+        XCTAssertLessThan(atTheStart, 200)
+
+        // The person scrolls: past the script's own-scroll moment, a scroll is theirs.
+        try await Task.sleep(nanoseconds: 500_000_000)
+        _ = try? await host.coordinator.webView.callAsyncJavaScript(
+            "window.scrollBy(0, 400)", arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world
+        )
+        let heard = await host.wait(5) { host.coordinator.lastScroll != nil }
+        XCTAssertTrue(heard, "the page did not report the scroll")
+        let scrolled = await scrollY()
+        host.coordinator.show(place(sample.mark("second").lowerBound))
+        let afterTheirScroll = await scrollY()
+        XCTAssertEqual(afterTheirScroll, scrolled, accuracy: 1, "the view scrolled within five seconds of the person's scroll")
+
+        // Six seconds on, it follows again.
+        now = now.addingTimeInterval(6)
+        host.coordinator.show(place(sample.mark("second").lowerBound + 7))
+        let following = await scrollY()
+        XCTAssertGreaterThan(following, 1_000)
+    }
+
+    // MARK: - A Page Replaced While It Loads
+
+    /// WebKit's word that a replaced page finished, or failed, can come
+    /// after the next load began and before that load reached WebKit: it is
+    /// the old page's word. Taken for the new page's, it set the old page up
+    /// with the new page's map, which never fits, and the highlights stopped
+    /// in a chapter that has no fault.
+    func testALateWordOfAReplacedPageIsNotTakenForTheNewOnes() async throws {
+        let sample = Fixtures.sample()
+        let next = Chapter(title: "Two", text: "Another chapter. It has two sentences.")
+        let host = FormattedTextHost(chapters: [sample.chapter, next])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let replaced = try XCTUnwrap(host.coordinator.navigation, "the first load has no navigation")
+
+        // The next chapter's load begins, and in the same turn, before it
+        // reaches WebKit, the old page's words arrive.
+        host.coordinator.show(place(3, chapter: 1))
+        host.coordinator.webView(host.coordinator.webView, didFinish: replaced)
+        host.coordinator.webView(host.coordinator.webView, didFail: replaced, withError: URLError(.cancelled))
+        let settled = await host.wait { host.settled.count >= 2 }
+        XCTAssertTrue(settled, "no second page settled")
+        // A round trip more, for a wrong set-up's answer to come back.
+        _ = await host.coordinator.scriptState()
+
+        XCTAssertEqual(host.settled, [true, true], "the old page was set up with the new page's map")
+        XCTAssertNil(host.coordinator.problem)
+        XCTAssertTrue(host.coordinator.isReady)
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1)
+        XCTAssertNotNil(host.coordinator.navigation)
+        XCTAssertFalse(host.coordinator.navigation === replaced)
+    }
+
+    // MARK: - Focus
+
+    /// Nothing takes focus unasked. Asked, focus goes to the block being
+    /// spoken, and the page reports it; asked while a page loads, it waits
+    /// for the page.
+    func testFocusGoesToTheSpokenBlockOnlyWhenAsked() async throws {
+        let sample = Fixtures.sample()
+        let next = Chapter(title: "Two", text: "Another chapter. It has two sentences.")
+        let host = FormattedTextHost(chapters: [sample.chapter, next])
+        defer { host.takeDown() }
+        guard await host.load(place(sample.mark("second").lowerBound)) else { return }
+        let untouched = await host.coordinator.scriptState()
+        XCTAssertEqual(untouched["active"] as? String, "", "the page took focus unasked")
+        XCTAssertEqual(host.focusRequests, 0)
+        XCTAssertNil(host.coordinator.focusedBlock)
+
+        host.coordinator.focusSpokenBlock()
+        let focused = await host.coordinator.scriptState()
+        XCTAssertEqual(host.focusRequests, 1)
+        XCTAssertEqual(focused["active"] as? String, "b8")
+        XCTAssertEqual(host.coordinator.focusedBlock, 8, "the page did not report the focus")
+
+        // Asked while the next chapter's page loads.
+        let before = host.settled.count
+        host.coordinator.show(place(20, chapter: 1))
+        host.coordinator.focusSpokenBlock()
+        XCTAssertEqual(host.focusRequests, 1, "focus was taken before the page was ready")
+        let settled = await host.wait { host.settled.count > before }
+        XCTAssertTrue(settled, "the next chapter's page did not settle")
+        let waited = await host.coordinator.scriptState()
+        XCTAssertEqual(host.focusRequests, 2)
+        XCTAssertEqual(waited["active"] as? String, "b0")
+    }
+
+    // MARK: - Activation
+
+    /// A click with `detail` 0, which is what VoiceOver's press sends, and a
+    /// double click (`detail` 2) on a block play from the block's start
+    /// while the book is paused; a single click plays nothing, and nothing
+    /// plays over a book that is playing.
+    func testAPressOrADoubleClickPlaysFromTheBlockWhilePaused() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        /// Sends block `id` a click of `detail` from TextMouth's world.
+        func click(_ id: String, detail: Int) async {
+            _ = try? await host.coordinator.webView.callAsyncJavaScript(
+                "document.getElementById(id).dispatchEvent(new MouseEvent('click', {bubbles: true, detail: detail}))",
+                arguments: ["id": id, "detail": detail], in: nil, contentWorld: FormattedTextLockdown.world
+            )
+            // The message crosses from the page's process.
+            _ = await host.coordinator.scriptState()
+        }
+
+        await click("b2", detail: 1)
+        XCTAssertEqual(host.played, [], "a single click played")
+        await click("b2", detail: 0)
+        await click("b6", detail: 2)
+        XCTAssertEqual(host.played, [place(sample.mark("rtl").lowerBound), place(sample.mark("h2").lowerBound)])
+
+        host.isPaused = false
+        await click("b2", detail: 0)
+        XCTAssertEqual(host.played.count, 2, "a press played over a playing book")
+    }
+
+    /// An accessibility press on a paragraph, made as VoiceOver makes it,
+    /// reaches the script as an activation and plays from the paragraph.
+    /// A host WebKit does not answer, one without the Accessibility
+    /// permission, skips (`skipUnlessTrustedAccessibilityClient`); in one it
+    /// answers, a tree that never appears fails, so a run of this class
+    /// alone cannot pass over it. GitHub's runner leaves this test out
+    /// (`Scripts/agents/runner-skips.conf`).
+    func testAnAccessibilityPressOnAParagraphPlaysFromIt() async throws {
+        try skipUnlessTrustedAccessibilityClient()
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+
+        var elements: [ClientControl] = []
+        let appeared = await host.wait(20) {
+            elements = self.clientElements(in: host.coordinator.webView)
+            return elements.contains { $0.role == "AXWebArea" }
+        }
+        XCTAssertTrue(appeared, "No web area among \(elements.count) elements, though this test host holds the Accessibility permission")
+        guard appeared else { return }
+        // A paragraph is a group holding its text; the group comes just before the text.
+        let textIndex = try XCTUnwrap(
+            elements.firstIndex { $0.role == "AXStaticText" && $0.value.hasPrefix("Last paragraph") },
+            "the last paragraph's text is not in the tree"
+        )
+        let paragraph = try XCTUnwrap(textIndex > 0 ? elements[textIndex - 1] : nil)
+        XCTAssertEqual(paragraph.role, "AXGroup")
+        XCTAssertTrue(paragraph.perform(kAXPressAction as String), "the paragraph offers no press")
+        let played = await host.wait(5) { !host.played.isEmpty }
+        XCTAssertTrue(played, "the press did not reach the script")
+        XCTAssertEqual(host.played, [place(sample.mark("last").lowerBound)])
+    }
+
+    // MARK: - A Map That Does Not Fit
+
+    /// A document whose text is not the length its map says is a bug: the
+    /// page refuses the map, the coordinator says it cannot follow, and
+    /// nothing is painted rather than the wrong words.
+    func testAMapThatDoesNotFitStopsTheHighlights() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        host.coordinator.write = { chapter, window in
+            var written = FormattedChapterWriter.write(chapter, range: window)
+            // The first block's map made one unit longer than its text.
+            if let first = written.blocks.first {
+                written.blocks = [FormattedBlock(kind: first.kind, range: first.range.lowerBound..<(first.range.upperBound + 1))]
+                    + written.blocks.dropFirst()
+            }
+            return written
+        }
+        guard await host.load(place(0)) else { return }
+
+        XCTAssertEqual(host.settled, [false])
+        XCTAssertEqual(host.coordinator.problem, .cannotFollow)
+        XCTAssertFalse(host.coordinator.isReady)
+        host.coordinator.show(place(sample.mark("second").lowerBound))
+        let state = await host.coordinator.scriptState()
+        XCTAssertEqual(state["blocks"] as? Int, 0)
+        XCTAssertEqual(state["sentence"] as? [String], [])
+        XCTAssertEqual(state["currentBlocks"] as? [String], [])
+        XCTAssertEqual(BookContentWording.cannotFollow, "Formatted text can't follow the speech in this chapter.")
+
+        // A switch made with focus on the plain text still brings focus to
+        // the view, though to no block of a page it cannot follow.
+        host.coordinator.focusSpokenBlock()
+        XCTAssertEqual(host.focusRequests, 1)
+        let unfocused = await host.coordinator.scriptState()
+        XCTAssertEqual(unfocused["active"] as? String, "")
+    }
+
+    /// WebKit's word that the latest load failed, a bug since the page is
+    /// served from memory, makes the view say the text cannot be shown, where
+    /// it used to be logged alone under a blank view.
+    func testAFailedLoadSaysTheTextCannotBeShown() async throws {
+        let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let latest = try XCTUnwrap(host.coordinator.navigation)
+
+        host.coordinator.webView(host.coordinator.webView, didFail: latest, withError: URLError(.cannotDecodeContentData))
+        XCTAssertEqual(host.coordinator.problem, .cannotShow)
+        XCTAssertFalse(host.coordinator.isReady, "a failed page still takes the highlights")
+        XCTAssertEqual(host.settled, [true, false])
+        XCTAssertEqual(BookContentWording.cannotShow, "Formatted text can't be shown.")
+    }
+
+    /// A page whose web content process ended (WebKit ends one that takes
+    /// too much memory) is loaded again, once; when its process ends again,
+    /// the view says the text cannot be shown. (The view stayed blank, and
+    /// each paint's call failed and was logged.) WebKit's word is sent here
+    /// by hand: no process is ended.
+    func testAPageWhoseProcessEndsIsLoadedAgainOnce() async throws {
+        let host = FormattedTextHost(chapters: [Fixtures.sample().chapter])
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let delegate: WKNavigationDelegate = host.coordinator
+
+        delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
+        XCTAssertFalse(host.coordinator.isReady, "a page whose process ended still takes the highlights")
+        let reloaded = await host.wait { host.settled.count == 2 }
+        XCTAssertTrue(reloaded, "the page was not loaded again")
+        XCTAssertEqual(host.settled, [true, true])
+        XCTAssertNil(host.coordinator.problem)
+        let state = await host.coordinator.scriptState()
+        XCTAssertEqual(state["blocks"] as? Int, host.coordinator.chapter?.blocks.count)
+
+        delegate.webViewWebContentProcessDidTerminate?(host.coordinator.webView)
+        XCTAssertEqual(host.coordinator.problem, .cannotShow)
+        XCTAssertFalse(host.coordinator.isReady)
+        XCTAssertNil(host.coordinator.navigation, "a load still on its way would be taken for the page")
+        XCTAssertEqual(host.settled, [true, true, false])
+    }
+}

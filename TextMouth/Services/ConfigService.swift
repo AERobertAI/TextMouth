@@ -800,10 +800,14 @@ final class ConfigService: ObservableObject {
             ///   one-time move of finished books to their ends made on this
             ///   Mac (`LibraryViewModel.finishedBooksAtEndKey`, P07): state,
             ///   not a setting.
+            /// - `bookContentMode`: how this device's readers show a book's
+            ///   text, as Formatted Text, Plain Text, or not at all
+            ///   (`BookContentMode`, FR78): a choice for this screen, which
+            ///   a Mac and a phone make apart.
             static let localStoreKeys = DataDirectoryPreferences.keys
                 + [LibrarySessionLease.macIDPreference.key, "sleepTimer.lastUsedDuration", "NSQuitAlwaysKeepsWindows"]
                 + [BookTextEditor.explainedPreference.key, BookManifestEditor.explainedPreference.key]
-                + [LibraryViewModel.finishedBooksAtEndKey]
+                + [LibraryViewModel.finishedBooksAtEndKey, BookContentMode.preference.key]
                 + SyncPreferences.keys
 
             /// Pairs each key with the config.json field of the same name.

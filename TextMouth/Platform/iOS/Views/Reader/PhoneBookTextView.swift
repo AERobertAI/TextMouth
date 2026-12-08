@@ -250,7 +250,7 @@ final class PhoneBookTextView: UITextView {
         guard let shown, let chapter = shown.chapter else { return }
         highlightedPlace = Self.place(of: reader)
         let sentence = reader.currentChapterIndex == chapter
-            ? PhonePassagePolicy.spokenSentence(
+            ? SpokenSentencePolicy.spokenSentence(
                 inPassage: shown.text,
                 passageStart: shown.range.lowerBound,
                 place: reader.currentCharacterOffset
@@ -519,7 +519,7 @@ final class PhoneBookTextView: UITextView {
 
 extension PhoneBookTextView: UITextViewDelegate {
     /// A finger began to scroll the text: the highlight holds still for a few
-    /// seconds rather than pull the text back (`PhonePassagePolicy.touchQuietInterval`).
+    /// seconds rather than pull the text back (`SpokenSentencePolicy.touchQuietInterval`).
     func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
         lastTouchScroll = Date()
     }

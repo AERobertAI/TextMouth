@@ -1,0 +1,199 @@
+import WebKit
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// The lockdown of the formatted Book content's web view (FR78): the
+/// configuration's settings, the navigations it allows, the content rules,
+/// a page whose own script never runs and that loads nothing else, and the
+/// scheme handler, which answers no task WebKit has stopped.
+@MainActor
+final class FormattedTextLockdownTests: XCTestCase {
+
+    // MARK: - The Configuration
+
+    /// The page's scripts are off, nothing is kept, the script is added for
+    /// TextMouth's own world alone, and the page's scheme has the handler.
+    func testTheConfigurationIsShut() throws {
+        let handler = FormattedTextSchemeHandler()
+        let configuration = FormattedTextLockdown.configuration(schemeHandler: handler, messageHandler: FormattedTextMessageRelay())
+
+        XCTAssertFalse(configuration.defaultWebpagePreferences.allowsContentJavaScript)
+        XCTAssertFalse(configuration.websiteDataStore.isPersistent)
+        XCTAssertFalse(configuration.preferences.javaScriptCanOpenWindowsAutomatically)
+        XCTAssertFalse(configuration.preferences.tabFocusesLinks)
+        XCTAssertEqual(configuration.mediaTypesRequiringUserActionForPlayback, .all)
+        XCTAssertTrue(configuration.urlSchemeHandler(forURLScheme: FormattedTextLockdown.scheme) === handler)
+
+        let scripts = configuration.userContentController.userScripts
+        XCTAssertEqual(scripts.count, 1)
+        let script = try XCTUnwrap(scripts.first)
+        XCTAssertEqual(script.source, FormattedTextScript.source)
+        XCTAssertEqual(script.injectionTime, .atDocumentEnd)
+        XCTAssertTrue(script.isForMainFrameOnly)
+        XCTAssertNotEqual(FormattedTextLockdown.world, WKContentWorld.page)
+        XCTAssertNotEqual(FormattedTextLockdown.world, WKContentWorld.defaultClient)
+    }
+
+    /// The view makes one navigation: its own load of its own page. A link,
+    /// a web address, a file, and another page of its own scheme are refused.
+    func testOnlyTheViewsOwnLoadOfItsOwnPageIsAllowed() throws {
+        let page = try XCTUnwrap(FormattedTextLockdown.pageURL)
+        XCTAssertEqual(page.scheme, FormattedTextLockdown.scheme)
+        XCTAssertTrue(FormattedTextLockdown.allowsNavigation(to: page, isOwnLoad: true))
+        XCTAssertFalse(FormattedTextLockdown.allowsNavigation(to: page, isOwnLoad: false), "a link to the page itself")
+        XCTAssertFalse(FormattedTextLockdown.allowsNavigation(to: nil, isOwnLoad: true))
+        for address in ["https://example.com/", "http://example.com/", "file:///etc/hosts", "mailto:someone@example.com",
+                        "textmouth-page://book/other", "textmouth-page://elsewhere/chapter", "about:blank"] {
+            XCTAssertFalse(FormattedTextLockdown.allowsNavigation(to: URL(string: address), isOwnLoad: true), address)
+        }
+    }
+
+    /// The rules block every address and then let the page's scheme through,
+    /// in that order, and WebKit compiles them.
+    func testTheRulesBlockEverythingButThePagesScheme() async throws {
+        let parsed = try JSONSerialization.jsonObject(with: Data(FormattedTextLockdown.rules.utf8))
+        let rules = try XCTUnwrap(parsed as? [[String: [String: String]]])
+        XCTAssertEqual(rules, [
+            ["trigger": ["url-filter": ".*"], "action": ["type": "block"]],
+            ["trigger": ["url-filter": "^textmouth-page:"], "action": ["type": "ignore-previous-rules"]],
+        ])
+        XCTAssertTrue(FormattedTextLockdown.contentSecurityPolicy.hasPrefix("default-src 'none'"))
+        let compiled = await FormattedTextLockdown.ruleList.value
+        XCTAssertNotNil(compiled, "WebKit did not compile the content rules")
+    }
+
+    /// The rules are fixed text, so rules that did not compile are a bug:
+    /// no page loads without them, the view says the text cannot be shown,
+    /// and the focus a switch asks for still reaches the view.
+    func testNoPageLoadsWithoutItsContentRules() async throws {
+        let host = FormattedTextHost(chapters: [Chapter(title: "One", text: "Words to read.")])
+        defer { host.takeDown() }
+        host.coordinator.ruleList = { nil }
+
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 0))
+        host.coordinator.focusSpokenBlock()
+        let settled = await host.wait { !host.settled.isEmpty }
+        XCTAssertTrue(settled, "the view never settled")
+        XCTAssertEqual(host.settled, [false])
+        XCTAssertEqual(host.coordinator.problem, .cannotShow)
+        XCTAssertNil(host.coordinator.navigation, "a page was loaded without the content rules")
+        XCTAssertNil(host.coordinator.webView.url)
+        XCTAssertEqual(host.focusRequests, 1, "the switch's focus did not reach the view")
+    }
+
+    // MARK: - A Hostile Page
+
+    /// A page that holds scripts of its own and asks for a picture and a
+    /// script from another scheme and from the web: its scripts never run,
+    /// nothing is asked of the other scheme, and TextMouth's script still
+    /// runs in its own world.
+    func testThePagesOwnScriptNeverRunsAndNothingElseLoads() async throws {
+        let page = FormattedTextPage(rules: await FormattedTextLockdown.ruleList.value)
+        defer { page.takeDown() }
+        let other = FormattedTextPage.otherScheme
+        let html = "<!DOCTYPE html><html><head><title>Before</title><script>document.title = 'RAN';</script></head>"
+            + "<body onload=\"document.title = 'RAN'\"><p id=\"b0\" tabindex=\"-1\" dir=\"auto\">Words</p>"
+            + "<img src=\"\(other)://elsewhere/picture.png\" onerror=\"document.title = 'RAN'\">"
+            + "<img src=\"https://textmouth.invalid/picture.png\">"
+            + "<script src=\"\(other)://elsewhere/script.js\"></script>"
+            + "<link rel=\"stylesheet\" href=\"\(other)://elsewhere/style.css\"></body></html>"
+        let loaded = await page.load(html)
+        XCTAssertTrue(loaded, "WebKit did not load the page in this test host")
+        guard loaded else { return }
+        // Time for anything the page would ask for.
+        try await Task.sleep(nanoseconds: 500_000_000)
+
+        let title = await page.script("return document.title") as? String
+        XCTAssertEqual(title, "Before", "a script of the page's ran")
+        XCTAssertEqual(page.otherRequests, 0, "the page loaded from another scheme")
+        let ownScript = await page.script("return typeof textmouth.setup") as? String
+        XCTAssertEqual(ownScript, "function", "TextMouth's script did not run in its world")
+        let setup = await page.script("return textmouth.setup(map)", ["map": [0, 5]]) as? [String: Any]
+        XCTAssertEqual(setup?["ok"] as? Bool, true)
+    }
+
+    // MARK: - The Scheme Handler
+
+    /// What a scheme task was told, in order.
+    private final class RecordingTask: NSObject, WKURLSchemeTask {
+        let request: URLRequest
+        /// "response", "data", "finish", and "fail", as each came.
+        var events: [String] = []
+        /// The response and the bytes received.
+        var response: URLResponse?
+        var data = Data()
+
+        init(_ address: String) {
+            request = URLRequest(url: URL(string: address) ?? URL(fileURLWithPath: "/"))
+        }
+
+        func didReceive(_ response: URLResponse) {
+            events.append("response")
+            self.response = response
+        }
+
+        func didReceive(_ data: Data) {
+            events.append("data")
+            self.data.append(data)
+        }
+
+        func didFinish() {
+            events.append("finish")
+        }
+
+        func didFailWithError(_ error: Error) {
+            events.append("fail")
+        }
+    }
+
+    /// The page's address is answered once with the document as HTML under
+    /// the page's policy; any other address of the scheme fails.
+    func testTheHandlerServesThePageAndNothingElse() throws {
+        let handler = FormattedTextSchemeHandler()
+        handler.document = Data("<p>Words</p>".utf8)
+        let webView = WKWebView(frame: .zero)
+
+        let page = RecordingTask(FormattedTextLockdown.pageAddress)
+        handler.webView(webView, start: page)
+        XCTAssertEqual(page.events, ["response", "data", "finish"])
+        XCTAssertEqual(page.data, handler.document)
+        let response = try XCTUnwrap(page.response as? HTTPURLResponse)
+        XCTAssertEqual(response.statusCode, 200)
+        XCTAssertEqual(response.value(forHTTPHeaderField: "Content-Type"), "text/html; charset=utf-8")
+        XCTAssertEqual(response.value(forHTTPHeaderField: "Content-Security-Policy"), FormattedTextLockdown.contentSecurityPolicy)
+
+        let other = RecordingTask("textmouth-page://book/secrets")
+        handler.webView(webView, start: other)
+        XCTAssertEqual(other.events, ["fail"])
+    }
+
+    /// WebKit raises an exception when a task it stopped is answered, so the
+    /// handler answers only a task it still holds: not one stopped, and not
+    /// one already answered or failed. (A recording task stands in for
+    /// WebKit's, so nothing here can raise.)
+    func testAStoppedOrAnsweredTaskIsNeverAnsweredAgain() throws {
+        let handler = FormattedTextSchemeHandler()
+        let webView = WKWebView(frame: .zero)
+        let url = try XCTUnwrap(FormattedTextLockdown.pageURL)
+
+        // Never started: nothing to answer.
+        let stranger = RecordingTask(FormattedTextLockdown.pageAddress)
+        handler.answer(stranger, at: url, with: Data())
+        handler.fail(stranger, with: URLError(.cancelled))
+        XCTAssertEqual(stranger.events, [])
+
+        // Answered at its start: no second answer, and no failure after it.
+        let answered = RecordingTask(FormattedTextLockdown.pageAddress)
+        handler.webView(webView, start: answered)
+        handler.answer(answered, at: url, with: Data())
+        handler.fail(answered, with: URLError(.cancelled))
+        XCTAssertEqual(answered.events, ["response", "data", "finish"])
+
+        // Stopped by WebKit after its start: silent from then on.
+        handler.webView(webView, stop: answered)
+        handler.answer(answered, at: url, with: Data())
+        XCTAssertEqual(answered.events, ["response", "data", "finish"])
+    }
+}

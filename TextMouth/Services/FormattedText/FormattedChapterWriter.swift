@@ -1,0 +1,370 @@
+import Foundation
+import TextMouthBase
+import TextMouthParsers
+
+// MARK: - A Formatted Chapter (FR78)
+
+/// One block of a formatted chapter: a paragraph, a heading, or a picture's
+/// words, and where its text stands in the chapter's reading text.
+struct FormattedBlock: Equatable, Sendable {
+    /// What a block is, which decides its element.
+    enum Kind: Equatable, Sendable {
+        /// A paragraph: a `p`.
+        case paragraph
+        /// A heading of `level` 1 to 6: an `h1` to an `h6`.
+        case heading(level: Int)
+        /// A picture's words: a `figure`'s caption.
+        case picture
+    }
+
+    /// What the block is.
+    var kind: Kind
+    /// Where its text stands, in UTF-16 offsets of the chapter's reading
+    /// text. The block's text in the page is exactly the reading text here.
+    var range: Range<Int>
+}
+
+/// A chapter, or a window of one, written as an HTML document, with the map
+/// that pairs its blocks with the reading text. The map goes to TextMouth's
+/// script after the load and never into the document.
+struct FormattedChapter: Equatable, Sendable {
+    /// The whole document.
+    var html: String
+    /// The blocks, in reading order; block `n`'s element has the id
+    /// `FormattedChapterWriter.blockID(n)`.
+    var blocks: [FormattedBlock]
+    /// The part of the chapter written, in UTF-16 offsets.
+    var range: Range<Int>
+
+    /// The map as the script takes it: each block's start and length, flat.
+    var scriptMap: [Int] {
+        blocks.flatMap { [$0.range.lowerBound, $0.range.count] }
+    }
+
+    /// The block that holds `offset`, or, for an offset between two blocks
+    /// (the blank lines that part them), the one before it; the first block
+    /// for an offset before every block; nil when there are no blocks.
+    func blockIndex(at offset: Int) -> Int? {
+        guard !blocks.isEmpty else { return nil }
+        // The last block that starts at or before the offset, by halving.
+        var low = 0
+        var high = blocks.count
+        while low < high {
+            let middle = (low + high) / 2
+            if blocks[middle].range.lowerBound <= offset {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        return max(low - 1, 0)
+    }
+}
+
+// MARK: - The Writer
+
+/// Writes a chapter's reading text as an HTML document (FR78's generated
+/// view), from `Chapter` alone, so it serves every text format, a book with a
+/// password, and a chapter whose markup was refused.
+///
+/// - A blank line ends a block: two or more line feeds, with nothing between
+///   them but spaces, tabs, and carriage returns. A block is a `p` whose
+///   style keeps its white space (`white-space: pre-wrap`), so a single line
+///   feed stays a character of the text.
+/// - A block, or a whole line of one, is a heading when a `Heading` of the
+///   chapter starts at its first character and its text is the heading's;
+///   a picture's words (`PictureLine`) on lines of their own are a
+///   `figure`'s caption.
+/// - A page that begins in the text is a labelled page break, inside its
+///   block or between two blocks. Its visible number is hidden from
+///   assistive technology and stands outside the map.
+/// - Every block has an id and `tabindex="-1"`, so the script can focus it.
+///
+/// The invariant, which a test holds on every book of `TestData/`: each
+/// block's text in the document is the reading text at the block's offsets,
+/// unit for unit. So the writer puts no white space between tags, and
+/// escapes with `XMLEscaping.lengthKeepingHTML(_:)`.
+enum FormattedChapterWriter {
+    /// The words the document holds that are not the book's.
+    struct Labels: Sendable {
+        /// What VoiceOver calls the web area: "Book content".
+        var contentName: String
+        /// What VoiceOver calls a page break after its name: "page break".
+        var pageBreak: String
+        /// A page break's name from the page's label: "Page 12".
+        var pageName: @Sendable (String) -> String
+
+        /// The app's words, in the interface language.
+        static var current: Labels {
+            Labels(
+                contentName: ReaderTextArea.accessibilityLabel,
+                pageBreak: BookContentWording.pageBreak,
+                pageName: { ReaderPageWording.arrived(at: $0) }
+            )
+        }
+    }
+
+    /// The id of block `index`'s element.
+    static func blockID(_ index: Int) -> String {
+        "b\(index)" // l10n: no (an element id)
+    }
+
+    /// The id of the page break of the chapter's page `index`
+    /// (`Chapter.pages`).
+    static func pageID(_ index: Int) -> String {
+        "pg\(index)" // l10n: no (an element id)
+    }
+
+    /// `chapter`, or the part of it in `range`, as a document.
+    ///
+    /// - Parameters:
+    ///   - chapter: The chapter, with its headings, pages, and pictures.
+    ///   - range: The window to write, in UTF-16 offsets of the chapter's
+    ///     text, clamped to it; nil writes the whole chapter.
+    ///   - labels: The words that are not the book's.
+    ///   - styleSheet: The document's style sheet.
+    static func write(
+        _ chapter: Chapter,
+        range: Range<Int>? = nil,
+        labels: Labels = .current,
+        styleSheet: String = FormattedTextScript.styleSheet
+    ) -> FormattedChapter {
+        let whole = 0..<chapter.text.utf16Length
+        let window = (range ?? whole).clamped(to: whole)
+        let units = Array(chapter.text.utf16.dropFirst(window.lowerBound).prefix(window.count))
+        let blocks = blocks(of: units, startingAt: window.lowerBound, chapter: chapter)
+        let breaks = pageBreaks(of: chapter, in: window, blocks: blocks)
+
+        var html = "<!DOCTYPE html><html aria-label=\"\(XMLEscaping.attribute(labels.contentName))\"><head>" // l10n: no (markup)
+        html += "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" // l10n: no (markup)
+        html += "<title>\(XMLEscaping.text(chapter.title))</title><style>\(styleSheet)</style></head><body>" // l10n: no (markup)
+        for (index, block) in blocks.enumerated() {
+            // The breaks that fall before this block's first character.
+            for page in breaks.before[index] ?? [] {
+                html += pageBreakMarkup(page, of: chapter, labels: labels)
+            }
+            // The breaks inside it, each with the offset it cuts the text at.
+            let inner = (breaks.inside[index] ?? []).map {
+                (offset: chapter.pages[$0].characterOffset, markup: pageBreakMarkup($0, of: chapter, labels: labels))
+            }
+            html += markup(of: block, index: index, units: units, windowStart: window.lowerBound, breaks: inner)
+        }
+        for page in breaks.before[blocks.count] ?? [] {
+            html += pageBreakMarkup(page, of: chapter, labels: labels)
+        }
+        html += "</body></html>" // l10n: no (markup)
+        return FormattedChapter(html: html, blocks: blocks, range: window)
+    }
+
+    // MARK: Blocks
+
+    /// The line feed, which parts blocks and lines.
+    private static let lineFeed: UInt16 = 0x0A
+
+    /// Whether `unit` shows nothing (`XMLEscaping.showsNothing`): white
+    /// space of any width, the em and thin spaces too, or a mark that takes
+    /// no room, such as the left-to-right and right-to-left marks of a
+    /// Hebrew or Arabic book. A block of these alone is left out, as the
+    /// blank lines are. Half of a surrogate pair is never blank: no white
+    /// space lies past U+FFFF.
+    private static func isBlank(_ unit: UInt16) -> Bool {
+        guard let scalar = Unicode.Scalar(unit) else { return false }
+        return XMLEscaping.showsNothing(scalar)
+    }
+
+    /// Whether `unit` is white space a blank line may hold between its two
+    /// line feeds: a space, a tab, or a carriage return (a text with Windows
+    /// line ends parts its paragraphs with "\r\n\r\n").
+    private static func isLineSpace(_ unit: UInt16) -> Bool {
+        unit == 0x20 || unit == 0x09 || unit == 0x0D
+    }
+
+    /// A heading or a picture whose text may become a block of its own.
+    private struct Mark {
+        /// Where its text stands, in the window's own offsets.
+        var range: Range<Int>
+        /// The block it becomes.
+        var kind: FormattedBlock.Kind
+    }
+
+    /// The window's blocks: the runs of text that blank lines part (two or
+    /// more line feeds with at most spaces, tabs, and carriage returns
+    /// between them), each cut further where a heading or a picture has
+    /// lines of its own. `units` is the window's text and `start` its offset
+    /// in the chapter.
+    private static func blocks(of units: [UInt16], startingAt start: Int, chapter: Chapter) -> [FormattedBlock] {
+        let marks = marks(of: chapter, in: units, startingAt: start)
+        var blocks: [FormattedBlock] = []
+        var nextMark = 0
+        // Adds `range` (window offsets) as a block, unless it shows nothing.
+        func add(_ range: Range<Int>, _ kind: FormattedBlock.Kind) {
+            guard units[range].contains(where: { !isBlank($0) }) else { return }
+            blocks.append(FormattedBlock(kind: kind, range: (range.lowerBound + start)..<(range.upperBound + start)))
+        }
+        // Cuts the run `run` at each mark that has lines of its own in it.
+        func addRun(_ run: Range<Int>) {
+            var from = run.lowerBound
+            while nextMark < marks.count, marks[nextMark].range.lowerBound < run.upperBound {
+                let mark = marks[nextMark]
+                nextMark += 1
+                let range = mark.range
+                // Its lines are its own when a line feed, or the run's edge,
+                // stands on each side of it.
+                guard range.lowerBound >= from, range.upperBound <= run.upperBound,
+                      range.lowerBound == from || units[range.lowerBound - 1] == lineFeed,
+                      range.upperBound == run.upperBound || units[range.upperBound] == lineFeed else { continue }
+                if range.lowerBound > from {
+                    // The text before it, less the line feed that parts them.
+                    add(from..<(range.lowerBound - 1), .paragraph)
+                }
+                add(range, mark.kind)
+                from = min(range.upperBound + 1, run.upperBound)
+            }
+            if from < run.upperBound {
+                add(from..<run.upperBound, .paragraph)
+            }
+        }
+
+        var runStart = 0
+        var index = 0
+        while index < units.count {
+            guard units[index] == lineFeed else {
+                index += 1
+                continue
+            }
+            // From this line feed on, through line feeds and the white space
+            // a blank line may hold: how many line feeds, and where the last
+            // one ends.
+            var end = index + 1
+            var feeds = 1
+            var lastFeedEnd = end
+            while end < units.count, units[end] == lineFeed || isLineSpace(units[end]) {
+                if units[end] == lineFeed {
+                    feeds += 1
+                    lastFeedEnd = end + 1
+                }
+                end += 1
+            }
+            if feeds >= 2 {
+                // A blank line: the run before it ends, and the next begins
+                // after its last line feed.
+                if index > runStart { addRun(runStart..<index) }
+                runStart = lastFeedEnd
+                index = lastFeedEnd
+            } else {
+                // A single line feed is a character of its block.
+                index += 1
+            }
+        }
+        if runStart < units.count { addRun(runStart..<units.count) }
+        return blocks
+    }
+
+    /// The chapter's headings and pictures that lie whole inside the window,
+    /// in reading order, none overlapping the one before. A heading counts
+    /// only where the text at its offset is its own text: some formats place
+    /// a heading at a passage that does not spell it, and that passage stays
+    /// a paragraph.
+    private static func marks(of chapter: Chapter, in units: [UInt16], startingAt start: Int) -> [Mark] {
+        var marks: [Mark] = []
+        for heading in chapter.headings {
+            let lower = heading.characterOffset - start
+            let text = heading.text.utf16
+            guard !text.isEmpty, lower >= 0, lower + text.count <= units.count,
+                  units[lower..<(lower + text.count)].elementsEqual(text) else { continue }
+            marks.append(Mark(range: lower..<(lower + text.count), kind: .heading(level: min(max(heading.level, 1), 6))))
+        }
+        for picture in chapter.pictures {
+            let lower = picture.characterOffset - start
+            guard picture.length > 0, lower >= 0, lower + picture.length <= units.count else { continue }
+            marks.append(Mark(range: lower..<(lower + picture.length), kind: .picture))
+        }
+        marks.sort { $0.range.lowerBound < $1.range.lowerBound }
+        var kept: [Mark] = []
+        for mark in marks where mark.range.lowerBound >= (kept.last?.range.upperBound ?? 0) {
+            kept.append(mark)
+        }
+        return kept
+    }
+
+    // MARK: Page Breaks
+
+    /// Where the window's page breaks go: `inside[b]` are the pages (indexes
+    /// into `Chapter.pages`) that begin after block `b`'s first character,
+    /// and `before[b]` those that begin at it or in the blank lines before
+    /// it, `before[blocks.count]` being those after the last block.
+    private static func pageBreaks(
+        of chapter: Chapter,
+        in window: Range<Int>,
+        blocks: [FormattedBlock]
+    ) -> (inside: [Int: [Int]], before: [Int: [Int]]) {
+        var inside: [Int: [Int]] = [:]
+        var before: [Int: [Int]] = [:]
+        var block = 0
+        let pages = chapter.pages.indices.sorted { chapter.pages[$0].characterOffset < chapter.pages[$1].characterOffset }
+        for page in pages {
+            let offset = chapter.pages[page].characterOffset
+            guard offset >= window.lowerBound, offset <= window.upperBound else { continue }
+            // The first block that ends after the page's start.
+            while block < blocks.count, blocks[block].range.upperBound <= offset { block += 1 }
+            if block < blocks.count, blocks[block].range.lowerBound < offset {
+                inside[block, default: []].append(page)
+            } else {
+                before[block, default: []].append(page)
+            }
+        }
+        return (inside, before)
+    }
+
+    /// The page break of the chapter's page `index`: a `span` VoiceOver reads
+    /// as "Page 12, page break", holding the page's label for the eye in a
+    /// child hidden from assistive technology, which the script's map skips.
+    private static func pageBreakMarkup(_ index: Int, of chapter: Chapter, labels: Labels) -> String {
+        let label = chapter.pages[index].label
+        return "<span id=\"\(pageID(index))\" role=\"doc-pagebreak\"" // l10n: no (markup)
+            + " aria-roledescription=\"\(XMLEscaping.attribute(labels.pageBreak))\"" // l10n: no (markup)
+            + " aria-label=\"\(XMLEscaping.attribute(labels.pageName(label)))\">" // l10n: no (markup)
+            + "<span aria-hidden=\"true\">\(XMLEscaping.text(label))</span></span>" // l10n: no (markup)
+    }
+
+    // MARK: Markup
+
+    /// Block `index`'s element, its text escaped so that every length is
+    /// kept, with each of `breaks` (the page breaks inside the block,
+    /// ascending by the chapter offset each cuts the text at) in its place.
+    private static func markup(
+        of block: FormattedBlock,
+        index: Int,
+        units: [UInt16],
+        windowStart: Int,
+        breaks: [(offset: Int, markup: String)]
+    ) -> String {
+        // The block's text, in pieces parted by its page breaks; two breaks
+        // at one offset have an empty piece between them.
+        var text = ""
+        var from = block.range.lowerBound
+        for pageBreak in breaks {
+            text += escaped(units, (from - windowStart)..<(pageBreak.offset - windowStart)) + pageBreak.markup
+            from = pageBreak.offset
+        }
+        text += escaped(units, (from - windowStart)..<(block.range.upperBound - windowStart))
+
+        let attributes = "id=\"\(blockID(index))\" tabindex=\"-1\"" // l10n: no (markup)
+        switch block.kind {
+        case .paragraph:
+            return "<p \(attributes) dir=\"auto\">\(text)</p>" // l10n: no (markup)
+        case .heading(let level):
+            return "<h\(level) \(attributes) dir=\"auto\">\(text)</h\(level)>" // l10n: no (markup)
+        case .picture:
+            return "<figure \(attributes)><figcaption dir=\"auto\">\(text)</figcaption></figure>" // l10n: no (markup)
+        }
+    }
+
+    /// The text of `units` in `range`, escaped for an element's content with
+    /// every length kept. A range that cuts a surrogate pair, which no
+    /// boundary the writer makes does, still keeps its length: the lone half
+    /// decodes as one U+FFFD.
+    private static func escaped(_ units: [UInt16], _ range: Range<Int>) -> String {
+        XMLEscaping.lengthKeepingHTML(String(decoding: units[range], as: UTF16.self))
+    }
+}

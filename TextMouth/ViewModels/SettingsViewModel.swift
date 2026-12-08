@@ -358,6 +358,19 @@ final class SettingsViewModel: ObservableObject {
     @AppStorage var saysPageInWhereAmI: Bool {
         didSet { syncToConfig() }
     }
+    /// How readers show a text book's words: as Formatted Text, as Plain
+    /// Text, or not at all (FR78). One choice for every book, switched by
+    /// Option-Command-R on the Mac, and published, so open readers follow it
+    /// at once. It is kept on this device alone
+    /// (`ConfigService.AppConfig.Portability.localStoreKeys`), so it is
+    /// written to the store here and is no `@AppStorage`: every one of those
+    /// is mirrored in config.json, which never carries this choice.
+    @Published var bookContentMode: BookContentMode {
+        didSet {
+            guard bookContentMode != oldValue else { return }
+            BookContentMode.preference.write(bookContentMode, to: preferences)
+        }
+    }
     @AppStorage var playbackNavigationUnitControlModeRaw: String {
         didSet { publishPlaybackControlsChange(); syncToConfig() }
     }
@@ -637,6 +650,7 @@ final class SettingsViewModel: ObservableObject {
         _includeSpeedWithTimes = AppStorage(wrappedValue: false, "includeSpeedWithTimes", store: userDefaults)
         _showsPageInReader = AppStorage(wrappedValue: true, "showsPageInReader", store: userDefaults)
         _saysPageInWhereAmI = AppStorage(wrappedValue: true, "saysPageInWhereAmI", store: userDefaults)
+        _bookContentMode = Published(initialValue: BookContentMode.preference.read(from: userDefaults))
         _playbackNavigationUnitControlModeRaw =
             SettingsPolicy.playbackNavigationUnitControlMode.appStorage(in: userDefaults)
         _bluetoothMonitoringEnabled = AppStorage(

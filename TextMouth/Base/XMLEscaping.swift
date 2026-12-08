@@ -43,15 +43,34 @@ package enum XMLEscaping {
         escape(text, replacing: [:])
     }
 
-    /// Whether `text` has a character a person can see or hear: one that is
-    /// neither white space nor a format character (a zero-width space, joiner,
-    /// non-joiner, or byte order mark, which take no room), once the
-    /// characters XML forbids are gone. A heading or a name with none is
-    /// nothing to a screen reader, and is written as if empty.
+    /// `text` made safe for the content of an element an HTML parser reads,
+    /// with every UTF-16 length kept: the text the parser makes of it is as
+    /// long as `text`, unit for unit, so an offset into `text` is an offset
+    /// into the parsed text (the formatted Book content's map, FR78). `&`,
+    /// `<`, and `>` are escaped as in `text(_:)`; a carriage return is
+    /// written as `&#13;`, since the parser turns a raw one into a line feed
+    /// and a carriage return with its line feed into one character; and NUL,
+    /// which the parser drops, is written as U+FFFD, one unit for one.
+    /// Nothing is left out, so this is not for XML, which forbids what it
+    /// keeps.
+    package static func lengthKeepingHTML(_ text: String) -> String {
+        escape(text, replacing: lengthKeepingReplacements, droppingForbidden: false)
+    }
+
+    /// Whether `text` has a character a person can see or hear (one that
+    /// does not `showsNothing`), once the characters XML forbids are gone.
+    /// A heading or a name with none is nothing to a screen reader, and is
+    /// written as if empty.
     package static func hasVisibleText(_ text: String) -> Bool {
-        cleaned(text).unicodeScalars.contains { scalar in
-            !scalar.properties.isWhitespace && scalar.properties.generalCategory != .format
-        }
+        cleaned(text).unicodeScalars.contains { !showsNothing($0) }
+    }
+
+    /// Whether `scalar` shows nothing: white space of any width (Unicode's
+    /// White_Space), or a format character, which takes no room (a
+    /// zero-width space, joiner, or non-joiner, a byte order mark, or a
+    /// left-to-right or right-to-left mark).
+    package static func showsNothing(_ scalar: Unicode.Scalar) -> Bool {
+        scalar.properties.isWhitespace || scalar.properties.generalCategory == .format
     }
 
     // MARK: Private
@@ -78,6 +97,13 @@ package enum XMLEscaping {
         "\r": "&#13;",
     ]) { _, new in new }
 
+    /// What `lengthKeepingHTML(_:)` writes in place of the characters it
+    /// escapes: those of `text(_:)`, the carriage return, and NUL.
+    private static let lengthKeepingReplacements: [Unicode.Scalar: String] = textReplacements.merging([
+        "\r": "&#13;",
+        "\u{0}": "\u{FFFD}",
+    ]) { _, new in new }
+
     /// Whether XML 1.0 forbids `scalar` in a document: U+0000 to U+0008,
     /// U+000B, U+000C, U+000E to U+001F, U+FFFE, and U+FFFF. (A Swift string
     /// holds no lone surrogate, the only other forbidden values.)
@@ -94,11 +120,17 @@ package enum XMLEscaping {
     /// replacement, and each forbidden scalar left out, or written as a
     /// space when it is white space (vertical tab and form feed). It walks scalars,
     /// not characters, because one Character can hold "\r\n" whole, and an
-    /// emoji must pass through in one piece.
-    private static func escape(_ text: String, replacing replacements: [Unicode.Scalar: String]) -> String {
+    /// emoji must pass through in one piece. With `droppingForbidden` false,
+    /// what XML forbids is kept, or replaced, like any other scalar: the one
+    /// mode that keeps lengths asks for that.
+    private static func escape(
+        _ text: String,
+        replacing replacements: [Unicode.Scalar: String],
+        droppingForbidden: Bool = true
+    ) -> String {
         var result = String.UnicodeScalarView()
         for scalar in text.unicodeScalars {
-            if isForbidden(scalar) {
+            if droppingForbidden, isForbidden(scalar) {
                 // White space XML cannot hold still keeps two words apart.
                 if scalar.properties.isWhitespace {
                     result.append(" ")

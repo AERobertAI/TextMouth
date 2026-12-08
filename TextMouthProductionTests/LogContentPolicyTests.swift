@@ -461,6 +461,11 @@ final class LogContentPolicyTests: XCTestCase {
         // A start of the live utterance while speech showed itself paused, its pause lost: the synthesizer
         // stopped, and the place kept for Play (B53).
         "DIRECT_PAUSED_START_STOPPED",
+        // The formatted Book content (FR78): keyboard focus, and so VoiceOver's cursor, reaching a block (its number,
+        // never its text; the hand tests read these lines), a page whose text is not its map's length (counts), the
+        // content rules, a load, or a call of the script that failed (a system error's words), and a page whose web
+        // content process ended.
+        "FORMATTED_FOCUS", "FORMATTED_MAP_MISMATCH", "FORMATTED_RULES_FAILED", "FORMATTED_LOAD_FAILED", "FORMATTED_SCRIPT_FAILED",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was
