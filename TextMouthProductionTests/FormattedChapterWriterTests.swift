@@ -289,8 +289,8 @@ final class FormattedChapterWriterTests: XCTestCase {
         assertInvariant(written, of: sample.chapter.text, "with a language")
 
         XCTAssertTrue(html.hasPrefix("<!DOCTYPE html><html aria-label=\"Book content\"><head>"), html)
-        XCTAssertTrue(html.contains("<title>Chapter &lt;One&gt; &amp; more</title><style></style></head><body><h1 id=\"b0\" tabindex=\"-1\" dir=\"auto\" lang=\"fr-CA\">Chapter One</h1><p id=\"b1\" tabindex=\"-1\" dir=\"auto\" lang=\"fr-CA\">First"), html)
-        XCTAssertTrue(html.contains("<h2 id=\"b6\" tabindex=\"-1\" dir=\"auto\" lang=\"fr-CA\">Section Two</h2>"), html)
+        XCTAssertTrue(html.contains("<title>Chapter &lt;One&gt; &amp; more</title><style></style></head><body><h1 id=\"b0\" tabindex=\"-1\" lang=\"fr-CA\" dir=\"auto\">Chapter One</h1><p id=\"b1\" tabindex=\"-1\" lang=\"fr-CA\" dir=\"auto\">First"), html)
+        XCTAssertTrue(html.contains("<h2 id=\"b6\" tabindex=\"-1\" lang=\"fr-CA\" dir=\"auto\">Section Two</h2>"), html)
         XCTAssertTrue(html.contains("<figure id=\"b3\" tabindex=\"-1\"><figcaption dir=\"auto\">A picture of a boat.</figcaption></figure>"), html)
         XCTAssertTrue(html.contains("A page break stands before <span id=\"pg0\" lang=\"en\" role=\"doc-pagebreak\""), html)
         XCTAssertTrue(html.contains("</p><span id=\"pg1\" lang=\"en\" role=\"doc-pagebreak\""), html)

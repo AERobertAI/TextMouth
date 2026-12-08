@@ -375,9 +375,9 @@ enum FormattedChapterWriter {
         let attributes = "id=\"\(blockID(index))\" tabindex=\"-1\"" // l10n: no (markup)
         switch block.kind {
         case .paragraph:
-            return "<p \(attributes) dir=\"auto\"\(lang)>\(text)</p>" // l10n: no (markup)
+            return "<p \(attributes)\(lang) dir=\"auto\">\(text)</p>" // l10n: no (markup)
         case .heading(let level):
-            return "<h\(level) \(attributes) dir=\"auto\"\(lang)>\(text)</h\(level)>" // l10n: no (markup)
+            return "<h\(level) \(attributes)\(lang) dir=\"auto\">\(text)</h\(level)>" // l10n: no (markup)
         case .picture:
             return "<figure \(attributes)><figcaption dir=\"auto\">\(text)</figcaption></figure>" // l10n: no (markup)
         }
