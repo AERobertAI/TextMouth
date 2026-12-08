@@ -585,9 +585,11 @@ struct PhoneReaderView: View {
         PhoneDefaults.hidesSkipsFromVoiceOver(in: TextMouthRuntime.current.preferences)
     }
 
-    /// Whether Settings' Follow in Braille is on, read from preferences.
+    /// Whether Settings' Move VoiceOver to the spoken paragraph is on, which
+    /// the plain text follows as it followed Follow in Braille, read from
+    /// preferences.
     private static var followsInBraille: Bool {
-        TextMouthRuntime.current.preferences.bool(forKey: PhoneDefaults.followInBrailleKey)
+        FormattedTextFollowPolicy.movesVoiceOverPreference.read(from: TextMouthRuntime.current.preferences)
     }
 }
 

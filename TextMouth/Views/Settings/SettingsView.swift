@@ -588,6 +588,38 @@ struct PlaybackSettingsView: View {
                 Text(ReaderPageWording.settingSection)
             }
 
+            // Formatted Text (FR78): how the formatted Book content follows
+            // the speech. Explicit bindings, so the model's setters publish
+            // the changes to open readers.
+            Section {
+                hintedToggle(
+                    BookContentWording.highlightEachWordTitle,
+                    hint: BookContentWording.highlightEachWordHint,
+                    isOn: Binding(
+                        get: { settingsViewModel.highlightsEachWord },
+                        set: { settingsViewModel.highlightsEachWord = $0 }
+                    )
+                )
+                hintedToggle(
+                    BookContentWording.moveVoiceOverTitle,
+                    hint: BookContentWording.moveVoiceOverHint,
+                    isOn: Binding(
+                        get: { settingsViewModel.movesVoiceOverToSpokenParagraph },
+                        set: { settingsViewModel.movesVoiceOverToSpokenParagraph = $0 }
+                    )
+                )
+                hintedToggle(
+                    BookContentWording.playFromVoiceOverTitle,
+                    hint: BookContentWording.playFromVoiceOverHint,
+                    isOn: Binding(
+                        get: { settingsViewModel.playsFromVoiceOverPlace },
+                        set: { settingsViewModel.playsFromVoiceOverPlace = $0 }
+                    )
+                )
+            } header: {
+                Text(BookContentWording.settingsSection)
+            }
+
             // The reader's toolbar (FR05): File > Export… is always there;
             // this adds a button for it beside the reader's other tools.
             Section {
@@ -617,6 +649,21 @@ struct PlaybackSettingsView: View {
     /// second", "3 seconds" (TODO A10; it said "1 seconds").
     nonisolated static func fadeOutText(_ seconds: Double) -> String {
         seconds > 0 ? CountWording.seconds(Int(seconds)) : SettingsWording.off
+    }
+}
+
+extension PlaybackSettingsView {
+    /// A checkbox titled `title` with `hint` as its VoiceOver hint, and the
+    /// hint again under it for the eye, hidden from VoiceOver, which hears
+    /// it once, as the checkbox's hint.
+    @ViewBuilder
+    func hintedToggle(_ title: String, hint: String, isOn: Binding<Bool>) -> some View {
+        Toggle(title, isOn: isOn)
+            .accessibilityHint(hint)
+        Text(hint)
+            .font(.caption)
+            .foregroundColor(.secondary)
+            .accessibilityHidden(true)
     }
 }
 

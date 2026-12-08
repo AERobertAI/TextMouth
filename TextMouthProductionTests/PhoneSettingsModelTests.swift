@@ -255,10 +255,23 @@ final class PhoneSettingsModelTests: XCTestCase {
                 .sayPageInWhereAmI, ReaderPageWording.sayInWhereAmITitle, ReaderPageWording.sayInWhereAmITitle,
                 ReaderPageWording.sayInWhereAmIHint, true
             ),
+            // The three of formatted text (FR78), the first in Follow in
+            // Braille's place.
             (
-                .followInBraille, "Follow in Braille", "Follow in Braille",
-                "While playing, moves Book content on with the speech, even as you read it. "
-                    + "For trying out with a braille display.",
+                .moveVoiceOverToSpokenParagraph, "Move VoiceOver to the spoken paragraph",
+                "Move VoiceOver to the spoken paragraph",
+                "While VoiceOver is in the book's text, moves it on with the speech. "
+                    + "Once VoiceOver leaves the text, it stays where you put it.",
+                true
+            ),
+            (
+                .highlightEachWord, "Highlight each word", "Highlight each word",
+                "In formatted text, marks the word being spoken as well as its sentence.", true
+            ),
+            (
+                .playFromVoiceOverPlace, "Play from VoiceOver's place", "Play from VoiceOver's place",
+                "While the book is paused and VoiceOver is in formatted text, "
+                    + "a two-finger double tap plays from VoiceOver's paragraph.",
                 true
             ),
             (
