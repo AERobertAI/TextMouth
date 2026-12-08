@@ -159,7 +159,30 @@ AudioPlaybackService.metadataAssetOptions(for:) refuses an Ogg file under anothe
 <!-- id: folder-tracks; keys: audiobook folder, folder import, no book error, loose audio files; src: TextMouth/Services/FileImportService.swift -->
 
 A folder of tracks (FR17): importFileWithReport sends a folder of tracks that no format reads to importAudioFolderWithReport, which shares publishTracks with the ZIP import.
-A folder with neither a DAISY book nor tracks throws FolderWithoutBookError.
+A folder with no unpacked book (see the next section), no DAISY book, and no tracks throws FolderWithoutBookError.
+
+## A book kept unpacked in a folder
+<!-- id: book-kept-unpacked-folder; keys: unzipped EPUB, PublicationFolder, packed file, working copy, Import Folder, Guide.epub, FR79, F1; src: TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/ContentChecksum.swift, TextMouth/Base/FolderContents.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouthProductionTests/PublicationFolderTests.swift, TextMouthProductionTests/PublicationFolderImportTests.swift; status: incomplete; issues: FR79, FU39 -->
+
+A book kept unpacked in a folder (FR79, F1): an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file, unzipped.
+`PublicationFolder.detect(at:)` tells the kind from the marker files at the folder's top and its `META-INF`, never from its name, in the order eBraille, EPUB, DAISY 2.02, DAISY 3 (an OPF of EPUB's namespace is EPUB's), Office Open XML, OpenDocument.
+A DAISY book and an NLS BARD braille book are none of these and keep their routes.
+- Every reader of these formats reads one file, so `FileImportService.importPublicationFolder` packs the folder into the file it came from, in an `ArchiveExtractionDirectory` a `defer` removes on every path.
+  It imports that file as `importFileWithReport` imports any file, standing in for the folder.
+  `BookFormat.detect(from:)` asks `PublicationFolder` before its DAISY checks, so TextMouthParsers holds the type.
+- The steps: the folder's checksum (`readingSource`), then `requireRoom(forWriting:onVolumeOf:)` for `PublicationFolder.byteCount(of:)` (the archives' reserve, before a byte is written), then the packing (`copying`).
+  Cancel is read before each file of the checksum and of the packing, not inside one.
+- The packer writes `mimetype` first and stored, stores a file whose format is compressed already (pictures, audio, video, fonts), and deflates the rest.
+  It follows no symbolic link, and leaves out hidden files except `_rels/.rels`.
+- The book is known by the folder's checksum (`ContentChecksum.folderHash`, from each file's MD5 and path), so the same folder again is a duplicate.
+  `PublicationFolder.contentHash(ofPackedFileAt:)` makes it again from the packed file's entries, so the book's `.tmb` package checks out against its record.
+- The import sets `isFromFolder`, so the folder is never deleted or offered for deletion (see the section below).
+  A folder named like a single-file format ("Guide.epub") that holds no such book is refused as a folder with no book (`canBeKeptAsFolder`), not failed at reading.
+- `LibraryViewModel.importSources` keeps a folder with several package files as one book when `detect` says it is one.
+  Its marker files are read only when there are several, since it runs on the main thread.
+- Not built: opening a package or index file of an unpacked book with Open Book… (F2), a folder of several books and a ZIP holding an unpacked book (F3), a talking book's folder with its audio (F4), and tests on the iPhone, whose Import Folder… runs this code (FU39).
+- Left: an eBraille folder is refused with the no-book words (FMT40), and a folder with only a package document, or only a `mimetype`, with the EPUB reader's "missing META-INF/container.xml" sentence.
+  An alias is packed as a small file, and a folder name over 250 bytes fails in the system's words.
 
 ## Copying tracks, and room for them
 <!-- id: copying-tracks-room-them; keys: disk space, free space, reserve, APFS clone, copy on write, playlist, M3U; src: TextMouth/Services/FileImportService.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/SpeechExport/SpeechExportSpace.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->
