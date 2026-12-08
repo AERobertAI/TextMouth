@@ -23,26 +23,26 @@ The part shown always holds the reading position, keeps whole paragraphs where i
 The area doesn't scroll to the reading position, so in a long chapter the text begins up to about 10,000 characters before it.
 
 ## Formatted text, and Show Text As
-<!-- id: reader-formatted-text; keys: Show Text As, Option-Command-R, Control-Tab, Go to Spoken Passage, View menu, Hidden, web view, can't be shown; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/KeyboardShortcut.swift; status: planned; issues: FR78 -->
+<!-- id: reader-formatted-text; keys: Show Text As, Option-Command-R, Control-Tab, Go to Spoken Passage, View menu, Hidden, web view, can't be shown; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift; status: planned; issues: FR78 -->
 
 Book content can show the chapter as a page that keeps its paragraphs, headings, and page breaks, in place of the plain text.
 VoiceOver reads it as a web area named Book content, one element to a paragraph, with the headings on its rotor; a page break reads as "Page 12, page break".
 The sentence being spoken has a light background and the word a darker one with an underline, so they differ without color.
-The page follows the speech, but never moves VoiceOver: while VoiceOver or the keyboard is in the page it neither scrolls nor loads another part of the chapter.
-It also holds still for a few seconds after you scroll it.
+The page follows the speech, but never moves VoiceOver: while VoiceOver or the keyboard is in the page it neither scrolls nor loads another chapter or another part of this one, though the highlights move on while the speech stays in the part shown.
+It also holds still for 5 seconds after you scroll it.
 
 The View menu's Show Text As submenu chooses the way, for every reader window and every book: Formatted Text, Plain Text, or Hidden.
 It is disabled except in the reader window of a text book.
 Plain Text, until you choose, is the scroll area described above.
-Hidden leaves no text, only the playback controls.
+Hidden shows no text, and the rest of the window stays: the book's title, the status row, and the playback controls.
 The choice is kept on this Mac, and config.json doesn't carry it.
 
 - Option-Command-R, the action Switch Formatted and Plain Text, changes between Formatted Text and Plain Text, and from Hidden shows Formatted Text.
   VoiceOver says the new name, "Formatted text" or "Plain text".
 - VoiceOver stays in the text only if it was in the old one: switching with VoiceOver elsewhere moves nothing, and hiding the text from under VoiceOver puts it on Play.
 - An audiobook has no text to format: its Book content stays plain, Show Text As is disabled, and Option-Command-R says "Plain text".
-- Control-Tab and Control-Shift-Tab, the action Move Between Book Content and Playback Controls, move the keyboard and VoiceOver between the text and Play, as a browser's moves between its tabs, so both do the same.
-  From the formatted text they go to Play; from anywhere else, to the paragraph you were last on there, or the one being spoken.
+- Control-Tab and Control-Shift-Tab, the action Move Between Book Content and Playback Controls, move the keyboard and VoiceOver between the text and Play, as a browser's move between its tabs; with only two places to go, both do the same.
+  From the text, formatted or plain, they go to Play; from anywhere else, into the text, and in formatted text to the paragraph you were last on there, or the one being spoken.
   With the text hidden they say "Book content is hidden." and move nothing.
   A sheet keeps Control-Tab for its own controls.
 - Go to Spoken Passage, in the Navigate menu after Go to Page…, brings the page to the paragraph being spoken and puts the keyboard and VoiceOver on it, even while they are in the page.
@@ -56,7 +56,8 @@ The choice is kept on this Mac, and config.json doesn't carry it.
 Limits today (FR78):
 - A chapter longer than 200,000 characters shows a window of whole paragraphs around the place, with no Previous part and Next part buttons.
 - Control-Tab into the plain text moves VoiceOver only: with VoiceOver off, it does nothing there, since the Tab key never stops on the plain text.
-- With VoiceOver's setting that the keyboard follows its cursor off, Control-Tab from Play after you moved VoiceOver there by hand may go to Play again.
+- The formatted text knows where the keyboard is, which is where VoiceOver is while "Synchronize keyboard focus and VoiceOver cursor", in VoiceOver Utility's Navigation settings, is on, as it is by default.
+  With it off, the page may scroll under VoiceOver, and Control-Tab from Play after you moved VoiceOver there by hand may go to Play again; press it once more to go into the text.
 - Not built yet: settings to move VoiceOver with the speech and to play from where VoiceOver is, a setting for how much of the book the page shows, the book's own style and markup, links, and show notes.
 
 ## Books in a library in the cloud
