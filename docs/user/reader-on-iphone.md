@@ -62,6 +62,7 @@ Plain text, until you choose, is the text described under Book content above.
 
 - Formatted text takes Book content's place, at the same height.
   VoiceOver reads it as a web page named Book content: one element to a paragraph, and each heading on the headings rotor.
+  Lists, tables, and checklists are described in the next section.
   A page break reads as "Page 12, page break".
   The sentence being spoken has a light background and the word a darker one with an underline, so they differ without color, in light and dark mode and with Increase Contrast.
   They move with the speech, and the text scrolls to keep them in view.
@@ -80,8 +81,49 @@ Plain text, until you choose, is the text described under Book content above.
 - If the page can't be shown, it says "Formatted text can't be shown." under Book content, and if its highlight can't follow the speech in a chapter, "Formatted text can't follow the speech in this chapter."
   The book goes on playing, and Plain text shows it as before.
 
-How the text follows the speech, and a long chapter's parts, are in the next section.
+The page's lists, tables, and other structure are in the next section, and how the text follows the speech and a long chapter's parts in the one after.
 A book's own style and markup, links, and show notes in the page come in later phases (FR78).
+
+## The formatted text's structure
+<!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift -->
+
+Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
+The words are the same as in Plain text, and so are the speech and the highlight that follows it.
+
+- A list is shown as a list, and a list inside a list inside it.
+  A numbered list keeps its own numbers, even in a part of a long chapter that begins partway through the list.
+- A table is shown as a table.
+  Its first row is the headers of its columns, which each cell below belongs to.
+  A cell that takes more than one column or row says so, and a cell with no words is empty.
+  The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
+- Emphasis is italic, strong emphasis is bold, struck-through text is struck through, and code inside a line, and code on lines of its own, are in a fixed-width font.
+  Code on lines of its own keeps its line breaks and spaces.
+- A quotation is set in from a line at its side, and a quotation inside a quotation is set in again.
+- A checklist item has a check box, checked or not, dimmed, which you can't change.
+  The box has no name of its own, so VoiceOver says whether it is checked and then the item's words, once.
+- A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
+  HTML written into the book's Markdown is not shown either, and it is not read aloud.
+  A link is shown as its words, and only its words.
+- A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book file that is missing or only in the cloud show paragraphs, headings, and page breaks, as before.
+  An audiobook has no text to format.
+- For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
+
+What VoiceOver said, going forward one element at a time through a test book in the simulator:
+- A bulleted list: "• List start", "Apples in a bowl", "•", "Pears on a shelf List end".
+  The bullet is a stop of its own before each item's words.
+- A list numbered from 3: "3 List start", "Third step", "4", "Fourth step List end".
+  The number is a stop of its own, as the bullet is.
+- A table: "Name Row header Column header Row 1 Column 1 Table start 3 rows", then "Port Column header Column 2", "Ada Row 2 Column 1", and "Port 22 Column 2".
+- A quotation and a line of code: "A quoted line." and "let a = 1".
+  VoiceOver said no more than their words.
+
+Limits today (FR78):
+- The test came before the check box lost its name, when VoiceOver said each item's words twice, so it has not been heard once on a checklist.
+- VoiceOver's own commands for lists and tables, such as the rotor's, have not been tried: Xcode's VoiceOver service has none.
+- VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, which is how the system's web engine reads that cell.
+  No other cell has extra words.
+- A part of a long chapter that begins inside a table has no header row, since the part holds only the words from its start.
+- A checklist item's box is on a line of its own, above the item's words, and the item keeps its bullet.
 
 ## Following the speech, and a long chapter's parts
 <!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: B58, FR78 -->
