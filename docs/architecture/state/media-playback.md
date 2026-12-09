@@ -21,7 +21,7 @@ Speech, for text books.
     A queued chunk becomes the one speaking when the one before it ends or when it starts, whichever the main queue hears first.
   - The engine is made the first time speech needs one, for its first render or the first chapter it plays from audio rendered ahead (SpeechService.audioEngine; hasAudioEngine asks without making one), so an audiobook's reader never makes one.
   - releaseSpeech() stops and lets go of the text and the rendered audio without making an engine, for a reader that closes, and restoreEngineVolume() restores only an engine that exists.
-  - An AudioEngineService builds its AVAudioEngine graph (the player node and the time-pitch unit, attached and connected) on first use, through a private engine accessor; whatever only asks whether the engine runs (builtEngine) never builds one.
+  - An AudioEngineService builds its AVAudioEngine graph (the player node and the time-pitch unit, attached and connected) on first use, on its engine queue (requestGraph()); a setting or a stop made before then (applyToHardware(_:_:), handStop()) never builds one.
     The speech service's own engine builds its graph at once, as SpeechService.audioEngine makes it, through prepareGraph(), while direct speech is already speaking, so the first seek, resume, or chapter handoff onto the engine does not wait for the build (PERF08: 142 ms, 2.5 s cold).
     The look-ahead's engine never calls it: a look-ahead that only renders builds no graph, since a render needs only the synthesizer.
     - speak() on text whose rendered audio the engine already holds, with the same signature (the text's hash and UTF-16 length, and the voice; renderedAudioMatches(text:)), as when Play follows Stop, keeps that audio and renders nothing again (RENDER_KEPT in textmouth_transition.log).
@@ -76,7 +76,7 @@ Speech, for text books.
   currentWordRange is a plain property that publishes nothing, since only onWordSpoken carries each word.
   Every utterance a synthesizer callback reports (a word, a start, a pause, a continue, a finish, or a cancel) is held until the callback is handled on the main queue (ReportedUtterance), so a new utterance made at a reused address can never take that callback for its own.
   There the service reads the synthesizer's state from its own synthesizer, never the callback's.
-  Switches between the modes are logged in textmouth_transition.log, and switchToRenderedAudio(at:) is the one way direct speech hands over to rendered audio, always where nothing is heard, at the natural breaks the Owner item lists.
+  Switches between the modes are logged in textmouth_transition.log, and switchToRenderedAudio(at:ifNotStarted:) is the one way direct speech hands over to rendered audio, always where nothing is heard, at the natural breaks the Owner item lists.
   The one move the other way: a voice chosen while rendered audio plays or is paused is acted on at the end of the main queue's turn (settleVoiceChange(), queued by currentVoice's didSet, B29).
   That runs leaveRenderedAudioOfAnotherVoice(), which drops the audio and speaks directly in the new voice from the start of the word heard (wordStart(around:in:)), or, paused, keeps the place for Play; during a sleep fade it waits for the fade's cancel.
   A sleep fade never switches (setSleepTimerFadeVolume(_:duration:)): direct speech fades through prepareDirectSleepFade(fromUTF16Offset:duration:startingVolume:), which starts the voice again from the last word reported in ever quieter segments, and rendered audio through the engine's volume.
@@ -109,7 +109,7 @@ Speech, for text books.
   So the playback watchdog, which the utterance's start would arm, never looks, and the start watchdog would act only once its timeout passed.
   Every stop of the service's lets go of both before it stops the synthesizer.
   It replaces directSynth first, whatever follows (replaceDirectSynthesizer(after:), DIRECT_SYNTH_REPLACED), since a synthesizer that refused never speaks again.
-  For the live chunk, recoverFromCancelledDirectUtterance(_:) then plays the engine's audio of this speech, when renderedAudioMatchesSpeech, from the last word reported within the chunk or from its start (switchToRenderedAudio(at:), DIRECT_RETRY_ENGINE).
+  For the live chunk, recoverFromCancelledDirectUtterance(_:) then plays the engine's audio of this speech, when renderedAudioMatchesSpeech, from the last word reported within the chunk or from its start (switchToRenderedAudio(at:ifNotStarted:), DIRECT_RETRY_ENGINE).
   Otherwise, or when the engine does not start (DIRECT_RETRY_ENGINE_FAILED), it speaks again from there with the rest of the chunk strictly guarded (takeRetry(from:to:), DIRECT_RETRY), once for each place until speech passes it.
   The retry sets strictlyGuardedRange, kept until stop(), and lastDirectRetryOffset, forgotten once a word past it is reported (forgetRetryPlace(passedBy:), with the trace line DIRECT_RETRY_PLACE_PASSED).
   Paused, the retry waits for Play, through pendingDirectSeekOffset, and counts as the place's one retry (retryCancelledDirectUtteranceAtResume(_:), DIRECT_RETRY_AT_RESUME).
@@ -281,4 +281,4 @@ The engine then shows stopped, resume() returns false, and speech goes on direct
 A pre-rendered chapter does the same and logs PRE_RENDERED_START_FAILED.
 The feeder's stop, reset, and pause of the node (PlayerNodeCommand, through callNode(_:)) run inside the same exception catcher, so a node that raises as it stops, resets, or pauses logs one SPEECH_PLAYER_EXCEPTION line and changes nothing else.
 Both stopNode() and resetNode() end the play being fed first, whatever the node does.
-A failed start of the audio engine (startEngineIfStopped(for:), for a play or a resume) logs AUDIO_ENGINE_START_FAILED with the system error's words, where it once only printed.
+A failed start of the audio engine (EngineCalls.startIfStopped(for:refusesToStart:), for a play or a resume) logs AUDIO_ENGINE_START_FAILED with the system error's words, where it once only printed.

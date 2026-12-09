@@ -353,6 +353,88 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(try cachedText(of: book), text)
     }
 
+    // MARK: - eBraille Books Saved as .epub (B59)
+
+    /// The bytes of an eBraille book saved with the extension `.epub`, which the import reads as a braille book.
+    private func eBrailleEPUB() throws -> Data {
+        let body = "<p>\(EBrailleFixtures.cells("THE SALT LEDGER"))</p>"
+        let file = try EBrailleFixtures.archive(EBrailleFixtures.files(body: body), named: "Salt Ledger.epub", for: self)
+        return try Data(contentsOf: file)
+    }
+
+    /// The bytes of a plain EPUB (no `dc:format` of eBraille) of one chapter.
+    private func plainEPUB() throws -> Data {
+        let package = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+            <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">urn:uuid:5d1c2f0e-7a3b-4c11-9d5e-0a1b2c3d4e5f</dc:identifier>
+            <dc:title>The Quay Almanac</dc:title><dc:language>en</dc:language></metadata>
+            <manifest><item id="c0" href="c0.xhtml" media-type="application/xhtml+xml"/></manifest>
+            <spine><itemref idref="c0"/></spine></package>
+            """
+        let chapter = "<?xml version=\"1.0\"?><html xmlns=\"http://www.w3.org/1999/xhtml\"><head><title>x</title></head><body><p>Tides rose twice on Tuesday.</p></body></html>"
+        let container = """
+            <?xml version="1.0"?>
+            <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+            <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+            </container>
+            """
+        let zip = try makeTemporaryZip(prefix: "WebReloadEPUB", orderedEntries: [
+            TestZIPEntry("mimetype", Data("application/epub+zip".utf8)),
+            TestZIPEntry("META-INF/container.xml", Data(container.utf8)),
+            TestZIPEntry("OEBPS/content.opf", Data(package.utf8)),
+            TestZIPEntry("OEBPS/c0.xhtml", Data(chapter.utf8)),
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        return try Data(contentsOf: zip)
+    }
+
+    /// An answer serving `bytes` as an EPUB.
+    private func epub(_ bytes: Data) -> StubResponse {
+        StubResponse(headers: ["Content-Type": "application/epub+zip"], body: bytes)
+    }
+
+    /// A web book that is an eBraille `.epub` is a braille book, and reloads after its first load: its copy is
+    /// weighed against the book, not refused as another kind of file.
+    func testAnEBrailleEPUBReloadsAfterItsFirstLoad() async throws {
+        let ebrl = try eBrailleEPUB()
+        server.serve("/ledger.epub", epub(ebrl), epub(ebrl))
+        let model = makeLibrary()
+        let book = try await addPage("/ledger.epub", to: model)
+        XCTAssertEqual(try current(book, in: model).format, .braille)
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        if case .kept = outcome { XCTFail("the copy was refused: \(outcome)") }
+        XCTAssertNil(try current(book, in: model).webSource?.lastProblem)
+    }
+
+    /// An EPUB book whose copy turns into an eBraille `.epub` is another kind of file: it stays refused.
+    func testAnEPUBBookWhoseCopyBecomesEBrailleIsRefused() async throws {
+        server.serve("/almanac.epub", epub(try plainEPUB()), epub(try eBrailleEPUB()))
+        let model = makeLibrary()
+        let book = try await addPage("/almanac.epub", to: model)
+        XCTAssertEqual(try current(book, in: model).format, .epub)
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        guard case .kept = outcome else { return XCTFail("the copy replaced the book: \(outcome)") }
+        XCTAssertEqual(try current(book, in: model).format, .epub)
+    }
+
+    /// A braille book whose copy turns into a plain EPUB is another kind of file: it stays refused.
+    func testAnEBrailleBookWhoseCopyBecomesAPlainEPUBIsRefused() async throws {
+        server.serve("/ledger.epub", epub(try eBrailleEPUB()), epub(try plainEPUB()))
+        let model = makeLibrary()
+        let book = try await addPage("/ledger.epub", to: model)
+        XCTAssertEqual(try current(book, in: model).format, .braille)
+
+        let outcome = await model.reloadFromWeb(bookID: book.id, network: network)
+
+        guard case .kept = outcome else { return XCTFail("the copy replaced the book: \(outcome)") }
+        XCTAssertEqual(try current(book, in: model).format, .braille)
+    }
+
     /// A page of a quarter of the words or less asks first: Keep My Copy
     /// leaves the book, and Replace replaces it.
     func testAPageOfFarLessTextAsksBeforeItReplaces() async throws {

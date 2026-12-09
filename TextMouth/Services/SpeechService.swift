@@ -680,12 +680,16 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// tests.
     var audioEngine: AudioEngineService {
         if let madeAudioEngine { return madeAudioEngine }
-        let engine = AudioEngineService()
+        let engine = _makeAudioEngineForTesting?() ?? AudioEngineService()
         // Built here, while direct speech speaks, and not at the first seek
         // or resume onto the engine, where the listener would wait for it.
         engine.prepareGraph()
         engine.onPlaybackFinished = { [weak self] in
             self?.handleEngineFinished()
+        }
+        engine.onOutputStuck = { [weak self, weak engine] call in
+            guard let self, let engine else { return }
+            self.engineOutputStuck(engine, call: call)
         }
         #if os(iOS)
         engine.onConfigurationChange = { [weak self] in
@@ -846,6 +850,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// pause its own and tells the listener; with no reader set, speech says
     /// `voiceDidNotStartAnnouncement` itself. Play speaks on from there.
     var onSpeechStalled: (() -> Void)?
+    /// Called on the main queue when speech paused itself, the cursor where
+    /// it paused, because a call into the speech engine's audio hardware did
+    /// not return (`engineOutputStuck(_:call:)`, B48). The reader makes the
+    /// pause its own and tells the listener; with no reader set, speech says
+    /// `audioOutputStuckAnnouncement` itself. Play speaks on from there,
+    /// directly.
+    var onAudioOutputStuck: (() -> Void)?
 
     /// The full text currently being spoken, kept after a stop for a later
     /// seek or resume until `releaseSpeech()`. Readable outside this class
@@ -1774,6 +1785,66 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         }
     }
 
+    // MARK: - An Audio Output That Stopped Responding (B48)
+
+    /// What the listener hears when a call into the speech engine's audio
+    /// hardware did not return, as when macOS's audio output stuck as the
+    /// AirPods went away (B48), and speech paused there
+    /// (`engineOutputStuck(_:call:)`). Play speaks on from there.
+    nonisolated static var audioOutputStuckAnnouncement: String {
+        // Translators: Announcement when the audio output stopped responding, so speech paused where it was. Play is the name of a button.
+        InterfaceText.line("speechService.audioOutputStuckAnnouncement", "Speech paused: the audio output is not responding. Press Play to try again.")
+    }
+
+    /// On the main queue: a call into `engine`'s audio hardware did not
+    /// return within its limit (`AUDIO_ENGINE_STUCK`, B48). The engine was
+    /// let go of and plays nothing more, so speech lets go of it too: a
+    /// render under way into it is cancelled, and the next render makes a
+    /// fresh engine on a fresh queue. Nothing waits on the stuck call.
+    ///
+    /// Speech that was on the engine, playing or paused, pauses at the place
+    /// last heard, the cursor kept there, and Play speaks on from there
+    /// directly (`pendingDirectSeekOffset`), without the engine. The reader is
+    /// told and tells the listener once (`onAudioOutputStuck`); with no
+    /// reader, speech says `audioOutputStuckAnnouncement` itself. Speech off
+    /// the engine is left as it was, saying nothing: direct speech, which an
+    /// engine stuck building its graph never reached, goes on, and speech
+    /// stopped while the call was under way stays stopped.
+    ///
+    /// The next Play does not start a fresh engine at once, though it could:
+    /// an output still stuck would hold up that engine's start too, and the
+    /// listener would wait out the limit again for nothing, while direct
+    /// speech does not wait on the engine at all.
+    private func engineOutputStuck(_ engine: AudioEngineService, call: StuckSpeechEngineCall) {
+        guard engine === madeAudioEngine else { return }
+        let wasOnEngine = isSpeaking && !usingDirectMode
+        let place = max(0, min(currentWordRange?.location ?? engine.currentCharOffset(), currentText.utf16Length))
+        renderGeneration += 1
+        engine.cancelRender()
+        madeAudioEngine = nil
+        guard wasOnEngine else {
+            transitionLog(.event, "ENGINE_LET_GO: \(call.name) did not return; speech was off the engine and is left as it was")
+            return
+        }
+        transitionLog(.event, "SPEECH_PAUSED_AUDIO_OUTPUT_STUCK: offset=\(place) after \(call.name) did not return; Play speaks directly from there")
+        stopPositionTracking()
+        usingDirectMode = true
+        pendingDirectSeekOffset = place
+        isPaused = true
+        let range = NSRange(location: place, length: 0)
+        currentWordRange = range
+        onWordSpoken?(range, "")
+        if let onAudioOutputStuck {
+            onAudioOutputStuck()
+        } else {
+            // The engine reports on the main queue, where announcements are
+            // made.
+            MainActor.assumeIsolated {
+                VoiceOverAnnouncer.announce(Self.audioOutputStuckAnnouncement)
+            }
+        }
+    }
+
     // MARK: - Recovery after the system cancels the live utterance
 
     /// What the listener hears when the Mac's speech engine refused the
@@ -1830,14 +1901,33 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         let refusedChunk = liveDirectChunkRange
         let refusedChunkEnd = directModeChunkEnd
         replaceDirectSynthesizer()
-        if renderedAudioMatchesSpeech {
-            transitionLog(.event, "DIRECT_RETRY_ENGINE: rendered audio of this speech plays on at offset=\(offset) chunkEnd=\(refusedChunkEnd)")
-            if switchToRenderedAudio(at: offset) { return }
-            // A rendered buffer can survive an engine-start failure: speak
-            // directly again instead, as if there were no rendered audio.
-            transitionLog(.event, "DIRECT_RETRY_ENGINE_FAILED: rendered audio did not start at offset=\(offset); speaking it again directly")
-            audioEngine.stop()
+        guard renderedAudioMatchesSpeech else {
+            retryRefusedSpeechDirectly(from: offset, refusing: refused, spanning: refusedChunk, chunkEnd: refusedChunkEnd)
+            return
         }
+        transitionLog(.event, "DIRECT_RETRY_ENGINE: rendered audio of this speech plays on at offset=\(offset) chunkEnd=\(refusedChunkEnd)")
+        // A rendered buffer can survive an engine-start failure: then the
+        // chunk is spoken directly again, as if there were no rendered audio.
+        switchToRenderedAudio(at: offset) { [weak self] in
+            self?.goOnDirectlyAfterEngineFailure(
+                at: offset,
+                logging: "DIRECT_RETRY_ENGINE_FAILED: rendered audio did not start at offset=\(offset); speaking it again directly"
+            ) { [weak self] in
+                self?.retryRefusedSpeechDirectly(from: offset, refusing: refused, spanning: refusedChunk, chunkEnd: refusedChunkEnd)
+            }
+        }
+    }
+
+    /// Speak the chunk the engine refused (`refusedChunk`, ending at
+    /// `chunkEnd`) again directly from `offset`, strictly guarded to its end,
+    /// once per place (`takeRetry(from:to:)`); a second refusal at the place
+    /// ends speech there instead (`endDirectSpeechRefused(at:refusing:spanning:)`).
+    private func retryRefusedSpeechDirectly(
+        from offset: Int,
+        refusing refused: AVSpeechUtterance,
+        spanning refusedChunk: Range<Int>,
+        chunkEnd refusedChunkEnd: Int
+    ) {
         guard takeRetry(from: offset, to: refusedChunkEnd) else {
             endDirectSpeechRefused(at: offset, refusing: refused, spanning: refusedChunk)
             return
@@ -2277,10 +2367,12 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
 
     /// Switch from direct speech to the engine's rendered audio of this
     /// speech, playing it from `offset` at the listener's speed and pitch,
-    /// and follow its position once it plays. Returns whether the engine
-    /// is playing; when it is not, as a rendered buffer that survived an
-    /// engine-start failure can leave it, speech is in neither backend, and
-    /// the caller decides how to go on.
+    /// and follow its position. The engine plays on its own queue (B48), so
+    /// whether it started is known only later: when it does not, as a
+    /// rendered buffer that survived an engine-start failure can leave it,
+    /// `ifNotStarted` is called on the main queue, and the caller goes on
+    /// another way, as `goOnDirectlyAfterEngineFailure(at:logging:goOnNow:)`
+    /// does, so speech is never left in neither backend.
     ///
     /// The synthesizer is stopped first and its utterance let go
     /// (`stopDirectSynthesizer()`). The place `willSpeakRangeOfSpeechString`
@@ -2292,31 +2384,65 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// (`setSleepTimerFadeVolume(_:duration:)`). Every caller has checked
     /// that the audio is of this speech in the current voice
     /// (`renderedAudioMatchesSpeech`).
-    @discardableResult
-    private func switchToRenderedAudio(at offset: Int) -> Bool {
+    private func switchToRenderedAudio(at offset: Int, ifNotStarted: @escaping () -> Void) {
         stopDirectSynthesizer()
         usingDirectMode = false
         audioEngine.setSpeed(wpm: wordsPerMinute)
         audioEngine.setPitch(multiplier: pitchMultiplier)
-        audioEngine.play(fromCharOffset: offset)
-        guard audioEngine.isPlaying else { return false }
+        audioEngine.play(fromCharOffset: offset, ifNotStarted: ifNotStarted)
         startPositionTracking()
-        return true
     }
 
     /// Switch to rendered audio of this speech at `offset`, where nothing is
-    /// heard (`switchToRenderedAudio(at:)`), or, when the engine does not
-    /// start, as a rendered buffer that survived an engine-start failure can
-    /// leave it, speak directly from `offset` instead, logging an event
-    /// tagged `failureTag`: speech that shows itself speaking is never left
-    /// in neither backend. A seek and the watchdog's recovery go on this way;
-    /// a refusal's recovery, which must speak the refused text strictly
-    /// guarded, goes on its own way.
+    /// heard (`switchToRenderedAudio(at:ifNotStarted:)`), or, when the engine
+    /// does not start, as a rendered buffer that survived an engine-start
+    /// failure can leave it, speak directly from `offset` instead, logging an
+    /// event tagged `failureTag`: speech that shows itself speaking is never
+    /// left in neither backend. A seek, a resume, and the watchdog's recovery
+    /// go on this way; a refusal's recovery, which must speak the refused text
+    /// strictly guarded, goes on its own way.
     private func switchToRenderedAudioOrSpeakDirectly(at offset: Int, failureTag: String) {
-        guard !switchToRenderedAudio(at: offset) else { return }
-        transitionLog(.event, "\(failureTag): rendered audio did not start; speaking directly at offset=\(offset)")
-        audioEngine.stop()
-        speakDirect(currentText, fromCharOffset: offset)
+        switchToRenderedAudio(at: offset) { [weak self] in
+            self?.goOnDirectlyAfterEngineFailure(at: offset, logging: Self.directFallbackLine(failureTag, at: offset))
+        }
+    }
+
+    /// The transition log's line for rendered audio that did not start, so
+    /// speech goes on directly from `offset`, tagged `tag`.
+    private static func directFallbackLine(_ tag: String, at offset: Int) -> String {
+        "\(tag): rendered audio did not start; speaking directly at offset=\(offset)" // l10n: no (debug and transition log text, which stays English)
+    }
+
+    /// On the main queue: rendered audio speech was handed to at `offset` did
+    /// not play after all (its engine did not start or resume, or its player
+    /// node raised as it started), and the engine shows itself stopped or
+    /// paused again. `line` is logged.
+    ///
+    /// Speech that still shows itself on the engine goes on directly from
+    /// `offset`, so it is never left in neither backend: at once while it
+    /// shows itself speaking (by `goOnNow`, or by speaking directly from
+    /// `offset`), or at the next Play while it is paused
+    /// (`pendingDirectSeekOffset`). Speech that stopped, or moved off the
+    /// engine, meanwhile is left alone.
+    private func goOnDirectlyAfterEngineFailure(
+        at offset: Int,
+        logging line: String,
+        goOnNow: (() -> Void)? = nil
+    ) {
+        transitionLog(.event, line)
+        guard isSpeaking, !usingDirectMode else { return }
+        madeAudioEngine?.stop()
+        stopPositionTracking()
+        guard !isPaused else {
+            usingDirectMode = true
+            pendingDirectSeekOffset = offset
+            return
+        }
+        if let goOnNow {
+            goOnNow()
+        } else {
+            speakDirect(currentText, fromCharOffset: offset)
+        }
     }
 
     /// Apply one step of a sleep timer's fade, `volume`, to the speech being
@@ -2340,7 +2466,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// utterance fade, which served already when the engine could not
     /// start and for chapters too long to render, now serves every fade of
     /// direct speech. Rendered audio is switched to only where nothing is
-    /// heard: a seek, a resume, or a recovery (`switchToRenderedAudio(at:)`).
+    /// heard: a seek, a resume, or a recovery (`switchToRenderedAudio(at:ifNotStarted:)`).
     func setSleepTimerFadeVolume(_ volume: Float, duration: TimeInterval) {
         guard isSpeaking, !isPaused else { return }
         guard usingDirectMode else {
@@ -2548,21 +2674,25 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         switch action {
         case .switchToEngine(let resumeOffset), .startRenderedEngine(let resumeOffset):
             transitionLog(.trace, "RESUME_SWITCH: starting rendered engine at offset=\(resumeOffset)")
-            resumed = switchToRenderedAudio(at: resumeOffset)
+            // Rendered audio that does not start leaves for direct speech
+            // from the same place.
+            switchToRenderedAudioOrSpeakDirectly(at: resumeOffset, failureTag: "RESUME_SWITCH_FAILED")
+            resumed = true
 
         case .resumeEngine(let resumeOffset):
             // The Mac may have stopped AVAudioEngine while sleeping. The
-            // audio service restarts it before asking the player node to
-            // continue. If restart fails, restart direct speech below.
-            resumed = audioEngine.resume()
-            if resumed {
+            // audio service restarts it, on its own queue, before asking the
+            // player node to continue. If that fails, direct speech restarts
+            // at the place instead, once the engine says so.
+            let fallBack = Self.engineResumeFailedLine(at: resumeOffset)
+            if audioEngine.resume(ifNotResumed: { [weak self] in
+                self?.goOnDirectlyAfterEngineFailure(at: resumeOffset, logging: fallBack)
+            }) {
                 transitionLog(.trace, "ENGINE_RESUME: resumed at offset=\(resumeOffset)")
                 startPositionTracking()
+                resumed = true
             } else {
-                transitionLog(
-                    .event,
-                    "ENGINE_RESUME_FAILED: falling back to direct speech at offset=\(resumeOffset)"
-                )
+                transitionLog(.event, fallBack)
                 audioEngine.stop()
                 resumed = restartDirectSpeech(at: resumeOffset)
             }
@@ -2595,6 +2725,12 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             isSpeaking = true
         }
         return resumed
+    }
+
+    /// The transition log's line for an engine that could not resume the
+    /// play paused at `offset`, so direct speech restarts there.
+    private static func engineResumeFailedLine(at offset: Int) -> String {
+        "ENGINE_RESUME_FAILED: falling back to direct speech at offset=\(offset)"
     }
 
     /// Recreates direct speech after AVFoundation loses the paused utterance.
@@ -2682,21 +2818,19 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
 
         audioEngine.setSpeed(wpm: wordsPerMinute)
         audioEngine.setPitch(multiplier: pitchMultiplier)
-        audioEngine.play(fromCharOffset: charOffset)
-
-        audioEngine.onPlaybackFinished = { [weak self] in
-            self?.handleEngineFinished()
-        }
-
         // The engine may not play: it could not start, or its player node
         // raised as it started (`SPEECH_PLAYER_EXCEPTION`). Speech then goes
         // on directly from here, as a seek's does, rather than showing itself
         // speaking over silence.
-        guard audioEngine.isPlaying else {
-            transitionLog(.event, "PRE_RENDERED_START_FAILED: rendered audio did not start; speaking directly at offset=\(charOffset)")
-            audioEngine.stop()
-            speakDirect(text, fromCharOffset: charOffset)
-            return
+        audioEngine.play(fromCharOffset: charOffset) { [weak self] in
+            self?.goOnDirectlyAfterEngineFailure(
+                at: charOffset,
+                logging: Self.directFallbackLine("PRE_RENDERED_START_FAILED", at: charOffset)
+            )
+        }
+
+        audioEngine.onPlaybackFinished = { [weak self] in
+            self?.handleEngineFinished()
         }
         startPositionTracking()
 
@@ -2721,7 +2855,10 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// the text (`AudioEngineService.frameMap`), so it can fall inside a
     /// word or on the space before one: the place is taken to that word's
     /// start (`wordStart(around:in:)`), and the new voice says the word
-    /// whole, never its second half nor the word before again.
+    /// whole, never its second half. The offset is the engine's last sample
+    /// of where its player stood, usually a position tick (0.1 s) old, since
+    /// the main thread never waits for the hardware (B48): when a word began
+    /// since that sample, the new voice says the word before it again.
     ///
     /// It does nothing when speech is direct already (the next chunk takes
     /// the voice), when the audio is of the new voice, or while a sleep
@@ -2846,8 +2983,14 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
                 speakDirect(currentText, fromCharOffset: offset)
             }
         } else if let engine = madeAudioEngine, engine.hasRenderedAudio {
-            // Rendered audio is the backend already: seek within it.
-            engine.seek(toCharOffset: offset)
+            // Rendered audio is the backend already: seek within it. A seek
+            // whose play does not start goes on directly from the offset.
+            engine.seek(toCharOffset: offset) { [weak self] in
+                self?.goOnDirectlyAfterEngineFailure(
+                    at: offset,
+                    logging: Self.directFallbackLine("SEEK_ENGINE_FAILED", at: offset)
+                )
+            }
             if engine.isPlaying {
                 startPositionTracking()
             }
@@ -2966,8 +3109,9 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
             // turn, with no hop to another queue and back.
             guard let self = self, !self.usingDirectMode, let engine = self.madeAudioEngine,
                   engine.isPlaying || engine.isPaused else { return }
-            // currentCharOffset() reads the audio node's render time,
-            // which is safe from the main thread (the timer's thread)
+            // currentCharOffset() reads the player node's time as last
+            // sampled on the engine's own queue, and asks for the next
+            // sample, so the main thread never waits on the audio hardware.
             self.publishRenderedPosition(engine.currentCharOffset(), generation: myGeneration)
         }
         timer.tolerance = Self.positionTimerTolerance
@@ -3044,12 +3188,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         isSpeaking = true
         isPaused = false
         transitionLog(.trace, "PLAY_ON_RENDERED: rendered audio of this speech is ready; starting on it at offset=\(offset)")
-        guard switchToRenderedAudio(at: offset) else {
-            transitionLog(.event, "PLAY_ON_RENDERED_FAILED: rendered audio did not start; speaking directly at offset=\(offset)")
-            audioEngine.stop()
-            speakDirect(text, fromCharOffset: offset)
-            return true
-        }
+        switchToRenderedAudioOrSpeakDirectly(at: offset, failureTag: "PLAY_ON_RENDERED_FAILED")
         return true
     }
 
@@ -3211,6 +3350,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// starts the run loop's, or none that ticks while a test hands
     /// utterances to its recorder (`startWatchdogTimer(tick:)`).
     var _watchdogTimerForTesting: ((TimeInterval, @escaping @Sendable () -> Void) -> SpeechWatchdogTimer)?
+
+    /// Makes each engine speech makes (`audioEngine`) in place of a plain
+    /// `AudioEngineService()`, so hosted tests can give it hardware of their
+    /// own, such as one whose start never returns, and a short stuck limit
+    /// (B48). Speech wires the engine up as ever. Nil, as in the app, makes
+    /// the plain engine.
+    var _makeAudioEngineForTesting: (() -> AudioEngineService)?
 
     deinit {
         stop()
