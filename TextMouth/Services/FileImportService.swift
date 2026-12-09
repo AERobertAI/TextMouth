@@ -3380,6 +3380,16 @@ enum FileImportService {
         if let epub = UTType("org.idpf.epub-container") {
             types.append(epub)
         }
+        // A book kept unpacked in a folder named .epub, which Books on the
+        // Mac declares as a package and so lists as one item (FR79, F2).
+        // macOS gives such a folder Books' `com.apple.ibooks.epub` (measured
+        // on macOS 27.2), which does not conform to the `org.idpf.epub-folder`
+        // Books also declares, so both are offered.
+        // Only the Mac's panel can choose one: the iPhone's picker hands
+        // over a single file, and chooses a folder with Import Folder….
+        #if os(macOS)
+        types += ["com.apple.ibooks.epub", "org.idpf.epub-folder"].compactMap { UTType($0) }
+        #endif
         if let md = UTType("net.daringfireball.markdown") {
             types.append(md)
         }

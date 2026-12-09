@@ -689,7 +689,8 @@ extension LibraryViewModel {
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
             do {
                 // The overlay names the file and each step it begins (FR10).
-                let imported = try FileImportService.importFileWithReport(
+                // A book's index file imports its folder (FR79, F2).
+                let imported = try FileImportService.importChosenFile(
                     from: url,
                     toFolder: folderPath,
                     observer: progress.observeBook(url.lastPathComponent, then: queue.stepObserver)

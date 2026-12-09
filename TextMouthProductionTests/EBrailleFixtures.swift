@@ -75,12 +75,15 @@ enum EBrailleFixtures {
         return xml
     }
 
-    /// A navigation document: a table of contents labelled in braille, and,
-    /// when `pageList` has entries, a page list whose links carry the print
-    /// page number in their `title`, as eBraille requires (§8.3.2).
+    /// A navigation document, the book's primary entry page: its head links
+    /// the package document, as eBraille requires (§8.2) and APH's Treasure
+    /// Island does; its body holds a table of contents labelled in braille,
+    /// and, when `pageList` has entries, a page list whose links carry the
+    /// print page number in their `title`, as eBraille requires (§8.3.2).
     static func navigationDocument(pageList: [(target: String, title: String)] = []) -> String {
         var html = """
-        <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops"><body>
+        <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+        <head><link rel="publication" href="package.opf" type="application/oebps-package+xml"/></head><body>
         <nav epub:type="toc" role="doc-toc"><ol><li><a href="ebraille/vol0.html#h_1">\(cells("CONTENTS"))</a></li></ol></nav>
 
         """
