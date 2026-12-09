@@ -12,19 +12,22 @@ import Foundation
 /// A name is generic when, ignoring punctuation, case, and accents, it is:
 /// - empty;
 /// - a bare number, in digits up to 999 or as a Roman numeral up to 399;
-/// - or one or more label words ("chapter", "section", "part", "track", the
-///   book's language's own) followed by a number, in digits, as a Roman
-///   numeral, or in words ("Chapter Three").
+/// - or numbers that label words name ("chapter", "section", "part",
+///   "track", the book's language's own), in digits, as Roman numerals, or
+///   in words ("Chapter Three", "Part 1 Chapter 3", "Section 3.1"), a label
+///   before or after its number ("第 3 节", "1. Kapitel").
 ///
 /// Anything else is a name, which the import leaves as the book gave it: a
-/// number in words alone ("Seven"), an ordinal ("The First"), a date or a
-/// year ("1999"), a label without its number ("Part"), and any other word
-/// ("Prologue"). What the narrator says is read more loosely, a number in
-/// words alone or a label alone saying nothing more (`heardName`). The word
-/// lists are short and kept here, one table for each language the book may
-/// be in; English is always among them, since a book in any language may
-/// number its chapters in English, and so is the interface language's word
-/// for the "Section 3" the converter gives a heading it hears only (D1).
+/// number in words alone ("Seven") or after a word that only says "number"
+/// ("No One"), an ordinal ("The First"), a date, a time, or a year with no
+/// label ("12/5", "10:30", "1999"), a label without its number ("Part"),
+/// and any other word ("Prologue"). What the narrator says is read more
+/// loosely, a number in words alone or a label alone saying nothing more
+/// (`heardName`). The word lists are short and kept here, one table for
+/// each language the book may be in; English is always among them, since a
+/// book in any language may number its chapters in English, and so are the
+/// interface language's words for the "Section 3" the converter gives a
+/// heading it hears only (D1).
 package enum ChapterNameRules {
 
     // MARK: - The Window
@@ -55,38 +58,68 @@ package enum ChapterNameRules {
     ///   whose label words are known besides English's; nil or an unknown
     ///   language knows English's alone.
     package static func isGeneric(_ name: String, language: String?) -> Bool {
-        isNumberOnly(name, words: Words.known(for: language), numberWordsStandAlone: false)
+        isNumberOnly(name, words: Words.known(for: language), heard: false)
     }
 
-    /// Whether `text` says nothing but a number, as `isGeneric(_:language:)`
-    /// judges a name, and also when the number is in words alone ("Three"):
-    /// what is heard, not what a book wrote, is read in this way, since a
-    /// narrator reading "3" says "three" and the recognizer may write
-    /// either.
-    private static func isNumberOnly(_ text: String, words: Words, numberWordsStandAlone: Bool) -> Bool {
-        var remaining = tokens(of: text)[...]
-        // The label words in front, if any.
-        let hadLabel = remaining.first.map(words.labels.contains) ?? false
-        while let first = remaining.first, words.labels.contains(first) {
-            remaining = remaining.dropFirst()
+    /// What a word of a name is to the rules.
+    private enum WordKind {
+        /// A word that names a part of a book ("chapter").
+        case label
+        /// A word that only says "number" ("no").
+        case numberLabel
+        /// Digits up to `largestChapterNumber`, or a Roman numeral.
+        case numeral
+        /// A number in words ("three").
+        case numberWord
+        /// A word that joins two numbers ("and").
+        case joiner
+        /// Any other word, which makes the name say more than a number.
+        case other
+    }
+
+    /// What `token`, one of `tokens(of:)`, is in the words `words` knows.
+    private static func kind(of token: String, in words: Words) -> WordKind {
+        if words.labels.contains(token) { return .label }
+        if words.numberLabels.contains(token) { return .numberLabel }
+        if isChapterNumber(token) || romanValues[token] != nil { return .numeral }
+        if words.numbers.contains(token) { return .numberWord }
+        return words.joiners.contains(token) ? .joiner : .other
+    }
+
+    /// Whether `text` says nothing but numbers, in the words `words` knows.
+    ///
+    /// A book's name (`heard` false) does when it is empty, a bare number,
+    /// or numbers that labels name, the labels before or after them
+    /// ("Chapter 3", "Section 3.1", "1. Kapitel"). There a number in words
+    /// begins right after a label that names a part ("Chapter Three") and
+    /// goes on through number words and joining words ("twenty and one"),
+    /// and a joining word follows a number ("Chapter 3 and 4"). Two numbers
+    /// with no label are a date or a time ("12/5", "10:30"), so a name; so
+    /// is a label alone ("Part"), a number in words alone ("Seven"), and a
+    /// number in words after a word that only says "number" ("No One").
+    ///
+    /// What is heard (`heard` true) is read more loosely, since a narrator
+    /// reading "3" says "three" and the recognizer may write either: labels,
+    /// numbers, and joining words in any order, and a label alone, which is
+    /// a number's start, the narrator going on to say the number.
+    private static func isNumberOnly(_ text: String, words: Words, heard: Bool) -> Bool {
+        let kinds = tokens(of: text).map { kind(of: $0, in: words) }
+        guard !kinds.contains(.other) else { return false }
+        let hasNumber = kinds.contains(.numeral) || kinds.contains(.numberWord)
+        // Joining words heard with no number say something else.
+        if heard { return hasNumber || !kinds.contains(.joiner) }
+        guard kinds.contains(.label) || kinds.contains(.numberLabel) else {
+            return kinds.isEmpty || kinds == [.numeral]
         }
-        // Nothing but labels, or nothing at all: empty is generic. A label
-        // alone ("Part") is a word in a book's name, not a numbered one, but
-        // is no more than a number's start when heard, the narrator going
-        // on to say the number.
-        if remaining.isEmpty { return numberWordsStandAlone || !hadLabel }
-        // The number: digits and Roman numerals, and, after a label or when
-        // told to, number words with the words that join them.
-        let acceptsNumberWords = hadLabel || numberWordsStandAlone
-        var sawNumber = false
-        for token in remaining {
-            if isChapterNumber(token) || isRoman(token) || (acceptsNumberWords && words.numbers.contains(token)) {
-                sawNumber = true
-            } else if !(acceptsNumberWords && words.joiners.contains(token)) {
-                return false
+        var before: WordKind?
+        for kind in kinds {
+            switch kind {
+            case .numberWord where before != .label && before != .numberWord && before != .joiner: return false
+            case .joiner where before != .numeral && before != .numberWord: return false
+            default: before = kind
             }
         }
-        return sawNumber
+        return hasNumber
     }
 
     /// `text` as the lowercase words and numbers it holds, without accents
@@ -117,12 +150,10 @@ package enum ChapterNameRules {
     /// believable, "Mix" (1009) is a word.
     private static let largestRoman = 399
 
-    /// Whether `token`, in lowercase, is a Roman numeral from 1 to
-    /// `largestRoman` written in the usual way ("xiv", not "iiii" or "vx").
-    private static func isRoman(_ token: String) -> Bool {
-        guard (1...8).contains(token.count), token.allSatisfy({ "ivxlc".contains($0) }) else { return false }
-        return (1...largestRoman).contains { romanNumeral($0) == token }
-    }
+    /// Each Roman numeral from 1 to `largestRoman`, in lowercase and written
+    /// in the usual way ("xiv", never "iiii" or "vx"), with its value: a
+    /// token is one when it is a key here.
+    private static let romanValues = Dictionary(uniqueKeysWithValues: (1...largestRoman).map { (romanNumeral($0), $0) })
 
     /// `number`, from 1 to 399, as a lowercase Roman numeral.
     private static func romanNumeral(_ number: Int) -> String {
@@ -139,6 +170,10 @@ package enum ChapterNameRules {
         /// What a numbered part of a book is called ("chapter"), without
         /// accents, lowercase.
         var labels: Set<String>
+        /// The words that only say "number" ("no"), after which a number
+        /// counts only in digits or as a Roman numeral: "No. 5" is
+        /// numbered, "No One" is a name.
+        var numberLabels: Set<String>
         /// The numbers in words, from zero to twenty and the tens and the
         /// hundred, lowercase, without accents.
         var numbers: Set<String>
@@ -146,7 +181,7 @@ package enum ChapterNameRules {
         var joiners: Set<String>
 
         /// The words of `language`, with English's and the interface
-        /// language's label word, which a heading made by the converter for
+        /// language's label words, which a heading made by the converter for
         /// audio alone uses ("Section 3").
         static func known(for language: String?) -> Words {
             var known = english
@@ -160,6 +195,7 @@ package enum ChapterNameRules {
         /// This language's words with `other`'s added.
         mutating func merge(_ other: Words) {
             labels.formUnion(other.labels)
+            numberLabels.formUnion(other.numberLabels)
             numbers.formUnion(other.numbers)
             joiners.formUnion(other.joiners)
         }
@@ -174,15 +210,17 @@ package enum ChapterNameRules {
         }
 
         /// A language's words from space-separated lists.
-        init(labels: String, numbers: String, joiners: String) {
+        init(labels: String, numberLabels: String, numbers: String, joiners: String) {
             self.labels = Set(labels.split(separator: " ").map(String.init))
+            self.numberLabels = Set(numberLabels.split(separator: " ").map(String.init))
             self.numbers = Set(numbers.split(separator: " ").map(String.init))
             self.joiners = Set(joiners.split(separator: " ").map(String.init))
         }
 
         /// English's, which every book knows.
         static let english = Words(
-            labels: "chapter section part track book volume unit lesson disc cd number no", // l10n: no (words the rules match a name against, never shown)
+            labels: "chapter section part track book volume unit lesson disc cd", // l10n: no (words the rules match a name against, never shown)
+            numberLabels: "number no", // l10n: no (words the rules match a name against, never shown)
             numbers: "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen " // l10n: no (words the rules match a name against, never shown)
                 + "sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred", // l10n: no (words the rules match a name against, never shown)
             joiners: "and" // l10n: no (words the rules match a name against, never shown)
@@ -191,41 +229,47 @@ package enum ChapterNameRules {
         /// The other languages' words, by their two-letter language codes.
         static let byLanguage: [String: Words] = [
             "de": Words( // l10n: no (words the rules match a name against, never shown)
-                labels: "kapitel abschnitt teil track titel buch band lektion folge nummer nr", // l10n: no (words the rules match a name against, never shown)
+                labels: "kapitel abschnitt teil track titel buch band lektion folge", // l10n: no (words the rules match a name against, never shown)
+                numberLabels: "nummer nr", // l10n: no (words the rules match a name against, never shown)
                 numbers: "null eins ein eine zwei drei vier funf sechs sieben acht neun zehn elf zwolf dreizehn vierzehn " // l10n: no (words the rules match a name against, never shown)
                     + "funfzehn sechzehn siebzehn achtzehn neunzehn zwanzig dreissig vierzig funfzig sechzig " // l10n: no (words the rules match a name against, never shown)
                     + "siebzig achtzig neunzig hundert", // l10n: no (words the rules match a name against, never shown)
                 joiners: "und" // l10n: no (words the rules match a name against, never shown)
             ),
             "es": Words( // l10n: no (words the rules match a name against, never shown)
-                labels: "capitulo seccion parte pista libro volumen leccion numero titulo", // l10n: no (words the rules match a name against, never shown)
+                labels: "capitulo seccion parte pista libro volumen leccion titulo", // l10n: no (words the rules match a name against, never shown)
+                numberLabels: "numero", // l10n: no (words the rules match a name against, never shown)
                 numbers: "cero uno una dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince " // l10n: no (words the rules match a name against, never shown)
                     + "dieciseis diecisiete dieciocho diecinueve veinte treinta cuarenta cincuenta sesenta setenta " // l10n: no (words the rules match a name against, never shown)
                     + "ochenta noventa cien ciento", // l10n: no (words the rules match a name against, never shown)
                 joiners: "y" // l10n: no (words the rules match a name against, never shown)
             ),
             "fr": Words( // l10n: no (words the rules match a name against, never shown)
-                labels: "chapitre section partie piste livre volume titre lecon numero", // l10n: no (words the rules match a name against, never shown)
+                labels: "chapitre section partie piste livre volume titre lecon", // l10n: no (words the rules match a name against, never shown)
+                numberLabels: "numero", // l10n: no (words the rules match a name against, never shown)
                 numbers: "zero un une deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze " // l10n: no (words the rules match a name against, never shown)
                     + "seize vingt trente quarante cinquante soixante cent", // l10n: no (words the rules match a name against, never shown)
                 joiners: "et" // l10n: no (words the rules match a name against, never shown)
             ),
             "it": Words( // l10n: no (words the rules match a name against, never shown)
-                labels: "capitolo sezione parte traccia libro volume lezione numero titolo", // l10n: no (words the rules match a name against, never shown)
+                labels: "capitolo sezione parte traccia libro volume lezione titolo", // l10n: no (words the rules match a name against, never shown)
+                numberLabels: "numero", // l10n: no (words the rules match a name against, never shown)
                 numbers: "zero uno una due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici " // l10n: no (words the rules match a name against, never shown)
                     + "quindici sedici diciassette diciotto diciannove venti trenta quaranta cinquanta sessanta " // l10n: no (words the rules match a name against, never shown)
                     + "settanta ottanta novanta cento", // l10n: no (words the rules match a name against, never shown)
                 joiners: "e" // l10n: no (words the rules match a name against, never shown)
             ),
             "nl": Words( // l10n: no (words the rules match a name against, never shown)
-                labels: "hoofdstuk sectie deel track spoor boek les nummer nr", // l10n: no (words the rules match a name against, never shown)
+                labels: "hoofdstuk sectie deel track spoor boek les", // l10n: no (words the rules match a name against, never shown)
+                numberLabels: "nummer nr", // l10n: no (words the rules match a name against, never shown)
                 numbers: "nul een twee drie vier vijf zes zeven acht negen tien elf twaalf dertien veertien vijftien " // l10n: no (words the rules match a name against, never shown)
                     + "zestien zeventien achttien negentien twintig dertig veertig vijftig zestig zeventig tachtig " // l10n: no (words the rules match a name against, never shown)
                     + "negentig honderd", // l10n: no (words the rules match a name against, never shown)
                 joiners: "en" // l10n: no (words the rules match a name against, never shown)
             ),
             "pt": Words( // l10n: no (words the rules match a name against, never shown)
-                labels: "capitulo secao parte faixa livro volume licao numero titulo", // l10n: no (words the rules match a name against, never shown)
+                labels: "capitulo secao parte faixa livro volume licao titulo", // l10n: no (words the rules match a name against, never shown)
+                numberLabels: "numero", // l10n: no (words the rules match a name against, never shown)
                 numbers: "zero um uma dois duas tres quatro cinco seis sete oito nove dez onze doze treze catorze " // l10n: no (words the rules match a name against, never shown)
                     + "quatorze quinze dezesseis dezasseis dezessete dezassete dezoito dezenove vinte trinta quarenta " // l10n: no (words the rules match a name against, never shown)
                     + "cinquenta sessenta setenta oitenta noventa cem cento", // l10n: no (words the rules match a name against, never shown)
@@ -303,7 +347,7 @@ package enum ChapterNameRules {
             wordCount += sentence.wordCount
             guard wordCount <= longestName else { return nil }
             name = name.isEmpty ? sentence.text : name + " " + sentence.text
-            if !isNumberOnly(name, words: words, numberWordsStandAlone: true) {
+            if !isNumberOnly(name, words: words, heard: true) {
                 return withoutClosingFullStop(name)
             }
         }

@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// The rules by which a talking book's generic chapter names are named from
@@ -12,14 +13,16 @@ final class ChapterNameRulesTests: XCTestCase {
 
     // MARK: - Generic Names
 
-    /// Empty names, bare numbers, Roman numerals, and a label with a number
-    /// are generic, whatever their punctuation, case, or accents: the names
-    /// a talking book gets when its producer only numbered the chapters.
+    /// Empty names, bare numbers, and labels each with a number are generic,
+    /// whatever their punctuation, case, or accents, and wherever a label
+    /// stands beside its number: the names a talking book gets when its
+    /// producer only numbered the chapters.
     func testNumbersAndNumberedLabelsAreGeneric() {
         let generic = [
             "", "   ", "3", "03", "0007", "(7)", "3.", "XIV", "iv", "Track 03", "track 3.", "Section 3", "Chapter 12",
-            "CHAPTER XII", "Part II", "Section 3.1", "Chapter Three", "Chapter twenty-one", "Chapter twenty one",
-            "Chapter one hundred and five", "Chapter 3 and 4", "Track-07", "Book 2", "Disc 1", "No. 5", "Number 9"
+            "CHAPTER XII", "Part II", "Chapter Three", "Chapter twenty-one", "Chapter twenty one",
+            "Chapter one hundred and five", "Track-07", "Book 2", "Disc 1", "No. 5", "Number 9",
+            "Part 1, Chapter 3", "CD 1 Track 03", "3 Section", "Section 3.1", "Chapter 3 and 4", "No. 5 and 6"
         ]
         for name in generic {
             XCTAssertTrue(ChapterNameRules.isGeneric(name, language: "en"), "“\(name)” should be generic")
@@ -27,13 +30,15 @@ final class ChapterNameRulesTests: XCTestCase {
     }
 
     /// A name that says anything else is a name, and stays: a word with no
-    /// number, a number in words alone, an ordinal, a date, a number with
-    /// words after it, a label without its number.
+    /// number, a number in words alone or after a word that only says
+    /// "number", an ordinal, a date, a time, a number with words after it,
+    /// two numbers with no label between them, a label without its number.
     func testEveryOtherNameIsAName() {
         let names = [
             "Prologue", "The Storm", "Chapter One: The Storm", "Chapter 3: The Storm", "First", "The Third", "Seven",
             "3 Little Pigs", "Introduction", "Part", "Chapter", "Section", "1999", "2026-12-09", "December 9", "3rd",
-            "Mix", "Civil", "Mild", "Did", "Dim", "Chapter 3rd", "Track 5 of 12"
+            "Mix", "Civil", "Mild", "Did", "Dim", "Chapter 3rd", "Track 5 of 12", "No One", "Number One",
+            "Number twenty and one", "12/5", "10:30", "5.12.", "3/4/21", "1.1", "Three Chapter", "And 3"
         ]
         for name in names {
             XCTAssertFalse(ChapterNameRules.isGeneric(name, language: "en"), "“\(name)” should be a name")
@@ -59,7 +64,7 @@ final class ChapterNameRulesTests: XCTestCase {
             ("Kapitel 4", "de"), ("Kapitel Zwölf", "de-AT"), ("Abschnitt dreissig", "deu"), ("Capítulo 5", "es"),
             ("Capítulo cinco", "pt"), ("Faixa 04", "pt-BR"), ("Chapitre 7", "fr"), ("Chapitre vingt et un", "fre"),
             ("Piste dix-sept", "fra"), ("Capitolo 2", "it"), ("Hoofdstuk drie", "nl"), ("Spoor 12", "dut"),
-            ("Chapter 3", "de"), ("Track 3", "fr")
+            ("Chapter 3", "de"), ("Track 3", "fr"), ("1. Kapitel", "de"), ("Nr. 7", "de"), ("Número 3", "es")
         ]
         for (name, language) in cases {
             XCTAssertTrue(ChapterNameRules.isGeneric(name, language: language), "“\(name)” in \(language)")
@@ -69,16 +74,21 @@ final class ChapterNameRulesTests: XCTestCase {
             XCTAssertFalse(ChapterNameRules.isGeneric(name, language: "en"), "“\(name)” in English")
         }
         XCTAssertFalse(ChapterNameRules.isGeneric("Kapitel Der Sturm", language: "de"))
+        XCTAssertFalse(ChapterNameRules.isGeneric("Nummer Eins", language: "de"), "a number in words after “number”")
         XCTAssertEqual(ChapterNameRules.coveredLanguages, ["en", "de", "es", "fr", "it", "nl", "pt"])
     }
 
     /// The placeholder the converter gives a heading named only in audio
-    /// is generic, in whatever language the interface speaks, since the
-    /// converter's own words are found by the rules.
-    func testTheConvertersPlaceholderIsGeneric() {
-        for number in [1, 2, 17, 128] {
-            let placeholder = DAISYAudioWording.untitledSection(number: number)
-            XCTAssertTrue(ChapterNameRules.isGeneric(placeholder, language: nil), placeholder)
+    /// is generic in every language the interface speaks, wherever that
+    /// language puts the word beside the number ("第 3 节" in Chinese),
+    /// since the converter's own words are found by the rules.
+    func testTheConvertersPlaceholderIsGenericInEveryInterfaceLanguage() {
+        for interfaceLanguage in PluralRules.categories.keys.sorted() {
+            InterfaceLanguage.$scopedLanguage.withValue(interfaceLanguage) {
+                for placeholder in [1, 2, 17, 128].map(DAISYAudioWording.untitledSection(number:)) {
+                    XCTAssertTrue(ChapterNameRules.isGeneric(placeholder, language: nil), "\(interfaceLanguage): \(placeholder)")
+                }
+            }
         }
         XCTAssertTrue(ChapterNameRules.isGeneric("Section 3", language: "xx"))
     }
@@ -125,7 +135,7 @@ final class ChapterNameRulesTests: XCTestCase {
     /// a Roman numeral, leave the book's name where it is.
     func testSentencesThatSayNoMoreThanANumberGiveNoName() {
         for sentences in [[], ["."], ["Chapter three."], ["Three."], ["Track 7."], ["Chapter twenty one."], ["Part IV."],
-                          ["Chapter.", "Three."], ["Section 4.", "4."]] {
+                          ["Chapter.", "Three."], ["Section 4.", "4."], ["Part one, chapter three."]] {
             XCTAssertNil(heard(sentences), "\(sentences)")
         }
     }
