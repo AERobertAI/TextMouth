@@ -223,7 +223,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - The volumes together are held to the 32 MB limit of a braille file (see Braille file limits, below).
 
 ### eBraille books
-<!-- id: ebraille-books; keys: eBraille, .ebrl, braille EPUB, grade guessed, braille display, org.daisy.ebraille; src: TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Services/FileImportService.swift; status: incomplete; issues: FMT40, FR79, B59 -->
+<!-- id: ebraille-books; keys: eBraille, .ebrl, braille EPUB, grade guessed, braille display, org.daisy.ebraille; src: TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift; status: incomplete; issues: FMT40, FR79 -->
 
 - An eBraille book is a braille book in one .ebrl file, or in a folder with the same files, whose braille is in web pages.
   TextMouth imports one as a braille book, on the Mac and the iPhone:
@@ -238,7 +238,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - An eBraille book has no braille file characters to choose.
 - A book that does not read is refused in its own words (see eBraille books that can't be read, below).
 - The braille display shows VoiceOver's braille of the print text, not the book's own cells; showing them is planned (FMT40).
-- Left: a book added from a web address that is an eBraille .epub imports the first time, but each reload after that is refused as "another kind of file" and keeps the old copy (B59).
+- A book added from a web address that is an eBraille .epub reloads with Reload from Web like any other: the reload takes that .epub for a braille book, as the import did, so it is not refused as another kind of file.
 
 ### eBraille books that can't be read
 <!-- id: ebraille-books-that-cant-be; keys: eBraille, .ebrl, ZIP archive, package.opf, braille code, eight-dot; src: TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift -->

@@ -207,7 +207,7 @@ The microphone.
   Every other recording test hands the recorder an answer of its own (FakeMicrophonePermission) and a capture backend that writes CAF files of generated sound (FakeCaptureBackend), so the suite needs neither a microphone nor the permission.
 
 ## Speech a hosted test makes
-<!-- id: speech-hosted-test-makes; keys: FU41, beep, NSBeep, AVSpeechSynthesizer, audible, mute, silent suite, hosted-sound; src: TextMouthProductionTests/SilentSpeechTestSupport.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift, TextMouthProductionTests/IntegrationTestSupport.swift, TextMouthProductionTests/SoundEffectTestSupport.swift, TextMouthProductionTests/ViewsAndWindowsTestSupport.swift, Scripts/test/trap-lint.py, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift; status: incomplete; issues: FU38 -->
+<!-- id: speech-hosted-test-makes; keys: FU41, beep, NSBeep, AVSpeechSynthesizer, audible, mute, silent suite, hosted-sound; src: TextMouthProductionTests/SilentSpeechTestSupport.swift, TextMouthProductionTests/SpeechStopSameTurnProbeTests.swift, TextMouthProductionTests/IntegrationTestSupport.swift, TextMouthProductionTests/SoundEffectTestSupport.swift, TextMouthProductionTests/SpeechEngineQueueTests.swift, TextMouthProductionTests/SpeechEngineTestSupport.swift, TextMouthProductionTests/ViewsAndWindowsTestSupport.swift, Scripts/test/trap-lint.py, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift; status: incomplete; issues: FU38 -->
 
 A real `SpeechService` that is asked to speak is heard through the speakers, and a stop sent in the turn of the speak is not trusted to prevent it: the synthesizer refuses a stop sent before it starts the utterance, then speaks it to its end ([why](media-playback-speech-stops.md)).
 A test did read its text aloud on the development Mac until its host was ended (B53).
@@ -227,6 +227,9 @@ A test did read its text aloud on the development Mac until its host was ended (
   It counts a key, command, or text nothing took in `keysNoViewTook`, and a close it cannot make in `closesRefused`, and plays nothing; its own handling comes first, so Escape still closes a popover.
   `real-alert-sound` fails a plain `NSWindow(` or `NSPanel(` in a file that sends keys, or one given a view.
   A window the app makes, or one given a window controller, still plays it, as do a key reaching a greyed-out menu item and AppKit's own refusals (a number field rejecting its entry, a find with no match).
+- The speech engine's own calls: `SpeechEngineQueueTests` give an engine `StandInSpeechEngineHardware`, the real engine but for a start that can wait as a stuck output does.
+  Each test waits for the engine's queue before it ends, so no call runs or logs during a later test (see [the engine's queue](media-playback-engine-queue.md#tests-of-the-engines-queue)).
+  `settle(_:)` and `installSilentRenderedAudio(of:in:)`, in `SpeechEngineTestSupport.swift`, are the hosted tests' way to wait for that queue and to give speech silent rendered audio.
 - The audiobook player and the rendered-audio engine, measured on GitHub by a probe: 315 tests start the player and 22 an engine on the default output device.
   Every file played is silent, or on purpose not audio at all, and every engine plays zeros, so nothing is heard, but they do open the device.
   A tool that stops a run at any use of the output device would stop it early.

@@ -37,6 +37,7 @@ The Mac has two test bundles.
   Move it with `git mv`, replace `@testable import TextMouth` with the libraries it names, and run `make generate`; a class in `areas.conf` stays where it was listed.
 - **Support files are shared by path.**
   A helper a host-free class needs, a fixture builder, say, stays in `TextMouthProductionTests/` and is listed in the `sources` of `TextMouthModuleTests` in project.yml, so both bundles compile it; it names nothing of the app.
+  A helper that names a type of the app belongs in a file the hosted bundle alone compiles, as `SpeechEngineTestSupport.swift` does: two such helpers in `AudioTestFixtures.swift` failed to link in `TextMouthModuleTests` while `make typecheck-tests` reported no error (TL52).
   The iPhone's unit bundle lists a module test the same way when the iPhone can run it ([Mac tests the iPhone shares](testing-iphone.md#mac-tests-the-iphone-shares)).
 - **The type-checks build both.**
   `make typecheck-tests` compiles the hosted bundle, then `TextMouthModuleTests` with the support files project.yml lists for it; it runs nothing ([the type-check targets](building-ios.md#the-type-check-and-projection-targets)).
