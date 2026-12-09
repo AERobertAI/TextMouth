@@ -61,12 +61,12 @@ enum FormattedTextLinkPolicy {
     /// an address the page asked to go to gives it; nil for anything else,
     /// which stays text: no destination, a relative address, an address of
     /// another scheme, one with no host or addressee, one that holds a
-    /// control character, and one whose host or addressee is too long.
+    /// control character (or an addressee that does once its percent
+    /// escapes are undone), and one whose host or addressee is too long.
     static func webLink(to destination: String?) -> WebLink? {
         guard let destination else { return nil }
         let trimmed = destination.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty,
-              !trimmed.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }),
+        guard !trimmed.isEmpty, !holdsControlCharacter(trimmed),
               let components = URLComponents(string: trimmed),
               let scheme = components.scheme?.lowercased(),
               let url = components.url else { return nil }
@@ -81,14 +81,23 @@ enum FormattedTextLinkPolicy {
         case "mailto": // l10n: no (a URL scheme)
             // The addressee is the address's path, before any subject or
             // body it carries; a mail link is never written with slashes.
+            // The path comes with its percent escapes undone, so it is
+            // checked again: an escaped line break or right-to-left mark
+            // would break the question's line or turn its words around.
             let addressee = components.path
-            guard components.host == nil, addressee.contains("@"), addressee.count <= longestAddressee else {
-                return nil
-            }
+            guard components.host == nil, addressee.contains("@"), addressee.count <= longestAddressee,
+                  !holdsControlCharacter(addressee) else { return nil }
             return WebLink(url: url, kind: .mail, name: addressee)
         default:
             return nil
         }
+    }
+
+    /// Whether `text` holds a control or format character (Unicode's Cc
+    /// and Cf), none of which belongs in an address or in a question's
+    /// words.
+    private static func holdsControlCharacter(_ text: String) -> Bool {
+        text.unicodeScalars.contains { CharacterSet.controlCharacters.contains($0) }
     }
 
     /// How long after a link opened at once, with the question off, a

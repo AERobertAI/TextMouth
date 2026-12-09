@@ -103,8 +103,10 @@ final class FormattedTextLinkTests: XCTestCase {
 
     /// Everything else stays text: no destination, an address inside the
     /// book, any other scheme, an address with no host or addressee, one
-    /// with a control character in it, and one whose host is longer than
-    /// any host's name.
+    /// with a control character in it, a mail link whose addressee holds
+    /// one once its percent escapes are undone (a line break, a
+    /// right-to-left override), and one whose host is longer than any
+    /// host's name.
     func testEveryOtherDestinationIsNoWebLink() {
         let others: [String?] = [
             nil, "", "   ", "chapter2.xhtml", "chapter2.xhtml#note1", "#note1", "/absolute/path", "../up.html",
@@ -112,6 +114,7 @@ final class FormattedTextLinkTests: XCTestCase {
             "textmouth-page://book/chapter", "ftp://example.com/file", "tel:+15551234567", "sms:+15551234567",
             "about:blank", "https://", "https:///path", "http://?query", "mailto:", "mailto:?subject=x",
             "mailto:nobody", "mailto://someone@example.com", "https://exa\u{0}mple.com/", "https://example.com/a\nb",
+            "mailto:some%0Aone@example.com", "mailto:%E2%80%AEmoc.elpmaxe@evil.example",
             "https://" + String(repeating: "a", count: Policy.longestHost + 1) + "/",
             "mailto:" + String(repeating: "a", count: Policy.longestAddressee) + "@example.com",
         ]
