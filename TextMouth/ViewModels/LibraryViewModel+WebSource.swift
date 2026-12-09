@@ -237,6 +237,14 @@ extension LibraryViewModel {
         )
     }
 
+    /// Whether the copy at `file` is of `book`'s kind, told as the import tells it: an EPUB whose
+    /// `dc:format` names eBraille is a braille book (`BookFormat.promotingEBraille`), so a web book
+    /// kept as `.ebrl` reloads from an eBraille `.epub`, and an EPUB book is refused one.
+    private func copyIsOfBooksKind(_ file: URL, _ book: Book) -> Bool {
+        guard let detected = BookFormat.detect(from: file) else { return false }
+        return BookFormat.promotingEBraille(detected, at: file) == book.format
+    }
+
     /// Decides what `download`, a copy the server sent, does to `book`: it
     /// is refused when it is another kind of file, counts as unchanged when
     /// its digest is the book's, is asked about when it is a doubtful page,
@@ -251,7 +259,7 @@ extension LibraryViewModel {
         // A file of another kind never replaces the book. What a file compressed alone holds is known
         // only once its import unpacks it, so its kind is checked then (`replace`).
         let kindIsKnownLater = isFirstLoad || FileImportService.isCompressedFile(download.file)
-        guard !download.isArchive, kindIsKnownLater || BookFormat.detect(from: download.file) == book.format else {
+        guard !download.isArchive, kindIsKnownLater || copyIsOfBooksKind(download.file, book) else {
             WebFetcher.discard(download)
             return keepCopy(
                 of: book,

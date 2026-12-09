@@ -1212,6 +1212,12 @@ final class ReaderViewModel: ObservableObject {
         speechService.onSpeechStalled = { [weak self] in
             self?.showPlaybackPausedAfterStartStalls()
         }
+        // Speech that paused itself because the audio output stopped
+        // answering the speech engine (B48) is made the reader's own pause,
+        // and the listener is told once.
+        speechService.onAudioOutputStuck = { [weak self] in
+            self?.showPlaybackPausedAfterAudioOutputStuck()
+        }
 
         // Sleep timer callbacks are no longer set here — they're passed
         // when this VM starts a timer (see startSleepTimer below). This

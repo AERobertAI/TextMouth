@@ -127,10 +127,13 @@ final class SpeechEngineCreationTests: XCTestCase {
         XCTAssertTrue(taker.hasRenderedAudio, "the audio was adopted all the same")
     }
 
-    /// The first play builds the graph, once, and what was set before it
-    /// (speed, pitch, volume) holds: the graph's setup must not reset them.
+    /// The first play builds the graph, once, on the engine's queue, and
+    /// what was set before it (speed, pitch, volume) holds: the graph's
+    /// setup gives it to the hardware, and must not reset it.
     func testThePlayBuildsTheGraphOnceAndKeepsWhatWasSetBeforeIt() {
-        let service = AudioEngineService()
+        let hardware = StandInSpeechEngineHardware()
+        let service = AudioEngineService(hardware: hardware)
+        defer { letGo(of: hardware, and: service) }
         service._refusesToStartForTesting = true
         service._installRenderedAudioForTesting(signature: nil, lasting: 1)
         service.setSpeed(wpm: 600)
@@ -141,8 +144,13 @@ final class SpeechEngineCreationTests: XCTestCase {
 
         service.play()
         service.play()
+        settle(service)
 
         XCTAssertEqual(service._engineBuildCountForTesting, 1)
+        XCTAssertEqual(hardware.calls.filter { $0 == "build" }, ["build"], "\(hardware.calls)")
+        XCTAssertEqual(hardware.rate, rate)
+        XCTAssertEqual(hardware.pitch, pitch)
+        XCTAssertEqual(hardware.outputVolume, 0.4, accuracy: 0.001)
         XCTAssertEqual(service.playbackRate, rate)
         XCTAssertEqual(service.playbackPitchCents, pitch)
         XCTAssertEqual(service.outputVolume, 0.4, accuracy: 0.001)

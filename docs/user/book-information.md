@@ -150,6 +150,7 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
   It says "“Title” hasn't changed." or "“Title” was updated from the web." and VoiceOver speaks it.
 - A reload never replaces your copy with an error.
   A refusal, a lost connection, or a different kind of file leaves the book as it was and says why: "“Title” stays as it was."
+  An eBraille .epub counts as a braille book here, as when it was added, so it is not a different kind of file for a braille book.
 - When the page now holds far less text than your copy, or looks like a sign-in or error page, TextMouth asks "Replace “Title” with the page as it is now?" with Replace and Keep My Copy.
 - A changed copy replaces the book as Replace Existing does: your places move to the new text, a change you made with Edit Text is kept as a copy, and no earlier version is kept.
 - A text book open in a reader is reloaded there, and the reader reads the new text.
