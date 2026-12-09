@@ -927,10 +927,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         let pressed = now()
         guard !FormattedTextLinkPolicy.isRepeatedPress(of: link.url, after: lastLinkPress, now: pressed) else { return }
         lastLinkPress = (link.url, pressed)
-        switch FormattedTextLinkPolicy.step(for: link, asksFirst: links.asksFirst()) {
-        case .ask(let link):
+        if links.asksFirst() {
             linkQuestion = link
-        case .open(let link):
+        } else {
             links.open(link.url)
         }
     }

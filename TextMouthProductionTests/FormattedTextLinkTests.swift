@@ -120,14 +120,6 @@ final class FormattedTextLinkTests: XCTestCase {
         }
     }
 
-    /// The question is asked while the setting is on, and the link opens at
-    /// once while it is off.
-    func testTheSettingDecidesWhetherALinkAsks() throws {
-        let link = try XCTUnwrap(Policy.webLink(to: "https://example.com/"))
-        XCTAssertEqual(Policy.step(for: link, asksFirst: true), .ask(link))
-        XCTAssertEqual(Policy.step(for: link, asksFirst: false), .open(link))
-    }
-
     /// The second click of a double click on a link is passed over: the
     /// same address within a second. Another address, or the same one
     /// later, is a press of its own.

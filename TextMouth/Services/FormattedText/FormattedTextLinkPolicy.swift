@@ -91,20 +91,6 @@ enum FormattedTextLinkPolicy {
         }
     }
 
-    /// What is done about a web link the person pressed.
-    enum Step: Equatable, Sendable {
-        /// Ask first, with the link's question.
-        case ask(WebLink)
-        /// Open it at once.
-        case open(WebLink)
-    }
-
-    /// What is done about `link`, pressed while Ask before opening web
-    /// links is `asksFirst`.
-    static func step(for link: WebLink, asksFirst: Bool) -> Step {
-        asksFirst ? .ask(link) : .open(link)
-    }
-
     /// How long after a press of a link a second press of the same link is
     /// taken for the second click of a double click, or the second tap of a
     /// double tap, and passed over: with the question off, a double click
