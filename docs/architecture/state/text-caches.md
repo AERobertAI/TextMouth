@@ -44,7 +44,7 @@ Every build of it reads the file in the encoding the book recorded when it was i
   A chosen encoding that the bytes are not valid in, as a file changed since is, is refused instead (TextEncodingError.invalidForChosenEncoding), never read by the fallback.
 
 ## Markdown parsed and refused for nesting
-<!-- id: markdown-parsed-refused-nesting; keys: nested lists, deep nesting, parse limit, block quotes, recursion, too many levels; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouthModuleTests/MarkdownNestingTests.swift, TextMouthProductionTests/MarkdownNestingCacheTests.swift -->
+<!-- id: markdown-parsed-refused-nesting; keys: nested lists, deep nesting, parse limit, block quotes, recursion, too many levels; src: TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/RawChapterLines.swift, TextMouthModuleTests/MarkdownNestingTests.swift, TextMouthProductionTests/MarkdownNestingCacheTests.swift -->
 
 Markdown parsed from content.md and Markdown refused for nesting: MarkdownCacheService has two parses of a cached Markdown file, both through MarkdownDocParser.parseChapter, which refuses past the nesting limit (MarkdownNesting, in [Shared helpers](../shared-helpers.md)).
 MarkdownCacheService.parseMultiChapterMarkdown, which Edit Text, rebuilds, the pages' re-read, and the exports commit text from, never drops a chapter that is refused and never reads it for a shorter text.
@@ -53,6 +53,8 @@ One line is logged for the whole parse, MARKDOWN_NESTING_KEPT_RAW, counting the 
 MarkdownCacheService.parseMultiChapterMarkdownRefusing, which writeCache calls for a text about to be written to content.md, throws the first refusal instead.
 MarkdownCacheService.parseMultiChapterMarkdownNamingRefusal does the same for Edit Text and throws a RefusedChapter, which carries the refused chapter's number, so the refusal can name it ([Edited text](text-caches-rereads-edits.md)).
 So an import of a file nested too deeply is refused with the guard's sentence before anything is written, no content.md is left behind, and a refused rebuild keeps the old cache.
+A third read, ContentMarkdown.chapterWithStructure, parses one chapter of a cached file again for the formatted Book content, with the same split and the same guard, and writes nothing.
+A chapter the guard refuses throws, and the reader keeps it as written, with no structure to show (see [the page](../formatted-text.md#reading-the-structure)).
 Tests: MarkdownNestingTests and MarkdownNestingCacheTests (the import area of Scripts/test/areas.conf).
 
 ## Page markers in content.md
@@ -128,7 +130,7 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   The user's editor may delete, rename, or add one (see [Edited text](text-caches-rereads-edits.md)).
 
 ### How page markers are read
-<!-- id: page-markers-observed; keys: PageBreak, BookPages, exports, HTML block, splitChapters; src: TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift -->
+<!-- id: page-markers-observed; keys: PageBreak, BookPages, exports, HTML block, splitChapters; src: TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Services/MarkdownCacheService.swift -->
 
 - How others observe it: MarkdownParser turns each marker into a PageBreak in Chapter.pages, at the first whole word it stands before or in (PageBreak.firstWordStart: white space moves it forward to the next word, the middle of a word back to its start).
   DocumentContent gathers the chapters' into BookPages (a book's pages, in [The reader](reader.md)).
@@ -137,6 +139,8 @@ Page markers in content.md (PG01): `<!-- page: LABEL -->`, an inert HTML comment
   The rest's words, emphasis, and offsets are read in place.
   MarkdownParser.isReadingRestOfMarkerLine bounds it to one level, so a second marker-led block inside the rest reads as before.
   MarkdownCacheService.splitChapters does the same for a chapter line with words after it (chapterMarkerFollowedByWords, ST05b): the marker begins its chapter and the words are the chapter's first line.
+- The walk also tells an observer (MarkdownWalkObserver) of its elements and of each run of the book's text, for the formatted Book content's lists, tables, emphasis, code, and quotations (FR78 phase 3, `MarkdownStructure`).
+  A marker, a thematic break, and the separators the walk writes between blocks and cells are no run, and the observer changes nothing the walk writes, so Chapter.pages and the reading text are the same with or without one (see [the page](../formatted-text.md#the-books-structure)).
 
 ## The page reader's version
 <!-- id: page-reader-version; keys: version bump, upgrade pages, stale pages, format version, pages re-read, wasted re-read; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/BookTextEditing.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/WebArchiveReader.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/Services/AudioEditing/AudioEditActivity.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouthProductionTests/TextPipelineGoldenTests.swift -->
