@@ -177,6 +177,27 @@ final class EBrailleImportTests: XCTestCase {
         XCTAssertEqual(try imported(plain).book.format, .epub)
     }
 
+    /// An eBraille book saved as `.epub` whose reading order lists a document
+    /// it does not hold is still the eBraille book its package document says
+    /// it is: it is refused naming the missing document, and never imported as
+    /// an EPUB, whose reader would read its braille as print.
+    func testADamagedEBrailleBookSavedAsEPUBIsRefusedNotReadAsAnEPUB() throws {
+        var damaged = try files(table: grade2, systems: ["UEB grade 2"])
+        damaged["package.opf"] = Fixtures.packageDocument(
+            systems: ["UEB grade 2"], contentFiles: ["ebraille/vol0.html", "ebraille/vol1.html"]
+        )
+        let source = try Fixtures.archive(damaged, named: "Damaged Ledger.epub", for: self)
+
+        XCTAssertEqual(BookFormat.promotingEBraille(.epub, at: source), .braille)
+        XCTAssertThrowsError(try imported(source)) { error in
+            guard case let .damagedFile(file, _)? = (error as? ImportFailure)?.underlying as? EPUBParserError else {
+                return XCTFail("\(error)")
+            }
+            XCTAssertEqual(file, "ebraille/vol1.html")
+        }
+        XCTAssertEqual(try libraryEntries(), [])
+    }
+
     // MARK: - Detection
 
     /// An `.ebrl` file and an eBraille folder are braille books, found before

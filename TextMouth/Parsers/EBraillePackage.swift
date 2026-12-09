@@ -51,6 +51,22 @@ package struct EBraillePackage {
         return package.namesEBraille || (!isFolder.boolValue && url.pathExtension.lowercased() == fileExtension)
     }
 
+    /// Whether the package document of the publication at `url` names the
+    /// format eBraille (`dc:format`), read alone: the reading order and the
+    /// content documents are not looked at. It tells an eBraille book saved as
+    /// `.epub` from an EPUB (`BookFormat.promotingEBraille(_:at:)`), so one
+    /// whose reading order is damaged is refused in eBraille's words, never
+    /// read by the EPUB reader, which would take its braille for print. False
+    /// for a file that is no ZIP archive, and for a package with no package
+    /// document or one that cannot be read.
+    package static func namesEBraille(at url: URL) -> Bool {
+        guard let provider = try? makeProvider(for: url),
+              let path = try? packageDocumentPath(in: provider, files: provider.listFiles()),
+              let xml = try? text(at: path, in: provider),
+              let fields = try? readFields(in: xml, file: path) else { return false }
+        return fields.namesEBraille
+    }
+
     // MARK: - What the Package Says
 
     /// Where the package's files are read from: its ZIP archive or folder.
@@ -83,6 +99,12 @@ package struct EBraillePackage {
         var cellType: String?
         /// The language tag of the book, "en-Brai", when it says one.
         var language: String = ""
+
+        /// Whether the package names the format eBraille: a `dc:format` that
+        /// begins "eBraille" in any letter case ("eBraille 1.0", §5.3.3.6).
+        var namesEBraille: Bool {
+            formats.contains { $0.lowercased().hasPrefix("ebraille") }
+        }
     }
 
     // MARK: - Opening
@@ -292,10 +314,9 @@ package struct EBraillePackage {
 
     // MARK: - Metadata
 
-    /// Whether the package names the format eBraille: a `dc:format` that
-    /// begins "eBraille" in any letter case ("eBraille 1.0", §5.3.3.6).
+    /// Whether the package names the format eBraille (`Fields.namesEBraille`).
     var namesEBraille: Bool {
-        fields.formats.contains { $0.lowercased().hasPrefix("ebraille") }
+        fields.namesEBraille
     }
 
     /// The package's metadata for the library, as the EPUB reader reads it

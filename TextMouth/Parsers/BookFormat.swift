@@ -407,11 +407,13 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// publication packaged as `.epub` "might not be recognized as an
     /// eBraille publication" (eBraille 1.0 §4.7), so its package document's
     /// `dc:format` decides, which opens the file: `detect(from:)` itself, asked
-    /// of every file, never does, and an import asks this once. A folder named
-    /// like an EPUB is never opened to find out (a real eBraille folder is
-    /// told by `PublicationFolder`).
+    /// of every file, never does, and an import asks this once. The format
+    /// alone decides (`EBraillePackage.namesEBraille(at:)`), so a damaged
+    /// eBraille book is refused by the braille reader, never read as an EPUB.
+    /// A folder named like an EPUB is never opened to find out (a real
+    /// eBraille folder is told by `PublicationFolder`).
     package static func promotingEBraille(_ detected: BookFormat, at url: URL) -> BookFormat {
-        detected == .epub && !FolderContents.isFolder(url) && EBraillePackage.isPackage(at: url) ? .braille : detected
+        detected == .epub && !FolderContents.isFolder(url) && EBraillePackage.namesEBraille(at: url) ? .braille : detected
     }
 
     /// Whether the item at `url` is a file that is there, can be read, and
