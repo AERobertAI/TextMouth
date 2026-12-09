@@ -180,54 +180,54 @@ package enum ChapterNameRules {
 
         /// English's, which every book knows.
         static let english = Words(
-            labels: "chapter section part track book volume unit lesson disc cd number no",
-            numbers: "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
-                + "sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred",
-            joiners: "and"
+            labels: "chapter section part track book volume unit lesson disc cd number no", // l10n: no (words the rules match a name against, never shown)
+            numbers: "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen " // l10n: no (words the rules match a name against, never shown)
+                + "sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred", // l10n: no (words the rules match a name against, never shown)
+            joiners: "and" // l10n: no (words the rules match a name against, never shown)
         )
 
         /// The other languages' words, by their two-letter language codes.
         static let byLanguage: [String: Words] = [
-            "de": Words(
-                labels: "kapitel abschnitt teil track titel buch band lektion folge nummer nr",
-                numbers: "null eins ein eine zwei drei vier funf sechs sieben acht neun zehn elf zwolf dreizehn vierzehn "
-                    + "funfzehn sechzehn siebzehn achtzehn neunzehn zwanzig dreissig vierzig funfzig sechzig "
-                    + "siebzig achtzig neunzig hundert",
-                joiners: "und"
+            "de": Words( // l10n: no (words the rules match a name against, never shown)
+                labels: "kapitel abschnitt teil track titel buch band lektion folge nummer nr", // l10n: no (words the rules match a name against, never shown)
+                numbers: "null eins ein eine zwei drei vier funf sechs sieben acht neun zehn elf zwolf dreizehn vierzehn " // l10n: no (words the rules match a name against, never shown)
+                    + "funfzehn sechzehn siebzehn achtzehn neunzehn zwanzig dreissig vierzig funfzig sechzig " // l10n: no (words the rules match a name against, never shown)
+                    + "siebzig achtzig neunzig hundert", // l10n: no (words the rules match a name against, never shown)
+                joiners: "und" // l10n: no (words the rules match a name against, never shown)
             ),
-            "es": Words(
-                labels: "capitulo seccion parte pista libro volumen leccion numero titulo",
-                numbers: "cero uno una dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince "
-                    + "dieciseis diecisiete dieciocho diecinueve veinte treinta cuarenta cincuenta sesenta setenta "
-                    + "ochenta noventa cien ciento",
-                joiners: "y"
+            "es": Words( // l10n: no (words the rules match a name against, never shown)
+                labels: "capitulo seccion parte pista libro volumen leccion numero titulo", // l10n: no (words the rules match a name against, never shown)
+                numbers: "cero uno una dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince " // l10n: no (words the rules match a name against, never shown)
+                    + "dieciseis diecisiete dieciocho diecinueve veinte treinta cuarenta cincuenta sesenta setenta " // l10n: no (words the rules match a name against, never shown)
+                    + "ochenta noventa cien ciento", // l10n: no (words the rules match a name against, never shown)
+                joiners: "y" // l10n: no (words the rules match a name against, never shown)
             ),
-            "fr": Words(
-                labels: "chapitre section partie piste livre volume titre lecon numero",
-                numbers: "zero un une deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze "
-                    + "seize vingt trente quarante cinquante soixante cent",
-                joiners: "et"
+            "fr": Words( // l10n: no (words the rules match a name against, never shown)
+                labels: "chapitre section partie piste livre volume titre lecon numero", // l10n: no (words the rules match a name against, never shown)
+                numbers: "zero un une deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze " // l10n: no (words the rules match a name against, never shown)
+                    + "seize vingt trente quarante cinquante soixante cent", // l10n: no (words the rules match a name against, never shown)
+                joiners: "et" // l10n: no (words the rules match a name against, never shown)
             ),
-            "it": Words(
-                labels: "capitolo sezione parte traccia libro volume lezione numero titolo",
-                numbers: "zero uno una due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici "
-                    + "quindici sedici diciassette diciotto diciannove venti trenta quaranta cinquanta sessanta "
-                    + "settanta ottanta novanta cento",
-                joiners: "e"
+            "it": Words( // l10n: no (words the rules match a name against, never shown)
+                labels: "capitolo sezione parte traccia libro volume lezione numero titolo", // l10n: no (words the rules match a name against, never shown)
+                numbers: "zero uno una due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici " // l10n: no (words the rules match a name against, never shown)
+                    + "quindici sedici diciassette diciotto diciannove venti trenta quaranta cinquanta sessanta " // l10n: no (words the rules match a name against, never shown)
+                    + "settanta ottanta novanta cento", // l10n: no (words the rules match a name against, never shown)
+                joiners: "e" // l10n: no (words the rules match a name against, never shown)
             ),
-            "nl": Words(
-                labels: "hoofdstuk sectie deel track spoor boek les nummer nr",
-                numbers: "nul een twee drie vier vijf zes zeven acht negen tien elf twaalf dertien veertien vijftien "
-                    + "zestien zeventien achttien negentien twintig dertig veertig vijftig zestig zeventig tachtig "
-                    + "negentig honderd",
-                joiners: "en"
+            "nl": Words( // l10n: no (words the rules match a name against, never shown)
+                labels: "hoofdstuk sectie deel track spoor boek les nummer nr", // l10n: no (words the rules match a name against, never shown)
+                numbers: "nul een twee drie vier vijf zes zeven acht negen tien elf twaalf dertien veertien vijftien " // l10n: no (words the rules match a name against, never shown)
+                    + "zestien zeventien achttien negentien twintig dertig veertig vijftig zestig zeventig tachtig " // l10n: no (words the rules match a name against, never shown)
+                    + "negentig honderd", // l10n: no (words the rules match a name against, never shown)
+                joiners: "en" // l10n: no (words the rules match a name against, never shown)
             ),
-            "pt": Words(
-                labels: "capitulo secao parte faixa livro volume licao numero titulo",
-                numbers: "zero um uma dois duas tres quatro cinco seis sete oito nove dez onze doze treze catorze "
-                    + "quatorze quinze dezesseis dezasseis dezessete dezassete dezoito dezenove vinte trinta quarenta "
-                    + "cinquenta sessenta setenta oitenta noventa cem cento",
-                joiners: "e"
+            "pt": Words( // l10n: no (words the rules match a name against, never shown)
+                labels: "capitulo secao parte faixa livro volume licao numero titulo", // l10n: no (words the rules match a name against, never shown)
+                numbers: "zero um uma dois duas tres quatro cinco seis sete oito nove dez onze doze treze catorze " // l10n: no (words the rules match a name against, never shown)
+                    + "quatorze quinze dezesseis dezasseis dezessete dezassete dezoito dezenove vinte trinta quarenta " // l10n: no (words the rules match a name against, never shown)
+                    + "cinquenta sessenta setenta oitenta noventa cem cento", // l10n: no (words the rules match a name against, never shown)
+                joiners: "e" // l10n: no (words the rules match a name against, never shown)
             )
         ]
     }
