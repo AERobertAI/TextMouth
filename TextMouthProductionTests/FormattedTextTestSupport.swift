@@ -101,9 +101,10 @@ enum FormattedTextFixtures {
     }
 
     /// Each block's text as `chapter`'s document holds it, read from the
-    /// markup itself: the page breaks taken out, and the writer's four
+    /// markup itself: the page breaks taken out, the tags of any emphasis,
+    /// code, or caption inside the block passed over, and the writer's four
     /// references decoded. Nil when a block's element is not where the
-    /// writer puts it.
+    /// writers put it.
     static func blockTexts(in chapter: FormattedChapter) -> [String]? {
         var html = chapter.html
         // A page break and its visible number stand outside the text.
@@ -113,13 +114,35 @@ enum FormattedTextFixtures {
         // The blocks stand in order, so each is looked for after the one
         // before, and a long chapter is read once.
         var cursor = html.startIndex
+        let end = html.endIndex
         for index in chapter.blocks.indices {
-            guard let id = html.range(of: "id=\"\(FormattedChapterWriter.blockID(index))\" tabindex=\"-1\"", range: cursor..<html.endIndex),
-                  let open = html.range(of: "dir=\"auto\">", range: id.upperBound..<html.endIndex),
-                  let close = html.range(of: "<", range: open.upperBound..<html.endIndex) else { return nil }
-            cursor = close.lowerBound
+            // The block's text begins after the tag that takes its direction
+            // from it: the block's own, or a picture's caption.
+            guard let id = html.range(of: "id=\"\(FormattedChapterWriter.blockID(index))\" tabindex=\"-1\"", range: cursor..<end),
+                  let direction = html.range(of: "dir=\"auto\"", range: id.upperBound..<end),
+                  let open = html.range(of: ">", range: direction.upperBound..<end) else { return nil }
+            // From there to the end tag that closes it, through the tags
+            // inside it: each start tag goes one level in and each end tag
+            // one out, and the first end tag at the block's own level ends
+            // the text. The writers escape every `<` and `>` of the text.
+            var text = ""
+            var depth = 0
+            var position = open.upperBound
+            while true {
+                guard let tag = html.range(of: "<", range: position..<end),
+                      let tagEnd = html.range(of: ">", range: tag.upperBound..<end) else { return nil }
+                text += html[position..<tag.lowerBound]
+                position = tagEnd.upperBound
+                if html[tag.upperBound...].hasPrefix("/") {
+                    depth -= 1
+                    if depth < 0 { break }
+                } else {
+                    depth += 1
+                }
+            }
+            cursor = position
             texts.append(
-                String(html[open.upperBound..<close.lowerBound])
+                text
                     .replacingOccurrences(of: "&lt;", with: "<")
                     .replacingOccurrences(of: "&gt;", with: ">")
                     .replacingOccurrences(of: "&#13;", with: "\r")
@@ -127,6 +150,51 @@ enum FormattedTextFixtures {
             )
         }
         return texts
+    }
+
+    // MARK: The Invariant
+
+    /// What must hold of any chapter written: its blocks are in order and
+    /// apart, each block's text in the document is the reading text at its
+    /// offsets, and nothing a person would see or hear lies outside them.
+    static func assertInvariant(
+        _ written: FormattedChapter,
+        of text: String,
+        _ context: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        guard let texts = blockTexts(in: written) else {
+            return XCTFail("\(context): a block's element is not in the document", file: file, line: line)
+        }
+        let units = Array(text.utf16)
+        var end = written.range.lowerBound
+        for (index, block) in written.blocks.enumerated() {
+            guard block.range.lowerBound >= end, block.range.upperBound <= written.range.upperBound,
+                  !block.range.isEmpty, index < texts.count else {
+                return XCTFail("\(context): block \(index) at \(block.range) is out of order or out of the window", file: file, line: line)
+            }
+            XCTAssertTrue(
+                sameUnits(texts[index], pageText(text, block.range)),
+                "\(context): block \(index) at \(block.range) does not hold the reading text there",
+                file: file, line: line
+            )
+            assertBlank(units, end..<block.range.lowerBound, "\(context): before block \(index)", file: file, line: line)
+            end = block.range.upperBound
+        }
+        assertBlank(units, end..<written.range.upperBound, "\(context): after the last block", file: file, line: line)
+        XCTAssertEqual(written.scriptMap.count, written.blocks.count * 2, context, file: file, line: line)
+    }
+
+    /// Fails unless `units` in `range` hold only white space and marks that
+    /// take no room: what the writer may leave out of every block.
+    private static func assertBlank(_ units: [UInt16], _ range: Range<Int>, _ context: String, file: StaticString, line: UInt) {
+        guard range.lowerBound <= range.upperBound, range.upperBound <= units.count else {
+            return XCTFail("\(context): \(range) is not in the text", file: file, line: line)
+        }
+        let gap = String(decoding: units[range], as: UTF16.self)
+        let seen = gap.unicodeScalars.first { !$0.properties.isWhitespace && $0.properties.generalCategory != .format }
+        XCTAssertNil(seen, "\(context): the document leaves out U+\(String(seen?.value ?? 0, radix: 16))", file: file, line: line)
     }
 
     /// Whether two texts hold the same UTF-16 units. Swift's `==` takes
