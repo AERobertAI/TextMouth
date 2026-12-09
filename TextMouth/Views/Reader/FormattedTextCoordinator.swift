@@ -163,8 +163,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// while nothing is asked.
     @Published private(set) var linkQuestion: FormattedTextLinkPolicy.WebLink?
 
-    /// The link last pressed, and when: the second click of a double click
-    /// on it is passed over (`FormattedTextLinkPolicy.isRepeatedPress`).
+    /// The link last opened at once, with the question off, and when: the
+    /// second click of a double click on it is passed over
+    /// (`FormattedTextLinkPolicy.isRepeatedPress`).
     private var lastLinkPress: (url: URL, at: Date)?
 
     /// The compiled content rules: the app's, unless a test hands in none.
@@ -919,19 +920,21 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The person pressed a link of the page that goes to `url`. A web link
     /// (`FormattedTextLinkPolicy.webLink`) is asked about, or, with Ask
     /// before opening web links off, opened at once; anything else is
-    /// passed over, whatever the page says it is. The second click of a
-    /// double click is passed over too, and so is a press while a question
-    /// is already being asked.
+    /// passed over, whatever the page says it is. A press while a question
+    /// is being asked is passed over, which takes the second click of a
+    /// double click; with the question off, so is the second click of a
+    /// double click on the link just opened. A press after Cancel asks
+    /// again, however soon.
     func linkPressed(_ url: URL?) {
         guard let link = FormattedTextLinkPolicy.webLink(to: url?.absoluteString), linkQuestion == nil else { return }
+        guard !links.asksFirst() else {
+            linkQuestion = link
+            return
+        }
         let pressed = now()
         guard !FormattedTextLinkPolicy.isRepeatedPress(of: link.url, after: lastLinkPress, now: pressed) else { return }
         lastLinkPress = (link.url, pressed)
-        if links.asksFirst() {
-            linkQuestion = link
-        } else {
-            links.open(link.url)
-        }
+        links.open(link.url)
     }
 
     /// The person answered Open to the question about `link`, which opens

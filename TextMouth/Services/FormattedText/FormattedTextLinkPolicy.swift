@@ -91,11 +91,12 @@ enum FormattedTextLinkPolicy {
         }
     }
 
-    /// How long after a press of a link a second press of the same link is
-    /// taken for the second click of a double click, or the second tap of a
-    /// double tap, and passed over: with the question off, a double click
-    /// would otherwise open the page twice. One second is a guess, twice the
-    /// system's usual double-click time.
+    /// How long after a link opened at once, with the question off, a
+    /// second press of it is taken for the second click of a double click,
+    /// or the second tap of a double tap, and passed over: the double click
+    /// would otherwise open the page twice. (With the question on, the
+    /// question being asked passes the second click over.) One second is a
+    /// guess, twice the system's usual double-click time.
     static let repeatedPressSeconds: TimeInterval = 1
 
     /// Whether a press of a link is passed over, as the second of a double

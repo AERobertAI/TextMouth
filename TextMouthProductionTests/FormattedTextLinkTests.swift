@@ -282,6 +282,30 @@ final class FormattedTextLinkTests: XCTestCase {
         XCTAssertEqual(host.opened, [url], "the question's end opened a link")
     }
 
+    /// A press soon after Cancel asks again: only a link opened at once, with
+    /// the question off, makes a second press within a second the second
+    /// click of a double click. Until December 9 every press counted, so a
+    /// quick Cancel and press again was passed over without a word.
+    func testAPressSoonAfterCancelAsksAgain() throws {
+        let host = FormattedTextHost(chapters: [])
+        defer { host.takeDown() }
+        var clock = Date(timeIntervalSinceReferenceDate: 5_000)
+        host.coordinator.now = { clock }
+        let url = try XCTUnwrap(URL(string: "https://example.com/a"))
+
+        host.coordinator.linkPressed(url)
+        // The second click of a double click, while the question is asked.
+        clock += 0.2
+        host.coordinator.linkPressed(url)
+        XCTAssertNotNil(host.coordinator.linkQuestion)
+        host.coordinator.endLinkQuestion()
+
+        clock += 0.3
+        host.coordinator.linkPressed(url)
+        XCTAssertEqual(host.coordinator.linkQuestion?.name, "example.com", "a press just after Cancel was passed over")
+        XCTAssertEqual(host.opened, [])
+    }
+
     /// Open opens the link the alert was shown for even when the alert has
     /// ended the question before Open's own action runs: SwiftUI sets the
     /// alert's `isPresented` to false as a button is pressed, in an order it
