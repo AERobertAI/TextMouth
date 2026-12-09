@@ -184,7 +184,7 @@ It works as the Text Encoding pop-up does, which this page describes above, exce
 ### Which books have a Braille Code pop-up
 <!-- id: which-books-have-braille-code; keys: braille book, PEF, feed item; src: TextMouth/ViewModels/BrailleCodeChoiceModel.swift -->
 
-Which books have it: any braille book, whatever its file (BRF, BRL, or PEF), except a feed's item, whose sheet keeps the plain Braille Code row.
+Which books have it: any braille book, whatever its file (BRF, BRL, PEF, or eBraille), except a feed's item, whose sheet keeps the plain Braille Code row.
 
 ### The Braille Code items
 <!-- id: braille-code-items; keys: braille tables, VoiceOver tables, macOS update, Grade 1, Grade 2; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouthProductionTests/BrailleTablePrintOnlyTests.swift -->
@@ -205,6 +205,9 @@ When TextMouth guessed a BRF or BRL book's code as it was added (see [What TextM
 - Under the pop-up stands plain text that VoiceOver and a braille display read as the next item after it: "Guessed from the book's braille.
   If it reads wrongly, choose Unified English Braille in Braille Code."
   The note is not announced when the sheet opens.
+- For an eBraille book that names its braille code but not its grade, the note says: "The book names its braille code but not its grade, so the grade was guessed.
+  If it reads wrongly, choose another grade in Braille Code."
+  The pop-up's value ends with ", guessed" as for a BRF.
 - After the note comes a button, "Keep This Code", with the hint "Stops saying the code was guessed.
   The book is not read again."
   It keeps the code as your own: the word "guessed" and the note go, the book's text is not read again, and VoiceOver says "“Ledger” keeps English Braille, American Edition, contracted (Grade 2)."
@@ -263,7 +266,7 @@ It works as the Text Encoding pop-up does, which this page describes above, exce
 <!-- id: which-books-have-braille-file; keys: BRF, BRL, PEF, no pop-up; src: TextMouth/ViewModels/BrailleFileCodeChoiceModel.swift, TextMouth/Models/BrailleFileCodeRecord.swift -->
 
 Which books have it: a braille book whose file is a BRF or a BRL.
-A PEF, whose rows are always Unicode braille patterns, a feed's item, and a book of any other format have none.
+A PEF, whose rows are always Unicode braille patterns, an eBraille book, whose braille is always Unicode, a feed's item, and a book of any other format have none.
 
 ### The Braille File Characters items
 <!-- id: braille-file-characters-items; keys: North American Braille ASCII, NABCC, Unicode braille patterns, unknown code; src: TextMouth/Models/BrailleFileCodeRecord.swift, TextMouth/Parsers/BrailleFileCode.swift, TextMouth/Models/LibraryInfoWording.swift -->

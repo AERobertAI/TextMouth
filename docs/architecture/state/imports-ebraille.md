@@ -4,24 +4,51 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## The eBraille reader
-<!-- id: ebraille-reader; keys: FMT40, liblouis, UEB, EBAE, grade guess, braille EPUB, Treasure Island, contraction share; src: TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/BookFormat.swift, TextMouthProductionTests/EBrailleReaderTests.swift, TextMouthProductionTests/EBraillePackageTests.swift, TextMouthProductionTests/EBrailleTableChoiceTests.swift; status: planned; issues: FMT40, FU40 -->
+<!-- id: ebraille-reader; keys: FMT40, liblouis, UEB, EBAE, grade guess, braille EPUB, Treasure Island, contraction share; src: TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouthProductionTests/EBrailleReaderTests.swift, TextMouthProductionTests/EBraillePackageTests.swift, TextMouthProductionTests/EBrailleTableChoiceTests.swift; status: planned; issues: FMT40, FU40 -->
 
-The reader is built (E1) and nothing calls it: no import, `BookFormat`, document type, or Book Information knows an eBraille book, so a user cannot open one (E2 wires them).
-Only the tests, the Mac's, call it.
 An eBraille 1.0 book is a braille book whose text is Unicode braille in the HTML of an EPUB 3 container: a `.ebrl` ZIP, or the same files in a folder with `package.opf` and `index.html` at its root.
+The reader (E1) and the import that calls it (E2) are built on the Mac and the iPhone.
 
 - `EBraillePackage` opens the ZIP or folder through the DAISY file providers (`DAISYFileProvider`) and the EPUB reader's package parsing (`EPUBParser.parseOPF`), as `BardBraillePackage` does for NLS books.
   `isPackage(at:)` is true for a `.ebrl` file that opens as a package, or a folder, `.epub`, or `.zip` whose package document says `dc:format` eBraille.
   It gives the metadata, the `a11y:brailleSystem` values, and the content documents in reading order, without the navigation document (only `index.html` beside the package file, or the item with the `nav` property, counts as it).
-  Checking a folder lists its whole tree first, so E2 decides when the check runs.
+  Checking a folder lists its whole tree first.
 - `EBrailleReader.read(at:)` walks the content documents into the blocks of a braille book (`BrailleBlock`: headings by `h1` to `h6`, paragraphs, list items) and its pages: print pages where `doc-pagebreak` elements mark them, else the braille pages of `<?braille-page ?>` instructions.
   A picture reads as its `alt`, running heads are read as paragraphs, and a cell of eight dots refuses the book.
-  `markdown(of:table:)` then back-translates the blocks as a BRF's are (`BrailleTranslation`), and the Markdown cache and the direct parse are meant to share it.
+  `markdown(of:table:)` then back-translates the blocks as a BRF's are (`BrailleTranslation`); the Markdown cache and the direct parse both use it (`BrailleBookReader.markdown` hands a `.ebrl` to it).
 - `EBrailleTableChoice.choose` picks the table from the book's braille systems.
   A value naming a table by code and grade wins.
   A value with no grade is guessed and marked `BrailleTableOrigin.guessed`: an English code by the share of words made of one-cell word signs (above 2% is contracted), any other code as its least contracted table.
-  A book naming no table TextMouth has is refused as an unknown table.
   A book naming no system is read with the Braille setting's table.
-- `PublicationFolder` recognizes an eBraille folder (`package.opf` whose `dc:format` begins "eBraille") so no other kind takes it, and imports nothing from it: the import refuses it with the words for a folder with no book, which are untrue of it.
-- Not built: the import (E2); naming an untitled print page by its `aria-label` or braille number; leaving running heads out of the text; and choosing among a non-English code's tables by the book's language.
-  The eBraille tests are not in the iPhone bundle, so the iPhone's refusal of a Mac-only table is untested (FU40).
+  A book naming codes with no table TextMouth has is refused (see the import's refusals).
+- Not built: naming an untitled print page by its `aria-label` or braille number; leaving running heads out of the text; choosing among a non-English code's tables by the book's language; and the braille display showing the book's own cells (E3), since it shows VoiceOver's braille of the print.
+  The iPhone's refusal of a Mac-only table is tested only on GitHub (FU40).
+
+## The eBraille import
+<!-- id: ebraille-import; keys: FMT40, .ebrl, org.daisy.ebraille, dc:format, usesFileCode, checksum, EBrailleRefusal, EBrailleWording; src: TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/BrailleTableOrigin.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Resources/Info.plist, TextMouth/Platform/iOS/Info.plist, TextMouthProductionTests/EBrailleImportTests.swift; status: incomplete; issues: B59, FU44, FR79 -->
+
+An eBraille book is a `.braille` book.
+`BookFormat.braille` lists `ebrl` among its extensions, and the type `org.daisy.ebraille` (extension `ebrl`, conforming to `public.zip-archive`; the specification gives no identifier, so it is ours) is declared in the Mac's `Info.plist` and copied to the iPhone's by `Scripts/ios/sync-info-plist.py`.
+`FileImportService.supportedTypes` offers it, so Open Book… and Files show it.
+
+- Three sources import:
+  - a `.ebrl` file;
+  - an `.epub` whose own `dc:format` names eBraille (`EBraillePackage.namesEBraille(at:)`, through `BookFormat.promotingEBraille`), kept in the library as `.ebrl` (`FileImportService.stagedFileName`) so one extension (`BrailleBookReader.isEBraille`) tells every eBraille book's file;
+  - an eBraille folder, which Import Folder… packs into one `.ebrl` file (`PublicationFolder.Kind.eBraille` has `bookFormat` braille).
+- `BookFormat.detect(from:)` never opens an EPUB, so only the import promotes one.
+  Nothing else decides: a damaged `.epub` is not an eBraille book however its content reads.
+- A folder named like a single file ("Guide.epub", "Guide.ebrl") that holds no such book is refused as a folder with no book (`canBeKeptAsFolder`), not failed at reading.
+- Not built: opening an eBraille folder's `package.opf` with Open Book…, which treats it as DAISY (FR79's F2).
+- Title, author, language, and the rest of the metadata come from the package document, as for a BARD book.
+- The table is chosen at import (`FileImportService.brailleReading(ofImportedBook:)`, `EBrailleReader.importTable`), not by the Braille setting's file code.
+  A guess is recorded as `.guessed`, and Book Information's Braille Code says "guessed" with a note to choose another grade (`LibraryInfoWording`, `BrailleCodeChoiceModel`).
+  The note for a BRF differs, since a BRF's guess is of the code, not the grade.
+- `BrailleBookReader.usesFileCode` is false for a PEF and an eBraille book: they have no braille file characters, so no file-characters choice is offered or recorded for them.
+- The checksum: a publication folder is never a loose DAISY package (`daisyPackage(of:format:)` answers nil), since an eBraille folder's `package.opf` looks like DAISY 3 and its duplicate checksum would not match the book's own.
+- Refusals (`EBrailleRefusal`, `EBrailleWording`, four sentences of their own, translated): a file that is no ZIP archive, a book with no package document, a braille code with no table, and a book holding no braille.
+  A missing reading order and a missing file use the usual sentences of any book.
+  Eight-dot braille is refused too, and nothing stays in the library.
+  The iPhone refuses a book that needs one of the Mac's own tables, as it does a BRF.
+- Guards: nothing is extracted to disk; links and hidden files are dropped when packing; reads are capped (64 MB per entry, 32 MB per text); free space is checked before packing.
+  Not guarded, and left (FU44): the number of entries, the inflation in `PublicationFolder.contentHash(ofPackedFileAt:)`, quadratic lookups, four opens of the package per import, and no cancellation.
+- Left (B59): a web-sourced eBraille `.epub` imports once, then each reload refuses it as another kind of file, since the comparison uses `detect(from:)`.
