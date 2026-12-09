@@ -435,6 +435,33 @@ final class FormattedTextLinkTests: XCTestCase {
         XCTAssertEqual(host.played, [ReaderSpokenPlace(chapterIndex: 0, offset: made.chapter.text.utf16Length - 17)])
     }
 
+    /// A right click on a link shows no menu: the script cancels the link's
+    /// `contextmenu`, so no menu offers to open or download the link without
+    /// the question. A right click on the paragraph's own words keeps its
+    /// menu. On the iPhone a link has no touch-and-hold menu, by the style
+    /// sheet's rule for links, which only the iPhone's WebKit reads, so this
+    /// test can read only the rule's text.
+    func testALinkHasNoMenuOfItsOwn() async throws {
+        let made = try chapter(Self.linked)
+        let host = FormattedTextHost(chapters: [made.chapter])
+        defer { host.takeDown() }
+        host.coordinator.reader?.structure = { _, _ in made.structure }
+        guard await host.load(ReaderSpokenPlace(chapterIndex: 0, offset: 0)) else { return }
+
+        // dispatchEvent answers false when a listener cancelled the event.
+        let shown = await script(
+            """
+            const menu = (node) => node.dispatchEvent(
+              new MouseEvent('contextmenu', {bubbles: true, cancelable: true, button: 2})
+            );
+            return [menu(document.querySelector('a')), menu(document.getElementById('b1'))];
+            """,
+            in: host
+        ) as? [Bool]
+        XCTAssertEqual(shown, [false, true], "a link's menu was not cancelled, or the paragraph's words lost theirs")
+        XCTAssertTrue(FormattedTextScript.styleSheet.contains("a{-webkit-touch-callout:none}"))
+    }
+
     /// Focus on a link, where VoiceOver's cursor puts it, makes Return the
     /// page's, which presses the link, and counts as focus on the link's
     /// block; focus on a paragraph gives Return back to the reader's

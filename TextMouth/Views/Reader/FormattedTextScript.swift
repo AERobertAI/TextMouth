@@ -33,6 +33,9 @@ enum FormattedTextScript {
     ///   rule, a table's cells are ruled, and code is in the system's
     ///   fixed-width font. A paragraph inside a list's item or a quotation
     ///   stands closer to its neighbors than one of the body.
+    /// - A web link (phase 4) has no touch-and-hold menu on the iPhone
+    ///   (`-webkit-touch-callout`), as the script gives it no right-click
+    ///   menu on the Mac: pressing it, which asks first, is its one way out.
     static let styleSheet = """
     :root{color-scheme:light dark}\
     html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
@@ -49,6 +52,7 @@ enum FormattedTextScript {
     pre code{font-size:1em}\
     table{border-collapse:collapse;margin:0 0 1em}\
     th,td{border:1px solid GrayText;padding:.25em .5em;text-align:start;vertical-align:top}\
+    a{-webkit-touch-callout:none}\
     [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}\
     [role=doc-pagebreak]{display:inline-block;margin:0 .4em;padding:0 .4em;border:1px solid GrayText;\
     border-radius:4px;font:-apple-system-footnote;color:GrayText;white-space:nowrap}\
@@ -116,6 +120,10 @@ enum FormattedTextScript {
     /// - `part`: Previous part (`block` -1) or Next part (`block` 1) was
     ///   pressed, by a click of any kind: the buttons are buttons, so
     ///   VoiceOver's press, a click, and a tap all press them.
+    ///
+    /// A right click (or Control-click) on a link shows no menu: the script
+    /// cancels the link's `contextmenu`, so no menu offers to open or
+    /// download the link without the question, which pressing it asks.
     ///
     /// A text block's words may be several text nodes: a page break parts
     /// them, and WebKit's parser splits a long run of text. The script takes
@@ -337,6 +345,10 @@ enum FormattedTextScript {
         const block = blockOf(event.target);
         post('focus', block);
         if (linkOf(event.target)) { post('linkfocus', block); }
+      });
+      // A link's own menu is never shown: pressing the link asks first.
+      document.addEventListener('contextmenu', (event) => {
+        if (linkOf(event.target)) { event.preventDefault(); }
       });
       window.addEventListener('blur', () => post('blur', -1));
       window.addEventListener('scroll', () => {
