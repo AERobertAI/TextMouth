@@ -19,6 +19,11 @@ import TextMouthParsers
 /// VoiceOver to the spoken paragraph: with it on, VoiceOver, while it is in
 /// the view, goes with the book to each new paragraph
 /// (`FormattedTextFollowPolicy.movesVoiceOver`).
+///
+/// The view never goes anywhere either: a pressed web link is asked about
+/// and opened outside TextMouth (`linkPressed(_:)`, FR78's phase 4). And it
+/// shows a text that is no book's, a feed's notes, with no place to follow
+/// (`showText(_:structure:name:)`).
 @MainActor
 final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDelegate {
     /// What the coordinator asks of the reader whose book it shows. A struct
@@ -119,11 +124,48 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The time, which a test sets.
     var now: () -> Date = { Date() }
 
-    /// Writes a window of a chapter as its document, in the book's language:
-    /// the writer, unless a test hands in a document whose map does not fit.
-    var write: (_ chapter: Chapter, _ window: Range<Int>, _ language: String?) -> FormattedChapter = {
-        FormattedChapterWriter.write($0, range: $1, language: $2)
+    /// Writes a window of a chapter as its document, in the book's language,
+    /// in the writer's place: nil, the writer writes it, unless a test hands
+    /// in a document whose map does not fit.
+    var write: ((_ chapter: Chapter, _ window: Range<Int>, _ language: String?) -> FormattedChapter)?
+
+    /// What VoiceOver calls the web area; nil for the book's own text,
+    /// "Book content". A text of its own (`showText`) names itself.
+    private var contentName: String?
+
+    /// The words of the document that are not the book's: the app's, with
+    /// the web area named as `contentName` says.
+    private var labels: FormattedChapterWriter.Labels {
+        var labels = FormattedChapterWriter.Labels.current
+        if let contentName { labels.contentName = contentName }
+        return labels
     }
+
+    /// How a web link of the page is asked about and opened
+    /// (`linkPressed(_:)`).
+    struct Links {
+        /// Whether Ask before opening web links is on: the app's preference,
+        /// until a reader's own settings answer (`follow(_:play:)`).
+        var asksFirst: @MainActor () -> Bool = {
+            FormattedTextLinkPolicy.asksFirst(in: TextMouthRuntime.current.preferences)
+        }
+        /// Opens an address outside TextMouth: the one way out of the view.
+        /// A test hands in a recorder, so no test opens a browser or a mail
+        /// app (`WebLinkOpener.open` refuses in a test's process besides).
+        var open: @MainActor (URL) -> Void = { WebLinkOpener.open($0) }
+    }
+
+    /// How a web link is asked about and opened.
+    var links = Links()
+
+    /// The web link the person pressed and is being asked about, which the
+    /// platform's view shows as an alert (`formattedTextLinkQuestion`); nil
+    /// while nothing is asked.
+    @Published private(set) var linkQuestion: FormattedTextLinkPolicy.WebLink?
+
+    /// The link last pressed, and when: the second click of a double click
+    /// on it is passed over (`FormattedTextLinkPolicy.isRepeatedPress`).
+    private var lastLinkPress: (url: URL, at: Date)?
 
     /// The compiled content rules: the app's, unless a test hands in none.
     var ruleList: @MainActor () async -> WKContentRuleList? = { await FormattedTextLockdown.ruleList.value }
@@ -151,6 +193,16 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// page last reported: Return is then the page's, which presses the
     /// button with it, and no shortcut's (`FormattedTextView.takesReturn`).
     private(set) var partButtonHasFocus = false
+
+    /// Whether the page's focus is on a web link, as the page last
+    /// reported: Return is then the page's too, which presses the link.
+    private(set) var linkHasFocus = false
+
+    /// Whether a Return pressed with the keyboard in the view is the
+    /// page's: its focus is on Previous part, Next part, or a web link,
+    /// each of which WebKit presses with Return
+    /// (`FormattedTextView.takesReturn`).
+    var pageTakesReturn: Bool { partButtonHasFocus || linkHasFocus }
 
     /// The latest place the reader gave.
     private var place: ReaderSpokenPlace?
@@ -408,6 +460,40 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
     }
 
+    // MARK: - A Text of Its Own
+
+    /// Shows `text`, a text that is no book's (a feed's description, an
+    /// episode's show notes), with its `structure` when it has one, in a web
+    /// area VoiceOver calls `name` (FR78's phase 4).
+    ///
+    /// There is no reader, and so no place: nothing is highlighted, no
+    /// block is the current one, and pressing a paragraph plays nothing.
+    /// What is left is the page with its structure and its web links, the
+    /// part buttons of a text too long to show at once, and the lockdown,
+    /// under which nothing of the feed's own HTML reaches the view: the
+    /// page is written from the reading text and its structure alone.
+    func showText(_ text: Chapter, structure: MarkdownStructure?, name: String) {
+        subscriptions = []
+        place = nil
+        followedPlace = nil
+        contentName = name
+        var reader = Reader(chapter: { $0 == 0 ? text : nil }, isPaused: { false }, play: { _ in })
+        // The structure is at hand: `load` writes the page at once.
+        reader.structure = { _, _ in structure }
+        self.reader = reader
+        readStructure = (0, text.text, structure)
+        load(text, index: 0, window: FormattedTextFollowPolicy.window(in: text.text, around: 0))
+    }
+
+    /// Puts keyboard focus, which VoiceOver's cursor follows, on the first
+    /// block of the page, by the rules of `focusSpokenBlock()`: asked while
+    /// the page loads, it waits for the page, and is dropped when the
+    /// person moved elsewhere meanwhile. A sheet whose text takes focus as
+    /// it appears calls it.
+    func focusFirstBlock() {
+        focus(.first)
+    }
+
     // MARK: - Following
 
     /// Acts on the latest place by the follow rules.
@@ -567,6 +653,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         scrollsOnNextPaint = true
         focusedBlock = nil
         partButtonHasFocus = false
+        linkHasFocus = false
         lastClick = nil
         reloadAwaitsReady = false
         owesReload = false
@@ -632,7 +719,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     ) -> FormattedChapter {
         if let structure {
             if let formatted = FormattedMarkdownWriter.write(
-                chapter, structure: structure, range: window, language: reader?.language
+                chapter, structure: structure, range: window, language: reader?.language, labels: labels
             ) {
                 return formatted
             }
@@ -641,7 +728,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             )
             if readStructure?.chapterIndex == index { readStructure?.structure = nil }
         }
-        return write(chapter, window, reader?.language)
+        return write?(chapter, window, reader?.language)
+            ?? FormattedChapterWriter.write(chapter, range: window, language: reader?.language, labels: labels)
     }
 
     /// Gives the loaded page its map, and starts following once the page
@@ -760,10 +848,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             // Previous part or Next part, the only other elements of the
             // page that take it (`FormattedChapterWriter`).
             partButtonHasFocus = isReady && block < 0
+            linkHasFocus = false
             noteFocus(onBlock: block)
             pageTookFocus()
+        case "linkfocus": // l10n: no (a message's type)
+            // The focus just reported is on a web link of a ready page.
+            linkHasFocus = isReady
         case "blur": // l10n: no (a message's type)
             partButtonHasFocus = false
+            linkHasFocus = false
             focusLeft()
         case "scroll": // l10n: no (a message's type)
             lastScroll = now()
@@ -808,9 +901,48 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     // MARK: - WKNavigationDelegate
 
+    /// Allows the view's own load of its own page and cancels every other
+    /// navigation, so the view never goes anywhere. A link the person
+    /// pressed is cancelled like the rest, and its address handed to
+    /// `linkPressed(_:)`, which asks about a web link and opens it outside
+    /// TextMouth; anything else the page asks for (there is nothing: its
+    /// scripts never run) is cancelled and forgotten.
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
         let isOwnLoad = navigationAction.navigationType == .other && navigationAction.targetFrame?.isMainFrame == true
-        return FormattedTextLockdown.allowsNavigation(to: navigationAction.request.url, isOwnLoad: isOwnLoad) ? .allow : .cancel
+        if FormattedTextLockdown.allowsNavigation(to: navigationAction.request.url, isOwnLoad: isOwnLoad) { return .allow }
+        if navigationAction.navigationType == .linkActivated { linkPressed(navigationAction.request.url) }
+        return .cancel
+    }
+
+    // MARK: - Web Links
+
+    /// The person pressed a link of the page that goes to `url`. A web link
+    /// (`FormattedTextLinkPolicy.webLink`) is asked about, or, with Ask
+    /// before opening web links off, opened at once; anything else is
+    /// passed over, whatever the page says it is. The second click of a
+    /// double click is passed over too, and so is a press while a question
+    /// is already being asked.
+    func linkPressed(_ url: URL?) {
+        guard let link = FormattedTextLinkPolicy.webLink(to: url?.absoluteString), linkQuestion == nil else { return }
+        let pressed = now()
+        guard !FormattedTextLinkPolicy.isRepeatedPress(of: link.url, after: lastLinkPress, now: pressed) else { return }
+        lastLinkPress = (link.url, pressed)
+        switch FormattedTextLinkPolicy.step(for: link, asksFirst: links.asksFirst()) {
+        case .ask(let link):
+            linkQuestion = link
+        case .open(let link):
+            links.open(link.url)
+        }
+    }
+
+    /// The person answered the question about a web link: Open opens it,
+    /// outside TextMouth; Cancel, or the alert going away any other way,
+    /// opens nothing. An answer with no question asked does nothing, so the
+    /// alert's own closing after a button's answer is harmless.
+    func answerLinkQuestion(opens: Bool) {
+        guard let link = linkQuestion else { return }
+        linkQuestion = nil
+        if opens { links.open(link.url) }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -920,6 +1052,8 @@ extension FormattedTextCoordinator {
                 await FormattedChapterStructure.load(from: source, chapterIndex: index, readingText: chapter.text)
             }
         }
+        // Ask before opening web links, as this reader's settings have it.
+        links.asksFirst = { [weak viewModel] in viewModel?.settingsViewModel.asksBeforeOpeningWebLinks ?? true }
         subscriptions = [
             viewModel.spokenPlace.sink { [weak self] place in self?.show(place) },
             // Published before the change, as the content is below.

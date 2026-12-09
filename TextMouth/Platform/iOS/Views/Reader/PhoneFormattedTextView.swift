@@ -46,6 +46,8 @@ struct PhoneFormattedText: View {
         // The plain text's own look, so the two stand in the same box.
         .background(Color(.secondarySystemBackground))
         .clipShape(RoundedRectangle(cornerRadius: 8))
+        // The question a pressed web link asks (FR78's phase 4).
+        .formattedTextLinkQuestion(of: coordinator)
         // Once for the view's one reader: the screen makes a new view, with a
         // new page, for the next.
         .task {

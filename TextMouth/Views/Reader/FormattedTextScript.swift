@@ -73,7 +73,7 @@ enum FormattedTextScript {
     static let nextPartID = "tm-next-part" // l10n: no (an element id)
 
     /// The script. The app calls five functions of `textmouth` in the
-    /// script's world, and the script posts six kinds of message.
+    /// script's world, and the script posts seven kinds of message.
     ///
     /// Functions:
     /// - `setup(map)`: pairs the writer's map (each block's start and length
@@ -103,9 +103,13 @@ enum FormattedTextScript {
     ///   (`detail` 2).
     /// - `click`: a block was clicked once (`detail` 1). The app takes it for
     ///   a press only where VoiceOver's press, or a tap of a double tap,
-    ///   comes as a plain click: on the iPhone.
+    ///   comes as a plain click: on the iPhone. A click on a link inside a
+    ///   block is neither: it presses the link, which the page's navigation
+    ///   reports to the app, and never plays from the block.
     /// - `focus`: keyboard focus, and so VoiceOver's cursor, came to a block
     ///   (-1 for anything else in the page).
+    /// - `linkfocus`: sent after `focus` when the focus is on a link, with
+    ///   the link's block: Return then presses the link.
     /// - `blur`: the page lost focus.
     /// - `scroll`: the person scrolled the page (not this script), at most
     ///   once a second.
@@ -178,6 +182,8 @@ enum FormattedTextScript {
           blocks.push({element: element, start: map[2 * index], length: text.length, nodes: text.nodes});
           // A listener of its own gives the block accessibility's press.
           element.addEventListener('click', (event) => {
+            // A click on a link presses the link, and plays nothing.
+            if (linkOf(event.target)) { return; }
             if (event.detail === 0 || event.detail === 2) {
               post('activate', index);
             } else if (event.detail === 1) {
@@ -322,7 +328,16 @@ enum FormattedTextScript {
         return blockOf(document.elementFromPoint(x, y));
       }
 
-      document.addEventListener('focusin', (event) => post('focus', blockOf(event.target)));
+      // The link that holds a node of the page, or null.
+      function linkOf(node) {
+        return node instanceof Element ? node.closest('a[href]') : null;
+      }
+
+      document.addEventListener('focusin', (event) => {
+        const block = blockOf(event.target);
+        post('focus', block);
+        if (linkOf(event.target)) { post('linkfocus', block); }
+      });
       window.addEventListener('blur', () => post('blur', -1));
       window.addEventListener('scroll', () => {
         const now = performance.now();
