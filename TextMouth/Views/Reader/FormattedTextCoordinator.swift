@@ -220,6 +220,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// dropped.
     private var generation = 0
 
+    /// The latest load's work until its page reaches WebKit: the content
+    /// rules, then the chapter's structure when it must be read. A dropped
+    /// page cancels it (`dropPage()`), so that the structure read of a
+    /// chapter passed over stops rather than run on behind the page that
+    /// took its place.
+    private var loadTask: Task<Void, Never>?
+
     /// The navigation of the latest load, once it has reached WebKit; nil
     /// from the moment a load begins until then.
     private(set) var navigation: WKNavigation?
@@ -571,7 +578,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         if let formatted { schemeHandler.document = Data(formatted.html.utf8) }
         let generation = generation
         let ruleList = ruleList
-        Task { [weak self] in
+        loadTask = Task { [weak self] in
             let rules = await ruleList()
             guard let self, generation == self.generation else { return }
             // The rules are fixed text, so a list that did not compile is a
@@ -691,11 +698,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// Forgets the page shown: nothing is sent to it, and no load or answer
-    /// still on its way is taken for it.
+    /// still on its way is taken for it. A load still on its way to WebKit
+    /// is cancelled, and its structure read with it.
     private func dropPage() {
         isReady = false
         navigation = nil
         generation += 1
+        loadTask?.cancel()
+        loadTask = nil
     }
 
     // MARK: - The Script

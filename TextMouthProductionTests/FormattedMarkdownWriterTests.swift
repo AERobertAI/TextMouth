@@ -581,22 +581,56 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         XCTAssertEqual(body(page), "<ul><li>" + block(0, "Beta") + "</li><li>" + block(1, "Gamma") + "</li></ul>")
     }
 
-    /// The read from a file: a content.md gives its chapter's structure; a
-    /// missing file, and a file whose text is not the reader's, give none.
-    func testTheStructureIsReadFromTheFile() throws {
+    /// A content.md of a list of two items, "One" and "Two", in a folder of
+    /// its own that the test removes at its end, as a book's source.
+    private func listSource() throws -> FormattedChapterStructure.Source {
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("FormattedMarkdownWriterTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
         let url = folder.appendingPathComponent("content.md")
         try Data("- One\n- Two\n".utf8).write(to: url)
-        let source = FormattedChapterStructure.Source(contentURL: url, bookTitle: "Book")
+        return FormattedChapterStructure.Source(contentURL: url, bookTitle: "Book")
+    }
 
-        let structure = FormattedChapterStructure.read(from: source, chapterIndex: 0, readingText: "One\n\nTwo")
+    /// The reading text of `listSource()`'s chapter.
+    private static let listText = "One\n\nTwo"
+
+    /// The read from a file: a content.md gives its chapter's structure; a
+    /// missing file, and a file whose text is not the reader's, give none.
+    func testTheStructureIsReadFromTheFile() throws {
+        let source = try listSource()
+
+        let structure = FormattedChapterStructure.read(from: source, chapterIndex: 0, readingText: Self.listText)
         XCTAssertEqual(structure?.events.first, .open(.list(ordered: false, start: 0)))
         XCTAssertNil(FormattedChapterStructure.read(from: source, chapterIndex: 0, readingText: "One\n\nToo"))
-        let missing = FormattedChapterStructure.Source(contentURL: folder.appendingPathComponent("none.md"), bookTitle: "Book")
-        XCTAssertNil(FormattedChapterStructure.read(from: missing, chapterIndex: 0, readingText: "One\n\nTwo"))
+        let missing = FormattedChapterStructure.Source(
+            contentURL: source.contentURL.deletingLastPathComponent().appendingPathComponent("none.md"), bookTitle: "Book"
+        )
+        XCTAssertNil(FormattedChapterStructure.read(from: missing, chapterIndex: 0, readingText: Self.listText))
+    }
+
+    /// A read whose task is cancelled, as a newer page cancels the one it
+    /// replaces, gives no structure: cancelled before it starts, and while
+    /// it reads.
+    func testACancelledReadGivesNothing() async throws {
+        let source = try listSource()
+
+        // The test's actor runs the task only when the test waits for it,
+        // which is after the cancel.
+        let load = Task { await FormattedChapterStructure.load(from: source, chapterIndex: 0, readingText: Self.listText) }
+        load.cancel()
+        let loaded = await load.value
+        XCTAssertNil(loaded, "a cancelled load read the file")
+
+        // A task that cancels itself, then reads.
+        let text = Self.listText
+        let read = Task.detached { () -> MarkdownStructure? in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return FormattedChapterStructure.read(from: source, chapterIndex: 0, readingText: text)
+        }
+        let readValue = await read.value
+        XCTAssertNil(readValue, "a cancelled read went on to the parse")
     }
 
     /// A book with a password, which has no content.md, an audiobook, and
@@ -706,6 +740,46 @@ final class FormattedMarkdownWriterTests: XCTestCase {
             if current != ["b\(cell)"] { try? await Task.sleep(nanoseconds: 20_000_000) }
         }
         XCTAssertEqual(current, ["b\(cell)"])
+    }
+
+    /// A newer page cancels the structure read of the page it replaces, so
+    /// that chapters passed over quickly leave no read of a long book
+    /// running behind the one shown; the newer page is written from its
+    /// own read.
+    func testANewerPageCancelsTheStructureReadItReplaces() async throws {
+        let made = try chapter(Self.structured)
+        let host = FormattedTextHost(chapters: [made.chapter, made.chapter])
+        defer { host.takeDown() }
+        var started: [Int] = []
+        var cancelled: [Int] = []
+        // Chapter 0's read waits until it is cancelled, or until the test
+        // ends, so that a read nothing cancels never outlives the test.
+        var ended = false
+        defer { ended = true }
+        host.coordinator.reader?.structure = { index, _ in
+            started.append(index)
+            while index == 0, !ended {
+                if Task.isCancelled {
+                    cancelled.append(index)
+                    return nil
+                }
+                try? await Task.sleep(nanoseconds: 5_000_000)
+            }
+            return made.structure
+        }
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: 0))
+        let reading = await host.wait { started == [0] }
+        XCTAssertTrue(reading, "chapter 0's structure was never read: no page loaded in this test host")
+        guard reading else { return }
+
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 1, offset: 0))
+        let stopped = await host.wait { cancelled == [0] }
+        XCTAssertTrue(stopped, "the newer page left the read of the page it replaced running")
+        let settled = await host.wait { !host.settled.isEmpty }
+        XCTAssertTrue(settled, "chapter 1's page did not settle")
+        XCTAssertEqual(host.settled, [true])
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1)
+        XCTAssertEqual(started, [0, 1])
     }
 
     /// A structure that does not fit the chapter is a bug: the chapter is

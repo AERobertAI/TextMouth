@@ -99,20 +99,35 @@ enum FormattedChapterStructure {
     /// chapter is shown without one. The file is read and parsed off the
     /// main actor, and never downloaded: a content.md that is only in the
     /// cloud is passed over.
+    ///
+    /// A read whose task is cancelled, because a newer page took its place,
+    /// gives nil without reading on: chapters passed over quickly leave no
+    /// read of a long book running behind the one shown.
     static func load(from source: Source, chapterIndex: Int, readingText: String) async -> MarkdownStructure? {
-        await Task.detached(priority: .userInitiated) {
+        guard !Task.isCancelled else { return nil }
+        // Detached, so the parse never runs on the caller's actor; its own
+        // cancellation follows the caller's.
+        let work = Task.detached(priority: .userInitiated) {
             read(from: source, chapterIndex: chapterIndex, readingText: readingText)
-        }.value
+        }
+        return await withTaskCancellationHandler {
+            await work.value
+        } onCancel: {
+            work.cancel()
+        }
     }
 
-    /// `load`'s work, on the thread that calls it.
+    /// `load`'s work, on the thread that calls it. A cancelled task stops
+    /// after reading the file and after decoding it, giving nil.
     static func read(from source: Source, chapterIndex: Int, readingText: String) -> MarkdownStructure? {
         // A file that cannot be read now (missing, only in the cloud, or
         // not UTF-8) leaves the chapter plain, by rule: the reader, which
         // has the chapter, read it before, and says so itself when it
         // cannot.
         guard let bytes = try? DatalessFiles.withoutDownloading({ try Data(contentsOf: source.contentURL) }),
-              let markdown = try? ContentMarkdown.cacheText(from: bytes, at: source.contentURL) else { return nil }
+              !Task.isCancelled,
+              let markdown = try? ContentMarkdown.cacheText(from: bytes, at: source.contentURL),
+              !Task.isCancelled else { return nil }
         switch outcome(
             inContentMarkdown: markdown, chapterIndex: chapterIndex, readingText: readingText,
             bookTitle: source.bookTitle
