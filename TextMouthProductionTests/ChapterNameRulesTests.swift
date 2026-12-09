@@ -127,6 +127,35 @@ final class ChapterNameRulesTests: XCTestCase {
         }
     }
 
+    // MARK: - The Frames Heard
+
+    /// A stretch's seconds become whole frames within its file, and numbers
+    /// that name no frame, from a broken book's clip time ("inf", "nan",
+    /// "1e400") or a file's absurd sample rate, give no stretch rather than
+    /// stopping the app.
+    func testAStretchIsWholeFramesWithinItsFileOrNone() {
+        func frames(_ start: Double, _ duration: Double, rate: Double = 100, length: Int64 = 1000) -> [Int64]? {
+            ChapterNameFrames.stretch(from: start, lasting: duration, rate: rate, length: length).map { [$0.first, Int64($0.count)] }
+        }
+        XCTAssertEqual(frames(2, 3), [200, 300])
+        XCTAssertEqual(frames(9, 3), [900, 100], "cut at the file's end")
+        XCTAssertEqual(frames(-4, 3), [0, 300], "a start before the file's is its start")
+        XCTAssertEqual(frames(0.004, 0.001), [0, 1], "part of a frame is a frame")
+        XCTAssertEqual(frames(0, 3, rate: 1e30), [0, 1000], "an absurd rate reads to the file's end")
+        let none: [(Double, Double, Double, Int64)] = [
+            (10, 3, 100, 1000), (.nan, 3, 100, 1000), (.infinity, 3, 100, 1000), (2, 0, 100, 1000),
+            (1, 3, 1e30, 1000), (0, 3, .infinity, 1000), (0, 3, .nan, 1000), (2, 3, -100, 1000),
+            (0, 3, 1e30, 5_000_000_000)
+        ]
+        for (start, duration, rate, length) in none {
+            XCTAssertNil(frames(start, duration, rate: rate, length: length), "\(start) \(duration) \(rate) \(length)")
+        }
+        XCTAssertEqual(ChapterNameFrames.convertedCapacity(of: 441_000, from: 44_100, to: 16_000), 161_024)
+        for rate in [1e-9, 0, Double.nan, -1] {
+            XCTAssertNil(ChapterNameFrames.convertedCapacity(of: 10, from: rate, to: 16_000), "\(rate)")
+        }
+    }
+
     // MARK: - The Name Heard
 
     /// A name is the shortest run of the first sentences that says more

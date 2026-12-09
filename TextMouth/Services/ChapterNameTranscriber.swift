@@ -52,6 +52,50 @@ struct SystemChapterNameTranscriber: ChapterNameTranscriber {
     }
 }
 
+// MARK: - The Frames of a Stretch
+
+/// The arithmetic that turns a stretch of a file, in seconds, into its
+/// frames, kept apart from the recognizer so that it is tested without one.
+/// The seconds come from the book (a SMIL clip time may be "inf", "nan", or
+/// "1e400") and the rate from the file (a CAF file may claim any rate), so
+/// every count is checked as a `Double` before it becomes a frame position
+/// or a frame count, a conversion that stops the app when the number does
+/// not fit.
+enum ChapterNameFrames {
+    /// The frames that the `duration` seconds from `start` hold, in a file
+    /// `length` frames long at `rate` frames a second: the first, and how
+    /// many, cut at the file's end. Nil when there are none, because the
+    /// stretch begins past the end, or because the numbers name no frame.
+    static func stretch(
+        from start: TimeInterval,
+        lasting duration: TimeInterval,
+        rate: Double,
+        length: AVAudioFramePosition
+    ) -> (first: AVAudioFramePosition, count: AVAudioFrameCount)? {
+        let scaled = (start * rate).rounded(.down)
+        // A start before the file's is its start; a NaN or an infinity fails
+        // the bounds below.
+        let first = scaled < 0 ? 0 : scaled
+        guard first < Double(length), let firstFrame = AVAudioFramePosition(exactly: first),
+              let count = frameCount(min(duration * rate, Double(length - firstFrame))) else { return nil }
+        return (firstFrame, count)
+    }
+
+    /// The frames a buffer needs to hold `frames` frames at `rate` converted
+    /// to `newRate`, with 1024 frames of room for the converter, or nil when
+    /// no buffer can hold them.
+    static func convertedCapacity(of frames: AVAudioFrameCount, from rate: Double, to newRate: Double) -> AVAudioFrameCount? {
+        frameCount(Double(frames) * newRate / rate + 1024)
+    }
+
+    /// `frames` rounded up to whole frames, or nil for none, a NaN, or more
+    /// than a buffer's count holds.
+    private static func frameCount(_ frames: Double) -> AVAudioFrameCount? {
+        guard frames > 0 else { return nil }
+        return AVAudioFrameCount(exactly: frames.rounded(.up))
+    }
+}
+
 // MARK: - SpeechAnalyzer, a Stretch of a File
 
 @available(macOS 26.0, *)
@@ -106,13 +150,10 @@ extension SpeechAnalyzerEngine {
             throw TranscriptionError.unreadableFile(file: url.lastPathComponent, reason: TranscriptionError.unreadableAudioReason)
         }
         let format = file.processingFormat
-        let firstFrame = AVAudioFramePosition((max(start, 0) * format.sampleRate).rounded(.down))
-        let framesLeft = file.length - firstFrame
-        guard framesLeft > 0 else { return nil }
-        let frameCount = AVAudioFrameCount(min(duration * format.sampleRate, Double(framesLeft)).rounded(.up))
-        guard frameCount > 0, let stretch = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frameCount) else { return nil }
-        file.framePosition = firstFrame
-        try file.read(into: stretch, frameCount: frameCount)
+        guard let frames = ChapterNameFrames.stretch(from: start, lasting: duration, rate: format.sampleRate, length: file.length),
+              let stretch = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames.count) else { return nil }
+        file.framePosition = frames.first
+        try file.read(into: stretch, frameCount: frames.count)
         guard stretch.frameLength > 0 else { return nil }
         // The analyzer's own format, so it converts nothing itself.
         guard let wanted = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]),
@@ -123,9 +164,11 @@ extension SpeechAnalyzerEngine {
     /// `buffer` in `format`, resampled and mixed as the conversion needs.
     private static func converted(_ buffer: AVAudioPCMBuffer, to format: AVAudioFormat, fileName: String) throws -> AVAudioPCMBuffer {
         let unreadable = TranscriptionError.unreadableFile(file: fileName, reason: TranscriptionError.unreadableAudioReason)
-        guard let converter = AVAudioConverter(from: buffer.format, to: format) else { throw unreadable }
-        let capacity = AVAudioFrameCount((Double(buffer.frameLength) * format.sampleRate / buffer.format.sampleRate).rounded(.up)) + 1024
-        guard let converted = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { throw unreadable }
+        guard let converter = AVAudioConverter(from: buffer.format, to: format),
+              let capacity = ChapterNameFrames.convertedCapacity(
+                  of: buffer.frameLength, from: buffer.format.sampleRate, to: format.sampleRate
+              ),
+              let converted = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: capacity) else { throw unreadable }
         // The one buffer is handed over once, and then the audio ends.
         var isHandedOver = false
         var failure: NSError?
