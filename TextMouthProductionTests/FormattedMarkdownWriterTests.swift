@@ -268,8 +268,9 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         )
     }
 
-    /// A task's box is a checkbox nobody can change, named by the task's
-    /// own words, so the page adds no word of its own.
+    /// A task's box is a checkbox nobody can change, with no name: VoiceOver
+    /// says its state, then the task's words once, as their paragraph, and
+    /// the page adds no word of its own.
     func testATaskListHasItsBoxes() throws {
         let made = try written("""
         - [x] Done thing
@@ -278,8 +279,8 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         XCTAssertEqual(made.chapter.text, "Done thing\n\nOpen thing")
         XCTAssertEqual(
             body(made.page),
-            "<ul><li><input type=\"checkbox\" disabled aria-labelledby=\"b0\" checked>" + block(0, "Done thing")
-                + "</li><li><input type=\"checkbox\" disabled aria-labelledby=\"b1\">" + block(1, "Open thing") + "</li></ul>"
+            "<ul><li><input type=\"checkbox\" disabled checked>" + block(0, "Done thing")
+                + "</li><li><input type=\"checkbox\" disabled>" + block(1, "Open thing") + "</li></ul>"
         )
     }
 

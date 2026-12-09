@@ -377,17 +377,14 @@ enum FormattedMarkdownWriter {
             return " value=\"\(list.nextNumber)\"" // l10n: no (markup)
         }
 
-        /// A task's box, checked or not: a checkbox nobody can change,
-        /// named by the item's first block, which is the next block
-        /// written, so VoiceOver reads the task's words with its state and
-        /// the page needs no words of its own.
+        /// A task's box, checked or not: a checkbox nobody can change, with
+        /// no name, as GitHub writes one, so VoiceOver says its state and
+        /// then the task's words once, as their paragraph. Named by that
+        /// paragraph, the box made VoiceOver say the words twice ("Pack the
+        /// tent dimmed Checkbox checked 1 of 2", then "Pack the tent").
         private func checkbox(checked: Bool) -> String {
-            let name = FormattedChapterWriter.blockID(nextBlock)
-            return "<input type=\"checkbox\" disabled aria-labelledby=\"\(name)\"\(checked ? " checked" : "")>" // l10n: no (markup)
+            "<input type=\"checkbox\" disabled\(checked ? " checked" : "")>" // l10n: no (markup)
         }
-
-        /// The number of the next block to be written.
-        private var nextBlock = 0
 
         /// A cell's attributes, each with the space before it: a header
         /// cell heads its column, and a cell that takes more than one
@@ -416,7 +413,6 @@ enum FormattedMarkdownWriter {
             pendingBreaks = (breaks.inside[number] ?? []).map {
                 (offset: frame.chapter.pages[$0].characterOffset, markup: frame.pageBreak($0))
             }[...]
-            nextBlock = number + 1
         }
 
         /// Writes the open block's text from where it has been written up
