@@ -110,9 +110,9 @@ package struct EBraillePackage {
     // MARK: - Opening
 
     /// Opens the eBraille publication at `url`: a packaged `.ebrl` file (or an
-    /// EPUB or ZIP holding one) or an unpacked folder. Every refusal is said in
-    /// words true of an eBraille book: the EPUB reader's code it borrows names
-    /// an EPUB in its own (`EBrailleRefusal`).
+    /// EPUB or ZIP holding one) or an unpacked folder. It is read with the
+    /// EPUB reader's archive and package code, whose refusals that name an
+    /// EPUB are said in words true of an eBraille book (`EBrailleRefusal`).
     /// - Throws: the file system's `CocoaError.fileReadNoSuchFile` for a path
     ///   with no file, as a missing BRF's reading throws it;
     ///   `EBrailleRefusal.notAZIPArchive` for a file that is not a ZIP archive;
