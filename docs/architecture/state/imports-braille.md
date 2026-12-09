@@ -2,7 +2,7 @@
 <!-- id: imports-braille-files; keys: Braille Ready Format, Portable Embosser Format, embosser, braille book, Unicode braille, braille import; src: -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
-The eBraille reader, built and not yet imported, is in [eBraille books](imports-ebraille.md).
+eBraille books, imported as braille books, are in [eBraille books](imports-ebraille.md).
 
 ## Braille files
 <!-- id: braille-files; keys: embosser file, braille book, braille import, liblouis, fingerprint; src: TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Services/FileImportService.swift -->
