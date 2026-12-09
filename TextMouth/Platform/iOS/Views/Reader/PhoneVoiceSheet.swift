@@ -6,7 +6,9 @@ import SwiftUI
 /// words: Language and Voice, each a row opening `PhoneChoiceSheet`; Preview
 /// Voice; the Speed and Pitch sliders; When this book ends; then Save to
 /// Global Settings and Reset to Global Settings. An audiobook's has Audio
-/// speed, When this book ends, and Reset to Normal Speed.
+/// speed and Audio pitch (FR81), When this book ends, then Save to Global
+/// Settings and Reset to Normal Speed and Pitch, or Reset to Global
+/// Settings once every audiobook's speed or pitch is not the normal one.
 ///
 /// Thin over `PhoneVoiceModel`. The settings are the reader's, set through
 /// its own functions, as the Mac's sheet sets them; the sheet keeps its own
@@ -67,9 +69,14 @@ struct PhoneVoiceSheet: View {
         let pitch: Double
         /// An audiobook's speed, as a multiple.
         let audioSpeed: Double
+        /// An audiobook's pitch, as a multiple of its recording's (FR81).
+        let audioPitch: Double
         /// The speed of an audiobook with none of its own, which its Reset
         /// button names (FR71).
         let defaultAudioSpeed: Double
+        /// The pitch of an audiobook with none of its own, which its Reset
+        /// button names too (FR81).
+        let defaultAudioPitch: Double
         /// What happens when the book ends.
         let endOfBook: EndOfBookBehavior
         /// Whether the book has an end-of-book choice of its own.
@@ -85,7 +92,9 @@ struct PhoneVoiceSheet: View {
             wordsPerMinute = reader.speechService.wordsPerMinute
             pitch = reader.speechService.pitchMultiplier
             audioSpeed = reader.audioSpeed
+            audioPitch = reader.audioPitch
             defaultAudioSpeed = reader.settingsViewModel.defaultAudioSpeed
+            defaultAudioPitch = reader.settingsViewModel.defaultAudioPitch
             endOfBook = reader.effectiveEndOfBookBehavior
             hasOwnEndOfBook = reader.book.localEndOfBookBehavior != nil
             hasOwnSettings = reader.hasLocalSettings
@@ -110,7 +119,7 @@ struct PhoneVoiceSheet: View {
         NavigationStack {
             Form {
                 if shown.isAudioBook {
-                    audioSpeedSection
+                    audioSliders
                 } else {
                     voiceSection
                     sliders
@@ -191,13 +200,15 @@ struct PhoneVoiceSheet: View {
         }
     }
 
-    // MARK: An audiobook's speed
+    // MARK: An audiobook's speed and pitch
 
-    /// The Mac's Audio speed slider, read as "Audio speed, 1.25 times speed".
-    private var audioSpeedSection: some View {
+    /// The Mac's Audio speed slider, read as "Audio speed, 1.25 times speed",
+    /// and under it its Audio pitch slider (FR81), read as "Audio pitch,
+    /// 1.25 times pitch".
+    private var audioSliders: some View {
         Section {
             Slider(
-                value: Binding(get: { shown.audioSpeed }, set: { setAudioSpeed($0) }),
+                value: Binding(get: { shown.audioSpeed }, set: { speed in changeQuietly { reader.setAudioSpeed(speed) } }),
                 in: AudioSpeed.range,
                 step: AudioSpeed.fineStep
             ) {
@@ -205,6 +216,15 @@ struct PhoneVoiceSheet: View {
             }
             .accessibilityValue(AudioSpeed.spokenLabel(for: shown.audioSpeed))
             .accessibilityHint(AudioSpeed.stepHint(AudioSpeed.fineStep))
+            Slider(
+                value: Binding(get: { shown.audioPitch }, set: { pitch in changeQuietly { reader.setAudioPitch(pitch) } }),
+                in: AudioPitch.range,
+                step: AudioPitch.step
+            ) {
+                Text(BookSettingsWording.audioPitchLabel)
+            }
+            .accessibilityValue(AudioPitch.spokenLabel(for: shown.audioPitch))
+            .accessibilityHint(AudioPitch.stepHint(AudioPitch.step))
         }
     }
 
@@ -227,7 +247,11 @@ struct PhoneVoiceSheet: View {
     /// vanishes as settings change.
     private var globalSection: some View {
         // The buttons' words, as the Mac's sheet says them.
-        let words = PhoneVoiceModel.globalButtons(isAudioBook: shown.isAudioBook, audioDefault: shown.defaultAudioSpeed)
+        let words = PhoneVoiceModel.globalButtons(
+            isAudioBook: shown.isAudioBook,
+            audioDefault: shown.defaultAudioSpeed,
+            pitchDefault: shown.defaultAudioPitch
+        )
         return Section {
             PhoneActionButton(title: words.saveTitle) {
                 sayAfterwards { reader.saveSettingsToGlobal() }
@@ -319,10 +343,7 @@ struct PhoneVoiceSheet: View {
     private func setSpeed(_ requested: Double) {
         let delta = PhoneVoiceModel.steppedSpeed(requested) - reader.speechService.wordsPerMinute
         guard abs(delta) >= 1 else { return }
-        VoiceOverAnnouncer.collectingAnnouncements {
-            reader.adjustSpeed(delta: delta)
-        }
-        shown = Shown(reader)
+        changeQuietly { reader.adjustSpeed(delta: delta) }
     }
 
     /// Sets a text book's pitch, as the Mac's slider does, its spoken pitch
@@ -330,18 +351,15 @@ struct PhoneVoiceSheet: View {
     private func setPitch(_ requested: Double) {
         let pitch = PhoneVoiceModel.steppedPitch(requested)
         guard abs(pitch - reader.speechService.pitchMultiplier) >= 0.05 else { return }
-        VoiceOverAnnouncer.collectingAnnouncements {
-            reader.adjustPitch(to: pitch)
-        }
-        shown = Shown(reader)
+        changeQuietly { reader.adjustPitch(to: pitch) }
     }
 
-    /// Sets an audiobook's speed through the reader's own setter, as the
-    /// Mac's slider does, its spoken speed left to the slider's value.
-    private func setAudioSpeed(_ requested: Double) {
-        VoiceOverAnnouncer.collectingAnnouncements {
-            reader.setAudioSpeed(requested)
-        }
+    /// Runs a slider's `change` on the reader, keeping back what the reader
+    /// says, as VoiceOver reads the slider's new value itself, and reads the
+    /// settings again. An audiobook's sliders call the reader's own setters
+    /// through it (`setAudioSpeed(_:)`, `setAudioPitch(_:)`), as the Mac's do.
+    private func changeQuietly(_ change: () -> Void) {
+        VoiceOverAnnouncer.collectingAnnouncements(during: change)
         shown = Shown(reader)
     }
 

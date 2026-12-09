@@ -189,6 +189,10 @@ struct PhoneSettingsView: View {
             // Left where VoiceOver and braille can read it, as on the Mac: the
             // row has a hint of its own, so this isn't said as one.
             readableCaption(EndOfBookWording.playOnAFinishedBookCaption)
+        case .audiobooks:
+            // One slider each, as on the Mac (FR74, FR81).
+            sliderRow(.defaultAudioSpeed, value: noted($settings.defaultAudioSpeed))
+            sliderRow(.defaultAudioPitch, value: noted($settings.defaultAudioPitch))
         case .sleepTimer:
             stepperRow(.fadeOutDuration, value: noted($settings.sleepFadeOutDuration))
             switchRow(.closeSleepTimerSheet, isOn: noted($settings.sleepTimerAutoClose))

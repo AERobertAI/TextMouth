@@ -1189,6 +1189,15 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         AudioSpeed.normalized(localWPM ?? fallback)
     }
 
+    /// The pitch of this audiobook's audio (FR81): its own (saved in
+    /// `localPitch`, which holds the audio's pitch for an audiobook, as
+    /// `localWPM` holds its speed), else `fallback`, the global default
+    /// (`SettingsViewModel.defaultAudioPitch`), on the grid every audio pitch
+    /// is on (`AudioPitch.normalized(_:)`).
+    func effectiveAudioPitch(fallback: Double) -> Double {
+        AudioPitch.normalized(localPitch ?? fallback)
+    }
+
     /// Resolve the saved forward unit, safely falling back for legacy or
     /// manually edited state containing no value or an unknown value.
     func effectiveSkipForwardUnit(fallback: SkipUnit) -> SkipUnit {

@@ -125,18 +125,6 @@ final class FFmpegHelperProtocolTests: XCTestCase {
         XCTAssertEqual([stream.refusedPackets, stream.refusedFrames], [0, 0])
     }
 
-    /// The times a signal crosses zero in `samples`: the sign changes, which a
-    /// pure tone has twice for each cycle, so they tell its pitch.
-    private func zeroCrossings(_ samples: ArraySlice<Float>) -> Int {
-        var count = 0
-        var previous: Float?
-        for sample in samples where sample != 0 {
-            if let previous, (previous < 0) != (sample < 0) { count += 1 }
-            previous = sample
-        }
-        return count
-    }
-
     /// The mono floating-point samples the helper writes for `sample`, and the stream that was
     /// read (its END has been checked against the frames that came), with the helper's ending.
     private func decodedMonoFloat(_ sample: String) async throws -> (samples: [Float], stream: FFmpegHelperStream) {
@@ -208,7 +196,7 @@ final class FFmpegHelperProtocolTests: XCTestCase {
         ]
         for pitch in pitches {
             let expected = pitch.hertz * 2 * Double(pitch.span.count) / 22_050
-            let found = Double(zeroCrossings(samples[pitch.span]))
+            let found = Double(AudioTestFixtures.zeroCrossings(samples[pitch.span]))
             XCTAssertEqual(found, expected, accuracy: expected * 0.08, "the \(pitch.name) stretch")
             XCTAssertGreaterThan(samples[pitch.span].map { abs($0) }.max() ?? 0, 0.05, "the \(pitch.name) stretch is sound")
         }

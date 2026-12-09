@@ -162,13 +162,14 @@ final class SpeechExportSupportTests: XCTestCase {
     }
 
     /// An audiobook's own speed is a playback rate, never words per minute,
-    /// so the global speed is used, as a reader uses it; its own pitch
-    /// still wins.
+    /// so the global speed is used, as a reader uses it; and its own pitch
+    /// is its audio's (FR81), never a voice's, so the global pitch is used
+    /// likewise.
     func testAnAudiobooksOwnRateIsNotReadAsWordsPerMinute() {
         let read = settings(of: book(wordsPerMinute: 1.5, pitch: 0.75, format: .audio), preferences())
 
         XCTAssertEqual(read.wordsPerMinute, 300)
-        XCTAssertEqual(read.pitch, 0.75)
+        XCTAssertEqual(read.pitch, 1.25)
     }
 
     /// Unset preferences give the policy's defaults, 200 words a minute and
