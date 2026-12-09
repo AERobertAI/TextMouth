@@ -194,7 +194,7 @@ Once the box is checked again, VoiceOver says "List and download for Finish It! 
 ### Show Description
 <!-- id: feeds-show-description; keys: episode text, show notes, text area; src: TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift -->
 
-Show Description… shows an episode's text as formatted text (see below), with Close under it; Return presses Close, and Escape closes the sheet.
+Show Description… shows an episode's text as formatted text (see below), with Close under it; Return presses Close, except on a link in the text, which it asks to open, and Escape closes the sheet.
 Keyboard focus, and VoiceOver with it, starts in the text.
 
 ### Feed Info and Show Description as formatted text
