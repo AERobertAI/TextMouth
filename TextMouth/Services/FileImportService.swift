@@ -3226,8 +3226,13 @@ enum FileImportService {
         observer: ImportStepObserver? = nil,
         extraction: ((ArchiveExtractionProgress) -> Void)?
     ) throws -> ImportedBook {
-        try importTracks(named: original ?? zipURL, hashing: zipURL, toFolder: folderPath, observer: observer) { audioDirectory in
-            try ArchiveExtractor.extract(archiveAt: zipURL, into: audioDirectory, budget: ArchiveBudget(), progress: extraction)
+        // The import's Cancel stops the extraction at its next entry, as it
+        // stops a large archive's (`importLargeArchiveTracks`).
+        let cancellation = ImportCancellation.current
+        return try importTracks(named: original ?? zipURL, hashing: zipURL, toFolder: folderPath, observer: observer) { audioDirectory in
+            try ArchiveExtractor.extract(
+                archiveAt: zipURL, into: audioDirectory, budget: ArchiveBudget(),
+                isCancelled: { cancellation?.isCancelled ?? false }, progress: extraction)
         }
     }
 
