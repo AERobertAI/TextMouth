@@ -1,12 +1,12 @@
 # Tests of the formatted Book content
-<!-- id: formatted-text-tests; keys: formatted area, FORMATTED_MEASURE, FORMATTED_AX, FORMATTED_UI, web view tests, FU42, ReaderUITests; src: Scripts/test/areas.conf, TextMouthProductionTests/FormattedTextHostSupport.swift, TextMouthProductionTests/FormattedTextMeasurementTests.swift, TextMouthProductionTests/FormattedTextAccessibilityTreeTests.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift, TextMouthiOSUITests/ReaderUITests.swift, Scripts/agents/runner-skips.conf; status: incomplete; issues: FU42 -->
+<!-- id: formatted-text-tests; keys: formatted area, FORMATTED_MEASURE, FORMATTED_AX, FORMATTED_UI, web view tests, FU42, ReaderUITests; src: Scripts/test/areas.conf, TextMouthProductionTests/FormattedTextHostSupport.swift, TextMouthProductionTests/FormattedTextMeasurementTests.swift, TextMouthProductionTests/FormattedTextAccessibilityTreeTests.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift, Scripts/agents/runner-skips.conf; status: incomplete; issues: FU42 -->
 
 Part of [TextMouth's documentation](../../README.md).
 The formatted Book content (FR78) is described in [The formatted Book content](../architecture/formatted-text.md); the general rules for tests are in [Testing](testing.md).
 
 - The area `formatted` holds these classes:
   - `FormattedChapterWriterTests`, the writer's map on every book of `TestData/`;
-  - `FormattedTextLockdownTests`, `FormattedTextFollowTests`, and `FormattedTextScriptTests`;
+  - `FormattedTextLockdownTests`, `FormattedTextFollowTests`, `FormattedTextScriptTests`, and `FormattedTextFollowingTests`;
   - `BookContentModeTests`, `ReaderBookContentTests`, and `FormattedTextCommandsTests`;
   - `FormattedTextMeasurementTests` and `FormattedTextAccessibilityTreeTests`.
 - The iPhone's half runs in the area `phone`, in `PhoneReaderControlsTests`, `PhoneReaderModelTests`, `PhoneFocusRequestsTests`, and `PhoneAudioEditorTests` (Go to Spoken Passage in Book Actions), and in the interface test `ReaderUITests`.
@@ -22,5 +22,29 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
   The host xcodebuild starts holds it neither on this Mac nor on GitHub's runner, so they are left out there too (see [Tests left out](testing-github.md#tests-left-out)).
   The tree is tested on no machine until FU42 reads it in a Mac UI test.
 - Control-Tab in both directions (`FormattedTextCommandsTests`) runs on GitHub only, since it posts a screen change to VoiceOver.
+- `FormattedTextVoiceOverUITests` turns VoiceOver on, so no train or suite runs it: [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests) says how it is run by hand.
 - `FORMATTED_FOCUS` on the iPhone is logged by no test: the hand test reads it.
 - The log lines the app writes (`FORMATTED_RULES_FAILED` and the rest) are in [Logs](../architecture/state/logs.md#log-tags-the-formatted-book-content).
+
+## Tests of the following settings, parts, and B57
+<!-- id: formatted-text-tests-following; keys: FormattedTextFollowingTests, FormattedTextFollowTests, pendingFocusStands, B57, parts, ReaderBookContentTests, PhoneSessionTests; src: TextMouthProductionTests/FormattedTextFollowingTests.swift, TextMouthProductionTests/FormattedTextFollowTests.swift, TextMouthProductionTests/FormattedTextScriptTests.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift, TextMouthProductionTests/BookContentModeTests.swift, TextMouthProductionTests/ReaderBookContentTests.swift, TextMouthProductionTests/PhoneSettingsDefaultsTests.swift, TextMouthProductionTests/PhoneSessionTests.swift -->
+
+The classes of the area `formatted` that phase 2 added or grew:
+
+- `FormattedTextFollowTests` holds the pure rules: the parts that tile a chapter (a paragraph longer than a part is cut between words, and a chapter one character over the limit gets a short last part), the held part, `pendingFocusStands`, and the iPhone's VoiceOver presence.
+- `FormattedTextFollowingTests` drives the coordinator in a hosted web view with made-up places and choices, for phase 2.
+  "VoiceOver" there is the page's own focus, which the tests' host reports as `focusIsInView`, and no test turns VoiceOver on.
+  The last test holds a load open with a gate on purpose, so a timeout in it is a real failure.
+  They cover:
+  - Highlight each word off paints the sentence alone;
+  - VoiceOver moves with the speech only while it is in the text, and into the next chapter;
+  - Play from VoiceOver's place plays from its paragraph;
+  - Next part and Previous part show the neighboring text, and Return presses the part button with focus;
+  - a part is held like a scroll, and then the view goes back to the speech;
+  - a part's focus is dropped when the person moved elsewhere (B57).
+- `FormattedTextScriptTests` and `FormattedTextCommandsTests` hold B57: a focus that waits is dropped when focus moved elsewhere, given when nothing moved, and replaced by a newer request; the keyboard holder is named only outside the text.
+- `BookContentModeTests` pins the settings: their defaults (on, off, off), which are published, what config.json carries (the first and last, not Move VoiceOver to the spoken paragraph), and the iPhone's carry of Follow in Braille's value.
+  `PhoneSettingsDefaultsTests` pins that carry from the preference side.
+- `FormattedChapterWriterTests` checks that a window has the part buttons its edges need and the map is as before.
+- `ReaderBookContentTests.testPlayFromVoiceOversPlaceGoesThroughTheReader` runs on GitHub only, since it makes a real reader; it catches the play, so the reader never speaks.
+  `PhoneSessionTests` checks that with no formatted text on screen the two-finger double tap plays or pauses as before.
