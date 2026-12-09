@@ -339857,10 +339857,154 @@
       "comment" : "Line of the import overlay once Cancel is pressed while a book is under way that Cancel stops at once, so the book is not imported and the import ends now. Ends with an ellipsis written as three full stops.",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جارٍ الإلغاء الآن…"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এখনই বাতিল করা হচ্ছে..."
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wird jetzt abgebrochen…"
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "Cancelling now..."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cancelando ahora..."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اکنون لغو می‌شود..."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Annulation immédiate…"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מבטל כעת..."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अभी रद्द किया जा रहा है..."
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Membatalkan sekarang..."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Annullamento immediato…"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "今すぐキャンセルしています…"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "지금 취소하는 중..."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nu annuleren…"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anulowanie teraz..."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cancelando agora…"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Немедленная отмена..."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Avbryter nu..."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังยกเลิกทันที..."
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Şimdi iptal ediliyor..."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Негайне скасування..."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ابھی منسوخ کیا جا رہا ہے..."
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đang hủy ngay..."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在立即取消…"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在立即取消…"
           }
         }
       }
@@ -535601,10 +535745,154 @@
       "comment" : "Why a book could not be imported: its file holds far more than any book does once unpacked (a book is a ZIP archive of compressed files), which only a damaged or deliberately made book does. %@ is the most TextMouth reads from one book, as a size such as \"2 GB\".",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يتجاوز حجم الكتاب %@ بعد فك الضغط، وهو أكثر مما يقرؤه TextMouth من كتاب واحد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইটি আনপ্যাক করলে %@-এর বেশি হয়, যা TextMouth একটি বই থেকে যতটা পড়ে তার চেয়ে বেশি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Entpackt ist das Buch größer als %@, mehr als TextMouth aus einem Buch liest."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The book is more than %@ once unpacked, which is more than TextMouth reads from one book."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El libro ocupa más de %@ una vez descomprimido, más de lo que TextMouth lee de un libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پس از باز شدن، کتاب بزرگ‌تر از %@ است، بیش از آنچه TextMouth از یک کتاب می‌خواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Une fois décompressé, le livre dépasse %@, soit plus que ce que TextMouth lit d’un livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לאחר פריסה הספר גדול מ-%@, יותר ממה ש-TextMouth קורא מספר אחד."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अनपैक होने पर पुस्तक %@ से बड़ी है, जो TextMouth एक पुस्तक से जितना पढ़ता है उससे अधिक है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Setelah diekstrak, buku ini lebih dari %@, melebihi yang dibaca TextMouth dari satu buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Una volta decompresso, il libro supera %@, più di quanto TextMouth legga da un libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックは展開すると%@を超えるサイズで、TextMouth が1冊のブックから読み込める上限を超えています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책은 압축을 풀면 %@을(를) 넘으며, 이는 TextMouth가 책 한 권에서 읽는 한도를 초과합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uitgepakt is het boek groter dan %@, meer dan TextMouth uit één boek leest."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Po rozpakowaniu książka zajmuje ponad %@, więcej, niż TextMouth odczytuje z jednej książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O livro tem mais de %@ depois de descompactado, mais do que o TextMouth lê de um livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "После распаковки книга занимает больше %@ — больше, чем TextMouth читает из одной книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Uppackad är boken större än %@, mer än TextMouth läser från en bok."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เมื่อแตกไฟล์แล้ว หนังสือมีขนาดมากกว่า %@ ซึ่งมากกว่าที่ TextMouth อ่านจากหนังสือเล่มเดียว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitap açıldığında %@ boyutundan büyük; bu, TextMouth'un tek bir kitaptan okuduğundan fazla."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Після розпакування книга займає понад %@, а це більше, ніж TextMouth читає з однієї книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کھلنے کے بعد کتاب %@ سے بڑی ہے، جو اس سے زیادہ ہے جتنا TextMouth ایک کتاب سے پڑھتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sau khi giải nén, sách lớn hơn %@, vượt quá mức TextMouth đọc từ một cuốn sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此图书解压后超过 %@，超出了 TextMouth 读取单本图书的上限。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這本書展開後超過 %@，超出 TextMouth 讀取單本書的上限。"
           }
         }
       }
@@ -535613,10 +535901,154 @@
       "comment" : "Why a book could not be imported: its file holds far too many files inside it (a book is a ZIP archive of files), which only a damaged or deliberately made book does. %@ is the most files TextMouth reads from one book, already formatted with digit grouping, such as \"20,000\".",
       "extractionState" : "manual",
       "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحتوي الكتاب على أكثر من %@ من الملفات، وهو أكثر مما يقرؤه TextMouth من كتاب واحد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইটিতে %@টির বেশি ফাইল আছে, যা TextMouth একটি বই থেকে যতটা পড়ে তার চেয়ে বেশি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Buch enthält mehr als %@ Dateien, mehr als TextMouth aus einem Buch liest."
+          }
+        },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
             "value" : "The book holds more than %@ files, which is more than TextMouth reads from one book."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El libro contiene más de %@ archivos, más de los que TextMouth lee de un libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب بیش از %@ فایل دارد، بیش از آنچه TextMouth از یک کتاب می‌خواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le livre contient plus de %@ fichiers, soit plus que ce que TextMouth lit d’un livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הספר מכיל יותר מ-%@ קבצים, יותר ממה ש-TextMouth קורא מספר אחד."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक में %@ से अधिक फ़ाइलें हैं, जो TextMouth एक पुस्तक से जितनी पढ़ता है उससे अधिक हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buku ini berisi lebih dari %@ file, melebihi yang dibaca TextMouth dari satu buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il libro contiene più di %@ file, più di quanti TextMouth ne legga da un libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックには%@個を超えるファイルがあり、TextMouth が1冊のブックから読み込める上限を超えています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책에는 파일이 %@개를 넘게 있으며, 이는 TextMouth가 책 한 권에서 읽는 한도를 초과합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het boek bevat meer dan %@ bestanden, meer dan TextMouth uit één boek leest."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Książka zawiera ponad %@ plików, więcej, niż TextMouth odczytuje z jednej książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O livro contém mais de %@ arquivos, mais do que o TextMouth lê de um livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В книге больше %@ файлов — больше, чем TextMouth читает из одной книги."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Boken innehåller fler än %@ filer, mer än TextMouth läser från en bok."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสือมีไฟล์มากกว่า %@ ไฟล์ ซึ่งมากกว่าที่ TextMouth อ่านจากหนังสือเล่มเดียว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitapta %@ dosyadan fazlası var; bu, TextMouth'un tek bir kitaptan okuduğundan fazla."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У книзі понад %@ файлів, а це більше, ніж TextMouth читає з однієї книги."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب میں %@ سے زیادہ فائلیں ہیں، جو اس سے زیادہ ہیں جتنا TextMouth ایک کتاب سے پڑھتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sách chứa hơn %@ tệp, vượt quá mức TextMouth đọc từ một cuốn sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此图书包含超过 %@ 个文件，超出了 TextMouth 读取单本图书的上限。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這本書含有超過 %@ 個檔案，超出 TextMouth 讀取單本書的上限。"
           }
         }
       }
