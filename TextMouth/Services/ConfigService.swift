@@ -322,6 +322,10 @@ final class ConfigService: ObservableObject {
         /// Whether Play, asked for from the paragraph VoiceOver is on in
         /// formatted text, starts there (Play from VoiceOver's place, FR78).
         var playsFromVoiceOverPlace: Bool?
+        /// Whether a web link in formatted text, or in a feed's
+        /// description, asks before it opens the browser or the mail app
+        /// (Ask before opening web links, FR78).
+        var asksBeforeOpeningWebLinks: Bool?
         /// Whether sound effects play.
         var soundEffectsEnabled: Bool?
         /// How loud sound effects play, from 0 to 1, written to the
@@ -577,6 +581,7 @@ final class ConfigService: ObservableObject {
             saysPageInWhereAmI = fields.optionalFlag(.saysPageInWhereAmI)
             highlightsEachWord = fields.optionalFlag(.highlightsEachWord)
             playsFromVoiceOverPlace = fields.optionalFlag(.playsFromVoiceOverPlace)
+            asksBeforeOpeningWebLinks = fields.optionalFlag(.asksBeforeOpeningWebLinks)
             soundEffectsEnabled = fields.optionalFlag(.soundEffectsEnabled)
             soundEffectsVolume = fields.optionalNumber(.soundEffectsVolume, rule: SettingsPolicy.soundEffectsVolume)
             soundEffectAssignments = fields.entries(
@@ -700,6 +705,7 @@ final class ConfigService: ObservableObject {
                     "playbackNavigationUnitControlMode", "showBookmarkInPlaybackControls",
                     "showSpeedInPlaybackControls", "showExportInReaderToolbar", "includeSpeedWithTimes",
                     "showsPageInReader", "saysPageInWhereAmI", "highlightsEachWord", "playsFromVoiceOverPlace",
+                    "asksBeforeOpeningWebLinks",
                 ])
                 // Shortcuts: the record of the ones the user edited (FR12),
                 // which the file lists with every other action's defaults,

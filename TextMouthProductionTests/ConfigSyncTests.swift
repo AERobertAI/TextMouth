@@ -1186,6 +1186,7 @@ final class ConfigSyncTests: XCTestCase {
             "saysPageInWhereAmI": false,
             "highlightsEachWord": false,
             "playsFromVoiceOverPlace": true,
+            "asksBeforeOpeningWebLinks": false,
             // Shortcuts, text, and sounds, kept by their services.
             "keyboardShortcutEdits": try XCTUnwrap(shortcuts.storedData),
             "shortcutDoublePressSeconds": 1.2,

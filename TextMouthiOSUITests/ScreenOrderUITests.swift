@@ -63,6 +63,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "End of book behavior",
             "Close sleep timer sheet after setting a timer", "Shake to restart the timer",
             "Move VoiceOver to the spoken paragraph", "Highlight each word", "Play from VoiceOver's place",
+            "Ask before opening web links",
             "Book content height", "Hide skip buttons from VoiceOver",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
             "Confirm before removing a book",
