@@ -120,8 +120,13 @@ final class PackageGuardTests: XCTestCase {
     func testAnEBrailleBookOfTooManyEntriesIsRefusedByTheSameGuard() throws {
         let files = EBrailleFixtures.files(body: "<p>\(EBrailleFixtures.cells("SALT"))</p>")
         let ebrl = try EBrailleFixtures.archive(files, for: self)
-        // The book has the three files and the `mimetype` entry: four.
-        try PackageLimits.$current.withValue(tiny) {
+        // The book has the three files and the `mimetype` entry: four. Its
+        // documents declare more than `tiny`'s thousand bytes together, and
+        // the archive holds them in a dictionary's order, which changes from
+        // run to run, so the size limit could refuse it first: only the
+        // entry count is limited here.
+        let threeEntries = PackageLimits(maximumEntries: 3, maximumInflatedBytes: 1_000_000)
+        try PackageLimits.$current.withValue(threeEntries) {
             XCTAssertThrowsError(try EBraillePackage.open(at: ebrl)) { error in
                 XCTAssertEqual(error as? PackageGuardRefusal, .tooManyEntries(limit: 3))
             }
