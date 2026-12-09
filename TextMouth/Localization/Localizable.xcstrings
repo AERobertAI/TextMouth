@@ -339853,6 +339853,18 @@
         }
       }
     },
+    "importProgress.cancellingNow" : {
+      "comment" : "Line of the import overlay once Cancel is pressed while a book is under way that Cancel stops at once, so the book is not imported and the import ends now. Ends with an ellipsis written as three full stops.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cancelling now..."
+          }
+        }
+      }
+    },
     "importProgress.chapterNamingCancelled" : {
       "comment" : "VoiceOver announcement as an import ends after the reader cancelled the naming of a talking book's chapters from its audio: the book was imported with the chapter names its own book gives.",
       "extractionState" : "manual",

@@ -343,6 +343,31 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// encoding means nothing to them.
     package var usesTextFileDecoder: Bool { self == .txt || self == .markdown || self == .html || self == .csv }
 
+    /// Whether the reader of this format checks for an import's Cancel as it
+    /// reads the book's text, so Cancel stops the book at once and it is not
+    /// imported (`ImportCancellation.throwIfCancelled()`): the readers that
+    /// run a conversion or walk a package part by part, which are textutil's
+    /// and TextMouth's own Rich Text and Word readers, Word, braille (whose
+    /// translation helper Cancel stops), slides, spreadsheets, iWork
+    /// documents, Kindle books, and pictures of pages. The others read a file
+    /// whole and finish it (B60).
+    package var stopsAtCancelWhileReadingText: Bool {
+        switch self {
+        case .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .slides, .spreadsheet, .iworkPages, .iworkKeynote, .iworkNumbers,
+             .mobi, .kfx, .picture, .comic:
+            return true
+        case .epub, .txt, .markdown, .html, .webarchive, .ssml, .daisy, .pdf, .audio, .csv:
+            return false
+        }
+    }
+
+    /// The format whose files bear the extension `ext`, in lowercase, or nil
+    /// when none does. The one lookup of a file's name, for the format
+    /// `detect(from:)` finds by extension and for a book known only by its name.
+    package static func format(forExtension ext: String) -> BookFormat? {
+        BookFormat.allCases.first { $0.fileExtensions.contains(ext) }
+    }
+
     /// The format a book imported from `url` has: from its extension, or
     /// for a DAISY book kept as loose files, from its navigation file's
     /// name or its folder's contents (TODO I02).
@@ -367,10 +392,8 @@ package enum BookFormat: String, Codable, CaseIterable {
         if BookFormat.iworkKeynote.fileExtensions.contains(ext), isPlainlyNoArchive(fileAt: url) {
             return nil
         }
-        for format in BookFormat.allCases {
-            if format.fileExtensions.contains(ext) {
-                return format
-            }
+        if let format = format(forExtension: ext) {
+            return format
         }
         // An NLS BARD braille book (FMT56) has a package of the DAISY 3 form
         // and is told from a DAISY book by it: a ZIP holding one, or a folder

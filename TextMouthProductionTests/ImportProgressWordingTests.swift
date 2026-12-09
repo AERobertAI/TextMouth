@@ -123,10 +123,12 @@ final class ImportProgressWordingTests: XCTestCase {
     }
 
     /// Once Cancel is pressed the overlay says the import stops after the
-    /// book under way, or, before any book, only that it is cancelling.
+    /// book under way, now when the book is one Cancel stops at once, or,
+    /// before any book, only that it is cancelling.
     func testCancellingIsSaidInPlaceOfTheTimeLeft() {
-        XCTAssertEqual(ImportProgressWording.cancelling(afterBook: true), "Cancelling after this book...")
-        XCTAssertEqual(ImportProgressWording.cancelling(afterBook: false), "Cancelling...")
+        XCTAssertEqual(ImportProgressWording.cancelling(.afterThisBook), "Cancelling after this book...")
+        XCTAssertEqual(ImportProgressWording.cancelling(.stopsNow), "Cancelling now...")
+        XCTAssertEqual(ImportProgressWording.cancelling(.atNextStep), "Cancelling...")
         XCTAssertEqual(ImportProgressWording.cancellingLine, "Cancelling...")
         XCTAssertEqual(FeedDownloadProgressWording.cancelling, ImportProgressWording.cancellingLine, "the feed section's words are not the overlay's")
     }

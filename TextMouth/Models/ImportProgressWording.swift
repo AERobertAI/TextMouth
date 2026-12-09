@@ -189,14 +189,32 @@ enum ImportProgressWording {
         return InterfaceText.line("importProgress.timeLeft.about", "About \(TimeFormatting.spoken(rounded)) left")
     }
 
+    /// When Cancel, pressed now, stops what the overlay shows (B60).
+    enum CancelEffect: Equatable {
+        /// No book is under way: the import stops at its next step.
+        case atNextStep
+        /// A book is under way that finishes first, as a batch's book does:
+        /// the import stops after it.
+        case afterThisBook
+        /// The book under way is stopped at once and discarded, as a
+        /// conversion's is, and the import ends with it.
+        case stopsNow
+    }
+
     /// What the overlay says once Cancel is pressed, in place of the time
-    /// left: the import stops after the book under way, or, before any book,
-    /// at its next step (`cancellingLine`).
-    static func cancelling(afterBook: Bool) -> String {
-        afterBook
+    /// left: when the import stops (`CancelEffect`), which the book under
+    /// way decides (`ImportProgressState.cancelEffect`).
+    static func cancelling(_ effect: CancelEffect) -> String {
+        switch effect {
+        case .atNextStep:
+            return cancellingLine
+        case .afterThisBook:
             // Translators: Line of the import overlay once Cancel is pressed while a book is under way: the import stops after that book. Ends with an ellipsis written as three full stops.
-            ? InterfaceText.line("importProgress.cancelling", "Cancelling after this book...")
-            : cancellingLine
+            return InterfaceText.line("importProgress.cancelling", "Cancelling after this book...")
+        case .stopsNow:
+            // Translators: Line of the import overlay once Cancel is pressed while a book is under way that Cancel stops at once, so the book is not imported and the import ends now. Ends with an ellipsis written as three full stops.
+            return InterfaceText.line("importProgress.cancellingNow", "Cancelling now...")
+        }
     }
 
     /// What VoiceOver calls the import overlay's Cancel button, on the Mac

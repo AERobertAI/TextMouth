@@ -331,6 +331,48 @@ final class ImportProgressTests: XCTestCase {
         XCTAssertFalse(progress.state.isCancelling, "the next import starts afresh")
     }
 
+    /// The overlay, and VoiceOver's reading of it, say the import stops now
+    /// when Cancel stops the book under way (B60): a DAISY book's audio being
+    /// converted, an archive being extracted, and a textutil document being
+    /// read; and after the book for a book that finishes first. A talking
+    /// book's chapters being named is one that finishes, since Cancel stops
+    /// the naming alone.
+    func testCancellingSaysNowWhenTheBookUnderWayIsStopped() {
+        let cases: [(book: String, step: ImportStep, says: String)] = [
+            ("Harbour Talks.zip", .convertingAudio, "Cancelling now..."),
+            ("Harbour Talks.zip", .extractingArchive, "Cancelling now..."),
+            ("Tracks", .convertingImportedAudio(done: 1, of: 3), "Cancelling now..."),
+            ("Scans.tiff", .readingPages(done: 1, of: 4), "Cancelling now..."),
+            ("Memo.rtf", .readingText, "Cancelling now..."),
+            ("Minutes.ODT", .readingText, "Cancelling now..."),
+            ("Notes.txt", .readingText, "Cancelling after this book..."),
+            ("Almanac.epub", .readingText, "Cancelling after this book..."),
+            ("Memo.rtf", .copying, "Cancelling after this book..."),
+            ("Harbour Talks.zip", .namingChapters(done: 1, of: 5), "Cancelling after this book..."),
+            ("Untitled", .readingText, "Cancelling after this book..."),
+        ]
+        for (book, step, says) in cases {
+            let progress = ImportProgress(now: { Date(timeIntervalSince1970: 0) })
+            let recorder = recordingAnnouncements {
+                progress.receive(.importingBook(number: 1, total: 2, book: book, step: step))
+                progress.cancel()
+            }
+            XCTAssertEqual(progress.state.details(at: Date(timeIntervalSince1970: 0)), [says], "\(book), \(step)")
+            XCTAssertEqual(recorder.announcements.map(\.message), [says], "VoiceOver hears the same: \(book), \(step)")
+            XCTAssertTrue(progress.state.spokenStatus(at: Date(timeIntervalSince1970: 0)).hasSuffix(says), "\(book), \(step)")
+        }
+    }
+
+    /// A book of one, shown with no number, is said the same way, and no book
+    /// under way, only that it is cancelling.
+    func testCancellingASingleBookSaysNowForAConversion() {
+        let progress = ImportProgress(now: { Date(timeIntervalSince1970: 0) })
+        progress.showBook("Memo.rtf")
+        progress.reach(.readingText)
+        progress.cancel()
+        XCTAssertEqual(progress.state.details(at: Date(timeIntervalSince1970: 0)), ["Cancelling now..."])
+    }
+
     // MARK: - Imports Waiting
 
     /// The imports queued behind the one shown are counted under it, and
