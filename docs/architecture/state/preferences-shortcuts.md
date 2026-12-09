@@ -24,6 +24,8 @@ Keyboard shortcuts (FR12): the record of the shortcuts the user edited, every ac
   The record keeps a chosen scope beside the action's keys only when it is not the default (scopesByEditedAction, setScope(_:for:keys:), cleared by Reset to Default).
   The actions switchBookContent ("Switch Formatted and Plain Text", Option-Command-R) and moveBetweenContentAndControls ("Move Between Book Content and Playback Controls", Control-Tab and Control-Shift-Tab) are in the Panels group.
   The action goToSpokenPassage ("Go to Spoken Passage"), in Navigation, has no default key.
+  The action togglePlayback ("Play / Pause"), from its key or the Playback menu, posts togglePlayback to the reader.
+  The reader plays from VoiceOver's paragraph when Play from VoiceOver's place is on (ReaderViewModel.togglePlayPauseFromVoiceOverPlace, [the settings](../formatted-text.md#the-three-settings-and-play-from-voiceovers-place)).
   The constant KeyBinding.contentAndControlsKeys, the two Control-Tab keys, are also in KeyBinding.dialogKeys, so a sheet keeps them for AppKit's own move between its controls.
   The View menu's Show Text As is no action: ViewCommands (App/MenuCommands.swift) posts showBookContentAs, and its three items have no keys.
   The Record window's buttons are the group ShortcutAction.recordingWindowCategory, "New Recording", the window's own title (RecordingWording.windowTitle), which begins their names, as in "New Recording: Stop".

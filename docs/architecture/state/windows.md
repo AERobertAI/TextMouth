@@ -273,6 +273,7 @@ While a text field or text view has the keyboard (isTextInput(_:): any text view
 For those the manager posts nothing and returns the event, so the Edit menu and then the field get it.
 Every other Command or Control binding acts from a field too, as Command-I's Book Info does, and Shift-Command-T, which closes the sleep timer's panel from its own minutes field.
 One Space is the Library list's, not Play / Pause's: with an NSTableView as the first responder and TitleTypingSpaceClaim.shared.takesSpace(in:) true for the key window, handleKeyEvent returns false before the dispatcher sees the press (letter navigation in the Library list, above).
+One Return is the formatted text's, not Open Selected Book's: with its page's Previous part or Next part focused (FormattedTextView.takesReturn), handleKeyEvent returns false and WebKit presses it; a Space stays Play / Pause's.
 
 ### How others observe a key press
 <!-- id: key-press-observers; keys: notification, shiftHeld, Shift units, WindowCommandRouting, test stand-in; src: TextMouth/Services/KeyboardShortcutManager.swift, TextMouthProductionTests/TextFieldEditingKeysTests.swift, TextMouthProductionTests/ShortcutPressDispatcherTests.swift -->
