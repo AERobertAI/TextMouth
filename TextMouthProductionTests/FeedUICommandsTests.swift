@@ -581,7 +581,9 @@ final class FeedUICommandsTests: XCTestCase {
             onDone: {}
         )
 
-        withHostedView(sheet, size: NSSize(width: 560, height: 680), until: {
+        // Awaited: the description is written by the view's own `.task`,
+        // which runs only while this async body is suspended.
+        await withHostedView(sheet, size: NSSize(width: 560, height: 680), awaiting: {
             self.notesPage(in: $0) != nil
         }) { hosting in
             let page = notesPage(in: hosting)

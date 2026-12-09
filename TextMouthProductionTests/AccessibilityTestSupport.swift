@@ -50,6 +50,47 @@ extension XCTestCase {
         until isReady: (NSView) -> Bool,
         _ body: (NSView) throws -> Void
     ) rethrows {
+        let (window, hostingView) = hostingWindow(for: view, size: size)
+        defer { window.close() }
+
+        _ = waitUntil(timeout: 5) {
+            hostingView.layoutSubtreeIfNeeded()
+            return isReady(hostingView)
+        }
+        try body(hostingView)
+    }
+
+    /// `withHostedView` for an async test's body: the same window, waited
+    /// on by suspending the body between layouts rather than by turning the
+    /// run loop. The body is one of the main queue's own jobs, and a turn of
+    /// the run loop inside such a job never runs that queue (TL33), so a
+    /// view's work on the main actor, such as its `.task`, waits until the
+    /// body suspends: Feed Info's formatted description, which a `.task`
+    /// writes, was never written in the run-loop wait's 5 seconds
+    /// (December 9, 2026).
+    @MainActor
+    func withHostedView<Content: View>(
+        _ view: Content,
+        size: NSSize = NSSize(width: 450, height: 600),
+        awaiting isReady: (NSView) -> Bool,
+        _ body: (NSView) throws -> Void
+    ) async rethrows {
+        let (window, hostingView) = hostingWindow(for: view, size: size)
+        defer { window.close() }
+
+        let deadline = Date().addingTimeInterval(5)
+        while Date() < deadline {
+            hostingView.layoutSubtreeIfNeeded()
+            if isReady(hostingView) { break }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        try body(hostingView)
+    }
+
+    /// The offscreen window `withHostedView` hosts `view` in, `size` big,
+    /// never shown, with its hosting view.
+    @MainActor
+    private func hostingWindow<Content: View>(for view: Content, size: NSSize) -> (NSWindow, NSView) {
         let hostingView = NSHostingView(rootView: view)
         let window = SilentTestWindow(
             contentRect: NSRect(origin: .zero, size: size),
@@ -67,13 +108,7 @@ extension XCTestCase {
         // alone.
         window.title = "Hosted test view"
         window.contentView = hostingView
-        defer { window.close() }
-
-        _ = waitUntil(timeout: 5) {
-            hostingView.layoutSubtreeIfNeeded()
-            return isReady(hostingView)
-        }
-        try body(hostingView)
+        return (window, hostingView)
     }
 
     /// Host `view` offscreen, wait for its controls to appear to an
