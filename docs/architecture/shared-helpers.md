@@ -182,7 +182,7 @@ PackageGuard (Archives/PackageGuard.swift): the one check of a book's ZIP packag
   Without that a file could declare 10 bytes and inflate to 64 MB, and 200 of them would pass; the readers' limit alone is 64 MB a file.
   The DAISY reader's `ArchiveFileProvider` does the same within a budget, or when `holdingToDeclaredSizes` says so (the eBraille package's does).
 - Its two refusals, `PackageGuardWording`, name no format and each end "Get a fresh copy of the book, then import it again.", translated into every language; the debug log's words are English.
-- Left: DAISY and BARD ZIPs have no such guard, and a crafted ZIP64 size can crash a DAISY import (B61); an unpacked folder book meets the guard only after it is packed (FU48).
+- Left: DAISY and BARD ZIPs have no such guard, and a crafted ZIP64 size can crash a DAISY import (B61, the check's reading, not traced end to end); an unpacked folder book meets the guard only after it is packed (FU48).
 
 ## ImportScratchSpace
 <!-- id: importscratchspace; keys: temporary folder, staging, import temp, caches; src: TextMouth/Services/ImportScratchSpace.swift -->

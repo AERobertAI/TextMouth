@@ -141,7 +141,7 @@ How books are added is in [Adding books](adding-books.md).
 - Each file in such a package may unpack only to the size its ZIP records for it.
   One that holds more is refused as damaged, naming the file, as in "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: it holds more than the 10 bytes the archive records for it.
   Get a fresh copy of the book, then import it again."
-- Left (B61): a DAISY or BARD braille book in a ZIP has no such check, and a ZIP made to declare a size of 2^63 bytes or more can crash a DAISY import.
+- Left (B61): a DAISY or BARD braille book in a ZIP has no such check, and a ZIP made to declare a size of 2^63 bytes or more can crash a DAISY import (the check's reading, not traced end to end).
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
 
 ### Documents TextMouth's own readers can't read
