@@ -8,6 +8,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 
 AudioSegment and AudioClipChain (Parsers/AudioSegment.swift, Services/AudioPlaybackService.swift): a segmented chapter's clips, never an empty list, and the one conversion between a time in the chapter and a time in a clip's file.
 A section also carries its heading's `level` (clamped to 1 to 6), a `nameClip` (the audio that speaks the heading's name), and `headingsBefore` (`AudioSectionHeading`s that begin where it does, which a part whose first chapter starts with it needs); nothing plays a `nameClip` yet.
+`bookTitle` is the name the book gave a section, kept when the import named it from its audio and put the name heard in `title` (FMT63, D2): nil for every other section, encoded only when present, and read back as nil when absent or of another kind, so a manifest written before it reads as before.
+Nothing puts `bookTitle` back yet: it is for D3.
 `AudioBookParser.headings(of:chapterIndex:)` makes a section's headings at the chapter's start, dropping an earlier one with the identity of a later, since the Headings list keys by `Heading.id` and traps on a repeat.
 
 ## TimeLeftEstimate and WorkTiming

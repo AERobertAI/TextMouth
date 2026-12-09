@@ -105,7 +105,7 @@ The silence between one track's end and the next track's start, in milliseconds,
 - The gap you hear is the pause plus about a quarter of a second while the next track starts.
 
 ### The older keys
-<!-- id: manifest-older-keys; keys: order, chapters, segments, DAISY audio book, level, nameClip, headingsBefore; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioSegment.swift -->
+<!-- id: manifest-older-keys; keys: order, chapters, segments, DAISY audio, level, nameClip, headingsBefore, bookTitle; src: TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioSegment.swift -->
 These still work, though tracks does their work in one place and can't be used with them.
 - order: a list of file names in the order the book plays them.
   Tracks it leaves out play after the listed ones, in Finder's order.
@@ -116,7 +116,8 @@ These still work, though tracks does their work in one place and can't be used w
   A section's `level` (2 to 6, left out at 1) is its heading's level; a number outside 1 to 6 reads as the nearest of them.
   Its `nameClip` has the `file`, `startTime` and `endTime` of the narrator's first words at the heading, or of the audio of its label; nothing plays it yet.
   Its `headingsBefore` lists the headings, each with a `title`, a `level` left out at 1 as a section's is, and maybe a `nameClip`, that begin where the section begins, as a part that starts with its first chapter.
-  A manifest without these keys, or with something else under them, reads as before: level 1, no name clip, no heading before.
+  Its `bookTitle` is the name the book gave the section, kept when the import named the section from its audio and put the name heard in `title` (see [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip)); a section named by its book has none.
+  A manifest without these keys, or with something else under them, reads as before: level 1, no name clip, no heading before, and the title as its name.
 
 ## Mistakes TextMouth reports
 <!-- id: manifest-mistakes; keys: invalid JSON, smart quotes, TextEdit, unknown key, import alert, line and column; src: TextMouth/Parsers/AudioManifestCheck.swift, TextMouth/Parsers/AudioManifest.swift -->

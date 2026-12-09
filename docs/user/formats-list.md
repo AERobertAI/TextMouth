@@ -104,7 +104,7 @@ Details: [DAISY and braille books](reads-daisy-and-braille.md).
 - PEF braille file (.pef): the same, with pages; iPhone: yes, as BRF; Tested with made samples.
 - eBraille book (.ebrl, an .epub that says it is eBraille, or an eBraille folder with Import Folder…): the text, translated back from braille by liblouis, in the braille code the book names, with pages; iPhone: yes, as BRF; Tested with made samples.
   Its braille display shows VoiceOver's braille of the print, not the book's own cells, which is planned.
-  Opening an eBraille folder's package.opf with Open Book… is not built yet.
+  On the Mac its folder's package.opf or index.html, chosen with Open Book…, imports the whole folder; the iPhone refuses either and says to use Import Folder….
 - BARD braille book (a .bopf package with its BRF volumes, its folder, or its ZIP): one braille book, a heading for each volume, its title, author, and braille code from the package; iPhone: yes for the ZIP or the folder, not for a lone .bopf; Tested with real files.
 - The iPhone reads braille books with the table chosen in the Braille section of its Settings, and has no Braille Code pop-up yet, and a book that needs one of a Mac's own tables the iPhone lacks is refused there (see [DAISY and braille books](reads-daisy-and-braille.md)).
 
@@ -132,7 +132,7 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
 - What a file holds decides, not its name, so an Ogg file named .m4a is converted all the same.
 
 ## Playlists, manifests, and packages
-<!-- id: formats-list-playlists-packages; keys: M3U, M3U8, ZIP, manifest.json, folder of tracks, TextMouth package, tmb, unpacked EPUB; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/PublicationFolder.swift; status: incomplete; issues: FR79, FU39 -->
+<!-- id: formats-list-playlists-packages; keys: M3U, M3U8, ZIP, manifest.json, folder of tracks, TextMouth package, tmb, unpacked EPUB; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/PublicationIndexFile.swift; status: incomplete; issues: FR79, FU39 -->
 
 Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-manifest.md), and [Transcripts, feeds, and packages](reads-transcripts-and-feeds.md).
 
@@ -148,8 +148,11 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - Folder of audio files: one book of its tracks, in their order; iPhone: yes, except for tracks that need converting; Tested with made samples.
 - Book kept unpacked in a folder, chosen with Import Folder… (an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file, unzipped): the book the files make, as the file itself reads; iPhone: yes, but its tests run on the Mac only; Tested with made samples.
   The tests import EPUB, Word, and OpenDocument text folders; PowerPoint, Excel, and OpenDocument presentation and spreadsheet folders are only recognized in them, never imported.
-  Not yet: opening its package or index file with Open Book… for the whole book, a folder holding several such books, and an unpacked talking book's audio.
-- DAISY audio book in a ZIP: one audiobook whose sections are headings; iPhone: yes; Tested with made samples.
+  Not yet: a folder holding several such books, and an unpacked talking book's audio.
+- Index file of such a book, chosen with Open Book…: the whole folder, as Import Folder… imports it; iPhone: no, it refuses the file and says to use Import Folder…; Tested with made samples.
+  The index files are META-INF/container.xml, an EPUB's or an eBraille book's package document, an eBraille book's index.html, a Word, PowerPoint, or Excel file's [Content_Types].xml, and an OpenDocument file's META-INF/manifest.xml.
+  A folder named .epub can be chosen with Open Book… on the Mac, and a book unzipped among other files is refused (see [Adding books](adding-books.md#a-books-index-file)).
+- DAISY audio book in a ZIP: one audiobook whose sections are headings, a placeholder one named from its audio at a Mac import; iPhone: yes, and it names none; Tested with made samples.
 - TextMouth package (.tmb): a book TextMouth already describes, with its place and bookmarks; iPhone: yes; Tested with made samples.
 
 ## Transcripts and captions
