@@ -351134,313 +351134,313 @@
       }
     },
     "indexFile.listedFilesMissing" : {
-      "comment" : "What the library says when a book's package document, such as content.opf, was chosen to import, but none of the files it lists is in its folder. %@ is the file's name. A book kept unpacked is a book's files in a folder, as they are in its EPUB file.",
+      "comment" : "What the library says when a book's package document, such as content.opf, was chosen to import, but none of the files it lists is in its folder. %1$@ is the file's name. A book kept unpacked is a book's files in a folder, as they are in its EPUB file. %2$@ is the name of the Library menu command that imports a folder, \"Import Folder…\": keep it the same as that command's name.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” يمثّل كتابًا محفوظًا غير مضغوط في مجلده، لكن لا يوجد أي من الملفات التي يسردها هناك، فلا شيء للاستيراد."
+            "value" : "“%@” يمثّل كتابًا محفوظًا غير مضغوط في مجلده، لكن لا يوجد أي من الملفات التي يسردها هناك، فلا شيء للاستيراد. لإضافة الكتاب، اختر المجلد الذي يضم جميع ملفاته بدلًا من ذلك باستخدام %@."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” তার ফোল্ডারে আনপ্যাক করা অবস্থায় রাখা একটি বইকে বোঝায়, কিন্তু এটি যেসব ফাইলের তালিকা দেয় তার একটিও সেখানে নেই, তাই আমদানি করার মতো কিছু নেই।"
+            "value" : "“%@” তার ফোল্ডারে আনপ্যাক করা অবস্থায় রাখা একটি বইকে বোঝায়, কিন্তু এটি যেসব ফাইলের তালিকা দেয় তার একটিও সেখানে নেই, তাই আমদানি করার মতো কিছু নেই। বইটি যোগ করতে, তার বদলে %@ দিয়ে সেই ফোল্ডারটি বেছে নিন যেখানে এর সব ফাইল আছে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "„%@“ steht für ein entpackt in seinem Ordner abgelegtes Buch, aber keine der aufgeführten Dateien ist vorhanden, also gibt es nichts zu importieren."
+            "value" : "„%@“ steht für ein entpackt in seinem Ordner abgelegtes Buch, aber keine der aufgeführten Dateien ist vorhanden, also gibt es nichts zu importieren. Wähle zum Hinzufügen des Buchs stattdessen mit %@ den Ordner, der alle seine Dateien enthält."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” stands for a book kept unpacked in its folder, but none of the files it lists is there, so there is nothing to import."
+            "value" : "“%@” stands for a book kept unpacked in its folder, but none of the files it lists is there, so there is nothing to import. To add the book, choose the folder that holds all of its files with %@ instead."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” representa un libro guardado desempaquetado en su carpeta, pero ninguno de los archivos que enumera está allí, así que no hay nada que importar."
+            "value" : "“%@” representa un libro guardado desempaquetado en su carpeta, pero ninguno de los archivos que enumera está allí, así que no hay nada que importar. Para añadir el libro, elige en su lugar la carpeta que contiene todos sus archivos con %@."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "«%@» نماینده کتابی است که بازشده در پوشه‌اش نگه‌داری می‌شود، اما هیچ‌کدام از فایل‌هایی که فهرست کرده آنجا نیست، پس چیزی برای وارد کردن نیست."
+            "value" : "«%@» نماینده کتابی است که بازشده در پوشه‌اش نگه‌داری می‌شود، اما هیچ‌کدام از فایل‌هایی که فهرست کرده آنجا نیست، پس چیزی برای وارد کردن نیست. برای افزودن کتاب، به‌جای آن پوشه‌ای را که همهٔ فایل‌های کتاب را دارد با %@ انتخاب کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais aucun des fichiers qu'il énumère n'y est, donc il n'y a rien à importer."
+            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais aucun des fichiers qu'il énumère n'y est, donc il n'y a rien à importer. Pour ajouter le livre, choisissez plutôt le dossier qui contient tous ses fichiers avec %@."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” מייצג ספר ששמור לא ארוז בתיקייה שלו, אבל אף אחד מהקבצים שהוא מפרט אינו שם, ולכן אין מה לייבא."
+            "value" : "“%@” מייצג ספר ששמור לא ארוז בתיקייה שלו, אבל אף אחד מהקבצים שהוא מפרט אינו שם, ולכן אין מה לייבא. כדי להוסיף את הספר, בחר במקום זאת את התיקייה שמכילה את כל הקבצים שלו באמצעות %@."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” अपने फ़ोल्डर में अनपैक करके रखी गई एक पुस्तक का प्रतिनिधित्व करता है, लेकिन इसमें सूचीबद्ध कोई भी फ़ाइल वहाँ नहीं है, इसलिए आयात करने के लिए कुछ नहीं है।"
+            "value" : "“%@” अपने फ़ोल्डर में अनपैक करके रखी गई एक पुस्तक का प्रतिनिधित्व करता है, लेकिन इसमें सूचीबद्ध कोई भी फ़ाइल वहाँ नहीं है, इसलिए आयात करने के लिए कुछ नहीं है। पुस्तक जोड़ने के लिए, इसके बजाय %@ से वह फ़ोल्डर चुनें जिसमें उसकी सभी फ़ाइलें हों।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” mewakili sebuah buku yang disimpan tanpa dikemas di dalam foldernya, tetapi tidak ada satu pun file yang didaftarkannya di sana, jadi tidak ada yang bisa diimpor."
+            "value" : "“%@” mewakili sebuah buku yang disimpan tanpa dikemas di dalam foldernya, tetapi tidak ada satu pun file yang didaftarkannya di sana, jadi tidak ada yang bisa diimpor. Untuk menambahkan buku, pilih folder yang berisi semua filenya dengan %@."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” rappresenta un libro conservato non compresso nella sua cartella, ma nessuno dei file che elenca è presente, quindi non c'è nulla da importare."
+            "value" : "“%@” rappresenta un libro conservato non compresso nella sua cartella, ma nessuno dei file che elenca è presente, quindi non c'è nulla da importare. Per aggiungere il libro, scegli invece con %@ la cartella che contiene tutti i suoi file."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」は、フォルダに展開済みの状態で置かれたブックを表しますが、このファイルが列挙しているファイルがそこに1つもないため、読み込むものがありません。"
+            "value" : "「%@」は、フォルダに展開済みの状態で置かれたブックを表しますが、このファイルが列挙しているファイルがそこに1つもないため、読み込むものがありません。ブックを追加するには、代わりに「%@」で、ブックのファイルがすべて入っているフォルダを選んでください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”은(는) 폴더에 압축을 푼 채 보관된 책을 나타내지만, 이 파일이 나열한 파일이 그곳에 하나도 없으므로 가져올 것이 없습니다."
+            "value" : "“%@”은(는) 폴더에 압축을 푼 채 보관된 책을 나타내지만, 이 파일이 나열한 파일이 그곳에 하나도 없으므로 가져올 것이 없습니다. 책을 추가하려면 대신 %@(으)로 책의 파일이 모두 들어 있는 폴더를 선택하십시오."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” staat voor een boek dat uitgepakt in zijn map staat, maar geen van de bestanden die het opsomt staat daar, dus er valt niets te importeren."
+            "value" : "“%@” staat voor een boek dat uitgepakt in zijn map staat, maar geen van de bestanden die het opsomt staat daar, dus er valt niets te importeren. Kies om het boek toe te voegen in plaats daarvan met %@ de map die alle bestanden ervan bevat."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "„%@” oznacza książkę przechowywaną w rozpakowanej postaci w swoim folderze, ale żadnego z wymienionych w nim plików tam nie ma, więc nie ma czego zaimportować."
+            "value" : "„%@” oznacza książkę przechowywaną w rozpakowanej postaci w swoim folderze, ale żadnego z wymienionych w nim plików tam nie ma, więc nie ma czego zaimportować. Aby dodać książkę, wybierz zamiast tego folder zawierający wszystkie jej pliki za pomocą polecenia %@."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” representa um livro mantido descompactado em sua pasta, mas nenhum dos arquivos que ele lista está lá, então não há nada para importar."
+            "value" : "“%@” representa um livro mantido descompactado em sua pasta, mas nenhum dos arquivos que ele lista está lá, então não há nada para importar. Para adicionar o livro, escolha com %@ a pasta que contém todos os arquivos dele."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "«%@» обозначает распакованную книгу в её папке, но ни одного из перечисленных в нём файлов там нет, так что импортировать нечего."
+            "value" : "«%@» обозначает распакованную книгу в её папке, но ни одного из перечисленных в нём файлов там нет, так что импортировать нечего. Чтобы добавить книгу, выберите вместо этого через «%@» папку, в которой лежат все её файлы."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "”%@” står för en bok som ligger uppackad i sin mapp, men ingen av de filer den listar finns där, så det finns inget att importera."
+            "value" : "”%@” står för en bok som ligger uppackad i sin mapp, men ingen av de filer den listar finns där, så det finns inget att importera. För att lägga till boken väljer du i stället den mapp som innehåller alla dess filer med %@."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” แทนหนังสือที่เก็บแบบแตกไฟล์แล้วในโฟลเดอร์ของมัน แต่ไม่มีไฟล์ใดที่มันระบุไว้อยู่ที่นั่นเลย จึงไม่มีอะไรให้นำเข้า"
+            "value" : "“%@” แทนหนังสือที่เก็บแบบแตกไฟล์แล้วในโฟลเดอร์ของมัน แต่ไม่มีไฟล์ใดที่มันระบุไว้อยู่ที่นั่นเลย จึงไม่มีอะไรให้นำเข้า หากต้องการเพิ่มหนังสือ ให้เลือกโฟลเดอร์ที่มีไฟล์ทั้งหมดของหนังสือด้วย %@ แทน"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”, klasöründe açılmış halde duran bir kitabı temsil ediyor, ancak listelediği dosyaların hiçbiri orada değil, bu yüzden içe aktarılacak bir şey yok."
+            "value" : "“%@”, klasöründe açılmış halde duran bir kitabı temsil ediyor, ancak listelediği dosyaların hiçbiri orada değil, bu yüzden içe aktarılacak bir şey yok. Kitabı eklemek için bunun yerine tüm dosyalarını içeren klasörü %@ ile seçin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "«%@» позначає розпаковану книгу в її папці, але жодного з перелічених у ньому файлів там немає, тож імпортувати нічого."
+            "value" : "«%@» позначає розпаковану книгу в її папці, але жодного з перелічених у ньому файлів там немає, тож імпортувати нічого. Щоб додати книгу, виберіть натомість через «%@» папку, у якій лежать усі її файли."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” اپنے فولڈر میں ان پیک حالت میں رکھی ہوئی ایک کتاب کی نمائندگی کرتی ہے، لیکن جن فائلوں کی یہ فہرست دیتی ہے ان میں سے کوئی بھی وہاں نہیں ہے، اس لیے درآمد کرنے کو کچھ نہیں ہے۔"
+            "value" : "“%@” اپنے فولڈر میں ان پیک حالت میں رکھی ہوئی ایک کتاب کی نمائندگی کرتی ہے، لیکن جن فائلوں کی یہ فہرست دیتی ہے ان میں سے کوئی بھی وہاں نہیں ہے، اس لیے درآمد کرنے کو کچھ نہیں ہے۔ کتاب شامل کرنے کے لیے، اس کے بجائے %@ سے وہ فولڈر منتخب کریں جس میں اس کی سبھی فائلیں ہوں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” đại diện cho một cuốn sách được lưu ở dạng đã giải nén trong thư mục của nó, nhưng không tệp nào mà nó liệt kê có ở đó, nên không có gì để nhập."
+            "value" : "“%@” đại diện cho một cuốn sách được lưu ở dạng đã giải nén trong thư mục của nó, nhưng không tệp nào mà nó liệt kê có ở đó, nên không có gì để nhập. Để thêm sách, hãy chọn thư mục chứa tất cả các tệp của sách bằng %@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”代表以解压形式存放在其文件夹中的一本图书，但它列出的文件一个也不在那里，因此没有可导入的内容。"
+            "value" : "“%@”代表以解压形式存放在其文件夹中的一本图书，但它列出的文件一个也不在那里，因此没有可导入的内容。要添加这本图书，请改用“%@”选取存放其全部文件的文件夹。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」代表以解壓縮形式存放在其檔案夾中的一本書籍，但它列出的檔案一個也不在那裡，因此沒有可輸入的內容。"
+            "value" : "「%@」代表以解壓縮形式存放在其檔案夾中的一本書籍，但它列出的檔案一個也不在那裡，因此沒有可輸入的內容。要加入這本書籍，請改用「%@」選取存放其全部檔案的檔案夾。"
           }
         }
       }
     },
     "indexFile.noBook" : {
-      "comment" : "What the library says when a book's index file, such as container.xml or content.opf, was chosen to import, but the folder around it holds no book. %@ is the file's name. A book kept unpacked is a book's files in a folder, as they are in its EPUB, Word, or OpenDocument file.",
+      "comment" : "What the library says when a book's index file, such as container.xml or content.opf, was chosen to import, but the folder around it holds no book. %1$@ is the file's name. A book kept unpacked is a book's files in a folder, as they are in its EPUB, Word, or OpenDocument file. %2$@ is the name of the Library menu command that imports a folder, \"Import Folder…\": keep it the same as that command's name.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” يمثّل كتابًا محفوظًا غير مضغوط في مجلده، لكن لا يوجد كتاب هناك: ملفات الكتاب الأخرى مفقودة أو ليست بجواره."
+            "value" : "“%@” يمثّل كتابًا محفوظًا غير مضغوط في مجلده، لكن لا يوجد كتاب هناك: ملفات الكتاب الأخرى مفقودة أو ليست بجواره. لإضافة الكتاب، اختر المجلد الذي يضم جميع ملفاته بدلًا من ذلك باستخدام %@."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” তার ফোল্ডারে আনপ্যাক করা অবস্থায় রাখা একটি বইকে বোঝায়, কিন্তু সেখানে কোনো বই নেই: বইটির বাকি ফাইলগুলো নেই, অথবা এর পাশে নেই।"
+            "value" : "“%@” তার ফোল্ডারে আনপ্যাক করা অবস্থায় রাখা একটি বইকে বোঝায়, কিন্তু সেখানে কোনো বই নেই: বইটির বাকি ফাইলগুলো নেই, অথবা এর পাশে নেই। বইটি যোগ করতে, তার বদলে %@ দিয়ে সেই ফোল্ডারটি বেছে নিন যেখানে এর সব ফাইল আছে।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "„%@“ steht für ein entpackt in seinem Ordner abgelegtes Buch, aber dort ist kein Buch: Die übrigen Dateien des Buchs fehlen oder liegen nicht daneben."
+            "value" : "„%@“ steht für ein entpackt in seinem Ordner abgelegtes Buch, aber dort ist kein Buch: Die übrigen Dateien des Buchs fehlen oder liegen nicht daneben. Wähle zum Hinzufügen des Buchs stattdessen mit %@ den Ordner, der alle seine Dateien enthält."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "“%@” stands for a book kept unpacked in its folder, but no book is there: the rest of the book's files are missing, or are not beside it."
+            "value" : "“%@” stands for a book kept unpacked in its folder, but no book is there: the rest of the book's files are missing, or are not beside it. To add the book, choose the folder that holds all of its files with %@ instead."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” representa un libro guardado desempaquetado en su carpeta, pero allí no hay ningún libro: faltan los demás archivos del libro o no están a su lado."
+            "value" : "“%@” representa un libro guardado desempaquetado en su carpeta, pero allí no hay ningún libro: faltan los demás archivos del libro o no están a su lado. Para añadir el libro, elige en su lugar la carpeta que contiene todos sus archivos con %@."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "«%@» نماینده کتابی است که بازشده در پوشه‌اش نگه‌داری می‌شود، اما آنجا کتابی نیست: بقیهٔ فایل‌های کتاب وجود ندارند یا کنار آن نیستند."
+            "value" : "«%@» نماینده کتابی است که بازشده در پوشه‌اش نگه‌داری می‌شود، اما آنجا کتابی نیست: بقیهٔ فایل‌های کتاب وجود ندارند یا کنار آن نیستند. برای افزودن کتاب، به‌جای آن پوشه‌ای را که همهٔ فایل‌های کتاب را دارد با %@ انتخاب کنید."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais aucun livre n'y est : les autres fichiers du livre manquent ou ne sont pas à côté de lui."
+            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais aucun livre n'y est : les autres fichiers du livre manquent ou ne sont pas à côté de lui. Pour ajouter le livre, choisissez plutôt le dossier qui contient tous ses fichiers avec %@."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” מייצג ספר ששמור לא ארוז בתיקייה שלו, אבל אין שם ספר: שאר הקבצים של הספר חסרים או שאינם לצידו."
+            "value" : "“%@” מייצג ספר ששמור לא ארוז בתיקייה שלו, אבל אין שם ספר: שאר הקבצים של הספר חסרים או שאינם לצידו. כדי להוסיף את הספר, בחר במקום זאת את התיקייה שמכילה את כל הקבצים שלו באמצעות %@."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” अपने फ़ोल्डर में अनपैक करके रखी गई एक पुस्तक का प्रतिनिधित्व करता है, लेकिन वहाँ कोई पुस्तक नहीं है: पुस्तक की बाकी फ़ाइलें गायब हैं, या इसके बगल में नहीं हैं।"
+            "value" : "“%@” अपने फ़ोल्डर में अनपैक करके रखी गई एक पुस्तक का प्रतिनिधित्व करता है, लेकिन वहाँ कोई पुस्तक नहीं है: पुस्तक की बाकी फ़ाइलें गायब हैं, या इसके बगल में नहीं हैं। पुस्तक जोड़ने के लिए, इसके बजाय %@ से वह फ़ोल्डर चुनें जिसमें उसकी सभी फ़ाइलें हों।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” mewakili sebuah buku yang disimpan tanpa dikemas di dalam foldernya, tetapi tidak ada buku di sana: file lain milik buku itu hilang atau tidak berada di sampingnya."
+            "value" : "“%@” mewakili sebuah buku yang disimpan tanpa dikemas di dalam foldernya, tetapi tidak ada buku di sana: file lain milik buku itu hilang atau tidak berada di sampingnya. Untuk menambahkan buku, pilih folder yang berisi semua filenya dengan %@."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” rappresenta un libro conservato non compresso nella sua cartella, ma lì non c'è nessun libro: mancano gli altri file del libro oppure non sono accanto a questo."
+            "value" : "“%@” rappresenta un libro conservato non compresso nella sua cartella, ma lì non c'è nessun libro: mancano gli altri file del libro oppure non sono accanto a questo. Per aggiungere il libro, scegli invece con %@ la cartella che contiene tutti i suoi file."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」は、フォルダに展開済みの状態で置かれたブックを表しますが、そこにブックはありません。ブックのほかのファイルがないか、このファイルの隣にありません。"
+            "value" : "「%@」は、フォルダに展開済みの状態で置かれたブックを表しますが、そこにブックはありません。ブックのほかのファイルがないか、このファイルの隣にありません。ブックを追加するには、代わりに「%@」で、ブックのファイルがすべて入っているフォルダを選んでください。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”은(는) 폴더에 압축을 푼 채 보관된 책을 나타내지만, 그곳에 책이 없습니다. 책의 나머지 파일이 없거나 이 파일 옆에 있지 않습니다."
+            "value" : "“%@”은(는) 폴더에 압축을 푼 채 보관된 책을 나타내지만, 그곳에 책이 없습니다. 책의 나머지 파일이 없거나 이 파일 옆에 있지 않습니다. 책을 추가하려면 대신 %@(으)로 책의 파일이 모두 들어 있는 폴더를 선택하십시오."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” staat voor een boek dat uitgepakt in zijn map staat, maar er is daar geen boek: de overige bestanden van het boek ontbreken of staan er niet naast."
+            "value" : "“%@” staat voor een boek dat uitgepakt in zijn map staat, maar er is daar geen boek: de overige bestanden van het boek ontbreken of staan er niet naast. Kies om het boek toe te voegen in plaats daarvan met %@ de map die alle bestanden ervan bevat."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "„%@” oznacza książkę przechowywaną w rozpakowanej postaci w swoim folderze, ale nie ma tam żadnej książki: brakuje pozostałych plików książki albo nie leżą obok."
+            "value" : "„%@” oznacza książkę przechowywaną w rozpakowanej postaci w swoim folderze, ale nie ma tam żadnej książki: brakuje pozostałych plików książki albo nie leżą obok. Aby dodać książkę, wybierz zamiast tego folder zawierający wszystkie jej pliki za pomocą polecenia %@."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” representa um livro mantido descompactado em sua pasta, mas não há nenhum livro ali: os outros arquivos do livro estão faltando ou não estão ao lado dele."
+            "value" : "“%@” representa um livro mantido descompactado em sua pasta, mas não há nenhum livro ali: os outros arquivos do livro estão faltando ou não estão ao lado dele. Para adicionar o livro, escolha com %@ a pasta que contém todos os arquivos dele."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "«%@» обозначает распакованную книгу в её папке, но книги там нет: остальные файлы книги отсутствуют или лежат не рядом."
+            "value" : "«%@» обозначает распакованную книгу в её папке, но книги там нет: остальные файлы книги отсутствуют или лежат не рядом. Чтобы добавить книгу, выберите вместо этого через «%@» папку, в которой лежат все её файлы."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "”%@” står för en bok som ligger uppackad i sin mapp, men det finns ingen bok där: bokens övriga filer saknas eller ligger inte bredvid."
+            "value" : "”%@” står för en bok som ligger uppackad i sin mapp, men det finns ingen bok där: bokens övriga filer saknas eller ligger inte bredvid. För att lägga till boken väljer du i stället den mapp som innehåller alla dess filer med %@."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” แทนหนังสือที่เก็บแบบแตกไฟล์แล้วในโฟลเดอร์ของมัน แต่ไม่มีหนังสืออยู่ที่นั่น: ไฟล์อื่นของหนังสือหายไปหรือไม่ได้อยู่ข้างไฟล์นี้"
+            "value" : "“%@” แทนหนังสือที่เก็บแบบแตกไฟล์แล้วในโฟลเดอร์ของมัน แต่ไม่มีหนังสืออยู่ที่นั่น: ไฟล์อื่นของหนังสือหายไปหรือไม่ได้อยู่ข้างไฟล์นี้ หากต้องการเพิ่มหนังสือ ให้เลือกโฟลเดอร์ที่มีไฟล์ทั้งหมดของหนังสือด้วย %@ แทน"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”, klasöründe açılmış halde duran bir kitabı temsil ediyor, ancak orada kitap yok: kitabın diğer dosyaları eksik ya da bu dosyanın yanında değil."
+            "value" : "“%@”, klasöründe açılmış halde duran bir kitabı temsil ediyor, ancak orada kitap yok: kitabın diğer dosyaları eksik ya da bu dosyanın yanında değil. Kitabı eklemek için bunun yerine tüm dosyalarını içeren klasörü %@ ile seçin."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "«%@» позначає розпаковану книгу в її папці, але книги там немає: решта файлів книги відсутні або лежать не поруч."
+            "value" : "«%@» позначає розпаковану книгу в її папці, але книги там немає: решта файлів книги відсутні або лежать не поруч. Щоб додати книгу, виберіть натомість через «%@» папку, у якій лежать усі її файли."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” اپنے فولڈر میں ان پیک حالت میں رکھی ہوئی ایک کتاب کی نمائندگی کرتی ہے، لیکن وہاں کوئی کتاب نہیں ہے: کتاب کی باقی فائلیں غائب ہیں، یا اس کے ساتھ نہیں ہیں۔"
+            "value" : "“%@” اپنے فولڈر میں ان پیک حالت میں رکھی ہوئی ایک کتاب کی نمائندگی کرتی ہے، لیکن وہاں کوئی کتاب نہیں ہے: کتاب کی باقی فائلیں غائب ہیں، یا اس کے ساتھ نہیں ہیں۔ کتاب شامل کرنے کے لیے، اس کے بجائے %@ سے وہ فولڈر منتخب کریں جس میں اس کی سبھی فائلیں ہوں۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@” đại diện cho một cuốn sách được lưu ở dạng đã giải nén trong thư mục của nó, nhưng ở đó không có sách nào: các tệp còn lại của sách bị thiếu, hoặc không nằm cạnh nó."
+            "value" : "“%@” đại diện cho một cuốn sách được lưu ở dạng đã giải nén trong thư mục của nó, nhưng ở đó không có sách nào: các tệp còn lại của sách bị thiếu, hoặc không nằm cạnh nó. Để thêm sách, hãy chọn thư mục chứa tất cả các tệp của sách bằng %@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“%@”代表以解压形式存放在其文件夹中的一本图书，但那里没有图书：图书的其他文件缺失，或不在它旁边。"
+            "value" : "“%@”代表以解压形式存放在其文件夹中的一本图书，但那里没有图书：图书的其他文件缺失，或不在它旁边。要添加这本图书，请改用“%@”选取存放其全部文件的文件夹。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "「%@」代表以解壓縮形式存放在其檔案夾中的一本書籍，但那裡沒有書籍：書籍的其他檔案不見了，或不在它旁邊。"
+            "value" : "「%@」代表以解壓縮形式存放在其檔案夾中的一本書籍，但那裡沒有書籍：書籍的其他檔案不見了，或不在它旁邊。要加入這本書籍，請改用「%@」選取存放其全部檔案的檔案夾。"
           }
         }
       }

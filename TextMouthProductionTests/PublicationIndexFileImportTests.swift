@@ -164,7 +164,7 @@ final class PublicationIndexFileImportTests: XCTestCase {
                 )
                 XCTAssertEqual(
                     error.localizedDescription,
-                    "Could not import “\(file.lastPathComponent)”. Checking its format failed: “\(file.lastPathComponent)” stands for a book kept unpacked in its folder, but none of the files it lists is there, so there is nothing to import."
+                    "Could not import “\(file.lastPathComponent)”. Checking its format failed: “\(file.lastPathComponent)” stands for a book kept unpacked in its folder, but none of the files it lists is there, so there is nothing to import. To add the book, choose the folder that holds all of its files with Import Folder… instead."
                 )
             }
         }
@@ -187,7 +187,7 @@ final class PublicationIndexFileImportTests: XCTestCase {
             )
             XCTAssertEqual(
                 error.localizedDescription,
-                "Could not import “container.xml”. Checking its format failed: “container.xml” stands for a book kept unpacked in its folder, but no book is there: the rest of the book's files are missing, or are not beside it."
+                "Could not import “container.xml”. Checking its format failed: “container.xml” stands for a book kept unpacked in its folder, but no book is there: the rest of the book's files are missing, or are not beside it. To add the book, choose the folder that holds all of its files with Import Folder… instead."
             )
         }
         XCTAssertEqual(try folderEntries(), [])
