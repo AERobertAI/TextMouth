@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import TextMouthArchives
 import TextMouthBase
 import ZIPFoundation
 
@@ -198,14 +199,32 @@ package struct PublicationFolder: Equatable, Sendable {
     /// or importing a .tmb package requires
     /// (`FileImportService.inspectContent(of:describedBy:)`). Nil for a file
     /// no kind packs into, and for one that cannot be read as a ZIP archive.
-    package static func contentHash(ofPackedFileAt file: URL) -> String? {
+    ///
+    /// The file may be a hostile one, so it is held to the limits of any
+    /// book's package before a byte is inflated (`PackageGuard`: its entries,
+    /// and the total they declare), and each entry is held to the size it
+    /// declares, so the whole inflates no more than the limit however its
+    /// entries lie. An import's Cancel stops the reading at the next entry.
+    /// - Throws: `PackageGuardRefusal` past a limit, `ArchiveEntryOverflow`
+    ///   for an entry that holds more than it declares, and `ImportCancelled`
+    ///   once the import is cancelled.
+    package static func contentHash(ofPackedFileAt file: URL) throws -> String? {
         guard packedFileExtensions.contains(file.pathExtension.lowercased()),
               let archive = Archive.openedForReading(at: file) else { return nil }
+        try PackageGuard.admit(archive)
         var files: [(path: String, digest: String)] = []
         for entry in archive where entry.type == .file {
+            try ImportCancellation.throwIfCancelled()
             // Each entry is read through once, as the folder's file was.
             var digest = Insecure.MD5()
-            guard (try? archive.extract(entry) { digest.update(data: $0) }) != nil else { return nil }
+            do {
+                _ = try ArchiveEntryReader.stream(entry, in: archive) { digest.update(data: $0) }
+            } catch let overflow as ArchiveEntryOverflow {
+                throw overflow
+            } catch {
+                // An entry that cannot be read is no match for any checksum.
+                return nil
+            }
             files.append((entry.path, digest.finalize().map { String(format: "%02hhx", $0) }.joined()))
         }
         return ContentChecksum.folderHash(ofDigests: files)

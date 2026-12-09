@@ -847,7 +847,7 @@ enum FileImportService {
         if BardBraillePackage.contentHash(ofZipAt: contentURL) == recorded { return true }
         // A book kept unpacked in a folder is known by the folder's checksum
         // (FR79), which the file it was packed into holds file for file.
-        if PublicationFolder.contentHash(ofPackedFileAt: contentURL) == recorded { return true }
+        if try PublicationFolder.contentHash(ofPackedFileAt: contentURL) == recorded { return true }
         guard let package = try? daisyPackage(of: contentURL, format: format) else { return false }
         return (try? package.contentHash()) == recorded
     }

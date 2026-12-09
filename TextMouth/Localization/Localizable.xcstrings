@@ -535585,6 +535585,30 @@
         }
       }
     },
+    "packageGuard.expandsPastLimit" : {
+      "comment" : "Why a book could not be imported: its file holds far more than any book does once unpacked (a book is a ZIP archive of compressed files), which only a damaged or deliberately made book does. %@ is the most TextMouth reads from one book, as a size such as \"2 GB\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book is more than %@ once unpacked, which is more than TextMouth reads from one book."
+          }
+        }
+      }
+    },
+    "packageGuard.tooManyEntries" : {
+      "comment" : "Why a book could not be imported: its file holds far too many files inside it (a book is a ZIP archive of files), which only a damaged or deliberately made book does. %@ is the most files TextMouth reads from one book, already formatted with digit grouping, such as \"20,000\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book holds more than %@ files, which is more than TextMouth reads from one book."
+          }
+        }
+      }
+    },
     "pageImage.cannotDecode" : {
       "comment" : "Why a picture was refused at import: the system could not decode it. Two sentences.",
       "extractionState" : "manual",
