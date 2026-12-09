@@ -1,0 +1,461 @@
+import Foundation
+import TextMouthBase
+import TextMouthParsers
+
+// MARK: - The Book's Structure in Formatted Text (FR78's phase 3)
+
+/// Writes a chapter's reading text as an HTML document with the structure
+/// its Markdown has: lists, tables, emphasis, code, and quotations, as the
+/// elements VoiceOver's list and table commands find (`ul`, `ol`, `table`
+/// with header cells, `blockquote`, `pre` and `code`).
+///
+/// It writes from two things: the reader's chapter, and the chapter's
+/// structure as the reading walk met it (`MarkdownStructure`, from
+/// `ContentMarkdown.chapterWithStructure`). Every character it shows is
+/// taken from the chapter's reading text at the structure's offsets, so the
+/// invariant of `FormattedChapterWriter` holds here too: each block's text
+/// in the document is the reading text at the block's offsets, unit for
+/// unit. The frame of the document, the page breaks, the escaping, the ids,
+/// and the map are that writer's own (`FormattedChapterWriter.Frame`).
+///
+/// - A block of the map is a paragraph, a heading, code on lines of its
+///   own, or a table's cell with words in it; a list's item and a
+///   quotation hold blocks, and are none themselves. So the spoken
+///   paragraph, Go to Spoken Passage, and Play from VoiceOver's place land
+///   on the same words as in a chapter written without its structure.
+/// - A table's row reads as its cells' words with a space between them,
+///   which the walk writes: the space stands between two blocks, as the
+///   blank lines between paragraphs do.
+/// - A paragraph that is one picture is a `figure`, and a paragraph that a
+///   heading of the chapter names (a contents entry's place) is a heading,
+///   as in `FormattedChapterWriter`.
+/// - A link shows as its text until phase 4, and raw HTML is not shown at
+///   all, as the reading text leaves it out.
+/// - A window that cuts a list writes the items it holds, numbered as in
+///   the whole list; an element with nothing in the window is left out.
+/// - A page break between two blocks stands before the second one where
+///   that block is at the top of the document, and at the start of the
+///   block's own element where it is inside a list, a quotation, or a
+///   table, which may hold nothing else between their parts.
+///
+/// The structure must fit the chapter: `write` answers nil for one that
+/// does not (text outside every block, runs out of order or past the
+/// chapter's end, elements that do not close), which is a bug of the walk's
+/// observer; the caller logs it and shows the chapter without its
+/// structure.
+enum FormattedMarkdownWriter {
+    /// `chapter`, or the part of it in `range`, as a document with the
+    /// structure `structure` describes; nil when `structure` does not fit
+    /// the chapter. The parameters are those of
+    /// `FormattedChapterWriter.write`.
+    static func write(
+        _ chapter: Chapter,
+        structure: MarkdownStructure,
+        range: Range<Int>? = nil,
+        language: String? = nil,
+        labels: FormattedChapterWriter.Labels = .current,
+        styleSheet: String = FormattedTextScript.styleSheet
+    ) -> FormattedChapter? {
+        let frame = FormattedChapterWriter.Frame(chapter, range: range, language: language, labels: labels)
+        guard let plan = Plan(structure.events, frame: frame) else { return nil }
+        let breaks = FormattedChapterWriter.pageBreaks(of: chapter, in: frame.window, blocks: plan.blocks)
+        var body = Body(frame: frame, plan: plan, breaks: breaks)
+        body.write(structure.events)
+        return frame.document(body: body.html, blocks: plan.blocks, styleSheet: styleSheet)
+    }
+
+    // MARK: The Plan
+
+    /// What a first pass over the structure finds, before anything is
+    /// written: the window's blocks, which elements have anything of the
+    /// window in them, and where each element closes. The pass keeps its
+    /// own stack and never calls itself, so a tree of any depth the walk
+    /// read is planned on any thread's stack.
+    private struct Plan {
+        /// The window's blocks, in reading order.
+        var blocks: [FormattedBlock] = []
+        /// For the event that opens an element, the index of the event
+        /// that closes it; -1 for every other event.
+        var closeOf: [Int]
+        /// For the event that opens a text block that is written, the
+        /// block's number; -1 for every other event.
+        var blockOf: [Int]
+        /// For the event that opens an element, whether the element is
+        /// written: a text block that is one of `blocks`, an inline span
+        /// with text in the window, or anything else that holds one that
+        /// is written.
+        var isWritten: [Bool]
+
+        /// The plan of `events` for `frame`'s window, or nil when the
+        /// events do not fit the chapter.
+        init?(_ events: [MarkdownStructure.Event], frame: FormattedChapterWriter.Frame) {
+            closeOf = Array(repeating: -1, count: events.count)
+            blockOf = Array(repeating: -1, count: events.count)
+            isWritten = Array(repeating: false, count: events.count)
+            // The chapter's headings by where they start: the first there wins.
+            let headings = Dictionary(frame.chapter.headings.map { ($0.characterOffset, $0) }) { first, _ in first }
+            // The elements open, innermost last, by their events.
+            var open: [Int] = []
+            // The text block open, by its event, and its text so far.
+            var textBlock: Int?
+            var textRange: Range<Int>?
+            // Where the last run ended: the runs stand in reading order.
+            var lastEnd = 0
+            // Whether the row open is a table's header row.
+            var inHeaderRow = false
+
+            for (index, event) in events.enumerated() {
+                switch event {
+                case .open(let element):
+                    if element.isTextBlock {
+                        // No text block holds another.
+                        guard textBlock == nil else { return nil }
+                        textBlock = index
+                        textRange = nil
+                    }
+                    if case .tableRow(let isHeader) = element { inHeaderRow = isHeader }
+                    open.append(index)
+                case .text(let range):
+                    // In order, inside the chapter, and inside a text block.
+                    guard !range.isEmpty, range.lowerBound >= lastEnd, range.upperBound <= frame.whole.upperBound,
+                          textBlock != nil, let innermost = open.last else { return nil }
+                    lastEnd = range.upperBound
+                    textRange = (textRange?.lowerBound ?? range.lowerBound)..<range.upperBound
+                    if range.overlaps(frame.window) { isWritten[innermost] = true }
+                case .close:
+                    guard let opened = open.popLast(), case .open(let element) = events[opened] else { return nil }
+                    closeOf[opened] = index
+                    if opened == textBlock {
+                        textBlock = nil
+                        // The block's text inside the window; a block with
+                        // nothing there to see or hear is left out.
+                        let shown = textRange.map { $0.clamped(to: frame.window) }
+                        if let shown, !shown.isEmpty, frame.showsSomething(in: shown) {
+                            let kind = Self.kind(
+                                of: element, opened: opened, closed: index, events: events, closeOf: closeOf,
+                                shown: shown, whole: textRange, headings: headings, inHeaderRow: inHeaderRow,
+                                frame: frame
+                            )
+                            blockOf[opened] = blocks.count
+                            blocks.append(FormattedBlock(kind: kind, range: shown))
+                            isWritten[opened] = true
+                        } else {
+                            isWritten[opened] = false
+                        }
+                    }
+                    // What holds something written is written.
+                    if isWritten[opened], let parent = open.last { isWritten[parent] = true }
+                }
+            }
+            // Every element closed.
+            guard open.isEmpty else { return nil }
+        }
+
+        /// What the text block `element` is in the document, opened at
+        /// event `opened` and closed at `closed`, with `shown` of its text
+        /// (`whole`) in the window.
+        ///
+        /// - A heading takes the level the chapter's own heading at its
+        ///   place has, which is the one Navigate's headings show.
+        /// - A paragraph that holds one picture and nothing else is the
+        ///   picture's words.
+        /// - A paragraph that a heading of the chapter names, whole, is
+        ///   that heading: a contents entry may name a paragraph of the
+        ///   book as its heading.
+        private static func kind(
+            of element: MarkdownWalkElement,
+            opened: Int,
+            closed: Int,
+            events: [MarkdownStructure.Event],
+            closeOf: [Int],
+            shown: Range<Int>,
+            whole: Range<Int>?,
+            headings: [Int: Heading],
+            inHeaderRow: Bool,
+            frame: FormattedChapterWriter.Frame
+        ) -> FormattedBlock.Kind {
+            /// A heading's level as an element has it: 1 to 6.
+            func level(_ level: Int) -> Int { min(max(level, 1), 6) }
+            switch element {
+            case .heading(let own):
+                return .heading(level: level(headings[shown.lowerBound]?.level ?? own))
+            case .codeBlock:
+                return .code
+            case .tableCell:
+                return .cell(isHeader: inHeaderRow)
+            default:
+                // A paragraph: one picture alone is the picture's words.
+                if opened + 1 < closed, case .open(.image) = events[opened + 1], closeOf[opened + 1] == closed - 1 {
+                    return .picture
+                }
+                // The chapter's heading at its start, when the paragraph,
+                // whole and uncut, spells it.
+                if let heading = headings[shown.lowerBound], shown == whole, !heading.text.isEmpty,
+                   heading.text.utf16.elementsEqual(frame.units[frame.local(shown)]) {
+                    return .heading(level: level(heading.level))
+                }
+                return .paragraph
+            }
+        }
+    }
+
+    // MARK: The Body
+
+    /// The second pass, which writes the document's body from the events
+    /// and the plan. It too keeps its own stacks and never calls itself.
+    private struct Body {
+        /// The document's frame.
+        let frame: FormattedChapterWriter.Frame
+        /// The first pass's findings.
+        let plan: Plan
+        /// Where the window's page breaks go (`FormattedChapterWriter.pageBreaks`).
+        let breaks: (inside: [Int: [Int]], before: [Int: [Int]])
+        /// The body so far.
+        private(set) var html = ""
+
+        /// An element written and not yet closed.
+        private struct Open {
+            /// What it is to the writer when it closes.
+            enum Role {
+                /// A text block: its last text and page breaks go before its end tag.
+                case textBlock
+                /// A list: its numbering ends.
+                case list
+                /// A table: its body, when one was begun, ends with it.
+                case table
+                /// Anything else.
+                case other
+            }
+
+            var role: Role
+            /// Its end tag; empty for a span that has no element (a link, until phase 4).
+            var closer: String
+        }
+
+        /// The elements written and not yet closed, innermost last.
+        private var open: [Open] = []
+
+        /// A list being written.
+        private struct List {
+            /// Whether it numbers its items.
+            var isOrdered: Bool
+            /// The number of its next item, written or not.
+            var nextNumber: Int
+            /// Whether an item of it has been written.
+            var hasItem = false
+        }
+
+        /// The lists being written, innermost last.
+        private var lists: [List] = []
+        /// For each table being written, whether its body has begun.
+        private var tableBodies: [Bool] = []
+        /// Whether the row being written is a header row.
+        private var inHeaderRow = false
+
+        /// The text block being written: how far its text has been
+        /// written, where it ends, and the page breaks inside it not yet
+        /// written, ascending by offset.
+        private var textEnd = 0
+        private var cursor = 0
+        private var pendingBreaks: ArraySlice<(offset: Int, markup: String)> = []
+
+        init(frame: FormattedChapterWriter.Frame, plan: Plan, breaks: (inside: [Int: [Int]], before: [Int: [Int]])) {
+            self.frame = frame
+            self.plan = plan
+            self.breaks = breaks
+        }
+
+        /// Writes `events`, then the page breaks after the last block.
+        mutating func write(_ events: [MarkdownStructure.Event]) {
+            var index = 0
+            while index < events.count {
+                switch events[index] {
+                case .open(let element):
+                    guard plan.isWritten[index] else {
+                        // Nothing of it is in the window: pass over all it
+                        // holds. A list still counts the item, and a row
+                        // still has the cell.
+                        skip(element)
+                        index = plan.closeOf[index]
+                        break
+                    }
+                    begin(element, at: index)
+                case .text(let range):
+                    // The run's part in the block, after any text the walk
+                    // put between two runs, which no run names.
+                    let shown = range.clamped(to: cursor..<textEnd)
+                    if !shown.isEmpty { writeText(through: shown.upperBound) }
+                case .close:
+                    end()
+                }
+                index += 1
+            }
+            for page in breaks.before[plan.blocks.count] ?? [] {
+                html += frame.pageBreak(page)
+            }
+        }
+
+        /// Passes over `element`, which has nothing of the window in it: an
+        /// item of a list is still counted, so the items after it keep
+        /// their numbers, and a cell of a row that is written is written
+        /// empty, so the cells after it keep their columns, unless another
+        /// cell's span covers it.
+        private mutating func skip(_ element: MarkdownWalkElement) {
+            switch element {
+            case .listItem:
+                if !lists.isEmpty { lists[lists.count - 1].nextNumber += 1 }
+            case .tableCell(let columns, let rows) where columns > 0 && rows > 0:
+                let name = inHeaderRow ? "th" : "td" // l10n: no (markup)
+                html += "<\(name)\(cellAttributes(columns: columns, rows: rows))></\(name)>" // l10n: no (markup)
+            default:
+                break
+            }
+        }
+
+        /// Begins `element`, opened at event `index`, which is written.
+        private mutating func begin(_ element: MarkdownWalkElement, at index: Int) {
+            switch element {
+            case .paragraph, .heading, .codeBlock:
+                beginTextBlock(plan.blockOf[index])
+            case .tableCell(let columns, let rows):
+                beginTextBlock(plan.blockOf[index], extra: cellAttributes(columns: columns, rows: rows))
+            case .blockQuote:
+                push("<blockquote>", "</blockquote>") // l10n: no (markup)
+            case .list(let ordered, let start):
+                lists.append(List(isOrdered: ordered, nextNumber: start))
+                push(ordered ? "<ol>" : "<ul>", ordered ? "</ol>" : "</ul>", role: .list) // l10n: no (markup)
+            case .listItem(let task):
+                push("<li\(itemNumber())>\(task.map(checkbox) ?? "")", "</li>") // l10n: no (markup)
+            case .table:
+                tableBodies.append(false)
+                push("<table>", "", role: .table) // l10n: no (markup)
+            case .tableRow(let isHeader):
+                inHeaderRow = isHeader
+                if isHeader {
+                    push("<thead><tr>", "</tr></thead>") // l10n: no (markup)
+                } else {
+                    // The body begins at its first row that is written.
+                    let begun = tableBodies.last ?? true
+                    if !begun { tableBodies[tableBodies.count - 1] = true }
+                    push(begun ? "<tr>" : "<tbody><tr>", "</tr>") // l10n: no (markup)
+                }
+            case .emphasis:
+                push("<em>", "</em>") // l10n: no (markup)
+            case .strong:
+                push("<strong>", "</strong>") // l10n: no (markup)
+            case .strikethrough:
+                push("<del>", "</del>") // l10n: no (markup)
+            case .inlineCode:
+                push("<code>", "</code>") // l10n: no (markup)
+            case .link, .image:
+                // A link is its text until phase 4, and a picture is its
+                // words: alone in a paragraph, the paragraph is a `figure`.
+                push("", "")
+            }
+        }
+
+        /// Writes `opener` and keeps `closer` for the element's end.
+        private mutating func push(_ opener: String, _ closer: String, role: Open.Role = .other) {
+            html += opener
+            open.append(Open(role: role, closer: closer))
+        }
+
+        /// The attribute that numbers the item about to be written, with
+        /// the space before it, or nothing: only the first item written of
+        /// a numbered list says its number, and only when it is not 1 (the
+        /// list starts elsewhere, or the window cut its first items); the
+        /// items after it count on from it. The item is counted.
+        private mutating func itemNumber() -> String {
+            guard let list = lists.last else { return "" }
+            lists[lists.count - 1].nextNumber += 1
+            lists[lists.count - 1].hasItem = true
+            guard list.isOrdered, !list.hasItem, list.nextNumber != 1 else { return "" }
+            return " value=\"\(list.nextNumber)\"" // l10n: no (markup)
+        }
+
+        /// A task's box, checked or not: a checkbox nobody can change,
+        /// named by the item's first block, which is the next block
+        /// written, so VoiceOver reads the task's words with its state and
+        /// the page needs no words of its own.
+        private func checkbox(checked: Bool) -> String {
+            let name = FormattedChapterWriter.blockID(nextBlock)
+            return "<input type=\"checkbox\" disabled aria-labelledby=\"\(name)\"\(checked ? " checked" : "")>" // l10n: no (markup)
+        }
+
+        /// The number of the next block to be written.
+        private var nextBlock = 0
+
+        /// A cell's attributes, each with the space before it: a header
+        /// cell heads its column, and a cell that takes more than one
+        /// column or row says how many.
+        private func cellAttributes(columns: Int, rows: Int) -> String {
+            var attributes = inHeaderRow ? " scope=\"col\"" : "" // l10n: no (markup)
+            if columns > 1 { attributes += " colspan=\"\(columns)\"" } // l10n: no (markup)
+            if rows > 1 { attributes += " rowspan=\"\(rows)\"" } // l10n: no (markup)
+            return attributes
+        }
+
+        /// Begins block `number`'s element, with `extra` attributes. The
+        /// page breaks that fall before its first character stand before it
+        /// at the top of the document, as `FormattedChapterWriter` puts
+        /// them, and inside it, first, anywhere else: a list, a table, and
+        /// their parts may hold nothing between their items, rows, and
+        /// cells.
+        private mutating func beginTextBlock(_ number: Int, extra: String = "") {
+            let block = plan.blocks[number]
+            let tags = FormattedChapterWriter.tags(of: block.kind, index: number, lang: frame.bookLang, extra: extra)
+            let before = (breaks.before[number] ?? []).map(frame.pageBreak).joined()
+            html += open.isEmpty ? before + tags.open : tags.open + before
+            open.append(Open(role: .textBlock, closer: tags.close))
+            cursor = block.range.lowerBound
+            textEnd = block.range.upperBound
+            pendingBreaks = (breaks.inside[number] ?? []).map {
+                (offset: frame.chapter.pages[$0].characterOffset, markup: frame.pageBreak($0))
+            }[...]
+            nextBlock = number + 1
+        }
+
+        /// Writes the open block's text from where it has been written up
+        /// to `end`, with each page break that cuts it there in its place.
+        private mutating func writeText(through end: Int) {
+            while let pageBreak = pendingBreaks.first, pageBreak.offset < end {
+                let cut = max(pageBreak.offset, cursor)
+                html += frame.escaped(cursor..<cut) + pageBreak.markup
+                cursor = cut
+                pendingBreaks.removeFirst()
+            }
+            guard end > cursor else { return }
+            html += frame.escaped(cursor..<end)
+            cursor = end
+        }
+
+        /// Ends the element written last.
+        private mutating func end() {
+            guard let ended = open.popLast() else { return }
+            switch ended.role {
+            case .textBlock:
+                // What is left of its text, and any page break still owed.
+                writeText(through: textEnd)
+                html += pendingBreaks.map(\.markup).joined()
+                pendingBreaks = []
+                // Nothing more is the block's: a run met outside one is cut to nothing.
+                cursor = textEnd
+            case .list:
+                lists.removeLast()
+            case .table:
+                html += (tableBodies.popLast() ?? false) ? "</tbody></table>" : "</table>" // l10n: no (markup)
+            case .other:
+                break
+            }
+            html += ended.closer
+        }
+    }
+}
+
+extension FormattedChapterWriter.Frame {
+    /// `range`, in the chapter's offsets and inside the window, in the
+    /// offsets of `units`.
+    func local(_ range: Range<Int>) -> Range<Int> {
+        (range.lowerBound - window.lowerBound)..<(range.upperBound - window.lowerBound)
+    }
+}

@@ -28,14 +28,27 @@ enum FormattedTextScript {
     ///   system's body text, which on the iPhone follows Dynamic Type.
     /// - Previous part and Next part, the buttons at the ends of a long
     ///   chapter's window, are the system's own buttons, in the body's font.
+    /// - The book's structure (phase 3): code and a table's cells keep their
+    ///   white space as every block does; a quotation is set in from a
+    ///   rule, a table's cells are ruled, and code is in the system's
+    ///   fixed-width font. A paragraph inside a list's item or a quotation
+    ///   stands closer to its neighbors than one of the body.
     static let styleSheet = """
     :root{color-scheme:light dark}\
     html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
     body{margin:0;padding:16px;font:-apple-system-body;line-height:1.5;overflow-wrap:break-word}\
-    p,h1,h2,h3,h4,h5,h6,figcaption{white-space:pre-wrap;margin:0 0 1em}\
+    p,h1,h2,h3,h4,h5,h6,figcaption,pre,th,td{white-space:pre-wrap;margin:0 0 1em}\
     h1,h2,h3,h4,h5,h6{line-height:1.25}\
     figure{margin:0 0 1em;padding-inline-start:.75em;border-inline-start:3px solid GrayText}\
     figcaption{margin:0}\
+    ul,ol{margin:0 0 1em;padding-inline-start:1.75em}\
+    li>p,li>pre,li>ul,li>ol{margin-bottom:.35em}\
+    blockquote{margin:0 0 1em 0;margin-inline-start:.75em;padding-inline-start:.75em;border-inline-start:2px solid GrayText}\
+    blockquote>:last-child{margin-bottom:0}\
+    code,pre{font-family:ui-monospace,monospace;font-size:.9em}\
+    pre code{font-size:1em}\
+    table{border-collapse:collapse;margin:0 0 1em}\
+    th,td{border:1px solid GrayText;padding:.25em .5em;text-align:start;vertical-align:top}\
     [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}\
     [role=doc-pagebreak]{display:inline-block;margin:0 .4em;padding:0 .4em;border:1px solid GrayText;\
     border-radius:4px;font:-apple-system-footnote;color:GrayText;white-space:nowrap}\
