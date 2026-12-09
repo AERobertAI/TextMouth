@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Importing a package of a book that Remove from Library Only took out takes
@@ -106,6 +107,67 @@ final class RetainedPackageImportTests: XCTestCase {
         XCTAssertEqual(imported.book.bookmarks, [bookmark])
         XCTAssertFalse(exists(marker(of: book)))
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).bookmarks, [bookmark])
+    }
+
+    /// A retained package of a book imported from its unpacked folder
+    /// (FR79), whose record checks out only against every entry of its
+    /// packed file, returns with its record's reading position and
+    /// bookmarks even when Cancel was pressed before it is taken back: the
+    /// check made as it was identified is taken, not made again. Made again,
+    /// the reading Cancel stopped was taken for a record that fails, and the
+    /// book was rebuilt from its marker without them.
+    @MainActor
+    func testCancelledReturnOfAFolderBookKeepsItsPositionAndBookmarks() throws {
+        let position = Self.position(at: 9)
+        let bookmark = Bookmark(
+            number: 1, chapterIndex: 0, characterOffset: 3, label: "Bilge pump", dateCreated: Self.fixedDate
+        )
+        let book = try makeFolderBookPackage(title: "Tidal Almanac", position: position, bookmarks: [bookmark])
+        try lock(record(of: book))
+        try removeFromLibraryOnly(book, expectingReport: true)
+        try unlock(record(of: book))
+        let source = try FileImportService.identifyTMBPackage(at: book.tmbDirectory)
+        XCTAssertNotNil(source.inspection)
+
+        let imported = try ImportCancellation.$current.withValue(Self.cancelledImport()) {
+            try FileImportService.importTMBPackage(source)
+        }
+
+        XCTAssertEqual(imported.book.tmbDirectory.path, book.tmbDirectory.path)
+        XCTAssertEqual(imported.book.readingPosition, position)
+        XCTAssertEqual(imported.book.bookmarks, [bookmark])
+        XCTAssertFalse(exists(marker(of: book)))
+    }
+
+    /// A copy without a record of a folder book's retained package, which
+    /// kept its record, stops at Cancel while the retained package's record
+    /// is checked against its content, and the package stays retired with
+    /// that record: a check Cancel stopped is no record that fails, which
+    /// would have rebuilt the book from its marker, discarding the record's
+    /// bookmarks.
+    @MainActor
+    func testCancelWhileARetainedFolderBookIsCheckedLeavesItsRecordAlone() throws {
+        let bookmark = Bookmark(
+            number: 1, chapterIndex: 0, characterOffset: 3, label: "Tide table", dateCreated: Self.fixedDate
+        )
+        let book = try makeFolderBookPackage(title: "Tidal Almanac", bookmarks: [bookmark])
+        try lock(record(of: book))
+        try removeFromLibraryOnly(book, expectingReport: true)
+        try unlock(record(of: book))
+        let copy = try copyOutOfLibrary(book)
+        try FileManager.default.removeItem(at: TextMouthPaths.bookInfoPath(in: copy))
+        let source = try FileImportService.identifyTMBPackage(at: copy)
+        XCTAssertNil(source.inspection)
+
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(Self.cancelledImport()) {
+            try FileImportService.importTMBPackage(source)
+        }) { error in
+            XCTAssertTrue(error is ImportCancelled, "\(error)")
+        }
+
+        XCTAssertTrue(exists(marker(of: book)))
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).bookmarks, [bookmark])
+        XCTAssertFalse(try libraryTopLevelHoldsPackage(of: book.id))
     }
 
     /// An audio book kept as a folder of tracks, whose record is gone, is
@@ -538,6 +600,13 @@ final class RetainedPackageImportTests: XCTestCase {
         return position
     }
 
+    /// An import's cancellation, already cancelled, as Cancel leaves it.
+    private static func cancelledImport() -> ImportCancellation {
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        return cancellation
+    }
+
     /// A folder name unique to this test.
     private func uniqueFolderName(_ base: String) -> String {
         "\(base) \(UUID().uuidString.prefix(8))"
@@ -561,19 +630,59 @@ final class RetainedPackageImportTests: XCTestCase {
         position: ReadingPosition? = nil,
         bookmarks: [Bookmark] = []
     ) throws -> Book {
+        try makePackage(title: title, format: .txt, position: position, bookmarks: bookmarks) { package in
+            let content = package.appendingPathComponent("book.txt")
+            try Data("Notes on \(title), kept as \(UUID().uuidString).".utf8).write(to: content)
+            return (content, try FileImportService.md5Hash(of: content))
+        }
+    }
+
+    /// Creates a real package of an EPUB imported from its unpacked folder
+    /// (FR79), as that import leaves it: the folder packed into book.epub,
+    /// and a bookInfo.json holding `position` and `bookmarks` and the
+    /// folder's checksum, which only the packed file's every entry gives
+    /// again (`PublicationFolder.contentHash(ofPackedFileAt:)`).
+    private func makeFolderBookPackage(
+        title: String,
+        position: ReadingPosition? = nil,
+        bookmarks: [Bookmark] = []
+    ) throws -> Book {
+        try makePackage(title: title, format: .epub, position: position, bookmarks: bookmarks) { package in
+            let folder = try makeScratchDirectory().appendingPathComponent(title, isDirectory: true)
+            for (path, text) in PublicationFolderFixtures.epub() {
+                let file = folder.appendingPathComponent(path)
+                try FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+                try Data(text.utf8).write(to: file)
+            }
+            let packed = package.appendingPathComponent("book.epub")
+            try XCTUnwrap(PublicationFolder.detect(at: folder)).pack(folder, into: packed)
+            return (packed, try PublicationFolder.contentHash(of: folder))
+        }
+    }
+
+    /// Creates a real package of `format` in a folder of its own, as an
+    /// import leaves it: `writeContent` writes the book's file into the
+    /// package and returns it with its checksum, and a bookInfo.json holds
+    /// `position` and `bookmarks`.
+    private func makePackage(
+        title: String,
+        format: BookFormat,
+        position: ReadingPosition?,
+        bookmarks: [Bookmark],
+        writeContent: (_ package: URL) throws -> (file: URL, checksum: String)
+    ) throws -> Book {
         let folder = uniqueFolderName("Retained Shelf")
         try makeFolder(folder)
         let packageName = "RetainedPackage-\(UUID().uuidString).tmb"
         let package = TextMouthPaths.tmbPath(folderPath: folder, tmbName: packageName)
         try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
-        let content = package.appendingPathComponent("book.txt")
-        try Data("Notes on \(title), kept as \(UUID().uuidString).".utf8).write(to: content)
+        let content = try writeContent(package)
         let book = Book(
             title: title,
             author: "Test Fixture",
-            format: .txt,
-            filePath: content.path,
-            md5Hash: try FileImportService.md5Hash(of: content),
+            format: format,
+            filePath: content.file.path,
+            md5Hash: content.checksum,
             folderPath: folder,
             dateAdded: Self.fixedDate,
             readingPosition: position,
