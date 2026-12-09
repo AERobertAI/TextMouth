@@ -169,8 +169,8 @@ final class FeedInfoModel: ObservableObject, Identifiable {
 /// address, web site, author, items, last check, and subscription date,
 /// each a labelled value VoiceOver reads as one; the folder its downloads
 /// go to, which can be changed; its description, under a Description
-/// heading, in a text area labelled with the feed's title and read with
-/// VoiceOver's text navigation; the two settings the feed may keep for
+/// heading, as formatted text named with the feed's title, with its
+/// structure and its web links (`FormattedNotesArea`); the two settings the feed may keep for
 /// itself, each with "Use the global setting": its "List and download"
 /// choice and number (FR11), worded with the feed's own noun, and its days
 /// before deleting played downloads; one button that is Unsubscribe, which
@@ -369,14 +369,16 @@ struct FeedInfoSheet: View {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
 
-        if let summary = feed.summary?.plainText, !summary.isEmpty {
+        if let notes = feed.descriptionNotes {
             Text(FeedWording.descriptionLabel)
                 .font(.subheadline)
                 .accessibilityAddTraits(.isHeader)
-            // Labelled with the feed's title, as Show Description labels its
-            // text area with the item's: labelled Description, VoiceOver
-            // would say the heading's word twice in a row.
-            ReadOnlyTextArea(text: summary, label: FeedWording.descriptionTextLabel(title: feed.title))
+            // The description with its structure and its web links, as
+            // formatted text (FR78's phase 4). It is named with the feed's
+            // title, as Show Description names its text with the item's:
+            // named Description, VoiceOver would say the heading's word
+            // twice in a row.
+            FormattedNotesArea(notes: notes)
                 .frame(height: 120)
         }
     }
@@ -561,6 +563,15 @@ struct FeedItemDescription: Identifiable, Equatable {
     let text: String
     /// The item's web page, if the feed names one.
     let link: URL?
+    /// `text` as Markdown, which keeps its lists, emphasis, and links; nil
+    /// when the item has no text and `text` says so.
+    let markdown: String?
+
+    /// The item's text as the sheet shows it, as formatted text (FR78's
+    /// phase 4), named for VoiceOver with the item's title.
+    var notes: FormattedNotes.Source {
+        FormattedNotes.Source(markdown: markdown, plainText: text, name: FeedWording.descriptionTextLabel(title: title))
+    }
 
     /// What Show Description… shows of `item` of `feed`.
     init(_ item: FeedItem, of feed: Feed) {
@@ -577,14 +588,29 @@ struct FeedItemDescription: Identifiable, Equatable {
         let content = item.content?.plainText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let summary = item.summary?.plainText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         text = !content.isEmpty ? content : (!summary.isEmpty ? summary : FeedWording.noDescription(isArticle: item.isArticle))
+        // The Markdown of the text chosen above.
+        markdown = !content.isEmpty ? item.content?.markdown : (!summary.isEmpty ? item.summary?.markdown : nil)
         link = item.link
     }
 }
 
+extension Feed {
+    /// The feed's description as Feed Info shows it on both apps, as
+    /// formatted text (FR78's phase 4), named for VoiceOver with the feed's
+    /// title; nil for a feed that describes itself with nothing.
+    var descriptionNotes: FormattedNotes.Source? {
+        guard let summary, !summary.plainText.isEmpty else { return nil }
+        return FormattedNotes.Source(
+            markdown: summary.markdown, plainText: summary.plainText, name: FeedWording.descriptionTextLabel(title: title)
+        )
+    }
+}
+
 /// The Show Description… sheet (FR03): the item's title as its heading, a
-/// line naming its feed, date, and duration, and its text in a text area
-/// that keyboard and VoiceOver focus start in, read with VoiceOver's text
-/// navigation; Close, which Escape and Return press.
+/// line naming its feed, date, and duration, and its text as formatted
+/// text, with its structure and its web links, which keyboard and VoiceOver
+/// focus start in (`FormattedNotesArea`); Close, which Escape and Return
+/// press.
 struct FeedItemDescriptionSheet: View {
     /// What the sheet shows.
     let description: FeedItemDescription
@@ -599,7 +625,7 @@ struct FeedItemDescriptionSheet: View {
             Text(description.details)
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            ReadOnlyTextArea(text: description.text, label: FeedWording.descriptionTextLabel(title: description.title), takesFocus: true)
+            FormattedNotesArea(notes: description.notes, takesFocus: true)
                 .frame(minHeight: 240)
             if let link = description.link {
                 FeedInfoValue(label: FeedWording.webPageLabel, value: link.absoluteString)
@@ -617,8 +643,8 @@ struct FeedItemDescriptionSheet: View {
         .frame(width: 520, height: 440)
         .navigationTitle(description.title)
         // Escape closes the sheet too, wherever focus is, as Return does.
-        // Not the exit command: from the text area, an AppKit text view,
-        // that command never reaches SwiftUI.
+        // Not the exit command: from the text, an AppKit view (a web view,
+        // and a text view before it), that command never reaches SwiftUI.
         .background(SilentKeyEquivalent(key: .escape, action: onClose))
     }
 }

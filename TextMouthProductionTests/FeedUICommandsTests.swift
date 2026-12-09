@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WebKit
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -546,11 +547,27 @@ final class FeedUICommandsTests: XCTestCase {
         XCTAssertEqual(FeedWording.descriptionTextLabel(title: "Night trams"), "Description of Night trams")
     }
 
+    /// The web view of a hosted sheet's description, shown as formatted
+    /// text (FR78's phase 4), with the coordinator that runs it.
+    private func notes(in view: NSView) -> (webView: WKWebView, coordinator: FormattedTextCoordinator)? {
+        for webView in descendants(of: view, as: WKWebView.self) {
+            if let coordinator = webView.navigationDelegate as? FormattedTextCoordinator { return (webView, coordinator) }
+        }
+        return nil
+    }
+
+    /// The document a hosted sheet's description is written as, once it
+    /// is written. It is read as the writer made it: the tests' host is no
+    /// client WebKit shows its accessibility tree to (FU42).
+    private func notesPage(in view: NSView) -> FormattedChapter? {
+        notes(in: view)?.coordinator.chapter
+    }
+
     /// Feed Info draws the feed's description, under its Description
-    /// heading, in a text area labelled with the feed's title, so VoiceOver
+    /// heading, as formatted text named with the feed's title, so VoiceOver
     /// says the heading's word once and then whose description the text
-    /// is; until October 6, 2026 the text area was labelled Description
-    /// too, and VoiceOver said the word twice.
+    /// is; until October 6, 2026 the text was named Description too, and
+    /// VoiceOver said the word twice.
     func testFeedInfosDescriptionIsLabelledWithTheFeedsTitle() async throws {
         let harness = try await Harness(self, label: "FeedUICommandsInfoDescription")
         let summary = try XCTUnwrap(harness.record?.feed.summary?.plainText, "the feed has no description to draw")
@@ -564,16 +581,18 @@ final class FeedUICommandsTests: XCTestCase {
             onDone: {}
         )
 
-        withHostedView(sheet, size: NSSize(width: 560, height: 680), until: {
-            self.descendants(of: $0, as: NSTextView.self).contains { $0.string == summary }
+        // Awaited: the description is written by the view's own `.task`,
+        // which runs only while this async body is suspended.
+        await withHostedView(sheet, size: NSSize(width: 560, height: 680), awaiting: {
+            self.notesPage(in: $0) != nil
         }) { hosting in
-            let textViews = descendants(of: hosting, as: NSTextView.self)
-            let description = textViews.first { $0.string == summary }
-            XCTAssertNotNil(description, "the description was not drawn as a text area")
-            XCTAssertEqual(description?.accessibilityLabel(), "Description of The Tactile Atlas")
-            XCTAssertFalse(
-                textViews.contains { $0.accessibilityLabel() == FeedWording.descriptionLabel },
-                "a text area is labelled with the heading's word alone"
+            let page = notesPage(in: hosting)
+            XCTAssertNotNil(page, "the description was not drawn as formatted text")
+            XCTAssertEqual(page.flatMap(FormattedTextFixtures.blockTexts(in:)), [summary])
+            XCTAssertEqual(page?.html.contains("<html aria-label=\"Description of The Tactile Atlas\">"), true)
+            XCTAssertEqual(
+                page?.html.contains("aria-label=\"\(FeedWording.descriptionLabel)\""), false,
+                "the text is named with the heading's word alone"
             )
         }
     }
@@ -655,12 +674,21 @@ final class FeedUICommandsTests: XCTestCase {
         }
     }
 
-    /// Return presses Show Description's Close, as Escape does, from the
-    /// text area the sheet starts in, each a key equivalent the window
-    /// offers its views before the text area sees the key; until October 6,
-    /// 2026 only Escape closed it, though the sheet's description promised
-    /// both. The key Close's shortcut does not take is caught by a view
-    /// that takes no space and is no element to VoiceOver.
+    /// Return presses Show Description's Close, as Escape does, each a key
+    /// equivalent the window offers its views; until October 6, 2026 only
+    /// Escape closed it, though the sheet's description promised both. The
+    /// key Close's shortcut does not take is caught by a view that takes no
+    /// space and is no element to VoiceOver.
+    ///
+    /// The sheet's text is formatted text since FR78's phase 4, a web view.
+    /// A web view that holds the keyboard is offered each key first, hands
+    /// it to its page, and gives it back to the app when the page does not
+    /// want it; the app then sends it to its key window, which a test's
+    /// hosted window never is. So the keys are asserted with the keyboard
+    /// outside the text, and pressed from the text only to report, in a
+    /// line of the test's output, whether they came back here
+    /// (`FEED_NOTES_KEYS`); that they close the sheet from the text is a
+    /// hand check.
     func testReturnAndEscapeCloseTheDescription() throws {
         let item = FeedItem(
             id: "guid:y",
@@ -674,17 +702,18 @@ final class FeedUICommandsTests: XCTestCase {
         let sheet = FeedItemDescriptionSheet(description: description, onClose: { closes += 1 })
 
         try withHostedView(sheet, size: NSSize(width: 560, height: 480), until: {
-            self.descendants(of: $0, as: NSTextView.self).contains { $0.string == description.text }
+            self.notesPage(in: $0) != nil
         }) { hosting in
             let window = try XCTUnwrap(hosting.window)
-            let textView = try XCTUnwrap(descendants(of: hosting, as: NSTextView.self).first { $0.string == description.text })
-            // The text area takes focus as the sheet appears; where the
-            // hosted window is slow to give it, the test gives it, since
-            // what is tested is the keys pressed from the text area.
-            if !waitUntil(timeout: 2, { window.firstResponder === textView }) {
-                window.makeFirstResponder(textView)
-            }
-            XCTAssertTrue(window.firstResponder === textView, "the text area has no focus")
+            let webView = try XCTUnwrap(notes(in: hosting)?.webView, "the description was not drawn as formatted text")
+            // The text asks for focus once, a moment after it appears
+            // (`FormattedNotesArea.focusDelay`): the test lets that moment
+            // pass, then puts the keyboard outside the text, where it stays,
+            // since a page that settles later gives focus only in the key
+            // window, which a hosted window never is.
+            _ = waitUntil(timeout: 0.6) { false }
+            window.makeFirstResponder(nil)
+            XCTAssertFalse(FormattedTextView.holdsFocus(webView), "the text holds the keyboard")
 
             guard pressKeyEquivalent(.return, in: hosting) else {
                 throw XCTSkip("This macOS hands an offscreen window no key equivalents")
@@ -692,7 +721,13 @@ final class FeedUICommandsTests: XCTestCase {
             XCTAssertTrue(waitUntil { closes == 1 }, "Return did not press Close")
 
             XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting), "nothing took Escape")
-            XCTAssertTrue(waitUntil { closes == 2 }, "Escape did not close the sheet from the text area")
+            XCTAssertTrue(waitUntil { closes == 2 }, "Escape did not close the sheet")
+
+            // From the text: reported, not asserted (see above).
+            window.makeFirstResponder(webView)
+            let taken = pressKeyEquivalent(.escape, in: hosting)
+            let cameBack = waitUntil(timeout: 3) { closes == 3 }
+            print("FEED_NOTES_KEYS from_text taken=\(taken) closed=\(cameBack) holds_focus=\(FormattedTextView.holdsFocus(webView))")
 
             let catcher = try XCTUnwrap(descendants(of: hosting, as: SilentKeyEquivalentView.self).first)
             XCTAssertEqual(catcher.frame.size, .zero, "the key's view takes space")
@@ -700,9 +735,9 @@ final class FeedUICommandsTests: XCTestCase {
         }
     }
 
-    /// Show Description… draws the text in a text area that can be read
-    /// and selected but not typed in, labelled with the item's title.
-    func testTheDescriptionIsATextAreaToRead() throws {
+    /// Show Description… draws the text as formatted text, a page to read
+    /// that holds the item's words, named with the item's title.
+    func testTheDescriptionIsFormattedTextToRead() throws {
         let item = FeedItem(
             id: "guid:x",
             title: "Night trams",
@@ -714,13 +749,14 @@ final class FeedUICommandsTests: XCTestCase {
         XCTAssertEqual(description.text, "Which routes still run after midnight.")
 
         withHostedView(FeedItemDescriptionSheet(description: description, onClose: {}), size: NSSize(width: 560, height: 480), until: {
-            !self.descendants(of: $0, as: NSTextView.self).isEmpty
+            self.notesPage(in: $0) != nil
         }) { hosting in
-            let textView = descendants(of: hosting, as: NSTextView.self).first { $0.string == description.text }
-            XCTAssertNotNil(textView, "the description's text was not drawn")
-            XCTAssertEqual(textView?.isEditable, false)
-            XCTAssertEqual(textView?.isSelectable, true)
-            XCTAssertEqual(textView?.accessibilityLabel(), FeedWording.descriptionTextLabel(title: "Night trams"))
+            let page = notesPage(in: hosting)
+            XCTAssertNotNil(page, "the description's text was not drawn")
+            XCTAssertEqual(page.flatMap(FormattedTextFixtures.blockTexts(in:)), [description.text])
+            XCTAssertEqual(page?.html.contains("<html aria-label=\"Description of Night trams\">"), true)
+            XCTAssertEqual(page?.html.contains("<input"), false, "the text can be typed in")
+            XCTAssertTrue(descendants(of: hosting, as: NSTextView.self).isEmpty, "the text is drawn a second time, as a text area")
         }
     }
 

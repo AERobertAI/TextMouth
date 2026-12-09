@@ -479,6 +479,9 @@ final class LogContentPolicyTests: XCTestCase {
         // A chapter shown without its lists and tables because its Markdown, read again, did not give the
         // reader's text (FR78's phase 3): the chapter's number and two lengths.
         "FORMATTED_WALK_MISMATCH",
+        // A web link that a test's process was asked to open, and did not (FR78's phase 4): fixed words, never the
+        // address.
+        "FORMATTED_LINK_NOT_OPENED",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was

@@ -70009,6 +70009,474 @@
         }
       }
     },
+    "bookContent.link.mailQuestion" : {
+      "comment" : "Title of an alert, asked when an email link is pressed in a book's text. %@ is the email address the link writes to, such as \"someone@example.com\". The alert's buttons are \"Cancel\" and \"Open\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هل تريد الكتابة إلى %@ في تطبيق البريد؟"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার মেইল অ্যাপে %@-কে লিখবেন?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "An %@ in deiner Mail-App schreiben?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Write to %@ in your mail app?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "¿Escribir a %@ en tu app de correo?"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "در برنامهٔ ایمیل شما به %@ نوشته شود؟"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Écrire à %@ dans votre app de messagerie ?"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לכתוב אל %@ ביישום הדואר שלך?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अपने मेल ऐप में %@ को लिखें?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tulis ke %@ di app email Anda?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scrivere a %@ nella tua app di posta?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "メールアプリで%@宛てに書きますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "메일 앱에서 %@에게 메일을 쓰겠습니까?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Schrijven naar %@ in je mailapp?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Napisać do %@ w aplikacji pocztowej?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escrever para %@ no seu app de e-mail?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Написать на адрес %@ в почтовом приложении?"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Skriva till %@ i din e-postapp?"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เขียนถึง %@ ในแอปเมลของคุณหรือไม่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "E-posta uygulamanızda %@ adresine yazılsın mı?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Написати на адресу %@ у поштовій програмі?"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اپنی میل ایپ میں %@ کو لکھیں؟"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Viết cho %@ trong ứng dụng thư của bạn?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要在邮件 App 中写信给 %@ 吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要在郵件 App 中寫信給 %@ 嗎？"
+          }
+        }
+      }
+    },
+    "bookContent.link.open" : {
+      "comment" : "Button of the alert that asks whether to open a web link in the browser, or an email link in the mail app. It opens the link.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فتح"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "খুলুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öffnen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abrir"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "باز کردن"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ouvrir"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פתח"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "खोलें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buka"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apri"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "開く"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "열기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Open"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otwórz"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abrir"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Открыть"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öppna"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปิด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aç"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відкрити"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کھولیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mở"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打開"
+          }
+        }
+      }
+    },
+    "bookContent.link.openQuestion" : {
+      "comment" : "Title of an alert, asked when a web link is pressed in a book's text. %@ is the web site's host name, such as \"example.com\". The alert's buttons are \"Cancel\" and \"Open\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هل تريد فتح %@ في المتصفح؟"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনার ব্রাউজারে %@ খুলবেন?"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ in deinem Browser öffnen?"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open %@ in your browser?"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "¿Abrir %@ en tu navegador?"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ در مرورگر شما باز شود؟"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ouvrir %@ dans votre navigateur ?"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לפתוח את %@ בדפדפן שלך?"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अपने ब्राउज़र में %@ खोलें?"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buka %@ di browser Anda?"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aprire %@ nel tuo browser?"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブラウザで%@を開きますか？"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "브라우저에서 %@을(를) 열겠습니까?"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ openen in je browser?"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otworzyć %@ w przeglądarce?"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abrir %@ no seu navegador?"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Открыть %@ в браузере?"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öppna %@ i din webbläsare?"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปิด %@ ในเบราว์เซอร์ของคุณหรือไม่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ tarayıcınızda açılsın mı?"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відкрити %@ у браузері?"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اپنے براؤزر میں %@ کھولیں؟"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mở %@ trong trình duyệt của bạn?"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要在浏览器中打开 %@ 吗？"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要在瀏覽器中打開 %@ 嗎？"
+          }
+        }
+      }
+    },
     "bookContent.menuItem.formattedText" : {
       "comment" : "Item of the Mac's Show Text As menu: the reader window shows the book's text with its formatting (headings, paragraphs, page breaks).",
       "extractionState" : "manual",
@@ -70941,6 +71409,318 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "上一部分"
+          }
+        }
+      }
+    },
+    "bookContent.settings.askBeforeOpeningLinks" : {
+      "comment" : "Title of a setting. When on, pressing a web link in a book's formatted text, or in a feed's description, first asks whether to open it in the web browser.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "السؤال قبل فتح روابط الويب"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ওয়েব লিংক খোলার আগে জিজ্ঞাসা করুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vor dem Öffnen von Weblinks fragen"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ask before opening web links"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Preguntar antes de abrir enlaces web"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پرسیدن پیش از باز کردن پیوندهای وب"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Demander avant d’ouvrir les liens web"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לשאול לפני פתיחת קישורי אינטרנט"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "वेब लिंक खोलने से पहले पूछें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tanya sebelum membuka tautan web"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chiedi prima di aprire i link web"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Webリンクを開く前に確認"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "웹 링크를 열기 전에 묻기"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Vraag voordat weblinks worden geopend"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pytaj przed otwarciem łączy internetowych"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Perguntar antes de abrir links da web"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Спрашивать перед открытием веб-ссылок"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fråga innan webblänkar öppnas"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ถามก่อนเปิดลิงก์เว็บ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Web bağlantılarını açmadan önce sor"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Запитувати перед відкриттям вебпосилань"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ویب لنکس کھولنے سے پہلے پوچھیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hỏi trước khi mở liên kết web"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开网页链接前先询问"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打開網頁連結前先詢問"
+          }
+        }
+      }
+    },
+    "bookContent.settings.askBeforeOpeningLinks.hint" : {
+      "comment" : "Hint of the \"Ask before opening web links\" setting. \"Formatted text\" is the book's text shown with its formatting; a feed's description is the text a podcast or news feed gives about itself or about an episode.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "رابط الويب في النص المنسّق أو في وصف موجز يسأل قبل أن يفتح المتصفح أو تطبيق البريد."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ফরম্যাট করা টেক্সটে বা ফিডের বিবরণে থাকা ওয়েব লিংক আপনার ব্রাউজার বা মেইল অ্যাপ খোলার আগে জিজ্ঞাসা করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein Weblink im formatierten Text oder in der Beschreibung eines Feeds fragt nach, bevor er deinen Browser oder deine Mail-App öffnet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A web link in formatted text or in a feed's description asks before it opens your browser or mail app."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un enlace web en el texto con formato o en la descripción de un canal pregunta antes de abrir tu navegador o tu app de correo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "پیوند وب در متن قالب‌بندی‌شده یا در توضیحات یک فید، پیش از باز کردن مرورگر یا برنامهٔ ایمیل شما می‌پرسد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un lien web dans le texte mis en forme ou dans la description d’un flux demande avant d’ouvrir votre navigateur ou votre app de messagerie."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קישור אינטרנט בטקסט מעוצב או בתיאור של ערוץ שואל לפני שהוא פותח את הדפדפן או את יישום הדואר שלך."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "फ़ॉर्मैट किए गए टेक्स्ट में या किसी फ़ीड के विवरण में मौजूद वेब लिंक आपका ब्राउज़र या मेल ऐप खोलने से पहले पूछता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tautan web di teks berformat atau di deskripsi feed akan bertanya sebelum membuka browser atau app email Anda."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un link web nel testo formattato o nella descrizione di un feed chiede conferma prima di aprire il tuo browser o la tua app di posta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "書式付きテキストやフィードの説明にあるWebリンクは、ブラウザやメールアプリを開く前に確認します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "서식 있는 텍스트나 피드의 설명에 있는 웹 링크는 브라우저나 메일 앱을 열기 전에 묻습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een weblink in opgemaakte tekst of in de beschrijving van een feed vraagt het eerst voordat je browser of mailapp wordt geopend."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Łącze internetowe w tekście sformatowanym lub w opisie kanału pyta, zanim otworzy przeglądarkę lub aplikację pocztową."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um link da web no texto formatado ou na descrição de um feed pergunta antes de abrir seu navegador ou seu app de e-mail."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Веб-ссылка в форматированном тексте или в описании ленты спрашивает, прежде чем открыть браузер или почтовое приложение."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En webblänk i formaterad text eller i ett flödes beskrivning frågar innan den öppnar din webbläsare eller e-postapp."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ลิงก์เว็บในข้อความที่จัดรูปแบบหรือในคำอธิบายของฟีดจะถามก่อนเปิดเบราว์เซอร์หรือแอปเมลของคุณ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Biçimlendirilmiş metindeki veya bir beslemenin açıklamasındaki web bağlantısı, tarayıcınızı ya da e-posta uygulamanızı açmadan önce sorar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Вебпосилання у форматованому тексті або в описі стрічки запитує, перш ніж відкрити браузер чи поштову програму."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فارمیٹ شدہ متن میں یا کسی فیڈ کی تفصیل میں موجود ویب لنک آپ کا براؤزر یا میل ایپ کھولنے سے پہلے پوچھتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Liên kết web trong văn bản có định dạng hoặc trong mô tả của nguồn cấp sẽ hỏi trước khi mở trình duyệt hoặc ứng dụng thư của bạn."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "带格式文本或订阅源说明中的网页链接，在打开浏览器或邮件 App 之前会先询问。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "格式化文字或訂閱源說明中的網頁連結，在打開瀏覽器或郵件 App 之前會先詢問。"
           }
         }
       }

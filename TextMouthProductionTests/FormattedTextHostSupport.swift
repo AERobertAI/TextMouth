@@ -36,6 +36,12 @@ final class FormattedTextHost {
     /// keyboard focus. The window never becomes key, so the request is
     /// counted and not carried out.
     private(set) var focusRequests = 0
+    /// Whether the test says Ask before opening web links is on.
+    var asksBeforeOpeningLinks = true
+    /// Each address the coordinator asked to have opened outside TextMouth.
+    /// The host records them and opens nothing: no test opens a browser or
+    /// a mail app.
+    private(set) var opened: [URL] = []
 
     /// A host of `chapters` in a window of `size`.
     init(chapters: [Chapter], size: NSSize = NSSize(width: 700, height: 500)) {
@@ -61,6 +67,43 @@ final class FormattedTextHost {
         coordinator.windowIsActive = { [weak self] in self?.windowIsActive ?? false }
         coordinator.onSettled = { [weak self] follows in self?.settled.append(follows) }
         coordinator.takeKeyboardFocus = { [weak self] in self?.focusRequests += 1 }
+        // The seam of every way out of the view: a recorder.
+        coordinator.links = FormattedTextCoordinator.Links(
+            asksFirst: { [weak self] in self?.asksBeforeOpeningLinks ?? true },
+            open: { [weak self] url in self?.opened.append(url) }
+        )
+    }
+
+    /// Shows `text`, a text of its own with no reader (a feed's notes),
+    /// named `name` for VoiceOver, and waits for its page to settle, as
+    /// `load(_:)` does for a book's place.
+    @discardableResult
+    func showText(
+        _ text: Chapter,
+        structure: MarkdownStructure?,
+        name: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async -> Bool {
+        let before = settled.count
+        coordinator.showText(text, structure: structure, name: name)
+        return await settles(after: before, file: file, line: line)
+    }
+
+    /// Waits for a page to settle after the `before` that had, failing the
+    /// test, and returning false, when none settles (WebKit did not load in
+    /// this test host) or none could be shown (the content rules did not
+    /// compile, or WebKit failed the load).
+    private func settles(after before: Int, file: StaticString, line: UInt) async -> Bool {
+        let loaded = await wait { self.settled.count > before }
+        XCTAssertTrue(loaded, "No formatted page settled: WebKit did not load in this test host", file: file, line: line)
+        let shown = coordinator.problem != .cannotShow
+        XCTAssertTrue(
+            shown,
+            "No formatted page could be shown: the content rules did not compile, or WebKit failed the load",
+            file: file, line: line
+        )
+        return loaded && shown
     }
 
     /// Waits, up to `seconds` (scaled for the machine), until `condition`
@@ -83,15 +126,16 @@ final class FormattedTextHost {
     func load(_ place: ReaderSpokenPlace, file: StaticString = #filePath, line: UInt = #line) async -> Bool {
         let before = settled.count
         coordinator.show(place)
-        let loaded = await wait { self.settled.count > before }
-        XCTAssertTrue(loaded, "No formatted page settled: WebKit did not load in this test host", file: file, line: line)
-        let shown = coordinator.problem != .cannotShow
-        XCTAssertTrue(
-            shown,
-            "No formatted page could be shown: the content rules did not compile, or WebKit failed the load",
-            file: file, line: line
+        return await settles(after: before, file: file, line: line)
+    }
+
+    /// Runs `body`, a function body, in the script's world of the page, as
+    /// the coordinator calls the script; nil when the call fails.
+    @discardableResult
+    func script(_ body: String, _ arguments: [String: Any] = [:]) async -> Any? {
+        try? await coordinator.webView.callAsyncJavaScript(
+            body, arguments: arguments, in: nil, contentWorld: FormattedTextLockdown.world
         )
-        return loaded && shown
     }
 
     /// Takes the web view out of its window and closes the window.

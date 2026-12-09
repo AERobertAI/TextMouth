@@ -30,6 +30,8 @@ struct FormattedTextArea: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        // The question a pressed web link asks (FR78's phase 4).
+        .formattedTextLinkQuestion(of: coordinator)
         .onAppear {
             coordinator.follow(viewModel)
             if takesFocus { coordinator.focusSpokenBlock() }
@@ -100,8 +102,9 @@ struct FormattedTextView: NSViewRepresentable {
 
     /// Whether a Return pressed while `responder` has the keyboard is the
     /// formatted text's: `responder` is a formatted text's web view, or one
-    /// of WebKit's views inside it, and the page's focus is on Previous part
-    /// or Next part, which WebKit presses with Return. The app's key monitor
+    /// of WebKit's views inside it, and the page's focus is on Previous part,
+    /// Next part, or a web link, which WebKit presses with Return
+    /// (`FormattedTextCoordinator.pageTakesReturn`). The app's key monitor
     /// then leaves Return to the page (`KeyboardShortcutManager`), though
     /// Open Selected Book has it in every other place.
     static func takesReturn(_ responder: NSResponder?) -> Bool {
@@ -110,6 +113,6 @@ struct FormattedTextView: NSViewRepresentable {
             view = inner.superview
         }
         let coordinator = (view as? WKWebView)?.navigationDelegate as? FormattedTextCoordinator
-        return coordinator?.partButtonHasFocus == true
+        return coordinator?.pageTakesReturn == true
     }
 }

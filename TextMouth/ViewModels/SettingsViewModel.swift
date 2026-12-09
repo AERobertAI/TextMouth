@@ -384,6 +384,15 @@ final class SettingsViewModel: ObservableObject {
     @AppStorage var playsFromVoiceOverPlace: Bool {
         didSet { syncToConfig() }
     }
+    /// Ask before opening web links (FR78's phase 4): whether a web link in
+    /// formatted text, or in a feed's description, asks before it opens the
+    /// browser or the mail app. On by default, and portable. It is read as a
+    /// link is pressed, so nothing is published; its key is the one the
+    /// feed sheets read from the preferences
+    /// (`FormattedTextLinkPolicy.asksFirstKey`).
+    @AppStorage var asksBeforeOpeningWebLinks: Bool {
+        didSet { syncToConfig() }
+    }
     /// Move VoiceOver to the spoken paragraph (FR78): whether VoiceOver,
     /// while it is in the book's text, moves on with the speech. Off by
     /// default. Like `bookContentMode` it is kept on this device alone, so
@@ -687,6 +696,7 @@ final class SettingsViewModel: ObservableObject {
         _bookContentMode = Published(initialValue: BookContentMode.preference.read(from: userDefaults))
         _highlightsEachWord = AppStorage(wrappedValue: true, "highlightsEachWord", store: userDefaults)
         _playsFromVoiceOverPlace = AppStorage(wrappedValue: false, "playsFromVoiceOverPlace", store: userDefaults)
+        _asksBeforeOpeningWebLinks = AppStorage(wrappedValue: true, FormattedTextLinkPolicy.asksFirstKey, store: userDefaults)
         _movesVoiceOverToSpokenParagraph = Published(
             initialValue: FormattedTextFollowPolicy.movesVoiceOverPreference.read(from: userDefaults)
         )
@@ -855,6 +865,7 @@ final class SettingsViewModel: ObservableObject {
         config.saysPageInWhereAmI = saysPageInWhereAmI
         config.highlightsEachWord = highlightsEachWord
         config.playsFromVoiceOverPlace = playsFromVoiceOverPlace
+        config.asksBeforeOpeningWebLinks = asksBeforeOpeningWebLinks
         writeServicePreferences(into: &config)
         // Preserve dataDirectoryPath — it's managed by the Storage settings tab
         config.dataDirectoryPath = ConfigService.AppConfig.currentDataDirectoryPath
@@ -959,6 +970,7 @@ final class SettingsViewModel: ObservableObject {
             adopt(config.saysPageInWhereAmI, into: \.saysPageInWhereAmI)
             adopt(config.highlightsEachWord, into: \.highlightsEachWord)
             adopt(config.playsFromVoiceOverPlace, into: \.playsFromVoiceOverPlace)
+            adopt(config.asksBeforeOpeningWebLinks, into: \.asksBeforeOpeningWebLinks)
             shortcutsWereRepaired = adoptServicePreferences(from: config)
             requestDataDirectoryMove(to: config.dataDirectoryPath)
         }

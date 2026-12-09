@@ -29,8 +29,12 @@ import TextMouthParsers
 /// - A paragraph that is one picture is a `figure`, and a paragraph that a
 ///   heading of the chapter names (a contents entry's place) is a heading,
 ///   as in `FormattedChapterWriter`.
-/// - A link shows as its text until phase 4, and raw HTML is not shown at
-///   all, as the reading text leaves it out.
+/// - A web link (`FormattedTextLinkPolicy.webLink`: an `http`, `https`, or
+///   `mailto` address) is a link, an `a` with its address, around its own
+///   text inside its block, so VoiceOver's link commands find it by its
+///   words; the block's text, id, and place in the map are as without it.
+///   Every other link shows as its text until phase 5, and raw HTML is not
+///   shown at all, as the reading text leaves it out.
 /// - A window that cuts a list writes the items it holds, numbered as in
 ///   the whole list; an element with nothing in the window is left out.
 /// - A page break between two blocks stands before the second one where
@@ -228,7 +232,7 @@ enum FormattedMarkdownWriter {
             }
 
             var role: Role
-            /// Its end tag; empty for a span that has no element (a link, until phase 4).
+            /// Its end tag; empty for a span that has no element (a link that is no web link).
             var closer: String
         }
 
@@ -349,9 +353,18 @@ enum FormattedMarkdownWriter {
                 push("<del>", "</del>") // l10n: no (markup)
             case .inlineCode:
                 push("<code>", "</code>") // l10n: no (markup)
-            case .link, .image:
-                // A link is its text until phase 4, and a picture is its
-                // words: alone in a paragraph, the paragraph is a `figure`.
+            case .link(let destination):
+                // A web link is a link the page shows and VoiceOver finds;
+                // its address is written as the rules read it, never as
+                // the book spelled it. Any other link is its text.
+                if let link = FormattedTextLinkPolicy.webLink(to: destination) {
+                    push("<a href=\"\(XMLEscaping.attribute(link.url.absoluteString))\">", "</a>") // l10n: no (markup)
+                } else {
+                    push("", "")
+                }
+            case .image:
+                // A picture is its words: alone in a paragraph, the
+                // paragraph is a `figure`.
                 push("", "")
             }
         }

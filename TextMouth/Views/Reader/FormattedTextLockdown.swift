@@ -99,7 +99,9 @@ enum FormattedTextLockdown {
 
     /// Whether the view may make the navigation to `url`: only its own load
     /// of its own page. A link, a form, a redirect, and a new window are all
-    /// refused (web links are FR78's phase 4).
+    /// refused. A pressed web link is refused like the rest: the view goes
+    /// nowhere, and the link is asked about and opened outside TextMouth
+    /// (`FormattedTextCoordinator.linkPressed`, FR78's phase 4).
     nonisolated static func allowsNavigation(to url: URL?, isOwnLoad: Bool) -> Bool {
         isOwnLoad && url != nil && url == pageURL
     }

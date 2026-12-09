@@ -33,6 +33,9 @@ enum FormattedTextScript {
     ///   rule, a table's cells are ruled, and code is in the system's
     ///   fixed-width font. A paragraph inside a list's item or a quotation
     ///   stands closer to its neighbors than one of the body.
+    /// - A web link (phase 4) has no touch-and-hold menu on the iPhone
+    ///   (`-webkit-touch-callout`), as the script gives it no right-click
+    ///   menu on the Mac: pressing it, which asks first, is its one way out.
     static let styleSheet = """
     :root{color-scheme:light dark}\
     html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
@@ -49,6 +52,7 @@ enum FormattedTextScript {
     pre code{font-size:1em}\
     table{border-collapse:collapse;margin:0 0 1em}\
     th,td{border:1px solid GrayText;padding:.25em .5em;text-align:start;vertical-align:top}\
+    a{-webkit-touch-callout:none}\
     [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}\
     [role=doc-pagebreak]{display:inline-block;margin:0 .4em;padding:0 .4em;border:1px solid GrayText;\
     border-radius:4px;font:-apple-system-footnote;color:GrayText;white-space:nowrap}\
@@ -73,7 +77,7 @@ enum FormattedTextScript {
     static let nextPartID = "tm-next-part" // l10n: no (an element id)
 
     /// The script. The app calls five functions of `textmouth` in the
-    /// script's world, and the script posts six kinds of message.
+    /// script's world, and the script posts seven kinds of message.
     ///
     /// Functions:
     /// - `setup(map)`: pairs the writer's map (each block's start and length
@@ -103,15 +107,23 @@ enum FormattedTextScript {
     ///   (`detail` 2).
     /// - `click`: a block was clicked once (`detail` 1). The app takes it for
     ///   a press only where VoiceOver's press, or a tap of a double tap,
-    ///   comes as a plain click: on the iPhone.
+    ///   comes as a plain click: on the iPhone. A click on a link inside a
+    ///   block is neither: it presses the link, which the page's navigation
+    ///   reports to the app, and never plays from the block.
     /// - `focus`: keyboard focus, and so VoiceOver's cursor, came to a block
     ///   (-1 for anything else in the page).
+    /// - `linkfocus`: sent after `focus` when the focus is on a link, with
+    ///   the link's block: Return then presses the link.
     /// - `blur`: the page lost focus.
     /// - `scroll`: the person scrolled the page (not this script), at most
     ///   once a second.
     /// - `part`: Previous part (`block` -1) or Next part (`block` 1) was
     ///   pressed, by a click of any kind: the buttons are buttons, so
     ///   VoiceOver's press, a click, and a tap all press them.
+    ///
+    /// A right click (or Control-click) on a link shows no menu: the script
+    /// cancels the link's `contextmenu`, so no menu offers to open or
+    /// download the link without the question, which pressing it asks.
     ///
     /// A text block's words may be several text nodes: a page break parts
     /// them, and WebKit's parser splits a long run of text. The script takes
@@ -178,6 +190,8 @@ enum FormattedTextScript {
           blocks.push({element: element, start: map[2 * index], length: text.length, nodes: text.nodes});
           // A listener of its own gives the block accessibility's press.
           element.addEventListener('click', (event) => {
+            // A click on a link presses the link, and plays nothing.
+            if (linkOf(event.target)) { return; }
             if (event.detail === 0 || event.detail === 2) {
               post('activate', index);
             } else if (event.detail === 1) {
@@ -322,7 +336,20 @@ enum FormattedTextScript {
         return blockOf(document.elementFromPoint(x, y));
       }
 
-      document.addEventListener('focusin', (event) => post('focus', blockOf(event.target)));
+      // The link that holds a node of the page, or null.
+      function linkOf(node) {
+        return node instanceof Element ? node.closest('a[href]') : null;
+      }
+
+      document.addEventListener('focusin', (event) => {
+        const block = blockOf(event.target);
+        post('focus', block);
+        if (linkOf(event.target)) { post('linkfocus', block); }
+      });
+      // A link's own menu is never shown: pressing the link asks first.
+      document.addEventListener('contextmenu', (event) => {
+        if (linkOf(event.target)) { event.preventDefault(); }
+      });
       window.addEventListener('blur', () => post('blur', -1));
       window.addEventListener('scroll', () => {
         const now = performance.now();

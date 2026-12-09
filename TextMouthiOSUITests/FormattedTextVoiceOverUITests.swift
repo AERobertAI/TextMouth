@@ -15,10 +15,11 @@ import XCTest
 /// press Play, which sounds, so they also need the runner's leave to sound (`requireSound`). No train, suite, or command on
 /// the development Mac runs them.
 ///
-/// Every call is written as it returns, on a line that begins `VOPROBE formatted-hold` or `VOPROBE formatted-follow`
-/// (`VoiceOverProbeRecord`), so the job's log keeps what VoiceOver said even where a test fails or never ends. What no test
-/// here can do is press with VoiceOver: the service moves VoiceOver and reads its words, and has no call for a double tap
-/// or the two-finger double tap, so Play from VoiceOver's place and a paragraph's activation stay hand checks.
+/// Every call is written as it returns, on a line that begins `VOPROBE` and the test's place (`formatted-hold`,
+/// `formatted-follow`, `formatted-structure`, `formatted-links`; `VoiceOverProbeRecord`), so the job's log keeps what
+/// VoiceOver said even where a test fails or never ends. The service moves VoiceOver and reads its words, and has no call
+/// for a double tap or the two-finger double tap, so Play from VoiceOver's place and a paragraph's activation stay hand
+/// checks; the links test tries the element's own `doubleTap()` instead.
 final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
     /// The first word of each paragraph of the book, which no other paragraph holds: how a test tells which paragraph
     /// VoiceOver is on from its words.
@@ -323,5 +324,97 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         XCTAssertNotNil(end, "VoiceOver never reached the book's last paragraph:\n\(lines)")
         let missed = Self.structureParts.filter { part in !heard.contains { $0.contains(part) } }
         XCTAssertEqual(missed, [], "VoiceOver passed over parts of the book:\n\(lines)")
+    }
+
+    // MARK: - Web Links (FR78's Phase 4)
+
+    /// The links test's book, its file's name without the extension.
+    static let linksTitle = "VoiceOver Links Sample"
+
+    /// The words of the links book's one link, which name it for VoiceOver.
+    static let linkWords = "the harbour site"
+
+    /// The links test's book: a Markdown file whose second paragraph holds one web link, to example.com, between words of
+    /// its own, so the log shows how VoiceOver reads the paragraph around the link.
+    static let linksText = """
+    Links sample opens here.
+
+    Read [\(linkWords)](https://example.com/harbour) before you sail.
+
+    Links sample ends here.
+
+    """
+
+    /// The question the link's press asks: the alert's title (`BookContentWording.openLinkQuestion`).
+    static let linkQuestion = "Open example.com in your browser?"
+
+    /// The question's Cancel, the one button the test presses.
+    static let cancelTitle = "Cancel"
+
+    /// The most moves the links test makes to reach the link: the reader's controls above the text, then a few stops.
+    static let linkMoves = 30
+
+    /// FR78 phase 4's "to try", on GitHub: VoiceOver walks to the web link in a book's formatted text, a double tap on the
+    /// link asks the question, and Cancel closes it with nothing opened. Every call is written as a `VOPROBE
+    /// formatted-links` line, so a run shows how VoiceOver reads the link, what it says for the question and its buttons,
+    /// and where it is after Cancel. The book is never played.
+    ///
+    /// The service has no press of its own, so the link and Cancel are pressed by the element's `doubleTap()`, which with
+    /// VoiceOver on should be VoiceOver's double tap: unproven before this test's first run. A double tap presses what
+    /// VoiceOver is on, wherever it lands, so Cancel is double-tapped only while VoiceOver's last words name it, and Open,
+    /// which would leave TextMouth for the browser, is never pressed.
+    func testADoubleTapOnALinkAsksUnderVoiceOver() throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] == "1", VoiceOverProbeUITests.skipReason
+        )
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let record = VoiceOverProbeRecord(place: "formatted-links", budget: VoiceOverProbeUITests.budget)
+        let service = XCUIDevice.shared.voiceOverService
+        try XCTSkipIf(service.isEnabled, VoiceOverProbeUITests.alreadyOnReason)
+        let book = try writeFileToSend(named: "\(Self.linksTitle).md", data: Data(Self.linksText.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: book)
+        try press(try showTextAsButton(in: app), expecting: "Formatted text", in: app)
+        let link = app.webViews.firstMatch.links[Self.linkWords]
+        XCTAssertTrue(link.waitForExistence(timeout: Self.patience), "The formatted text holds no link:\n\(app.debugDescription)")
+        turnVoiceOverOffAtTheEnd(service, record: record)
+        guard record.action("enable", { try service.enable() }) else {
+            throw VoiceOverDidNotStart(lines: record.lines)
+        }
+        let lines = { record.lines.joined(separator: "\n") }
+
+        // To the link, every move's words written.
+        let onLink = moveForward(service, record: record, limit: Self.linkMoves) { $0.contains(Self.linkWords) }
+        guard onLink != nil else {
+            XCTFail("VoiceOver never reached the link:\n\(lines())")
+            return
+        }
+
+        // The press, and the question: what VoiceOver says for it, then for each of its parts up to Cancel.
+        record.action("doubleTap the link") { link.doubleTap() }
+        let alert = app.alerts.firstMatch
+        let asked = alert.waitForExistence(timeout: 10)
+        record.note("question shown \(asked), titled \"\(asked ? alert.label : "")\"")
+        guard asked else {
+            XCTFail("A double tap on the link asked nothing:\n\(lines())")
+            return
+        }
+        XCTAssertEqual(alert.label, Self.linkQuestion)
+        var words = record.speech("currentSpeech at the question") { try service.currentSpeech() }
+        if words?.hasPrefix(Self.cancelTitle) != true {
+            words = record.moveForward(service, untilWordsBegin: Self.cancelTitle, limit: 4)
+        }
+        guard words?.hasPrefix(Self.cancelTitle) == true else {
+            XCTFail("VoiceOver never reached the question's Cancel, so nothing was pressed:\n\(lines())")
+            return
+        }
+
+        // Cancel: the question goes, nothing opens, and VoiceOver's place is written.
+        record.action("doubleTap Cancel") { alert.buttons[Self.cancelTitle].doubleTap() }
+        let closed = alert.waitForNonExistence(timeout: 10)
+        record.note("question closed \(closed), TextMouth in front \(app.state == .runningForeground)")
+        XCTAssertTrue(closed, "Cancel left the question open:\n\(lines())")
+        XCTAssertEqual(app.state, .runningForeground, "Something opened outside TextMouth:\n\(lines())")
+        record.speech("currentSpeech after Cancel") { try service.currentSpeech() }
+        _ = wordsWhereVoiceOverIs(service, record: record)
     }
 }

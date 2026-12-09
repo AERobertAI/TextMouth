@@ -606,6 +606,16 @@ struct PlaybackSettingsView: View {
                         set: { settingsViewModel.playsFromVoiceOverPlace = $0 }
                     )
                 )
+                // Web links (phase 4), in a book's formatted text and in a
+                // feed's description.
+                hintedToggle(
+                    BookContentWording.askBeforeOpeningLinksTitle,
+                    hint: BookContentWording.askBeforeOpeningLinksHint,
+                    isOn: Binding(
+                        get: { settingsViewModel.asksBeforeOpeningWebLinks },
+                        set: { settingsViewModel.asksBeforeOpeningWebLinks = $0 }
+                    )
+                )
             } header: {
                 Text(BookContentWording.settingsSection)
             }

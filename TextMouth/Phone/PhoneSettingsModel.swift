@@ -369,6 +369,16 @@ struct PhoneSettingsSwitch: Sendable {
         )
     }
 
+    /// Under Reading: Ask before opening web links, in formatted text and
+    /// in a feed's description (FR78's phase 4).
+    static var askBeforeOpeningLinks: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(
+            title: BookContentWording.askBeforeOpeningLinksTitle,
+            hint: BookContentWording.askBeforeOpeningLinksHint,
+            showsHintAsCaption: true
+        )
+    }
+
     /// Under Reading: the phone's own (FR54).
     static var hideSkipButtons: PhoneSettingsSwitch {
         PhoneSettingsSwitch(

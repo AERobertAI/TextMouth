@@ -121,12 +121,12 @@ struct PhoneFeedInfoSheet: View {
             .accessibilityLabel(SentenceWording.commaJoined([name, value]))
     }
 
-    /// The feed's description under its heading, in a text area labelled with the feed's title, as the Mac's is.
+    /// The feed's description under its heading, as formatted text named with the feed's title, as the Mac's is.
     @ViewBuilder
     private func description(of feed: Feed) -> some View {
-        if let summary = feed.summary?.plainText, !summary.isEmpty {
+        if let notes = feed.descriptionNotes {
             Section {
-                ReadOnlyTextArea(text: summary, label: FeedWording.descriptionTextLabel(title: feed.title))
+                FormattedNotesArea(notes: notes)
                     .frame(minHeight: 160)
             } header: {
                 Text(FeedWording.descriptionLabel)

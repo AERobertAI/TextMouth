@@ -274,6 +274,12 @@ final class PhoneSettingsModelTests: XCTestCase {
                     + "a two-finger double tap plays from VoiceOver's paragraph.",
                 true
             ),
+            // Web links (FR78's phase 4).
+            (
+                .askBeforeOpeningLinks, "Ask before opening web links", "Ask before opening web links",
+                "A web link in formatted text or in a feed's description asks before it opens your browser or mail app.",
+                true
+            ),
             (
                 .hideSkipButtons, "Hide skip buttons from VoiceOver", "Hide skip buttons from VoiceOver",
                 "Adjusting Play makes the same moves.", true
