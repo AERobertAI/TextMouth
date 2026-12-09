@@ -158,8 +158,7 @@ extension AudioPitchTapCounts: CustomStringConvertible {
     /// Every count on one line, for a test's failure and the log.
     var description: String {
         let jump = latestJumpTarget.map { String(format: "%.3f", $0) } ?? "none" // l10n: no (debug log text)
-        // l10n: no (debug log text)
-        return "prepares \(prepares), unprepares \(unprepares), bypassed \(bypassedPrepares); \(sampleRate) Hz, \(channelCount) channels, \(maxFrames) frames at most, latency \(latencyFrames); rendered \(renderedCalls) calls, \(renderedFrames) frames, passed through \(passedThroughCalls); resets \(resets), latest to \(jump), furthest \(String(format: "%.3f", furthestTime)) s; failed fetches \(failedFetches), failed renders \(failedRenders), short pulls \(shortPulls), unpulled \(unpulledFetches); finalized \(isFinalized)"
+        return "prepares \(prepares), unprepares \(unprepares), bypassed \(bypassedPrepares); \(sampleRate) Hz, \(channelCount) channels, \(maxFrames) frames at most, latency \(latencyFrames); rendered \(renderedCalls) calls, \(renderedFrames) frames, passed through \(passedThroughCalls); resets \(resets), latest to \(jump), furthest \(String(format: "%.3f", furthestTime)) s; failed fetches \(failedFetches), failed renders \(failedRenders), short pulls \(shortPulls), unpulled \(unpulledFetches); finalized \(isFinalized)" // l10n: no (debug log text)
     }
 }
 
@@ -481,8 +480,7 @@ private func startRendering(
     guard format.mFormatID == kAudioFormatLinearPCM, isFloat, isNonInterleaved, format.mBitsPerChannel == 32,
           format.mChannelsPerFrame > 0, format.mSampleRate > 0, maxFrames > 0
     else {
-        // l10n: no (debug log text)
-        return "a format the unit does not take (flags \(format.mFormatFlags), \(format.mBitsPerChannel) bits, \(format.mChannelsPerFrame) channels, \(maxFrames) frames)"
+        return "a format the unit does not take (flags \(format.mFormatFlags), \(format.mBitsPerChannel) bits, \(format.mChannelsPerFrame) channels, \(maxFrames) frames)" // l10n: no (debug log text)
     }
     /// Sets the unit's `property` in `scope` to `value`, or says that
     /// setting `name` failed.
