@@ -103,3 +103,17 @@ The feed, OPML, and SSML code use it:
 
 One copy is left: BrailleFileWriter.escaped (Services/BrailleFileWriter.swift, for the PEF's head), which could use it (an open follow-up in the TODO, from team export).
 The PEF's version leaves out a vertical tab or a form feed where XMLEscaping writes a space.
+
+## Handing one buffer to an audio converter
+<!-- id: one-buffer-audio-converter; keys: AVAudioConverter, convert(to:error:), haveData, endOfStream, noDataNow, resample; src: TextMouth/Services/ChapterNameTranscriber.swift, TextMouth/Services/AudioEngineRecordingBackend.swift -->
+
+`SpeechAnalyzerEngine.converted(_:to:fileName:)` (Services/ChapterNameTranscriber.swift) and the recording backend's `atFileRate(_:state:)` (Services/AudioEngineRecordingBackend.swift) each size an output buffer, hand an `AVAudioConverter` one buffer once, and read its failure.
+They differ in the end: `.endOfStream` for the whole stretch, `.noDataNow` for a take that goes on.
+About 15 lines could be one helper that takes that status (found by fmt63d2check).
+
+## Reading a book's language
+<!-- id: reading-books-language; keys: dc:language, language code, ISO 639-2, three-letter code, ArticleLanguage, ChapterNameRules.languageCode; src: TextMouth/Parsers/ChapterNameRules.swift, TextMouth/Models/LeadingArticles.swift -->
+
+`ChapterNameRules.languageCode(of:)` and `locale(forLanguage:)` (Parsers/ChapterNameRules.swift) and `ArticleLanguage.init(metadataLanguage:)` (Models/LeadingArticles.swift) each read a book's `dc:language`: a tag, a region, and the three-letter codes of ISO 639-2.
+Both keep a table of the languages' codes, one for the label words of chapter names and one for the articles of titles.
+About 20 lines could be one reader of a language tag (found by fmt63d2check).
