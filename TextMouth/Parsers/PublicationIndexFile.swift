@@ -62,7 +62,7 @@ package enum PublicationIndexFile: Equatable, Sendable {
     /// The root element and namespace of an EPUB's container.
     private static let containerRoot = (name: "container", namespace: "urn:oasis:names:tc:opendocument:xmlns:container")
     /// The root element and namespace of an Office Open XML package's content types.
-    private static let contentTypesRoot = (name: "Types", namespace: "http://schemas.openxmlformats.org/package/2006/content-types")
+    private static let contentTypesRoot = (name: "Types", namespace: "http://schemas.openxmlformats.org/package/2006/content-types") // l10n: no (an XML element name, not interface text)
     /// The root element and namespace of an OpenDocument package's manifest.
     private static let manifestRoot = (name: "manifest", namespace: "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0")
     /// The folder that holds an EPUB's container and an OpenDocument file's manifest.
