@@ -208,7 +208,7 @@ struct PhoneVoiceSheet: View {
     private var audioSliders: some View {
         Section {
             Slider(
-                value: Binding(get: { shown.audioSpeed }, set: { setAudioSpeed($0) }),
+                value: Binding(get: { shown.audioSpeed }, set: { speed in changeQuietly { reader.setAudioSpeed(speed) } }),
                 in: AudioSpeed.range,
                 step: AudioSpeed.fineStep
             ) {
@@ -217,7 +217,7 @@ struct PhoneVoiceSheet: View {
             .accessibilityValue(AudioSpeed.spokenLabel(for: shown.audioSpeed))
             .accessibilityHint(AudioSpeed.stepHint(AudioSpeed.fineStep))
             Slider(
-                value: Binding(get: { shown.audioPitch }, set: { setAudioPitch($0) }),
+                value: Binding(get: { shown.audioPitch }, set: { pitch in changeQuietly { reader.setAudioPitch(pitch) } }),
                 in: AudioPitch.range,
                 step: AudioPitch.step
             ) {
@@ -343,10 +343,7 @@ struct PhoneVoiceSheet: View {
     private func setSpeed(_ requested: Double) {
         let delta = PhoneVoiceModel.steppedSpeed(requested) - reader.speechService.wordsPerMinute
         guard abs(delta) >= 1 else { return }
-        VoiceOverAnnouncer.collectingAnnouncements {
-            reader.adjustSpeed(delta: delta)
-        }
-        shown = Shown(reader)
+        changeQuietly { reader.adjustSpeed(delta: delta) }
     }
 
     /// Sets a text book's pitch, as the Mac's slider does, its spoken pitch
@@ -354,27 +351,15 @@ struct PhoneVoiceSheet: View {
     private func setPitch(_ requested: Double) {
         let pitch = PhoneVoiceModel.steppedPitch(requested)
         guard abs(pitch - reader.speechService.pitchMultiplier) >= 0.05 else { return }
-        VoiceOverAnnouncer.collectingAnnouncements {
-            reader.adjustPitch(to: pitch)
-        }
-        shown = Shown(reader)
+        changeQuietly { reader.adjustPitch(to: pitch) }
     }
 
-    /// Sets an audiobook's speed through the reader's own setter, as the
-    /// Mac's slider does, its spoken speed left to the slider's value.
-    private func setAudioSpeed(_ requested: Double) {
-        VoiceOverAnnouncer.collectingAnnouncements {
-            reader.setAudioSpeed(requested)
-        }
-        shown = Shown(reader)
-    }
-
-    /// Sets an audiobook's pitch through the reader's own setter (FR81), as
-    /// the speed is set, its spoken pitch left to the slider's value.
-    private func setAudioPitch(_ requested: Double) {
-        VoiceOverAnnouncer.collectingAnnouncements {
-            reader.setAudioPitch(requested)
-        }
+    /// Runs a slider's `change` on the reader, keeping back what the reader
+    /// says, as VoiceOver reads the slider's new value itself, and reads the
+    /// settings again. An audiobook's sliders call the reader's own setters
+    /// through it (`setAudioSpeed(_:)`, `setAudioPitch(_:)`), as the Mac's do.
+    private func changeQuietly(_ change: () -> Void) {
+        VoiceOverAnnouncer.collectingAnnouncements(during: change)
         shown = Shown(reader)
     }
 
