@@ -17,11 +17,11 @@ import ZIPFoundation
 ///   2,204 (an EPUB); the test data's largest holds 48 (a deck). A hostile
 ///   archive can declare millions, so every lookup in it would cost more
 ///   than the book is worth.
-/// - `maximumInflatedBytes`, 2 GB, the same as the limit for an archive of
-///   books without audio (`ArchiveLimits.otherArchiveExpansion`). The most
-///   one package measured, once unpacked, is 103 MB (an EPUB of 2,204
-///   entries); the test data's largest is 0.8 MB. Hashing a package at that
-///   limit inflates and digests 2 GB, which takes seconds, never minutes.
+/// - `maximumInflatedBytes`, 2 GB, the limit for an archive of books
+///   without audio (`ArchiveLimits.otherArchiveExpansion`), taken from it.
+///   The most one package measured, once unpacked, is 103 MB (an EPUB of
+///   2,204 entries); the test data's largest is 0.8 MB. Hashing a package at
+///   that limit inflates and digests 2 GB, which takes seconds, never minutes.
 package struct PackageLimits: Equatable, Sendable {
     /// The most entries (files, folders, and links) a package may hold.
     package var maximumEntries: Int
@@ -35,7 +35,10 @@ package struct PackageLimits: Equatable, Sendable {
     }
 
     /// The documented limits every package is held to.
-    package static let standard = PackageLimits(maximumEntries: 20_000, maximumInflatedBytes: 2_000_000_000)
+    package static let standard = PackageLimits(
+        maximumEntries: 20_000,
+        maximumInflatedBytes: ArchiveLimits.standard.otherArchiveExpansion
+    )
 
     /// The limits packages are held to: `standard`, unless a test binds
     /// smaller ones with `PackageLimits.$current.withValue(_:operation:)`,
@@ -52,13 +55,15 @@ package struct PackageLimits: Equatable, Sendable {
 package enum PackageGuard {
 
     /// Admits `archive`, or refuses it when it holds more entries, or declares
-    /// more once unpacked, than `limits` allow. The central directory is read
-    /// only as far as the first entry past a limit, so an archive that
-    /// declares millions of entries costs no more than the limit does, and
-    /// nothing is inflated. A package whose entries lie about their sizes is
-    /// held to what they declare by the reading that follows
-    /// (`ArchiveEntryReader.stream(_:in:consume:)`), so what is inflated
-    /// never passes what was admitted here.
+    /// more once unpacked, than `limits` allow. This walk reads the central
+    /// directory only as far as the first entry past a limit, and inflates
+    /// nothing. It counts what the entries declare, so an entry that lies
+    /// about its size is held by what reads it: the checksum of a packed
+    /// folder holds each entry to the size it declares
+    /// (`ArchiveEntryReader.stream(_:in:consume:)`), so it inflates no more
+    /// than was admitted here; the EPUB and eBraille readers hold each file
+    /// they read to the most they read from one file (`ArchiveEntryLimits`),
+    /// not to its declared size.
     /// - Throws: `PackageGuardRefusal`.
     package static func admit(_ archive: Archive, limits: PackageLimits = .current) throws {
         var entries = 0
