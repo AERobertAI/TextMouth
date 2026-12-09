@@ -24,6 +24,9 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
     case rewindOnResume
     case punctuationPauses
     case endOfBook
+    /// The speed and pitch of every audiobook without its own (FR74, FR81),
+    /// the Mac's Audiobooks group of its Playback tab.
+    case audiobooks
     case sleepTimer
     case reading
     /// The braille code books are read with, and how braille files are read (FR32).
@@ -50,6 +53,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
         case .rewindOnResume: return Words.rewindOnResume.title
         case .punctuationPauses: return Words.punctuationPauses.title
         case .endOfBook: return Words.endOfBook.title
+        case .audiobooks: return SettingsWording.audiobooksHeader
         case .sleepTimer: return Words.sleepTimer.title
         case .times: return ReaderTimeWording.settingSection
         case .pages: return ReaderPageWording.settingSection
@@ -214,6 +218,32 @@ struct PhoneSettingsAdjustment: Sendable {
             range: SettingsPolicy.pitchMultiplier.range,
             step: 0.1,
             words: { SpeechService.pitchLabel($0) }
+        )
+    }
+
+    /// "Default audio speed" (FR74): the player's 0.25 to 4 times, in its
+    /// steps of 0.05, said as the reader's Audio speed slider says a speed:
+    /// "1.25 times speed".
+    static var defaultAudioSpeed: PhoneSettingsAdjustment {
+        PhoneSettingsAdjustment(
+            label: SettingsWording.defaultAudioSpeedLabel,
+            hint: SettingsWording.defaultAudioSpeedExplanation,
+            range: AudioSpeed.range,
+            step: AudioSpeed.fineStep,
+            words: { AudioSpeed.spokenLabel(for: $0) }
+        )
+    }
+
+    /// "Default audio pitch" (FR81): half to twice, on the speed's steps,
+    /// said as the reader's Audio pitch slider says a pitch: "1.25 times
+    /// pitch".
+    static var defaultAudioPitch: PhoneSettingsAdjustment {
+        PhoneSettingsAdjustment(
+            label: SettingsWording.defaultAudioPitchLabel,
+            hint: SettingsWording.defaultAudioPitchExplanation,
+            range: AudioPitch.range,
+            step: AudioPitch.step,
+            words: { AudioPitch.spokenLabel(for: $0) }
         )
     }
 

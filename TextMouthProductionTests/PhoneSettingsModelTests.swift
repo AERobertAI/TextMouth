@@ -11,13 +11,13 @@ final class PhoneSettingsModelTests: XCTestCase {
     // MARK: - Sections and Rows
 
     /// The screen's headings are the spec's, in its order as the outside
-    /// reviews left it: Navigation in Skip Controls' place, and Reading, new,
-    /// after Sleep Timer.
+    /// reviews left it: Navigation in Skip Controls' place, Reading, new,
+    /// after Sleep Timer, and Audiobooks (FR74) after End of Book.
     func testTheSectionsAreInTheSpecsOrderAndWords() {
         XCTAssertEqual(
             PhoneSettingsSection.allCases.map(\.title),
             [
-                "Voice", "Navigation", "Rewind on Resume", "Punctuation Pauses", "End of Book", "Sleep Timer",
+                "Voice", "Navigation", "Rewind on Resume", "Punctuation Pauses", "End of Book", "Audiobooks", "Sleep Timer",
                 "Reading", "Braille", "Times", "Pages", "Pictures", "Removal Behavior", "Statistics", "Interface Language", "About", "Sync",
             ]
         )
@@ -84,6 +84,12 @@ final class PhoneSettingsModelTests: XCTestCase {
         XCTAssertEqual(PhoneSettingsAdjustment.defaultPitch.words(1), "Normal (1.0x)")
         XCTAssertEqual(PhoneSettingsAdjustment.defaultPitch.words(1.5), "1.5x")
 
+        // An audiobook's speed and pitch as its own sheet's sliders say them (FR74, FR81).
+        XCTAssertEqual(PhoneSettingsAdjustment.defaultAudioSpeed.label, "Default audio speed")
+        XCTAssertEqual(PhoneSettingsAdjustment.defaultAudioSpeed.words(1.25), "1.25 times speed")
+        XCTAssertEqual(PhoneSettingsAdjustment.defaultAudioPitch.label, "Default audio pitch")
+        XCTAssertEqual(PhoneSettingsAdjustment.defaultAudioPitch.words(0.75), "0.75 times pitch")
+
         XCTAssertEqual(PhoneSettingsAdjustment.minimumPause.label, "Minimum pause threshold")
         XCTAssertEqual(PhoneSettingsAdjustment.minimumPause.words(70), "70 seconds")
 
@@ -108,6 +114,14 @@ final class PhoneSettingsModelTests: XCTestCase {
         XCTAssertEqual(
             PhoneSettingsAdjustment.defaultPitch.hint,
             "Default pitch for new books. 1.0 is normal. Each book can override this."
+        )
+        XCTAssertEqual(
+            PhoneSettingsAdjustment.defaultAudioSpeed.hint,
+            "Default speed for audiobooks. Each audiobook can override this with its own speed."
+        )
+        XCTAssertEqual(
+            PhoneSettingsAdjustment.defaultAudioPitch.hint,
+            "Default pitch for audiobooks. 1.0 is the recording's own. Each audiobook can override this with its own pitch."
         )
         XCTAssertEqual(PhoneSettingsAdjustment.minimumPause.hint, "Don't rewind if paused for less than this.")
         XCTAssertEqual(
@@ -145,6 +159,9 @@ final class PhoneSettingsModelTests: XCTestCase {
             (.minimumPause, 5...600, 5),
             (.punctuationPauseLevel, 0...3, 1),
             (.fadeOutDuration, 0...10, 1),
+            // The Mac's Audiobooks sliders take the player's range and step (FR74).
+            (.defaultAudioSpeed, AudioSpeed.range, AudioSpeed.fineStep),
+            (.defaultAudioPitch, AudioPitch.range, AudioPitch.step),
         ]
         for (adjustment, range, step) in adjustments {
             XCTAssertEqual(adjustment.range, range, adjustment.label)
@@ -154,6 +171,9 @@ final class PhoneSettingsModelTests: XCTestCase {
 
     /// One step moves by the Mac's step, either way.
     func testOneStepMovesByTheStep() {
+        XCTAssertEqual(PhoneSettingsAdjustment.defaultAudioSpeed.value(after: 1, going: .up), 1.05)
+        XCTAssertEqual(PhoneSettingsAdjustment.defaultAudioPitch.value(after: 1, going: .down), 0.95)
+        XCTAssertEqual(PhoneSettingsAdjustment.defaultAudioPitch.value(after: 2, going: .up), 2, "held at the top")
         XCTAssertEqual(PhoneSettingsAdjustment.defaultSpeed.value(after: 200, going: .up), 225)
         XCTAssertEqual(PhoneSettingsAdjustment.defaultSpeed.value(after: 200, going: .down), 175)
         XCTAssertEqual(PhoneSettingsAdjustment.minimumPause.value(after: 70, going: .up), 75)

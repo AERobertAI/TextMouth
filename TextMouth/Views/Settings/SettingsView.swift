@@ -623,6 +623,31 @@ struct PlaybackSettingsView: View {
                 Text(BookExportWording.settingSection)
             }
 
+            // Audiobooks (FR74, FR81): the speed and pitch of every audiobook
+            // without its own, which Save to Global Settings in a book's
+            // Audio Settings sets too. One slider each, on the player's
+            // steps: never a slider and a stepper for one setting.
+            Section {
+                audiobookDefaultSlider(
+                    value: $settingsViewModel.defaultAudioSpeed,
+                    range: AudioSpeed.range,
+                    shown: ReaderViewWording.speedShown(AudioSpeed.visibleLabel(for: settingsViewModel.defaultAudioSpeed)),
+                    label: SettingsWording.defaultAudioSpeedLabel,
+                    spokenValue: AudioSpeed.spokenLabel(for: settingsViewModel.defaultAudioSpeed),
+                    explanation: SettingsWording.defaultAudioSpeedExplanation
+                )
+                audiobookDefaultSlider(
+                    value: $settingsViewModel.defaultAudioPitch,
+                    range: AudioPitch.range,
+                    shown: ReaderViewWording.pitchShown(AudioPitch.visibleLabel(for: settingsViewModel.defaultAudioPitch)),
+                    label: SettingsWording.defaultAudioPitchLabel,
+                    spokenValue: AudioPitch.spokenLabel(for: settingsViewModel.defaultAudioPitch),
+                    explanation: SettingsWording.defaultAudioPitchExplanation
+                )
+            } header: {
+                Text(SettingsWording.audiobooksHeader)
+            }
+
             // Transcribing audiobooks (FR05): the language and the offer
             // after an import.
             TranscriptionSettingsSection()
@@ -632,6 +657,37 @@ struct PlaybackSettingsView: View {
             PictureSettingsSection()
         }
         .padding()
+    }
+
+    /// One of the Audiobooks section's sliders (FR74): `value` within
+    /// `range` on the audio speed's grid, with `shown` above it for the eye
+    /// and `explanation` below. VoiceOver hears each once, from the slider:
+    /// `label`, then `spokenValue`, then "slider", then `explanation` as its
+    /// hint (`HintedSlider`).
+    private func audiobookDefaultSlider(
+        value: Binding<Double>,
+        range: ClosedRange<Double>,
+        shown: String,
+        label: String,
+        spokenValue: String,
+        explanation: String
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(shown)
+                .accessibilityHidden(true)
+            HintedSlider(
+                value: value,
+                range: range,
+                step: AudioSpeed.fineStep,
+                label: label,
+                spokenValue: spokenValue,
+                hint: explanation
+            )
+            Text(explanation)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .accessibilityHidden(true)
+        }
     }
 
     /// The sleep timer's fade as the Playback tab shows it and its stepper
@@ -841,6 +897,34 @@ enum SettingsWording {
     static var defaultPitchHeader: String {
         // Translators: Heading of the default pitch group in the Voice settings.
         InterfaceText.line("settings.defaultPitchHeader", "Default Pitch")
+    }
+
+    // MARK: Playback: Audiobooks
+
+    /// The heading of the Playback tab's group of audiobook defaults (FR74).
+    static var audiobooksHeader: String {
+        // Translators: Heading of the group in the Playback settings that holds the default speed and pitch of audiobooks (recorded books, not books read by a voice).
+        InterfaceText.line("settings.audiobooksHeader", "Audiobooks")
+    }
+    /// What VoiceOver calls the default audiobook speed slider.
+    static var defaultAudioSpeedLabel: String {
+        // Translators: VoiceOver label of the slider in the Playback settings that sets the speed of every audiobook without a speed of its own.
+        InterfaceText.line("settings.defaultAudioSpeedLabel", "Default audio speed")
+    }
+    /// The text under the default audiobook speed slider, and its hint.
+    static var defaultAudioSpeedExplanation: String {
+        // Translators: Explanation under the default audiobook speed slider in the Playback settings, also its VoiceOver hint.
+        InterfaceText.line("settings.defaultAudioSpeedExplanation", "Default speed for audiobooks. Each audiobook can override this with its own speed.")
+    }
+    /// What VoiceOver calls the default audiobook pitch slider (FR81).
+    static var defaultAudioPitchLabel: String {
+        // Translators: VoiceOver label of the slider in the Playback settings that sets the pitch of every audiobook without a pitch of its own: its recording raised or lowered.
+        InterfaceText.line("settings.defaultAudioPitchLabel", "Default audio pitch")
+    }
+    /// The text under the default audiobook pitch slider, and its hint.
+    static var defaultAudioPitchExplanation: String {
+        // Translators: Explanation under the default audiobook pitch slider in the Playback settings, also its VoiceOver hint. 1.0 plays a recording at its own pitch.
+        InterfaceText.line("settings.defaultAudioPitchExplanation", "Default pitch for audiobooks. 1.0 is the recording's own. Each audiobook can override this with its own pitch.")
     }
 
     // MARK: Playback: Skipping
