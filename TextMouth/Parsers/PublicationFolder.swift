@@ -42,8 +42,7 @@ package struct PublicationFolder: Equatable, Sendable {
         /// An OpenDocument spreadsheet, or its template.
         case openDocumentSpreadsheet
         /// An eBraille package (`package.opf` whose `dc:format` begins
-        /// "eBraille"). Recognized so no other kind takes it, but not yet
-        /// read: it is refused as any folder with no book is.
+        /// "eBraille", FMT40): a braille book, packed into its `.ebrl` file.
         case eBraille
     }
 
@@ -51,7 +50,7 @@ package struct PublicationFolder: Equatable, Sendable {
     let kind: Kind
 
     /// The book format the packed file imports as; nil for a kind that is
-    /// recognized but not yet read (eBraille), which imports as nothing.
+    /// recognized but not read, should one be added, which imports as nothing.
     package var bookFormat: BookFormat? {
         switch kind {
         case .epub: return .epub
@@ -59,7 +58,7 @@ package struct PublicationFolder: Equatable, Sendable {
         case .presentation, .openDocumentPresentation: return .slides
         case .workbook, .openDocumentSpreadsheet: return .spreadsheet
         case .openDocumentText: return .odt
-        case .eBraille: return nil
+        case .eBraille: return .braille
         }
     }
 

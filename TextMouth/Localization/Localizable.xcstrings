@@ -116245,6 +116245,162 @@
         }
       }
     },
+    "brailleCode.guessedGradeRecovery" : {
+      "comment" : "Text of Book Information's braille code row. What Book Information says under the pop-up of an eBraille book (a braille book format) whose grade the import guessed: the book names its braille code but not its grade (how far its braille is contracted), so TextMouth guessed it. Plain and short, so VoiceOver and a braille display read it as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يذكر الكتاب رمز برايل الخاص به دون درجته، لذا تم تخمين الدرجة. إذا قُرئ بشكل خاطئ، فاختر درجة أخرى في رمز برايل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইটিতে এর ব্রেইল কোড উল্লেখ আছে, কিন্তু গ্রেড উল্লেখ নেই, তাই গ্রেড অনুমান করা হয়েছে। ভুল পড়লে ব্রেইল কোডে অন্য একটি গ্রেড বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Buch nennt seinen Braille-Code, aber nicht seinen Grad, daher wurde der Grad erraten. Wenn es falsch gelesen wird, wähle unter „Braille-Code“ einen anderen Grad."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book names its braille code but not its grade, so the grade was guessed. If it reads wrongly, choose another grade in Braille Code."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El libro indica su código braille, pero no su grado, así que se dedujo el grado. Si se lee mal, elige otro grado en Código braille."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کد بریل خود را نام می‌برد اما درجه‌ی آن را نه، بنابراین درجه حدس زده شده است. اگر درست خوانده نمی‌شود، در «کد بریل» درجه‌ی دیگری را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le livre indique son code braille mais pas son degré, donc le degré a été deviné. S’il est mal lu, choisissez un autre degré dans Code braille."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הספר מציין את קוד הברייל שלו אך לא את הדרגה שלו, ולכן הדרגה נוחשה. אם הוא נקרא לא נכון, בחר דרגה אחרת ב“קוד ברייל”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक अपना ब्रेल कोड बताती है, लेकिन ग्रेड नहीं, इसलिए ग्रेड का अनुमान लगाया गया। यदि यह गलत पढ़ता है, तो ब्रेल कोड में कोई दूसरा ग्रेड चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buku ini menyebutkan kode braille-nya, tetapi tidak menyebutkan tingkatnya, jadi tingkatnya ditebak. Jika dibaca keliru, pilih tingkat lain di Kode Braille."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il libro indica il suo codice braille ma non il grado, quindi il grado è stato dedotto. Se viene letto in modo errato, scegli un altro grado in Codice braille."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックには点字コードが記されていますが、グレードは記されていないため、グレードを推測しました。正しく読み込めない場合は、「点字コード」で別のグレードを選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책에 점자 코드는 나와 있지만 급수는 나와 있지 않아 급수를 추정했습니다. 잘못 읽히면 점자 코드에서 다른 급수를 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het boek noemt zijn braillecode, maar niet zijn graad, dus de graad is geraden. Leest het verkeerd, kies dan een andere graad bij Braillecode."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Książka podaje swój kod Braille’a, ale nie stopień, więc stopień odgadnięto. Jeśli odczyt jest błędny, wybierz inny stopień w polu Tabela Braille’a."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O livro informa seu código braille, mas não o grau, então o grau foi deduzido. Se a leitura sair errada, escolha outro grau em Código braille."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В книге указан её код Брайля, но не ступень, поэтому ступень определена предположительно. Если книга читается неверно, выберите другую ступень в меню «Код Брайля»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Boken anger sin punktskriftskod men inte sin grad, så graden gissades. Om den läses fel, välj en annan grad under Punktskriftskod."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสือระบุรหัสอักษรเบรลล์ แต่ไม่ได้ระบุเกรด จึงคาดเดาเกรด หากอ่านผิด ให้เลือกเกรดอื่นในรหัสอักษรเบรลล์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitap braille kodunu belirtiyor ama derecesini belirtmiyor, bu yüzden derece tahmin edildi. Yanlış okunuyorsa Braille Kodu menüsünde başka bir derece seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У книзі вказано її код Брайля, але не ступінь, тому ступінь припущено. Якщо книга читається неправильно, виберіть інший ступінь у меню «Код Брайля»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب اپنا بریل کوڈ بتاتی ہے مگر اپنا درجہ نہیں، اس لیے درجے کا اندازہ لگایا گیا۔ اگر یہ غلط پڑھتا ہے تو بریل کوڈ میں کوئی اور درجہ منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sách nêu mã braille của nó nhưng không nêu cấp, nên cấp đã được đoán. Nếu đọc sai, hãy chọn một cấp khác trong Mã braille."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此图书注明了盲文码，但未注明级别，因此级别是推测而得的。如果读取有误，请在“盲文码”中选取其他级别。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此書籍註明了點字碼，但未註明級別，因此級別是推測而得的。如果讀取有誤，請在「點字碼」中選擇其他級別。"
+          }
+        }
+      }
+    },
     "brailleCode.guessedRecovery" : {
       "comment" : "Text of Speak Info, Book Information's braille code and text encoding rows, and the re-read alerts. What Book Information says under the pop-up of a book whose code the import guessed: where the code came from, how to correct it, and how to keep it. Plain and short, so VoiceOver and a braille display read it as it is.",
       "extractionState" : "manual",
@@ -197697,6 +197853,630 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "新副本已取代「%1$@」，但舊副本的檔案無法移到垃圾桶，仍留在其檔案夾中：%2$@"
+          }
+        }
+      }
+    },
+    "eBraille.missingPackageDocument" : {
+      "comment" : "Why an eBraille book could not be imported: it lacks its package document, the file that lists its parts. eBraille is a format's name, and package.opf a file's name; both stay as they are.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مستند حزمة كتاب eBraille (package.opf) مفقود."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille বইটিতে এর প্যাকেজ নথি (package.opf) নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Im eBraille-Buch fehlt das Paketdokument (package.opf)."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The eBraille book is missing its package document (package.opf)."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Al libro eBraille le falta su documento de paquete (package.opf)."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب eBraille سند بسته‌ی خود (package.opf) را ندارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il manque au livre eBraille son document de paquet (package.opf)."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בספר ה-eBraille חסר מסמך החבילה שלו (package.opf)."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille पुस्तक में उसका पैकेज दस्तावेज़ (package.opf) नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buku eBraille tidak memiliki dokumen paket (package.opf)."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Al libro eBraille manca il documento del pacchetto (package.opf)."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille ブックにパッケージドキュメント（package.opf）がありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille 책에 패키지 문서(package.opf)가 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "In het eBraille-boek ontbreekt het pakketdocument (package.opf)."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "W książce eBraille brakuje dokumentu pakietu (package.opf)."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Falta o documento de pacote (package.opf) do livro eBraille."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В книге eBraille нет документа пакета (package.opf)."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille-boken saknar sitt paketdokument (package.opf)."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสือ eBraille ขาดเอกสารแพ็กเกจ (package.opf)"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille kitabında paket belgesi (package.opf) eksik."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У книзі eBraille немає її пакетного документа (package.opf)."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille کتاب میں اس کی پیکیج دستاویز (package.opf) غائب ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sách eBraille thiếu tài liệu gói của nó (package.opf)."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 eBraille 图书缺少其包文档（package.opf）。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille 書籍缺少其套件文件（package.opf）。"
+          }
+        }
+      }
+    },
+    "eBraille.noBraille" : {
+      "comment" : "Why an eBraille book could not be imported: its pages hold no braille, as a book of print given an eBraille file's name does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يحتوي كتاب eBraille هذا على برايل للقراءة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই eBraille বইয়ে পড়ার মতো কোনো ব্রেইল নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieses eBraille-Buch enthält kein Braille zum Lesen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This eBraille book holds no braille to read."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este libro eBraille no tiene braille que leer."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این کتاب eBraille بریلی برای خواندن ندارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce livre eBraille ne contient aucun braille à lire."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בספר ה-eBraille הזה אין ברייל לקריאה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस eBraille पुस्तक में पढ़ने के लिए कोई ब्रेल नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buku eBraille ini tidak memiliki braille untuk dibaca."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo libro eBraille non contiene braille da leggere."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この eBraille ブックには読み取れる点字がありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 eBraille 책에는 읽을 점자가 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit eBraille-boek bevat geen braille om te lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ta książka eBraille nie zawiera pisma Braille’a do odczytania."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este livro eBraille não tem braille para ler."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В этой книге eBraille нет текста шрифтом Брайля для чтения."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här eBraille-boken har ingen punktskrift att läsa."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสือ eBraille เล่มนี้ไม่มีอักษรเบรลล์ให้อ่าน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu eBraille kitabında okunacak braille yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У цій книзі eBraille немає брайлівського тексту для читання."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس eBraille کتاب میں پڑھنے کے لیے کوئی بریل نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sách eBraille này không có chữ braille để đọc."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 eBraille 图书中没有可读取的盲文。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 eBraille 書籍中沒有可閱讀的點字。"
+          }
+        }
+      }
+    },
+    "eBraille.notAZIPArchive" : {
+      "comment" : "Why an eBraille book (a braille book in one file named .ebrl) could not be imported: it could not be opened as a ZIP archive. eBraille is a format's name and stays as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تعذّر فتح ملف eBraille كأرشيف ZIP."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille ফাইল ZIP আর্কাইভ হিসেবে খোলা যায়নি।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die eBraille-Datei konnte nicht als ZIP-Archiv geöffnet werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The eBraille file could not be opened as a ZIP archive."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "No se pudo abrir el archivo eBraille como archivo ZIP."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل eBraille به‌عنوان آرشیو ZIP باز نشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le fichier eBraille n’a pas pu être ouvert comme archive ZIP."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "לא ניתן היה לפתוח את קובץ ה-eBraille כארכיון ZIP."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille फ़ाइल को ZIP आर्काइव के रूप में खोला नहीं जा सका।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File eBraille tidak dapat dibuka sebagai arsip ZIP."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Non è stato possibile aprire il file eBraille come archivio ZIP."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille ファイルを ZIP アーカイブとして開けませんでした。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille 파일을 ZIP 압축 파일로 열 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het eBraille-bestand kon niet worden geopend als ZIP-archief."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nie udało się otworzyć pliku eBraille jako archiwum ZIP."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Não foi possível abrir o arquivo eBraille como um arquivo compactado ZIP."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Не удалось открыть файл eBraille как архив ZIP."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille-filen kunde inte öppnas som ZIP-arkiv."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปิดไฟล์ eBraille เป็นไฟล์เก็บถาวร ZIP ไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille dosyası ZIP arşivi olarak açılamadı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл eBraille не вдалося відкрити як архів ZIP."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "eBraille فائل کو ZIP آرکائیو کے طور پر کھولا نہیں جا سکا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Không thể mở tệp eBraille dưới dạng tệp lưu trữ ZIP."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "无法将 eBraille 文件作为 ZIP 归档打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "無法將 eBraille 檔案當作 ZIP 封存檔打開。"
+          }
+        }
+      }
+    },
+    "eBraille.unknownBrailleCode" : {
+      "comment" : "Why an eBraille book could not be imported: TextMouth has no braille table for the braille code the book says it is written in. %@ is the code as the book names it, such as \"UEB grade2\", and stays as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "كُتب كتاب eBraille هذا برمز برايل “%@”، ولا يوجد في TextMouth جدول له."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই eBraille বইটি “%@” ব্রেইল কোডে লেখা, যার জন্য TextMouth-এর কোনো টেবিল নেই।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieses eBraille-Buch ist im Braille-Code „%@“ geschrieben, für den TextMouth keine Tabelle hat."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This eBraille book is written in the braille code “%@”, which TextMouth has no table for."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este libro eBraille está escrito en el código braille “%@”, para el que TextMouth no tiene ninguna tabla."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این کتاب eBraille با کد بریل «%@» نوشته شده است که TextMouth جدولی برای آن ندارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce livre eBraille est écrit dans le code braille « %@ », pour lequel TextMouth n’a aucune table."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ספר ה-eBraille הזה כתוב בקוד ברייל “%@”, ול-TextMouth אין טבלה עבורו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह eBraille पुस्तक “%@” ब्रेल कोड में लिखी गई है, जिसके लिए TextMouth में कोई टेबल नहीं है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buku eBraille ini ditulis dalam kode braille “%@”, dan TextMouth tidak memiliki tabel untuk kode tersebut."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo libro eBraille è scritto nel codice braille “%@”, per il quale TextMouth non ha una tabella."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この eBraille ブックは点字コード「%@」で書かれていますが、TextMouth にはこのコードの点字表がありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 eBraille 책은 점자 코드 “%@”(으)로 쓰였지만 TextMouth에는 이 코드의 점자표가 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit eBraille-boek is geschreven in de braillecode “%@”, waarvoor TextMouth geen tabel heeft."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ta książka eBraille jest zapisana w kodzie Braille’a „%@”, dla którego TextMouth nie ma tabeli."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este livro eBraille está escrito no código braille “%@”, para o qual o TextMouth não tem tabela."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Эта книга eBraille написана кодом Брайля «%@», для которого в TextMouth нет таблицы."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här eBraille-boken är skriven i punktskriftskoden ”%@”, som TextMouth inte har någon tabell för."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสือ eBraille เล่มนี้เขียนด้วยรหัสอักษรเบรลล์ “%@” ซึ่ง TextMouth ไม่มีตารางสำหรับรหัสนี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu eBraille kitabı “%@” braille koduyla yazılmış ve TextMouth'ta bu kod için bir tablo yok."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цю книгу eBraille написано кодом Брайля «%@», для якого в TextMouth немає таблиці."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ eBraille کتاب بریل کوڈ “%@” میں لکھی گئی ہے، جس کے لیے TextMouth کے پاس کوئی جدول نہیں ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sách eBraille này được viết bằng mã braille “%@”, và TextMouth không có bảng cho mã này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 eBraille 图书使用盲文码“%@”书写，TextMouth 没有适用于该盲文码的盲文表。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 eBraille 書籍以點字碼「%@」書寫，TextMouth 沒有適用於此點字碼的點字表。"
           }
         }
       }

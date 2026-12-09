@@ -79,9 +79,9 @@ final class PublicationFolderTests: XCTestCase {
         }
     }
 
-    /// An eBraille folder is recognized, so no other kind takes it, but it is
-    /// no format yet: it is refused as any folder with no book is.
-    func testAnEBrailleFolderIsRecognizedButIsNoFormatYet() throws {
+    /// An eBraille folder is recognized, so no other kind takes it, and it is a
+    /// braille book (FMT40) that packs into an `.ebrl` file.
+    func testAnEBrailleFolderIsABrailleBook() throws {
         let eBraille = ["package.opf": Fixtures.epubPackageDocument(format: "eBraille 1.0"), "index.html": "<html/>"]
         // An EPUB container that names such a package document does not make it an EPUB.
         var contained = Fixtures.epub()
@@ -90,8 +90,9 @@ final class PublicationFolderTests: XCTestCase {
         for (label, files) in [("at the top", eBraille), ("named by a container", contained)] {
             let folder = try writeFolder(files, named: "Braille \(label)")
             XCTAssertEqual(PublicationFolder.detect(at: folder)?.kind, .eBraille, label)
-            XCTAssertNil(PublicationFolder.detect(at: folder)?.bookFormat, label)
-            XCTAssertNil(BookFormat.detect(from: folder), label)
+            XCTAssertEqual(PublicationFolder.detect(at: folder)?.bookFormat, .braille, label)
+            XCTAssertEqual(PublicationFolder.detect(at: folder)?.fileExtension, "ebrl", label)
+            XCTAssertEqual(BookFormat.detect(from: folder), .braille, label)
         }
     }
 

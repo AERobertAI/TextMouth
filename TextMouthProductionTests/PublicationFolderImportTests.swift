@@ -122,16 +122,13 @@ final class PublicationFolderImportTests: XCTestCase {
 
     /// A folder named like a book that holds none is refused as any folder
     /// with no book is, not failed at reading, and nothing is copied. So is
-    /// an eBraille folder, which is recognized but not yet read.
+    /// one named like an eBraille book (FMT40), which holds none either; an
+    /// eBraille folder that holds a book imports (`EBrailleImportTests`).
     func testAFolderWithNoBookInItIsRefused() throws {
         let named = try DAISYPackageFixtures.writeFolder(["notes.txt": "Nothing to read here."], named: "Guide.epub", in: sources)
-        let eBraille = try DAISYPackageFixtures.writeFolder(
-            ["package.opf": Fixtures.epubPackageDocument(format: "eBraille 1.0"), "index.html": "<html/>"],
-            named: "Braille Almanac",
-            in: sources
-        )
+        let nameOfEBraille = try DAISYPackageFixtures.writeFolder(["notes.txt": "Nothing to read here."], named: "Guide.ebrl", in: sources)
 
-        for folder in [named, eBraille] {
+        for folder in [named, nameOfEBraille] {
             XCTAssertThrowsError(try FileImportService.importFileWithReport(from: folder, toFolder: folderPath)) { error in
                 let failure = error as? ImportFailure
                 XCTAssertEqual(failure?.step, .checkingFormat, folder.lastPathComponent)

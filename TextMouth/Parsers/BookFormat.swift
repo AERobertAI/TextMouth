@@ -214,8 +214,9 @@ package enum BookFormat: String, Codable, CaseIterable {
         // `XMLDocumentSniffer` (see `detect(from:)`), never by an extension.
         case .wordml: return []
         // .bopf is an NLS BARD braille book's package file, which stands for
-        // its BRF volumes (FMT56).
-        case .braille: return ["brf", "brl", "pef", "bopf"]
+        // its BRF volumes (FMT56). .ebrl is an eBraille book, a ZIP package
+        // of Unicode braille in HTML (FMT40), read by `EBrailleReader`.
+        case .braille: return ["brf", "brl", "pef", "bopf", EBraillePackage.fileExtension]
         case .daisy: return ["daisy", "opf"]
         case .pdf: return ["pdf"]
         // The archives' library keeps the list, as an archive's budget asks
@@ -384,8 +385,7 @@ package enum BookFormat: String, Codable, CaseIterable {
         // A book kept unpacked in a folder (an EPUB, a Word or OpenDocument
         // file) is the format it unzips from, told by its marker files
         // (FR79), before the DAISY check below can take its package
-        // document for a DAISY book's. An eBraille folder, recognized but
-        // not yet read, is no format yet.
+        // document for a DAISY book's. An eBraille folder is a braille book.
         if let publication = PublicationFolder.detect(at: url) {
             return publication.bookFormat
         }
@@ -400,6 +400,20 @@ package enum BookFormat: String, Codable, CaseIterable {
             return .daisy
         }
         return nil
+    }
+
+    /// `detected`, the format `detect(from:)` gave the file at `url`, with an
+    /// EPUB that is an eBraille book (FMT40) made a braille book. An eBraille
+    /// publication packaged as `.epub` "might not be recognized as an
+    /// eBraille publication" (eBraille 1.0 §4.7), so its package document's
+    /// `dc:format` decides, which opens the file: `detect(from:)` itself, asked
+    /// of every file, never does, and an import asks this once. The format
+    /// alone decides (`EBraillePackage.namesEBraille(at:)`), so a damaged
+    /// eBraille book is refused by the braille reader, never read as an EPUB.
+    /// A folder named like an EPUB is never opened to find out (a real
+    /// eBraille folder is told by `PublicationFolder`).
+    package static func promotingEBraille(_ detected: BookFormat, at url: URL) -> BookFormat {
+        detected == .epub && !FolderContents.isFolder(url) && EBraillePackage.namesEBraille(at: url) ? .braille : detected
     }
 
     /// Whether the item at `url` is a file that is there, can be read, and

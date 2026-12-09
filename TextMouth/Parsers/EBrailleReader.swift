@@ -39,9 +39,9 @@ import SwiftSoup
 ///   out and counted (`Structure.skippedCharacters`); a cell of eight dots
 ///   refuses the book (`BrailleFileError.eightDotBraille`).
 ///
-/// Both reading paths, the direct parse and the Markdown cache, are meant to
-/// call `markdown(of:table:)`, so they read the same text (E2 wires them).
-enum EBrailleReader {
+/// Both reading paths, the direct parse and the Markdown cache, call
+/// `markdown(of:table:)` through `BrailleBookReader`, so they read the same text.
+package enum EBrailleReader {
 
     // MARK: - What the Walk Finds
 
@@ -92,13 +92,41 @@ enum EBrailleReader {
         /// the braille systems its package names (`EBrailleTableChoice`).
         /// - Parameter settingTable: The Braille setting's table, for a package
         ///   that names no system.
-        /// - Throws: `BrailleTranslation.Failure.unknownTable` for a code
+        /// - Throws: `EBrailleRefusal.unknownBrailleCode` for a code
         ///   TextMouth has no table for.
         func tableChoice(settingTable: String) throws -> EBrailleTableChoice.Choice {
-            try EBrailleTableChoice.choose(
-                systems: package.fields.brailleSystems, settingTable: settingTable
-            ) { EBrailleTableChoice.contractedShare(of: structure.blocks) }
+            try EBrailleReader.tableChoice(of: package, settingTable: settingTable) { structure.blocks }
         }
+    }
+
+    /// The table to read the book `package` holds with, and whether it was
+    /// guessed (`EBrailleTableChoice`). `blocks` gives the book's braille, and
+    /// is called only when the choice is a guess that needs it, since walking
+    /// a book is the slow part.
+    /// - Throws: as `Reading.tableChoice(settingTable:)`, and what `blocks` throws.
+    private static func tableChoice(
+        of package: EBraillePackage, settingTable: String, blocks: () throws -> [BrailleBlock]
+    ) throws -> EBrailleTableChoice.Choice {
+        try EBrailleTableChoice.choose(systems: package.fields.brailleSystems, settingTable: settingTable) {
+            EBrailleTableChoice.contractedShare(of: try blocks())
+        }
+    }
+
+    /// The table an import reads the eBraille book at `url` with, from its
+    /// package's braille systems (`EBrailleTableChoice`), and `.guessed` as
+    /// its origin when the braille itself decided it, which Book Information
+    /// says. The book is walked only when a guess needs it.
+    /// - Parameter settingTable: The Braille setting's table, for a package
+    ///   that names no system.
+    /// - Throws: what `EBraillePackage.open(at:)` throws, and, for a book
+    ///   whose braille systems name no table TextMouth has,
+    ///   `EBrailleRefusal.unknownBrailleCode` naming the first.
+    package static func importTable(
+        ofBookAt url: URL, settingTable: String
+    ) throws -> (table: String, origin: BrailleTableOrigin?) {
+        let package = try EBraillePackage.open(at: url)
+        let choice = try tableChoice(of: package, settingTable: settingTable) { try structure(of: package).blocks }
+        return (choice.table, choice.origin)
     }
 
     // MARK: - Reading
@@ -107,12 +135,12 @@ enum EBrailleReader {
     /// - Throws: what `EBraillePackage.open(at:)` throws; `BrailleFileError`
     ///   for content past `BrailleBookReader.maximumFileBytes`, eight-dot
     ///   braille, or more pages than a book may have; `MarkupRefusal` for markup
-    ///   the guard refuses; `FileImportError.noTextToRead` when the book has no
+    ///   the guard refuses; `EBrailleRefusal.noBraille` when the book has no
     ///   braille.
     static func read(at url: URL) throws -> Reading {
         let package = try EBraillePackage.open(at: url)
         let walked = try structure(of: package)
-        guard !walked.blocks.isEmpty else { throw FileImportError.noTextToRead }
+        guard !walked.blocks.isEmpty else { throw EBrailleRefusal.noBraille }
         return Reading(package: package, structure: walked)
     }
 
@@ -127,7 +155,7 @@ enum EBrailleReader {
     ///     a first reading.
     ///   - includesPages: Whether page markers are written, true for the cache.
     /// - Throws: as `read(at:)` and `markdown(of:table:recordedVersion:includesPages:)` throw.
-    static func markdown(of url: URL, table: String, recordedVersion: String? = nil, includesPages: Bool = false) throws -> String {
+    package static func markdown(of url: URL, table: String, recordedVersion: String? = nil, includesPages: Bool = false) throws -> String {
         try markdown(of: read(at: url), table: table, recordedVersion: recordedVersion, includesPages: includesPages, workingBeside: url)
     }
 

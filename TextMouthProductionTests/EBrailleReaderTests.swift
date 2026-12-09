@@ -116,7 +116,9 @@ final class EBrailleReaderTests: XCTestCase {
     }
 
     /// A cell with dot 7 or 8 refuses the book: TextMouth reads six-dot
-    /// braille only. A book with no braille in it has nothing to read.
+    /// braille only. A book with no braille in it, as a book of print given
+    /// an eBraille name, is refused in words that say so (E2), not as a file
+    /// with no text, which it is not.
     func testEightDotBrailleAndNoBrailleAreRefused() throws {
         let eightDot = try EBraillePackage.open(at: EBrailleFixtures.folder(EBrailleFixtures.files(body: "<p>\(c("A"))\u{2841}</p>"), for: self))
         XCTAssertThrowsError(try EBrailleReader.structure(of: eightDot)) { error in
@@ -124,7 +126,8 @@ final class EBrailleReaderTests: XCTestCase {
         }
         let printOnly = try EBrailleFixtures.folder(EBrailleFixtures.files(body: "<h1>Just print</h1><p>Words.</p>"), for: self)
         XCTAssertThrowsError(try EBrailleReader.read(at: printOnly)) { error in
-            guard case FileImportError.noTextToRead = error else { return XCTFail("\(error)") }
+            XCTAssertEqual(error as? EBrailleRefusal, .noBraille, "\(error)")
+            XCTAssertEqual(error.localizedDescription, "This eBraille book holds no braille to read.")
         }
     }
 
@@ -276,40 +279,11 @@ final class EBrailleReaderTests: XCTestCase {
 
     // MARK: - The Markdown
 
-    /// The print blocks of the invented book the translation tests use: a title,
-    /// two paragraphs, and a list, in plain words and a comma, which UEB reads
-    /// back as they were written.
-    private let printBlocks: [(kind: String, text: String)] = [
-        ("h1", "The Salt Ledger"),
-        ("p", "Orsolya counted the barrels twice and wrote both numbers in her ledger."),
-        ("h2", "The Pier"),
-        ("p", "The totals did not agree, so she counted a third time on the pier."),
-        ("li", "A letter arrived on Friday from a cousin."),
-        ("li", "Nobody at the harbour office could explain the missing barrel."),
-    ]
-
-    /// The body of a content document that holds `printBlocks` as braille of
-    /// `table` made by TextMouth's own forward translation, with a braille page
-    /// instruction before each of the book's blocks that `pageBefore` names.
-    private func body(translatedWith table: String, pageBefore: Set<Int> = []) throws -> String {
-        let folder = try makeSandboxDirectory("EBrailleBody")
-        let cells = try BrailleTranslator.translate(printBlocks.map(\.text), table: table, direction: .printToBraille, workingIn: folder)
-        var html = ""
-        var openList = false
-        for (index, block) in printBlocks.enumerated() {
-            if openList, block.kind != "li" { html += "</ul>\n"; openList = false }
-            if pageBefore.contains(index) { html += "<?braille-page ?>\n" }
-            if block.kind == "li", !openList { html += "<ul>\n"; openList = true }
-            html += block.kind == "li" ? "<li>\(cells[index])</li>\n" : "<\(block.kind)>\(cells[index])</\(block.kind)>\n"
-        }
-        return html + (openList ? "</ul>\n" : "")
-    }
-
     /// The book reads as the print it was made from: headings of their levels,
     /// paragraphs, and bullets, each block a line and a blank line between,
     /// from the folder and from the packaged file alike.
     func testTheMarkdownIsThePrintTheBrailleWasMadeFrom() throws {
-        let files = EBrailleFixtures.files(body: try body(translatedWith: "en-ueb-g2.ctb"))
+        let files = EBrailleFixtures.files(body: try EBrailleFixtures.body(translatedWith: "en-ueb-g2.ctb", for: self))
         let expected = """
         # The Salt Ledger
 
@@ -333,7 +307,7 @@ final class EBrailleReaderTests: XCTestCase {
     /// The parsed book reads the same words: its headings are the book's,
     /// at their levels, as the reader lists them.
     func testTheParsedBookHasTheHeadings() throws {
-        let source = try EBrailleFixtures.folder(EBrailleFixtures.files(body: try body(translatedWith: "en-ueb-g2.ctb")), for: self)
+        let source = try EBrailleFixtures.folder(EBrailleFixtures.files(body: try EBrailleFixtures.body(translatedWith: "en-ueb-g2.ctb", for: self)), for: self)
         let content = try EBrailleReader.parse(url: source, title: "The Salt Ledger", table: "en-ueb-g2.ctb")
         let text = content.chapters.map(\.text).joined(separator: "\n")
         for word in ["Salt Ledger", "barrels", "Pier", "Friday", "harbour"] {
@@ -345,7 +319,7 @@ final class EBrailleReaderTests: XCTestCase {
     /// reading text is the same, word for word: with the markers left out the
     /// Markdown is what it is without them.
     func testPageMarkersChangeNoWord() throws {
-        let files = EBrailleFixtures.files(body: try body(translatedWith: "en-ueb-g2.ctb", pageBefore: [0, 3, 5]))
+        let files = EBrailleFixtures.files(body: try EBrailleFixtures.body(translatedWith: "en-ueb-g2.ctb", pageBefore: [0, 3, 5], for: self))
         let source = try EBrailleFixtures.folder(files, for: self)
         let plain = try EBrailleReader.markdown(of: source, table: "en-ueb-g2.ctb")
         let paged = try EBrailleReader.markdown(of: source, table: "en-ueb-g2.ctb", includesPages: true)
@@ -368,13 +342,13 @@ final class EBrailleReaderTests: XCTestCase {
             ("UEB", "en-ueb-g2.ctb", .guessed), ("UEB grade 2", "en-ueb-g2.ctb", nil),
         ]
         for (system, table, origin) in cases {
-            let files = EBrailleFixtures.files(body: try body(translatedWith: "en-ueb-g2.ctb"), systems: [system])
+            let files = EBrailleFixtures.files(body: try EBrailleFixtures.body(translatedWith: "en-ueb-g2.ctb", for: self), systems: [system])
             let reading = try EBrailleReader.read(at: EBrailleFixtures.folder(files, for: self))
             XCTAssertEqual(try reading.tableChoice(settingTable: "en-ueb-g1.ctb"), .init(table: table, origin: origin), system)
         }
         // The same book in uncontracted braille is guessed to be uncontracted,
         // and the table it chose reads it.
-        let plain = EBrailleFixtures.files(body: try body(translatedWith: "en-ueb-g1.ctb"), systems: ["UEB"])
+        let plain = EBrailleFixtures.files(body: try EBrailleFixtures.body(translatedWith: "en-ueb-g1.ctb", for: self), systems: ["UEB"])
         let source = try EBrailleFixtures.folder(plain, for: self)
         let reading = try EBrailleReader.read(at: source)
         XCTAssertEqual(try reading.tableChoice(settingTable: "en-ueb-g2.ctb"), .init(table: "en-ueb-g1.ctb", origin: .guessed))
@@ -382,15 +356,20 @@ final class EBrailleReaderTests: XCTestCase {
         XCTAssertTrue(markdown.contains("Orsolya counted the barrels twice"), markdown)
     }
 
-    /// A book whose code TextMouth has no table for is refused naming it, and
-    /// a table that is not offered is refused by name too.
+    /// A book whose code TextMouth has no table for is refused naming it as
+    /// the braille code it is written in, and a table that is not offered is
+    /// refused by name too.
     func testACodeWithNoTableIsRefused() throws {
         var files = EBrailleFixtures.files(body: "<p>\(c("A"))</p>", systems: ["Klingon grade2"])
         files["package.opf"] = EBrailleFixtures.packageDocument(systems: ["Klingon grade2"])
         let source = try EBrailleFixtures.folder(files, for: self)
         let reading = try EBrailleReader.read(at: source)
         XCTAssertThrowsError(try reading.tableChoice(settingTable: "en-ueb-g2.ctb")) { error in
-            XCTAssertEqual(error as? BrailleTranslator.Failure, .unknownTable("Klingon grade2"))
+            XCTAssertEqual(error as? EBrailleRefusal, .unknownBrailleCode("Klingon grade2"))
+            XCTAssertEqual(
+                error.localizedDescription,
+                "This eBraille book is written in the braille code “Klingon grade2”, which TextMouth has no table for."
+            )
         }
         XCTAssertThrowsError(try EBrailleReader.markdown(of: source, table: "no-such-table.ctb")) { error in
             XCTAssertEqual(error as? BrailleTranslator.Failure, .unknownTable("no-such-table.ctb"))

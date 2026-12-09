@@ -128,11 +128,15 @@ final class IOSInfoPlistTests: XCTestCase {
 
     /// The braille files' document types, which iOS declares as the Mac does
     /// since DR34, when the iPhone began translating braille itself.
-    private static let brailleDocumentTypes: Set<String> = ["BRF Braille File", "BRL Braille File", "PEF Braille File"]
+    private static let brailleDocumentTypes: Set<String> = [
+        "BRF Braille File", "BRL Braille File", "PEF Braille File", "eBraille Book",
+    ]
 
     /// The types those document types name, which iOS declares as the Mac
     /// does.
-    private static let brailleTypes: Set<String> = ["com.textmouth.brf", "com.textmouth.brl", "org.daisy.pef"]
+    private static let brailleTypes: Set<String> = [
+        "com.textmouth.brf", "com.textmouth.brl", "org.daisy.pef", "org.daisy.ebraille",
+    ]
 
     /// The types the Mac declares itself for the formats only FFmpeg reads
     /// (FMT31), which macOS does not: iOS declares them as the Mac does since
@@ -206,7 +210,9 @@ final class IOSInfoPlistTests: XCTestCase {
             let tags = declaration["UTTypeTagSpecification"] as? [String: Any]
             return tags?["public.filename-extension"] as? [String] ?? []
         })
-        XCTAssertEqual(tagged.intersection(["brf", "brl", "pef"]), ["brf", "brl", "pef"], "tagged: \(tagged)")
+        XCTAssertEqual(
+            tagged.intersection(["brf", "brl", "pef", "ebrl"]), ["brf", "brl", "pef", "ebrl"], "tagged: \(tagged)"
+        )
     }
 
     /// The audio and video only FFmpeg reads are offered as on the Mac (FMT54):

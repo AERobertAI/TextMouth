@@ -327,6 +327,16 @@ struct ImportedFileMetadata {
                 adopt(title: named.title, author: named.author)
                 metadata.epub = named.epub
             }
+        case .braille where EBraillePackage.isPackage(at: url):
+            // An eBraille book names its title, author, publisher, date,
+            // language, and identifier in its package document (FMT40), as an
+            // NLS BARD braille book does. The test is the book's own: `url` is
+            // the staged `.ebrl`, or, at import, the `.epub` an eBraille book
+            // was saved as.
+            if let named = EBraillePackage.readMetadata(from: url) {
+                adopt(title: named.title, author: named.author)
+                metadata.epub = named.epub
+            }
         case .braille:
             // A PEF names its title and author in its head (FMT20); a BRF
             // names them on its title page, in braille (`BrailleTitlePage`);
@@ -1121,9 +1131,13 @@ enum FileImportService {
             return try importAudioFolderWithReport(from: sourceURL, toFolder: folderPath, observer: observer)
         }
         return try ImportRun.perform(importing: (original ?? sourceURL).lastPathComponent, observer: observer) { run in
-            guard let format = BookFormat.detect(from: sourceURL) else {
+            guard let detected = BookFormat.detect(from: sourceURL) else {
                 throw unsupportedSourceError(for: sourceURL)
             }
+            // An eBraille book saved with the extension `.epub`, which the
+            // specification warns may not be recognized (§4.7), is a braille
+            // book, not an EPUB (FMT40): its package document says so.
+            let format = BookFormat.promotingEBraille(detected, at: sourceURL)
             // A Pages, Keynote, or Numbers document kept as a package is a
             // folder, which this import neither copies nor checks as one
             // file: it is refused before anything is read, with how to get
@@ -1136,7 +1150,9 @@ enum FileImportService {
             // file to read: it is refused as any folder with no book is,
             // not failed at reading, as a folder was. Only the formats a
             // folder is a book in are let through.
-            if isFolder(sourceURL), !format.canBeKeptAsFolder {
+            // (A folder named like an eBraille file is the same: a real
+            // eBraille folder was imported above, packed.)
+            if isFolder(sourceURL), !format.canBeKeptAsFolder || BrailleBookReader.isEBraille(sourceURL) {
                 throw unsupportedSourceError(for: sourceURL)
             }
 
@@ -1146,7 +1162,7 @@ enum FileImportService {
             // A braille book's table and braille file characters, decided
             // once, here, so the title page below is read with the table the
             // book will be read with, a guessed one included (brfguess).
-            let brailleReading = format == .braille ? Self.brailleReading(ofImported: sourceURL) : nil
+            let brailleReading = try format == .braille ? Self.brailleReading(ofImportedBook: sourceURL) : nil
             // A textutil format is listed by its file's name until its text
             // is read: that one conversion names its title and author
             // (`publishReadableBook`), so none is run here.
@@ -1322,11 +1338,26 @@ enum FileImportService {
     /// as the table is, so a later change of the setting never changes how
     /// the book is read.
     static func brailleFileCode(ofImported url: URL) -> String? {
-        guard BrailleBookReader.kind(of: url) != .pef else { return nil }
+        guard BrailleBookReader.usesFileCode(url) else { return nil }
         // An NLS BARD braille book's volumes are BRF files in North American
         // Braille ASCII, whatever the Braille setting's code is (FMT56).
         if BardBraillePackage.isPackage(at: url) { return BrailleFileCode.northAmerican.id }
         return BrailleFileReader.certainCode(ofFileAt: url)?.id ?? BraillePreferences.importFileCode()
+    }
+
+    /// How the import of the braille book at `url` reads it: an eBraille
+    /// book's table is the one its package names, or the braille's guess
+    /// (`EBrailleReader.importTable(ofBookAt:settingTable:)`), and it has no
+    /// braille file characters; any other braille book's is
+    /// `brailleReading(ofImported:)`.
+    /// - Throws: what choosing an eBraille book's table throws: the book's
+    ///   own refusal when it cannot be opened, and eBraille's refusal of a
+    ///   book written in braille codes TextMouth has no table for
+    ///   (`EBrailleRefusal.unknownBrailleCode`).
+    static func brailleReading(ofImportedBook url: URL) throws -> (table: String, fileCode: String?, origin: BrailleTableOrigin?) {
+        guard BrailleBookReader.isEBrailleSource(url) else { return brailleReading(ofImported: url) }
+        let chosen = try EBrailleReader.importTable(ofBookAt: url, settingTable: BraillePreferences.importTable())
+        return (chosen.table, nil, chosen.origin)
     }
 
     /// How the import of the braille book whose file is at `url` reads it,
@@ -1453,6 +1484,10 @@ enum FileImportService {
         // files the same way: its package file and its volumes. `ofSource`
         // answers nil for any other braille source, a plain BRF included.
         guard format == .daisy || format == .braille else { return nil }
+        // An eBraille folder (FMT40) is a braille book too, whose package
+        // document a DAISY 3 book's resembles: it is the unpacked book it is
+        // (`PublicationFolder`), imported packed, never a loose DAISY package.
+        guard PublicationFolder.detect(at: source) == nil else { return nil }
         return try DAISYPackageInventory.ofSource(source)
     }
 
@@ -1467,7 +1502,14 @@ enum FileImportService {
     /// re-read in another encoding reads again. The book's record names the
     /// file by the name it was staged under (`Book.filePath`), so nothing
     /// else needs to know.
-    static func stagedFileName(for source: URL) -> String {
+    ///
+    /// An eBraille book saved as `.epub` (`format` is braille) is staged as
+    /// `.ebrl`, so the one extension tells every eBraille book's file
+    /// (`BrailleBookReader.isEBraille(_:)`).
+    static func stagedFileName(for source: URL, format: BookFormat? = nil) -> String {
+        if format == .braille, !BrailleBookReader.isEBraille(source), BrailleBookReader.isEBrailleSource(source) {
+            return source.deletingPathExtension().lastPathComponent + "." + EBraillePackage.fileExtension
+        }
         let name = source.lastPathComponent
         let cacheName = TextMouthPaths.contentMarkdownFileName
         guard name.caseInsensitiveCompare(cacheName) == .orderedSame else { return name }
@@ -1506,7 +1548,7 @@ enum FileImportService {
         in directory: URL
     ) throws -> URL {
         guard let package else {
-            let stagedFile = directory.appendingPathComponent(stagedFileName(for: source))
+            let stagedFile = directory.appendingPathComponent(stagedFileName(for: source, format: format))
             let isText = format != .audio
             try FileManager.default.copyItem(at: isText ? source.resolvingSymlinksInPath() : source, to: stagedFile)
             if isText { try removeSymbolicLinks(in: stagedFile) }
@@ -3381,6 +3423,9 @@ enum FileImportService {
         if let systemPEF = UTType(filenameExtension: "pef"), systemPEF != pefType {
             types.append(systemPEF)
         }
+        // eBraille books (FMT40): .ebrl, a ZIP package of Unicode braille, for
+        // which macOS declares no type; the app imports one in Info.plist.
+        types.append(UTType(importedAs: "org.daisy.ebraille", conformingTo: .zip))
         // Rich text, read by textutil (FMT13).
         types.append(.rtf)
         // Rich text with attachments: a package, which the panel shows as a

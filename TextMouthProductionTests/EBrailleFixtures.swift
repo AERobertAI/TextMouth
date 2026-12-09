@@ -115,6 +115,37 @@ enum EBrailleFixtures {
         ]
     }
 
+    // MARK: - Braille a Table Wrote
+
+    /// The print blocks of the invented book the translation tests use: a
+    /// title, two paragraphs, and a list, in plain words and a comma, which
+    /// UEB reads back as they were written.
+    static let printBlocks: [(kind: String, text: String)] = [
+        ("h1", "The Salt Ledger"),
+        ("p", "Orsolya counted the barrels twice and wrote both numbers in her ledger."),
+        ("h2", "The Pier"),
+        ("p", "The totals did not agree, so she counted a third time on the pier."),
+        ("li", "A letter arrived on Friday from a cousin."),
+        ("li", "Nobody at the harbour office could explain the missing barrel."),
+    ]
+
+    /// The body of a content document that holds `printBlocks` as braille of
+    /// `table` made by TextMouth's own forward translation, with a braille page
+    /// instruction before each of the book's blocks that `pageBefore` names.
+    static func body(translatedWith table: String, pageBefore: Set<Int> = [], for test: XCTestCase) throws -> String {
+        let folder = try test.makeSandboxDirectory("EBrailleBody")
+        let cells = try BrailleTranslator.translate(printBlocks.map(\.text), table: table, direction: .printToBraille, workingIn: folder)
+        var html = ""
+        var openList = false
+        for (index, block) in printBlocks.enumerated() {
+            if openList, block.kind != "li" { html += "</ul>\n"; openList = false }
+            if pageBefore.contains(index) { html += "<?braille-page ?>\n" }
+            if block.kind == "li", !openList { html += "<ul>\n"; openList = true }
+            html += block.kind == "li" ? "<li>\(cells[index])</li>\n" : "<\(block.kind)>\(cells[index])</\(block.kind)>\n"
+        }
+        return html + (openList ? "</ul>\n" : "")
+    }
+
     // MARK: - Writing Them
 
     /// A new folder holding `files`, named `name`, in a sandbox folder of the

@@ -1,5 +1,7 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
+import ZIPFoundation
 
 // MARK: - An eBraille Package (FMT40)
 
@@ -18,14 +20,14 @@ import SwiftSoup
 /// the DAISY reader's file providers, which read a ZIP archive and a folder
 /// alike (`DAISYFileProvider`), as `BardBraillePackage` does for NLS books.
 ///
-/// Nothing here imports a book: `FileImportService`, the `.ebrl` type, and
-/// Book Information come with the import (E2).
-struct EBraillePackage {
+/// Nothing here imports a book: `FileImportService` does, from this type's
+/// `isPackage(at:)` and `readMetadata(from:)` (E2).
+package struct EBraillePackage {
 
     // MARK: - Recognizing a Package
 
     /// The extension of a packaged eBraille publication.
-    static let fileExtension = "ebrl"
+    package static let fileExtension = "ebrl"
 
     /// The package document's name at the root of every eBraille publication.
     static let packageDocumentName = "package.opf"
@@ -41,12 +43,28 @@ struct EBraillePackage {
     /// document names the format eBraille (`dc:format`, "eBraille 1.0"). A
     /// plain EPUB, a DAISY or BARD book, and any file that is no ZIP archive
     /// are not, and no other kind of file is opened to find out.
-    static func isPackage(at url: URL) -> Bool {
+    package static func isPackage(at url: URL) -> Bool {
         var isFolder: ObjCBool = false
         guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder),
               isFolder.boolValue || packagedExtensions.contains(url.pathExtension.lowercased()),
               let package = try? open(at: url) else { return false }
         return package.namesEBraille || (!isFolder.boolValue && url.pathExtension.lowercased() == fileExtension)
+    }
+
+    /// Whether the package document of the publication at `url` names the
+    /// format eBraille (`dc:format`), read alone: the reading order and the
+    /// content documents are not looked at. It tells an eBraille book saved as
+    /// `.epub` from an EPUB (`BookFormat.promotingEBraille(_:at:)`), so one
+    /// whose reading order is damaged is refused in eBraille's words, never
+    /// read by the EPUB reader, which would take its braille for print. False
+    /// for a file that is no ZIP archive, and for a package with no package
+    /// document or one that cannot be read.
+    package static func namesEBraille(at url: URL) -> Bool {
+        guard let provider = try? makeProvider(for: url),
+              let path = try? packageDocumentPath(in: provider, files: provider.listFiles()),
+              let xml = try? text(at: path, in: provider),
+              let fields = try? readFields(in: xml, file: path) else { return false }
+        return fields.namesEBraille
     }
 
     // MARK: - What the Package Says
@@ -81,26 +99,36 @@ struct EBraillePackage {
         var cellType: String?
         /// The language tag of the book, "en-Brai", when it says one.
         var language: String = ""
+
+        /// Whether the package names the format eBraille: a `dc:format` that
+        /// begins "eBraille" in any letter case ("eBraille 1.0", §5.3.3.6).
+        var namesEBraille: Bool {
+            formats.contains { $0.lowercased().hasPrefix("ebraille") }
+        }
     }
 
     // MARK: - Opening
 
     /// Opens the eBraille publication at `url`: a packaged `.ebrl` file (or an
-    /// EPUB or ZIP holding one) or an unpacked folder.
-    /// - Throws: `EPUBParserError.fileNotFound` for a path with no file,
-    ///   `.invalidArchive` for a file that is not a ZIP archive,
-    ///   `EncryptedArchiveError` for a password-protected one, `.missingOPF`
-    ///   when no package document is at the root or named by `container.xml`,
-    ///   `.missingSpine` when it lists no reading order, `.damagedFile` naming
-    ///   a content document the reading order lists that is not there (or is
-    ///   too large), or one that lists no content document at all, and what
-    ///   reading the package document throws (`EPUBParser.readingXML`).
+    /// EPUB or ZIP holding one) or an unpacked folder. It is read with the
+    /// EPUB reader's archive and package code, whose refusals that name an
+    /// EPUB are said in words true of an eBraille book (`EBrailleRefusal`).
+    /// - Throws: the file system's `CocoaError.fileReadNoSuchFile` for a path
+    ///   with no file, as a missing BRF's reading throws it;
+    ///   `EBrailleRefusal.notAZIPArchive` for a file that is not a ZIP archive;
+    ///   `EncryptedArchiveError` for a password-protected one;
+    ///   `EBrailleRefusal.missingPackageDocument` when no package document is
+    ///   at the root or named by `container.xml`; `EPUBParserError.damagedFile`
+    ///   naming the package document when it lists no reading order or none
+    ///   of it is a content document, or naming a content document the reading
+    ///   order lists that is not there (or is too large); and what reading the
+    ///   package document throws (`EPUBParser.readingXML`).
     static func open(at url: URL) throws -> EBraillePackage {
         let provider = try makeProvider(for: url)
         let files = provider.listFiles()
         let documentPath = try packageDocumentPath(in: provider, files: files)
         let xml = try text(at: documentPath, in: provider)
-        let package = try EPUBParser.parseOPF(xml, file: documentPath)
+        let package = try readPackageDocument(xml, file: documentPath)
         let fields = try readFields(in: xml, file: documentPath)
 
         // The navigation document is skipped in the reading order: its labels
@@ -133,13 +161,46 @@ struct EBraillePackage {
     /// own, read in place, or the ZIP archive's, opened as an EPUB's is (a
     /// password-protected archive is refused in words that say so), with the
     /// file list kept once.
+    /// - Throws: as `openArchive(at:)` throws.
     private static func makeProvider(for url: URL) throws -> DAISYFileProvider {
         var isFolder: ObjCBool = false
         FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
         let base: DAISYFileProvider = isFolder.boolValue
             ? DirectoryFileProvider(baseURL: url)
-            : ArchiveFileProvider(archive: try EPUBParser.openArchive(at: url))
+            : ArchiveFileProvider(archive: try openArchive(at: url))
         return CachingFileProvider(wrapping: base)
+    }
+
+    /// The ZIP archive at `url`, opened by the EPUB reader's code
+    /// (`EPUBParser.openArchive(at:)`), whose two refusals that name an EPUB
+    /// are said as an eBraille book's: a file that is no ZIP archive in
+    /// eBraille's words, and a missing file in the file system's, as a missing
+    /// BRF's reading says it.
+    /// - Throws: `EBrailleRefusal.notAZIPArchive`, `CocoaError.fileReadNoSuchFile`,
+    ///   and `EncryptedArchiveError` for a password-protected archive.
+    private static func openArchive(at url: URL) throws -> Archive {
+        do {
+            return try EPUBParser.openArchive(at: url)
+        } catch EPUBParserError.invalidArchive {
+            throw EBrailleRefusal.notAZIPArchive
+        } catch EPUBParserError.fileNotFound {
+            throw CocoaError(.fileReadNoSuchFile, userInfo: [NSFilePathErrorKey: url.path])
+        }
+    }
+
+    /// The manifest and reading order of the package document `xml`, at
+    /// `file` in the package, as the EPUB reader reads them
+    /// (`EPUBParser.parseOPF(_:file:)`), with its refusal of a package
+    /// document that lists no reading order, which names an EPUB, said as the
+    /// damage of that document is said in any book (`PackageDamage`).
+    /// - Throws: `EPUBParserError.damagedFile` naming `file` for no reading
+    ///   order, and what reading the document throws (`EPUBParser.readingXML`).
+    private static func readPackageDocument(_ xml: String, file: String) throws -> EPUBParser.OPFData {
+        do {
+            return try EPUBParser.parseOPF(xml, file: file)
+        } catch EPUBParserError.missingSpine {
+            throw EPUBParserError.damagedFile(file: file, reason: "it lists no reading order") // l10n: no (a parser's damage reason)
+        }
     }
 
     /// The file of `files` named `path`, found as it is spelled or, failing
@@ -152,6 +213,7 @@ struct EBraillePackage {
     /// when the package has the container and the file is there, otherwise
     /// `package.opf` at the root (the container is optional in eBraille,
     /// §4.6).
+    /// - Throws: `EBrailleRefusal.missingPackageDocument` when there is neither.
     private static func packageDocumentPath(in provider: DAISYFileProvider, files: [String]) throws -> String {
         if let container = file(EPUBParser.containerPath, among: files),
            let named = try? EPUBParser.parseContainerForOPFPath(try text(at: container, in: provider)),
@@ -159,7 +221,7 @@ struct EBraillePackage {
             return found
         }
         if let root = file(packageDocumentName, among: files) { return root }
-        throw EPUBParserError.missingOPF
+        throw EBrailleRefusal.missingPackageDocument
     }
 
     /// The text of the file at `path`, decoded as UTF-8 (a leading byte order
@@ -252,10 +314,9 @@ struct EBraillePackage {
 
     // MARK: - Metadata
 
-    /// Whether the package names the format eBraille: a `dc:format` that
-    /// begins "eBraille" in any letter case ("eBraille 1.0", §5.3.3.6).
+    /// Whether the package names the format eBraille (`Fields.namesEBraille`).
     var namesEBraille: Bool {
-        fields.formats.contains { $0.lowercased().hasPrefix("ebraille") }
+        fields.namesEBraille
     }
 
     /// The package's metadata for the library, as the EPUB reader reads it
@@ -268,7 +329,7 @@ struct EBraillePackage {
     /// The title and author of the eBraille publication at `url`, read from
     /// its package document; nil when `url` is no publication or its package
     /// cannot be read.
-    static func readMetadata(from url: URL) -> (title: String, author: String, epub: EPUBMetadata)? {
+    package static func readMetadata(from url: URL) -> (title: String, author: String, epub: EPUBMetadata)? {
         guard let metadata = try? open(at: url).metadata() else { return nil }
         let author = AuthorPlaceholder.isUnknownAuthor(metadata.author) ? "" : metadata.author
         return (metadata.title, author, metadata)
@@ -302,5 +363,78 @@ struct EBraillePackage {
             }
         }
         return titles
+    }
+}
+
+// MARK: - eBraille's Refusals (E2)
+
+/// Why an eBraille book is refused, in words of its own (FMT40, E2): the
+/// package is read with the EPUB reader's archive and package code, whose
+/// sentences name an EPUB, which a person who chose an eBraille book was never
+/// given. Damage inside a book is said as any book's is (`PackageDamage`),
+/// in sentences that name no format, and so is a book too large to read
+/// (`BrailleFileError`).
+package enum EBrailleRefusal: LocalizedError, LogDescribing, Equatable {
+    /// The `.ebrl` file, or the `.epub` an eBraille book was saved as, is no
+    /// ZIP archive.
+    case notAZIPArchive
+    /// The book has no package document: none at its root, and none that a
+    /// `META-INF/container.xml` names.
+    case missingPackageDocument
+    /// Every braille code the book names (`a11y:brailleSystem`) is one
+    /// TextMouth has no table for: the first, as the book writes it.
+    case unknownBrailleCode(String)
+    /// The book's content documents hold no braille cell, as a book of print
+    /// given an eBraille name does.
+    case noBraille
+
+    package var errorDescription: String? {
+        switch self {
+        case .notAZIPArchive: return EBrailleWording.notAZIPArchive
+        case .missingPackageDocument: return EBrailleWording.missingPackageDocument
+        case let .unknownBrailleCode(code): return EBrailleWording.unknownBrailleCode(code)
+        case .noBraille: return EBrailleWording.noBraille
+        }
+    }
+
+    /// The refusal in English for the debug log, which stays English whatever
+    /// language the interface speaks (FR34).
+    package var logDescription: String {
+        switch self {
+        case .notAZIPArchive: return "The eBraille file could not be opened as a ZIP archive." // l10n: no (debug log)
+        case .missingPackageDocument: return "The eBraille book is missing its package document (package.opf)." // l10n: no (debug log)
+        case let .unknownBrailleCode(code):
+            return "This eBraille book is written in the braille code “\(code)”, which TextMouth has no table for." // l10n: no (debug log)
+        case .noBraille: return "This eBraille book holds no braille to read." // l10n: no (debug log)
+        }
+    }
+}
+
+/// The words an eBraille book's refusals say (`EBrailleRefusal`), kept in one
+/// place so a test pins each.
+package enum EBrailleWording {
+    /// The refusal of an eBraille file that is no ZIP archive.
+    package static var notAZIPArchive: String {
+        // Translators: Why an eBraille book (a braille book in one file named .ebrl) could not be imported: it could not be opened as a ZIP archive. eBraille is a format's name and stays as it is.
+        InterfaceText.line("eBraille.notAZIPArchive", "The eBraille file could not be opened as a ZIP archive.")
+    }
+
+    /// The refusal of an eBraille book that has no package document.
+    package static var missingPackageDocument: String {
+        // Translators: Why an eBraille book could not be imported: it lacks its package document, the file that lists its parts. eBraille is a format's name, and package.opf a file's name; both stay as they are.
+        InterfaceText.line("eBraille.missingPackageDocument", "The eBraille book is missing its package document (package.opf).")
+    }
+
+    /// The refusal of an eBraille book written in braille codes TextMouth has
+    /// no table for, naming the first `code` as the book writes it.
+    package static func unknownBrailleCode(_ code: String) -> String {
+        // Translators: Why an eBraille book could not be imported: TextMouth has no braille table for the braille code the book says it is written in. %@ is the code as the book names it, such as "UEB grade2", and stays as it is.
+        InterfaceText.line("eBraille.unknownBrailleCode", "This eBraille book is written in the braille code “\(code)”, which TextMouth has no table for.")
+    }
+
+    /// The refusal of an eBraille book that holds no braille.
+    package static var noBraille: String {
+        // Translators: Why an eBraille book could not be imported: its pages hold no braille, as a book of print given an eBraille file's name does.
+        InterfaceText.line("eBraille.noBraille", "This eBraille book holds no braille to read.")
     }
 }

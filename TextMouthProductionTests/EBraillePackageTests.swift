@@ -147,25 +147,45 @@ final class EBraillePackageTests: XCTestCase {
 
     // MARK: - What Is Refused
 
-    /// A path with no file, a file that is no ZIP archive, and a folder with
-    /// no package document are each refused in the EPUB reader's words.
+    /// A path with no file, a file that is no ZIP archive, a folder with no
+    /// package document, and a package document with no reading order are
+    /// each refused in words true of an eBraille book (E2): the file system's
+    /// for a missing file, as a missing BRF's, eBraille's own for the next two,
+    /// and any book's damage sentence for the last; never the EPUB reader's,
+    /// which would tell the person their eBraille book is an EPUB.
     func testWhatIsNoPackageIsRefused() throws {
         let missing = try makeSandboxDirectory("EBrailleMissing").appendingPathComponent("none.ebrl")
         XCTAssertThrowsError(try EBraillePackage.open(at: missing)) { error in
-            guard case let .fileNotFound(path)? = error as? EPUBParserError else { return XCTFail("\(error)") }
-            XCTAssertEqual(path, missing.path)
+            XCTAssertEqual((error as? CocoaError)?.code, .fileReadNoSuchFile, "\(error)")
+            XCTAssertEqual((error as? CocoaError)?.filePath, missing.path)
         }
 
         let notAnArchive = try makeSandboxDirectory("EBrailleText").appendingPathComponent("plain.ebrl")
         try Data("not a ZIP archive".utf8).write(to: notAnArchive)
         XCTAssertThrowsError(try EBraillePackage.open(at: notAnArchive)) { error in
-            guard case .invalidArchive? = error as? EPUBParserError else { return XCTFail("\(error)") }
+            XCTAssertEqual(error as? EBrailleRefusal, .notAZIPArchive, "\(error)")
+            XCTAssertEqual(error.localizedDescription, "The eBraille file could not be opened as a ZIP archive.")
         }
 
         var files = EBrailleFixtures.files(body: body)
         files.removeValue(forKey: "package.opf")
         XCTAssertThrowsError(try EBraillePackage.open(at: try EBrailleFixtures.folder(files, for: self))) { error in
-            guard case .missingOPF? = error as? EPUBParserError else { return XCTFail("\(error)") }
+            XCTAssertEqual(error as? EBrailleRefusal, .missingPackageDocument, "\(error)")
+            XCTAssertEqual(error.localizedDescription, "The eBraille book is missing its package document (package.opf).")
+        }
+
+        var noReadingOrder = EBrailleFixtures.files(body: body)
+        noReadingOrder["package.opf"] = EBrailleFixtures.packageDocument()
+            .replacingOccurrences(of: "<itemref idref=\"file0\"/>", with: "")
+            .replacingOccurrences(of: "<itemref idref=\"nav\"/>", with: "")
+        XCTAssertThrowsError(try EBraillePackage.open(at: try EBrailleFixtures.folder(noReadingOrder, for: self))) { error in
+            guard case let .damagedFile(file, _)? = error as? EPUBParserError else { return XCTFail("\(error)") }
+            XCTAssertEqual(file, "package.opf")
+            XCTAssertEqual(
+                error.localizedDescription,
+                "The file “package.opf” in this book is damaged or incomplete: it lists no reading order. "
+                    + "Get a fresh copy of the book, then import it again."
+            )
         }
     }
 

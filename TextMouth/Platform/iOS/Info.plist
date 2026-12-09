@@ -947,6 +947,22 @@
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
+				<string>ebrl</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>eBraille Book</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>org.daisy.ebraille</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>daisy</string>
 			</array>
 			<key>CFBundleTypeName</key>
@@ -1613,6 +1629,27 @@
 				<key>public.mime-type</key>
 				<array>
 					<string>application/x-pef+xml</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.zip-archive</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>eBraille Book</string>
+			<key>UTTypeIdentifier</key>
+			<string>org.daisy.ebraille</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ebrl</string>
+				</array>
+				<key>public.mime-type</key>
+				<array>
+					<string>application/ebrl+zip</string>
 				</array>
 			</dict>
 		</dict>

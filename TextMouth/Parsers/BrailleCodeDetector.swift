@@ -175,7 +175,10 @@ package enum BrailleCodeDetector {
     /// a file that cannot be read.
     private static func count(ofFileAt url: URL, fileCode: String?) -> Count? {
         let kind = BrailleBookReader.kind(of: url)
-        guard let code = BrailleFileCode.code(forStored: fileCode),
+        // An eBraille book names its code in its package (FMT40), and has no
+        // file to count cells in.
+        guard !BrailleBookReader.isEBraille(url),
+              let code = BrailleFileCode.code(forStored: fileCode),
               let file = try? BrailleFileReader.read(url, as: kind, code: code) else { return nil }
         return count(of: file)
     }

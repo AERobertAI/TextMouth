@@ -62,7 +62,7 @@ extension Book {
     /// so call it only where the book's file is read anyway.
     func brailleFileCodeForReading() -> String? {
         let standing = recordedBrailleFileCode()
-        guard standing == nil, format == .braille, BrailleBookReader.kind(of: bookFileURL) != .pef else {
+        guard standing == nil, format == .braille, BrailleBookReader.usesFileCode(bookFileURL) else {
             return standing
         }
         return BrailleFileReader.certainCode(ofFileAt: bookFileURL)?.id

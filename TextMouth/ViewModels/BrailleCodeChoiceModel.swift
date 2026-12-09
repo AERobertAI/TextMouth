@@ -66,11 +66,15 @@ final class BrailleCodeChoiceModel: ObservableObject, BookRereadChoosing {
     let flow: RereadChoiceFlow<BrailleTable>
     /// Forwards the flow's changes to this model's observers.
     private var flowChanges: AnyCancellable?
+    /// The book's file, whose kind says which note a guessed code has
+    /// (`guessNote`): a re-read changes the table, never the file.
+    private let bookFile: URL
 
     /// The pop-up of `book`, in `library`, showing the table the book's row
     /// stores until `load()` has listed the offered tables.
     init(book: Book, library: LibraryViewModel, access: MaintenanceFileAccess = .live) {
         flow = RereadChoiceFlow(bookID: book.id, library: library, access: access)
+        bookFile = book.bookFileURL
         storedTable = book.brailleTable
         storedOrigin = book.brailleTableOrigin
         flowChanges = flow.objectWillChange.sink { [weak self] _ in
@@ -281,10 +285,12 @@ final class BrailleCodeChoiceModel: ObservableObject, BookRereadChoosing {
     // MARK: The Guess's Note
 
     /// The sentence under the pop-up of a guessed book that says where the
-    /// guess came from and how to correct or keep it; nil for every other
-    /// book.
+    /// guess came from and how to correct or keep it, an eBraille book's
+    /// grade's or another braille book's code's
+    /// (`BrailleCodeWording.guessedRecovery(forBookAt:)`); nil for every
+    /// other book.
     var guessNote: String? {
-        storedOrigin == .guessed ? BrailleCodeWording.guessedRecovery : nil
+        storedOrigin == .guessed ? BrailleCodeWording.guessedRecovery(forBookAt: bookFile) : nil
     }
 
     /// The confirmation's title for `table`, naming the book as the library
