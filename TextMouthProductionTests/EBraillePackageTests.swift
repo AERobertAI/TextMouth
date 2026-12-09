@@ -310,7 +310,7 @@ final class EBraillePackageTests: XCTestCase {
     func testAReadingOrderOfManyDocumentsOpensEachOnceInOrder() throws {
         let names = (0..<1_500).map { "ebraille/vol\($0).html" }
         var files = [
-            "package.opf": EBrailleFixtures.packageDocument(contentFiles: names + [names[0]]),
+            "package.opf": EBrailleFixtures.packageDocument(contentFiles: names + names.prefix(1)),
             "index.html": EBrailleFixtures.navigationDocument(),
         ]
         for name in names { files[name] = EBrailleFixtures.contentDocument("<p>\(EBrailleFixtures.cells("A"))</p>") }
