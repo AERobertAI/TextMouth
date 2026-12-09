@@ -82,7 +82,7 @@ Plain text, until you choose, is the text described under Book content above.
   The book goes on playing, and Plain text shows it as before.
 
 The page's lists, tables, and other structure are in the next section, and how the text follows the speech and a long chapter's parts in the one after.
-A book's own style and markup, links, and show notes in the page come in later phases (FR78).
+A book's own style and markup, and its links within the book, come in a later phase (FR78); the web links are in the section after the structure's.
 
 ## The formatted text's structure
 <!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU45 -->
@@ -104,7 +104,7 @@ The words are the same as in Plain text, and so are the speech and the highlight
   VoiceOver's list of form controls shows the boxes without their words.
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
-  A link is shown as its words, and only its words.
+  A link to a web or mail address is a link (see the next section); any other link is shown as its words, and only its words.
 - A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book file that is missing or only in the cloud show paragraphs, headings, and page breaks, as before.
   An audiobook has no text to format.
 - For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
@@ -124,6 +124,30 @@ Limits today (FR78, FU45):
   No other cell has extra words.
 - A part of a long chapter that begins inside a table has no header row, since the part holds only the words from its start.
 - A checklist item's box is on a line of its own, above the item's words, and the item keeps its bullet.
+
+## Web links in formatted text
+<!-- id: iphone-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, touch and hold; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU46 -->
+
+A link in a chapter to a web address (http or https) or to a mail address (mailto) is a link in the formatted text.
+Any other link, such as one to another place in the book, stays its words.
+A link changes nothing about the speech or the highlight.
+
+- VoiceOver reads a link's words and then "Link".
+  A double tap on it asks "Open example.com in your browser?", naming only the site; a mail link asks "Write to someone@example.com in your mail app?"
+- The question has two buttons, Cancel and Open.
+  Cancel comes first and is the default; Open opens the link in your browser or mail app.
+- A site in another script is named in its ASCII form, such as "xn--…", which VoiceOver reads as letters, so a name that only looks like another cannot pass for it.
+  A web address's user name and password are never named.
+- Ask before opening web links, under Reading in Settings, is after Play from VoiceOver's place and on by default.
+  Off, a link opens at once, and a double tap on it opens it once.
+  It covers the feed sheets too.
+- A link has no touch-and-hold menu, so it has no Copy Link: a double tap, which asks, is its one way out of the page.
+
+What VoiceOver said in the simulator, going forward one element at a time: "the harbour site Link", and after a double tap on it "Open example.com in your browser?" and then "Cancel Button".
+
+Limits today (FU46):
+- After Cancel, VoiceOver is back in the text but on the word before the link, not on the link, so you move to the link again to press it.
+- Not tried on a phone: the question's words as VoiceOver speaks them, and where VoiceOver lands after Cancel.
 
 ## Following the speech, and a long chapter's parts
 <!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: B58, FR78 -->
@@ -160,7 +184,7 @@ Today's limits:
 ## Settings for the reader
 <!-- id: iphone-reader-settings; keys: Book content height, Short, Medium, Tall, Hide skip buttons, Shake to restart the timer, Follow in Braille, Reading; src: TextMouth/Phone/PhoneBookContentHeight.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneDefaults.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
 
-Settings has these rows for the reader, the first five under Reading:
+Settings has these rows for the reader, the first six under Reading:
 - Move VoiceOver to the spoken paragraph, off.
   While VoiceOver is in the book's text, it moves on with the speech: in the formatted text, VoiceOver goes to each new paragraph; in the plain text, the text moves on under VoiceOver, as the switch's earlier name, Follow in Braille, did.
   Once VoiceOver leaves the text, it stays where you put it.
@@ -168,11 +192,13 @@ Settings has these rows for the reader, the first five under Reading:
 - Highlight each word, on: the formatted text marks the word being spoken as well as its sentence.
 - Play from VoiceOver's place, off: see Show text as, above.
   Its hint is "While the book is paused and VoiceOver is in formatted text, a two-finger double tap plays from VoiceOver's paragraph."
+- Ask before opening web links, on: a web link in formatted text, or in a feed's description, asks before it opens your browser or mail app (see Web links in formatted text, above).
+  Its hint is "A web link in formatted text or in a feed's description asks before it opens your browser or mail app."
 - Book content height, Short, Medium, or Tall: about 6, 12, or 18 lines of text, Medium until you choose, and never more than 55% of the screen.
 - Hide skip buttons from VoiceOver.
 - Shake to restart the timer, under Sleep Timer.
 
-This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight each word and Play from VoiceOver's place travel in config.json (see [Settings](settings.md#formatted-text-following-the-speech)).
+This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight each word, Play from VoiceOver's place, and Ask before opening web links travel in config.json (see [Settings](settings.md#formatted-text-following-the-speech)).
 
 ## Go To's value
 <!-- id: iphone-reader-go-to-value; keys: page, time, Go To; src: TextMouth/Phone/PhoneReaderControls.swift -->
