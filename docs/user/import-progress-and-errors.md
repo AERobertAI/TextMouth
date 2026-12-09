@@ -11,25 +11,17 @@ How books are added is in [Adding books](adding-books.md).
 - While books import, the import overlay in the Library window shows how far the import has got, and VoiceOver reads all of it there.
 
 ### What the overlay says
-<!-- id: what-overlay-says; keys: Extracting, items and bytes, books processed, step, checking the package; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift -->
+<!-- id: what-overlay-says; keys: Extracting, items and bytes, books processed, step, checking the package; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Services/ImportFailure.swift -->
 
 - For a ZIP archive the overlay first counts the items and bytes extracted, as in "Extracting “Library Export.zip”: 120 of 300 items, 1.2 GB of 3.4 GB...".
 - It then counts the books processed, as in "2 of 100 books processed", with the book under way, by its name in the archive, and the step it is at, as in "Book 3 of 100: “Moby Dick.epub”, reading its text".
 - A single file, or a ZIP holding one book, shows its name and its step the same way, as do a TextMouth package opened from the Finder, from "checking the package" on, and a book made with New from Text, by the title you typed.
 - A package's line says "copying it into the library" while it copies.
-- A picture or comic book archive of several pages counts them as it reads their text, as in "reading its text: 3 of 12 pages", and Cancel stops it before the next page.
-- A picture or archive with no text is refused with "No text was found in this picture." or "No text was found in the one picture of this comic book archive.", and one of several pages says "No text was found on any of the 3 pages of this picture."
-- When some pages can't be read, the alert says so, as in "Text recognition could not read 1 of 12 pages: page 3 (its picture could not be decoded)."
-- A picture that is too large is refused as in "This picture is 12,000 by 12,000 pixels, larger than the 100 megapixels TextMouth reads in one picture."
-- A picture that is not one is refused with "This file could not be read as a picture.
-  It may be damaged, or another kind of file."
-- An archive that is not a comic is refused with "This file could not be read as a comic book archive.
-  It may be damaged, or another kind of file."
-- An archive with no pictures is refused with "This comic book archive holds no pictures TextMouth can read."
-- The debug log notes a page file that could not be read as COMIC_ZIP_ERROR.
+- A picture or comic book archive counts its pages; its refusals are in [Pictures of pages](reads-text-files.md#pictures-of-pages-and-comic-book-archives).
 - A recording saved from the New Recording window is named by its title the same way, its line going quietly once the save ends, since its window says how the save ended.
 - The count's noun agrees with the total, as in "0 of 1 book processed", as it does in the overlay of a text cache update or of Redo Text Extraction, as in "0 of 1 book extracted".
 - A ZIP holding one audiobook also counts the items and bytes extracted while it extracts, as in "“Harbor Talks.zip”, extracting the archive: 12 of 30 items, 120 MB of 340 MB".
+- A DAISY talking book in a ZIP, on the Mac, shows a step while its placeholder chapter names are named from the audio, as in "naming its chapters from the audio: 12 of 40 chapters".
 
 ### Time and waiting imports
 <!-- id: time-waiting-imports; keys: time left, estimate, TimeLeftEstimate, more imports waiting, stuck book; src: TextMouth/Models/TimeLeftEstimate.swift, TextMouth/Models/ImportProgressWording.swift -->
@@ -44,6 +36,8 @@ How books are added is in [Adding books](adding-books.md).
 
 - For an import that runs 10 seconds or more, VoiceOver also hears, wherever you are, each quarter of a ZIP's books, as in "Importing “Library Export.zip”: 25 of 100 books processed, about 4 minutes left."
   And how it ended, as in "Finished importing “Library Export.zip”: 97 books imported, 2 skipped as duplicates, 1 failed."
+- A talking book named from its audio adds a line as its import ends, however short, as in "Named 15 of 17 chapters from the audio."
+  After a Cancel that stopped the naming, it says that the naming was cancelled and the book keeps its own chapter names, which Cancel does not silence.
 
 ### The Nothing Imported alert
 <!-- id: nothing-imported-alert; keys: Already in Library, No books were found, archive holds, alert title; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
@@ -68,10 +62,13 @@ How books are added is in [Adding books](adding-books.md).
 - One with a failure says so in its alert instead.
 
 ### Cancel and speaking the overlay
-<!-- id: cancel-speaking-overlay; keys: Cancelling, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift -->
+<!-- id: cancel-speaking-overlay; keys: Cancelling, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift; status: incomplete; issues: B60 -->
 
 - Cancel says at once "Cancelling after this book...", or "Cancelling..." before the first book.
 - The alert of a cancelled import says where it stopped.
+- Cancel while a talking book's chapters are named stops only the naming: the book is imported with its own names, and the books after it are not.
+  Cancel during a DAISY ZIP's conversion stops the import once the conversion ends.
+- Known wrong (B60): "Cancelling after this book..." is said when Cancel stops the book now, and for a duplicate whose naming Cancel stopped, VoiceOver says the book keeps its names though the new copy is discarded.
 - Library menu, Speak Import Progress has VoiceOver speak the overlay's lines on request, or say "No import is under way."
 - Give it a key in the Shortcuts tab of Settings, under Information, to use it in every window but an audio editor's, a reader's included (see Works in, under the Shortcuts tab).
 

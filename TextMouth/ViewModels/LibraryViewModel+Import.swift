@@ -635,7 +635,8 @@ extension LibraryViewModel {
                             (Set(self.library.libraryBooks.map(\.md5Hash)), Set(self.library.books.map(\.id)))
                         }
                     },
-                    isCancelled: cancellation.check
+                    isCancelled: cancellation.check,
+                    chapterNames: FileImportService.systemChapterNames
                 )
                 DispatchQueue.main.sync {
                     switch imported {
@@ -689,7 +690,8 @@ extension LibraryViewModel {
             defer { if didAccess { url.stopAccessingSecurityScopedResource() } }
             do {
                 // The overlay names the file and each step it begins (FR10).
-                let imported = try FileImportService.importFileWithReport(
+                // A book's index file imports its folder (FR79, F2).
+                let imported = try FileImportService.importChosenFile(
                     from: url,
                     toFolder: folderPath,
                     observer: progress.observeBook(url.lastPathComponent, then: queue.stepObserver)
@@ -810,8 +812,9 @@ extension LibraryViewModel {
         originalURL: URL,
         request: ImportRequest = ImportRequest()
     ) {
-        // VoiceOver hears the end of an import that ran long (FR10).
-        importProgress.end(.book)
+        // VoiceOver hears the end of an import that ran long (FR10), and how
+        // the naming of a talking book's chapters went (FMT63).
+        importProgress.end(.book, chapterNaming: imported.chapterNaming)
         let book = imported.book
         // Without an original to offer, a later duplicate answer cannot
         // delete it either.

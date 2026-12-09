@@ -340633,6 +340633,666 @@
         }
       }
     },
+    "importProgress.chapterNamingCancelled" : {
+      "comment" : "VoiceOver announcement as an import ends after the reader cancelled the naming of a talking book's chapters from its audio: the book was imported with the chapter names its own book gives.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أُلغيت تسمية الفصول. يحتفظ الكتاب بأسماء فصوله الخاصة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অধ্যায়ের নাম দেওয়া বাতিল করা হয়েছে। বইটি নিজের অধ্যায়ের নামই রাখছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Benennen der Kapitel wurde abgebrochen. Das Buch behält seine eigenen Kapitelnamen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naming the chapters was cancelled. The book keeps its own chapter names."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se canceló la asignación de nombres a los capítulos. El libro conserva sus propios nombres de capítulo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نام‌گذاری فصل‌ها لغو شد. کتاب نام‌های فصل خودش را نگه می‌دارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Attribution des noms de chapitres annulée. Le livre garde ses propres noms de chapitres."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מתן השמות לפרקים בוטל. הספר שומר על שמות הפרקים שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "अध्यायों के नाम रखना रद्द किया गया। पुस्तक अपने ही अध्याय-नाम रखती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pemberian nama bab dibatalkan. Buku tetap memakai nama babnya sendiri."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Assegnazione dei nomi ai capitoli annullata. Il libro mantiene i nomi dei capitoli che aveva."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "章の名前付けをキャンセルしました。ブックは元の章名のままです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "챕터 이름 짓기를 취소했습니다. 책은 원래의 챕터 이름을 유지합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het benoemen van de hoofdstukken is geannuleerd. Het boek houdt zijn eigen hoofdstuknamen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nadawanie nazw rozdziałom zostało anulowane. Książka zachowuje własne nazwy rozdziałów."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A nomeação dos capítulos foi cancelada. O livro mantém os próprios nomes de capítulo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Присвоение названий главам отменено. В книге остаются её собственные названия глав."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Namngivningen av kapitlen avbröts. Boken behåller sina egna kapitelnamn."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ยกเลิกการตั้งชื่อบทแล้ว หนังสือใช้ชื่อบทเดิมของตัวเอง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bölümleri adlandırma iptal edildi. Kitap kendi bölüm adlarını koruyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Надання назв розділам скасовано. Книга зберігає власні назви розділів."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ابواب کے نام رکھنا منسوخ کر دیا گیا۔ کتاب اپنے ہی ابواب کے نام رکھتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã hủy việc đặt tên chương. Sách giữ nguyên tên chương của nó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已取消为章节命名。这本书保留其自带的章节名称。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已取消為章節命名。這本書保留其原有的章節名稱。"
+          }
+        }
+      }
+    },
+    "importProgress.chaptersNamed" : {
+      "comment" : "VoiceOver announcement as an import ends that named a talking book's chapters from its audio. %1$@ is how many chapters were given a name heard in the audio, with digit grouping, and %2$lld how many chapters were tried; \"chapters\" agrees with the second number.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "الفصول التي سُمّيت من الصوت: %1$@ من %2$lld."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "الفصول التي سُمّيت من الصوت: %1$@ من %2$lld."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "الفصول التي سُمّيت من الصوت: %1$@ من %2$lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "الفصول التي سُمّيت من الصوت: %1$@ من %2$lld."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "الفصول التي سُمّيت من الصوت: %1$@ من %2$lld."
+                }
+              },
+              "zero" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "الفصول التي سُمّيت من الصوت: %1$@ من %2$lld."
+                }
+              }
+            }
+          }
+        },
+        "bn" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "অডিও থেকে %2$lldটি অধ্যায়ের মধ্যে %1$@টির নাম দেওয়া হয়েছে।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "অডিও থেকে %2$lldটি অধ্যায়ের মধ্যে %1$@টির নাম দেওয়া হয়েছে।"
+                }
+              }
+            }
+          }
+        },
+        "de" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Kapitel anhand des Audios benannt: %1$@ von %2$lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Kapitel anhand des Audios benannt: %1$@ von %2$lld."
+                }
+              }
+            }
+          }
+        },
+        "en" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Named %@ of %lld chapter from the audio."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "translated",
+                  "value" : "Named %@ of %lld chapters from the audio."
+                }
+              }
+            }
+          }
+        },
+        "es" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Capítulos nombrados a partir del audio: %@ de %lld."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Capítulos nombrados a partir del audio: %@ de %lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Capítulos nombrados a partir del audio: %@ de %lld."
+                }
+              }
+            }
+          }
+        },
+        "fa" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "از %2$lld فصل، نام %1$@ فصل از روی صدا گذاشته شد."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "از %2$lld فصل، نام %1$@ فصل از روی صدا گذاشته شد."
+                }
+              }
+            }
+          }
+        },
+        "fr" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Chapitres nommés d’après l’audio : %@ sur %lld."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Chapitres nommés d’après l’audio : %@ sur %lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Chapitres nommés d’après l’audio : %@ sur %lld."
+                }
+              }
+            }
+          }
+        },
+        "he" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "פרקים שקיבלו שם לפי השמע: %@ מתוך %lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "פרקים שקיבלו שם לפי השמע: %@ מתוך %lld."
+                }
+              },
+              "two" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "פרקים שקיבלו שם לפי השמע: %@ מתוך %lld."
+                }
+              }
+            }
+          }
+        },
+        "hi" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ऑडियो से %2$lld अध्याय में से %1$@ का नाम रखा गया।"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ऑडियो से %2$lld अध्यायों में से %1$@ के नाम रखे गए।"
+                }
+              }
+            }
+          }
+        },
+        "id" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%1$@ dari %2$lld bab diberi nama dari audio."
+                }
+              }
+            }
+          }
+        },
+        "it" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Capitoli denominati dall’audio: %@ su %lld."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Capitoli denominati dall’audio: %@ su %lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Capitoli denominati dall’audio: %@ su %lld."
+                }
+              }
+            }
+          }
+        },
+        "ja" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "オーディオから全%2$lld章のうち%1$@章に名前を付けました。"
+                }
+              }
+            }
+          }
+        },
+        "ko" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "오디오로 챕터 %2$lld개 중 %1$@개의 이름을 지었습니다."
+                }
+              }
+            }
+          }
+        },
+        "nl" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Hoofdstukken benoemd aan de hand van de audio: %@ van %lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Hoofdstukken benoemd aan de hand van de audio: %@ van %lld."
+                }
+              }
+            }
+          }
+        },
+        "pl" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Rozdziały nazwane na podstawie dźwięku: %1$@ z %2$lld."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Rozdziały nazwane na podstawie dźwięku: %1$@ z %2$lld."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Rozdziały nazwane na podstawie dźwięku: %1$@ z %2$lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Rozdziały nazwane na podstawie dźwięku: %1$@ z %2$lld."
+                }
+              }
+            }
+          }
+        },
+        "pt-BR" : {
+          "variations" : {
+            "plural" : {
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Capítulos nomeados a partir do áudio: %@ de %lld."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Capítulos nomeados a partir do áudio: %@ de %lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Capítulos nomeados a partir do áudio: %@ de %lld."
+                }
+              }
+            }
+          }
+        },
+        "ru" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Главы названы по звуку: %@ из %lld."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Главы названы по звуку: %@ из %lld."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Главы названы по звуку: %@ из %lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Главы названы по звуку: %@ из %lld."
+                }
+              }
+            }
+          }
+        },
+        "sv" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Kapitel namngivna utifrån ljudet: %@ av %lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Kapitel namngivna utifrån ljudet: %@ av %lld."
+                }
+              }
+            }
+          }
+        },
+        "th" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "ตั้งชื่อ %1$@ จาก %2$lld บทจากเสียงแล้ว"
+                }
+              }
+            }
+          }
+        },
+        "tr" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%2$lld bölümden %1$@ tanesi sesten adlandırıldı."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "%2$lld bölümden %1$@ tanesi sesten adlandırıldı."
+                }
+              }
+            }
+          }
+        },
+        "uk" : {
+          "variations" : {
+            "plural" : {
+              "few" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Розділи названо за звуком: %1$@ з %2$lld."
+                }
+              },
+              "many" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Розділи названо за звуком: %1$@ з %2$lld."
+                }
+              },
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Розділи названо за звуком: %1$@ з %2$lld."
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Розділи названо за звуком: %1$@ з %2$lld."
+                }
+              }
+            }
+          }
+        },
+        "ur" : {
+          "variations" : {
+            "plural" : {
+              "one" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "آڈیو سے %2$lld باب میں سے %1$@ کا نام رکھا گیا۔"
+                }
+              },
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "آڈیو سے %2$lld ابواب میں سے %1$@ کے نام رکھے گئے۔"
+                }
+              }
+            }
+          }
+        },
+        "vi" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "Đã đặt tên cho %1$@ trong số %2$lld chương từ âm thanh."
+                }
+              }
+            }
+          }
+        },
+        "zh-Hans" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "已根据音频为 %2$lld 章中的 %1$@ 章命名。"
+                }
+              }
+            }
+          }
+        },
+        "zh-Hant" : {
+          "variations" : {
+            "plural" : {
+              "other" : {
+                "stringUnit" : {
+                  "state" : "machine_translated",
+                  "value" : "已依據音訊為 %2$lld 章中的 %1$@ 章命名。"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "importProgress.count" : {
       "comment" : "The total of the import overlay's count: how many books are being imported, whether each is done, skipped as a duplicate, or failed. %lld is the number of books. Follows \"3 of\".",
       "extractionState" : "manual",
@@ -349885,6 +350545,162 @@
         }
       }
     },
+    "importStep.phrase.namingChapters" : {
+      "comment" : "What an import was doing with a talking book when it stopped, as a phrase that follows the name of a book in the import overlay (\"“Moby Dick.zip”, naming its chapters from the audio\") and, capitalized by the app, starts a failure (\"Naming its chapters from the audio failed: ...\"). The chapters are those the book names only with numbers; their names are heard in the book's recording. Starts with a lowercase letter and has no full stop.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تسمية فصوله من الصوت"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "অডিও থেকে এর অধ্যায়গুলোর নাম দেওয়া হচ্ছে"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Benennen der Kapitel anhand des Audios"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "naming its chapters from the audio"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "poniendo nombre a sus capítulos a partir del audio"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نام‌گذاری فصل‌ها از روی صدا"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "attribution de noms à ses chapitres d’après l’audio"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מתן שמות לפרקים לפי השמע"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ऑडियो से इसके अध्यायों के नाम रखना"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "memberi nama bab dari audio"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "assegnazione dei nomi ai capitoli dall’audio"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "オーディオから章に名前を付けています"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "오디오로 챕터 이름을 짓는 중"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "de hoofdstukken benoemen aan de hand van de audio"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "nadawanie nazw rozdziałom na podstawie dźwięku"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "dando nomes aos capítulos a partir do áudio"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "присвоение названий главам по звуку"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "namnger kapitlen utifrån ljudet"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "กำลังตั้งชื่อบทจากเสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "bölümlerini sesten adlandırma"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "надання назв розділам за звуком"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آڈیو سے ابواب کے نام رکھنا"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "đặt tên các chương từ âm thanh"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在根据音频为其章节命名"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "正在依據音訊為其章節命名"
+          }
+        }
+      }
+    },
     "importStep.phrase.preparingPackage" : {
       "comment" : "What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay (\"“Moby Dick.epub”, creating its package\") and, capitalized by the app, starts a failure (\"Creating its package failed: ...\"). Starts with a lowercase letter and has no full stop.",
       "extractionState" : "manual",
@@ -351753,6 +352569,474 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "TextMouth 先前因耗時過長而停止了 %@，在 TextMouth 關閉並重新打開之前不會再試。"
+          }
+        }
+      }
+    },
+    "indexFile.holdsOtherFiles" : {
+      "comment" : "What the library says when a book's index file, such as content.opf, was chosen to import, but its folder holds other files besides the book, as a Downloads folder a book was unzipped into does. %1$@ is the file's name, %2$@ the folder's name, %3$@ the name of one of the other files or folders in it. %4$@ is the name of the Library menu command that imports a folder, \"Import Folder…\": keep it the same as that command's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” يمثّل كتابًا محفوظًا غير مضغوط في مجلده، لكن “%@” يحتوي على ملفات أخرى أيضًا، مثل “%@”. لإضافة الكتاب، ضع ملفاته في مجلد خاص بها، ثم اختر ذلك المجلد بدلًا من ذلك باستخدام %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” তার ফোল্ডারে আনপ্যাক করা অবস্থায় রাখা একটি বইকে বোঝায়, কিন্তু “%@”-এ অন্য ফাইলও আছে, যেমন “%@”। বইটি যোগ করতে, এর ফাইলগুলো আলাদা একটি নিজস্ব ফোল্ডারে রাখুন, তারপর তার বদলে %@ দিয়ে সেই ফোল্ডারটি বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ steht für ein entpackt in seinem Ordner abgelegtes Buch, aber „%@“ enthält auch andere Dateien, etwa „%@“. Lege zum Hinzufügen des Buchs seine Dateien in einen eigenen Ordner und wähle stattdessen diesen Ordner mit %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” stands for a book kept unpacked in its folder, but “%@” holds other files too, such as “%@”. To add the book, put its files in a folder of their own, and choose that folder with %@ instead."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” representa un libro guardado desempaquetado en su carpeta, pero “%@” también contiene otros archivos, como “%@”. Para añadir el libro, pon sus archivos en una carpeta propia y elige esa carpeta con %@ en su lugar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» نماینده کتابی است که بازشده در پوشه‌اش نگه‌داری می‌شود، اما «%@» فایل‌های دیگری هم دارد، مانند «%@». برای افزودن کتاب، فایل‌هایش را در پوشه‌ای جداگانه بگذارید و به‌جای آن، همان پوشه را با %@ انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais « %@ » contient aussi d'autres fichiers, comme « %@ ». Pour ajouter le livre, placez ses fichiers dans un dossier à part, puis choisissez plutôt ce dossier avec %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” מייצג ספר ששמור לא ארוז בתיקייה שלו, אבל ב-“%@” יש גם קבצים אחרים, כמו “%@”. כדי להוסיף את הספר, העבר את הקבצים שלו לתיקייה משלהם, ואז בחר במקום זאת את התיקייה הזו באמצעות %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” अपने फ़ोल्डर में अनपैक करके रखी गई एक पुस्तक का प्रतिनिधित्व करता है, लेकिन “%@” में दूसरी फ़ाइलें भी हैं, जैसे “%@”। पुस्तक जोड़ने के लिए, उसकी फ़ाइलों को उनके अपने अलग फ़ोल्डर में रखें, और इसके बजाय %@ से वह फ़ोल्डर चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” mewakili sebuah buku yang disimpan tanpa dikemas di dalam foldernya, tetapi “%@” juga berisi file lain, seperti “%@”. Untuk menambahkan buku, taruh file-filenya di folder tersendiri, lalu pilih folder itu dengan %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” rappresenta un libro conservato non compresso nella sua cartella, ma “%@” contiene anche altri file, come “%@”. Per aggiungere il libro, metti i suoi file in una cartella a sé, poi scegli invece quella cartella con %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」は、フォルダに展開済みの状態で置かれたブックを表しますが、「%@」にはほかのファイル（「%@」など）もあります。ブックを追加するには、ブックのファイルを専用のフォルダに移してから、代わりに「%@」でそのフォルダを選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”은(는) 폴더에 압축을 푼 채 보관된 책을 나타내지만, “%@”에는 “%@” 같은 다른 파일도 있습니다. 책을 추가하려면 책의 파일을 별도의 폴더에 넣은 다음, 대신 %@(으)로 그 폴더를 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” staat voor een boek dat uitgepakt in zijn map staat, maar “%@” bevat ook andere bestanden, zoals “%@”. Zet om het boek toe te voegen de bestanden ervan in een eigen map en kies in plaats daarvan die map met %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@” oznacza książkę przechowywaną w rozpakowanej postaci w swoim folderze, ale „%@” zawiera też inne pliki, na przykład „%@”. Aby dodać książkę, umieść jej pliki w osobnym folderze, a następnie wybierz zamiast tego ten folder za pomocą polecenia %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” representa um livro mantido descompactado em sua pasta, mas “%@” também contém outros arquivos, como “%@”. Para adicionar o livro, coloque os arquivos dele em uma pasta só deles e escolha essa pasta com %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» обозначает распакованную книгу в её папке, но в «%@» есть и другие файлы, например «%@». Чтобы добавить книгу, поместите её файлы в отдельную папку и выберите вместо этого эту папку через «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” står för en bok som ligger uppackad i sin mapp, men ”%@” innehåller även andra filer, till exempel ”%@”. För att lägga till boken lägger du dess filer i en egen mapp och väljer i stället den mappen med %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” แทนหนังสือที่เก็บแบบแตกไฟล์แล้วในโฟลเดอร์ของมัน แต่ “%@” มีไฟล์อื่นด้วย เช่น “%@” หากต้องการเพิ่มหนังสือ ให้ย้ายไฟล์ของหนังสือไปไว้ในโฟลเดอร์แยกของตัวเอง แล้วเลือกโฟลเดอร์นั้นด้วย %@ แทน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, klasöründe açılmış halde duran bir kitabı temsil ediyor, ancak “%@” başka dosyalar da içeriyor, örneğin “%@”. Kitabı eklemek için dosyalarını kendilerine ait bir klasöre koyun ve bunun yerine o klasörü %@ ile seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» позначає розпаковану книгу в її папці, але в «%@» є й інші файли, наприклад «%@». Щоб додати книгу, перемістіть її файли в окрему папку й виберіть натомість цю папку через «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” اپنے فولڈر میں ان پیک حالت میں رکھی ہوئی ایک کتاب کی نمائندگی کرتی ہے، لیکن “%@” میں دوسری فائلیں بھی ہیں، جیسے “%@”۔ کتاب شامل کرنے کے لیے، اس کی فائلیں ان کے اپنے الگ فولڈر میں رکھیں، اور اس کے بجائے %@ سے وہ فولڈر منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” đại diện cho một cuốn sách được lưu ở dạng đã giải nén trong thư mục của nó, nhưng “%@” còn chứa các tệp khác, chẳng hạn “%@”. Để thêm sách, hãy đặt các tệp của sách vào một thư mục riêng, rồi chọn thư mục đó bằng %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”代表以解压形式存放在其文件夹中的一本图书，但“%@”中还有其他文件，例如“%@”。要添加这本图书，请将它的文件放入单独的文件夹，然后改用“%@”选取那个文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」代表以解壓縮形式存放在其檔案夾中的一本書籍，但「%@」中還有其他檔案，例如「%@」。要加入這本書籍，請將它的檔案放進單獨的檔案夾，然後改用「%@」選取那個檔案夾。"
+          }
+        }
+      }
+    },
+    "indexFile.listedFilesMissing" : {
+      "comment" : "What the library says when a book's package document, such as content.opf, was chosen to import, but none of the files it lists is in its folder. %1$@ is the file's name. A book kept unpacked is a book's files in a folder, as they are in its EPUB file. %2$@ is the name of the Library menu command that imports a folder, \"Import Folder…\": keep it the same as that command's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” يمثّل كتابًا محفوظًا غير مضغوط في مجلده، لكن لا يوجد أي من الملفات التي يسردها هناك، فلا شيء للاستيراد. لإضافة الكتاب، اختر المجلد الذي يضم جميع ملفاته بدلًا من ذلك باستخدام %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” তার ফোল্ডারে আনপ্যাক করা অবস্থায় রাখা একটি বইকে বোঝায়, কিন্তু এটি যেসব ফাইলের তালিকা দেয় তার একটিও সেখানে নেই, তাই আমদানি করার মতো কিছু নেই। বইটি যোগ করতে, তার বদলে %@ দিয়ে সেই ফোল্ডারটি বেছে নিন যেখানে এর সব ফাইল আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ steht für ein entpackt in seinem Ordner abgelegtes Buch, aber keine der aufgeführten Dateien ist vorhanden, also gibt es nichts zu importieren. Wähle zum Hinzufügen des Buchs stattdessen mit %@ den Ordner, der alle seine Dateien enthält."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” stands for a book kept unpacked in its folder, but none of the files it lists is there, so there is nothing to import. To add the book, choose the folder that holds all of its files with %@ instead."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” representa un libro guardado desempaquetado en su carpeta, pero ninguno de los archivos que enumera está allí, así que no hay nada que importar. Para añadir el libro, elige en su lugar la carpeta que contiene todos sus archivos con %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» نماینده کتابی است که بازشده در پوشه‌اش نگه‌داری می‌شود، اما هیچ‌کدام از فایل‌هایی که فهرست کرده آنجا نیست، پس چیزی برای وارد کردن نیست. برای افزودن کتاب، به‌جای آن پوشه‌ای را که همهٔ فایل‌های کتاب را دارد با %@ انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais aucun des fichiers qu'il énumère n'y est, donc il n'y a rien à importer. Pour ajouter le livre, choisissez plutôt le dossier qui contient tous ses fichiers avec %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” מייצג ספר ששמור לא ארוז בתיקייה שלו, אבל אף אחד מהקבצים שהוא מפרט אינו שם, ולכן אין מה לייבא. כדי להוסיף את הספר, בחר במקום זאת את התיקייה שמכילה את כל הקבצים שלו באמצעות %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” अपने फ़ोल्डर में अनपैक करके रखी गई एक पुस्तक का प्रतिनिधित्व करता है, लेकिन इसमें सूचीबद्ध कोई भी फ़ाइल वहाँ नहीं है, इसलिए आयात करने के लिए कुछ नहीं है। पुस्तक जोड़ने के लिए, इसके बजाय %@ से वह फ़ोल्डर चुनें जिसमें उसकी सभी फ़ाइलें हों।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” mewakili sebuah buku yang disimpan tanpa dikemas di dalam foldernya, tetapi tidak ada satu pun file yang didaftarkannya di sana, jadi tidak ada yang bisa diimpor. Untuk menambahkan buku, pilih folder yang berisi semua filenya dengan %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” rappresenta un libro conservato non compresso nella sua cartella, ma nessuno dei file che elenca è presente, quindi non c'è nulla da importare. Per aggiungere il libro, scegli invece con %@ la cartella che contiene tutti i suoi file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」は、フォルダに展開済みの状態で置かれたブックを表しますが、このファイルが列挙しているファイルがそこに1つもないため、読み込むものがありません。ブックを追加するには、代わりに「%@」で、ブックのファイルがすべて入っているフォルダを選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”은(는) 폴더에 압축을 푼 채 보관된 책을 나타내지만, 이 파일이 나열한 파일이 그곳에 하나도 없으므로 가져올 것이 없습니다. 책을 추가하려면 대신 %@(으)로 책의 파일이 모두 들어 있는 폴더를 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” staat voor een boek dat uitgepakt in zijn map staat, maar geen van de bestanden die het opsomt staat daar, dus er valt niets te importeren. Kies om het boek toe te voegen in plaats daarvan met %@ de map die alle bestanden ervan bevat."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@” oznacza książkę przechowywaną w rozpakowanej postaci w swoim folderze, ale żadnego z wymienionych w nim plików tam nie ma, więc nie ma czego zaimportować. Aby dodać książkę, wybierz zamiast tego folder zawierający wszystkie jej pliki za pomocą polecenia %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” representa um livro mantido descompactado em sua pasta, mas nenhum dos arquivos que ele lista está lá, então não há nada para importar. Para adicionar o livro, escolha com %@ a pasta que contém todos os arquivos dele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» обозначает распакованную книгу в её папке, но ни одного из перечисленных в нём файлов там нет, так что импортировать нечего. Чтобы добавить книгу, выберите вместо этого через «%@» папку, в которой лежат все её файлы."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” står för en bok som ligger uppackad i sin mapp, men ingen av de filer den listar finns där, så det finns inget att importera. För att lägga till boken väljer du i stället den mapp som innehåller alla dess filer med %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” แทนหนังสือที่เก็บแบบแตกไฟล์แล้วในโฟลเดอร์ของมัน แต่ไม่มีไฟล์ใดที่มันระบุไว้อยู่ที่นั่นเลย จึงไม่มีอะไรให้นำเข้า หากต้องการเพิ่มหนังสือ ให้เลือกโฟลเดอร์ที่มีไฟล์ทั้งหมดของหนังสือด้วย %@ แทน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, klasöründe açılmış halde duran bir kitabı temsil ediyor, ancak listelediği dosyaların hiçbiri orada değil, bu yüzden içe aktarılacak bir şey yok. Kitabı eklemek için bunun yerine tüm dosyalarını içeren klasörü %@ ile seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» позначає розпаковану книгу в її папці, але жодного з перелічених у ньому файлів там немає, тож імпортувати нічого. Щоб додати книгу, виберіть натомість через «%@» папку, у якій лежать усі її файли."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” اپنے فولڈر میں ان پیک حالت میں رکھی ہوئی ایک کتاب کی نمائندگی کرتی ہے، لیکن جن فائلوں کی یہ فہرست دیتی ہے ان میں سے کوئی بھی وہاں نہیں ہے، اس لیے درآمد کرنے کو کچھ نہیں ہے۔ کتاب شامل کرنے کے لیے، اس کے بجائے %@ سے وہ فولڈر منتخب کریں جس میں اس کی سبھی فائلیں ہوں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” đại diện cho một cuốn sách được lưu ở dạng đã giải nén trong thư mục của nó, nhưng không tệp nào mà nó liệt kê có ở đó, nên không có gì để nhập. Để thêm sách, hãy chọn thư mục chứa tất cả các tệp của sách bằng %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”代表以解压形式存放在其文件夹中的一本图书，但它列出的文件一个也不在那里，因此没有可导入的内容。要添加这本图书，请改用“%@”选取存放其全部文件的文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」代表以解壓縮形式存放在其檔案夾中的一本書籍，但它列出的檔案一個也不在那裡，因此沒有可輸入的內容。要加入這本書籍，請改用「%@」選取存放其全部檔案的檔案夾。"
+          }
+        }
+      }
+    },
+    "indexFile.noBook" : {
+      "comment" : "What the library says when a book's index file, such as container.xml or content.opf, was chosen to import, but the folder around it holds no book. %1$@ is the file's name. A book kept unpacked is a book's files in a folder, as they are in its EPUB, Word, or OpenDocument file. %2$@ is the name of the Library menu command that imports a folder, \"Import Folder…\": keep it the same as that command's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” يمثّل كتابًا محفوظًا غير مضغوط في مجلده، لكن لا يوجد كتاب هناك: ملفات الكتاب الأخرى مفقودة أو ليست بجواره. لإضافة الكتاب، اختر المجلد الذي يضم جميع ملفاته بدلًا من ذلك باستخدام %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” তার ফোল্ডারে আনপ্যাক করা অবস্থায় রাখা একটি বইকে বোঝায়, কিন্তু সেখানে কোনো বই নেই: বইটির বাকি ফাইলগুলো নেই, অথবা এর পাশে নেই। বইটি যোগ করতে, তার বদলে %@ দিয়ে সেই ফোল্ডারটি বেছে নিন যেখানে এর সব ফাইল আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“ steht für ein entpackt in seinem Ordner abgelegtes Buch, aber dort ist kein Buch: Die übrigen Dateien des Buchs fehlen oder liegen nicht daneben. Wähle zum Hinzufügen des Buchs stattdessen mit %@ den Ordner, der alle seine Dateien enthält."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@” stands for a book kept unpacked in its folder, but no book is there: the rest of the book's files are missing, or are not beside it. To add the book, choose the folder that holds all of its files with %@ instead."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” representa un libro guardado desempaquetado en su carpeta, pero allí no hay ningún libro: faltan los demás archivos del libro o no están a su lado. Para añadir el libro, elige en su lugar la carpeta que contiene todos sus archivos con %@."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» نماینده کتابی است که بازشده در پوشه‌اش نگه‌داری می‌شود، اما آنجا کتابی نیست: بقیهٔ فایل‌های کتاب وجود ندارند یا کنار آن نیستند. برای افزودن کتاب، به‌جای آن پوشه‌ای را که همهٔ فایل‌های کتاب را دارد با %@ انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ » représente un livre conservé décompressé dans son dossier, mais aucun livre n'y est : les autres fichiers du livre manquent ou ne sont pas à côté de lui. Pour ajouter le livre, choisissez plutôt le dossier qui contient tous ses fichiers avec %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” מייצג ספר ששמור לא ארוז בתיקייה שלו, אבל אין שם ספר: שאר הקבצים של הספר חסרים או שאינם לצידו. כדי להוסיף את הספר, בחר במקום זאת את התיקייה שמכילה את כל הקבצים שלו באמצעות %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” अपने फ़ोल्डर में अनपैक करके रखी गई एक पुस्तक का प्रतिनिधित्व करता है, लेकिन वहाँ कोई पुस्तक नहीं है: पुस्तक की बाकी फ़ाइलें गायब हैं, या इसके बगल में नहीं हैं। पुस्तक जोड़ने के लिए, इसके बजाय %@ से वह फ़ोल्डर चुनें जिसमें उसकी सभी फ़ाइलें हों।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” mewakili sebuah buku yang disimpan tanpa dikemas di dalam foldernya, tetapi tidak ada buku di sana: file lain milik buku itu hilang atau tidak berada di sampingnya. Untuk menambahkan buku, pilih folder yang berisi semua filenya dengan %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” rappresenta un libro conservato non compresso nella sua cartella, ma lì non c'è nessun libro: mancano gli altri file del libro oppure non sono accanto a questo. Per aggiungere il libro, scegli invece con %@ la cartella che contiene tutti i suoi file."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」は、フォルダに展開済みの状態で置かれたブックを表しますが、そこにブックはありません。ブックのほかのファイルがないか、このファイルの隣にありません。ブックを追加するには、代わりに「%@」で、ブックのファイルがすべて入っているフォルダを選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”은(는) 폴더에 압축을 푼 채 보관된 책을 나타내지만, 그곳에 책이 없습니다. 책의 나머지 파일이 없거나 이 파일 옆에 있지 않습니다. 책을 추가하려면 대신 %@(으)로 책의 파일이 모두 들어 있는 폴더를 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” staat voor een boek dat uitgepakt in zijn map staat, maar er is daar geen boek: de overige bestanden van het boek ontbreken of staan er niet naast. Kies om het boek toe te voegen in plaats daarvan met %@ de map die alle bestanden ervan bevat."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@” oznacza książkę przechowywaną w rozpakowanej postaci w swoim folderze, ale nie ma tam żadnej książki: brakuje pozostałych plików książki albo nie leżą obok. Aby dodać książkę, wybierz zamiast tego folder zawierający wszystkie jej pliki za pomocą polecenia %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” representa um livro mantido descompactado em sua pasta, mas não há nenhum livro ali: os outros arquivos do livro estão faltando ou não estão ao lado dele. Para adicionar o livro, escolha com %@ a pasta que contém todos os arquivos dele."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» обозначает распакованную книгу в её папке, но книги там нет: остальные файлы книги отсутствуют или лежат не рядом. Чтобы добавить книгу, выберите вместо этого через «%@» папку, в которой лежат все её файлы."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@” står för en bok som ligger uppackad i sin mapp, men det finns ingen bok där: bokens övriga filer saknas eller ligger inte bredvid. För att lägga till boken väljer du i stället den mapp som innehåller alla dess filer med %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” แทนหนังสือที่เก็บแบบแตกไฟล์แล้วในโฟลเดอร์ของมัน แต่ไม่มีหนังสืออยู่ที่นั่น: ไฟล์อื่นของหนังสือหายไปหรือไม่ได้อยู่ข้างไฟล์นี้ หากต้องการเพิ่มหนังสือ ให้เลือกโฟลเดอร์ที่มีไฟล์ทั้งหมดของหนังสือด้วย %@ แทน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, klasöründe açılmış halde duran bir kitabı temsil ediyor, ancak orada kitap yok: kitabın diğer dosyaları eksik ya da bu dosyanın yanında değil. Kitabı eklemek için bunun yerine tüm dosyalarını içeren klasörü %@ ile seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» позначає розпаковану книгу в її папці, але книги там немає: решта файлів книги відсутні або лежать не поруч. Щоб додати книгу, виберіть натомість через «%@» папку, у якій лежать усі її файли."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” اپنے فولڈر میں ان پیک حالت میں رکھی ہوئی ایک کتاب کی نمائندگی کرتی ہے، لیکن وہاں کوئی کتاب نہیں ہے: کتاب کی باقی فائلیں غائب ہیں، یا اس کے ساتھ نہیں ہیں۔ کتاب شامل کرنے کے لیے، اس کے بجائے %@ سے وہ فولڈر منتخب کریں جس میں اس کی سبھی فائلیں ہوں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” đại diện cho một cuốn sách được lưu ở dạng đã giải nén trong thư mục của nó, nhưng ở đó không có sách nào: các tệp còn lại của sách bị thiếu, hoặc không nằm cạnh nó. Để thêm sách, hãy chọn thư mục chứa tất cả các tệp của sách bằng %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”代表以解压形式存放在其文件夹中的一本图书，但那里没有图书：图书的其他文件缺失，或不在它旁边。要添加这本图书，请改用“%@”选取存放其全部文件的文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」代表以解壓縮形式存放在其檔案夾中的一本書籍，但那裡沒有書籍：書籍的其他檔案不見了，或不在它旁邊。要加入這本書籍，請改用「%@」選取存放其全部檔案的檔案夾。"
           }
         }
       }
@@ -554697,6 +555981,162 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "phoneImport.indexFileRefusal" : {
+      "comment" : "Refusal of a book's index file, such as an EPUB's content.opf, chosen to add on the iPhone, which is given that one file and not the folder around it. %1$@ is the file's quoted name, or \"This file\". %2$@ is the name of the Add to Library choice that chooses a folder, \"Import Folder…\": keep it the same as that choice's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ يمثّل كتابًا محفوظًا غير مضغوط في مجلده، ولا يستطيع TextMouth على iPhone قراءة سوى الملف الذي تختاره. لإضافة الكتاب، اختر مجلده بدلًا من ذلك باستخدام %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ তার ফোল্ডারে আনপ্যাক করা অবস্থায় রাখা একটি বইকে বোঝায়, এবং iPhone-এ TextMouth কেবল আপনার বেছে নেওয়া ফাইলটিই পড়তে পারে। বইটি যোগ করতে, তার বদলে %@ দিয়ে এর ফোল্ডারটি বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ steht für ein entpackt in seinem Ordner abgelegtes Buch, und TextMouth auf dem iPhone kann nur die Datei lesen, die du auswählst. Wähle zum Hinzufügen des Buchs stattdessen seinen Ordner mit %@."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ stands for a book kept unpacked in its folder, and TextMouth on iPhone can read only the file you choose. To add the book, choose its folder with %@ instead."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ representa un libro guardado desempaquetado en su carpeta, y TextMouth en el iPhone solo puede leer el archivo que eliges. Para añadir el libro, elige su carpeta con %@ en su lugar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ نماینده کتابی است که بازشده در پوشه‌اش نگه‌داری می‌شود، و TextMouth در iPhone فقط فایلی را که انتخاب می‌کنید می‌تواند بخواند. برای افزودن کتاب، به‌جای آن پوشهٔ کتاب را با %@ انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ représente un livre conservé décompressé dans son dossier, et TextMouth sur iPhone ne peut lire que le fichier que vous choisissez. Pour ajouter le livre, choisissez plutôt son dossier avec %@."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ מייצג ספר ששמור לא ארוז בתיקייה שלו, ו-TextMouth ב-iPhone יכול לקרוא רק את הקובץ שבחרת. כדי להוסיף את הספר, בחר במקום זאת את התיקייה שלו באמצעות %@."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ अपने फ़ोल्डर में अनपैक करके रखी गई एक पुस्तक का प्रतिनिधित्व करता है, और iPhone पर TextMouth केवल वही फ़ाइल पढ़ सकता है जिसे आप चुनते हैं। पुस्तक जोड़ने के लिए, इसके बजाय %@ से उसका फ़ोल्डर चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ mewakili sebuah buku yang disimpan tanpa dikemas di dalam foldernya, dan TextMouth di iPhone hanya dapat membaca file yang Anda pilih. Untuk menambahkan buku, pilih foldernya dengan %@."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ rappresenta un libro conservato non compresso nella sua cartella, e TextMouth su iPhone può leggere solo il file che scegli. Per aggiungere il libro, scegli invece la sua cartella con %@."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@は、フォルダに展開済みの状態で置かれたブックを表します。iPhone 版の TextMouth は、選んだ1つのファイルしか読み込めません。ブックを追加するには、代わりに「%@」でそのフォルダを選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@은(는) 폴더에 압축을 푼 채 보관된 책을 나타내며, iPhone용 TextMouth는 선택하신 파일 하나만 읽을 수 있습니다. 책을 추가하려면 대신 %@(으)로 그 폴더를 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ staat voor een boek dat uitgepakt in zijn map staat, en TextMouth op de iPhone kan alleen het bestand lezen dat je kiest. Kies om het boek toe te voegen in plaats daarvan zijn map met %@."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ oznacza książkę przechowywaną w rozpakowanej postaci w swoim folderze, a TextMouth na urządzeniu iPhone potrafi odczytać tylko wybrany przez Ciebie plik. Aby dodać książkę, wybierz zamiast tego jej folder za pomocą polecenia %@."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ representa um livro mantido descompactado em sua pasta, e o TextMouth no iPhone só consegue ler o arquivo que você escolhe. Para adicionar o livro, escolha a pasta dele com %@."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ обозначает распакованную книгу в её папке, а TextMouth на iPhone может прочитать только выбранный вами файл. Чтобы добавить книгу, выберите вместо этого её папку через «%@»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ står för en bok som ligger uppackad i sin mapp, och TextMouth på iPhone kan bara läsa den fil du väljer. För att lägga till boken väljer du i stället dess mapp med %@."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ แทนหนังสือที่เก็บแบบแตกไฟล์แล้วในโฟลเดอร์ของมัน และ TextMouth บน iPhone อ่านได้เฉพาะไฟล์ที่คุณเลือกเท่านั้น หากต้องการเพิ่มหนังสือ ให้เลือกโฟลเดอร์ของหนังสือด้วย %@ แทน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@, klasöründe açılmış halde duran bir kitabı temsil ediyor ve iPhone'daki TextMouth yalnızca seçtiğiniz dosyayı okuyabilir. Kitabı eklemek için bunun yerine klasörünü %@ ile seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ позначає розпаковану книгу в її папці, а TextMouth на iPhone може прочитати лише вибраний вами файл. Щоб додати книгу, виберіть натомість її папку через «%@»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ اپنے فولڈر میں ان پیک حالت میں رکھی ہوئی ایک کتاب کی نمائندگی کرتی ہے، اور iPhone پر TextMouth صرف وہی فائل پڑھ سکتا ہے جو آپ منتخب کریں۔ کتاب شامل کرنے کے لیے، اس کے بجائے %@ سے اس کا فولڈر منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ đại diện cho một cuốn sách được lưu ở dạng đã giải nén trong thư mục của nó, và TextMouth trên iPhone chỉ đọc được tệp bạn chọn. Để thêm sách, hãy chọn thư mục của nó bằng %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 代表以解压形式存放在其文件夹中的一本图书，而 iPhone 版 TextMouth 只能读取你所选的那个文件。要添加这本图书，请改用“%@”选取它的文件夹。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 代表以解壓縮形式存放在其檔案夾中的一本書籍，而 iPhone 版 TextMouth 只能讀取你所選的那個檔案。要加入這本書籍，請改用「%@」選取它的檔案夾。"
           }
         }
       }

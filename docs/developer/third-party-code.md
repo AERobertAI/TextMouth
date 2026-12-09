@@ -176,6 +176,9 @@ Everything else is vendored, as the sections below say.
 
 swift-cmark 0.9.0 (https://github.com/swiftlang/swift-cmark, cmark-gfm and its extensions, under cmark's BSD licence) is copied into Vendor/swift-cmark, no longer a Swift package.
 TextMouth reads Markdown through cmark-gfm directly (MarkdownTree), with no swift-markdown in either app.
+MarkdownTree also reads what the formatted Book content shows (FR78 phase 3), through two calls of the extensions:
+a task item's checked state (`isCheckedTask`, the tasklist extension), and a table cell's column and row spans (`tableCellSpan`, the table extension).
+A span is 0 on a side that another cell covers, and 1 where cmark gives no count.
 
 - **Why it is copied.**
   The Markdown reader is in a library of its own ([The libraries](../architecture/libraries.md)), and that library found cmark's headers in the folder where Xcode downloads packages, a path an Xcode update can move.

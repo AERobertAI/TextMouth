@@ -26,6 +26,13 @@ enum ImportStep: Equatable, Sendable {
     /// manifest's check, before the audio is read, since such audio is
     /// never handed to a player.
     case convertingImportedAudio(done: Int, of: Int)
+    /// Naming the chapters of a talking book that the book names only with
+    /// numbers from the audio that speaks them (FMT63), `done` of `total`
+    /// chapters so far: after the book's audio is converted, before it is
+    /// read. Naming is only a help, so the import never fails at it for
+    /// anything the recognizer does, and the reader's Cancel stops the
+    /// naming alone, the book keeping the names its own book gave.
+    case namingChapters(done: Int, of: Int)
     /// Checking a .tmb package and the book it holds.
     case checkingPackage
     /// Reading the book's text into its content.md cache, as the reader will.
@@ -75,6 +82,9 @@ enum ImportStep: Equatable, Sendable {
         case .convertingImportedAudio:
             // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, converting its audio") and, capitalized by the app, starts a failure ("Converting its audio failed: ..."). Starts with a lowercase letter and has no full stop.
             return InterfaceText.line("importStep.phrase.convertingImportedAudio", "converting its audio")
+        case .namingChapters:
+            // Translators: What an import was doing with a talking book when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.zip”, naming its chapters from the audio") and, capitalized by the app, starts a failure ("Naming its chapters from the audio failed: ..."). The chapters are those the book names only with numbers; their names are heard in the book's recording. Starts with a lowercase letter and has no full stop.
+            return InterfaceText.line("importStep.phrase.namingChapters", "naming its chapters from the audio")
         case .checkingPackage:
             // Translators: What an import was doing with a file when it stopped, as a phrase that follows the name of a book in the import overlay ("“Moby Dick.epub”, checking the package") and, capitalized by the app, starts a failure ("Checking the package failed: ..."). Starts with a lowercase letter and has no full stop.
             return InterfaceText.line("importStep.phrase.checkingPackage", "checking the package")
@@ -115,6 +125,7 @@ enum ImportStep: Equatable, Sendable {
         case .readingManifest: return "reading its manifest" // l10n: no (debug log)
         case .convertingAudio: return "converting its DAISY audio" // l10n: no (debug log)
         case .convertingImportedAudio: return "converting its audio" // l10n: no (debug log)
+        case .namingChapters: return "naming its chapters from the audio" // l10n: no (debug log)
         case .checkingPackage: return "checking the package" // l10n: no (debug log)
         case .readingText, .readingPages: return "reading its text" // l10n: no (debug log)
         case .readingAudio: return "reading its audio" // l10n: no (debug log)

@@ -99,29 +99,44 @@ struct SpeechAnalyzerEngine: TranscriptionEngine {
         locale: Locale,
         progress: @escaping @Sendable (TimeInterval) -> Void
     ) async throws -> [TranscriptSentence] {
-        do {
-            return try await transcribeOnce(fileAt: url, locale: locale, progress: progress)
-        } catch let error as SFSpeechError where error.code == .assetLocaleNotAllocated {
-            // The system wants the language reserved for TextMouth before
-            // its installed model is used, as macOS 26 warns it will: the
-            // reservation downloads nothing, and the file is tried once more.
-            _ = try? await AssetInventory.reserve(locale: locale)
-            do {
-                return try await transcribeOnce(fileAt: url, locale: locale, progress: progress)
-            } catch {
-                throw Self.transcriptionError(for: error, fileName: url.lastPathComponent)
-            }
-        } catch {
-            throw Self.transcriptionError(for: error, fileName: url.lastPathComponent)
+        try await transcribe(locale: locale, fileName: url.lastPathComponent, progress: progress) { analyzer, _ in
+            try await Self.analyze(fileAt: url, with: analyzer)
         }
     }
 
-    /// Transcribes the file at `url` once, as `transcribe` describes,
-    /// throwing whatever stopped it as it came.
-    private func transcribeOnce(
-        fileAt url: URL,
+    /// The sentences `feed` has the analyzer hear, as `transcribe(fileAt:...)`
+    /// gathers them: `feed` hands the analyzer the audio, given the analyzer
+    /// and the transcriber it runs, and ends the analysis at its last
+    /// sample. `fileName` names the audio in a failure.
+    func transcribe(
         locale: Locale,
-        progress: @escaping @Sendable (TimeInterval) -> Void
+        fileName: String,
+        progress: @escaping @Sendable (TimeInterval) -> Void,
+        feeding feed: @escaping (SpeechAnalyzer, SpeechTranscriber) async throws -> Void
+    ) async throws -> [TranscriptSentence] {
+        do {
+            return try await transcribeOnce(locale: locale, progress: progress, feeding: feed)
+        } catch let error as SFSpeechError where error.code == .assetLocaleNotAllocated {
+            // The system wants the language reserved for TextMouth before
+            // its installed model is used, as macOS 26 warns it will: the
+            // reservation downloads nothing, and the audio is tried once more.
+            _ = try? await AssetInventory.reserve(locale: locale)
+            do {
+                return try await transcribeOnce(locale: locale, progress: progress, feeding: feed)
+            } catch {
+                throw Self.transcriptionError(for: error, fileName: fileName)
+            }
+        } catch {
+            throw Self.transcriptionError(for: error, fileName: fileName)
+        }
+    }
+
+    /// Transcribes what `feed` hands the analyzer once, as `transcribe`
+    /// describes, throwing whatever stopped it as it came.
+    private func transcribeOnce(
+        locale: Locale,
+        progress: @escaping @Sendable (TimeInterval) -> Void,
+        feeding feed: @escaping (SpeechAnalyzer, SpeechTranscriber) async throws -> Void
     ) async throws -> [TranscriptSentence] {
         try Task.checkCancellation()
         let transcriber = SpeechTranscriberCatalog.makeTranscriber(for: locale)
@@ -145,7 +160,7 @@ struct SpeechAnalyzerEngine: TranscriptionEngine {
 
         do {
             try await withTaskCancellationHandler {
-                try await Self.analyze(fileAt: url, with: analyzer)
+                try await feed(analyzer, transcriber)
             } onCancel: {
                 // Stops the analysis at once; its results end with it.
                 Task { await analyzer.cancelAndFinishNow() }

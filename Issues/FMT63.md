@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: both
-assignee: fmt63d2
+assignee: fmt63d2check
 created: 2026-12-06
 updated: 2026-12-09
 found-by: orchestrator
-branch: feature/daisy-chapter-names
+branch: feature/daisy-chapter-names-check
 merged:
 reason:
 related: FR80
@@ -36,3 +36,11 @@ Questions 4 to 7 of that page wait on the user.
 ### 2026-12-08, orchestrator, 1 line
 
 D1 merged 3394cfaea on December 8: DAISY talking books keep their heading levels, and each heading gets a name clip. Open: questions 49-51; D2 (names at import), D3 and D4.
+
+### 2026-12-09, orchestrator, 1 line
+
+D2 merged a03df4600 on December 9: at a Mac import, a talking book's placeholder chapter names (empty, a number, or a label and a number) are named from 3 to 10 seconds of their audio with the installed speech model; manifest.json gains bookTitle; Cancel keeps the book with its own names; the iPhone names nothing. fmt63d2check fixed eight (lone Roman numerals, No One, dates and times, labels after the number, Cancel during a conversion, MP2/Ogg/AC-3, a 30-second limit on each wait, crashes from absurd clip times). For D3, from the check: BookManifestEditing.renameTrack leaves nameClip.file on the old audio file after a conversion; keep the book's language in manifest.json; naming after the conversion would name MP2 and Ogg books; a language written as a word (English) gives no locale. Questions 87 and 88.
+
+### 2026-12-09, orchestrator, 1 line
+
+D2's docs merged 8f859d723 on December 9 (reads-audiobooks.md#a-daisy-audio-book-in-a-zip, transcribing.md#naming-chapters-at-import).

@@ -29,6 +29,16 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A comic book archive reads each page from the archive without unpacking it, and refuses a page file of more than 64 MB.
 - Pictures among other files in a ZIP of books, in an audiobook's tracks, or in a DAISY archive are not books, and a ZIP holding only pictures imports nothing: rename it to .cbz to read it as a comic.
 - Pictures and comic book archives need TextMouth 0.5.0 or later: an earlier TextMouth opens a library holding one without that book.
+- A picture or comic book archive of several pages counts them as it reads their text, as in "reading its text: 3 of 12 pages", and Cancel stops it before the next page.
+- A picture or archive with no text is refused with "No text was found in this picture." or "No text was found in the one picture of this comic book archive.", and one of several pages says "No text was found on any of the 3 pages of this picture."
+- When some pages can't be read, the alert says so, as in "Text recognition could not read 1 of 12 pages: page 3 (its picture could not be decoded)."
+- A picture that is too large is refused as in "This picture is 12,000 by 12,000 pixels, larger than the 100 megapixels TextMouth reads in one picture."
+- A picture that is not one is refused with "This file could not be read as a picture.
+  It may be damaged, or another kind of file."
+- An archive that is not a comic is refused with "This file could not be read as a comic book archive.
+  It may be damaged, or another kind of file."
+- An archive with no pictures is refused with "This comic book archive holds no pictures TextMouth can read."
+- The debug log notes a page file that could not be read as COMIC_ZIP_ERROR.
 
 ## RAR archives
 <!-- id: rar-archives; keys: .rar, .cbr, RAR, password, volumes, .r00, part1, Large Archive; src: TextMouth/Archives/ArchiveStandIn.swift, TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Archives/RAR/RARArchive.swift -->

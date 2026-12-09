@@ -863,8 +863,9 @@ final class DAISYPackageImportTests: XCTestCase {
     /// and VoiceOver users rely on: no type it allows is a plain folder. The
     /// only ones that are directories at all are packages, which the panel
     /// shows as a single file: TextMouth's own package, an RTFD (rich
-    /// text with attachments, FMT13), and the package form of a Pages,
-    /// Keynote, or Numbers document (chosen, then refused with advice). A
+    /// text with attachments, FMT13), the package form of a Pages,
+    /// Keynote, or Numbers document (chosen, then refused with advice), and
+    /// an unpacked EPUB in a folder named .epub (FR79, F2). A
     /// DAISY book's ncc.html stays choosable, as the HTML file it is.
     func testOpenBookPanelOffersFilesOnly() throws {
         let types = FileImportService.supportedTypes
@@ -877,7 +878,10 @@ final class DAISYPackageImportTests: XCTestCase {
 
         XCTAssertFalse(types.contains(.folder))
         XCTAssertFalse(types.contains(.directory))
-        XCTAssertEqual(Set(types.filter { $0.conforms(to: .directory) }), Set([packageType, .rtfd] + iWorkPackages))
+        // A folder named .epub, which Books declares a package (FR79, F2),
+        // by the type macOS gives one and the one Books also declares.
+        let epubFolders = ["com.apple.ibooks.epub", "org.idpf.epub-folder"].compactMap { UTType($0) }
+        XCTAssertEqual(Set(types.filter { $0.conforms(to: .directory) }), Set([packageType, .rtfd] + iWorkPackages + epubFolders))
         XCTAssertTrue(types.contains { navigationFile.conforms(to: $0) })
     }
 

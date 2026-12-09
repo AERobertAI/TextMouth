@@ -117,13 +117,16 @@ The diagnostic logs.
   - and FEED_DELETED, FEED_DELETE_PUT_OFF, FEED_DELETE_STOPPED, FEED_DELETE_REFUSED, FEED_DELETE_FOLDER_LEFT, and FEED_DELETE_FOLDER_KEPT, for Delete Feed… (FR14).
 
 ### Log tags: the formatted Book content
-<!-- id: log-tags-formatted-text; keys: FORMATTED_RULES_FAILED, FORMATTED_LOAD_FAILED, FORMATTED_MAP_MISMATCH, FORMATTED_SCRIPT_FAILED, FORMATTED_FOCUS, formatted text; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
+<!-- id: log-tags-formatted-text; keys: FORMATTED_RULES_FAILED, FORMATTED_LOAD_FAILED, FORMATTED_MAP_MISMATCH, FORMATTED_SCRIPT_FAILED, FORMATTED_WALK_MISMATCH, FORMATTED_FOCUS, formatted text; src: TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
 
 - The formatted Book content (FR78; [the page](../formatted-text.md)), every tag pinned:
   - FORMATTED_RULES_FAILED, in the app category, for content rules that WebKit gave no list for or failed to compile: no page loads, and the view says it can't be shown;
   - FORMATTED_LOAD_FAILED, in playback, for a page whose load failed, or whose web content process ended;
   - FORMATTED_MAP_MISMATCH, in playback, for a block whose text in the page is not as long as the writer's map says, with the counts only (block, expected, found, blocks) and whether the script answered, so the highlights stop;
   - FORMATTED_SCRIPT_FAILED, in playback, for a call of the page's script that failed, with a system error's words;
+  - FORMATTED_WALK_MISMATCH, in playback, for a chapter shown without its lists and tables because its Markdown, read again, did not give the reader's text, or gave a structure that does not fit it.
+    It holds the chapter's number and two lengths, `walked` (-1 when the file has no such chapter or the structure did not fit) and `expected`, never a word of the book.
+    A book with a password, an audiobook, a chapter the reader refused, and a content.md that cannot be read take the same route with no line (see [the page](../formatted-text.md#reading-the-structure));
   - and FORMATTED_FOCUS, in focus, for keyboard focus, or on the iPhone VoiceOver's, reaching a block, with its number, never its text, and `by=point` where it was read from VoiceOver's frame: the hand tests read it.
 - Tests print other FORMATTED_ lines that are not log lines (see [Tests of the formatted Book content](../../developer/testing-formatted-text.md)).
 

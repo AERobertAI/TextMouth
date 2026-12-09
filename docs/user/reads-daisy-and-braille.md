@@ -223,13 +223,18 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - The volumes together are held to the 32 MB limit of a braille file (see Braille file limits, below).
 
 ### eBraille books
-<!-- id: ebraille-books; keys: eBraille, .ebrl, braille EPUB, grade guessed, braille display, org.daisy.ebraille; src: TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift; status: incomplete; issues: FMT40, FR79 -->
+<!-- id: ebraille-books; keys: eBraille, .ebrl, braille EPUB, grade guessed, braille display, org.daisy.ebraille; src: TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift; status: incomplete; issues: FMT40, FR79 -->
 
 - An eBraille book is a braille book in one .ebrl file, or in a folder with the same files, whose braille is in web pages.
   TextMouth imports one as a braille book, on the Mac and the iPhone:
   - an .ebrl file, with Open Book… or Files;
   - an .epub that says in its own package that it is eBraille, kept in the library as .ebrl; a plain .epub stays an EPUB;
-  - an eBraille folder, with Import Folder…, which packs it into one .ebrl file in the library.
+  - an eBraille folder, with Import Folder…, which packs it into one .ebrl file in the library;
+  - on the Mac, the folder's package.opf or index.html chosen with Open Book…, which imports the whole folder as Import Folder… does (see [Adding books](adding-books.md#a-books-index-file)).
+- eBraille's index.html, its entry page, is told from any other web page by the link eBraille 1.0 requires in it (section 8.2): a link to its package, whose type is that of a package document.
+  A web page named index.html that has no such link imports as the web page it is.
+- An eBraille package.opf is no longer taken for a DAISY book.
+- The iPhone is given only the file chosen, so it refuses the package.opf or index.html of an eBraille book, and says to choose its folder with Import Folder….
 - The braille code comes from the book, whatever the Braille tab says.
   A book that names no code, though eBraille requires one, is read with the table the Braille tab names.
   When the book names its code and grade, that table is used and the book is never said to be guessed.

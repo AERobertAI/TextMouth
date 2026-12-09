@@ -166,6 +166,14 @@ Offer to transcribe after importing an audiobook, off by default, asks after eac
 - Transcribe, which Return presses, opens the sheet, which starts at once when the language's model is on this Mac, and otherwise offers the model's download, after which you choose Transcribe,
 - and Not Now, which Escape presses, leaves the book as it is.
 
+## Naming chapters at import
+<!-- id: transcribing-chapter-naming; keys: DAISY talking book, chapter names, import, installed model, FMT63, D2; src: TextMouth/Services/ChapterNaming.swift, TextMouth/Services/ChapterNameTranscriber.swift, TextMouth/Services/TranscriptionAvailability.swift -->
+
+- On the Mac, importing a DAISY talking book names its placeholder chapters, such as "Section 3", from the start of their audio, with the recognizer Transcribe Audio… uses (see [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip)).
+- It downloads nothing and plays nothing: it uses a model only when it is already installed for the book's language, as the Transcribe Audio sheet shows, and otherwise leaves the book's names, saying nothing.
+- It hears the language the book says it is in, not the Transcription language in Settings.
+- It makes no transcript: the book has none afterwards, and Transcribe Audio… still offers one.
+
 ## Transcripts that come from a file
 <!-- id: transcripts-that-come-from-file; keys: captions, subtitles, sidecar file, TranscriptSource; src: TextMouth/Services/OutsideTranscript.swift, TextMouth/Parsers/TimedText.swift -->
 
