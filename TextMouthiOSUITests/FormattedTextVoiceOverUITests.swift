@@ -235,4 +235,93 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
             "VoiceOver was brought back into the text after it had left: it is on \(after ?? "nothing"), not \(control)"
         )
     }
+
+    // MARK: - The Book's Structure (FR78's Phase 3)
+
+    /// The structure test's book, its file's name without the extension.
+    static let structureTitle = "VoiceOver Structure Sample"
+
+    /// The structure test's book: a Markdown file with a list holding emphasis, a task list, a list numbered from 3, a
+    /// table with a header row, a quotation, and code, each after a paragraph that says what follows, so the log shows
+    /// where each move landed. Its last paragraph ends the walk (`structureEnd`).
+    static let structureText = """
+    Structure sample opens here.
+
+    Bullets follow.
+
+    - Apples in a *bowl*
+    - Pears on a shelf
+
+    Tasks follow.
+
+    - [x] Pack the tent
+    - [ ] Buy the stove
+
+    Steps follow.
+
+    3. Third step
+    4. Fourth step
+
+    A table follows.
+
+    | Name | Port |
+    | --- | --- |
+    | Ada | 22 |
+    | Grace | 80 |
+
+    > A quoted line.
+
+        let a = 1
+
+    \(structureEnd)
+
+    """
+
+    /// The words of the structure book's last paragraph, where the walk stops.
+    static let structureEnd = "Structure sample ends here."
+
+    /// The words each part of the structure book begins with: VoiceOver must read every one on its way to the end.
+    static let structureParts = ["Apples", "Pears", "Pack the tent", "Buy the stove", "Third step", "Name", "Ada", "Grace",
+                                 "A quoted line", "let a = 1"]
+
+    /// The most moves the structure test makes: the reader's controls above the text, then about 30 stops in the text
+    /// (each paragraph, list item, checkbox, and table cell), with room to spare.
+    static let structureMoves = 50
+
+    /// FR78 phase 3's "to try", on GitHub: VoiceOver walks the formatted text of a book with lists, a task list, a table,
+    /// a quotation, and code, from the reader's top to the book's last paragraph, and each move's words are written as
+    /// `VOPROBE formatted-structure` lines, so a run shows what VoiceOver says for each list, item, checkbox, and table
+    /// cell. The book is never played, so the test makes no sound and VoiceOver has no "Current location" to say. It
+    /// asserts only that VoiceOver reached every part and the end: the words themselves are for a person to read.
+    func testVoiceOverReadsTheBooksListsAndTable() throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] == "1", VoiceOverProbeUITests.skipReason
+        )
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let record = VoiceOverProbeRecord(place: "formatted-structure", budget: VoiceOverProbeUITests.budget)
+        let service = XCUIDevice.shared.voiceOverService
+        try XCTSkipIf(service.isEnabled, VoiceOverProbeUITests.alreadyOnReason)
+        let book = try writeFileToSend(named: "\(Self.structureTitle).md", data: Data(Self.structureText.utf8))
+        let app = try launchIntoTheReader(sendingBookAt: book)
+        try press(try showTextAsButton(in: app), expecting: "Formatted text", in: app)
+        XCTAssertTrue(
+            app.webViews.firstMatch.staticTexts.firstMatch.waitForExistence(timeout: Self.patience),
+            "The formatted text holds no words:\n\(app.debugDescription)"
+        )
+        turnVoiceOverOffAtTheEnd(service, record: record)
+        guard record.action("enable", { try service.enable() }) else {
+            throw VoiceOverDidNotStart(lines: record.lines)
+        }
+
+        // Every move's words, from the reader's top through the text, until the book's last paragraph.
+        var heard: [String] = []
+        let end = moveForward(service, record: record, limit: Self.structureMoves) { words in
+            heard.append(words)
+            return words.contains(Self.structureEnd)
+        }
+        let lines = record.lines.joined(separator: "\n")
+        XCTAssertNotNil(end, "VoiceOver never reached the book's last paragraph:\n\(lines)")
+        let missed = Self.structureParts.filter { part in !heard.contains { $0.contains(part) } }
+        XCTAssertEqual(missed, [], "VoiceOver passed over parts of the book:\n\(lines)")
+    }
 }

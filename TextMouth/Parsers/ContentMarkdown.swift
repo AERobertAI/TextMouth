@@ -190,6 +190,35 @@ package enum ContentMarkdown {
         return ParsedChapters(content: content, refusedCount: refusedCount, firstRefusal: firstRefusal)
     }
 
+    /// Chapter `index` of a cached Markdown file, parsed again with its
+    /// structure (FR78's phase 3): the chapter `parseMultiChapterMarkdown`
+    /// numbers `index`, from the same split and the same parse, with where
+    /// its lists, tables, emphasis, code, and quotations stand in its
+    /// reading text. Only that chapter is parsed.
+    ///
+    /// The chapter's title and its headings are the parser's own here: the
+    /// marker's title and the heading a chapter without headings is given
+    /// (`parseChapters`) change no reading text, which is all the formatted
+    /// Book content compares.
+    ///
+    /// - Returns: The chapter and its structure, or nil when the file has
+    ///   no chapter `index`.
+    /// - Throws: `MarkupRefusal.nestedTooDeeply` for a chapter the reader
+    ///   refuses and keeps as written, which has no structure to show.
+    package static func chapterWithStructure(
+        in markdown: String,
+        at index: Int,
+        bookTitle: String
+    ) throws -> (chapter: Chapter, structure: MarkdownStructure)? {
+        let sections = splitChapters(markdown)
+        // A file without chapter markers is one chapter, the whole of it.
+        let chapters = sections.isEmpty ? [(title: bookTitle, content: markdown)] : sections
+        guard chapters.indices.contains(index) else { return nil }
+        return try MarkdownDocParser.parseChapterWithStructure(
+            markdown: chapters[index].content, title: chapters[index].title, includeNavigationHeadings: true
+        )
+    }
+
     /// The tag of the line that says a parse kept chapters as written.
     package static let keptRawLogTag = "MARKDOWN_NESTING_KEPT_RAW"
 

@@ -15,6 +15,11 @@ struct FormattedBlock: Equatable, Sendable {
         case heading(level: Int)
         /// A picture's words: a `figure`'s caption.
         case picture
+        /// Code on lines of its own: a `pre` (`FormattedMarkdownWriter`).
+        case code
+        /// A table's cell with words in it: a `th` in the header row, a
+        /// `td` in the body (`FormattedMarkdownWriter`).
+        case cell(isHeader: Bool)
     }
 
     /// What the block is.
@@ -155,42 +160,108 @@ enum FormattedChapterWriter {
         labels: Labels = .current,
         styleSheet: String = FormattedTextScript.styleSheet
     ) -> FormattedChapter {
-        let whole = 0..<chapter.text.utf16Length
-        let window = (range ?? whole).clamped(to: whole)
-        let units = Array(chapter.text.utf16.dropFirst(window.lowerBound).prefix(window.count))
-        let blocks = blocks(of: units, startingAt: window.lowerBound, chapter: chapter)
-        let breaks = pageBreaks(of: chapter, in: window, blocks: blocks)
-        // The book's words declare its language, and the app's words among
-        // them declare theirs; with no language named, nothing claims one.
-        let bookLang = language.map(lang) ?? ""
-        let appLang = language == nil ? "" : lang(labels.language)
-        let pageBreak = { (page: Int) in pageBreakMarkup(page, of: chapter, labels: labels, lang: appLang) }
+        let frame = Frame(chapter, range: range, language: language, labels: labels)
+        let blocks = blocks(of: frame.units, startingAt: frame.window.lowerBound, chapter: chapter)
+        let breaks = pageBreaks(of: chapter, in: frame.window, blocks: blocks)
 
-        var html = "<!DOCTYPE html><html aria-label=\"\(XMLEscaping.attribute(labels.contentName))\"><head>" // l10n: no (markup)
-        html += "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" // l10n: no (markup)
-        html += "<title>\(XMLEscaping.text(chapter.title))</title><style>\(styleSheet)</style></head><body>" // l10n: no (markup)
-        if window.lowerBound > whole.lowerBound {
-            html += partButton(FormattedTextScript.previousPartID, labels.previousPart, lang: appLang)
-        }
+        var body = ""
         for (index, block) in blocks.enumerated() {
             // The breaks that fall before this block's first character.
             for page in breaks.before[index] ?? [] {
-                html += pageBreak(page)
+                body += frame.pageBreak(page)
             }
             // The breaks inside it, each with the offset it cuts the text at.
             let inner = (breaks.inside[index] ?? []).map {
-                (offset: chapter.pages[$0].characterOffset, markup: pageBreak($0))
+                (offset: chapter.pages[$0].characterOffset, markup: frame.pageBreak($0))
             }
-            html += markup(of: block, index: index, units: units, windowStart: window.lowerBound, breaks: inner, lang: bookLang)
+            body += markup(of: block, index: index, frame: frame, breaks: inner)
         }
         for page in breaks.before[blocks.count] ?? [] {
-            html += pageBreak(page)
+            body += frame.pageBreak(page)
         }
-        if window.upperBound < whole.upperBound {
-            html += partButton(FormattedTextScript.nextPartID, labels.nextPart, lang: appLang)
+        return frame.document(body: body, blocks: blocks, styleSheet: styleSheet)
+    }
+
+    // MARK: The Frame
+
+    /// What every document of a chapter shares, whichever writer makes its
+    /// blocks (this one, or `FormattedMarkdownWriter`): the window and its
+    /// text, the two languages, the page breaks' markup, the escaping, and
+    /// the document's ends.
+    struct Frame {
+        /// The chapter written.
+        let chapter: Chapter
+        /// The whole chapter, in UTF-16 offsets.
+        let whole: Range<Int>
+        /// The window written, clamped to the chapter.
+        let window: Range<Int>
+        /// The window's text, in UTF-16 units.
+        let units: [UInt16]
+        /// The words that are not the book's.
+        let labels: Labels
+        /// The book's language attribute (`lang(_:)`), or empty when the
+        /// book names none: it goes on the book's own words.
+        let bookLang: String
+        /// The interface's language attribute, or empty when the book names
+        /// no language: it goes on the app's words among the book's. With
+        /// no language named, nothing claims one.
+        let appLang: String
+
+        /// The frame of `chapter`, or of the part of it in `range` (nil for
+        /// the whole), for a book in `language` (nil when it names none).
+        init(_ chapter: Chapter, range: Range<Int>?, language: String?, labels: Labels) {
+            self.chapter = chapter
+            whole = 0..<chapter.text.utf16Length
+            window = (range ?? whole).clamped(to: whole)
+            units = Array(chapter.text.utf16.dropFirst(window.lowerBound).prefix(window.count))
+            self.labels = labels
+            bookLang = language.map(FormattedChapterWriter.lang) ?? ""
+            appLang = language == nil ? "" : FormattedChapterWriter.lang(labels.language)
         }
-        html += "</body></html>" // l10n: no (markup)
-        return FormattedChapter(html: html, blocks: blocks, range: window)
+
+        /// The page break of the chapter's page `index`.
+        func pageBreak(_ index: Int) -> String {
+            pageBreakMarkup(index, of: chapter, labels: labels, lang: appLang)
+        }
+
+        /// The reading text at `range`, in the chapter's offsets and inside
+        /// the window, escaped for an element's content with every length
+        /// kept. A range that cuts a surrogate pair, which no boundary a
+        /// writer makes does, still keeps its length: the lone half decodes
+        /// as one U+FFFD.
+        func escaped(_ range: Range<Int>) -> String {
+            XMLEscaping.lengthKeepingHTML(String(decoding: units[local(range)], as: UTF16.self))
+        }
+
+        /// `range`, in the chapter's offsets and inside the window, in the
+        /// offsets of `units`.
+        func local(_ range: Range<Int>) -> Range<Int> {
+            (range.lowerBound - window.lowerBound)..<(range.upperBound - window.lowerBound)
+        }
+
+        /// Whether the reading text at `range`, in the chapter's offsets
+        /// and inside the window, has anything to see or hear
+        /// (`isBlank(_:)`); a block without is left out.
+        func showsSomething(in range: Range<Int>) -> Bool {
+            units[local(range)].contains { !isBlank($0) }
+        }
+
+        /// The document whose body is `body`, between the part buttons the
+        /// window's edges need, with `blocks` as its map.
+        func document(body: String, blocks: [FormattedBlock], styleSheet: String) -> FormattedChapter {
+            var html = "<!DOCTYPE html><html aria-label=\"\(XMLEscaping.attribute(labels.contentName))\"><head>" // l10n: no (markup)
+            html += "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" // l10n: no (markup)
+            html += "<title>\(XMLEscaping.text(chapter.title))</title><style>\(styleSheet)</style></head><body>" // l10n: no (markup)
+            if window.lowerBound > whole.lowerBound {
+                html += partButton(FormattedTextScript.previousPartID, labels.previousPart, lang: appLang)
+            }
+            html += body
+            if window.upperBound < whole.upperBound {
+                html += partButton(FormattedTextScript.nextPartID, labels.nextPart, lang: appLang)
+            }
+            html += "</body></html>" // l10n: no (markup)
+            return FormattedChapter(html: html, blocks: blocks, range: window)
+        }
     }
 
     // MARK: Blocks
@@ -204,7 +275,7 @@ enum FormattedChapterWriter {
     /// Hebrew or Arabic book. A block of these alone is left out, as the
     /// blank lines are. Half of a surrogate pair is never blank: no white
     /// space lies past U+FFFF.
-    private static func isBlank(_ unit: UInt16) -> Bool {
+    static func isBlank(_ unit: UInt16) -> Bool {
         guard let scalar = Unicode.Scalar(unit) else { return false }
         return XMLEscaping.showsNothing(scalar)
     }
@@ -330,7 +401,7 @@ enum FormattedChapterWriter {
     /// into `Chapter.pages`) that begin after block `b`'s first character,
     /// and `before[b]` those that begin at it or in the blank lines before
     /// it, `before[blocks.count]` being those after the last block.
-    private static func pageBreaks(
+    static func pageBreaks(
         of chapter: Chapter,
         in window: Range<Int>,
         blocks: [FormattedBlock]
@@ -357,7 +428,7 @@ enum FormattedChapterWriter {
     /// as "Page 12, page break", holding the page's label for the eye in a
     /// child hidden from assistive technology, which the script's map skips.
     /// `lang` is its language attribute (`lang(_:)`), or empty.
-    private static func pageBreakMarkup(_ index: Int, of chapter: Chapter, labels: Labels, lang: String) -> String {
+    fileprivate static func pageBreakMarkup(_ index: Int, of chapter: Chapter, labels: Labels, lang: String) -> String {
         let label = chapter.pages[index].label
         return "<span id=\"\(pageID(index))\"\(lang) role=\"doc-pagebreak\"" // l10n: no (markup)
             + " aria-roledescription=\"\(XMLEscaping.attribute(labels.pageBreak))\"" // l10n: no (markup)
@@ -371,55 +442,70 @@ enum FormattedChapterWriter {
     /// `title`, that submits nothing (`type="button"`); TextMouth's script
     /// hears its press. `lang` is its language attribute (`lang(_:)`), or
     /// empty.
-    private static func partButton(_ id: String, _ title: String, lang: String) -> String {
+    fileprivate static func partButton(_ id: String, _ title: String, lang: String) -> String {
         "<button id=\"\(id)\" type=\"button\"\(lang)>\(XMLEscaping.text(title))</button>" // l10n: no (markup)
     }
 
     /// Block `index`'s element, its text escaped so that every length is
     /// kept, with each of `breaks` (the page breaks inside the block,
     /// ascending by the chapter offset each cuts the text at) in its place.
-    /// `lang`, the book's language attribute (`lang(_:)`) or empty, goes on
-    /// a paragraph or a heading, never on a picture's words.
     private static func markup(
         of block: FormattedBlock,
         index: Int,
-        units: [UInt16],
-        windowStart: Int,
-        breaks: [(offset: Int, markup: String)],
-        lang: String
+        frame: Frame,
+        breaks: [(offset: Int, markup: String)]
     ) -> String {
         // The block's text, in pieces parted by its page breaks; two breaks
         // at one offset have an empty piece between them.
         var text = ""
         var from = block.range.lowerBound
         for pageBreak in breaks {
-            text += escaped(units, (from - windowStart)..<(pageBreak.offset - windowStart)) + pageBreak.markup
+            text += frame.escaped(from..<pageBreak.offset) + pageBreak.markup
             from = pageBreak.offset
         }
-        text += escaped(units, (from - windowStart)..<(block.range.upperBound - windowStart))
+        text += frame.escaped(from..<block.range.upperBound)
+        let tags = tags(of: block.kind, index: index, lang: frame.bookLang)
+        return tags.open + text + tags.close
+    }
 
+    /// The tags of block `index`'s element, by its kind: its text goes
+    /// between them. Every block has its id and `tabindex="-1"`, and takes
+    /// its direction from its own words. `lang`, the book's language
+    /// attribute (`lang(_:)`) or empty, goes on the book's own words, never
+    /// on a picture's, which may be the computer's. `extra` is any further
+    /// attributes of a plain element, each with the space before it (a
+    /// cell's scope and spans).
+    static func tags(
+        of kind: FormattedBlock.Kind,
+        index: Int,
+        lang: String,
+        extra: String = ""
+    ) -> (open: String, close: String) {
         let attributes = "id=\"\(blockID(index))\" tabindex=\"-1\"" // l10n: no (markup)
-        switch block.kind {
+        /// The tags of the plain element `name`.
+        func element(_ name: String) -> (open: String, close: String) {
+            ("<\(name) \(attributes)\(lang) dir=\"auto\"\(extra)>", "</\(name)>") // l10n: no (markup)
+        }
+        switch kind {
         case .paragraph:
-            return "<p \(attributes)\(lang) dir=\"auto\">\(text)</p>" // l10n: no (markup)
+            return element("p") // l10n: no (markup)
         case .heading(let level):
-            return "<h\(level) \(attributes)\(lang) dir=\"auto\">\(text)</h\(level)>" // l10n: no (markup)
+            return element("h\(level)") // l10n: no (markup)
         case .picture:
-            return "<figure \(attributes)><figcaption dir=\"auto\">\(text)</figcaption></figure>" // l10n: no (markup)
+            return ("<figure \(attributes)><figcaption dir=\"auto\">", "</figcaption></figure>") // l10n: no (markup)
+        case .code:
+            // The code stands in a `code` of its own, so no line feed ever
+            // follows the `pre` tag itself, where a parser would drop it.
+            let pre = element("pre") // l10n: no (markup)
+            return (pre.open + "<code>", "</code>" + pre.close) // l10n: no (markup)
+        case .cell(let isHeader):
+            return element(isHeader ? "th" : "td") // l10n: no (markup)
         }
     }
 
     /// The attribute that declares language `tag`, with the space before it:
     /// ` lang="fr"`.
-    private static func lang(_ tag: String) -> String {
+    fileprivate static func lang(_ tag: String) -> String {
         " lang=\"\(XMLEscaping.attribute(tag))\"" // l10n: no (markup)
-    }
-
-    /// The text of `units` in `range`, escaped for an element's content with
-    /// every length kept. A range that cuts a surrogate pair, which no
-    /// boundary the writer makes does, still keeps its length: the lone half
-    /// decodes as one U+FFFD.
-    private static func escaped(_ units: [UInt16], _ range: Range<Int>) -> String {
-        XMLEscaping.lengthKeepingHTML(String(decoding: units[range], as: UTF16.self))
     }
 }
