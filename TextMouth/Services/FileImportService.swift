@@ -1351,8 +1351,9 @@ enum FileImportService {
     /// braille file characters; any other braille book's is
     /// `brailleReading(ofImported:)`.
     /// - Throws: what choosing an eBraille book's table throws: the book's
-    ///   own refusal when it cannot be opened, and an unknown table's for a
-    ///   braille system TextMouth has no table for.
+    ///   own refusal when it cannot be opened, and eBraille's refusal of a
+    ///   book written in braille codes TextMouth has no table for
+    ///   (`EBrailleRefusal.unknownBrailleCode`).
     static func brailleReading(ofImportedBook url: URL) throws -> (table: String, fileCode: String?, origin: BrailleTableOrigin?) {
         guard BrailleBookReader.isEBrailleSource(url) else { return brailleReading(ofImported: url) }
         let chosen = try EBrailleReader.importTable(ofBookAt: url, settingTable: BraillePreferences.importTable())

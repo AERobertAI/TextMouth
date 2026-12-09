@@ -236,26 +236,43 @@ final class EBrailleImportTests: XCTestCase {
     // MARK: - Refusals
 
     /// A package naming only a braille code TextMouth has no table for is
-    /// refused naming the code, and nothing is left in the library.
+    /// refused naming it as the code the book is written in, and nothing is
+    /// left in the library.
     func testACodeWithNoTableIsRefusedByName() throws {
         let source = try Fixtures.archive(try files(table: grade2, systems: ["Klingon grade2"]), for: self)
 
         XCTAssertThrowsError(try imported(source)) { error in
-            XCTAssertEqual((error as? ImportFailure)?.underlying as? BrailleTranslator.Failure, .unknownTable("Klingon grade2"))
+            XCTAssertEqual((error as? ImportFailure)?.underlying as? EBrailleRefusal, .unknownBrailleCode("Klingon grade2"))
         }
         XCTAssertEqual(try libraryEntries(), [])
     }
 
-    /// A book of eight-dot braille, and a `.ebrl` that is no ZIP archive, are
-    /// refused, and nothing is left in the library.
+    /// A book of eight-dot braille, a `.ebrl` that is no ZIP archive, a ZIP
+    /// that holds no package document, and a book of print given an eBraille
+    /// name are refused, each in words that say what the file is and never
+    /// that it is an EPUB, and nothing is left in the library.
     func testABookTextMouthCannotReadIsRefused() throws {
         var eightDot = try files(table: grade2, systems: ["UEB grade 2"])
         eightDot["ebraille/vol0.html"] = Fixtures.contentDocument("<p>\(Fixtures.cells("AB"))\u{2840}</p>")
         let notZip = try makeSandboxDirectory("EBrailleNotZip").appendingPathComponent("Plain.ebrl")
         try Data("This is not a ZIP archive.".utf8).write(to: notZip)
+        var noPackage = try files(table: grade2, systems: ["UEB grade 2"])
+        noPackage.removeValue(forKey: "package.opf")
+        var printOnly = try files(table: grade2, systems: ["UEB grade 2"])
+        printOnly["ebraille/vol0.html"] = Fixtures.contentDocument("<h1>The Salt Ledger</h1><p>Print, not braille.</p>")
+        let cases: [(source: URL, sentence: String)] = [
+            (try Fixtures.archive(eightDot, named: "Eight.ebrl", for: self), "This file is eight-dot braille, which TextMouth does not read."),
+            (notZip, "The eBraille file could not be opened as a ZIP archive."),
+            (try Fixtures.archive(noPackage, named: "No Package.ebrl", for: self), "The eBraille book is missing its package document (package.opf)."),
+            (try Fixtures.archive(printOnly, named: "Print.ebrl", for: self), "This eBraille book holds no braille to read."),
+        ]
 
-        for source in [try Fixtures.archive(eightDot, named: "Eight.ebrl", for: self), notZip] {
-            XCTAssertThrowsError(try imported(source), source.lastPathComponent)
+        for (source, sentence) in cases {
+            XCTAssertThrowsError(try imported(source), source.lastPathComponent) { error in
+                let reason = ImportFailure.reason(for: error)
+                XCTAssertTrue(reason.hasSuffix(sentence), "\(source.lastPathComponent): \(reason)")
+                XCTAssertFalse(reason.contains("EPUB"), "\(source.lastPathComponent): \(reason)")
+            }
         }
         XCTAssertEqual(try libraryEntries(), [])
     }

@@ -237,7 +237,7 @@ final class EBrailleTableChoiceTests: XCTestCase {
             XCTAssertThrowsError(
                 try EBrailleTableChoice.choose(systems: [value, "Other grade1"], settingTable: "s", among: tables) { 1 }, value
             ) { error in
-                XCTAssertEqual(error as? BrailleTranslator.Failure, .unknownTable(value), value)
+                XCTAssertEqual(error as? EBrailleRefusal, .unknownBrailleCode(value), value)
             }
         }
     }

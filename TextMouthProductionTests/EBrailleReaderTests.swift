@@ -116,7 +116,9 @@ final class EBrailleReaderTests: XCTestCase {
     }
 
     /// A cell with dot 7 or 8 refuses the book: TextMouth reads six-dot
-    /// braille only. A book with no braille in it has nothing to read.
+    /// braille only. A book with no braille in it, as a book of print given
+    /// an eBraille name, is refused in words that say so (E2), not as a file
+    /// with no text, which it is not.
     func testEightDotBrailleAndNoBrailleAreRefused() throws {
         let eightDot = try EBraillePackage.open(at: EBrailleFixtures.folder(EBrailleFixtures.files(body: "<p>\(c("A"))\u{2841}</p>"), for: self))
         XCTAssertThrowsError(try EBrailleReader.structure(of: eightDot)) { error in
@@ -124,7 +126,8 @@ final class EBrailleReaderTests: XCTestCase {
         }
         let printOnly = try EBrailleFixtures.folder(EBrailleFixtures.files(body: "<h1>Just print</h1><p>Words.</p>"), for: self)
         XCTAssertThrowsError(try EBrailleReader.read(at: printOnly)) { error in
-            guard case FileImportError.noTextToRead = error else { return XCTFail("\(error)") }
+            XCTAssertEqual(error as? EBrailleRefusal, .noBraille, "\(error)")
+            XCTAssertEqual(error.localizedDescription, "This eBraille book holds no braille to read.")
         }
     }
 
@@ -353,15 +356,20 @@ final class EBrailleReaderTests: XCTestCase {
         XCTAssertTrue(markdown.contains("Orsolya counted the barrels twice"), markdown)
     }
 
-    /// A book whose code TextMouth has no table for is refused naming it, and
-    /// a table that is not offered is refused by name too.
+    /// A book whose code TextMouth has no table for is refused naming it as
+    /// the braille code it is written in, and a table that is not offered is
+    /// refused by name too.
     func testACodeWithNoTableIsRefused() throws {
         var files = EBrailleFixtures.files(body: "<p>\(c("A"))</p>", systems: ["Klingon grade2"])
         files["package.opf"] = EBrailleFixtures.packageDocument(systems: ["Klingon grade2"])
         let source = try EBrailleFixtures.folder(files, for: self)
         let reading = try EBrailleReader.read(at: source)
         XCTAssertThrowsError(try reading.tableChoice(settingTable: "en-ueb-g2.ctb")) { error in
-            XCTAssertEqual(error as? BrailleTranslator.Failure, .unknownTable("Klingon grade2"))
+            XCTAssertEqual(error as? EBrailleRefusal, .unknownBrailleCode("Klingon grade2"))
+            XCTAssertEqual(
+                error.localizedDescription,
+                "This eBraille book is written in the braille code “Klingon grade2”, which TextMouth has no table for."
+            )
         }
         XCTAssertThrowsError(try EBrailleReader.markdown(of: source, table: "no-such-table.ctb")) { error in
             XCTAssertEqual(error as? BrailleTranslator.Failure, .unknownTable("no-such-table.ctb"))

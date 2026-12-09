@@ -92,7 +92,7 @@ package enum EBrailleReader {
         /// the braille systems its package names (`EBrailleTableChoice`).
         /// - Parameter settingTable: The Braille setting's table, for a package
         ///   that names no system.
-        /// - Throws: `BrailleTranslation.Failure.unknownTable` for a code
+        /// - Throws: `EBrailleRefusal.unknownBrailleCode` for a code
         ///   TextMouth has no table for.
         func tableChoice(settingTable: String) throws -> EBrailleTableChoice.Choice {
             try EBrailleReader.tableChoice(of: package, settingTable: settingTable) { structure.blocks }
@@ -120,7 +120,7 @@ package enum EBrailleReader {
     ///   that names no system.
     /// - Throws: what `EBraillePackage.open(at:)` throws, and, for a book
     ///   whose braille systems name no table TextMouth has,
-    ///   `BrailleTranslation.Failure.unknownTable` naming the first.
+    ///   `EBrailleRefusal.unknownBrailleCode` naming the first.
     package static func importTable(
         ofBookAt url: URL, settingTable: String
     ) throws -> (table: String, origin: BrailleTableOrigin?) {
@@ -135,12 +135,12 @@ package enum EBrailleReader {
     /// - Throws: what `EBraillePackage.open(at:)` throws; `BrailleFileError`
     ///   for content past `BrailleBookReader.maximumFileBytes`, eight-dot
     ///   braille, or more pages than a book may have; `MarkupRefusal` for markup
-    ///   the guard refuses; `FileImportError.noTextToRead` when the book has no
+    ///   the guard refuses; `EBrailleRefusal.noBraille` when the book has no
     ///   braille.
     static func read(at url: URL) throws -> Reading {
         let package = try EBraillePackage.open(at: url)
         let walked = try structure(of: package)
-        guard !walked.blocks.isEmpty else { throw FileImportError.noTextToRead }
+        guard !walked.blocks.isEmpty else { throw EBrailleRefusal.noBraille }
         return Reading(package: package, structure: walked)
     }
 

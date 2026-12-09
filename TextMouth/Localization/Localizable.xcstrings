@@ -195985,6 +195985,54 @@
         }
       }
     },
+    "eBraille.missingPackageDocument" : {
+      "comment" : "Why an eBraille book could not be imported: it lacks its package document, the file that lists its parts. eBraille is a format's name, and package.opf a file's name; both stay as they are.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The eBraille book is missing its package document (package.opf)."
+          }
+        }
+      }
+    },
+    "eBraille.noBraille" : {
+      "comment" : "Why an eBraille book could not be imported: its pages hold no braille, as a book of print given an eBraille file's name does.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This eBraille book holds no braille to read."
+          }
+        }
+      }
+    },
+    "eBraille.notAZIPArchive" : {
+      "comment" : "Why an eBraille book (a braille book in one file named .ebrl) could not be imported: it could not be opened as a ZIP archive. eBraille is a format's name and stays as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The eBraille file could not be opened as a ZIP archive."
+          }
+        }
+      }
+    },
+    "eBraille.unknownBrailleCode" : {
+      "comment" : "Why an eBraille book could not be imported: TextMouth has no braille table for the braille code the book says it is written in. %@ is the code as the book names it, such as \"UEB grade2\", and stays as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This eBraille book is written in the braille code “%@”, which TextMouth has no table for."
+          }
+        }
+      }
+    },
     "eightDotCell.errorDescription.brailleTable" : {
       "comment" : "Why braille could not be written to a BRF or PEF file: the braille table writes a character with an eight-dot cell. %@ is the print character. BRF and PEF are braille file formats.",
       "extractionState" : "manual",
