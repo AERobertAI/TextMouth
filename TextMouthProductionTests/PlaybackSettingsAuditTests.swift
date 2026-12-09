@@ -498,8 +498,10 @@ final class PlaybackSettingsAuditTests: XCTestCase {
     /// Only text books offer speech controls. The text sheet is checked too,
     /// proving the harness can see voice and WPM controls when they exist.
     /// An audiobook's Audio pitch slider (FR81) is its recording's pitch, not
-    /// a voice's: it is the one control of its sheet that names a pitch, and
-    /// a text book's sheet has none.
+    /// a voice's: it is the one slider of its sheet that sets a pitch, the
+    /// voice's Pitch slider is not there, and a text book's sheet has no Audio
+    /// pitch slider. (Its heading and its Save and Reset buttons name the
+    /// pitch too, so a control's words naming one prove nothing.)
     func testRenderedSheetOffersSpeechControlsOnlyForTextBooks() throws {
         let text = makeReader(format: .txt)
         defer { text.close() }
@@ -512,12 +514,14 @@ final class PlaybackSettingsAuditTests: XCTestCase {
         let audio = makeReader(format: .audio)
         defer { audio.close() }
         try withHostedControls(BookVoicePickerView(viewModel: audio)) { controls in
-            let speech = controls.filter { $0.label != BookSettingsWording.audioPitchLabel }
-            XCTAssertEqual(controls.count - speech.count, 1, "one Audio pitch slider: \(controls.map(\.label))")
-            let spoken = speech.map { "\($0.label) \($0.valueDescription)".lowercased() }
-            for speechTerm in ["words per minute", "voice", "pitch"] {
+            let spoken = controls.map { "\($0.label) \($0.valueDescription)".lowercased() }
+            for speechTerm in ["words per minute", "voice"] {
                 XCTAssertFalse(spoken.contains { $0.contains(speechTerm) }, speechTerm)
             }
+            XCTAssertFalse(controls.contains { $0.label == ReaderViewWording.pitchTitle }, "\(controls.map(\.label))")
+            let pitchSliders = controls.filter { $0.role == .slider && $0.label.lowercased().contains("pitch") }
+            XCTAssertEqual(pitchSliders.map(\.label), [BookSettingsWording.audioPitchLabel], "\(controls.map(\.label))")
+            XCTAssertEqual(pitchSliders.map(\.valueDescription), ["1.0 times pitch"], "the recording's own pitch")
             let popUps = controls.filter { $0.role == .popUpButton }.map(\.label)
             XCTAssertEqual(popUps, ["End of book behavior for this book"])
         }
