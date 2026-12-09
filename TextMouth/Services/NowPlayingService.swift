@@ -943,13 +943,27 @@ final class NowPlayingService {
         let wasSuppressed: Bool
         let suppressionDeadline: Date
         let receivedAt: Date
+        /// When it was accepted, in seconds of system uptime, for the log's
+        /// line of its performance.
+        let acceptedUptime: TimeInterval
     }
 
-    /// Accepts a framework command only when a reader owns media controls,
+    /// Accepts a framework command only when a reader owns media controls
+    /// (`admitRemoteCommand(_:)`), and writes to the speech transition log
+    /// what MediaPlayer hears (`REMOTE_COMMAND_RECEIVED`). With the line of
+    /// its performance (`REMOTE_COMMAND_PERFORMED`), the log shows a command
+    /// that waited, or never ended, as B48's Play never did.
+    func acceptRemoteCommand(_ request: RemoteMediaCommandRequest) -> RemoteCommandDispatchResult {
+        let answer = admitRemoteCommand(request)
+        Self.logRemoteCommand("REMOTE_COMMAND_RECEIVED: request=\(request.rawValue) answer=\(answer)")
+        return answer
+    }
+
+    /// Admits a framework command only when a reader owns media controls,
     /// snapshots its routing state, then schedules the real action after the
     /// MediaPlayer handler returns. Production uses the FIFO main dispatch
     /// queue; tests capture the action to verify the acknowledgement boundary.
-    func acceptRemoteCommand(_ request: RemoteMediaCommandRequest) -> RemoteCommandDispatchResult {
+    private func admitRemoteCommand(_ request: RemoteMediaCommandRequest) -> RemoteCommandDispatchResult {
         #if os(iOS)
         // A killed app the system wakes for a Play has no reader yet: the
         // Play opens the book last open (the engineer's review, F9).
@@ -966,7 +980,8 @@ final class NowPlayingService {
                 until: suppressUntil
             ),
             suppressionDeadline: suppressUntil,
-            receivedAt: receivedAt
+            receivedAt: receivedAt,
+            acceptedUptime: ProcessInfo.processInfo.systemUptime
         )
         scheduleRemoteCommandAction { [weak self] in
             self?.performRemoteCommand(accepted)
@@ -977,7 +992,20 @@ final class NowPlayingService {
     /// Executes a previously acknowledged command on the main actor. Any
     /// playback or Now Playing mutations occur here, outside MediaPlayer's
     /// synchronous event callback and its internal continuation lifetime.
+    ///
+    /// Each performance is written to the speech transition log
+    /// (`REMOTE_COMMAND_PERFORMED`): its result, how long it waited for the
+    /// main queue after it was accepted, and how long it took there.
     private func performRemoteCommand(_ command: AcceptedRemoteMediaCommand) {
+        let waited = DiagnosticLog.milliseconds(sinceUptime: command.acceptedUptime)
+        let began = ProcessInfo.processInfo.systemUptime
+        var result = RemoteCommandDispatchResult.commandFailed
+        defer {
+            Self.logRemoteCommand(
+                "REMOTE_COMMAND_PERFORMED: request=\(command.request.rawValue) result=\(result) "
+                    + "after \(waited) ms, taking \(DiagnosticLog.milliseconds(sinceUptime: began)) ms"
+            )
+        }
         guard command.routingRevision == externalRoutingRevision else {
             diagnostic(
                 "command deferred request=\(command.request.rawValue) "
@@ -994,7 +1022,6 @@ final class NowPlayingService {
         isPerformingRemoteCommand = true
         defer { isPerformingRemoteCommand = false }
 
-        let result: RemoteCommandDispatchResult
         switch command.request {
         case .play:
             if let targetOwnerID = focusedOwnerID ?? playingOwnerID {
@@ -1918,6 +1945,12 @@ final class NowPlayingService {
 
     private func diagnostic(_ message: String) {
         diagnosticSink(message)
+    }
+
+    /// Writes `line`, which names a remote command and its result and never
+    /// a book, to the speech transition log, as an event.
+    private static func logRemoteCommand(_ line: String) {
+        DiagnosticLog.event(.playback, line, in: .speechTransitions)
     }
 
     private func logCommand(

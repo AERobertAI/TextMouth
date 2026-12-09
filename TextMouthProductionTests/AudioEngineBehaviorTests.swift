@@ -428,8 +428,9 @@ final class AudioEngineBehaviorTests: XCTestCase {
     /// A player node that raises an Objective-C exception as it starts, as
     /// AVFAudio does when the audio output has stopped cycling, neither ends
     /// the app nor leaves the engine showing Playing: the play ends, nothing
-    /// stays scheduled, one `SPEECH_PLAYER_EXCEPTION` line is logged, and
-    /// the engine plays again once the node does.
+    /// stays scheduled, one `SPEECH_PLAYER_EXCEPTION` line is logged, the
+    /// caller is told once, and the engine plays again once the node does.
+    @MainActor
     func testAPlayerThatRaisesOnPlayLeavesTheEngineStopped() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let engine = AudioEngineService()
@@ -439,11 +440,16 @@ final class AudioEngineBehaviorTests: XCTestCase {
         engine._playerStartForTesting { _ in
             NSException(name: NSExceptionName("AVAudioEngineTestRaise"), reason: "player did not see an IO cycle", userInfo: nil).raise()
         }
+        var notStarted = 0
 
-        let lines = logLines(in: .speechTransitions) { engine.play() }
+        let lines = logLines(in: .speechTransitions) {
+            engine.play { notStarted += 1 }
+            settle(engine)
+        }
 
         XCTAssertFalse(engine.isPlaying)
         XCTAssertFalse(engine.isPaused)
+        XCTAssertEqual(notStarted, 1, "the caller was not told the play did not start")
         XCTAssertEqual(engine.scheduledSegmentAudioByteCount, 0)
         XCTAssertEqual(
             lines.filter { $0.hasSuffix("SPEECH_PLAYER_EXCEPTION: AVAudioEngineTestRaise: player did not see an IO cycle") }.count,
@@ -453,13 +459,16 @@ final class AudioEngineBehaviorTests: XCTestCase {
 
         // The node recovers: the same engine plays.
         engine._playerStartForTesting(nil)
-        engine.play()
+        engine.play { notStarted += 1 }
+        settle(engine)
         XCTAssertTrue(engine.isPlaying)
+        XCTAssertEqual(notStarted, 1)
     }
 
     /// A player node that raises as a paused play starts again leaves the
-    /// engine paused, and `resume()` says false, so the caller can go on
+    /// engine paused, and the resume's caller is told, so it can go on
     /// another way.
+    @MainActor
     func testAPlayerThatRaisesOnResumeLeavesTheEnginePaused() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let engine = AudioEngineService()
@@ -471,11 +480,14 @@ final class AudioEngineBehaviorTests: XCTestCase {
         engine._playerStartForTesting { _ in
             NSException(name: NSExceptionName("AVAudioEngineTestRaise"), reason: "player did not see an IO cycle", userInfo: nil).raise()
         }
+        var notResumed = 0
 
-        var resumed = true
-        let lines = logLines(in: .speechTransitions) { resumed = engine.resume() }
+        let lines = logLines(in: .speechTransitions) {
+            XCTAssertTrue(engine.resume { notResumed += 1 }, "a paused engine refused the resume")
+            settle(engine)
+        }
 
-        XCTAssertFalse(resumed)
+        XCTAssertEqual(notResumed, 1, "the caller was not told the resume failed")
         XCTAssertTrue(engine.isPaused, "the engine forgot it was paused")
         XCTAssertEqual(lines.filter { $0.contains("SPEECH_PLAYER_EXCEPTION:") }.count, 1, "\(lines)")
     }
@@ -485,7 +497,7 @@ final class AudioEngineBehaviorTests: XCTestCase {
     /// may when the audio output has stopped cycling.
     private func nodeCommands(
         raisingOn raising: PlayerNodeCommand
-    ) -> (PlayerNodeCommand, AVAudioPlayerNode) -> Void {
+    ) -> @Sendable (PlayerNodeCommand, AVAudioPlayerNode) -> Void {
         { command, node in
             if command == raising {
                 NSException(name: NSExceptionName("AVAudioEngineTestRaise"), reason: "player did not see an IO cycle", userInfo: nil).raise()
@@ -508,6 +520,7 @@ final class AudioEngineBehaviorTests: XCTestCase {
     /// leaves the engine showing Playing: the engine pauses as for a node
     /// that does not raise, one `SPEECH_PLAYER_EXCEPTION` line is logged,
     /// and the engine resumes once the node does not raise.
+    @MainActor
     func testAPlayerThatRaisesOnPauseLeavesTheEnginePaused() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let engine = AudioEngineService()
@@ -518,16 +531,21 @@ final class AudioEngineBehaviorTests: XCTestCase {
         engine.setVolume(0)
         engine._installRenderedAudioForTesting(lasting: 1)
         engine.play()
+        settle(engine)
         XCTAssertTrue(engine.isPlaying)
         engine._playerCommandForTesting(nodeCommands(raisingOn: .pause))
 
-        let lines = logLines(in: .speechTransitions) { engine.pause() }
+        let lines = logLines(in: .speechTransitions) {
+            engine.pause()
+            settle(engine)
+        }
 
         XCTAssertTrue(engine.isPaused, "the engine did not pause")
         XCTAssertEqual(playerExceptionLines(lines).count, 1, "\(lines)")
 
         engine._playerCommandForTesting(nil)
         XCTAssertTrue(engine.resume())
+        settle(engine)
         XCTAssertFalse(engine.isPaused)
         XCTAssertTrue(engine.isPlaying)
     }
@@ -535,6 +553,7 @@ final class AudioEngineBehaviorTests: XCTestCase {
     /// A player node that raises as it stops neither ends the app nor
     /// leaves the engine showing Playing: the play ends, nothing stays
     /// scheduled, and one line is logged.
+    @MainActor
     func testAPlayerThatRaisesOnStopEndsTheEnginesPlay() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let engine = AudioEngineService()
@@ -545,10 +564,14 @@ final class AudioEngineBehaviorTests: XCTestCase {
         engine.setVolume(0)
         engine._installRenderedAudioForTesting(lasting: 1)
         engine.play()
+        settle(engine)
         XCTAssertTrue(engine.isPlaying)
         engine._playerCommandForTesting(nodeCommands(raisingOn: .stop))
 
-        let lines = logLines(in: .speechTransitions) { engine.stop() }
+        let lines = logLines(in: .speechTransitions) {
+            engine.stop()
+            settle(engine)
+        }
 
         XCTAssertFalse(engine.isPlaying)
         XCTAssertFalse(engine.isPaused)
@@ -560,6 +583,7 @@ final class AudioEngineBehaviorTests: XCTestCase {
     /// it feeds the node, neither ends the app nor stops the play being
     /// made: one line is logged, and the engine plays again once the node
     /// does not raise.
+    @MainActor
     func testAPlayerThatRaisesOnResetDoesNotEndTheApp() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let engine = AudioEngineService()
@@ -571,18 +595,24 @@ final class AudioEngineBehaviorTests: XCTestCase {
         engine._installRenderedAudioForTesting(lasting: 1)
         engine._playerCommandForTesting(nodeCommands(raisingOn: .reset))
 
-        let lines = logLines(in: .speechTransitions) { engine.play() }
+        let lines = logLines(in: .speechTransitions) {
+            engine.play()
+            settle(engine)
+        }
 
         XCTAssertEqual(playerExceptionLines(lines).count, 1, "\(lines)")
 
         engine._playerCommandForTesting(nil)
         engine.play()
+        settle(engine)
         XCTAssertTrue(engine.isPlaying)
     }
 
     /// An engine that cannot start (`_refusesToStartForTesting`), as when
     /// macOS has no output it can use, plays nothing and says so in the
-    /// log, naming the play, not in the console.
+    /// log, naming the play, not in the console, with the start's beginning
+    /// and its end.
+    @MainActor
     func testAnEngineThatCannotStartForAPlayLogsIt() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let engine = AudioEngineService()
@@ -591,7 +621,10 @@ final class AudioEngineBehaviorTests: XCTestCase {
         engine._installRenderedAudioForTesting(lasting: 1)
         engine._refusesToStartForTesting = true
 
-        let lines = logLines(in: .speechTransitions) { engine.play() }
+        let lines = logLines(in: .speechTransitions) {
+            engine.play()
+            settle(engine)
+        }
 
         XCTAssertFalse(engine.isPlaying)
         XCTAssertEqual(
@@ -599,11 +632,19 @@ final class AudioEngineBehaviorTests: XCTestCase {
             1,
             "\(lines)"
         )
+        // Another test's engine may log a start meanwhile, so these lines
+        // are looked for, not counted.
+        XCTAssertTrue(lines.contains { $0.contains("AUDIO_ENGINE_START_BEGAN: for a play") }, "\(lines)")
+        XCTAssertTrue(
+            lines.contains { $0.range(of: #"AUDIO_ENGINE_START_ENDED: for a play after \d+ ms, failed$"#, options: .regularExpression) != nil },
+            "\(lines)"
+        )
     }
 
     /// An engine that macOS stopped under a paused play and that cannot
-    /// start again leaves the play paused, `resume()` says false, and the
-    /// log names the resume.
+    /// start again leaves the play paused, tells the resume's caller, and
+    /// the log names the resume.
+    @MainActor
     func testAnEngineThatCannotStartForAResumeLogsIt() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let engine = AudioEngineService()
@@ -615,15 +656,44 @@ final class AudioEngineBehaviorTests: XCTestCase {
         XCTAssertTrue(engine.isPaused)
         engine._stopEngineOnlyForTesting()
         engine._refusesToStartForTesting = true
+        var notResumed = 0
 
-        var resumed = true
-        let lines = logLines(in: .speechTransitions) { resumed = engine.resume() }
+        let lines = logLines(in: .speechTransitions) {
+            XCTAssertTrue(engine.resume { notResumed += 1 }, "a paused engine refused the resume")
+            settle(engine)
+        }
 
-        XCTAssertFalse(resumed)
+        XCTAssertEqual(notResumed, 1, "the caller was not told the resume failed")
         XCTAssertTrue(engine.isPaused, "the engine forgot it was paused")
         XCTAssertEqual(
             lines.filter { $0.contains("AUDIO_ENGINE_START_FAILED: could not start for a resume: ") }.count,
             1,
+            "\(lines)"
+        )
+    }
+
+    /// A start that goes through is logged at its beginning and its end,
+    /// the end with how long it took, so a start held up by the audio
+    /// hardware shows in the log (B48).
+    @MainActor
+    func testAnEnginesStartIsLoggedAtItsBeginningAndEnd() throws {
+        try TextMouthPaths.ensureDirectoryStructure()
+        let engine = AudioEngineService()
+        defer { engine.stop() }
+        engine.setVolume(0)
+        engine._installRenderedAudioForTesting(lasting: 1)
+
+        let lines = logLines(in: .speechTransitions) {
+            engine.play()
+            settle(engine)
+        }
+
+        XCTAssertTrue(engine.isPlaying, "the engine could not start")
+        // Another test's engine may log a start meanwhile, so these lines
+        // are looked for, not counted.
+        XCTAssertTrue(lines.contains { $0.contains("AUDIO_ENGINE_START_BEGAN: for a play") }, "\(lines)")
+        XCTAssertTrue(
+            lines.contains { $0.range(of: #"AUDIO_ENGINE_START_ENDED: for a play after \d+ ms$"#, options: .regularExpression) != nil },
             "\(lines)"
         )
     }
@@ -935,8 +1005,10 @@ final class AudioEngineBehaviorTests: XCTestCase {
         defer { engine._observeScheduledSlicesForTesting(nil) }
 
         engine.play(fromCharOffset: 50)
-        // A play schedules its first slices before it returns.
-        let scheduled = slices.all
+        // A play schedules its first slices on the engine's queue at once;
+        // the node may have taken more since, so only those are looked at.
+        settle(engine)
+        let scheduled = Array(slices.all.prefix(2))
         engine.stop()
 
         XCTAssertEqual(scheduled.map(\.frames), [4_410..<6_615, 6_615..<8_820])
@@ -967,14 +1039,17 @@ final class AudioEngineBehaviorTests: XCTestCase {
         engine._observeScheduledSlicesForTesting { slices.append($0) }
         defer { engine._observeScheduledSlicesForTesting(nil) }
         engine.play()
+        settle(engine)
         XCTAssertTrue(engine.isPlaying, "the engine could not start")
 
         slices.removeAll()
         engine.seek(toCharOffset: 50)
+        settle(engine)
         let scheduledBytes = engine.scheduledSegmentAudioByteCount
         let firstAfterSeek = slices.all.first
         XCTAssertTrue(engine.isPlaying)
         engine.stop()
+        settle(engine)
 
         XCTAssertEqual(firstAfterSeek?.frames.lowerBound, 220_500)
         XCTAssertGreaterThan(scheduledBytes, 0)
@@ -1027,6 +1102,7 @@ final class AudioEngineBehaviorTests: XCTestCase {
         spinMainRunLoop(for: 0.1)
 
         engine.stop()
+        settle(engine)
         let scheduledAtStop = slices.all.count
         spinMainRunLoop(for: 0.3)
 
