@@ -98,6 +98,22 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertLessThan(first, reading)
     }
 
+    /// A Roman numeral alone is judged among the book's names: the chapters
+    /// numbered I, II, III are heard, while a "C" with no neighbouring
+    /// numeral is a name, a letter or a word, and is never heard.
+    func testALoneRomanNumeralIsHeardOnlyBesideItsNeighbours() throws {
+        let names = ScriptedChapterNames(script: Self.script)
+        let archive = try makeTalkingBook(titles: ["I", "II", "C", "III"], language: "en")
+
+        let imported = try importBook(archive, by: names)
+
+        XCTAssertEqual(names.heard.entries, [
+            "installed en", "hear a.wav 0.0 3.0 en", "hear a.wav 6.0 3.0 en", "hear a.wav 18.0 3.0 en"
+        ])
+        let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: imported.book.bookFileURL)?.manifest.segments)
+        XCTAssertEqual(sections.map(\.title), ["Ferry schedules", "II", "C", "III"])
+    }
+
     /// A book whose names are all its own has nothing to hear: no step, no
     /// call, no report, and the manifest is as the converter made it.
     func testABookWithNoGenericNamesIsNotHeard() throws {

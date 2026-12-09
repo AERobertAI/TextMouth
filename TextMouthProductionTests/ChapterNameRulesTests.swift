@@ -19,7 +19,7 @@ final class ChapterNameRulesTests: XCTestCase {
     /// producer only numbered the chapters.
     func testNumbersAndNumberedLabelsAreGeneric() {
         let generic = [
-            "", "   ", "3", "03", "0007", "(7)", "3.", "XIV", "iv", "Track 03", "track 3.", "Section 3", "Chapter 12",
+            "", "   ", "3", "03", "0007", "(7)", "3.", "Track 03", "track 3.", "Section 3", "Chapter 12",
             "CHAPTER XII", "Part II", "Chapter Three", "Chapter twenty-one", "Chapter twenty one",
             "Chapter one hundred and five", "Track-07", "Book 2", "Disc 1", "No. 5", "Number 9",
             "Part 1, Chapter 3", "CD 1 Track 03", "3 Section", "Section 3.1", "Chapter 3 and 4", "No. 5 and 6"
@@ -45,15 +45,25 @@ final class ChapterNameRulesTests: XCTestCase {
         }
     }
 
-    /// A Roman numeral is taken for a number only up to 399, and only in
-    /// its usual spelling, so a word made of the same letters is a word.
-    func testRomanNumeralsAreStrict() {
-        for numeral in ["I", "IV", "IX", "XL", "XCIX", "CCCXCIX", "lix"] {
-            XCTAssertTrue(ChapterNameRules.isGeneric(numeral, language: nil), numeral)
-        }
+    /// A Roman numeral alone is a number only beside the numeral before or
+    /// after it among the book's names, so a book numbered I, II, III has
+    /// every chapter heard, while a glossary's letters, and a chapter
+    /// called "CV" or "Liv", keep their names. A numeral is taken only up
+    /// to 399, and only in its usual spelling, so a word made of the same
+    /// letters is a word.
+    func testARomanNumeralAloneIsANumberOnlyBesideItsNeighbour() {
+        let numbered = ["Prologue", "I", "II", "III", "iv.", "(V)", "Epilogue"]
+        XCTAssertEqual(ChapterNameRules.genericNames(in: numbered, language: nil), [false, true, true, true, true, true, false])
+        let glossary = ["A", "B", "C", "D", "I", "L", "M", "V", "X"]
+        XCTAssertEqual(ChapterNameRules.genericNames(in: glossary, language: "en"), Array(repeating: false, count: glossary.count))
+        XCTAssertEqual(ChapterNameRules.genericNames(in: ["Contents", "CV", "Interviews"], language: "en"), [false, false, false])
+        XCTAssertEqual(ChapterNameRules.genericNames(in: ["Ada", "Liv", "Vi", "Xi"], language: "en"), [false, false, false, false])
+        XCTAssertEqual(ChapterNameRules.genericNames(in: ["LIII", "Liv", "LV"], language: nil), [true, true, true])
+        XCTAssertEqual(ChapterNameRules.genericNames(in: ["CCCXCVIII", "CCCXCIX"], language: nil), [true, true])
         for word in ["IIII", "VX", "IC", "CD", "D", "M", "MIX", "CCCC", "XXXX", "Civic", "Lil", "Vivid"] {
-            XCTAssertFalse(ChapterNameRules.isGeneric(word, language: nil), word)
+            XCTAssertEqual(ChapterNameRules.genericNames(in: [word, "III", "II"], language: nil), [false, true, true], word)
         }
+        XCTAssertFalse(ChapterNameRules.isGeneric("IV", language: nil), "a numeral judged alone has no neighbour")
     }
 
     /// The book's own language adds its label words and number words to

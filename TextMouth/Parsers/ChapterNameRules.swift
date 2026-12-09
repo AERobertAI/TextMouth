@@ -11,7 +11,8 @@ import Foundation
 ///
 /// A name is generic when, ignoring punctuation, case, and accents, it is:
 /// - empty;
-/// - a bare number, in digits up to 999 or as a Roman numeral up to 399;
+/// - a bare number, in digits up to 999, or a Roman numeral up to 399 when
+///   the book also numbers a chapter with the numeral before or after it;
 /// - or numbers that label words name ("chapter", "section", "part",
 ///   "track", the book's language's own), in digits, as Roman numerals, or
 ///   in words ("Chapter Three", "Part 1 Chapter 3", "Section 3.1"), a label
@@ -20,14 +21,15 @@ import Foundation
 /// Anything else is a name, which the import leaves as the book gave it: a
 /// number in words alone ("Seven") or after a word that only says "number"
 /// ("No One"), an ordinal ("The First"), a date, a time, or a year with no
-/// label ("12/5", "10:30", "1999"), a label without its number ("Part"),
-/// and any other word ("Prologue"). What the narrator says is read more
-/// loosely, a number in words alone or a label alone saying nothing more
-/// (`heardName`). The word lists are short and kept here, one table for
-/// each language the book may be in; English is always among them, since a
-/// book in any language may number its chapters in English, and so are the
-/// interface language's words for the "Section 3" the converter gives a
-/// heading it hears only (D1).
+/// label ("12/5", "10:30", "1999"), a label without its number ("Part"), a
+/// lone Roman numeral with no neighbour, which may be a word or a letter
+/// ("CV", "C" of a glossary), and any other word ("Prologue"). What the
+/// narrator says is read more loosely, a number in words alone or a label
+/// alone saying nothing more (`heardName`). The word lists are short and
+/// kept here, one table for each language the book may be in; English is
+/// always among them, since a book in any language may number its chapters
+/// in English, and so are the interface language's words for the "Section
+/// 3" the converter gives a heading it hears only (D1).
 package enum ChapterNameRules {
 
     // MARK: - The Window
@@ -51,14 +53,33 @@ package enum ChapterNameRules {
 
     // MARK: - Generic Names
 
-    /// Whether `name`, a chapter's name as its book gives it, says nothing
-    /// but a number, so that the audio may say more: see the type's
-    /// description.
+    /// Which of `names`, a book's chapter names as the book gives them, in
+    /// its order, say nothing but a number, so that the audio may say more:
+    /// one answer for each name, as the type's description says.
+    ///
+    /// A Roman numeral alone ("IV") is a number only beside its neighbour,
+    /// the numeral before or after it as another of the book's names: a
+    /// letter or two alone may be a word or a letter of the alphabet, and a
+    /// glossary's "C", "I", and "V", or a chapter called "CV" or "Liv", is a
+    /// name that a heard one must never replace.
     /// - Parameter language: the book's `dc:language` ("en", "de-AT", "deu"),
     ///   whose label words are known besides English's; nil or an unknown
     ///   language knows English's alone.
+    package static func genericNames(in names: [String], language: String?) -> [Bool] {
+        let words = Words.known(for: language)
+        let numerals = names.map(romanNumeralAlone)
+        let values = Set(numerals.compactMap { $0 })
+        return zip(names, numerals).map { name, numeral in
+            guard let numeral else { return isNumberOnly(name, words: words, heard: false) }
+            return values.contains(numeral - 1) || values.contains(numeral + 1)
+        }
+    }
+
+    /// Whether `name` alone is generic, as `genericNames(in:language:)`
+    /// judges a book of that one name, where a Roman numeral alone has no
+    /// neighbour and so is a name.
     package static func isGeneric(_ name: String, language: String?) -> Bool {
-        isNumberOnly(name, words: Words.known(for: language), heard: false)
+        genericNames(in: [name], language: language).first == true
     }
 
     /// What a word of a name is to the rules.
@@ -120,6 +141,14 @@ package enum ChapterNameRules {
             }
         }
         return hasNumber
+    }
+
+    /// The value of `name` when it is a Roman numeral alone, whatever its
+    /// punctuation and case ("IV", "(iv)", "IV."), or nil.
+    private static func romanNumeralAlone(_ name: String) -> Int? {
+        let found = tokens(of: name)
+        guard found.count == 1, let only = found.first else { return nil }
+        return romanValues[only]
     }
 
     /// `text` as the lowercase words and numbers it holds, without accents

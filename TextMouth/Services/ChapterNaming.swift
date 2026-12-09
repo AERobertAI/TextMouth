@@ -56,9 +56,11 @@ enum ChapterNaming {
         progress: (_ done: Int, _ total: Int) throws -> Void
     ) throws -> ChapterNamingReport? {
         guard var segments = manifest.segments else { return nil }
-        // The sections to hear: a generic name, and a clip that speaks it.
+        // The sections to hear: a generic name, judged among the book's
+        // names, and a clip that speaks it.
+        let generic = ChapterNameRules.genericNames(in: segments.map(\.title), language: language)
         let candidates = segments.indices.filter { index in
-            segments[index].nameClip != nil && ChapterNameRules.isGeneric(segments[index].title, language: language)
+            segments[index].nameClip != nil && generic[index]
         }
         guard !candidates.isEmpty else { return nil }
         guard let locale = installedLocale(forLanguage: language, by: transcriber) else { return nil }
