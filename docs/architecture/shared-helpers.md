@@ -170,6 +170,20 @@ OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, s
 
 ArchiveExtractor, ArchiveBudget, ArchiveEntryReader, and IndexedArchive (Services/ArchiveExtraction.swift, Archives/ArchiveBudget.swift and ArchiveEntryReader.swift): bounded, cancellable ZIP extraction, the one way to read an archive entry, and the one way to find many entries.
 
+## PackageGuard
+<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; status: incomplete; issues: B61, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouthProductionTests/PackageGuardTests.swift -->
+
+PackageGuard (Archives/PackageGuard.swift): the one check of a book's ZIP package before anything is read from it (FU44), for a book that is opened and read from the archive and never unpacked to disk.
+- `PackageGuard.admit(_:limits:)` walks the central directory and refuses, with a `PackageGuardRefusal`, the first entry past 20,000 entries or past 2,000,000,000 bytes declared in all (`PackageLimits.standard`, the archive limit's own 2 GB, `ArchiveLimits.otherArchiveExpansion`, taken from it).
+  The figures are the library's largest, a 2,204-entry EPUB that unpacks to 103 MB, times at least nine.
+  It inflates nothing, and a test binds smaller limits with `PackageLimits.$current`.
+- It is called by `EPUBParser.openArchive(at:)`, so an EPUB and an eBraille book share one copy, and by `PublicationFolder.contentHash(ofPackedFileAt:)`, the checksum of a packed folder, which now throws.
+- It admits by what the entries declare, so each reader holds every file it reads to the size its entry records (`ArchiveEntryReader.read(_:in:limit:holdingToDeclaredSize:)`, which throws `ArchiveEntryOverflow`): the EPUB reader's texts and pictures, the eBraille reader, and the checksum.
+  Without that a file could declare 10 bytes and inflate to 64 MB, and 200 of them would pass; the readers' limit alone is 64 MB a file.
+  The DAISY reader's `ArchiveFileProvider` does the same within a budget, or when `holdingToDeclaredSizes` says so (the eBraille package's does).
+- Its two refusals, `PackageGuardWording`, name no format and each end "Get a fresh copy of the book, then import it again.", translated into every language; the debug log's words are English.
+- Left: DAISY and BARD ZIPs have no such guard, and a crafted ZIP64 size can crash a DAISY import (B61); an unpacked folder book meets the guard only after it is packed (FU48).
+
 ## ImportScratchSpace
 <!-- id: importscratchspace; keys: temporary folder, staging, import temp, caches; src: TextMouth/Services/ImportScratchSpace.swift -->
 

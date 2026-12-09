@@ -43,7 +43,7 @@ An import in progress.
   Only the import checks; every later read is lenient (AudioManifest.read(inAudioFolder:)).
 
 ## Import progress
-<!-- id: imports-import-progress; keys: ETA, time remaining, spoken progress, progress bar, batch import, extraction percent, announcement, Library menu; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Models/TimeLeftEstimate.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Recording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift -->
+<!-- id: imports-import-progress; keys: ETA, time remaining, spoken progress, progress bar, batch import, extraction percent, announcement, Library menu; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/Models/TimeLeftEstimate.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportFailure.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Recording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Views/ContentView.swift, TextMouth/Base/CountWording.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
 
 Import progress (FR10): what the import overlay shows, and what VoiceOver hears of an import.
 
@@ -69,6 +69,15 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   It assigns isImporting only when the count changes, so the library model publishes as imports start and end and not with each import queued or done.
   The progress counts those behind the one shown as waiting (noteImportsQueued(_:)).
   Cancel calls cancel(), and end(_:) ends the import shown.
+  What Cancel says follows the book under way, `ImportProgressState.cancelEffect` (B60), and the overlay and VoiceOver's announcement both word it through `ImportProgressWording.cancelling(_:)`:
+  - `.atNextStep`, before any book is under way: "Cancelling...";
+  - `.stopsNow`, when `BookUnderWay.cancelStopsIt`: "Cancelling now...";
+  - `.afterThisBook`, otherwise: "Cancelling after this book...".
+  `cancelStopsIt` is true at the steps whose work checks for Cancel as it runs (the archive's extraction, the audio conversions, and reading pages).
+  From the first step to the reading of the text it is told by the file's name alone, `BookFormat.readingStopsAtCancel(fileNamed:)`: an archive, converted audio, or a format whose reader checks (`stopsAtCancelWhileReadingText`).
+  The name is a guess at what the reader will do, which is wrong in a few cases (FU48): an eBraille book named .epub, an early scanned PDF, a DOCX or DAISY book under 256 events, an EPUB folder chosen by its .opf, a file named x.rtf.gz, and a TextMouth package at its check.
+  A duplicate's chapter naming is not said at all (`completeSingleImportedBook`): its new copy may be discarded with the old one staying, so what its chapters were named says nothing true; this includes a duplicate kept with Keep Both or Replace (FU48).
+  An audio ZIP's unpacking (`importAudioZipWithReport`) stops at Cancel as a large archive's does, and so does the check of a taken-back package (see Packages and originals, below).
 ### How others observe an import
 <!-- id: how-others-observe-import; keys: ProgressObserver, TimelineView, announcement, nothing imported alert, Speak Import Progress, zip alert title, reading list; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift -->
 
@@ -142,6 +151,11 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
 - importFiles sends a package to openTMBPackage(from:) as importAndOpenFiles does, handing it the window's folder and reading-list request, with only the first of several packages opening a reader (LibraryViewModel.importFiles(urls:toFolder:...)).
 - importCandidates lists a .tmb folder in a ZIP as one book and never walks into it.
   The batch identifies it once (identifyTMBPackage) and imports it as a package opened from Finder is, or takes back the package Remove from Library Only retained, and one whose book the library lists, by ID or checksum, is skipped, importZip taking existingBookIDs.
+- bookToReinstate(at:folderPath:for:isSource:), which takes a retained package back as a book, uses the check the source was identified with and does not make it a second time (`source.inspection`, made against the package's whole content).
+  Any other copy of the book is checked with `inspectContent(of:describedBy:)`.
+  Both go through inspectionUnlessCancelled, which rethrows an import's Cancel (ImportCancelled) and takes any other failure as a package that does not fit.
+  A check stopped by Cancel is no failed check: read as one, it rebuilt the book from its removal marker, and the book lost its place and bookmarks.
+  The check of a book imported from its folder reads every entry of the packed file (`PublicationFolder.contentHash(ofPackedFileAt:)`), which Cancel stops (see [Imports: eBraille books](imports-ebraille.md)).
 - listedBookID(for:) repairs a listing from a package only when it is the book's own package or the listing has none left, and any other copy opens the listed book and logs TMB_ID_LISTED.
 - reasonToKeepOriginal(at:) keeps an original that is a folder, inside a .tmb package, or inside the data directory (resolved links, compared by path component and without regard to case), logging ORIGINAL_KEPT.
 - stagedFileName(for:) stages a source named content.md, in any capitals, as "content (book)" with its own extension, so the text cache never replaces the book's file.
@@ -179,6 +193,8 @@ A DAISY book and an NLS BARD braille book are none of these and keep their route
   It follows no symbolic link, and leaves out hidden files except `_rels/.rels`.
 - The book is known by the folder's checksum (`ContentChecksum.folderHash`, from each file's MD5 and path), so the same folder again is a duplicate.
   `PublicationFolder.contentHash(ofPackedFileAt:)` makes it again from the packed file's entries, so the book's `.tmb` package checks out against its record.
+  It throws now: `PackageGuardRefusal` past the entry or size limit (`PackageGuard`), `ArchiveEntryOverflow` for an entry that holds more than its record says, and `ImportCancelled` at Cancel, checked before each entry.
+  An entry it cannot read, and a file it cannot open as a ZIP archive, are still nil; its caller, `content(at:of:hasChecksum:)`, `try`s it.
 - The import sets `isFromFolder`, so the folder is never deleted or offered for deletion (see the section below).
   A folder named like a single-file format ("Guide.epub") that holds no such book is refused as a folder with no book (`canBeKeptAsFolder`), not failed at reading.
 - `LibraryViewModel.importSources` keeps a folder with several package files as one book when `detect` says it is one.
