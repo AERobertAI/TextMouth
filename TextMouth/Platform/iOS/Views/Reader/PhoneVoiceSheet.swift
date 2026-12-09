@@ -6,7 +6,9 @@ import SwiftUI
 /// words: Language and Voice, each a row opening `PhoneChoiceSheet`; Preview
 /// Voice; the Speed and Pitch sliders; When this book ends; then Save to
 /// Global Settings and Reset to Global Settings. An audiobook's has Audio
-/// speed, When this book ends, and Reset to Normal Speed.
+/// speed and Audio pitch (FR81), When this book ends, then Save to Global
+/// Settings and Reset to Normal Speed and Pitch, or Reset to Global
+/// Settings once every audiobook's speed or pitch is not the normal one.
 ///
 /// Thin over `PhoneVoiceModel`. The settings are the reader's, set through
 /// its own functions, as the Mac's sheet sets them; the sheet keeps its own
@@ -117,7 +119,7 @@ struct PhoneVoiceSheet: View {
         NavigationStack {
             Form {
                 if shown.isAudioBook {
-                    audioSpeedSection
+                    audioSliders
                 } else {
                     voiceSection
                     sliders
@@ -203,7 +205,7 @@ struct PhoneVoiceSheet: View {
     /// The Mac's Audio speed slider, read as "Audio speed, 1.25 times speed",
     /// and under it its Audio pitch slider (FR81), read as "Audio pitch,
     /// 1.25 times pitch".
-    private var audioSpeedSection: some View {
+    private var audioSliders: some View {
         Section {
             Slider(
                 value: Binding(get: { shown.audioSpeed }, set: { setAudioSpeed($0) }),
