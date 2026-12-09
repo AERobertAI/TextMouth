@@ -64,7 +64,7 @@ Limits today (FR78):
   Control-Tab pressed twice during a load goes in, and then out again.
 
 ## What the formatted text shows of the book's structure
-<!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift -->
+<!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift; status: incomplete; issues: FU45 -->
 
 Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
 The words are the same as in Plain Text, and so are the speech and the highlight that follows it.
@@ -73,13 +73,14 @@ The words are the same as in Plain Text, and so are the speech and the highlight
   A numbered list keeps its own numbers, even in a part of a long chapter that begins partway through the list.
 - A table is shown as a table.
   Its first row is the headers of its columns, which each cell below belongs to.
-  A cell that takes more than one column or row says so, and a cell with no words is empty.
+  A cell that takes more than one column or row covers them, and a cell with no words is empty.
   The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
 - Emphasis is italic, strong emphasis is bold, struck-through text is struck through, and code inside a line, and code on lines of its own, are in a fixed-width font.
   Code on lines of its own keeps its line breaks and spaces.
 - A quotation is set in from a line at its side, and a quotation inside a quotation is set in again.
 - A checklist item has a check box, checked or not, dimmed, which you can't change.
-  The box has no name of its own, so VoiceOver says whether it is checked and then the item's words, once.
+  The box has no name of its own, so VoiceOver should say whether it is checked and then the item's words, once.
+  VoiceOver's list of form controls shows the boxes without their words.
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
   A link is shown as its words, and only its words.
@@ -89,7 +90,7 @@ The words are the same as in Plain Text, and so are the speech and the highlight
 - VoiceOver on a Mac has not been heard on a list, a table, or a checklist, and VoiceOver's own commands for lists and tables have not been tried.
   The words VoiceOver said on the iPhone's simulator are in [The reader on the iPhone](reader-on-iphone.md#the-formatted-texts-structure).
 
-Limits today (FR78):
+Limits today (FU45):
 - A part of a long chapter that begins inside a table has no header row, since the part holds only the words from its start.
 - On the iPhone, VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, which is how the system's web engine reads that cell.
   No other cell has extra words, and it is not known what a Mac's VoiceOver says.

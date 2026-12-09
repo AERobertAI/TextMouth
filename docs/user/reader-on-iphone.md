@@ -85,7 +85,7 @@ The page's lists, tables, and other structure are in the next section, and how t
 A book's own style and markup, links, and show notes in the page come in later phases (FR78).
 
 ## The formatted text's structure
-<!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift -->
+<!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU45 -->
 
 Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
 The words are the same as in Plain text, and so are the speech and the highlight that follows it.
@@ -94,13 +94,14 @@ The words are the same as in Plain text, and so are the speech and the highlight
   A numbered list keeps its own numbers, even in a part of a long chapter that begins partway through the list.
 - A table is shown as a table.
   Its first row is the headers of its columns, which each cell below belongs to.
-  A cell that takes more than one column or row says so, and a cell with no words is empty.
+  A cell that takes more than one column or row covers them, and a cell with no words is empty.
   The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
 - Emphasis is italic, strong emphasis is bold, struck-through text is struck through, and code inside a line, and code on lines of its own, are in a fixed-width font.
   Code on lines of its own keeps its line breaks and spaces.
 - A quotation is set in from a line at its side, and a quotation inside a quotation is set in again.
 - A checklist item has a check box, checked or not, dimmed, which you can't change.
-  The box has no name of its own, so VoiceOver says whether it is checked and then the item's words, once.
+  The box has no name of its own, so VoiceOver should say whether it is checked and then the item's words, once.
+  VoiceOver's list of form controls shows the boxes without their words.
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
   A link is shown as its words, and only its words.
@@ -115,10 +116,9 @@ What VoiceOver said, going forward one element at a time through a test book in 
   The number is a stop of its own, as the bullet is.
 - A table: "Name Row header Column header Row 1 Column 1 Table start 3 rows", then "Port Column header Column 2", "Ada Row 2 Column 1", and "Port 22 Column 2".
 - A quotation and a line of code: "A quoted line." and "let a = 1".
-  VoiceOver said no more than their words.
 
-Limits today (FR78):
-- The test came before the check box lost its name, when VoiceOver said each item's words twice, so it has not been heard once on a checklist.
+Limits today (FR78, FU45):
+- VoiceOver was heard on a checklist only before its box lost its name, when it said each item's words twice: the box as it is now has not been heard.
 - VoiceOver's own commands for lists and tables, such as the rotor's, have not been tried: Xcode's VoiceOver service has none.
 - VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, which is how the system's web engine reads that cell.
   No other cell has extra words.
