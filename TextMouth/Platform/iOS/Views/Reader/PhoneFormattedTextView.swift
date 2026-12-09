@@ -63,13 +63,21 @@ struct PhoneFormattedText: View {
 }
 
 /// Hosts the coordinator's web view, and has a watcher tell the coordinator
-/// where VoiceOver is.
+/// where VoiceOver is: the reader's Book content, or a sheet's notes
+/// (`FormattedNotesArea`, FR78's phase 4), which a watcher serves as well,
+/// so a focus waiting for the notes' page is dropped once VoiceOver has
+/// gone elsewhere (B57).
 struct PhoneFormattedTextView: UIViewRepresentable {
     /// Runs the web view hosted.
     let text: FormattedTextCoordinator
     /// Counts the book as read, as VoiceOver comes into the text
-    /// (`PhoneReaderModel.noteReading()`).
-    let noteReading: @MainActor () -> Void
+    /// (`PhoneReaderModel.noteReading()`); a sheet's notes count nothing.
+    var noteReading: @MainActor () -> Void = {}
+    /// Whether the text is the reader's Book content, which a request for
+    /// focus on the text finds (`PhoneFocusRegistry`). A sheet's notes are
+    /// not, and VoiceOver is pointed at them by a screen change, as at the
+    /// sheet's text area before them.
+    var isBookContent = true
 
     func makeCoordinator() -> PhoneFormattedFocusWatcher {
         PhoneFormattedFocusWatcher()
@@ -82,8 +90,15 @@ struct PhoneFormattedTextView: UIViewRepresentable {
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
         context.coordinator.watch(webView, for: text, noteReading: noteReading)
-        // Known as Book content, so a request for focus on the text finds it.
-        PhoneFocusRegistry.shared.register(webView, as: .bookContent)
+        if isBookContent {
+            // Known as Book content, so a request for focus on the text finds it.
+            PhoneFocusRegistry.shared.register(webView, as: .bookContent)
+        } else {
+            text.takeKeyboardFocus = { [weak webView] in
+                guard let webView, webView.window != nil else { return }
+                UIAccessibility.post(notification: .screenChanged, argument: webView)
+            }
+        }
         return webView
     }
 

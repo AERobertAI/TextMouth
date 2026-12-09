@@ -24,8 +24,6 @@ struct FormattedNotesArea: View {
     @StateObject private var coordinator = FormattedTextCoordinator()
     /// Whether the text's focus has been asked for.
     @State private var focusWasAsked = false
-    /// Whether the app is active, in the background, or between the two.
-    @Environment(\.scenePhase) private var scenePhase
 
     /// How long after the text appears its focus is asked for: once the
     /// sheet's own animation is over and the view is in its window, as the
@@ -37,7 +35,9 @@ struct FormattedNotesArea: View {
             #if os(macOS)
             FormattedTextView(coordinator: coordinator)
             #else
-            PhoneFormattedNotesView(coordinator: coordinator)
+            // Its watcher also loads again, once the app is active, a page
+            // whose process the system ended in the background.
+            PhoneFormattedTextView(text: coordinator, isBookContent: false)
             #endif
             if let problem = coordinator.problem {
                 Text(problem.line)
@@ -49,11 +49,6 @@ struct FormattedNotesArea: View {
         // Framed, as the text area was.
         .border(.separator)
         .formattedTextLinkQuestion(of: coordinator)
-        // A page whose process the iPhone's system ended in the background
-        // loads again once the app is active.
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { coordinator.appBecameActive() }
-        }
         // Again whenever the notes shown change (a feed refreshed under an
         // open Feed Info): the page is written from the new text.
         .task(id: notes) {
