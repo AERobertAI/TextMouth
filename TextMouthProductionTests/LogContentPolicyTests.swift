@@ -381,6 +381,12 @@ final class LogContentPolicyTests: XCTestCase {
         "READER_LOAD_AFTER_MOVE",
         // The members a tar archive left out (FMT61): their counts by kind, never their names.
         "TAR_MEMBERS_SKIPPED",
+        // An audiobook's pitch the time-pitch unit could not be set up for (FR81): its audio plays at its own
+        // pitch; the line names the format or the unit's status, never the file.
+        "AUDIO_PITCH_BYPASSED",
+        // Faults a pitch tap met while rendering (FR81), each a bug, logged once as the tap goes: the
+        // counts of failed fetches and renders and of pulls unlike their calls, never a file.
+        "AUDIO_PITCH_FAULTS",
         // Every other tag the debug log's events begin with.
         "ARCHIVE_EXTRACTION_LEFT", "ARCHIVE_EXTRACTION_REMOVED",
         "AUDIO_PLAYBACK_FAILED", "BOOK_FINISHED", "BUILD_IDENTITY", "CACHE_STALE", "CONFIG_FILE", "DAISY_INCOMPLETE_CONTENT",

@@ -17,3 +17,11 @@ bookExport.shareDestinationName
 phoneSettings.followInBraille
 phoneSettings.followInBrailleHint.display
 phoneSettings.followInBrailleHint.playing
+voiceAndSpeed.defaultAudioSpeed
+voiceAndSpeed.audioSpeedReset
+bookSettings.saveAsDefaultsLabel.audio
+bookSettings.saveAsDefaultsHint.audio
+bookSettings.resetButtonTitle.normal
+bookSettings.resetLabel
+bookSettings.resetLabel.global
+bookSettings.resetHint

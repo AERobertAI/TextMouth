@@ -234,6 +234,8 @@ final class ConfigService: ObservableObject {
         var selectedLanguage: String = ""
         /// Playback speed of an audiobook that keeps none of its own, as a multiple of normal speed (0.25–4, default 1).
         var defaultAudioSpeed: Double = SettingsPolicy.defaultAudioSpeed.configDefault
+        /// Pitch of an audiobook that keeps none of its own, as a multiple of its own pitch (0.5–2, default 1, FR81).
+        var defaultAudioPitch: Double = SettingsPolicy.defaultAudioPitch.configDefault
         var skipForwardUnit: String = ""
         var skipBackwardUnit: String = ""
         var importDeleteBehavior: ImportDeleteBehavior = SettingsPolicy.importDeleteBehavior.defaultValue
@@ -518,6 +520,7 @@ final class ConfigService: ObservableObject {
             pitchMultiplier = fields.number(.pitchMultiplier, rule: SettingsPolicy.pitchMultiplier)
             selectedLanguage = fields.value(.selectedLanguage, default: fallback.selectedLanguage)
             defaultAudioSpeed = fields.number(.defaultAudioSpeed, rule: SettingsPolicy.defaultAudioSpeed)
+            defaultAudioPitch = fields.number(.defaultAudioPitch, rule: SettingsPolicy.defaultAudioPitch)
             skipForwardUnit = fields.rawChoice(.skipForwardUnit, rule: SettingsPolicy.skipForwardUnit)
             skipBackwardUnit = fields.rawChoice(.skipBackwardUnit, rule: SettingsPolicy.skipBackwardUnit)
             importDeleteBehavior = fields.choice(.importDeleteBehavior, rule: SettingsPolicy.importDeleteBehavior)
@@ -696,9 +699,10 @@ final class ConfigService: ObservableObject {
             /// the config.json field that carries it, by Settings tab.
             static let mirrored: [(storeKey: String, field: String)] = {
                 // Voice.
-                var mirrored = sameNames(["selectedVoiceID", "wordsPerMinute", "pitchMultiplier", "selectedLanguage", "defaultAudioSpeed"])
-                // Playback.
+                var mirrored = sameNames(["selectedVoiceID", "wordsPerMinute", "pitchMultiplier", "selectedLanguage"])
+                // Playback, its Audiobooks section first (FR74).
                 mirrored += sameNames([
+                    "defaultAudioSpeed", "defaultAudioPitch",
                     "skipForwardUnit", "skipBackwardUnit", "shiftSkipForwardUnit", "shiftSkipBackwardUnit",
                     "rewindOnResumeUnit", "rewindSmartMode", "rewindSmartThreshold", "punctuationPauseLevel",
                     "autoPlayOnNavigate", "endOfBookBehavior", "nextBookWindow", "sleepFadeOutDuration", "sleepTimerAutoClose",

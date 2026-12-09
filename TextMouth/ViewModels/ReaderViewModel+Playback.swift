@@ -2916,6 +2916,25 @@ extension ReaderViewModel {
         setAudioSpeed(audioSpeed + delta)
     }
 
+    /// Apply a new pitch to an audiobook's reader and player, save it as the
+    /// book's pitch, and announce it (FR81): the one write path for a pitch
+    /// the listener chose, as `setAudioSpeed(_:)` is for its speed. The
+    /// value is clamped and snapped by `AudioPitch.normalized(_:)`, so the
+    /// pitch heard is the one shown, announced, and saved.
+    func setAudioPitch(_ requestedPitch: Double) {
+        // A text book's `localPitch` is its voice's pitch, set through
+        // `adjustPitch(to:)`.
+        guard isAudioBook else { return }
+        let newPitch = AudioPitch.normalized(requestedPitch)
+        audioPitch = newPitch
+        audioPlaybackService.setPitch(newPitch)
+        // An audiobook keeps its audio's pitch in the `localPitch` slot, as
+        // it keeps its speed in `localWPM`; it never reaches the voice.
+        book.localPitch = newPitch
+        saveLocalVoiceSettings()
+        announceToVoiceOver(AudioPitch.spokenLabel(for: newPitch))
+    }
+
     // MARK: - End of Book Behavior
 
     /// Called when the last chapter finishes playing, and when Play finds

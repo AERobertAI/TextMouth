@@ -420,9 +420,17 @@ enum AudioSpeed {
     /// Non-finite input (NaN or infinity from damaged saved data) falls back
     /// to `normal`, because neither range bound is a sensible guess for it.
     static func normalized(_ speed: Double) -> Double {
-        guard speed.isFinite else { return normal }
-        let clamped = min(max(speed, range.lowerBound), range.upperBound)
-        // The bounds are on the grid, so snapping cannot leave the range.
+        snapped(speed, within: range, fallback: normal)
+    }
+
+    /// Clamps `value` to `bounds` and snaps it to the nearest `fineStep`, or
+    /// gives `fallback` for a value that is not finite: the rule of the
+    /// speed, and of the audio pitch, which steps on the same grid
+    /// (`AudioPitch.normalized(_:)`). Both ends of `bounds` must lie on the
+    /// grid, so snapping cannot leave them.
+    static func snapped(_ value: Double, within bounds: ClosedRange<Double>, fallback: Double) -> Double {
+        guard value.isFinite else { return fallback }
+        let clamped = min(max(value, bounds.lowerBound), bounds.upperBound)
         return (clamped * gridPointsPerUnit).rounded() / gridPointsPerUnit
     }
 
@@ -477,6 +485,10 @@ enum AudioSpeed {
 
 /// Plays audio files (mp3, m4a, m4b, wav, etc.) with variable speed and seeking.
 /// Used for audio book playback as an alternative to the TTS SpeechService.
+///
+/// A pitch other than the recording's own (`setPitch(_:)`, FR81) puts a tap
+/// in each item's audio mix that shifts the pitch and leaves the speed to the
+/// player (`AudioPitchTap`).
 ///
 /// A chapter of a segmented audiobook can play several clips, stretches of
 /// one or more files: `playClips(_:fromChapterTime:)` plays them one after
@@ -535,6 +547,12 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// the loaded file's item, and the asset that item plays; or nil
     /// (`setFileAfterCurrent(_:)`).
     private var followingFile: (url: URL, item: AVPlayerItem, asset: AVURLAsset)?
+    /// The pitch the audio plays at, a multiple of its own (FR81). At the
+    /// normal pitch an item is made with no tap in its mix, and plays as it
+    /// did before audiobooks had a pitch (`setPitch(_:)`).
+    private(set) var pitch = AudioPitch.normal
+    /// The pitch taps of the items given one, each with its item.
+    private var pitchTaps: [PitchTapOfItem] = []
     /// Watches the following file's item, which is dropped from the queue
     /// should it fail before playback reaches it.
     private var followingItemStatusObservation: NSKeyValueObservation?
@@ -754,6 +772,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         self.playerItem = item
         self.player = avPlayer
         self.loadedURL = normalizedURL
+        attachPitchTapIfShifted(to: item)
 
         loadDuration(of: item, asset: asset)
         setupTimeObserver()
@@ -1015,6 +1034,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         rolledOnIntoLoadedFile = false
         player = nil
         playerItem = nil
+        // The items go with the player, and their taps with them.
+        pitchTaps.removeAll()
         loadedURL = nil
         clipEndTime = nil
         itemBecameReady = false
@@ -1219,6 +1240,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         player.insert(item, after: playerItem)
         player.actionAtItemEnd = .advance
         followingFile = (normalizedURL, item, asset)
+        attachPitchTapIfShifted(to: item)
         // Key-value observation can call back on any thread.
         followingItemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             DispatchQueue.main.async { [weak self] in
@@ -1267,6 +1289,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         followingFile = nil
         guard !isMovingOn, let player else { return }
         player.remove(following.item)
+        forgetPitchTaps(of: following.item)
         // A player still to arrive at the loaded file it is rolling on into
         // is stopped at that file's end once it gets there, not before, lest
         // it stop at the end of the file it is leaving.
@@ -1358,6 +1381,75 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         }
     }
 
+    // MARK: Pitch
+
+    /// Sets the pitch of what plays, live, and of every item made from now
+    /// on (FR81), normalized as the reader shows and saves it
+    /// (`AudioPitch.normalized(_:)`).
+    ///
+    /// A pitch that is not normal gives the loaded file's item and the
+    /// following file's a tap each (`AudioPitchTap`), should either have
+    /// none; a tap already there takes the new pitch on its unit's next
+    /// slice. Back at the normal pitch an item keeps its tap, its unit at 0
+    /// cents, until the item goes: taking the tap out would jump the audio
+    /// by the unit's latency. Items made at the normal pitch have none.
+    func setPitch(_ newPitch: Double) {
+        pitch = AudioPitch.normalized(newPitch)
+        forgetPitchTaps()
+        for entry in pitchTaps {
+            entry.tap.setPitch(pitch)
+        }
+        if let playerItem {
+            attachPitchTapIfShifted(to: playerItem)
+        }
+        if let following = followingFile {
+            attachPitchTapIfShifted(to: following.item)
+        }
+    }
+
+    /// Gives `item` a tap shifting its audio by the pitch, unless the pitch
+    /// is normal or the item has a tap already. The tap is made at once, so
+    /// every change of pitch from now on reaches it, and it joins the item's
+    /// audio mix once the item's audio track is known, a moment later: a
+    /// mix's parameters reach only the track they name. A file with no audio
+    /// track gets no mix, and plays, or fails, as it did.
+    private func attachPitchTapIfShifted(to item: AVPlayerItem) {
+        guard AudioPitch.isShifted(pitch), !pitchTaps.contains(where: { $0.item === item }) else { return }
+        guard let tap = AudioPitchTap(pitch: pitch) else {
+            DiagnosticLog.event(.playback, "AUDIO_PITCH_BYPASSED: the audio plays at its own pitch: no time-pitch unit")
+            return
+        }
+        // The list holds the taps of items still about, never more.
+        forgetPitchTaps()
+        pitchTaps.append(PitchTapOfItem(item: item, tap: tap))
+        Task { @MainActor [weak self] in
+            guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first else { return }
+            // The item may have been let go of meanwhile, and its tap with it.
+            guard let self, let entry = self.pitchTaps.first(where: { $0.item === item }) else { return }
+            item.audioMix = entry.tap.audioMix(for: track)
+        }
+    }
+
+    /// Forgets the pitch taps of items that are gone and, when given, of
+    /// `leaving`, an item just taken off the queue, which nothing renders
+    /// again (FR81). A tap kept for such an item would hold its time-pitch
+    /// unit until the player went: a file named to follow is dropped and
+    /// named again at each play in its chapter. The item's own mix keeps
+    /// its tap for as long as AVFoundation keeps the item, and the tap's
+    /// finalize frees the unit after both.
+    private func forgetPitchTaps(of leaving: AVPlayerItem? = nil) {
+        pitchTaps.removeAll { $0.item == nil || $0.item === leaving }
+    }
+
+    /// A pitch tap and the item whose audio mix holds it, or is about to.
+    /// The item is held weakly: the player and the service's bookkeeping
+    /// decide when an item goes, and its tap is forgotten after it
+    /// (`forgetPitchTaps(of:)`).
+    private struct PitchTapOfItem {
+        weak var item: AVPlayerItem?
+        let tap: AudioPitchTap
+    }
+
     /// Volume control (for sleep timer fade-out).
     /// Tracks the intended volume so it persists across chapter
     /// transitions where a new AVPlayer is created.
@@ -1407,6 +1499,12 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// and play it on, to show that nothing it reports reaches its
     /// successor.
     var _playerForTesting: AVPlayer? { player }
+
+    /// The pitch tap given `item`, or nil when it has none. Hosted tests
+    /// read its report and its unit's pitch.
+    func _pitchTapForTesting(of item: AVPlayerItem) -> AudioPitchTap? {
+        pitchTaps.first { $0.item === item }?.tap
+    }
 
     /// Told, on the main queue, of every report from AVFoundation about the
     /// player once the service has dealt with it. Hosted tests wait on these

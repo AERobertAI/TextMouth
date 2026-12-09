@@ -9,8 +9,11 @@ import Foundation
 ///   defaults of every book without settings of its own.
 /// - An audiobook's own speed, a multiple of normal (`Book.localWPM` holds it
 ///   for an audiobook, never words a minute), becomes the default speed of
-///   every audiobook without one (`SettingsViewModel.defaultAudioSpeed`).
-///   Its voice and pitch are not copied: an audiobook has none.
+///   every audiobook without one (`SettingsViewModel.defaultAudioSpeed`), and
+///   its own pitch (`Book.localPitch`, the audio's pitch for an audiobook,
+///   FR81) the default pitch of every audiobook without one
+///   (`SettingsViewModel.defaultAudioPitch`). Its voice is not copied: an
+///   audiobook has none.
 ///
 /// A field is nil where the book keeps nothing of its own, and the global
 /// default is then left as it is.
@@ -24,12 +27,16 @@ struct BookGlobalDefaults: Equatable {
     /// An audiobook's own speed, as a multiple of normal, snapped to the
     /// grid every audio speed is on.
     var audioSpeed: Double?
+    /// An audiobook's own pitch, as a multiple of its recording's, snapped
+    /// to the same grid (FR81).
+    var audioPitch: Double?
 
     /// What `book` would make the defaults: its own settings of the kind its
     /// format uses, and nothing of the other kind.
     init(of book: Book) {
         if book.format.isAudio {
             audioSpeed = book.localWPM.map { AudioSpeed.normalized($0) }
+            audioPitch = book.localPitch.map { AudioPitch.normalized($0) }
         } else {
             let own = book.localVoiceSettings
             voiceID = own.voiceID
@@ -41,7 +48,7 @@ struct BookGlobalDefaults: Equatable {
     /// Whether the book has no setting of its own to save, so the command
     /// has nothing to do (the playback bar leaves its button out then).
     var isEmpty: Bool {
-        voiceID == nil && wordsPerMinute == nil && pitch == nil && audioSpeed == nil
+        voiceID == nil && wordsPerMinute == nil && pitch == nil && audioSpeed == nil && audioPitch == nil
     }
 
     /// Makes each setting the book has of its own the global one, leaving
@@ -60,6 +67,9 @@ struct BookGlobalDefaults: Equatable {
         }
         if let audioSpeed {
             settings.defaultAudioSpeed = audioSpeed
+        }
+        if let audioPitch {
+            settings.defaultAudioPitch = audioPitch
         }
     }
 }

@@ -1,0 +1,288 @@
+import AVFoundation
+import XCTest
+@testable import TextMouth
+
+/// The pitch tap in the player (FR81), with silent files only: an item made
+/// at a pitch gets a tap in its audio mix, on its audio track, and the tap
+/// renders while the player plays on across a queue change, a seek, a pause
+/// and a resume, and a change of speed. A tap's report, published as each
+/// rendering ends, says what it did; the pitch itself is measured offline
+/// (`AudioPitchTapTests`), as these files hold nothing to measure.
+///
+/// The tests that wait for a tap to render run on a Mac with an audio output
+/// alone: GitHub's runner renders no audio through a tap, which it prepares
+/// and never calls (Scripts/agents/runner-skips.conf).
+@MainActor
+final class AudioPitchPlaybackTests: XCTestCase {
+    // MARK: - The Tap in Each Item
+
+    /// A file loaded at a pitch plays through a tap of its own, in a mix
+    /// naming its audio track, which renders the file as it plays.
+    func testAFileLoadedAtAPitchPlaysThroughATapOnItsAudioTrack() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "01.wav", lasting: 3)))
+        let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
+        try assertMixNamesItsAudioTrack(playback)
+
+        XCTAssertTrue(playback.play())
+        spinMainRunLoop(for: 1.5)
+
+        let counts = finishedCounts(of: tap, stopping: playback)
+        XCTAssertGreaterThan(counts.renderedFrames, 0, "\(counts)")
+        XCTAssertGreaterThan(counts.furthestTime, 0.5, "\(counts)")
+        assertNothingFailed(counts)
+    }
+
+    /// At the normal pitch an item is made with no tap and no mix, and plays
+    /// exactly as it did before audiobooks had a pitch.
+    func testAFileLoadedAtTheNormalPitchHasNoTapAndNoMix() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        playback.setPitch(1)
+        XCTAssertEqual(playback.pitch, 1)
+
+        XCTAssertTrue(playback.load(url: try silentFile(named: "02.wav", lasting: 1)))
+        spinMainRunLoop(for: 0.3)
+
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        XCTAssertNil(playback._pitchTapForTesting(of: item))
+        XCTAssertNil(item.audioMix)
+    }
+
+    /// The file queued behind the loaded one has a tap of its own, and once
+    /// the player rolls on into it, that tap renders it; the first file's tap
+    /// rendered it to its end.
+    func testTheFollowingFileRendersThroughItsOwnTapOnceTheQueueMovesOn() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(0.75)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "03.wav", lasting: 1)))
+        XCTAssertTrue(playback.play())
+        playback.setFileAfterCurrent(try silentFile(named: "04.wav", lasting: 3))
+        let player = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+        let items = player.items()
+        XCTAssertEqual(items.count, 2)
+        let firstTap = try XCTUnwrap(items.first.flatMap(playback._pitchTapForTesting(of:)))
+        let followingItem = try XCTUnwrap(items.last)
+        let followingTap = try XCTUnwrap(playback._pitchTapForTesting(of: followingItem))
+        XCTAssertFalse(firstTap === followingTap)
+
+        XCTAssertTrue(eventually { player.currentItem === followingItem }, "the queue never moved on")
+        spinMainRunLoop(for: 1)
+
+        let first = finishedCounts(of: firstTap, stopping: playback)
+        let following = finishedCounts(of: followingTap, stopping: playback)
+        XCTAssertGreaterThan(first.furthestTime, 0.9, "the first file's tap rendered it to its end: \(first)")
+        XCTAssertGreaterThan(following.renderedFrames, 0, "\(following)")
+        XCTAssertGreaterThan(following.furthestTime, 0.5, "\(following)")
+        assertNothingFailed(first)
+        assertNothingFailed(following)
+    }
+
+    // MARK: - Moving and Pausing
+
+    /// A seek empties the tap's unit, counted where it landed, and the tap
+    /// renders on from there.
+    func testASeekEmptiesTheUnitAndTheTapRendersOnFromThere() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "05.wav", lasting: 5)))
+        let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
+        XCTAssertTrue(playback.play())
+        spinMainRunLoop(for: 1)
+
+        playback.seek(to: 3)
+        spinMainRunLoop(for: 1)
+
+        let counts = finishedCounts(of: tap, stopping: playback)
+        XCTAssertGreaterThanOrEqual(counts.resets, 1, "\(counts)")
+        XCTAssertEqual(try XCTUnwrap(counts.latestJumpTarget, "\(counts)"), 3, accuracy: 0.3, "\(counts)")
+        XCTAssertGreaterThan(counts.furthestTime, 3.5, "\(counts)")
+        assertNothingFailed(counts)
+    }
+
+    /// After a pause and a resume the tap renders on past the place paused
+    /// at.
+    func testThePlayAfterAPauseRendersOnThroughTheTap() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(0.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "06.wav", lasting: 5)))
+        let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
+        XCTAssertTrue(playback.play())
+        spinMainRunLoop(for: 1)
+
+        playback.pause()
+        spinMainRunLoop(for: 0.5)
+        let pausedAt = playback.currentTime
+        XCTAssertTrue(playback.resume())
+        spinMainRunLoop(for: 1.2)
+
+        let counts = finishedCounts(of: tap, stopping: playback)
+        XCTAssertGreaterThan(counts.furthestTime, pausedAt + 0.5, "paused at \(pausedAt): \(counts)")
+        assertNothingFailed(counts)
+    }
+
+    /// A change of speed with a pitch set leaves the pitch to the tap and the
+    /// speed to the player: the tap renders on, at twice the item's time
+    /// once the speed is doubled, and its unit keeps its pitch.
+    func testASpeedChangeKeepsTheTapRenderingAtItsPitch() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "07.wav", lasting: 6)))
+        let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
+        XCTAssertTrue(playback.play())
+        spinMainRunLoop(for: 0.8)
+
+        let changedAt = playback.currentTime
+        playback.setSpeed(2)
+        spinMainRunLoop(for: 1.2)
+
+        XCTAssertEqual(tap.pitchInCents, AudioEngineService.pitchCents(for: 1.5), accuracy: 0.01)
+        let counts = finishedCounts(of: tap, stopping: playback)
+        XCTAssertGreaterThan(counts.furthestTime, changedAt + 1.6, "changed at \(changedAt): \(counts)")
+        assertNothingFailed(counts)
+    }
+
+    // MARK: - Changing the Pitch
+
+    /// A pitch set while a file plays at the normal pitch reaches that file:
+    /// its item gets a tap, which renders it from then on.
+    func testAPitchSetWhileAFilePlaysReachesThatFile() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        XCTAssertTrue(playback.load(url: try silentFile(named: "08.wav", lasting: 4)))
+        XCTAssertTrue(playback.play())
+        spinMainRunLoop(for: 0.5)
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        XCTAssertNil(playback._pitchTapForTesting(of: item))
+
+        playback.setPitch(1.5)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+        try assertMixNamesItsAudioTrack(playback)
+        spinMainRunLoop(for: 1.5)
+
+        let counts = finishedCounts(of: tap, stopping: playback)
+        XCTAssertGreaterThan(counts.renderedFrames, 0, "\(counts)")
+        assertNothingFailed(counts)
+    }
+
+    /// A change of pitch reaches every tap, the loaded file's and the
+    /// following file's; back at the normal pitch each keeps its tap, its
+    /// unit at 0 cents, rather than jump the audio by the unit's latency.
+    func testAPitchChangeReachesEveryTapAndTheNormalPitchKeepsThem() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "09.wav", lasting: 2)))
+        playback.setFileAfterCurrent(try silentFile(named: "10.wav", lasting: 2))
+        let items = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer).items()
+        XCTAssertEqual(items.count, 2)
+        let taps = items.compactMap(playback._pitchTapForTesting(of:))
+        XCTAssertEqual(taps.count, 2)
+
+        playback.setPitch(0.5)
+        XCTAssertEqual(taps.map(\.pitchInCents), [-1_200, -1_200])
+
+        playback.setPitch(1)
+        XCTAssertEqual(taps.map(\.pitchInCents), [0, 0])
+        XCTAssertEqual(items.compactMap(playback._pitchTapForTesting(of:)).count, 2)
+    }
+
+    /// A file named to follow and named again, as each Play in a chapter of
+    /// a multi-file audiobook names it, lets go of the tap of the item it
+    /// took off the queue: that tap is finalized, its unit freed, while the
+    /// two items queued keep theirs. Kept, a tap and its unit piled up at
+    /// each Play until the player went.
+    func testAFileNamedAgainLetsGoOfTheTapOfTheItemItTookOff() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "12.wav", lasting: 2)))
+        let following = try silentFile(named: "13.wav", lasting: 2)
+        playback.setFileAfterCurrent(following)
+        let queue = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+        // The test keeps the report alone, never the item taken off, so
+        // nothing but the service can keep its tap.
+        let report = try autoreleasepool {
+            try XCTUnwrap(queue.items().last.flatMap(playback._pitchTapForTesting(of:))).report
+        }
+
+        playback.setFileAfterCurrent(following)
+
+        let items = queue.items()
+        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(items.compactMap(playback._pitchTapForTesting(of:)).count, 2)
+        XCTAssertTrue(eventually { report.counts.isFinalized }, "\(report.counts)")
+    }
+
+    /// A stop lets go of the taps: once its item is gone, each tap is
+    /// finalized, its unit freed.
+    func testAStopLetsGoOfTheTaps() throws {
+        let playback = AudioPlaybackService()
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "11.wav", lasting: 1)))
+        let report = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:))?.report)
+
+        playback.stop()
+
+        XCTAssertTrue(eventually { report.counts.isFinalized }, "\(report.counts)")
+    }
+
+    // MARK: - Helpers
+
+    /// A silent file named `name`, lasting `seconds`, in a folder of the
+    /// test's own, removed after the test.
+    private func silentFile(named name: String, lasting seconds: TimeInterval) throws -> URL {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock {
+            try? FileManager.default.removeItem(at: folder)
+        }
+        let url = folder.appendingPathComponent(name)
+        try AudioTestFixtures.writeSilence(to: url, duration: seconds)
+        return url
+    }
+
+    /// Asserts that the loaded file's item gets an audio mix, a moment after
+    /// its tap, with the tap on the item's audio track.
+    private func assertMixNamesItsAudioTrack(
+        _ playback: AudioPlaybackService,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let item = try XCTUnwrap(playback._playerItemForTesting, file: file, line: line)
+        XCTAssertTrue(eventually { item.audioMix != nil }, "the tap never joined the item's mix", file: file, line: line)
+        let parameters = try XCTUnwrap(item.audioMix?.inputParameters.first, file: file, line: line)
+        XCTAssertNotNil(parameters.audioTapProcessor, file: file, line: line)
+        waitUntilReady(item, file: file, line: line)
+        let audioTrack = item.tracks.compactMap(\.assetTrack).first { $0.mediaType == .audio }
+        XCTAssertEqual(parameters.trackID, try XCTUnwrap(audioTrack, file: file, line: line).trackID, file: file, line: line)
+    }
+
+    /// Stops `playback` and waits for `tap`'s rendering to end, when its
+    /// report is published, and returns its counts.
+    private func finishedCounts(of tap: AudioPitchTap, stopping playback: AudioPlaybackService) -> AudioPitchTapCounts {
+        let report = tap.report
+        playback.stop()
+        let ended = eventually { report.counts.prepares > 0 && report.counts.unprepares == report.counts.prepares }
+        XCTAssertTrue(ended, "the tap's rendering never ended, or never began: \(report.counts)")
+        return report.counts
+    }
+
+    /// Asserts that `counts` holds no failure: no fetch or render failed, no
+    /// prepare was bypassed, and the unit pulled each call's audio once.
+    private func assertNothingFailed(_ counts: AudioPitchTapCounts, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(
+            [counts.bypassedPrepares, counts.failedFetches, counts.failedRenders, counts.shortPulls, counts.unpulledFetches],
+            [0, 0, 0, 0, 0],
+            "\(counts)",
+            file: file,
+            line: line
+        )
+    }
+}

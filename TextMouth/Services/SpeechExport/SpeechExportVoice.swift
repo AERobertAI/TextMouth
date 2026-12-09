@@ -35,7 +35,9 @@ struct SpeechExportVoiceSettings: Equatable, Sendable {
     ///   so it is passed over, as a reader passes it over.
     /// - the pitch: the book's own when it is a number, held to the pitches
     ///   both speech engines take (`SpeechService.clampedPitch(_:)`); else
-    ///   the global pitch, validated likewise.
+    ///   the global pitch, validated likewise. An audiobook's own pitch is
+    ///   its audio's (FR81), never a voice's, so it is passed over too, as a
+    ///   reader passes it over (`applyLocalSpeechOverrides()`).
     /// - Parameters:
     ///   - book: The book.
     ///   - defaults: The preferences holding the global voice, speed, and
@@ -64,7 +66,7 @@ struct SpeechExportVoiceSettings: Equatable, Sendable {
                 in: defaults
             ),
             pitch: setting(
-                book.localPitch,
+                book.format.isAudio ? nil : book.localPitch,
                 heldBy: SpeechService.clampedPitch,
                 otherwise: SettingsPolicy.pitchMultiplier,
                 in: defaults

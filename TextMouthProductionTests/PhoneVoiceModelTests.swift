@@ -117,26 +117,29 @@ final class PhoneVoiceModelTests: XCTestCase {
     // MARK: Saving and resetting
 
     /// The Save and Reset buttons' words, for a text book and an audiobook
-    /// (FR71).
+    /// (FR71), whose speed and pitch both buttons name (FR81).
     func testTheGlobalButtonsSayWhatEachKindOfBookCopiesAndResets() {
-        let text = PhoneVoiceModel.globalButtons(isAudioBook: false, audioDefault: 1.5)
+        let text = PhoneVoiceModel.globalButtons(isAudioBook: false, audioDefault: 1.5, pitchDefault: 1.5)
         XCTAssertEqual(text.saveTitle, "Save to Global Settings")
         XCTAssertEqual(text.saveLabel, "Save this book's voice, speed, and pitch as the global defaults")
         XCTAssertEqual(text.resetTitle, "Reset to Global Settings")
         XCTAssertEqual(text.resetLabel, BookSettingsWording.resetToDefaultsLabel)
 
         // An audiobook has both buttons too (FR71), in the Mac's words.
-        let audio = PhoneVoiceModel.globalButtons(isAudioBook: true, audioDefault: 1)
+        let audio = PhoneVoiceModel.globalButtons(isAudioBook: true, audioDefault: 1, pitchDefault: 1)
         XCTAssertEqual(audio.saveTitle, "Save to Global Settings")
-        XCTAssertEqual(audio.saveLabel, "Save this book's audio speed as the global default")
-        XCTAssertEqual(audio.saveHint, "Updates the default audio speed for every audiobook without a speed of its own.")
-        XCTAssertEqual(audio.resetTitle, "Reset to Normal Speed")
-        XCTAssertEqual(audio.resetHint, "Resets this book to 1.0 times speed")
+        XCTAssertEqual(audio.saveLabel, "Save this book's audio speed and pitch as the global defaults")
+        XCTAssertEqual(audio.saveHint, "Updates the default audio speed and pitch for every audiobook without settings of its own.")
+        XCTAssertEqual(audio.resetTitle, "Reset to Normal Speed and Pitch")
+        XCTAssertEqual(audio.resetHint, "Resets this book to 1.0 times speed, 1.0 times pitch")
 
-        // Once another speed is the global one, the reset names it.
-        let faster = PhoneVoiceModel.globalButtons(isAudioBook: true, audioDefault: 1.5)
+        // Once another speed or pitch is the global one, the reset names it.
+        let faster = PhoneVoiceModel.globalButtons(isAudioBook: true, audioDefault: 1.5, pitchDefault: 1)
         XCTAssertEqual(faster.resetTitle, "Reset to Global Settings")
-        XCTAssertEqual(faster.resetHint, "Resets this book to 1.5 times speed")
+        XCTAssertEqual(faster.resetHint, "Resets this book to 1.5 times speed, 1.0 times pitch")
+        let higher = PhoneVoiceModel.globalButtons(isAudioBook: true, audioDefault: 1, pitchDefault: 1.25)
+        XCTAssertEqual(higher.resetTitle, "Reset to Global Settings")
+        XCTAssertEqual(higher.resetHint, "Resets this book to 1.0 times speed, 1.25 times pitch")
     }
 
     // MARK: When this book ends

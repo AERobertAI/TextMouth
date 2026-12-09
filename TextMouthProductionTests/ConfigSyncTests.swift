@@ -190,6 +190,7 @@ final class ConfigSyncTests: XCTestCase {
         XCTAssertEqual(viewModel.pitchMultiplier, 1)
         XCTAssertEqual(viewModel.selectedLanguage, "en")
         XCTAssertEqual(viewModel.defaultAudioSpeed, 1)
+        XCTAssertEqual(viewModel.defaultAudioPitch, 1)
         XCTAssertEqual(viewModel.skipForwardUnit, .seconds15)
         XCTAssertEqual(viewModel.skipBackwardUnit, .seconds15)
         XCTAssertEqual(viewModel.shiftSkipForwardUnit, .seconds30)
@@ -222,6 +223,7 @@ final class ConfigSyncTests: XCTestCase {
             "pitchMultiplier": 1.7,
             "selectedLanguage": "sv",
             "defaultAudioSpeed": 1.35,
+            "defaultAudioPitch": 0.85,
             "skipForwardUnit": SkipUnit.heading.rawValue,
             "skipBackwardUnit": SkipUnit.sentence.rawValue,
             "shiftSkipForwardUnit": SkipUnit.bookmark.rawValue,
@@ -254,6 +256,7 @@ final class ConfigSyncTests: XCTestCase {
         XCTAssertEqual(viewModel.pitchMultiplier, 1.7)
         XCTAssertEqual(viewModel.selectedLanguage, "sv")
         XCTAssertEqual(viewModel.defaultAudioSpeed, 1.35)
+        XCTAssertEqual(viewModel.defaultAudioPitch, 0.85)
         XCTAssertEqual(viewModel.skipForwardUnit, .heading)
         XCTAssertEqual(viewModel.skipBackwardUnit, .sentence)
         XCTAssertEqual(viewModel.shiftSkipForwardUnit, .bookmark)
@@ -331,7 +334,8 @@ final class ConfigSyncTests: XCTestCase {
         let initial: [String: Any] = [
             "wordsPerMinute": 300.0, "pitchMultiplier": 1.2, "rewindSmartThreshold": 95.0,
             "sleepFadeOutDuration": 5.0, "punctuationPauseLevel": 1.0, "bluetoothDisconnectDelay": 3.0,
-            "restartTimerGestureWindow": 4.0, "defaultAudioSpeed": 1.5, "skipForwardUnit": SkipUnit.heading.rawValue,
+            "restartTimerGestureWindow": 4.0, "defaultAudioSpeed": 1.5, "defaultAudioPitch": 1.25,
+            "skipForwardUnit": SkipUnit.heading.rawValue,
         ]
         for (key, value) in initial {
             defaults.set(value, forKey: key)
@@ -346,6 +350,7 @@ final class ConfigSyncTests: XCTestCase {
         config.bluetoothDisconnectDelay = 1e9
         config.restartTimerGestureWindow = 0.01
         config.defaultAudioSpeed = 40
+        config.defaultAudioPitch = 0.01
         config.skipForwardUnit = "17 seconds"
         config.endOfBookBehavior = EndOfBookBehavior.loop.rawValue
 
@@ -359,6 +364,7 @@ final class ConfigSyncTests: XCTestCase {
         XCTAssertEqual(defaults.double(forKey: "bluetoothDisconnectDelay"), 10)
         XCTAssertEqual(defaults.double(forKey: "restartTimerGestureWindow"), 0.5)
         XCTAssertEqual(defaults.double(forKey: "defaultAudioSpeed"), 4, "a speed past the player's range is clamped")
+        XCTAssertEqual(defaults.double(forKey: "defaultAudioPitch"), 0.5, "a pitch below the voice's range is clamped")
         XCTAssertEqual(defaults.string(forKey: "skipForwardUnit"), SkipUnit.heading.rawValue)
         XCTAssertEqual(defaults.string(forKey: "endOfBookBehavior"), EndOfBookBehavior.loop.rawValue)
         for rule in allNumericRules {
@@ -1142,6 +1148,7 @@ final class ConfigSyncTests: XCTestCase {
         SettingsPolicy.rewindSmartThreshold, SettingsPolicy.sleepFadeOutDuration,
         SettingsPolicy.punctuationPauseLevel, SettingsPolicy.bluetoothDisconnectDelay,
         SettingsPolicy.restartTimerGestureWindow, SettingsPolicy.defaultAudioSpeed,
+        SettingsPolicy.defaultAudioPitch,
     ]
 
     /// A value unlike its default for every portable preference, by store
@@ -1162,8 +1169,9 @@ final class ConfigSyncTests: XCTestCase {
             "wordsPerMinute": 425.0,
             "pitchMultiplier": 1.4,
             "selectedLanguage": "fr",
+            // Playback: its Audiobooks group first (FR74).
             "defaultAudioSpeed": 1.5,
-            // Playback.
+            "defaultAudioPitch": 1.25,
             "skipForwardUnit": SkipUnit.heading.rawValue,
             "skipBackwardUnit": SkipUnit.sentence.rawValue,
             "shiftSkipForwardUnit": SkipUnit.seconds60.rawValue,
