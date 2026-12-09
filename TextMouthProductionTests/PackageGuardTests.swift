@@ -98,7 +98,7 @@ final class PackageGuardTests: XCTestCase {
     /// guard's words, before its container is read.
     func testAnEPUBOfTooManyEntriesIsRefusedAtOpening() throws {
         let epub = try zipFile((0..<5).map { TestZIPEntry("part\($0).xhtml", Data(count: 1)) }, named: "Many.epub")
-        PackageLimits.$current.withValue(tiny) {
+        try PackageLimits.$current.withValue(tiny) {
             XCTAssertThrowsError(try EPUBParser.openArchive(at: epub)) { error in
                 XCTAssertEqual(error as? PackageGuardRefusal, .tooManyEntries(limit: 3))
             }
@@ -118,7 +118,7 @@ final class PackageGuardTests: XCTestCase {
         let files = EBrailleFixtures.files(body: "<p>\(EBrailleFixtures.cells("SALT"))</p>")
         let ebrl = try EBrailleFixtures.archive(files, for: self)
         // The book has the three files and the `mimetype` entry: four.
-        PackageLimits.$current.withValue(tiny) {
+        try PackageLimits.$current.withValue(tiny) {
             XCTAssertThrowsError(try EBraillePackage.open(at: ebrl)) { error in
                 XCTAssertEqual(error as? PackageGuardRefusal, .tooManyEntries(limit: 3))
             }
@@ -135,7 +135,7 @@ final class PackageGuardTests: XCTestCase {
     /// entry is read.
     func testThePackedChecksumRefusesTooManyEntries() throws {
         let epub = try zipFile((0..<5).map { TestZIPEntry("part\($0).xhtml", Data(count: 1)) }, named: "Many.epub")
-        PackageLimits.$current.withValue(tiny) {
+        try PackageLimits.$current.withValue(tiny) {
             XCTAssertThrowsError(try PublicationFolder.contentHash(ofPackedFileAt: epub)) { error in
                 XCTAssertEqual(error as? PackageGuardRefusal, .tooManyEntries(limit: 3))
             }
@@ -146,7 +146,7 @@ final class PackageGuardTests: XCTestCase {
     /// refused before any entry is inflated.
     func testThePackedChecksumRefusesAnInflatedTotalPastTheLimit() throws {
         let epub = try zipFile([TestZIPEntry("a.xhtml", Data(count: 600)), TestZIPEntry("b.xhtml", Data(count: 600))], named: "Big.epub")
-        PackageLimits.$current.withValue(tiny) {
+        try PackageLimits.$current.withValue(tiny) {
             XCTAssertThrowsError(try PublicationFolder.contentHash(ofPackedFileAt: epub)) { error in
                 XCTAssertEqual(error as? PackageGuardRefusal, .expandsPastLimit(limit: 1_000))
             }
@@ -169,7 +169,7 @@ final class PackageGuardTests: XCTestCase {
         let epub = try zipFile([TestZIPEntry("a.xhtml", Data(count: 10)), TestZIPEntry("b.xhtml", Data(count: 10))], named: "Two.epub")
         let cancellation = ImportCancellation()
         cancellation.cancel()
-        ImportCancellation.$current.withValue(cancellation) {
+        try ImportCancellation.$current.withValue(cancellation) {
             XCTAssertThrowsError(try PublicationFolder.contentHash(ofPackedFileAt: epub)) { error in
                 XCTAssertTrue(error is ImportCancelled)
             }

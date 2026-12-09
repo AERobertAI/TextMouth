@@ -341,7 +341,7 @@ final class EBraillePackageTests: XCTestCase {
         let package = try EBraillePackage.open(at: source)
         let cancellation = ImportCancellation()
         cancellation.cancel()
-        ImportCancellation.$current.withValue(cancellation) {
+        try ImportCancellation.$current.withValue(cancellation) {
             XCTAssertThrowsError(try EBraillePackage.open(at: source)) { XCTAssertTrue($0 is ImportCancelled, "\($0)") }
             XCTAssertThrowsError(try EBrailleReader.structure(of: package)) { XCTAssertTrue($0 is ImportCancelled, "\($0)") }
             XCTAssertThrowsError(try EBrailleReader.importTable(ofBookAt: source, settingTable: "en-ueb-g2.ctb")) {
