@@ -302,6 +302,9 @@ MaintenanceFileAccess (Services/MaintenanceFileAccess.swift): how maintenance as
 <!-- id: diagnosticlog; keys: logging, privacy, no titles, log level, redaction; src: TextMouth/Base/DiagnosticLog.swift -->
 
 DiagnosticLog (Base/DiagnosticLog.swift): what a log line may say, and which lines are written.
+DiagnosticLog.milliseconds(sinceUptime:) is the whole milliseconds since a moment in seconds of system uptime (`ProcessInfo.systemUptime`), for a line that says how long something waited or took: the speech engine's starts and the remote commands (B48).
+It is `package`, since app files call it.
+SpeechService and the iPhone's PhoneAudioSession keep a helper of their own, each on another clock (nanoseconds of uptime, a `Date`).
 
 ## LogWriter and the log destination
 <!-- id: logwriter-log-destination; keys: rotation, Logs folder, log location, logging setting; src: TextMouth/Services/LogWriter.swift, TextMouth/Services/TextMouthPaths.swift -->
