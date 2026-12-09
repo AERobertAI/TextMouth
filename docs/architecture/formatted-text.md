@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 The formatted Book content (FR78) shows a text book's chapter as a page in a locked-down web view (WebKit's WKWebView), in Book content's place on both apps: a Mac reader window and the iPhone's reader.
 It is a view of the reading text, which speech reads, so it never changes what is spoken.
-The design is `research/RENDERED-VIEW-2026-12-06.md` and the plan `research/RENDERED-VIEW-BUILD-2026-12-07.md`; phases 0 to 2 are built.
+The design is `research/RENDERED-VIEW-2026-12-06.md` and the plan `research/RENDERED-VIEW-BUILD-2026-12-07.md`; phases 0 to 3 are built.
 What the person sees is in [Reader windows](../user/reader-windows.md#formatted-text-and-show-text-as) and [The reader on the iPhone](../user/reader-on-iphone.md#show-text-as), and the settings and parts of phase 2 are in [Settings](../user/settings.md#formatted-text-following-the-speech).
 
 ## The choice of text
@@ -39,6 +39,77 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   A book that names none claims none, and a picture's words and the page itself never do.
   Without it VoiceOver would read every book in the default voice.
 - Every block has an id and `tabindex="-1"`, so the script can focus it.
+- `FormattedChapterWriter.Frame` is what every document shares, whichever writer makes its blocks: the window and its text, the two languages, the page breaks' markup, the escaping, and the document's ends with the part buttons.
+- `FormattedBlock.Kind` is paragraph, heading, picture, code (a `pre` holding a `code`), and cell (a `th` or `td`).
+  Only the second writer makes the last two (see [The book's structure](#the-books-structure)).
+- `FormattedChapterWriter.write` is the plain route: paragraphs, headings, pictures, and page breaks, for a chapter shown without its structure (see Reading the structure).
+
+## The book's structure
+<!-- id: formatted-text-structure; keys: FormattedMarkdownWriter, MarkdownStructure, MarkdownWalkObserver, lists, tables, checkbox, task list, horizontal rule; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Parsers/MarkdownStructure.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift -->
+
+- The reading walk (`PlainTextExtractor`, in `MarkdownParser.swift`) tells an observer (`MarkdownWalkObserver`) each element it opens and closes and each run of the book's text with its offsets in the reading text.
+  The observer only listens, so the reading text, headings, pages, and pictures are the same with one as without (`parseChapterWithStructure`; a test holds it on every book of `TestData/`).
+  `MarkdownStructureRecorder` keeps the steps as a `MarkdownStructure`, its offsets moved back by the white space the walk trims from the start of a chapter.
+- `FormattedMarkdownWriter` is the second writer.
+  It takes every character it shows from the reading text at the structure's offsets and adds only tags, so the invariant above holds.
+  A first pass plans the window's blocks and which elements hold any of them, and a second writes the body; each keeps its own stack, so a tree of any depth the walk read is written on any thread's stack.
+- The elements are `ul` and `ol` with `li`, `table` with `thead`, `tbody`, `th scope="col"` in the header row and `td` in the body, `blockquote`, `pre` with `code`, and `em`, `strong`, `del`, and `code` inside a line.
+  A cell that spans says so (`colspan`, `rowspan`), and a cell that another cell's span covers is not written.
+- The blocks of the map are the paragraphs, headings, code, and the table's cells that hold words.
+  A list's item and a quotation only hold blocks, so the spoken paragraph, Go to Spoken Passage, and Play from VoiceOver's place land on the same words as in the plain route.
+  A cell is the block, so the sentence highlight stops at the cell's edge, and the one space the walk writes between two cells stands between two blocks.
+  A paragraph that is one picture is a `figure`, and a paragraph that a heading of the chapter names, whole, is that heading, as in the plain route.
+- A numbered list shows its own numbers.
+  An item says its number (`value`) only where the page would give it another: the list starts elsewhere than 1, or items before it were left out, as a window that cuts the list leaves them out, or an item with nothing to show, as in `2.` alone, which once made every later number one short.
+- A task item gets a disabled checkbox, checked or not, which nobody can change and which has no name: VoiceOver says its state and then the item's words once, as their paragraph.
+  Named by the words, the box made VoiceOver say them twice.
+  By the check's reading of the style sheet, the box stands on its own line above the words and the bullet stays, which is visual only.
+- Not shown:
+  - a horizontal rule, a dividing line between scenes, since it holds no text and the walk has no element for it (question 84, built as not shown);
+  - raw HTML, which the reading text leaves out too;
+  - a link's address: a link is its text until phase 4 (`case .link` of `FormattedMarkdownWriter.Body.begin`).
+- A page break before a block stands before it at the top of the document, and at the start of the block's own element inside a list, a quotation, or a table, which may hold nothing between their parts.
+- A window that cuts a table loses its header row, since the map forbids words outside the window.
+  A paragraph that a heading names is a heading only when the window shows it whole.
+- `write` answers nil for a structure that does not fit the chapter (text outside every block, runs out of order or past the end, an element left open), a bug of the observer, which the caller logs and shows plain.
+- `MarkdownNode` gained `isCheckedTask` and `tableCellSpan` for the elements (see [swift-cmark](../developer/third-party-code.md#swift-cmark-the-markdown-parser)).
+
+## Reading the structure
+<!-- id: formatted-text-structure-read; keys: FormattedChapterStructure, deferred first write, loadTask, readStructure, knownStructure, chapterWithStructure, FORMATTED_WALK_MISMATCH, content.md; src: TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouthProductionTests/FormattedMarkdownWriterTests.swift -->
+
+- The structure comes from the book's content.md, since the reader holds only the reading text.
+  `FormattedChapterStructure.load` reads the file without downloading it from the cloud, decodes it, and parses only the chapter wanted (`ContentMarkdown.chapterWithStructure`, the same split and parse as the reader's), on a detached task, so the main actor never waits on it.
+  It is used only when the walk's text is, unit for unit, the text the reader holds for the chapter (`outcome`).
+- The coordinator's first write is deferred.
+  `load` writes the page at once when the structure is at hand or the reader supplies none, and otherwise waits for the read.
+  Until it is back the coordinator holds no document (`chapter` is nil) and is not ready, so a chapter is never shown plain and then again with its structure, which would move the text under VoiceOver.
+  The web view still shows the old page meanwhile, which is why a focus message is taken only from a page that is ready (see Focus and VoiceOver).
+- `readStructure` keeps the last structure with its chapter and text, so a chapter's parts and a reload are written without another read; a chapter whose text was replaced is read anew (`knownStructure`).
+- The structure is not shown in four cases, and the last two are bugs, which log `FORMATTED_WALK_MISMATCH` with the chapter's number and two lengths and never a word of the book (see [Logs](state/logs.md#log-tags-the-formatted-book-content)):
+  - by rule, silently: an audiobook, a book with a password (no content.md is ever written for one), and a book without a package give no source, so nothing is read;
+  - by rule, silently: a chapter the reader refused for nesting and keeps as written, and a content.md that is missing, only in the cloud, or unreadable;
+  - a walk whose text differs from the reader's, or a file with no such chapter (`walked` -1);
+  - a structure that does not fit the chapter (`write` is nil), logged with `walked=-1` and forgotten, so the chapter's other parts do not log again.
+- Then the chapter shows as the plain route writes it: paragraphs, headings, pictures, and page breaks.
+- `dropPage()` cancels `loadTask`, so a structure read that a newer page replaced stops, after the file is read and after it is decoded.
+  Each read decodes and copies all of content.md, so on a very large book chapters passed over quickly would otherwise leave reads running behind the page shown.
+  A parse already begun is not cancelled.
+- Each Mac reader window and each iPhone reader has its own coordinator, so each reads for itself.
+
+## What VoiceOver says in the structure
+<!-- id: formatted-text-structure-voiceover; keys: List start, List end, Table start, Column header, Row header, VOPROBE formatted-structure, corner cell, XCUIVoiceOverService; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift -->
+
+- GitHub's iPhone simulator ran the check's hand test (`testVoiceOverReadsTheBooksListsAndTable`, run 48226300051, iPhone 17, iOS 27.2) through a sample book with "next element" (see [Testing VoiceOver](../developer/testing-voiceover.md#the-formatted-text-tests)).
+  Xcode's VoiceOver service has no rotor, so VoiceOver's own list and table commands were not tried.
+- A bulleted list: "• List start", "Apples in a bowl", "•", "Pears on a shelf List end".
+  A list numbered from 3: "3 List start", "Third step", "4", "Fourth step List end".
+  The bullet or number is a stop of its own before each item's words.
+- A table: "Name Row header Column header Row 1 Column 1 Table start 3 rows", "Port Column header Column 2", "Ada Row 2 Column 1", "Port 22 Column 2".
+  The corner cell says "Row header Column header" with its name, which is WebKit's reading of `th scope="col"`; no other cell gets extra words, and it is left as it is.
+- A quotation and code say only their words: "A quoted line.", "let a = 1".
+- The run came before the box lost its name, and its checklist lines said each item's words twice.
+  The fixed box is described from the code: the next hand run should hear each item once.
+- The run played no book, so it made no sound and said no "Current location" (B58).
 
 ## The lockdown
 <!-- id: formatted-text-lockdown; keys: FormattedTextLockdown, content rule list, textmouth-page, scheme handler, WKContentRuleList, Content-Security-Policy, nonPersistent, FORMATTED_RULES_FAILED; src: TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouthProductionTests/FormattedTextLockdownTests.swift -->
@@ -80,7 +151,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   The size is an estimate from the design's probe; phase 0's measurements on GitHub (`FORMATTED_MEASURE`) loaded 1,000,000 units in about 170 ms with 49 MB in the web process, and 3,400,000 in about 520 ms with 131 MB.
   VoiceOver's speed on a page that large is unmeasured, so the window stays at 200,000.
 - If the script finds a block whose text is not as long as the map says, the coordinator logs `FORMATTED_MAP_MISMATCH`: the highlights stop rather than paint the wrong words, and the view says "Formatted text can't follow the speech in this chapter."
-- Planned (FR78): a setting for how much of the book the page shows, and phases 3 to 5: the book's structure (lists, tables, emphasis), web links and show notes, and the book's own style and markup.
+- Planned (FR78): a setting for how much of the book the page shows, and phases 4 and 5: web links and show notes, and the book's own style and markup.
 
 ## The three settings and Play from VoiceOver's place
 <!-- id: formatted-text-following-settings; keys: Following, movesVoiceOverPreference, carriedKey, playStart, movesVoiceOver, playFromVoiceOverPlace, performMagicTap, highlightsEachWord; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Services/ConfigService.swift, TextMouth/Phone/PhoneSession.swift, TextMouthProductionTests/FormattedTextFollowingTests.swift -->
@@ -96,7 +167,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   The move is the page's own `focusBlock`; the view is never given the keyboard.
   A refresh that brings the same place again moves nothing (`followedPlace`).
 - `playStart` is where Play from VoiceOver's place starts: the start of the block VoiceOver is on.
-  It is nil, which plays as Play always does, when the setting is off, VoiceOver is not in the view or on no block, or its block holds the place speech stopped at.
+  It is nil, which plays as Play always does, when the setting is off, VoiceOver is not in the view or on no block (a block is known only from a ready page, see Focus and VoiceOver), or its block holds the place speech stopped at.
   `FormattedTextCoordinator.playFromVoiceOverPlace()` asks it only while the book is paused, and plays through the reader's `play`, which keeps the old place for Return and Go Back; on the iPhone that is `PhoneReaderModel.listen`, so the book counts as opened.
 - Only the keys and gestures made wherever VoiceOver is ask (question 81).
   On the Mac they are the Play / Pause key and menu command (`togglePlayPauseFromVoiceOverPlace`, from the `.togglePlayback` sink), on the iPhone VoiceOver's two-finger double tap (`PhoneSession.performMagicTap`).
@@ -124,7 +195,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 <!-- id: formatted-text-reloads; keys: webViewWebContentProcessDidTerminate, FORMATTED_LOAD_FAILED, FORMATTED_SCRIPT_FAILED, dropPage, isLatest, web process, background; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthProductionTests/FormattedTextScriptTests.swift -->
 
 - The coordinator keeps one page: `shown` (chapter and window), the document, and whether its map held (`isReady`).
-  A load that a later load replaced is cancelled and reports nothing (`isLatest`).
+  A load that a later load replaced is cancelled and reports nothing (`isLatest`), and `dropPage()` also cancels the structure read it was waiting on (see Reading the structure).
+  While that read is under way the coordinator holds no document, and is not ready.
 - A load that fails is a bug, since the page comes from memory: it logs `FORMATTED_LOAD_FAILED` and the view says "Formatted text can't be shown."
 - When the page's web process ends (WebKit ends one that takes too much memory, and the iPhone's system ends one in the background), the coordinator loads the page again, and the view says it can't be shown only if the reloaded page's process ends again before it is ready.
   An end in the background only puts the reload off until the app is active, since it is the system's doing, never the page's.
@@ -136,6 +208,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 ## Focus and VoiceOver
 <!-- id: formatted-text-focus; keys: focusIsInView, focusBlock, ReaderControlsFocus, PhoneFormattedFocusWatcher, FORMATTED_FOCUS, blockAtPoint, double tap, Control-Tab; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift; status: incomplete; issues: FR78 -->
 
+- A focus message names a block only from a page that is ready (`noteFocus`): until then the view may still show the page a load replaces, whose blocks number another text, and Play from VoiceOver's place and Control-Tab would go to a paragraph the person never visited.
+  Two old-page messages are still taken: "activate", in the short window before WebKit commits the new page (dropped while the structure is read), and "part", which moves the new chapter's window; gating "part" would drop a quick second Next part.
 - The coordinator moves focus only for a command of the person's: `focusSpokenBlock` (a switch that came from VoiceOver in the plain text), `focusLastOrSpokenBlock` (Control-Tab into the page), `goToSpokenPassage`, and Previous part and Next part.
   With Move VoiceOver on, it also moves focus to the block speech reaches.
   A focused block is a block with `tabindex` that the script's `focusBlock` focuses; on the Mac, VoiceOver's cursor follows keyboard focus while VoiceOver Utility's "Synchronize keyboard focus and VoiceOver cursor" is on, as it is by default.
