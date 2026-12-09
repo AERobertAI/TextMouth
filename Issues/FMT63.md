@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: both
-assignee: dtblevels
+assignee:
 created: 2026-12-06
-updated: 2026-12-06
+updated: 2026-12-08
 found-by: orchestrator
-branch: feature/talking-book-levels
+branch:
 merged:
 reason:
 related: FR80

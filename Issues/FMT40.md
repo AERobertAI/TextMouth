@@ -2,14 +2,14 @@
 id: FMT40
 title: eBraille (.ebrl)
 kind: format
-status: in-progress
+status: open
 priority: P2
-platform: mac
-assignee: ebrlcheck
+platform: both
+assignee:
 created: 2026-10-17
 updated: 2026-12-08
 found-by: the research of 2026-10-17
-branch: feature/ebraille-import-check
+branch:
 merged:
 reason:
 related: FMT20, FMT21
