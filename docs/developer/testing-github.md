@@ -173,11 +173,13 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 <!-- id: tests-left-out; keys: runner-skips.conf, skip list, no_skips, Not run on GitHub, virtual machine; src: Scripts/agents/runner-skips.conf, Scripts/agents/runner_skips.py, Scripts/agents/run-on-runner.py, Scripts/agents/tests/test_run_on_runner.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/test/run-area.py -->
 
 - **Tests left out.**
-  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 28 entries, each a test or, for one, a class.
+  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 34 entries, each a test or, for one, a class.
   Each is `Class.testName  # reason`, or `Class  # reason` for a whole class, and each reason says why the test cannot work on the runner and that it still runs on this Mac.
   The audio tests are no longer among them (see Audio under What differs from this Mac).
   The families that stay out:
   - `AudioEngineBehaviorTests` (2): AudioQueue cannot start there;
+  - `AudioPitchPlaybackTests` (6): the runner prepares a pitch tap and never calls it, so a playing queue never moves on (FR81).
+    `AudioPitchTapTests` measure the pitch offline and pass there; the six run at this Mac's make check (see [An audiobook's pitch](../architecture/state/media-playback-audio-pitch.md));
   - 15 tests of Vision's text recognition, which fails with no error on the runner's macOS 27.0.1 and reads correctly on 27.2.1;
   - `OggAfconvertTests` and `OggAudioConverterTests` (1 each): they pass Ogg to Apple's decoders, which once locked up a Mac, so no run is allowed to exercise them;
   - `BookmarkKeyboardAccessTests` (1): with Keyboard navigation on, the focus never settles in a session with no active window;

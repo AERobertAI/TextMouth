@@ -46,6 +46,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
 - [Media playback](docs/architecture/state/media-playback.md)
   - [Speech starts after a stop or a pause](docs/architecture/state/media-playback-speech-stops.md)
   - [The speech engine's queue](docs/architecture/state/media-playback-engine-queue.md)
+  - [An audiobook's pitch](docs/architecture/state/media-playback-audio-pitch.md)
   - [Voices](docs/architecture/state/voices.md)
 - [The formatted Book content](docs/architecture/formatted-text.md): the web page, its map, and focus.
   - [Web links and a text of its own](docs/architecture/formatted-text-links.md)

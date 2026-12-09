@@ -178,3 +178,12 @@ The diagnostic logs.
 
   A received line with no performed line after it is a command the main thread never finished, as B48's Play was.
   None of these lines holds book text: they name calls, offsets, and milliseconds.
+
+### Log tags: an audiobook's pitch
+<!-- id: log-tags-audio-pitch; keys: AUDIO_PITCH_BYPASSED, AUDIO_PITCH_FAULTS, pitch tap, FR81, FU47; src: TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouthProductionTests/LogContentPolicyTests.swift, TextMouthProductionTests/AudioPitchTapTests.swift -->
+
+An audiobook's pitch tap ([the page](media-playback-audio-pitch.md)) writes two event tags to the debug log, both pinned in `LogContentPolicyTests`, and neither names a file.
+- AUDIO_PITCH_BYPASSED: the book plays at its own pitch, since there is no time-pitch unit (`AudioPlaybackService`) or the unit could not be set up for the audio's format (the tap's prepare, which names the format or the unit's status).
+- AUDIO_PITCH_FAULTS: written once as a tap is finalized when it met faults, with the counts of failed fetches, failed renders, short pulls, and pulls unlike their calls, and the calls rendered.
+  The real-time thread only counts them: it may not log.
+  `testAnyOneFaultCountIsAFaultForTheLog` pins what counts and the words; no test can make a fault happen offline, so the call that writes the line has none.
