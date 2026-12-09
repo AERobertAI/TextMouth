@@ -132,7 +132,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - The alert for it says that the folder holds no unpacked book and no audio tracks to import as one book, and lists the files found anywhere inside it, which does not say that the books are in the folders within.
 
 ## A book's index file
-<!-- id: adding-index-file; keys: Open Book, container.xml, content.opf, index.html, manifest.xml, unzipped EPUB, .epub folder, F2; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Models/IndexFileWording.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift; status: incomplete; issues: B60 -->
+<!-- id: adding-index-file; keys: Open Book, container.xml, content.opf, index.html, manifest.xml, unzipped EPUB, .epub folder, F2; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Models/IndexFileWording.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift; status: incomplete; issues: FU48 -->
 
 - On the Mac, choosing a book's index file with Open Book…, or opening it from Finder, imports the whole folder it stands for, exactly as Import Folder… on that folder would.
   The book is the same whichever you choose, the same folder again is found to be a book you already have, and the folder is never deleted or offered for deletion.
@@ -158,7 +158,9 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   It says "“content” stands for a book kept unpacked in its folder, and TextMouth on iPhone can read only the file you choose."
   It ends "To add the book, choose its folder with Import Folder… instead."
   A DAISY 3 book's files are not refused there.
-- Known wrong: Import Folder… on a folder of several EPUB package files that is not one book sends each file through this check, so the Mac refuses each with the first sentence above and the iPhone says to use Import Folder… (B60).
+- Only a file you choose by itself is asked whether it is an index file.
+  A package file found inside a folder you chose with Import Folder… is imported as the file it is, so nobody is told to use Import Folder… after using it.
+- Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file..
 
 ## A transcript chosen with its audio
 <!-- id: transcript-chosen-audio; keys: .vtt, .srt, WebVTT, SubRip, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift -->

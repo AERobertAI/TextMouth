@@ -62,13 +62,24 @@ How books are added is in [Adding books](adding-books.md).
 - One with a failure says so in its alert instead.
 
 ### Cancel and speaking the overlay
-<!-- id: cancel-speaking-overlay; keys: Cancelling, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift; status: incomplete; issues: B60 -->
+<!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
 
-- Cancel says at once "Cancelling after this book...", or "Cancelling..." before the first book.
+- Cancel says at once what it will do, on the overlay, and VoiceOver says it:
+  - "Cancelling..." before the first book is under way;
+  - "Cancelling now..." when Cancel stops the book under way, which is then not imported and ends the import;
+  - "Cancelling after this book..." when that book finishes first.
+- Which is said follows the file's name and its step.
+  - Cancel stops, so "Cancelling now..." is said, for a ZIP archive, for audio TextMouth converts, and for a book read page by page.
+    It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, and comic and picture books.
+  - The others finish first: an EPUB, plain text, Markdown, HTML, a web archive, SSML, a PDF, and an audio file TextMouth plays as it is.
+- Cancel now also stops the unpacking of a ZIP of audio tracks, and the check of a book being taken back after Remove from Library Only, so a Cancel there no longer loses the book's place or bookmarks.
 - The alert of a cancelled import says where it stopped.
 - Cancel while a talking book's chapters are named stops only the naming: the book is imported with its own names, and the books after it are not.
   Cancel during a DAISY ZIP's conversion stops the import once the conversion ends.
-- Known wrong (B60): "Cancelling after this book..." is said when Cancel stops the book now, and for a duplicate whose naming Cancel stopped, VoiceOver says the book keeps its names though the new copy is discarded.
+- A book that turns out to be a duplicate says nothing of how its chapters were named, since its new copy may be discarded and the old one stays.
+  This holds after Keep Both or Replace too, which hear no naming line.
+- Known wrong (FU48): the name is only a guide.
+  "Cancelling now..." or "Cancelling after this book..." is the wrong one for an eBraille book named .epub, an early scanned PDF, a DOCX or DAISY book in its first 256 events, an EPUB folder chosen by its .opf file, a file named like x.rtf.gz, and a TextMouth package at its check.
 - Library menu, Speak Import Progress has VoiceOver speak the overlay's lines on request, or say "No import is under way."
 - Give it a key in the Shortcuts tab of Settings, under Information, to use it in every window but an audio editor's, a reader's included (see Works in, under the Shortcuts tab).
 
@@ -116,6 +127,22 @@ How books are added is in [Adding books](adding-books.md).
 - A file that is damaged, or whose header names no believable depth, still hears the damage sentence.
 - An 8-bit or a 128-bit floating-point CAF file does not open as audio at all, and says "The audio file X could not be read for converting."
 - The iPhone gives a WAVE or AIFF file this sentence, and a CAF file there still says "Converting this kind of file isn't available on iPhone yet."
+
+### A book package that is too large
+<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: B61, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift -->
+
+- An EPUB, an eBraille book, or a book kept unpacked in a folder, which TextMouth packs to know its checksum, is refused before any of it is read when its package holds too much.
+  Each refusal names no format and ends with what to do:
+  - "The book holds more than 20,000 files, which is more than TextMouth reads from one book.
+    Get a fresh copy of the book, then import it again."
+  - "The book is more than 2 GB once unpacked, which is more than TextMouth reads from one book.
+    Get a fresh copy of the book, then import it again."
+- The limits are many times what real books hold: the largest of 769 EPUBs measured holds 2,204 files and unpacks to 103 MB, so only a damaged or deliberately made book reaches either.
+- Each file in such a package may unpack only to the size its ZIP records for it.
+  One that holds more is refused as damaged, naming the file, as in "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: it holds more than the 10 bytes the archive records for it.
+  Get a fresh copy of the book, then import it again."
+- Left (B61): a DAISY or BARD braille book in a ZIP has no such check, and a ZIP made to declare a size of 2^63 bytes or more can crash a DAISY import.
+- Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
 
 ### Documents TextMouth's own readers can't read
 <!-- id: documents-textmouth-own-readers-cant; keys: rtf, rtfd, Word 97-2003, OpenDocument, Word 2003 XML, textutil, damaged, unreadable; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
