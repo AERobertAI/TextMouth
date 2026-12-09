@@ -117,16 +117,25 @@ package enum PackageGuardRefusal: LocalizedError, LogDescribing, Equatable {
 /// place so a test pins each.
 package enum PackageGuardWording {
     /// The refusal of a package that holds too many files, naming the most
-    /// TextMouth reads from one book.
+    /// TextMouth reads from one book, and what to do.
     package static func tooManyEntries(limit: Int) -> String {
         // Translators: Why a book could not be imported: its file holds far too many files inside it (a book is a ZIP archive of files), which only a damaged or deliberately made book does. %@ is the most files TextMouth reads from one book, already formatted with digit grouping, such as "20,000".
-        InterfaceText.line("packageGuard.tooManyEntries", "The book holds more than \(ArchiveFigures.count(limit)) files, which is more than TextMouth reads from one book.")
+        let refusal = InterfaceText.line("packageGuard.tooManyEntries", "The book holds more than \(ArchiveFigures.count(limit)) files, which is more than TextMouth reads from one book.")
+        return SentenceWording.joined([refusal, freshCopy])
     }
 
     /// The refusal of a package that holds too much once unpacked, naming the
-    /// most TextMouth reads from one book.
+    /// most TextMouth reads from one book, and what to do.
     package static func expandsPastLimit(limit: Int64) -> String {
         // Translators: Why a book could not be imported: its file holds far more than any book does once unpacked (a book is a ZIP archive of compressed files), which only a damaged or deliberately made book does. %@ is the most TextMouth reads from one book, as a size such as "2 GB".
-        InterfaceText.line("packageGuard.expandsPastLimit", "The book is more than \(ArchiveFigures.size(limit)) once unpacked, which is more than TextMouth reads from one book.")
+        let refusal = InterfaceText.line("packageGuard.expandsPastLimit", "The book is more than \(ArchiveFigures.size(limit)) once unpacked, which is more than TextMouth reads from one book.")
+        return SentenceWording.joined([refusal, freshCopy])
+    }
+
+    /// What to do about a refused package, the last sentence of each
+    /// refusal: only a damaged or deliberately made book passes a limit.
+    private static var freshCopy: String {
+        // Translators: Last sentence of why a book could not be imported because its file holds far too many files, or far too much once unpacked, which only a damaged or deliberately made book does: what to do.
+        InterfaceText.line("packageGuard.freshCopy", "Get a fresh copy of the book, then import it again.")
     }
 }

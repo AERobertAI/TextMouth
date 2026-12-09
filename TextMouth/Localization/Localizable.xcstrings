@@ -535897,6 +535897,162 @@
         }
       }
     },
+    "packageGuard.freshCopy" : {
+      "comment" : "Last sentence of why a book could not be imported because its file holds far too many files, or far too much once unpacked, which only a damaged or deliberately made book does: what to do.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "احصل على نسخة جديدة من الكتاب، ثم استورده مرة أخرى."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "বইয়ের একটি নতুন কপি সংগ্রহ করুন, তারপর আবার আমদানি করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Besorge dir eine neue Kopie des Buchs und importiere es dann erneut."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Get a fresh copy of the book, then import it again."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Consigue una copia nueva del libro y vuelve a importarlo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نسخه تازه‌ای از کتاب بگیرید، سپس دوباره آن را وارد کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Procurez-vous une nouvelle copie du livre, puis importez-le à nouveau."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השג עותק חדש של הספר, ואז ייבא אותו שוב."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक की नई प्रति प्राप्त करें, फिर उसे दोबारा आयात करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dapatkan salinan buku yang baru, lalu impor lagi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Procurati una copia nuova del libro, poi importalo di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックの新しいコピーを入手してから、もう一度読み込んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "책의 새 사본을 구한 다음 다시 가져오십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zorg voor een nieuwe kopie van het boek en importeer het opnieuw."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pobierz nową kopię książki, a następnie zaimportuj ją ponownie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Obtenha uma cópia nova do livro e importe-o novamente."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Получите свежую копию книги и снова импортируйте её."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Skaffa en ny kopia av boken och importera den sedan igen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ขอสำเนาหนังสือใหม่ แล้วนำเข้าอีกครั้ง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın yeni bir kopyasını edinin, sonra yeniden içe aktarın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Отримайте свіжу копію книги, а потім імпортуйте її знову."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کی نئی کاپی حاصل کریں، پھر اسے دوبارہ درآمد کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hãy lấy một bản sao mới của sách, rồi nhập lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请获取图书的新副本，然后再次导入。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請取得書籍的新副本，然後再次輸入。"
+          }
+        }
+      }
+    },
     "packageGuard.tooManyEntries" : {
       "comment" : "Why a book could not be imported: its file holds far too many files inside it (a book is a ZIP archive of files), which only a damaged or deliberately made book does. %@ is the most files TextMouth reads from one book, already formatted with digit grouping, such as \"20,000\".",
       "extractionState" : "manual",

@@ -71,16 +71,19 @@ final class PackageGuardTests: XCTestCase {
 
     // MARK: - The Words
 
-    /// Each refusal says what is wrong, in words that name no format, and the
-    /// debug log has its own English.
-    func testTheRefusalsSayWhatIsWrong() {
+    /// Each refusal says what is wrong, in words that name no format, and
+    /// what to do, since only a damaged or deliberately made book passes a
+    /// limit; the debug log has its own English.
+    func testTheRefusalsSayWhatIsWrongAndWhatToDo() {
         XCTAssertEqual(
             PackageGuardRefusal.tooManyEntries(limit: 20_000).localizedDescription,
-            "The book holds more than \(ArchiveFigures.count(20_000)) files, which is more than TextMouth reads from one book."
+            "The book holds more than \(ArchiveFigures.count(20_000)) files, which is more than TextMouth reads from one book. "
+                + "Get a fresh copy of the book, then import it again."
         )
         XCTAssertEqual(
             PackageGuardRefusal.expandsPastLimit(limit: 2_000_000_000).localizedDescription,
-            "The book is more than \(ArchiveFigures.size(2_000_000_000)) once unpacked, which is more than TextMouth reads from one book."
+            "The book is more than \(ArchiveFigures.size(2_000_000_000)) once unpacked, which is more than TextMouth reads from one book. "
+                + "Get a fresh copy of the book, then import it again."
         )
         XCTAssertEqual(
             PackageGuardRefusal.tooManyEntries(limit: 3).logDescription,
