@@ -1289,6 +1289,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         followingFile = nil
         guard !isMovingOn, let player else { return }
         player.remove(following.item)
+        forgetPitchTaps(of: following.item)
         // A player still to arrive at the loaded file it is rolling on into
         // is stopped at that file's end once it gets there, not before, lest
         // it stop at the end of the file it is leaving.
@@ -1394,7 +1395,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// by the unit's latency. Items made at the normal pitch have none.
     func setPitch(_ newPitch: Double) {
         pitch = AudioPitch.normalized(newPitch)
-        pitchTaps.removeAll { $0.item == nil }
+        forgetPitchTaps()
         for entry in pitchTaps {
             entry.tap.setPitch(pitch)
         }
@@ -1418,6 +1419,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             DiagnosticLog.event(.playback, "AUDIO_PITCH_BYPASSED: the audio plays at its own pitch: no time-pitch unit")
             return
         }
+        // The list holds the taps of items still about, never more.
+        forgetPitchTaps()
         pitchTaps.append(PitchTapOfItem(item: item, tap: tap))
         Task { @MainActor [weak self] in
             guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first else { return }
@@ -1427,9 +1430,21 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         }
     }
 
+    /// Forgets the pitch taps of items that are gone and, when given, of
+    /// `leaving`, an item just taken off the queue, which nothing renders
+    /// again (FR81). A tap kept for such an item would hold its time-pitch
+    /// unit until the player went: a file named to follow is dropped and
+    /// named again at each play in its chapter. The item's own mix keeps
+    /// its tap for as long as AVFoundation keeps the item, and the tap's
+    /// finalize frees the unit after both.
+    private func forgetPitchTaps(of leaving: AVPlayerItem? = nil) {
+        pitchTaps.removeAll { $0.item == nil || $0.item === leaving }
+    }
+
     /// A pitch tap and the item whose audio mix holds it, or is about to.
     /// The item is held weakly: the player and the service's bookkeeping
-    /// decide when an item goes, and its tap is forgotten after it.
+    /// decide when an item goes, and its tap is forgotten after it
+    /// (`forgetPitchTaps(of:)`).
     private struct PitchTapOfItem {
         weak var item: AVPlayerItem?
         let tap: AudioPitchTap

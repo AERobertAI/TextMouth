@@ -194,6 +194,33 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertEqual(items.compactMap(playback._pitchTapForTesting(of:)).count, 2)
     }
 
+    /// A file named to follow and named again, as each Play in a chapter of
+    /// a multi-file audiobook names it, lets go of the tap of the item it
+    /// took off the queue: that tap is finalized, its unit freed, while the
+    /// two items queued keep theirs. Kept, a tap and its unit piled up at
+    /// each Play until the player went.
+    func testAFileNamedAgainLetsGoOfTheTapOfTheItemItTookOff() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "12.wav", lasting: 2)))
+        let following = try silentFile(named: "13.wav", lasting: 2)
+        playback.setFileAfterCurrent(following)
+        let queue = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+        // The test keeps the report alone, never the item taken off, so
+        // nothing but the service can keep its tap.
+        let report = try autoreleasepool {
+            try XCTUnwrap(queue.items().last.flatMap(playback._pitchTapForTesting(of:))).report
+        }
+
+        playback.setFileAfterCurrent(following)
+
+        let items = queue.items()
+        XCTAssertEqual(items.count, 2)
+        XCTAssertEqual(items.compactMap(playback._pitchTapForTesting(of:)).count, 2)
+        XCTAssertTrue(eventually { report.counts.isFinalized }, "\(report.counts)")
+    }
+
     /// A stop lets go of the taps: once its item is gone, each tap is
     /// finalized, its unit freed.
     func testAStopLetsGoOfTheTaps() throws {
