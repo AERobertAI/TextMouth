@@ -233,7 +233,7 @@ final class FeedShowNotesFormattedTests: XCTestCase {
         XCTAssertEqual(host.coordinator.linkQuestion?.question, "Open trams.example in your browser?")
         XCTAssertEqual(host.opened, [])
         XCTAssertEqual(host.coordinator.webView.url, FormattedTextLockdown.pageURL, "the view went somewhere")
-        host.coordinator.answerLinkQuestion(opens: false)
+        host.coordinator.endLinkQuestion()
         XCTAssertEqual(host.opened, [], "Cancel opened the link")
     }
 

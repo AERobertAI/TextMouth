@@ -935,14 +935,19 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         }
     }
 
-    /// The person answered the question about a web link: Open opens it,
-    /// outside TextMouth; Cancel, or the alert going away any other way,
-    /// opens nothing. An answer with no question asked does nothing, so the
-    /// alert's own closing after a button's answer is harmless.
-    func answerLinkQuestion(opens: Bool) {
-        guard let link = linkQuestion else { return }
+    /// The person answered Open to the question about `link`, which opens
+    /// outside TextMouth. The alert hands in the link it was shown for,
+    /// since it may have ended the question already (`endLinkQuestion()`).
+    func openAskedLink(_ link: FormattedTextLinkPolicy.WebLink) {
         linkQuestion = nil
-        if opens { links.open(link.url) }
+        links.open(link.url)
+    }
+
+    /// The question about a web link ended: Cancel, Escape, or the alert
+    /// going away by itself, before or after Open's own answer. Nothing
+    /// opens.
+    func endLinkQuestion() {
+        linkQuestion = nil
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

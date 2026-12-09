@@ -256,8 +256,8 @@ final class FormattedTextLinkTests: XCTestCase {
     // MARK: - The Question's Seam
 
     /// A pressed web link asks, naming its host, and opens nothing until
-    /// the answer is Open; Cancel, and an answer with no question, open
-    /// nothing. What is opened goes to the seam, here a recorder.
+    /// the answer is Open; Cancel opens nothing. What is opened goes to the
+    /// seam, here a recorder.
     func testAPressedLinkAsksAndOpensOnlyOnOpen() throws {
         let host = FormattedTextHost(chapters: [])
         defer { host.takeDown() }
@@ -275,19 +275,38 @@ final class FormattedTextLinkTests: XCTestCase {
         host.coordinator.linkPressed(URL(string: "https://example.org/b"))
         XCTAssertEqual(host.coordinator.linkQuestion?.name, "example.com")
 
-        host.coordinator.answerLinkQuestion(opens: false)
+        host.coordinator.endLinkQuestion()
         XCTAssertNil(host.coordinator.linkQuestion)
         XCTAssertEqual(host.opened, [], "Cancel opened the link")
 
         clock += 5
         host.coordinator.linkPressed(url)
-        host.coordinator.answerLinkQuestion(opens: true)
+        let asked = try XCTUnwrap(host.coordinator.linkQuestion)
+        host.coordinator.openAskedLink(asked)
         XCTAssertNil(host.coordinator.linkQuestion)
         XCTAssertEqual(host.opened, [url])
         // The alert's own closing, after the button's answer.
-        host.coordinator.answerLinkQuestion(opens: false)
-        host.coordinator.answerLinkQuestion(opens: true)
-        XCTAssertEqual(host.opened, [url], "an answer with no question opened a link")
+        host.coordinator.endLinkQuestion()
+        XCTAssertEqual(host.opened, [url], "the question's end opened a link")
+    }
+
+    /// Open opens the link the alert was shown for even when the alert has
+    /// ended the question before Open's own action runs: SwiftUI sets the
+    /// alert's `isPresented` to false as a button is pressed, in an order it
+    /// does not document. Until December 9 Open read the question back, and
+    /// in that order opened nothing.
+    func testOpenOpensTheAskedLinkAfterTheQuestionEnded() throws {
+        let host = FormattedTextHost(chapters: [])
+        defer { host.takeDown() }
+        let url = try XCTUnwrap(URL(string: "https://example.com/a"))
+        host.coordinator.linkPressed(url)
+        let asked = try XCTUnwrap(host.coordinator.linkQuestion)
+
+        // The alert's binding first, then Open's action.
+        host.coordinator.endLinkQuestion()
+        host.coordinator.openAskedLink(asked)
+        XCTAssertEqual(host.opened, [url], "Open opened nothing once the alert had ended the question")
+        XCTAssertNil(host.coordinator.linkQuestion)
     }
 
     /// With Ask before opening web links off a pressed link opens at once,
@@ -386,7 +405,7 @@ final class FormattedTextLinkTests: XCTestCase {
         let after = await host.coordinator.scriptState()
         XCTAssertEqual(after["blocks"] as? Int, 2, "the page was replaced")
 
-        host.coordinator.answerLinkQuestion(opens: true)
+        host.coordinator.linkQuestion.map(host.coordinator.openAskedLink)
         XCTAssertEqual(host.opened.map(\.absoluteString), ["https://example.com/a"])
 
         // A press of the paragraph's own words still plays from it.

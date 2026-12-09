@@ -42,6 +42,11 @@ enum WebLinkOpener {
 /// cancels too: the link was reached by reading, and a stray Return must
 /// not leave the book for the browser. Open is never pressed by a key of
 /// its own.
+///
+/// Open is handed the link the alert was shown for (`presenting`), as Feed
+/// Info's confirmation is: SwiftUI sets `isPresented` to false as a button
+/// is pressed, which ends the question, and says nothing of whether that
+/// comes before or after the button's action.
 private struct FormattedTextLinkQuestion: ViewModifier {
     /// The coordinator whose page holds the link.
     @ObservedObject var coordinator: FormattedTextCoordinator
@@ -51,14 +56,14 @@ private struct FormattedTextLinkQuestion: ViewModifier {
             coordinator.linkQuestion?.question ?? "",
             isPresented: Binding(
                 get: { coordinator.linkQuestion != nil },
-                // The alert went away by itself: nothing is opened. After a
-                // button's own answer there is no question left to answer.
-                set: { isAsking in if !isAsking { coordinator.answerLinkQuestion(opens: false) } }
-            )
-        ) {
-            Button(BookContentWording.cancelLinkTitle, role: .cancel) { coordinator.answerLinkQuestion(opens: false) }
+                // Cancel, Open, Escape, or the alert going away by itself.
+                set: { isAsking in if !isAsking { coordinator.endLinkQuestion() } }
+            ),
+            presenting: coordinator.linkQuestion
+        ) { link in
+            Button(BookContentWording.cancelLinkTitle, role: .cancel) { coordinator.endLinkQuestion() }
                 .keyboardShortcut(.defaultAction)
-            Button(BookContentWording.openLinkTitle) { coordinator.answerLinkQuestion(opens: true) }
+            Button(BookContentWording.openLinkTitle) { coordinator.openAskedLink(link) }
         }
     }
 }
