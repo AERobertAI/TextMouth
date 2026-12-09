@@ -672,13 +672,21 @@ final class FeedUICommandsTests: XCTestCase {
         }
     }
 
-    /// Return presses Show Description's Close, as Escape does, from the
-    /// text the sheet starts in (formatted text since FR78's phase 4, a
-    /// web view), each a key equivalent the window offers its views; until
-    /// October 6, 2026 only Escape closed it, though the sheet's
-    /// description promised both. The key Close's shortcut does not take
-    /// is caught by a view that takes no space and is no element to
-    /// VoiceOver.
+    /// Return presses Show Description's Close, as Escape does, each a key
+    /// equivalent the window offers its views; until October 6, 2026 only
+    /// Escape closed it, though the sheet's description promised both. The
+    /// key Close's shortcut does not take is caught by a view that takes no
+    /// space and is no element to VoiceOver.
+    ///
+    /// The sheet's text is formatted text since FR78's phase 4, a web view.
+    /// A web view that holds the keyboard is offered each key first, hands
+    /// it to its page, and gives it back to the app when the page does not
+    /// want it; the app then sends it to its key window, which a test's
+    /// hosted window never is. So the keys are asserted with the keyboard
+    /// outside the text, and pressed from the text only to report, in a
+    /// line of the test's output, whether they came back here
+    /// (`FEED_NOTES_KEYS`); that they close the sheet from the text is a
+    /// hand check.
     func testReturnAndEscapeCloseTheDescription() throws {
         let item = FeedItem(
             id: "guid:y",
@@ -696,12 +704,14 @@ final class FeedUICommandsTests: XCTestCase {
         }) { hosting in
             let window = try XCTUnwrap(hosting.window)
             let webView = try XCTUnwrap(notes(in: hosting)?.webView, "the description was not drawn as formatted text")
-            // The text takes focus as the sheet appears, once its page is
-            // there and only in the window the person works in, which a
-            // hosted window never is: the test gives it the keyboard, since
-            // what is tested is the keys pressed from the text.
-            window.makeFirstResponder(webView)
-            XCTAssertTrue(FormattedTextView.holdsFocus(webView), "the text has no focus")
+            // The text asks for focus once, a moment after it appears
+            // (`FormattedNotesArea.focusDelay`): the test lets that moment
+            // pass, then puts the keyboard outside the text, where it stays,
+            // since a page that settles later gives focus only in the key
+            // window, which a hosted window never is.
+            _ = waitUntil(timeout: 0.6) { false }
+            window.makeFirstResponder(nil)
+            XCTAssertFalse(FormattedTextView.holdsFocus(webView), "the text holds the keyboard")
 
             guard pressKeyEquivalent(.return, in: hosting) else {
                 throw XCTSkip("This macOS hands an offscreen window no key equivalents")
@@ -709,7 +719,13 @@ final class FeedUICommandsTests: XCTestCase {
             XCTAssertTrue(waitUntil { closes == 1 }, "Return did not press Close")
 
             XCTAssertTrue(pressKeyEquivalent(.escape, in: hosting), "nothing took Escape")
-            XCTAssertTrue(waitUntil { closes == 2 }, "Escape did not close the sheet from the text")
+            XCTAssertTrue(waitUntil { closes == 2 }, "Escape did not close the sheet")
+
+            // From the text: reported, not asserted (see above).
+            window.makeFirstResponder(webView)
+            let taken = pressKeyEquivalent(.escape, in: hosting)
+            let cameBack = waitUntil(timeout: 3) { closes == 3 }
+            print("FEED_NOTES_KEYS from_text taken=\(taken) closed=\(cameBack) holds_focus=\(FormattedTextView.holdsFocus(webView))")
 
             let catcher = try XCTUnwrap(descendants(of: hosting, as: SilentKeyEquivalentView.self).first)
             XCTAssertEqual(catcher.frame.size, .zero, "the key's view takes space")
