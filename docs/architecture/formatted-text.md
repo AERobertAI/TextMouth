@@ -4,7 +4,8 @@
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 The formatted Book content (FR78) shows a text book's chapter as a page in a locked-down web view (WebKit's WKWebView), in Book content's place on both apps: a Mac reader window and the iPhone's reader.
 It is a view of the reading text, which speech reads, so it never changes what is spoken.
-The design is `research/RENDERED-VIEW-2026-12-06.md` and the plan `research/RENDERED-VIEW-BUILD-2026-12-07.md`; phases 0 to 3 are built.
+The design is `research/RENDERED-VIEW-2026-12-06.md` and the plan `research/RENDERED-VIEW-BUILD-2026-12-07.md`; phases 0 to 4 are built.
+Phase 4's web links, and the feed sheets' text shown the same way, are in [Web links and a text of its own](formatted-text-links.md).
 What the person sees is in [Reader windows](../user/reader-windows.md#formatted-text-and-show-text-as) and [The reader on the iPhone](../user/reader-on-iphone.md#show-text-as), and the settings and parts of phase 2 are in [Settings](../user/settings.md#formatted-text-following-the-speech).
 
 ## The choice of text
@@ -67,7 +68,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - Not shown:
   - a horizontal rule, a dividing line between scenes, since it holds no text and the walk has no element for it (question 84, built as not shown);
   - raw HTML, which the reading text leaves out too;
-  - a link's address: a link is its text until phase 4 (`case .link` of `FormattedMarkdownWriter.Body.begin`).
+  - a link that is no web link, which is its text until phase 5 (`case .link` of `FormattedMarkdownWriter.Body.begin`; the web links are in [Web links](formatted-text-links.md#web-links)).
 - A page break before a block stands before it at the top of the document, and at the start of the block's own element inside a list, a quotation, or a table, which may hold nothing between their parts.
 - A window that cuts a table loses its header row, since the map forbids words outside the window (FU45).
   A paragraph that a heading names is a heading only when the window shows it whole.
@@ -121,7 +122,10 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - The page's own policy allows nothing but its inline style.
   Its scripts never run (`allowsContentJavaScript` is off); TextMouth's script runs in a content world of its own, through a message handler added to that world alone.
 - The data store is non-persistent: no cookies, storage, or cache.
-- A link, a form, a redirect, and a new window are refused (`allowsNavigation`); web links are phase 4.
+- A link, a form, a redirect, and a new window are refused (`allowsNavigation`), and so is a pressed web link: the view goes nowhere, and the link is asked about and opened outside the app (see [Web links](formatted-text-links.md#web-links)).
+- A link has no menu.
+  The script cancels a link's `contextmenu` on the Mac, and the style sheet gives `a` `-webkit-touch-callout:none` for the iPhone, so no menu offers Open Link or Download Linked File without the question, and there is no Copy Link.
+  The Mac's half is the check's reading of WebKit, not run (FU46).
 - Closed on failure: if the rules don't compile, no page loads, the view says "Formatted text can't be shown.", and the log says `FORMATTED_RULES_FAILED`.
   The rules are fixed text, so a failure is a bug, which a page loaded without them would hide.
 
@@ -151,7 +155,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   The size is an estimate from the design's probe; phase 0's measurements on GitHub (`FORMATTED_MEASURE`) loaded 1,000,000 units in about 170 ms with 49 MB in the web process, and 3,400,000 in about 520 ms with 131 MB.
   VoiceOver's speed on a page that large is unmeasured, so the window stays at 200,000.
 - If the script finds a block whose text is not as long as the map says, the coordinator logs `FORMATTED_MAP_MISMATCH`: the highlights stop rather than paint the wrong words, and the view says "Formatted text can't follow the speech in this chapter."
-- Planned (FR78): a setting for how much of the book the page shows, and phases 4 and 5: web links and show notes, and the book's own style and markup.
+- Planned (FR78): a setting for how much of the book the page shows, and phase 5: the book's own style and markup, and its links within the book.
 
 ## The three settings and Play from VoiceOver's place
 <!-- id: formatted-text-following-settings; keys: Following, movesVoiceOverPreference, carriedKey, playStart, movesVoiceOver, playFromVoiceOverPlace, performMagicTap, highlightsEachWord; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Services/ConfigService.swift, TextMouth/Phone/PhoneSession.swift, TextMouthProductionTests/FormattedTextFollowingTests.swift -->
@@ -181,13 +185,14 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 
 - A window that does not begin its chapter starts with a button `tm-previous-part`, and one that does not end it ends with `tm-next-part` (`FormattedChapterWriter`, labelled by `BookContentWording.previousPart` and `nextPart`).
   They are buttons of the page outside the map, so VoiceOver's press, a click, a tap, and Return all press them.
-- The script posts a `part` message at a click, with block -1 for Previous part and 1 for Next part, the sixth kind of message.
+- The script posts a `part` message at a click, with block -1 for Previous part and 1 for Next part, one of its seven kinds of message (`activate`, `click`, `focus`, `linkfocus`, `blur`, `scroll`, `part`).
   A `focus` message with no block, once the page is ready, is focus on a part button, which the coordinator keeps as `partButtonHasFocus`.
 - `FormattedTextFollowPolicy.part(_:of:from:)` gives the window to show: the text just after, or before, the window shown, up to `maximumWindowLength`, its far edge cut on a paragraph where it can be, with not a character between the two left out or shown twice.
   It is nil at the chapter's end, so parts tile the whole chapter, even when that leaves a short last part.
 - `showPart` sets the scroll time, so the part is held as a person's own scroll is: while focus is in it, and for 5 seconds without.
   It then puts focus on the new part's first block after Next part, and on its last after Previous part, so reading backward carries on (question 80; the plan had the first for both).
-- Return: Open Selected Book has Return in every reader, and the app's key monitor takes it first, so `KeyboardShortcutManager.handleKeyEvent` leaves a Return to the page when `FormattedTextView.takesReturn(firstResponder)` holds, that is, while `partButtonHasFocus`.
+- Return: Open Selected Book has Return in every reader, and the app's key monitor takes it first, so `KeyboardShortcutManager.handleKeyEvent` leaves a Return to the page when `FormattedTextView.takesReturn(firstResponder)` holds, that is, while `pageTakesReturn` holds.
+  It holds while `partButtonHasFocus` or `linkHasFocus` (a web link has focus, which Return presses; see [Web links](formatted-text-links.md#web-links)).
   Space is Play / Pause everywhere in the reader, so a keyboard-only person presses a part button with Return or VO-Space.
   A Return with no part button focused still opens the selected book.
 
