@@ -70,14 +70,14 @@ enum ChapterNaming {
         guard let locale = installedLocale(forLanguage: language, by: transcriber) else { return nil }
 
         var heardNames: [Int: String] = [:]
-        for (done, index) in candidates.enumerated() {
+        hearing: for (done, index) in candidates.enumerated() {
             try progress(done, candidates.count)
             if isCancelled() { return cancelled(heard: candidates.count) }
             guard let clip = segments[index].nameClip else { continue }
             let window = ChapterNameRules.window(for: clip)
             let sentences: [TranscriptSentence]
             do {
-                sentences = try AsyncBridge.waitForResult(cancelledBy: ImportCancellation.current) {
+                sentences = try AsyncBridge.waitForResult(timeLimit: transcriber.timeLimit, cancelledBy: ImportCancellation.current) {
                     try await transcriber.sentences(
                         inFileAt: audioDirectory.appendingPathComponent(clip.file),
                         from: window.start,
@@ -87,6 +87,10 @@ enum ChapterNaming {
                 }
             } catch is CancellationError {
                 return cancelled(heard: candidates.count)
+            } catch is AsyncBridge.TimeLimitExceeded {
+                // The recognizer is stuck, and each chapter left would wait
+                // as long: none is heard, and the names heard are kept.
+                break hearing
             } catch {
                 // This chapter cannot be heard: it keeps the book's name.
                 continue
@@ -121,7 +125,9 @@ enum ChapterNaming {
             DiagnosticLog.event(.import, "CHAPTER_NAMING: skipped, the book gives no language") // l10n: no (debug log)
             return nil
         }
-        guard let locale = try? AsyncBridge.waitForResult(of: { await transcriber.installedLocale(forLanguage: wanted) }) else {
+        guard let locale = try? AsyncBridge.waitForResult(timeLimit: transcriber.timeLimit, of: {
+            await transcriber.installedLocale(forLanguage: wanted)
+        }) else {
             DiagnosticLog.event(.import, "CHAPTER_NAMING: skipped, no speech model is installed for \(wanted.identifier)") // l10n: no (debug log)
             return nil
         }

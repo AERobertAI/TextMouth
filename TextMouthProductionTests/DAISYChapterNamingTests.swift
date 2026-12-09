@@ -227,6 +227,24 @@ final class DAISYChapterNamingTests: XCTestCase {
 
     // MARK: - Cancel
 
+    /// A recognizer that does not answer within its time limit stops the
+    /// naming: the chapter heard before it keeps the name heard, no chapter
+    /// after it is heard, and the import goes on, where it would otherwise
+    /// wait for good on a recognizer that ignores even Cancel.
+    func testARecognizerThatStallsStopsTheNamingAtItsTimeLimit() throws {
+        var names = ScriptedChapterNames(script: Self.script, stalled: ["a.wav@12"])
+        // Long enough for an answer that comes at once, even on a busy Mac.
+        names.timeLimit = .seconds(2)
+        let archive = try makeTalkingBook(titles: Self.titles, language: "en")
+
+        let imported = try importBook(archive, by: names)
+
+        XCTAssertEqual(names.heard.entries, ["installed en", "hear a.wav 0.0 3.0 en", "hear a.wav 12.0 3.0 en"])
+        let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: imported.book.bookFileURL)?.manifest.segments)
+        XCTAssertEqual(sections.map(\.title), ["Ferry schedules", "The Winter Fleet", "Track 03", "Chapter 4"])
+        XCTAssertEqual(imported.chapterNaming, ChapterNamingReport(named: 1, heard: 3, wasCancelled: false))
+    }
+
     /// Cancel pressed while the chapters are being named stops the naming
     /// alone: the book is imported with every name its own book gave, none
     /// of those heard so far is kept, no further chapter is heard, and the
@@ -493,6 +511,11 @@ struct ScriptedChapterNames: ChapterNameTranscriber {
     var installedLanguages: Set<String> = ["en"]
     /// The stretches it fails to hear.
     var refused: Set<String> = []
+    /// The stretches it is stuck on: it answers each 20 seconds late,
+    /// whatever cancels it, as a recognizer that hangs would.
+    var stalled: Set<String> = []
+    /// How long the naming waits for an answer.
+    var timeLimit: Duration = AsyncBridge.audioTagsTimeLimit
     /// Told each stretch it is asked to hear, as it hears it.
     var whenHeard: @Sendable (String) -> Void = { _ in }
     /// Every question, in order.
@@ -502,11 +525,13 @@ struct ScriptedChapterNames: ChapterNameTranscriber {
         script: [String: [TranscriptSentence]],
         installedLanguages: Set<String> = ["en"],
         refused: Set<String> = [],
+        stalled: Set<String> = [],
         whenHeard: @escaping @Sendable (String) -> Void = { _ in }
     ) {
         self.script = script
         self.installedLanguages = installedLanguages
         self.refused = refused
+        self.stalled = stalled
         self.whenHeard = whenHeard
     }
 
@@ -526,6 +551,12 @@ struct ScriptedChapterNames: ChapterNameTranscriber {
         heard.note("hear \(url.lastPathComponent) \(start) \(duration) \(locale.identifier(.bcp47))")
         whenHeard(key)
         if refused.contains(key) { throw TranscriptionError.recognitionFailed("the speech recognizer is busy") }
+        if stalled.contains(key) {
+            // A continuation that no cancellation resumes.
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global().asyncAfter(deadline: .now() + 20) { continuation.resume() }
+            }
+        }
         return script[key] ?? []
     }
 }

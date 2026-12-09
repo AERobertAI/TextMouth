@@ -1,6 +1,7 @@
 import AVFoundation
 import Foundation
 import Speech
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - Hearing a Chapter's Name (FMT63)
@@ -30,6 +31,18 @@ protocol ChapterNameTranscriber: Sendable {
         lasting duration: TimeInterval,
         locale: Locale
     ) async throws -> [TranscriptSentence]
+
+    /// How long one answer may take, after which the import stops waiting
+    /// for it: a recognizer that ignores even Cancel would otherwise hold
+    /// the import for good.
+    var timeLimit: Duration { get }
+}
+
+extension ChapterNameTranscriber {
+    /// Thirty seconds, the limit of a tag read (`AsyncBridge.audioTagsTimeLimit`):
+    /// a chapter's name was heard in 0.79 seconds at most in D2's measured
+    /// runs, so one that has not come in half a minute is stuck.
+    var timeLimit: Duration { AsyncBridge.audioTagsTimeLimit }
 }
 
 /// The recognizer of this Mac, which hears a chapter's name as SpeechAnalyzer
