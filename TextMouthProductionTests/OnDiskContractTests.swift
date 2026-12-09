@@ -264,7 +264,8 @@ final class OnDiskContractTests: XCTestCase {
         let config = Self.configWithEverySettingSet()
         let object = try Self.object(from: ConfigService.fileData(for: config))
         let expected: Set<String> = [
-            "selectedVoiceID", "wordsPerMinute", "pitchMultiplier", "selectedLanguage", "defaultAudioSpeed", "skipForwardUnit",
+            "selectedVoiceID", "wordsPerMinute", "pitchMultiplier", "selectedLanguage", "defaultAudioSpeed", "defaultAudioPitch",
+            "skipForwardUnit",
             "skipBackwardUnit", "importDeleteBehavior", "dataDirectoryPath", "confirmBeforeDelete",
             "shiftSkipForwardUnit", "shiftSkipBackwardUnit", "rewindOnResumeUnit", "rewindSmartMode",
             "rewindSmartThreshold", "sleepFadeOutDuration", "sleepTimerAutoClose", "endOfBookBehavior",

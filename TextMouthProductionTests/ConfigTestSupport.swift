@@ -16,6 +16,7 @@ extension ConfigService.AppConfig {
         config.pitchMultiplier = 1.4
         config.selectedLanguage = "fr"
         config.defaultAudioSpeed = 1.5
+        config.defaultAudioPitch = 1.25
         config.skipForwardUnit = SkipUnit.heading.rawValue
         config.skipBackwardUnit = SkipUnit.sentence.rawValue
         config.importDeleteBehavior = .askEachTime

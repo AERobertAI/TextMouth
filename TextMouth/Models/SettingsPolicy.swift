@@ -25,15 +25,28 @@ struct NumericSettingRule: Sendable {
     /// as unset. In `config.json` it keeps the app's current preference;
     /// read from the preferences store it yields `defaultValue`.
     let unsetValue: Double?
+    /// Whether the value is a multiple of normal, as an audiobook's speed
+    /// and pitch are, which 0 or below cannot be: such a value means nothing
+    /// as one, so it is `defaultValue`, as a non-finite value is, rather
+    /// than the lowest multiple of `range` (FU34).
+    let isMultiple: Bool
 
     /// Creates a rule. `unsetValue` is nil for preferences whose stored
-    /// value is always a real setting.
-    init(key: String, range: ClosedRange<Double>, defaultValue: Double, unsetValue: Double? = nil) {
+    /// value is always a real setting; `isMultiple` is true for a multiple
+    /// of normal.
+    init(
+        key: String,
+        range: ClosedRange<Double>,
+        defaultValue: Double,
+        unsetValue: Double? = nil,
+        isMultiple: Bool = false
+    ) {
         assert(range.contains(defaultValue), "The default of \(key) must be a supported value")
         self.key = key
         self.range = range
         self.defaultValue = defaultValue
         self.unsetValue = unsetValue
+        self.isMultiple = isMultiple
     }
 
     /// What `config.json` holds when this field is missing or unreadable.
@@ -45,10 +58,11 @@ struct NumericSettingRule: Sendable {
     /// Validates a value from the preferences store, or one about to be
     /// stored. The unset value and non-finite values (NaN and infinities
     /// carry no usable magnitude, the reasoning `AudioSpeed.normalized(_:)`
-    /// also follows) become `defaultValue`; any other value is clamped to
-    /// the nearest bound of `range`.
+    /// also follows) become `defaultValue`, as does a multiple of 0 or
+    /// below (`isMultiple`); any other value is clamped to the nearest bound
+    /// of `range`.
     func validated(_ value: Double) -> Double {
-        guard value.isFinite, value != unsetValue else { return defaultValue }
+        guard value.isFinite, value != unsetValue, !(isMultiple && value <= 0) else { return defaultValue }
         return min(max(value, range.lowerBound), range.upperBound)
     }
 
@@ -380,10 +394,18 @@ enum SettingsPolicy {
     /// The playback speed of every audiobook that keeps no speed of its own,
     /// as a multiple of the recording's own speed (FR71). It is set by
     /// saving an audiobook's speed as the global default (`BookGlobalDefaults`)
-    /// or by editing config.json. The range and the snapping grid are
-    /// `AudioSpeed`'s, so a default is always a speed a book can have.
+    /// or by editing config.json, or on the Playback tab (FR74). The range
+    /// and the snapping grid are `AudioSpeed`'s, so a default is always a
+    /// speed a book can have; a speed of 0 or below is the normal one.
     static let defaultAudioSpeed = NumericSettingRule(
-        key: "defaultAudioSpeed", range: AudioSpeed.range, defaultValue: AudioSpeed.normal
+        key: "defaultAudioSpeed", range: AudioSpeed.range, defaultValue: AudioSpeed.normal, isMultiple: true
+    )
+    /// The pitch of every audiobook that keeps no pitch of its own, as a
+    /// multiple of the recording's own (FR81): 1 plays it unshifted. It is
+    /// set as the default audio speed is, on `AudioPitch`'s range and grid;
+    /// a pitch of 0 or below is the normal one.
+    static let defaultAudioPitch = NumericSettingRule(
+        key: "defaultAudioPitch", range: AudioPitch.range, defaultValue: AudioPitch.normal, isMultiple: true
     )
     /// Seconds a pause must last before smart rewind-on-resume rewinds
     /// (Playback settings stepper).
