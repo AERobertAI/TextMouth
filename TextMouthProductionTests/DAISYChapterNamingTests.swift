@@ -114,6 +114,30 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertEqual(sections.map(\.title), ["Ferry schedules", "II", "C", "III"])
     }
 
+    /// A chapter whose audio the app never decodes (an MP2 or Ogg file,
+    /// which the import converts only after the naming) is not heard: a book
+    /// of such files asks the recognizer nothing, and reports nothing, where
+    /// it would have set the recognizer up for each chapter only to fail and
+    /// then said that none of them was named.
+    func testAudioTheAppNeverDecodesIsNotHeard() throws {
+        let names = ScriptedChapterNames(script: Self.script)
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let segments = try ["Track 01", "Track 02"].enumerated().map { number, title in
+            let clip = AudioClip(file: number == 0 ? "a.mp2" : "b.ogg", startTime: 0, endTime: 2)
+            return try XCTUnwrap(AudioSegment(title: title, clips: [clip], nameClip: clip))
+        }
+        var manifest = AudioManifest(segments: segments)
+
+        let report = try ChapterNaming.name(
+            &manifest, language: "en", audioDirectory: folder, by: names, isCancelled: { false }, progress: { _, _ in }
+        )
+
+        XCTAssertNil(report)
+        XCTAssertEqual(names.heard.entries, [])
+        XCTAssertEqual(manifest.segments?.map(\.title), ["Track 01", "Track 02"])
+    }
+
     /// A book whose names are all its own has nothing to hear: no step, no
     /// call, no report, and the manifest is as the converter made it.
     func testABookWithNoGenericNamesIsNotHeard() throws {

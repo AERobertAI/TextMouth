@@ -45,8 +45,8 @@ enum ChapterNaming {
     ///     heard, and of how many, and once more when all are: it begins the
     ///     import's step for them, and may throw, which stops the naming.
     /// - Returns: how the naming ended, or nil when there was nothing to do:
-    ///   no generic name that a clip speaks, no language, or no installed
-    ///   model for it.
+    ///   no generic name that a clip speaks in audio the app decodes, no
+    ///   language, or no installed model for it.
     static func name(
         _ manifest: inout AudioManifest,
         language: String,
@@ -57,10 +57,14 @@ enum ChapterNaming {
     ) throws -> ChapterNamingReport? {
         guard var segments = manifest.segments else { return nil }
         // The sections to hear: a generic name, judged among the book's
-        // names, and a clip that speaks it.
+        // names, and a clip that speaks it, in a file the app may decode.
+        // The import converts the others (MP2, Ogg, AC-3) only after the
+        // naming, and asking the recognizer to hear one would set it up
+        // only to fail.
         let generic = ChapterNameRules.genericNames(in: segments.map(\.title), language: language)
         let candidates = segments.indices.filter { index in
-            segments[index].nameClip != nil && generic[index]
+            guard generic[index], let clip = segments[index].nameClip else { return false }
+            return !ImportAudioConverter.isNeverDecodedInApp(audioDirectory.appendingPathComponent(clip.file))
         }
         guard !candidates.isEmpty else { return nil }
         guard let locale = installedLocale(forLanguage: language, by: transcriber) else { return nil }
