@@ -181,6 +181,43 @@ enum BookContentWording {
         InterfaceText.line("bookContent.settings.playFromVoiceOver.phoneHint", "While the book is paused and VoiceOver is in formatted text, a two-finger double tap plays from VoiceOver's paragraph.")
     }
 
+    /// The setting that has a web link ask before it opens (FR78's phase 4).
+    static var askBeforeOpeningLinksTitle: String {
+        // Translators: Title of a setting. When on, pressing a web link in a book's formatted text, or in a feed's description, first asks whether to open it in the web browser.
+        InterfaceText.line("bookContent.settings.askBeforeOpeningLinks", "Ask before opening web links")
+    }
+
+    /// What Ask before opening web links does.
+    static var askBeforeOpeningLinksHint: String {
+        // Translators: Hint of the "Ask before opening web links" setting. "Formatted text" is the book's text shown with its formatting; a feed's description is the text a podcast or news feed gives about itself or about an episode.
+        InterfaceText.line("bookContent.settings.askBeforeOpeningLinks.hint", "A web link in formatted text or in a feed's description asks before it opens your browser or mail app.")
+    }
+
+    // MARK: - Web Links
+
+    /// The question asked before a web link opens the browser: "Open
+    /// example.com in your browser?"
+    static func openWebLinkQuestion(host: String) -> String {
+        // Translators: Title of an alert, asked when a web link is pressed in a book's text. %@ is the web site's host name, such as "example.com". The alert's buttons are "Cancel" and "Open".
+        InterfaceText.line("bookContent.link.openQuestion", "Open \(host) in your browser?")
+    }
+
+    /// The question asked before a mail link opens the mail app: "Write to
+    /// someone@example.com in your mail app?"
+    static func openMailLinkQuestion(address: String) -> String {
+        // Translators: Title of an alert, asked when an email link is pressed in a book's text. %@ is the email address the link writes to, such as "someone@example.com". The alert's buttons are "Cancel" and "Open".
+        InterfaceText.line("bookContent.link.mailQuestion", "Write to \(address) in your mail app?")
+    }
+
+    /// The button that opens the link the question is about.
+    static var openLinkTitle: String {
+        // Translators: Button of the alert that asks whether to open a web link in the browser, or an email link in the mail app. It opens the link.
+        InterfaceText.line("bookContent.link.open", "Open")
+    }
+
+    /// The button that leaves the link unopened: the app's Cancel.
+    static var cancelLinkTitle: String { AddToLibraryWording.cancel }
+
     // MARK: - What the Commands Say
 
     /// What Control-Tab says in a reader whose text is hidden: "Book content
