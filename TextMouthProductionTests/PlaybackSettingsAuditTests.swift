@@ -143,10 +143,21 @@ final class PlaybackSettingsAuditTests: XCTestCase {
         XCTAssertEqual(Words.pitchAnnouncement("1.2"), "Pitch 1.2")
         XCTAssertEqual(Words.voiceChanged(to: "Samantha"), "Voice changed to Samantha")
         XCTAssertEqual(Words.appliedAsGlobalDefaults, "Settings applied as global defaults")
-        XCTAssertEqual(Words.audioSpeedReset(to: "1.0 times speed"), "Audio speed reset to 1.0 times speed")
+        XCTAssertEqual(
+            Words.audioSettingsReset(speed: "1.5 times speed", pitch: "1.0 times pitch"),
+            "Audio settings reset to 1.5 times speed, 1.0 times pitch"
+        )
+        XCTAssertEqual(
+            Words.defaultAudioSettings(speed: "1.5 times speed", pitch: "0.75 times pitch"),
+            "Default audio settings: 1.5 times speed, 0.75 times pitch"
+        )
         XCTAssertEqual(Words.sectionIncluded("Prologue"), "Section included: Prologue")
         XCTAssertEqual(Words.sectionSkipped("Prologue"), "Section skipped: Prologue")
         XCTAssertEqual(AudioSpeed.spokenLabel(for: 1.25), "1.25 times speed")
+        XCTAssertEqual(AudioPitch.spokenLabel(for: 1.25), "1.25 times pitch")
+        XCTAssertEqual(AudioPitch.spokenLabel(for: 9), "2.0 times pitch", "the pitch said is the one heard")
+        XCTAssertEqual(AudioPitch.visibleLabel(for: 0.5), "0.5x")
+        XCTAssertEqual(AudioPitch.stepHint(AudioPitch.step), "Changes the pitch in steps of 0.05 times")
     }
 
     /// Preserve the existing 25 WPM increment for text books.
@@ -358,7 +369,8 @@ final class PlaybackSettingsAuditTests: XCTestCase {
 
     /// In the rendered sheet an audiobook's speed has one control, a slider,
     /// as a text book's has (TODO A11; a stepper beside it did the same
-    /// thing). VoiceOver hears it once, "Audio speed, 1.25 times speed",
+    /// thing), and its pitch one under it (FR81), never a stepper either.
+    /// VoiceOver hears the speed's once, "Audio speed, 1.25 times speed",
     /// with the step as its hint, and its increment and decrement move by
     /// exactly the fine step.
     func testRenderedAudioSheetSetsTheSpeedWithOneSlider() throws {
@@ -366,9 +378,14 @@ final class PlaybackSettingsAuditTests: XCTestCase {
         defer { reader.close() }
 
         try withHostedControls(BookVoicePickerView(viewModel: reader)) { controls in
-            let speedControls = controls.filter { [.slider, .incrementor].contains($0.role) }
-            XCTAssertEqual(speedControls.map(\.role), [.slider], "\(controls.map(\.label))")
-            let slider = try XCTUnwrap(speedControls.first)
+            let adjustable = controls.filter { [.slider, .incrementor].contains($0.role) }
+            XCTAssertEqual(adjustable.map(\.role), [.slider, .slider], "\(controls.map(\.label))")
+            XCTAssertEqual(
+                adjustable.map(\.label),
+                [BookSettingsWording.audioSpeedLabel, BookSettingsWording.audioPitchLabel],
+                "the speed's slider, then the pitch's under it"
+            )
+            let slider = try XCTUnwrap(adjustable.first)
             XCTAssertEqual(slider.label, BookSettingsWording.audioSpeedLabel)
             XCTAssertEqual(slider.label, "Audio speed")
             XCTAssertEqual(slider.valueDescription, "1.25 times speed")
@@ -388,6 +405,35 @@ final class PlaybackSettingsAuditTests: XCTestCase {
 
             _ = slider.element.accessibilityPerformDecrement()
             XCTAssertEqual(reader.audioSpeed, 1.25)
+        }
+    }
+
+    /// The audiobook's pitch slider (FR81), under its speed's, is read as
+    /// that one is: "Audio pitch, 1.25 times pitch", a slider, the step as
+    /// its hint, and VoiceOver's increment and decrement move the book's
+    /// pitch by exactly the fine step, its player's too.
+    func testRenderedAudioSheetSetsThePitchWithOneSlider() throws {
+        let reader = makeReader(format: .audio, localPitch: 1.25)
+        defer { reader.close() }
+
+        try withHostedControls(BookVoicePickerView(viewModel: reader)) { controls in
+            let slider = try XCTUnwrap(
+                controls.first { $0.role == .slider && $0.label == BookSettingsWording.audioPitchLabel },
+                "\(controls.map(\.label))"
+            )
+            XCTAssertEqual(slider.label, "Audio pitch")
+            XCTAssertEqual(slider.valueDescription, "1.25 times pitch")
+            XCTAssertEqual(slider.hint, "Changes the pitch in steps of 0.05 times", slider.element.attributeDump)
+            XCTAssertEqual(slider.element.roleDescription, NSAccessibility.Role.slider.description(with: nil))
+
+            _ = slider.element.accessibilityPerformIncrement()
+            XCTAssertEqual(reader.audioPitch, 1.3)
+            XCTAssertEqual(reader.audioPlaybackService.pitch, 1.3)
+            XCTAssertEqual(reader.book.localPitch, 1.3)
+            XCTAssertTrue(waitUntil(timeout: 30) { slider.element.accessibilityValueDescription() == "1.3 times pitch" })
+
+            _ = slider.element.accessibilityPerformDecrement()
+            XCTAssertEqual(reader.audioPitch, 1.25)
         }
     }
 
@@ -414,14 +460,15 @@ final class PlaybackSettingsAuditTests: XCTestCase {
 
     /// The sheet's Save and Reset buttons take their words from the wording
     /// type, so these words are pinned here: an audiobook's reset names the
-    /// speed it returns to, a text book's names the global settings.
+    /// speed and pitch it returns to (FR81), a text book's names the global
+    /// settings.
     func testTheSheetsSaveAndResetButtonsHavePinnedWords() {
         XCTAssertEqual(BookSettingsWording.saveButtonTitle, "Save to Global Settings")
 
-        XCTAssertEqual(BookSettingsWording.resetButtonTitle(isAudioBook: true), "Reset to Normal Speed")
+        XCTAssertEqual(BookSettingsWording.resetButtonTitle(isAudioBook: true), "Reset to Normal Speed and Pitch")
         XCTAssertEqual(BookSettingsWording.resetButtonTitle(isAudioBook: false), "Reset to Global Settings")
 
-        XCTAssertEqual(BookSettingsWording.resetLabel(isAudioBook: true), "Reset to normal audio speed")
+        XCTAssertEqual(BookSettingsWording.resetLabel(isAudioBook: true), "Reset to normal audio speed and pitch")
         XCTAssertEqual(
             BookSettingsWording.resetLabel(isAudioBook: false),
             BookSettingsWording.resetToDefaultsLabel
@@ -429,7 +476,7 @@ final class PlaybackSettingsAuditTests: XCTestCase {
 
         XCTAssertEqual(
             BookSettingsWording.resetHint(isAudioBook: true),
-            "Resets this book to 1.0 times speed"
+            "Resets this book to 1.0 times speed, 1.0 times pitch"
         )
         XCTAssertEqual(
             BookSettingsWording.resetHint(isAudioBook: false),
@@ -499,6 +546,47 @@ final class PlaybackSettingsAuditTests: XCTestCase {
     /// The steppers VoiceOver finds in `view`, in the order it reads them.
     private func steppers(in view: NSView) -> [AccessibleControl] {
         accessibleControls(in: view).filter { $0.role == .incrementor }
+    }
+
+    // MARK: - The Audiobooks group (FR74)
+
+    /// The Playback tab sets the default audiobook speed and pitch with one
+    /// slider each, never a stepper beside it (the user's rule on duplicate
+    /// controls): VoiceOver hears each by its name and value, its caption as
+    /// its hint, and an increment moves the setting by the player's step.
+    func testTheAudiobooksGroupHasOneSliderForTheSpeedAndOneForThePitch() throws {
+        let settings = try makeIsolatedSettings()
+        settings.defaultAudioSpeed = 1.5
+        settings.defaultAudioPitch = 0.75
+        let labels = [SettingsWording.defaultAudioSpeedLabel, SettingsWording.defaultAudioPitchLabel]
+        // A window tall enough to lay out every section, the form held to
+        // its size (`withHostedView`'s note on forms that outgrow it).
+        let size = NSSize(width: 600, height: 2400)
+
+        withHostedView(
+            PlaybackSettingsView().environmentObject(settings).frame(width: size.width, height: size.height),
+            size: size,
+            until: { view in self.accessibleControls(in: view).filter { labels.contains($0.label) }.count == 2 }
+        ) { hostingView in
+            let found = accessibleControls(in: hostingView).filter { labels.contains($0.label) }
+            XCTAssertEqual(found.map(\.role), [.slider, .slider], "no stepper beside either slider")
+            XCTAssertEqual(found.map(\.label), ["Default audio speed", "Default audio pitch"])
+            XCTAssertEqual(found.map(\.valueDescription), ["1.5 times speed", "0.75 times pitch"])
+            XCTAssertEqual(
+                found.map(\.hint),
+                [SettingsWording.defaultAudioSpeedExplanation, SettingsWording.defaultAudioPitchExplanation]
+            )
+            let incrementors = accessibleControls(in: hostingView).filter {
+                $0.role == .incrementor && labels.contains($0.label)
+            }
+            XCTAssertTrue(incrementors.isEmpty, "\(incrementors.map(\.label))")
+
+            guard let speed = found.first, let pitch = found.last else { return }
+            _ = speed.element.accessibilityPerformIncrement()
+            XCTAssertEqual(settings.defaultAudioSpeed, 1.55)
+            _ = pitch.element.accessibilityPerformDecrement()
+            XCTAssertEqual(settings.defaultAudioPitch, 0.7)
+        }
     }
 
     // MARK: - Restart-timer gesture step pickers
@@ -659,6 +747,7 @@ final class PlaybackSettingsAuditTests: XCTestCase {
     private func makeReader(
         format: BookFormat,
         localWPM: Double? = nil,
+        localPitch: Double? = nil,
         audioDuration: TimeInterval? = nil,
         settingsViewModel: SettingsViewModel? = nil
     ) -> ReaderViewModel {
@@ -668,6 +757,7 @@ final class PlaybackSettingsAuditTests: XCTestCase {
             filePath: "/tmp/\(UUID().uuidString).\(format.isAudio ? "wav" : "txt")",
             md5Hash: UUID().uuidString,
             localWPM: localWPM,
+            localPitch: localPitch,
             audioDuration: audioDuration
         )
         let library = LibraryViewModel()

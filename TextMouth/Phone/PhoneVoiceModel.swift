@@ -226,16 +226,22 @@ struct PhoneVoiceModel {
     }
 
     /// The Save and Reset buttons' words for a book of the kind
-    /// `isAudioBook` says, `audioDefault` being the global audio speed an
-    /// audiobook's reset goes to.
-    static func globalButtons(isAudioBook: Bool, audioDefault: Double) -> GlobalButtons {
+    /// `isAudioBook` says, `audioDefault` and `pitchDefault` being the global
+    /// audio speed and pitch an audiobook's reset goes to (FR71, FR81).
+    static func globalButtons(isAudioBook: Bool, audioDefault: Double, pitchDefault: Double) -> GlobalButtons {
         GlobalButtons(
             saveTitle: BookSettingsWording.saveButtonTitle,
             saveLabel: BookSettingsWording.saveLabel(isAudioBook: isAudioBook),
             saveHint: BookSettingsWording.saveHint(isAudioBook: isAudioBook),
-            resetTitle: BookSettingsWording.resetButtonTitle(isAudioBook: isAudioBook, audioDefault: audioDefault),
-            resetLabel: BookSettingsWording.resetLabel(isAudioBook: isAudioBook, audioDefault: audioDefault),
-            resetHint: BookSettingsWording.resetHint(isAudioBook: isAudioBook, audioDefault: audioDefault)
+            resetTitle: BookSettingsWording.resetButtonTitle(
+                isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault
+            ),
+            resetLabel: BookSettingsWording.resetLabel(
+                isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault
+            ),
+            resetHint: BookSettingsWording.resetHint(
+                isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault
+            )
         )
     }
 

@@ -67,9 +67,14 @@ struct PhoneVoiceSheet: View {
         let pitch: Double
         /// An audiobook's speed, as a multiple.
         let audioSpeed: Double
+        /// An audiobook's pitch, as a multiple of its recording's (FR81).
+        let audioPitch: Double
         /// The speed of an audiobook with none of its own, which its Reset
         /// button names (FR71).
         let defaultAudioSpeed: Double
+        /// The pitch of an audiobook with none of its own, which its Reset
+        /// button names too (FR81).
+        let defaultAudioPitch: Double
         /// What happens when the book ends.
         let endOfBook: EndOfBookBehavior
         /// Whether the book has an end-of-book choice of its own.
@@ -85,7 +90,9 @@ struct PhoneVoiceSheet: View {
             wordsPerMinute = reader.speechService.wordsPerMinute
             pitch = reader.speechService.pitchMultiplier
             audioSpeed = reader.audioSpeed
+            audioPitch = reader.audioPitch
             defaultAudioSpeed = reader.settingsViewModel.defaultAudioSpeed
+            defaultAudioPitch = reader.settingsViewModel.defaultAudioPitch
             endOfBook = reader.effectiveEndOfBookBehavior
             hasOwnEndOfBook = reader.book.localEndOfBookBehavior != nil
             hasOwnSettings = reader.hasLocalSettings
@@ -191,9 +198,11 @@ struct PhoneVoiceSheet: View {
         }
     }
 
-    // MARK: An audiobook's speed
+    // MARK: An audiobook's speed and pitch
 
-    /// The Mac's Audio speed slider, read as "Audio speed, 1.25 times speed".
+    /// The Mac's Audio speed slider, read as "Audio speed, 1.25 times speed",
+    /// and under it its Audio pitch slider (FR81), read as "Audio pitch,
+    /// 1.25 times pitch".
     private var audioSpeedSection: some View {
         Section {
             Slider(
@@ -205,6 +214,15 @@ struct PhoneVoiceSheet: View {
             }
             .accessibilityValue(AudioSpeed.spokenLabel(for: shown.audioSpeed))
             .accessibilityHint(AudioSpeed.stepHint(AudioSpeed.fineStep))
+            Slider(
+                value: Binding(get: { shown.audioPitch }, set: { setAudioPitch($0) }),
+                in: AudioPitch.range,
+                step: AudioPitch.step
+            ) {
+                Text(BookSettingsWording.audioPitchLabel)
+            }
+            .accessibilityValue(AudioPitch.spokenLabel(for: shown.audioPitch))
+            .accessibilityHint(AudioPitch.stepHint(AudioPitch.step))
         }
     }
 
@@ -227,7 +245,11 @@ struct PhoneVoiceSheet: View {
     /// vanishes as settings change.
     private var globalSection: some View {
         // The buttons' words, as the Mac's sheet says them.
-        let words = PhoneVoiceModel.globalButtons(isAudioBook: shown.isAudioBook, audioDefault: shown.defaultAudioSpeed)
+        let words = PhoneVoiceModel.globalButtons(
+            isAudioBook: shown.isAudioBook,
+            audioDefault: shown.defaultAudioSpeed,
+            pitchDefault: shown.defaultAudioPitch
+        )
         return Section {
             PhoneActionButton(title: words.saveTitle) {
                 sayAfterwards { reader.saveSettingsToGlobal() }
@@ -341,6 +363,15 @@ struct PhoneVoiceSheet: View {
     private func setAudioSpeed(_ requested: Double) {
         VoiceOverAnnouncer.collectingAnnouncements {
             reader.setAudioSpeed(requested)
+        }
+        shown = Shown(reader)
+    }
+
+    /// Sets an audiobook's pitch through the reader's own setter (FR81), as
+    /// the speed is set, its spoken pitch left to the slider's value.
+    private func setAudioPitch(_ requested: Double) {
+        VoiceOverAnnouncer.collectingAnnouncements {
+            reader.setAudioPitch(requested)
         }
         shown = Shown(reader)
     }

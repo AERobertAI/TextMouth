@@ -1039,9 +1039,13 @@ struct BookVoicePickerView: View {
         let wordsPerMinute: Double
         let pitchMultiplier: Double
         let audioSpeed: Double
+        let audioPitch: Double
         /// The speed of an audiobook with none of its own, which its Reset
         /// button names (FR71).
         let defaultAudioSpeed: Double
+        /// The pitch of an audiobook with none of its own, which its Reset
+        /// button names too (FR81).
+        let defaultAudioPitch: Double
         let endOfBookBehavior: EndOfBookBehavior
         let hasLocalEndOfBookBehavior: Bool
         let hasLocalSettings: Bool
@@ -1055,7 +1059,9 @@ struct BookVoicePickerView: View {
             wordsPerMinute = reader.speechService.wordsPerMinute
             pitchMultiplier = reader.speechService.pitchMultiplier
             audioSpeed = reader.audioSpeed
+            audioPitch = reader.audioPitch
             defaultAudioSpeed = reader.settingsViewModel.defaultAudioSpeed
+            defaultAudioPitch = reader.settingsViewModel.defaultAudioPitch
             endOfBookBehavior = reader.effectiveEndOfBookBehavior
             hasLocalEndOfBookBehavior = reader.book.localEndOfBookBehavior != nil
             hasLocalSettings = reader.hasLocalSettings
@@ -1098,6 +1104,10 @@ struct BookVoicePickerView: View {
                     // incompatible local state, so none of them appear here.
                     Section(ReaderViewWording.audioSpeedHeading) {
                         audioSpeedSlider
+                    }
+                    // The audio's own pitch, under its speed (FR81).
+                    Section(ReaderViewWording.audioPitchHeading) {
+                        audioPitchSlider
                     }
                 } else {
                     Section {
@@ -1232,13 +1242,22 @@ struct BookVoicePickerView: View {
                     .accessibilityHint(BookSettingsWording.saveHint(isAudioBook: viewModel.isAudioBook))
 
                     if viewModel.hasLocalSettings {
-                        // An audiobook's reset names the global audio speed it goes to.
+                        // An audiobook's reset names the global audio speed
+                        // and pitch it goes to.
                         let audioDefault = shown.value.defaultAudioSpeed
-                        Button(BookSettingsWording.resetButtonTitle(isAudioBook: viewModel.isAudioBook, audioDefault: audioDefault)) {
+                        let pitchDefault = shown.value.defaultAudioPitch
+                        let isAudioBook = viewModel.isAudioBook
+                        Button(BookSettingsWording.resetButtonTitle(
+                            isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault
+                        )) {
                             viewModel.resetToGlobalSettings()
                         }
-                        .accessibilityLabel(BookSettingsWording.resetLabel(isAudioBook: viewModel.isAudioBook, audioDefault: audioDefault))
-                        .accessibilityHint(BookSettingsWording.resetHint(isAudioBook: viewModel.isAudioBook, audioDefault: audioDefault))
+                        .accessibilityLabel(BookSettingsWording.resetLabel(
+                            isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault
+                        ))
+                        .accessibilityHint(BookSettingsWording.resetHint(
+                            isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault
+                        ))
                     }
                 }
             }
@@ -1296,6 +1315,38 @@ struct BookVoicePickerView: View {
         Binding(
             get: { viewModel.audioSpeed },
             set: { viewModel.setAudioSpeed($0) }
+        )
+    }
+
+    /// An audiobook's pitch (FR81), set with one slider under its speed's
+    /// and on the same steps, which VoiceOver reads as it reads that one:
+    /// "Audio pitch, 1.25 times pitch", then the step as its hint. The pitch
+    /// shown above it is for the eye alone.
+    private var audioPitchSlider: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // The pitch for the eye; VoiceOver hears it once, as the
+            // slider's value.
+            Text(ReaderViewWording.pitchShown(AudioPitch.visibleLabel(for: viewModel.audioPitch)))
+                .accessibilityHidden(true)
+
+            HintedSlider(
+                value: audioPitchBinding,
+                range: AudioPitch.range,
+                step: AudioPitch.step,
+                label: BookSettingsWording.audioPitchLabel,
+                spokenValue: AudioPitch.spokenLabel(for: viewModel.audioPitch),
+                hint: AudioPitch.stepHint(AudioPitch.step)
+            )
+        }
+    }
+
+    /// The binding behind the audio pitch slider: writes go through
+    /// `setAudioPitch(_:)`, which snaps, clamps, applies, saves, and
+    /// announces the pitch. Internal so hosted tests can drive it.
+    var audioPitchBinding: Binding<Double> {
+        Binding(
+            get: { viewModel.audioPitch },
+            set: { viewModel.setAudioPitch($0) }
         )
     }
 
@@ -1399,6 +1450,13 @@ enum BookSettingsWording {
         InterfaceText.line("bookSettings.audioSpeedLabel", "Audio speed")
     }
 
+    /// The audiobook pitch slider's label, which VoiceOver reads before the
+    /// pitch: "Audio pitch, 1.25 times pitch" (FR81).
+    static var audioPitchLabel: String {
+        // Translators: Label of an audiobook's pitch slider, under its speed slider; VoiceOver reads it before the pitch. The pitch is the recording's own, raised or lowered.
+        InterfaceText.line("bookSettings.audioPitchLabel", "Audio pitch")
+    }
+
     // MARK: Saving and resetting
 
     /// The sheet's Save to Global Settings button's title, for a text book
@@ -1420,43 +1478,50 @@ enum BookSettingsWording {
         InterfaceText.line("bookSettings.saveAsDefaultsHint", "Updates the default voice, speed, and pitch for every book without settings of its own.")
     }
 
-    /// What VoiceOver calls the save buttons: an audiobook's names the one
-    /// setting it copies, a text book's is `saveAsDefaultsLabel` (FR71).
+    /// What VoiceOver calls the save buttons: an audiobook's names the two
+    /// settings it copies (FR81), a text book's is `saveAsDefaultsLabel`
+    /// (FR71).
     static func saveLabel(isAudioBook: Bool) -> String {
         isAudioBook
-            // Translators: What VoiceOver calls the buttons that save an audiobook's speed as the speed for every audiobook.
-            ? InterfaceText.line("bookSettings.saveAsDefaultsLabel.audio", "Save this book's audio speed as the global default")
+            // Translators: What VoiceOver calls the buttons that save an audiobook's speed and pitch as the ones for every audiobook.
+            ? InterfaceText.line("bookSettings.saveAsDefaultsLabel.speedAndPitch", "Save this book's audio speed and pitch as the global defaults")
             : saveAsDefaultsLabel
     }
 
     /// The save buttons' hint, and the bar's tooltip: an audiobook's says
-    /// what saving does to its speed, a text book's is `saveAsDefaultsHint`.
+    /// what saving does to its speed and pitch, a text book's is
+    /// `saveAsDefaultsHint`.
     static func saveHint(isAudioBook: Bool) -> String {
         isAudioBook
-            // Translators: Hint and tooltip of the buttons that save an audiobook's speed as the speed for every audiobook without a speed of its own.
-            ? InterfaceText.line("bookSettings.saveAsDefaultsHint.audio", "Updates the default audio speed for every audiobook without a speed of its own.")
+            // Translators: Hint and tooltip of the buttons that save an audiobook's speed and pitch as the ones for every audiobook without its own.
+            ? InterfaceText.line("bookSettings.saveAsDefaultsHint.speedAndPitch", "Updates the default audio speed and pitch for every audiobook without settings of its own.")
             : saveAsDefaultsHint
     }
 
     /// The sheet's Reset button's title: an audiobook's "Reset to Normal
-    /// Speed", or a text book's "Reset to Global Settings".
+    /// Speed and Pitch", or a text book's "Reset to Global Settings".
     ///
-    /// An audiobook's says "Normal Speed" while the global audio speed is
-    /// the normal one, and "Global Settings" once it is another (FR71),
-    /// since it then sets the book to that.
-    static func resetButtonTitle(isAudioBook: Bool, audioDefault: Double = AudioSpeed.normal) -> String {
-        resetsToNormalSpeed(isAudioBook: isAudioBook, audioDefault: audioDefault)
-            // Translators: Button of an audiobook's own settings sheet that sets its speed back to normal.
-            ? InterfaceText.line("bookSettings.resetButtonTitle.normal", "Reset to Normal Speed")
-            // Translators: Button of a book's own settings sheet that removes its own voice, speed and pitch, or an audiobook's own speed, once the speed for every audiobook is not the normal one.
+    /// An audiobook's says "Normal Speed and Pitch" while the global audio
+    /// speed (`audioDefault`) and pitch (`pitchDefault`) are the normal ones,
+    /// and "Global Settings" once either is another (FR71, FR81), since it
+    /// then sets the book to that.
+    static func resetButtonTitle(
+        isAudioBook: Bool,
+        audioDefault: Double = AudioSpeed.normal,
+        pitchDefault: Double = AudioPitch.normal
+    ) -> String {
+        resetsToNormal(isAudioBook: isAudioBook, audioDefault: audioDefault, pitchDefault: pitchDefault)
+            // Translators: Button of an audiobook's own settings sheet that sets its speed and pitch back to normal.
+            ? InterfaceText.line("bookSettings.resetTitle.normalSpeedAndPitch", "Reset to Normal Speed and Pitch")
+            // Translators: Button of a book's own settings sheet that removes its own voice, speed and pitch, or an audiobook's own speed and pitch, once the speed or pitch for every audiobook is not the normal one.
             : InterfaceText.line("bookSettings.resetButtonTitle.global", "Reset to Global Settings")
     }
 
-    /// Whether an audiobook's reset goes to the normal speed: it is an
-    /// audiobook, and the global audio speed (`audioDefault`) is the normal
-    /// one, so the book's reset is that of earlier releases.
-    private static func resetsToNormalSpeed(isAudioBook: Bool, audioDefault: Double) -> Bool {
-        isAudioBook && AudioSpeed.normalized(audioDefault) == AudioSpeed.normal
+    /// Whether an audiobook's reset goes to the normal speed and pitch: it
+    /// is an audiobook, and the global audio speed (`audioDefault`) and pitch
+    /// (`pitchDefault`) are the normal ones.
+    private static func resetsToNormal(isAudioBook: Bool, audioDefault: Double, pitchDefault: Double) -> Bool {
+        isAudioBook && AudioSpeed.normalized(audioDefault) == AudioSpeed.normal && !AudioPitch.isShifted(pitchDefault)
     }
 
     /// The VoiceOver label of a text book's Reset to Global Settings.
@@ -1472,23 +1537,33 @@ enum BookSettingsWording {
     }
 
     /// What VoiceOver calls the sheet's Reset button: an audiobook's "Reset
-    /// to normal audio speed", or a text book's `resetToDefaultsLabel`.
-    static func resetLabel(isAudioBook: Bool, audioDefault: Double = AudioSpeed.normal) -> String {
+    /// to normal audio speed and pitch", or a text book's
+    /// `resetToDefaultsLabel`.
+    static func resetLabel(
+        isAudioBook: Bool,
+        audioDefault: Double = AudioSpeed.normal,
+        pitchDefault: Double = AudioPitch.normal
+    ) -> String {
         guard isAudioBook else { return resetToDefaultsLabel }
-        return resetsToNormalSpeed(isAudioBook: true, audioDefault: audioDefault)
-            // Translators: What VoiceOver calls the button that sets an audiobook's speed back to normal.
-            ? InterfaceText.line("bookSettings.resetLabel", "Reset to normal audio speed")
-            // Translators: What VoiceOver calls the button that removes an audiobook's own speed, so it plays at the speed for every audiobook, which is not the normal one.
-            : InterfaceText.line("bookSettings.resetLabel.global", "Reset this book's audio speed to the global default")
+        return resetsToNormal(isAudioBook: true, audioDefault: audioDefault, pitchDefault: pitchDefault)
+            // Translators: What VoiceOver calls the button that sets an audiobook's speed and pitch back to normal.
+            ? InterfaceText.line("bookSettings.resetLabel.normalSpeedAndPitch", "Reset to normal audio speed and pitch")
+            // Translators: What VoiceOver calls the button that removes an audiobook's own speed and pitch, so it plays at the ones for every audiobook, which are not both the normal ones.
+            : InterfaceText.line("bookSettings.resetLabel.globalSpeedAndPitch", "Reset this book's audio speed and pitch to the global defaults")
     }
 
-    /// The sheet's Reset button's hint: an audiobook's names the speed it
-    /// resets to, a text book's is `resetToDefaultsHint`.
-    static func resetHint(isAudioBook: Bool, audioDefault: Double = AudioSpeed.normal) -> String {
-        isAudioBook
-            // Translators: Hint of the button that sets an audiobook's speed back to the speed for every audiobook. %@ names that speed, such as "1.0 times speed".
-            ? InterfaceText.line("bookSettings.resetHint", "Resets this book to \(AudioSpeed.spokenLabel(for: audioDefault))")
-            : resetToDefaultsHint
+    /// The sheet's Reset button's hint: an audiobook's names the speed and
+    /// pitch it resets to, a text book's is `resetToDefaultsHint`.
+    static func resetHint(
+        isAudioBook: Bool,
+        audioDefault: Double = AudioSpeed.normal,
+        pitchDefault: Double = AudioPitch.normal
+    ) -> String {
+        guard isAudioBook else { return resetToDefaultsHint }
+        let speed = AudioSpeed.spokenLabel(for: audioDefault)
+        let pitch = AudioPitch.spokenLabel(for: pitchDefault)
+        // Translators: Hint of the button that sets an audiobook's speed and pitch back to the ones for every audiobook. %1$@ names that speed, such as "1.0 times speed"; %2$@ names that pitch, such as "1.0 times pitch".
+        return InterfaceText.line("bookSettings.resetHint.speedAndPitch", "Resets this book to \(speed), \(pitch)")
     }
 
     /// What VoiceOver is told once a text book's reset has run; it names
@@ -1886,6 +1961,11 @@ enum ReaderViewWording {
         // Translators: Heading of the group in an audiobook's own settings sheet that holds its speed.
         InterfaceText.line("readerView.audioSpeedHeading", "Audio Speed")
     }
+    /// The heading of the audio pitch group, under the speed's (FR81).
+    static var audioPitchHeading: String {
+        // Translators: Heading of the group in an audiobook's own settings sheet that holds its pitch, under the group of its speed.
+        InterfaceText.line("readerView.audioPitchHeading", "Audio Pitch")
+    }
     /// The language filter's title.
     static var languageTitle: String {
         // Translators: Title of the voice sheet's menu that limits the voices listed to one language.
@@ -1953,7 +2033,7 @@ enum ReaderViewWording {
     }
     /// The pitch caption: "Pitch: 1.0".
     static func pitchShown(_ pitch: String) -> String {
-        // Translators: Caption above the voice sheet's pitch slider. %@ is the pitch, such as 1.0x.
+        // Translators: Caption above the pitch slider of a book's own settings sheet: the voice's pitch, or an audiobook's own. %@ is the pitch, such as 1.0x.
         InterfaceText.line("readerView.pitchShown", "Pitch: \(pitch)")
     }
     /// The pitch group's heading, the slider's label, and what VoiceOver calls it.

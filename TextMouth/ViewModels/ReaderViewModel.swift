@@ -419,6 +419,11 @@ final class ReaderViewModel: ObservableObject {
     /// by `AudioSpeed.normalized(_:)`; change it through `setAudioSpeed(_:)`.
     @Published var audioSpeed: Double = AudioSpeed.normal
 
+    /// An audiobook's pitch, a multiple of its recording's (FR81), separate
+    /// from the voice's pitch. Always a value returned by
+    /// `AudioPitch.normalized(_:)`; change it through `setAudioPitch(_:)`.
+    @Published var audioPitch: Double = AudioPitch.normal
+
     /// Current text transformation for mapping modified<->original offsets.
     /// Accessed from Playback extension when speaking chapters.
     var currentTransformation: TextTransformation?
@@ -948,8 +953,12 @@ final class ReaderViewModel: ObservableObject {
             setupAudioCallbacks()
             // Audio books keep their multiplier in `localWPM`. Restore it
             // clamped and snapped, exactly as the player and estimates use it;
-            // a book with none follows the global default (FR71).
+            // a book with none follows the global default (FR71). The pitch,
+            // kept in `localPitch`, likewise (FR81): the player keeps it for
+            // every file it loads.
             audioSpeed = book.effectiveAudioSpeed(fallback: settingsViewModel.defaultAudioSpeed)
+            audioPitch = book.effectiveAudioPitch(fallback: settingsViewModel.defaultAudioPitch)
+            audioPlaybackService.setPitch(audioPitch)
         }
 
         loadContent()
@@ -1542,9 +1551,18 @@ final class ReaderViewModel: ObservableObject {
                 // The next timer will pick up the new value automatically.
                 // Re-apply per-book overrides (they take priority over global)
                 self.applyLocalSpeechOverrides()
-                // An audiobook with no speed of its own takes a new global
-                // audio speed, as a text book takes a new global speed (FR71).
-                self.applyAudioSpeedOfTheBook()
+                // An audiobook with no speed or pitch of its own takes a new
+                // global one, as a text book takes a new global speed (FR71,
+                // FR81).
+                self.applyAudioSettingsOfTheBook()
+                // Its sheets name the global audio speed and pitch a Reset
+                // goes to, which can change while the book's own settings
+                // stay as they are, so nothing of the reader's changed: it
+                // announces a change for them to read again, and each redraws
+                // only if what it shows changed (`ReaderSnapshot`, FU34).
+                if self.isAudioBook {
+                    self.objectWillChange.send()
+                }
             }
             .store(in: &cancellables)
 

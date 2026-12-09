@@ -82,13 +82,15 @@ extension ReaderViewModel {
     ///
     /// Audio books store their playback multiplier in `localWPM`, so their
     /// saved speed must never reach the speech engine: 1.25 would clamp to
-    /// the 50 WPM minimum and make "Where Am I?" speak at a crawl. Voice and
-    /// pitch mean the same thing for every format and are still applied.
+    /// the 50 WPM minimum and make "Where Am I?" speak at a crawl. Their
+    /// `localPitch` is their audio's pitch (FR81), which must not reach it
+    /// either: "Where Am I?" speaks in the voice's own pitch. A voice means
+    /// the same thing for every format and is still applied.
     func applyLocalSpeechOverrides() {
         if !isAudioBook, let localWPM = book.localWPM {
             speechService.setSpeedRealtime(localWPM)
         }
-        if let localPitch = book.localPitch {
+        if !isAudioBook, let localPitch = book.localPitch {
             speechService.setPitchRealtime(localPitch)
         }
         // Found without making the main thread wait long on a speech service that does not answer; a voice it names
@@ -126,16 +128,17 @@ extension ReaderViewModel {
     }
 
     /// Copy this book's own settings to the global ones: a text book's voice,
-    /// speed, and pitch, or an audiobook's speed (`BookGlobalDefaults`, the
-    /// one rule for both kinds, FR71).
+    /// speed, and pitch, or an audiobook's speed and pitch
+    /// (`BookGlobalDefaults`, the one rule for both kinds, FR71, FR81).
     ///
     /// VoiceOver hears that the settings were applied, not that they were
     /// saved (TODO A09): the settings model saves them to config.json itself,
     /// and a save that fails is reported to `PersistenceFailureCenter`, whose
     /// banner in the Library window announces it, so no second message is
     /// needed here. An audiobook's announcement names the global audio speed
-    /// afterwards (FR71): the book's own, now saved, or, for a book that
-    /// keeps none and so had nothing to save, the speed it already follows.
+    /// and pitch afterwards (FR71, FR81): the book's own, now saved, or, for
+    /// one it keeps none of and so had nothing to save, the one it already
+    /// follows.
     func saveSettingsToGlobal() {
         // An audiobook's multiplier is never copied into the words-a-minute
         // setting: the rule puts it in the audio default beside it.
@@ -145,7 +148,10 @@ extension ReaderViewModel {
         // none of (`ReaderSnapshot`).
         objectWillChange.send()
         announceToVoiceOver(isAudioBook
-            ? VoiceAndSpeedWording.defaultAudioSpeed(AudioSpeed.spokenLabel(for: settingsViewModel.defaultAudioSpeed))
+            ? VoiceAndSpeedWording.defaultAudioSettings(
+                speed: AudioSpeed.spokenLabel(for: settingsViewModel.defaultAudioSpeed),
+                pitch: AudioPitch.spokenLabel(for: settingsViewModel.defaultAudioPitch)
+            )
             : VoiceAndSpeedWording.appliedAsGlobalDefaults)
     }
 
@@ -165,10 +171,12 @@ extension ReaderViewModel {
             pitch: nil
         )
         if isAudioBook {
-            // The book follows the global speed again (FR71).
-            audioSpeed = settingsViewModel.defaultAudioSpeed
-            audioPlaybackService.setSpeed(audioSpeed)
-            announceToVoiceOver(VoiceAndSpeedWording.audioSpeedReset(to: AudioSpeed.spokenLabel(for: audioSpeed)))
+            // The book follows the global speed and pitch again (FR71, FR81).
+            applyAudioSettingsOfTheBook()
+            announceToVoiceOver(VoiceAndSpeedWording.audioSettingsReset(
+                speed: AudioSpeed.spokenLabel(for: audioSpeed),
+                pitch: AudioPitch.spokenLabel(for: audioPitch)
+            ))
             return
         }
         // Apply global settings: the book keeps none of its own now.
@@ -198,31 +206,38 @@ extension ReaderViewModel {
     /// book's own settings change under it: the settings its record held,
     /// taken as the book opened (`takeNewerRecordedState(_:)`, risk 2), which
     /// may clear one the reader opened with. An audiobook takes its own
-    /// speed, or the global one, as the reader takes it when it opens.
+    /// speed and pitch, or the global ones, as the reader takes them when it
+    /// opens.
     func applySpeechSettingsOfTheBook() {
         if isAudioBook {
-            applyAudioSpeedOfTheBook()
+            applyAudioSettingsOfTheBook()
             return
         }
         applyGlobalSpeechSettingsWhereTheBookKeepsNone()
         applyLocalSpeechOverrides()
     }
 
-    /// Gives an audiobook's reader and player the speed the book plays at:
-    /// its own, or the global audio speed when it keeps none (FR71). It runs
-    /// when the book's own settings change under the reader, and whenever
-    /// the global settings change, so an open audiobook that follows the
-    /// global speed takes a new one at once (a Save to Global Settings in
-    /// another window, or an edit of config.json), as an open text book
-    /// takes a new global speed; a book with a speed of its own keeps it.
-    /// Nothing is announced: the window that changed the speed says so. A
-    /// text book has no audio speed.
-    func applyAudioSpeedOfTheBook() {
+    /// Gives an audiobook's reader and player the speed and pitch the book
+    /// plays at: its own, or the global audio speed or pitch when it keeps
+    /// none (FR71, FR81). It runs when the book's own settings change under
+    /// the reader, on a Reset, and whenever the global settings change, so
+    /// an open audiobook that follows the global speed takes a new one at
+    /// once (a Save to Global Settings in another window, or an edit of
+    /// config.json), as an open text book takes a new global speed; a book
+    /// with a speed of its own keeps it, and the pitch likewise. Nothing is
+    /// announced: whatever changed them says so. A text book has neither.
+    func applyAudioSettingsOfTheBook() {
         guard isAudioBook else { return }
         let speed = book.effectiveAudioSpeed(fallback: settingsViewModel.defaultAudioSpeed)
-        guard speed != audioSpeed else { return }
-        audioSpeed = speed
-        audioPlaybackService.setSpeed(speed)
+        if speed != audioSpeed {
+            audioSpeed = speed
+            audioPlaybackService.setSpeed(speed)
+        }
+        let pitch = book.effectiveAudioPitch(fallback: settingsViewModel.defaultAudioPitch)
+        if pitch != audioPitch {
+            audioPitch = pitch
+            audioPlaybackService.setPitch(pitch)
+        }
     }
 
     /// Whether this book has local voice/speed/pitch overrides
@@ -409,19 +424,20 @@ enum VoiceAndSpeedWording {
         InterfaceText.line("voiceAndSpeed.appliedAsGlobalDefaults", "Settings applied as global defaults")
     }
 
-    /// Said after Save to Global Settings for an audiobook (FR71): the speed
-    /// every audiobook without a speed of its own plays at afterwards,
-    /// "Default audio speed: 1.5 times speed".
-    static func defaultAudioSpeed(_ speed: String) -> String {
-        // Translators: Announcement after an audiobook's speed was saved as the speed for every audiobook without a speed of its own. %@ is that speed as VoiceOver says it, such as "1.5 times speed".
-        InterfaceText.line("voiceAndSpeed.defaultAudioSpeed", "Default audio speed: \(speed)")
+    /// Said after Save to Global Settings for an audiobook (FR71, FR81): the
+    /// speed and pitch every audiobook without its own plays at afterwards,
+    /// "Default audio settings: 1.5 times speed, 1.0 times pitch".
+    static func defaultAudioSettings(speed: String, pitch: String) -> String {
+        // Translators: Announcement after an audiobook's own speed and pitch were saved as the ones every audiobook without its own plays at. %1$@ is that speed as VoiceOver says it, such as "1.5 times speed"; %2$@ is that pitch, such as "1.0 times pitch".
+        InterfaceText.line("voiceAndSpeed.defaultAudioSettings", "Default audio settings: \(speed), \(pitch)")
     }
 
-    /// Said after an audiobook's speed goes back to the normal one: "Audio
-    /// speed reset to 1.0 times speed".
-    static func audioSpeedReset(to speed: String) -> String {
-        // Translators: Announcement after an audiobook's speed returned to normal. %@ is the speed as VoiceOver says it, such as "1.0 times speed".
-        InterfaceText.line("voiceAndSpeed.audioSpeedReset", "Audio speed reset to \(speed)")
+    /// Said after an audiobook's Reset: the speed and pitch it plays at
+    /// afterwards, the global ones (FR71, FR81), "Audio settings reset to
+    /// 1.5 times speed, 1.0 times pitch".
+    static func audioSettingsReset(speed: String, pitch: String) -> String {
+        // Translators: Announcement after an audiobook's own speed and pitch were removed, so it plays at the speed and pitch every audiobook without its own plays at, which may not be the normal ones. %1$@ is that speed as VoiceOver says it, such as "1.5 times speed"; %2$@ is that pitch, such as "1.0 times pitch".
+        InterfaceText.line("voiceAndSpeed.audioSettingsReset", "Audio settings reset to \(speed), \(pitch)")
     }
 
     /// Said after a skipped section is included again.
