@@ -30,7 +30,7 @@ It is the main area of the screen, about twelve lines by default (see Settings f
 
 - The sentence being spoken has a yellow background, for sight; it changes nothing VoiceOver reads and moves no focus.
 - While the book plays, the highlight moves with the speech once a second and the text scrolls to keep it in view.
-  It holds still while VoiceOver's focus is in the text, unless Follow in Braille is on, and for 5 seconds after you scroll the text with a finger.
+  It holds still while VoiceOver's focus is in the text, unless Move VoiceOver to the spoken paragraph is on (see Settings for the reader, below), and for 5 seconds after you scroll the text with a finger.
 - While the book plays, a new passage replaces the text about every 10 seconds, under the same rules.
 
 ## Book Actions and the Sleep Timer
@@ -66,7 +66,6 @@ Plain text, until you choose, is the text described under Book content above.
   The sentence being spoken has a light background and the word a darker one with an underline, so they differ without color, in light and dark mode and with Increase Contrast.
   They move with the speech, and the text scrolls to keep them in view.
   While VoiceOver is in the text, and for 5 seconds after you scroll it, the text holds still: it neither scrolls nor loads another chapter or another part of this one, and the highlights move on only while the speech stays in the part shown.
-  Unlike the plain text, it holds still even with Follow in Braille on.
 - Hidden removes Book content from the screen, so Play's row comes first.
   Nothing else moves, and VoiceOver stays on Show text as.
 - When the book names its language, each paragraph and heading says it, so VoiceOver reads the book in a voice for that language.
@@ -81,22 +80,57 @@ Plain text, until you choose, is the text described under Book content above.
 - If the page can't be shown, it says "Formatted text can't be shown." under Book content, and if its highlight can't follow the speech in a chapter, "Formatted text can't follow the speech in this chapter."
   The book goes on playing, and Plain text shows it as before.
 
-Not yet built (FR78): settings to move VoiceOver with the speech and to play from where VoiceOver is, so that today only the speech moves the highlight, never VoiceOver.
-A long chapter shows a window of up to 200,000 characters around the place, without Previous part and Next part buttons.
-Links, a book's own style and markup, and show notes in the page come in later phases.
-The formatted text has not yet been tried on an iPhone with VoiceOver, so these are still to be checked by hand:
-- whether the text holds still while VoiceOver is in it;
-- whether a double tap on a paragraph plays from it, and a two-finger double tap plays and pauses from inside the text;
-- whether Go to Spoken Passage puts VoiceOver on the paragraph;
-- how many swipes it takes to go from the text to Play in a long chapter.
+How the text follows the speech, and a long chapter's parts, are in the next section.
+A book's own style and markup, links, and show notes in the page come in later phases (FR78).
+
+## Following the speech, and a long chapter's parts
+<!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: B58, FR78 -->
+
+In the formatted text, three settings under Reading in Settings decide how it follows the speech (see Settings for the reader, below).
+By default the text holds still while VoiceOver is in it, and nothing but the highlight follows the speech.
+
+- With Move VoiceOver to the spoken paragraph on, the text does not hold still for the speech: it scrolls, or loads the chapter or part the speech has reached, and VoiceOver goes with it to each new paragraph.
+  Your own scroll still holds it for 5 seconds.
+  It never brings VoiceOver into the text from outside it, and once VoiceOver leaves the text nothing brings it back.
+- With Play from VoiceOver's place on, the book paused, and VoiceOver on a paragraph of the formatted text, VoiceOver's two-finger double tap plays from the start of that paragraph.
+  On the paragraph where the speech stopped, it plays on from where it stopped.
+  Anywhere else it plays or pauses as it always does, and while the book plays it pauses it.
+  The Play button, the lock screen, and a headphone's button play as before, from where the speech stopped.
+
+A chapter of more than 200,000 characters shows one part of it at a time, whole paragraphs where it can, and every part of it can be reached.
+A part that does not begin the chapter starts with a button, Previous part, and one that does not end it ends with Next part.
+VoiceOver reads each as "Previous part, button", and a double tap shows the part before or after.
+After Next part, VoiceOver is on the new part's first paragraph.
+After Previous part, it is on the new part's last paragraph, so you read on backward.
+The text then holds still, as it does for your own scroll, while VoiceOver is in the part and for 5 seconds after, and goes back to the speech after that.
+A chapter just over the limit can end in a short last part.
+
+Today's limits:
+- On the iPhone's VoiceOver, the formatted text says "Current location" by itself each time the speech reaches another paragraph, about every 6 seconds, wherever VoiceOver is.
+  It was heard in a test in the simulator, not yet on a phone.
+  It comes from the mark that tells VoiceOver which paragraph is spoken (B58); its fix awaits your choice.
+- Tried only in the simulator, with Xcode's VoiceOver service, which cannot press a paragraph or a part button or make the two-finger double tap, so these are still to be checked by hand on a phone:
+  - a double tap on a paragraph playing from it;
+  - a two-finger double tap from inside the text with Play from VoiceOver's place on;
+  - a double tap on Next part putting VoiceOver on the new part's first paragraph;
+  - how many swipes it takes to go from the text to Play in a long chapter.
 
 ## Settings for the reader
-<!-- id: iphone-reader-settings; keys: Book content height, Short, Medium, Tall, Hide skip buttons, Shake to restart the timer; src: TextMouth/Phone/PhoneBookContentHeight.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneDefaults.swift -->
+<!-- id: iphone-reader-settings; keys: Book content height, Short, Medium, Tall, Hide skip buttons, Shake to restart the timer, Follow in Braille, Reading; src: TextMouth/Phone/PhoneBookContentHeight.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneDefaults.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
 
-Settings has three rows for the reader:
+Settings has these rows for the reader, the first five under Reading:
+- Move VoiceOver to the spoken paragraph, off.
+  While VoiceOver is in the book's text, it moves on with the speech: in the formatted text, VoiceOver goes to each new paragraph; in the plain text, the text moves on under VoiceOver, as the switch's earlier name, Follow in Braille, did.
+  Once VoiceOver leaves the text, it stays where you put it.
+  Until you set it, it keeps what Follow in Braille was left at.
+- Highlight each word, on: the formatted text marks the word being spoken as well as its sentence.
+- Play from VoiceOver's place, off: see Show text as, above.
+  Its hint is "While the book is paused and VoiceOver is in formatted text, a two-finger double tap plays from VoiceOver's paragraph."
 - Book content height, Short, Medium, or Tall: about 6, 12, or 18 lines of text, Medium until you choose, and never more than 55% of the screen.
-- Hide skip buttons from VoiceOver, under Reading.
+- Hide skip buttons from VoiceOver.
 - Shake to restart the timer, under Sleep Timer.
+
+This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight each word and Play from VoiceOver's place travel in config.json (see [Settings](settings.md#formatted-text-following-the-speech)).
 
 ## Go To's value
 <!-- id: iphone-reader-go-to-value; keys: page, time, Go To; src: TextMouth/Phone/PhoneReaderControls.swift -->

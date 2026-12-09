@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 The rest of the iPhone interface is in [The iPhone interface: announcements, text, sheets, and search](platforms-phone-interface.md); what VoiceOver reads here is in [The reader on the iPhone](../user/reader-on-iphone.md).
 
 ## Book Actions, the timer control, and the skips
-<!-- id: phone-book-actions-timer; keys: FR54, FR55, Book Actions, Sleep Timer, Reset Timer, skips, focusTarget, playRow; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSleepTimerWatcher.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneControl.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
+<!-- id: phone-book-actions-timer; keys: FR54, FR55, Book Actions, Sleep Timer, Reset Timer, skips, focusTarget, playRow; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSleepTimerWatcher.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneControl.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
 
 - Play's row is Skip backward, Play, Skip forward (`PhoneReaderControl.playRow`), left to right and in VoiceOver's order.
   - Play is adjustable (`PhoneControlAdjustment.move`: up moves forward by the navigation unit, down back) and offers no actions.
@@ -35,4 +35,9 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
 - Go to Spoken Passage (`PhoneBookActionCommand.goToSpokenPassage`), offered for a text book, follows Export this book in Book Actions as the first command that opens no sheet (`PhoneReaderView.bookActionsMenu`), and goes to `ReaderViewModel.goToSpokenPassage`, as the Mac's Navigate menu does.
   `PhoneReaderModel.goToSpokenPassage` waits `PhoneFocusPolicy.screenChangedDelay` (0.35 seconds) first, for the same book: a layout change asked for while the menu closes loses to the system's return of focus to the menu's button (`PhoneFocusRequests`).
   In plain text or Hidden it says "Go to Spoken Passage works in formatted text."
+- The magic tap, VoiceOver's two-finger double tap, reaches `PhoneSession.performMagicTap` (FR78), from `MagicTapWindow` and `TextMouthAppDelegate`, after the recording screen and the audio editor have had their turn.
+  - With nothing audible (`audible`, the reader heard now, the one listened to behind the book on screen first), a loaded reader on screen, and Play from VoiceOver's place on, it plays from the paragraph VoiceOver is on (`ReaderViewModel.playFromVoiceOverPlace()`).
+    It plays by Listen from Here's way in (`PhoneReaderModel.listen`), so the book counts as opened.
+  - At any other time it is `togglePlayPauseFromAnywhere()`: it pauses what is audible, or plays the book on screen or the book in reach.
+  - Only the gesture asks, since it is made wherever VoiceOver is; the remote commands, the lock screen, and the Library's Play button play as before.
 - Go To's value is the page at the place and the time there (`goToValue`: "Page 112 of 300, 1:02:03"), read when VoiceOver asks and never announced as it changes.

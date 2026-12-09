@@ -28,8 +28,9 @@ The area doesn't scroll to the reading position, so in a long chapter the text b
 Book content can show the chapter as a page that keeps its paragraphs, headings, and page breaks, in place of the plain text.
 VoiceOver reads it as a web area named Book content, one element to a paragraph, with the headings on its rotor; a page break reads as "Page 12, page break".
 The sentence being spoken has a light background and the word a darker one with an underline, so they differ without color.
-The page follows the speech, but never moves VoiceOver: while VoiceOver or the keyboard is in the page it neither scrolls nor loads another chapter or another part of this one, though the highlights move on while the speech stays in the part shown.
+The page follows the speech, and moves VoiceOver only if you ask: while VoiceOver or the keyboard is in the page it neither scrolls nor loads another chapter or another part of this one, though the highlights move on while the speech stays in the part shown.
 It also holds still for 5 seconds after you scroll it.
+Three settings change this (see [Formatted text: following the speech](#formatted-text-following-the-speech), below).
 
 The View menu's Show Text As submenu chooses the way, for every reader window and every book: Formatted Text, Plain Text, or Hidden.
 It is disabled except in the reader window of a text book.
@@ -49,16 +50,41 @@ The choice is kept on this Mac, and config.json doesn't carry it.
   It has no key until you give it one in Settings, under Shortcuts.
   In plain text or Hidden, it says "Go to Spoken Passage works in formatted text."
 - With the book paused, double clicking a paragraph, or pressing it with VoiceOver, plays from its start.
+  Play from VoiceOver's place plays from VoiceOver's paragraph with the Play / Pause key (see below).
 - When the book names its language, each paragraph and heading says it, so VoiceOver reads it in a voice for that language; a book that names none says none.
 - If the page can't be shown, the view says "Formatted text can't be shown." and Plain Text shows the book as before.
   If its highlight can't follow the speech in a chapter, it says "Formatted text can't follow the speech in this chapter." and the book goes on playing.
 
 Limits today (FR78):
-- A chapter longer than 200,000 characters shows a window of whole paragraphs around the place, with no Previous part and Next part buttons.
 - Control-Tab into the plain text moves VoiceOver only: with VoiceOver off, it does nothing there, since the Tab key never stops on the plain text.
-- The formatted text knows where the keyboard is, which is where VoiceOver is while "Synchronize keyboard focus and VoiceOver cursor", in VoiceOver Utility's Navigation settings, is on, as it is by default.
-  With it off, the page may scroll under VoiceOver, and Control-Tab from Play after you moved VoiceOver there by hand may go to Play again; press it once more to go into the text.
-- Not built yet: settings to move VoiceOver with the speech and to play from where VoiceOver is, a setting for how much of the book the page shows, the book's own style and markup, links, and show notes.
+- The page shows paragraphs, headings, and page breaks only: lists, tables, and emphasis, a book's own style and markup, links, and show notes come in later phases, and a setting for how much of the book the page shows later still.
+- A switch of Show Text As, Control-Tab, or Go to Spoken Passage made while the page is still loading puts the keyboard in the text when the page is ready, unless you have moved on in between: with Control-Tab to the playback controls, to another window, or to a view outside the text.
+  A move from one of the reader's own controls to another, with Tab or a click, is not noticed, and the keyboard still goes into the text.
+  Control-Tab pressed twice during a load goes in, and then out again.
+
+## Formatted text: following the speech
+<!-- id: reader-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, Highlight each word, Previous part, Next part, long chapter, Return, VO-Space; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift -->
+
+Three checkboxes in the Playback tab's Formatted Text group decide how the formatted text follows the speech (see [Settings](settings.md#formatted-text-following-the-speech)).
+
+- Highlight each word, on, paints the word as well as the sentence.
+- Move VoiceOver to the spoken paragraph, off, lets the text move under VoiceOver while it is in the page, and takes VoiceOver to each paragraph the speech reaches.
+  The page's own focus moves, and the keyboard is never taken from where it is: VoiceOver outside the page is not brought in, and once it leaves, it stays where you put it.
+  Your own scroll still holds the page for 5 seconds.
+- Play from VoiceOver's place, off, has the Play / Pause key, and Play / Pause in the Playback menu, play from the start of the paragraph VoiceOver is on, while the book is paused and VoiceOver is in the formatted text.
+  Where speech stopped is the place if VoiceOver is on that paragraph, or not in the text.
+  The Play button, the media keys, and the other ways to play start where the speech stopped.
+
+Both settings read where the keyboard is, since the page knows no more of VoiceOver.
+That is where VoiceOver is only while "Synchronize keyboard focus and VoiceOver cursor", in VoiceOver Utility's Navigation settings, is on, as it is by default.
+With it off and VoiceOver moved away by its own keys, Move VoiceOver may pull it back, and Play / Pause may play from a paragraph VoiceOver has left.
+
+A chapter of more than 200,000 characters shows one part at a time, whole paragraphs where it can, and every part of it can be reached.
+A part that does not begin the chapter starts with a Previous part button, and one that does not end it ends with a Next part button.
+Return presses the one the keyboard is on, and so does VO-Space, which always works; Space alone is Play / Pause, as in the rest of the reader.
+After Next part the keyboard and VoiceOver are on the new part's first paragraph, and after Previous part on its last, so you read on backward.
+The part then holds still, as your own scroll does, while the keyboard is in it and for 5 seconds after, and goes back to the speech after that.
+A chapter just over the limit can end in a short last part.
 
 ## Books in a library in the cloud
 <!-- id: reader-books-library-cloud; keys: iCloud, download before opening, cloud download, files only in the cloud; src: TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Models/LibraryCloudWording.swift -->
