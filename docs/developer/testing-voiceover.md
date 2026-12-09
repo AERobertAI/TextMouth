@@ -33,11 +33,11 @@ Not done: a Mac test with a book open, so that VoiceOver starts in the book, and
 The research page holds the runs and the times.
 
 ## The formatted text tests
-<!-- id: voiceover-tests-formatted-text; keys: FormattedTextVoiceOverUITests, formatted-hold, formatted-follow, Current location, B58, currentLocationWords, wordsWhereVoiceOverIs, requireSound; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/VoiceOverProbeRecord.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, Scripts/agents/runner_voiceover_probe.py; status: incomplete; issues: B58 -->
+<!-- id: voiceover-tests-formatted-text; keys: FormattedTextVoiceOverUITests, formatted-hold, formatted-follow, Current location, B58, currentLocationWords, wordsWhereVoiceOverIs, requireSound; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/VoiceOverProbeRecord.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, Scripts/agents/runner_voiceover_probe.py; status: incomplete; issues: B58, FU46 -->
 
-`FormattedTextVoiceOverUITests` has FR78 phase 2's two tests on the iPhone's formatted text, and phase 3's test of its structure.
+`FormattedTextVoiceOverUITests` has FR78 phase 2's two tests on the iPhone's formatted text, phase 3's test of its structure, and phase 4's test of a web link.
 They follow the probe's rules above, and the two of phase 2 press Play, which sounds, so they also need the runner's leave to sound; a run asks for both by hand: `"classes": ["FormattedTextVoiceOverUITests"]` and `"voiceover_probe": true`, through `github_run.run_remotely`.
-Each test writes its calls as `VOPROBE formatted-hold`, `VOPROBE formatted-follow`, or `VOPROBE formatted-structure` lines in `ios-ui.log`, which the result keeps whether the test passes, fails, or never ends.
+Each test writes its calls as `VOPROBE formatted-hold`, `VOPROBE formatted-follow`, `VOPROBE formatted-structure`, or `VOPROBE formatted-links` lines in `ios-ui.log`, which the result keeps whether the test passes, fails, or never ends.
 
 - `testVoiceOverStaysOnItsParagraphWhileTheBookPlays` (the hold test): the book is a chapter of twenty short paragraphs, each begun by a mark no other holds.
   With the settings as they start, VoiceOver is put on a paragraph far enough on that speech does not reach it, the book plays for 10 seconds, and VoiceOver is still on it.
@@ -51,9 +51,16 @@ Each test writes its calls as `VOPROBE formatted-hold`, `VOPROBE formatted-follo
   The test asserts only that VoiceOver reached every part and the end; the words are for a person to read.
   What the run on GitHub (48226300051) heard is in [the page](../architecture/formatted-text.md#what-voiceover-says-in-the-structure), and the run came before the checklist's box lost its name, so the next run should hear each item once.
   The service has no rotor, so VoiceOver's list and table commands are not tried.
+- `testADoubleTapOnALinkAsksUnderVoiceOver` (the links test): the book is one Markdown file with one web link, "the harbour site", to example.com.
+  VoiceOver moves forward to the link, at most 30 moves, and a double tap on the link asks the question; VoiceOver moves to Cancel, and a double tap on Cancel closes it.
+  The service has no press, so the test tries the element's own double tap, which with VoiceOver on presses what VoiceOver is on.
+  Open is never pressed, and the book never plays, so the test makes no sound and needs only the probe's leave.
+  It asserts that the question appeared with its title, that it closed, and that TextMouth stayed in front.
+  Run 48279232577 (iPhone 17, iOS 27.2) passed, and what VoiceOver said is in [the page](../architecture/formatted-text-links.md#web-links).
+  After Cancel VoiceOver was on the word before the link, and the test only records that (FU46).
 - `currentSpeech` gives only the last thing VoiceOver said, and while a book plays that may be "Current location", which names no element.
   So a test finds VoiceOver's place by moving: a move answered by "Current location" alone is read again by a move back and a move forward (`wordsWhereVoiceOverIs`), twice at most.
 - B58: the page's moves of `aria-current` make the iPhone's VoiceOver say "Current location" about once a paragraph, so the hold test's last assertion, that VoiceOver said nothing meanwhile, fails by name until the choice is made (question 83).
   The follow test passed on the second run, GitHub run 48164826408, after the tests stopped taking those words for a move.
   The first run, 48143715145, failed both on the unasked words.
-- The service moves VoiceOver and reads its words, and has no call for a double tap or the two-finger double tap, so a paragraph's press, a part button's press, and Play from VoiceOver's place stay hand checks.
+- The service moves VoiceOver and reads its words, and has no call for a double tap or the two-finger double tap, so a paragraph's press, a part button's press, and Play from VoiceOver's place stay hand checks; the links test uses the element's own double tap instead.

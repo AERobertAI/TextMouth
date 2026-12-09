@@ -9,7 +9,8 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
   - `FormattedMarkdownWriterTests`, the book's structure (see below);
   - `FormattedTextLockdownTests`, `FormattedTextFollowTests`, `FormattedTextScriptTests`, and `FormattedTextFollowingTests`;
   - `BookContentModeTests`, `ReaderBookContentTests`, and `FormattedTextCommandsTests`;
-  - `FormattedTextMeasurementTests` and `FormattedTextAccessibilityTreeTests`.
+  - `FormattedTextMeasurementTests` and `FormattedTextAccessibilityTreeTests`;
+  - `FormattedTextLinkTests` and `FeedShowNotesFormattedTests`, phase 4's (see below); the second is in the area `feeds` too.
 - The iPhone's half runs in the area `phone`, in `PhoneReaderControlsTests`, `PhoneReaderModelTests`, `PhoneFocusRequestsTests`, and `PhoneAudioEditorTests` (Go to Spoken Passage in Book Actions), and in the interface test `ReaderUITests`.
 - `FormattedTextFixtures` (`FormattedTextTestSupport.swift`) is what these tests share: a chapter built piece by piece so every offset is known, and the English labels.
   `blockTexts(in:)` reads each block's text back from the markup without a web view, passing over the tags inside a block.
@@ -76,3 +77,34 @@ Most of it checks markup as text, with no web view; the last tests load a page t
 - Through the coordinator: it holds no document until the structure is read, the page follows speech into a table's cell, a newer page cancels the read it replaces, and the replaced page's focus is not taken while the structure is read.
 - `FORMATTED_WALK_MISMATCH` is pinned in `LogContentPolicyTests`.
 - The VoiceOver test of the structure is the one in [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests), run by hand.
+
+## Tests of web links and the feed notes
+<!-- id: formatted-text-tests-links; keys: FormattedTextLinkTests, FeedShowNotesFormattedTests, FormattedTextHost, FEED_NOTES_KEYS, withHostedView awaiting, FR78 phase 4, FORMATTED_LINK_NOT_OPENED; src: TextMouthProductionTests/FormattedTextLinkTests.swift, TextMouthProductionTests/FeedShowNotesFormattedTests.swift, TextMouthProductionTests/FormattedTextHostSupport.swift, TextMouthProductionTests/FeedUICommandsTests.swift, TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/LogContentPolicyTests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, Scripts/test/areas.conf; status: incomplete; issues: FU46 -->
+
+FR78's phase 4; see [Web links and a text of its own](../architecture/formatted-text-links.md).
+Nothing here opens a browser or a mail app, and nothing speaks.
+
+- `FormattedTextLinkTests` (18 tests) holds the rules and the page:
+  - the policy: what is a web link and what the question names (a host in lowercase, never the name before an `@`, an addressee checked after its escapes are undone), and every other destination as text;
+  - the writer: a link is an `a` around its own words inside its block, the map is as without it, emphasis stays inside, and an address that tries to close its attribute cannot;
+  - the setting: on by default, kept under its key, and carried by config.json;
+  - the coordinator: a press asks and opens only on Open, with the question off it opens at once and a double click opens once, and an address that is no web link is passed over;
+  - in a hosted web view: a pressed link in the page asks and goes nowhere, a right click on a link shows no menu, and focus on a link makes Return the page's.
+- The check added three:
+  - `testAPressSoonAfterCancelAsksAgain`;
+  - `testOpenOpensTheAskedLinkAfterTheQuestionEnded`, where Open opens the link the alert was shown for, though the question ended first;
+  - `testALinkHasNoMenuOfItsOwn`, the script's cancelled `contextmenu`; on the iPhone only the style sheet's rule text can be read.
+- `FormattedTextHost` hands the coordinator a recorder for `Links` (`opened`, and `asksBeforeOpeningLinks`), and has `showText`.
+  Its `script(_:_:)` runs a function body in the script's world, in place of the copy each test file had.
+  `WebLinkOpener.open` opens nothing in a test's process and logs `FORMATTED_LINK_NOT_OPENED`, pinned in `LogContentPolicyTests`.
+- `FeedShowNotesFormattedTests` (9 tests) holds the notes:
+  - read from their Markdown with its structure, or as plain text when the Markdown is empty;
+  - no feed HTML in the page, and Show Description's and Feed Info's sources;
+  - a page with no place and no highlight, and a pressed link that asks;
+  - focus taken once on the first paragraph, or left where the person moved it.
+- `FeedUICommandsTests` hosts the real sheets.
+  A hosted description is written by the view's own `.task`, so its test awaits it with `withHostedView(_:size:awaiting:_:)`, which suspends between layouts (see [the hosted test sandbox](../architecture/state/hosted-test-sandbox.md#a-hosted-views-work-during-a-wait)).
+- Return and Escape in Show Description…: a hosted window is never key, so the test presses both with the keyboard outside the text.
+  From the text it only prints `FEED_NOTES_KEYS from_text taken=… closed=… holds_focus=…`, a line for a person to read in a train's result, and asserts nothing; that the keys close the sheet from the text is a hand check.
+- Left out of every train, as before (FU42): `FormattedTextAccessibilityTreeTests` and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt`.
+- The iPhone's VoiceOver test of a link is in [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests); no test can show off a device that the iPhone's notes leave VoiceOver where the person moved it (FU46).
