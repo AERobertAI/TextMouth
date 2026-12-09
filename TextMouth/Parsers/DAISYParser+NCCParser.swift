@@ -7,6 +7,9 @@ import SwiftSoup
 package struct DAISY202NCCResult {
     package var title: String = ""
     package var author: String = ""
+    /// The book's `dc:language`, as the NCC writes it ("en", "en-US"); empty
+    /// when it gives none.
+    package var language: String = ""
     package var headings: [NCCHeading] = []
     /// The book's printed pages, in document order (PG08).
     package var pages: [NCCPage] = []
@@ -150,7 +153,7 @@ package struct DAISY202NCCParser {
         )
     }
 
-    /// Keep the first non-empty `dc:title` and `dc:creator` values. Meta
+    /// Keep the first non-empty `dc:title`, `dc:creator`, and `dc:language` values. Meta
     /// names match regardless of case, as DAISY producers vary.
     private static func recordMetadata(from meta: Element, into result: inout DAISY202NCCResult) {
         let name = ((try? meta.attr("name")) ?? "").lowercased()
@@ -160,6 +163,8 @@ package struct DAISY202NCCParser {
             result.title = content
         case "dc:creator" where result.author.isEmpty:
             result.author = content
+        case "dc:language" where result.language.isEmpty:
+            result.language = content
         default:
             break
         }

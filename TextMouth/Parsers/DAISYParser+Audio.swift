@@ -336,6 +336,16 @@ package struct DAISYPlaybackSequence {
 
 // MARK: - DAISY Audio Converter
 
+/// What converting a DAISY talking book makes: its audio book's manifest, and
+/// the language its package gives, which is the language of the audio.
+package struct DAISYAudioConversion {
+    /// The manifest of the audio book the conversion wrote.
+    package var manifest: AudioManifest
+    /// The package's `dc:language`, as the book writes it ("en", "de-AT");
+    /// empty when it gives none.
+    package var language: String
+}
+
 /// Converts DAISY audio books into TextMouth's multi-file audio format
 /// by extracting audio files and generating a manifest.json with chapter
 /// segments derived from the NCC/NCX heading structure and SMIL timing.
@@ -351,6 +361,17 @@ package enum DAISYAudioConverter {
         version: DAISYVersion,
         toDirectory audioDir: URL
     ) throws -> AudioManifest {
+        try convert(from: provider, version: version, toDirectory: audioDir).manifest
+    }
+
+    /// Converts a DAISY book as `convertToAudioBook(from:version:toDirectory:)`
+    /// does, and also reports the language its package gives, which the
+    /// import needs to name chapters from the audio (FMT63).
+    package static func convert(
+        from provider: DAISYFileProvider,
+        version: DAISYVersion,
+        toDirectory audioDir: URL
+    ) throws -> DAISYAudioConversion {
         switch version {
         case .daisy3:
             return try convertDAISY3Audio(from: provider, toDirectory: audioDir)
@@ -373,7 +394,7 @@ package enum DAISYAudioConverter {
     private static func convertDAISY3Audio(
         from provider: DAISYFileProvider,
         toDirectory audioDir: URL
-    ) throws -> AudioManifest {
+    ) throws -> DAISYAudioConversion {
         let allFiles = provider.listFiles()
 
         // Parse OPF for metadata and the reading order
@@ -402,10 +423,13 @@ package enum DAISYAudioConverter {
         // Also copy any remaining audio files not yet copied
         copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
 
-        return AudioManifest(
-            title: opfResult.title.isEmpty ? nil : opfResult.title,
-            author: opfResult.author.isEmpty ? nil : opfResult.author,
-            segments: segments
+        return DAISYAudioConversion(
+            manifest: AudioManifest(
+                title: opfResult.title.isEmpty ? nil : opfResult.title,
+                author: opfResult.author.isEmpty ? nil : opfResult.author,
+                segments: segments
+            ),
+            language: opfResult.language
         )
     }
 
@@ -425,7 +449,7 @@ package enum DAISYAudioConverter {
     private static func convertDAISY202Audio(
         from provider: DAISYFileProvider,
         toDirectory audioDir: URL
-    ) throws -> AudioManifest {
+    ) throws -> DAISYAudioConversion {
         let allFiles = provider.listFiles()
 
         // Find and parse ncc.html
@@ -452,10 +476,13 @@ package enum DAISYAudioConverter {
         // Copy remaining audio files
         copyRemainingAudioFiles(from: provider, toDirectory: audioDir)
 
-        return AudioManifest(
-            title: nccResult.title.isEmpty ? nil : nccResult.title,
-            author: nccResult.author.isEmpty ? nil : nccResult.author,
-            segments: segments
+        return DAISYAudioConversion(
+            manifest: AudioManifest(
+                title: nccResult.title.isEmpty ? nil : nccResult.title,
+                author: nccResult.author.isEmpty ? nil : nccResult.author,
+                segments: segments
+            ),
+            language: nccResult.language
         )
     }
 

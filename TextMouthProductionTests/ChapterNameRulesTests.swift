@@ -169,6 +169,38 @@ final class ChapterNameRulesTests: XCTestCase {
         }
     }
 
+    // MARK: - The Language of a Talking Book
+
+    /// A DAISY 2.02 book's NCC and a DAISY 3 book's OPF give the converter
+    /// the language of the audio, as the book writes it, and a book that
+    /// writes none gives none.
+    func testTheConverterReportsTheBooksLanguage() throws {
+        let smil = DAISYMultiClipSectionTests.smil202([("p1", "a.mp3", 0, 4)])
+        func ncc(_ meta: String) -> [String: String] {
+            ["ncc.html": "<html><head>\(meta)</head><body><h1><a href=\"part.smil#p1\">Intro</a></h1></body></html>",
+             "part.smil": smil, "a.mp3": "stand-in audio"]
+        }
+        for (meta, language) in [(#"<meta name="dc:language" content="en-GB"/>"#, "en-GB"), ("", "")] {
+            let conversion = try DAISYAudioConverter.convert(
+                from: InMemoryDAISYPackage(ncc(meta)), version: .daisy202, toDirectory: try makeAudioFolder()
+            )
+            XCTAssertEqual(conversion.language, language)
+        }
+
+        var files = DAISYMultiClipSectionTests.daisy3Files(
+            headings: [("Intro", "content/part1.smil#p1")],
+            smilFiles: ["content/part1.smil": DAISYMultiClipSectionTests.smil([("p1", "a.mp3", 0, 4)])]
+        )
+        files["book.opf"] = files["book.opf"]?.replacingOccurrences(
+            of: "<dc:Creator>", with: "<dc:Language>nl-BE</dc:Language><dc:Creator>"
+        )
+        let conversion = try DAISYAudioConverter.convert(
+            from: InMemoryDAISYPackage(files), version: .daisy3, toDirectory: try makeAudioFolder()
+        )
+        XCTAssertEqual(conversion.language, "nl-BE")
+        XCTAssertEqual(conversion.manifest.segments?.map(\.title), ["Intro"])
+    }
+
     // MARK: - The Book's Own Name in manifest.json
 
     /// A section named from the audio keeps the book's own name in
@@ -204,6 +236,13 @@ final class ChapterNameRulesTests: XCTestCase {
     }
 
     // MARK: - Fixtures
+
+    /// A new, empty folder for converted audio, removed when the test ends.
+    private func makeAudioFolder() throws -> URL {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
 
     /// The name `texts`, said one sentence after another, give a chapter in
     /// a book of `language`.
