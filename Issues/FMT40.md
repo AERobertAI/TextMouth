@@ -47,3 +47,7 @@ E1 built on feature/ebraille-reader: EBraillePackage, EBrailleTableChoice, EBrai
 ### 2026-12-08, orchestrator, 1 line
 
 E1 merged 5fe50c73b on December 8: the eBraille reader. Open: FU40 (no iPhone tests), questions 58-60, E2 (import) and E3.
+
+### 2026-12-08, orchestrator, 1 line
+
+E2 merged 977670606 on December 8: an .ebrl file, an .epub whose dc:format names eBraille, and an eBraille folder import as braille books, on the Mac and the iPhone. Open: B59 (web reload), FU44 (guards and extra reads), FU40, questions 33-35 and 58-60, and E3.
