@@ -5,7 +5,8 @@ import XCTest
 
 /// Choosing a book's index file with Open Book… (FR79, F2): on the Mac it
 /// imports the whole folder, exactly as Import Folder… imports it; where no
-/// book is around the file it is refused in words that say what is missing;
+/// book is around the file, or the book lies among other files, it is
+/// refused in words that say what is wrong;
 /// on the iPhone, which is given that one file, it is refused with a
 /// sentence that names Import Folder…. Each test imports into a library
 /// folder of its own and puts the library index back afterwards.
@@ -159,7 +160,7 @@ final class PublicationIndexFileImportTests: XCTestCase {
                 let failure = error as? ImportFailure
                 XCTAssertEqual(
                     failure?.underlying as? IndexFileWithoutBookError,
-                    IndexFileWithoutBookError(fileName: file.lastPathComponent, listedFilesMissing: true)
+                    IndexFileWithoutBookError(fileName: file.lastPathComponent, refusal: .listedFilesMissing)
                 )
                 XCTAssertEqual(
                     error.localizedDescription,
@@ -182,7 +183,7 @@ final class PublicationIndexFileImportTests: XCTestCase {
         XCTAssertThrowsError(try openBook(file)) { error in
             XCTAssertEqual(
                 (error as? ImportFailure)?.underlying as? IndexFileWithoutBookError,
-                IndexFileWithoutBookError(fileName: "container.xml", listedFilesMissing: false)
+                IndexFileWithoutBookError(fileName: "container.xml", refusal: .noBook)
             )
             XCTAssertEqual(
                 error.localizedDescription,
@@ -190,6 +191,30 @@ final class PublicationIndexFileImportTests: XCTestCase {
             )
         }
         XCTAssertEqual(try folderEntries(), [])
+    }
+
+    /// A book unzipped among other files, as into Downloads, is refused in
+    /// words that name the folder and another file and say what to do, so
+    /// the other files are never packed into the book; nothing is added,
+    /// and the folder is as it was.
+    func testABookAmongOtherFilesIsRefusedSayingWhatToDo() throws {
+        var files = Fixtures.epub()
+        files["Tax Return.pdf"] = "%PDF-1.7"
+        let downloads = try DAISYPackageFixtures.writeFolder(files, named: "Downloads", in: sources)
+        let before = try FileManager.default.subpathsOfDirectory(atPath: downloads.path).sorted()
+
+        XCTAssertThrowsError(try openBook(downloads.appendingPathComponent("OEBPS/content.opf"))) { error in
+            XCTAssertEqual(
+                (error as? ImportFailure)?.underlying as? IndexFileWithoutBookError,
+                IndexFileWithoutBookError(fileName: "content.opf", refusal: .holdsOtherFiles(folder: "Downloads", example: "Tax Return.pdf"))
+            )
+            XCTAssertEqual(
+                error.localizedDescription,
+                "Could not import “content.opf”. Checking its format failed: “content.opf” stands for a book kept unpacked in its folder, but “Downloads” holds other files too, such as “Tax Return.pdf”. To add the book, put its files in a folder of their own, and choose that folder with Import Folder… instead."
+            )
+        }
+        XCTAssertEqual(try folderEntries(), [])
+        XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: downloads.path).sorted(), before)
     }
 
     // MARK: - The iPhone

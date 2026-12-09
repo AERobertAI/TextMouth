@@ -93,7 +93,7 @@ package struct PublicationFolder: Equatable, Sendable {
     /// What an OpenDocument file's `mimetype` starts with.
     private static let openDocumentMimetypePrefix = "application/vnd.oasis.opendocument."
     /// The package document eBraille names `package.opf` at its top.
-    private static let eBraillePackageName = "package.opf"
+    static let eBraillePackageName = "package.opf"
 
     // MARK: Telling the Kind
 
@@ -299,7 +299,7 @@ package struct PublicationFolder: Equatable, Sendable {
     /// The visible names at the top of `folder`: hidden files (Finder's
     /// `.DS_Store`, an editor's lock file) are never markers. Foundation
     /// itself never lists the `._` copies macOS leaves beside files.
-    private static func topLevelNames(of folder: URL) -> Set<String> {
+    static func topLevelNames(of folder: URL) -> Set<String> {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
         return Set(names.filter { !$0.hasPrefix(".") })
     }
@@ -325,14 +325,14 @@ package struct PublicationFolder: Equatable, Sendable {
         return false
     }
 
-    /// The first `markerReadLimit` bytes of the marker file `components` in
-    /// `folder`, or nil when it is no regular file inside it or cannot be read.
-    static func readMarker(_ components: [String], in folder: URL) -> Data? {
+    /// The first `limit` bytes of the marker file `components` in `folder`,
+    /// or nil when it is no regular file inside it or cannot be read.
+    static func readMarker(_ components: [String], in folder: URL, limit: Int = markerReadLimit) -> Data? {
         guard regularFileExists(components, in: folder),
               let handle = try? FileHandle(forReadingFrom: components.reduce(folder) { $0.appendingPathComponent($1) })
         else { return nil }
         defer { try? handle.close() }
-        return try? handle.read(upToCount: markerReadLimit)
+        return try? handle.read(upToCount: limit)
     }
 
     /// The text of the marker file `components`, trimmed of white space, or
@@ -355,9 +355,11 @@ final class MarkerFacts: NSObject, XMLParserDelegate {
     private(set) var rootNamespace: String?
     /// The local name of the file's root element.
     private(set) var rootName: String?
-    /// The `href` of each `item` element of a package document's manifest,
-    /// in the order the file lists them.
-    private(set) var manifestHrefs: [String] = []
+    /// The files the marker lists, as it writes their paths, in its order:
+    /// a package document's manifest items (`href`, from its own folder), an
+    /// Office Open XML package's overridden parts (`PartName`), and an
+    /// OpenDocument manifest's entries (`full-path`), both from the top.
+    private(set) var listedPaths: [String] = []
     /// The `dc:format` texts of a package document.
     private(set) var formats: [String] = []
     /// The `rootfile` elements of an EPUB's container.
@@ -372,10 +374,11 @@ final class MarkerFacts: NSObject, XMLParserDelegate {
     /// Whether a package document names eBraille as its format.
     var isEBraille: Bool { formats.contains { $0.lowercased().hasPrefix("ebraille") } }
 
-    /// The facts the marker file `components` in `folder` holds; nil when it
-    /// is no readable regular file inside the folder.
-    static func read(of components: [String], in folder: URL) -> MarkerFacts? {
-        guard let data = PublicationFolder.readMarker(components, in: folder) else { return nil }
+    /// The facts the marker file `components` in `folder` holds, from its
+    /// first `limit` bytes; nil when it is no readable regular file inside
+    /// the folder.
+    static func read(of components: [String], in folder: URL, limit: Int = PublicationFolder.markerReadLimit) -> MarkerFacts? {
+        guard let data = PublicationFolder.readMarker(components, in: folder, limit: limit) else { return nil }
         let facts = MarkerFacts()
         let parser = XMLParser(data: data)
         parser.delegate = facts
@@ -396,7 +399,12 @@ final class MarkerFacts: NSObject, XMLParserDelegate {
         }
         switch elementName {
         case "item": // l10n: no (an XML element name, not interface text)
-            if let href = attributeDict["href"] { manifestHrefs.append(href) } // l10n: no (an XML attribute name, not interface text)
+            if let href = attributeDict["href"] { listedPaths.append(href) } // l10n: no (an XML attribute name, not interface text)
+        case "Override": // l10n: no (an XML element name, not interface text)
+            if let part = attributeDict["PartName"] { listedPaths.append(part) } // l10n: no (an XML attribute name, not interface text)
+        case "file-entry": // l10n: no (an XML element name, not interface text)
+            // The parser gives an attribute by its prefixed name.
+            if let path = attributeDict["manifest:full-path"] ?? attributeDict["full-path"] { listedPaths.append(path) } // l10n: no (XML attribute names, not interface text)
         case "format": formatText = ""
         case "rootfile": rootfiles.append((attributeDict["full-path"] ?? "", attributeDict["media-type"]))
         case "Relationship": // l10n: no (an XML element name, not interface text)

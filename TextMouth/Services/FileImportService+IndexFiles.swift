@@ -5,18 +5,21 @@ import TextMouthParsers
 // MARK: - Opening a Book's Index File (FR79, F2)
 
 /// Why the index file `fileName`, chosen to import, leads to no book: its
-/// folder holds none, or holds none of the files it lists.
+/// folder holds none, holds none of the files it lists, or holds the book
+/// among other files.
 struct IndexFileWithoutBookError: LocalizedError, Equatable {
     /// The file's name.
     let fileName: String
-    /// Whether the file is a package document whose listed files are not
-    /// beside it, rather than a file whose book is missing altogether.
-    let listedFilesMissing: Bool
+    /// Why no book is imported.
+    let refusal: PublicationIndexFile.Refusal
 
     var errorDescription: String? {
-        listedFilesMissing
-            ? IndexFileWording.listedFilesMissing(named: fileName)
-            : IndexFileWording.noBook(named: fileName)
+        switch refusal {
+        case .noBook: return IndexFileWording.noBook(named: fileName)
+        case .listedFilesMissing: return IndexFileWording.listedFilesMissing(named: fileName)
+        case let .holdsOtherFiles(folder, example):
+            return IndexFileWording.holdsOtherFiles(named: fileName, folder: folder, example: example)
+        }
     }
 }
 
@@ -49,10 +52,8 @@ extension FileImportService {
             return .importAsFile
         case let .folder(folder, _)?:
             return .importFolder(folder)
-        case .listedFilesMissing?:
-            return .refuseWithoutBook(IndexFileWithoutBookError(fileName: url.lastPathComponent, listedFilesMissing: true))
-        case .noBook?:
-            return .refuseWithoutBook(IndexFileWithoutBookError(fileName: url.lastPathComponent, listedFilesMissing: false))
+        case let .refused(refusal)?:
+            return .refuseWithoutBook(IndexFileWithoutBookError(fileName: url.lastPathComponent, refusal: refusal))
         }
     }
 
@@ -88,7 +89,7 @@ extension FileImportService {
                 #if os(iOS)
                 throw PhoneImportRefusal.indexFile
                 #else
-                throw IndexFileWithoutBookError(fileName: url.lastPathComponent, listedFilesMissing: false)
+                throw IndexFileWithoutBookError(fileName: url.lastPathComponent, refusal: .noBook)
                 #endif
             }
         }

@@ -227,13 +227,88 @@ final class PublicationIndexFileTests: XCTestCase {
         XCTAssertEqual(try roleOfEntryPage(page), .eBrailleNavigation)
     }
 
+    // MARK: - A Book Among Other Files
+
+    /// A book unzipped into a folder that holds other files too, as an
+    /// archive unzipped into Downloads leaves one, is refused by each of its
+    /// index files, naming the folder and the first other name: importing
+    /// the folder would pack every file in it into the book.
+    func testABookAmongOtherFilesIsRefused() throws {
+        let openDocument = Fixtures.openDocument(mediaType: "application/vnd.oasis.opendocument.text", content: "<office:document-content/>")
+        let examples: [(name: String, files: [String: String], indexFiles: [String])] = [
+            ("EPUB", Fixtures.epub(), ["META-INF/container.xml", "OEBPS/content.opf"]),
+            ("EPUB at the top", Fixtures.epub(packageAtTop: true), ["META-INF/container.xml", "content.opf"]),
+            ("Word", Fixtures.wordDocument, ["[Content_Types].xml"]),
+            ("OpenDocument", openDocument, ["META-INF/manifest.xml"]),
+            ("eBraille", eBrailleFiles, ["index.html", "package.opf"]),
+        ]
+        let otherFiles = ["Tax Return.pdf": "%PDF-1.7", "Photos/beach.jpg": "not a photograph"]
+        for example in examples {
+            let downloads = try writeFolder(example.files.merging(otherFiles) { kept, _ in kept }, named: "\(example.name)/Downloads")
+            for path in example.indexFiles {
+                XCTAssertEqual(
+                    PublicationIndexFile.resolve(file(path, in: downloads)),
+                    .refused(.holdsOtherFiles(folder: "Downloads", example: "Photos")), "\(example.name): \(path)"
+                )
+            }
+        }
+    }
+
+    /// What a real book's folder holds besides the book's listed files is
+    /// not taken for other files: a folder its package document reaches
+    /// with `..`, written in other capitals and with a percent escape, a
+    /// second rendition its container names, the folder macOS's archives
+    /// leave, Books' details, hidden files, and the parts a Word document's
+    /// content types and an OpenDocument manifest list.
+    func testABooksOwnFilesAreNoOtherFiles() throws {
+        var epub = Fixtures.epub()
+        epub["OEBPS/content.opf"] = Fixtures.epubPackageDocument(chapterHref: "../Harbour%20CHARTS/ch1.xhtml")
+        epub["OEBPS/ch1.xhtml"] = nil
+        epub["harbour charts/ch1.xhtml"] = Fixtures.epubChapter
+        epub["META-INF/container.xml"] = Fixtures.epubContainer(packagePath: "OEBPS/content.opf").replacingOccurrences(
+            of: "</rootfiles>", with: "<rootfile full-path=\"LargePrint/content.opf\" media-type=\"application/oebps-package+xml\"/></rootfiles>"
+        )
+        epub["LargePrint/content.opf"] = Fixtures.epubPackageDocument()
+        epub["LargePrint/ch1.xhtml"] = Fixtures.epubChapter
+        epub["__MACOSX/._mimetype"] = "AppleDouble"
+        epub["iTunesMetadata.plist"] = "<plist version=\"1.0\"><dict/></plist>"
+        epub[".DS_Store"] = "Finder's view settings"
+
+        var word = Fixtures.wordDocument
+        word["[Content_Types].xml"] = word["[Content_Types].xml"]?.replacingOccurrences(
+            of: "</Types>",
+            with: "<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/></Types>"
+        )
+        word["docProps/core.xml"] = "<?xml version=\"1.0\"?><cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\"/>"
+
+        var openDocument = Fixtures.openDocument(mediaType: "application/vnd.oasis.opendocument.text", content: "<office:document-content/>")
+        openDocument["META-INF/manifest.xml"] = openDocument["META-INF/manifest.xml"]?.replacingOccurrences(
+            of: "</manifest:manifest>",
+            with: "<manifest:file-entry manifest:full-path=\"Thumbnails/thumbnail.png\" manifest:media-type=\"image/png\"/></manifest:manifest>"
+        )
+        openDocument["Thumbnails/thumbnail.png"] = "not a picture"
+
+        let examples: [(name: String, files: [String: String], indexFiles: [String])] = [
+            ("EPUB", epub, ["META-INF/container.xml", "OEBPS/content.opf"]),
+            ("Word", word, ["[Content_Types].xml"]),
+            ("OpenDocument", openDocument, ["META-INF/manifest.xml"]),
+        ]
+        for example in examples {
+            let folder = try writeFolder(example.files, named: example.name)
+            for path in example.indexFiles {
+                let found = try XCTUnwrap(book(PublicationIndexFile.resolve(file(path, in: folder))), "\(example.name): \(path)")
+                XCTAssertEqual(found.folder.standardizedFileURL, folder.standardizedFileURL, "\(example.name): \(path)")
+            }
+        }
+    }
+
     // MARK: - Where No Book Is
 
     /// A lone package document, with none of the files it lists beside it, has
     /// no content to import: it is told so, not packed into an empty book.
     func testALonePackageDocumentWithNoContentIsRefused() throws {
         let folder = try writeFolder(["content.opf": Fixtures.epubPackageDocument()], named: "Lone")
-        XCTAssertEqual(PublicationIndexFile.resolve(file("content.opf", in: folder)), .listedFilesMissing)
+        XCTAssertEqual(PublicationIndexFile.resolve(file("content.opf", in: folder)), .refused(.listedFilesMissing))
 
         // The same file with its chapter beside it is a book.
         let withChapter = try writeFolder(
@@ -245,7 +320,7 @@ final class PublicationIndexFileTests: XCTestCase {
         let empty = try writeFolder([
             "content.opf": "<?xml version=\"1.0\"?><package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata/><manifest/></package>"
         ], named: "Empty")
-        XCTAssertEqual(PublicationIndexFile.resolve(file("content.opf", in: empty)), .listedFilesMissing)
+        XCTAssertEqual(PublicationIndexFile.resolve(file("content.opf", in: empty)), .refused(.listedFilesMissing))
     }
 
     /// A container that names a package document that is not there leads to
@@ -253,7 +328,7 @@ final class PublicationIndexFileTests: XCTestCase {
     func testAContainerNamingAMissingPackageDocumentIsRefused() throws {
         let folder = try writeFolder(["META-INF/container.xml": Fixtures.epubContainer(packagePath: "OEBPS/content.opf")], named: "Hollow")
 
-        XCTAssertEqual(PublicationIndexFile.resolve(file("META-INF/container.xml", in: folder)), .listedFilesMissing)
+        XCTAssertEqual(PublicationIndexFile.resolve(file("META-INF/container.xml", in: folder)), .refused(.listedFilesMissing))
     }
 
     /// A container outside any EPUB, a manifest or content-types file with no
@@ -273,10 +348,10 @@ final class PublicationIndexFileTests: XCTestCase {
         ], named: "Misplaced")
 
         for path in ["container.xml", "[Content_Types].xml", "index.html"] {
-            XCTAssertEqual(PublicationIndexFile.resolve(file(path, in: loose)), .noBook, path)
+            XCTAssertEqual(PublicationIndexFile.resolve(file(path, in: loose)), .refused(.noBook), path)
         }
         for path in ["Spare/manifest.xml", "META-INF/manifest.xml"] {
-            XCTAssertEqual(PublicationIndexFile.resolve(file(path, in: misplaced)), .noBook, path)
+            XCTAssertEqual(PublicationIndexFile.resolve(file(path, in: misplaced)), .refused(.noBook), path)
         }
     }
 }

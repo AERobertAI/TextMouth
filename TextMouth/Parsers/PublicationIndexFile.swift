@@ -46,12 +46,22 @@ package enum PublicationIndexFile: Equatable, Sendable {
     package enum Resolution: Equatable, Sendable {
         /// The book's folder, and what it holds.
         case folder(URL, PublicationFolder)
+        /// No book is imported, for the reason given.
+        case refused(Refusal)
+    }
+
+    /// Why an index file leads to no book.
+    package enum Refusal: Equatable, Sendable {
         /// No book is there: the book's other files are missing, or are not
         /// beside the file.
         case noBook
-        /// A package document that lists files of a book, none of which is in
-        /// its folder: a lone package document, with no content.
+        /// A package document or container that lists files of a book, none
+        /// of which is in its folder: a lone package document, with no content.
         case listedFilesMissing
+        /// The book lies among other files in the folder named `folder`, such
+        /// as `example`, as an EPUB unzipped into Downloads does: importing
+        /// the folder would pack them all into the book.
+        case holdsOtherFiles(folder: String, example: String)
     }
 
     // MARK: Constants
@@ -147,37 +157,42 @@ package enum PublicationIndexFile: Equatable, Sendable {
     package static func resolve(_ url: URL) -> Resolution? {
         let parent = url.deletingLastPathComponent()
         // The primary entry page of an eBraille book, by its folder.
-        if url.lastPathComponent.lowercased() == entryPageName, let book = book(at: parent, accepting: [.eBraille]) {
-            return book
+        if url.lastPathComponent.lowercased() == entryPageName, let book = publication(at: parent, kinds: [.eBraille]) {
+            return bookAlone(book, at: parent, listedBy: [PublicationFolder.eBraillePackageName])
         }
         guard let role = role(ofFileAt: url) else { return nil }
+        // A container and an OpenDocument manifest sit in the book's
+        // META-INF folder, beside which its files are.
+        let aboveMetaInf = parent.lastPathComponent.caseInsensitiveCompare(metaInfName) == .orderedSame
+            ? parent.deletingLastPathComponent() : nil
         switch role {
         case .eBrailleNavigation:
             // Its book's other files are not beside it.
-            return .noBook
+            return .refused(.noBook)
         case .contentTypes:
-            return book(at: parent, accepting: [.wordDocument, .presentation, .workbook]) ?? .noBook
-        case .epubContainer, .openDocumentManifest:
-            // Both sit in the book's META-INF folder, beside which its files are.
-            guard parent.lastPathComponent.caseInsensitiveCompare(metaInfName) == .orderedSame else { return .noBook }
-            let kinds: [PublicationFolder.Kind] = role == .epubContainer
-                ? [.epub, .eBraille]
-                : [.openDocumentText, .openDocumentPresentation, .openDocumentSpreadsheet]
-            let folder = parent.deletingLastPathComponent()
-            guard let found = book(at: folder, accepting: kinds) else { return .noBook }
-            // An EPUB's container names the package document, which must be there.
-            if role == .epubContainer, !containerNamesAFileHere(in: folder) { return .listedFilesMissing }
-            return found
+            guard let book = publication(at: parent, kinds: [.wordDocument, .presentation, .workbook]) else { return .refused(.noBook) }
+            return bookAlone(book, at: parent, listedBy: [url.lastPathComponent])
+        case .openDocumentManifest:
+            guard let folder = aboveMetaInf,
+                  let book = publication(at: folder, kinds: [.openDocumentText, .openDocumentPresentation, .openDocumentSpreadsheet])
+            else { return .refused(.noBook) }
+            return bookAlone(book, at: folder, listedBy: [metaInfName, url.lastPathComponent])
+        case .epubContainer:
+            guard let folder = aboveMetaInf, let book = publication(at: folder, kinds: [.epub, .eBraille]) else { return .refused(.noBook) }
+            // The container names the package document, which must be there.
+            guard let package = containerRootfiles(in: folder).first(where: { PublicationFolder.regularFileExists($0, in: folder) }) else {
+                return .refused(.listedFilesMissing)
+            }
+            return bookAlone(book, at: folder, listedBy: package)
         case .packageDocument:
             return resolvePackageDocument(at: url)
         }
     }
 
-    /// The book at `folder` when it is one of the `kinds`, as the answer for
-    /// an index file; nil when it is not.
-    private static func book(at folder: URL, accepting kinds: [PublicationFolder.Kind]) -> Resolution? {
-        guard let publication = PublicationFolder.detect(at: folder), kinds.contains(publication.kind) else { return nil }
-        return .folder(folder, publication)
+    /// What `folder` holds when it is a book of one of the `kinds`; nil when
+    /// it is not.
+    private static func publication(at folder: URL, kinds: [PublicationFolder.Kind]) -> PublicationFolder? {
+        PublicationFolder.detect(at: folder).flatMap { kinds.contains($0.kind) ? $0 : nil }
     }
 
     /// The book a package document stands for. An EPUB's package document
@@ -194,49 +209,98 @@ package enum PublicationIndexFile: Equatable, Sendable {
             folder = folder.deletingLastPathComponent()
             // Never above the root of the file system.
             guard folder.pathComponents.count > 1 else { break }
-            if containerNames(url, relativeTo: folder, depth: depth), let found = book(at: folder, accepting: [.epub, .eBraille]) {
-                return found
+            // The file's path below the folder, as its container would name it.
+            let below = Array(url.pathComponents.suffix(depth + 1))
+            if containerRootfiles(in: folder).contains(below), let book = publication(at: folder, kinds: [.epub, .eBraille]) {
+                return bookAlone(book, at: folder, listedBy: below)
             }
         }
-        guard let found = book(at: own, accepting: [.epub, .eBraille]) else { return .noBook }
-        return listsAFileHere(url) ? found : .listedFilesMissing
+        guard let book = publication(at: own, kinds: [.epub, .eBraille]) else { return .refused(.noBook) }
+        return bookAlone(book, at: own, listedBy: [url.lastPathComponent], needsAListedFile: true)
     }
 
-    /// Whether the EPUB container of `folder` names the package document at
-    /// `url`, which is `depth` folders below `folder`.
-    private static func containerNames(_ url: URL, relativeTo folder: URL, depth: Int) -> Bool {
-        guard let container = MarkerFacts.read(of: [metaInfName, "container.xml"], in: folder) else { return false }
-        // The file's path below the folder, in the container's own spelling.
-        let below = Array(url.pathComponents.suffix(depth + 1))
-        return container.rootfiles.contains { rootfile in
-            let named = rootfile.path.split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }
-            return named == below
-        }
+    /// The package documents the EPUB container of `folder` names, each as
+    /// its path's parts, in the container's order; none without a container.
+    private static func containerRootfiles(in folder: URL) -> [[String]] {
+        MarkerFacts.read(of: [metaInfName, "container.xml"], in: folder)?.rootfiles.map { pathComponents($0.path) } ?? []
     }
 
-    /// Whether the container of the EPUB at `folder` names a package
-    /// document that is in it.
-    private static func containerNamesAFileHere(in folder: URL) -> Bool {
-        guard let container = MarkerFacts.read(of: [metaInfName, "container.xml"], in: folder) else { return false }
-        return container.rootfiles.contains { rootfile in
-            PublicationFolder.regularFileExists(
-                rootfile.path.split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }, in: folder
-            )
-        }
+    /// The parts of `path`, a file's path or link as a marker file writes it:
+    /// its query and fragment left out, each part's percent escapes undone.
+    private static func pathComponents(_ path: String) -> [String] {
+        // A link that is only a fragment ("#note") names no file.
+        let file = path.split(maxSplits: 1, omittingEmptySubsequences: false, whereSeparator: { $0 == "#" || $0 == "?" })
+            .first.map(String.init) ?? ""
+        return file.split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }
     }
 
-    /// Whether the package document at `url` lists a file that is in its
-    /// folder: false for one that lists none, or whose files are all
-    /// elsewhere, which holds no content of a book.
-    private static func listsAFileHere(_ url: URL) -> Bool {
-        let own = url.deletingLastPathComponent()
-        guard let facts = MarkerFacts.read(of: [url.lastPathComponent], in: own) else { return false }
-        return facts.manifestHrefs.contains { href in
-            // A link leaves its query and fragment out of the file's name.
-            let path = href.split(whereSeparator: { $0 == "#" || $0 == "?" }).first.map(String.init) ?? href
-            let components = path.split(separator: "/").map { String($0).removingPercentEncoding ?? String($0) }
-            return PublicationFolder.regularFileExists(components, in: own)
+    // MARK: Holding the Book Alone
+
+    /// What a book's folder may hold at its top besides the book: the folder
+    /// macOS's ZIP archives leave (`__MACOSX`), and the details Books keeps
+    /// in an EPUB folder of its library (my reading of such folders).
+    private static let harmlessTopNames: Set<String> = [
+        "__MACOSX", "iTunesMetadata.plist", "iTunesMetadata-original.plist", "iTunesArtwork",
+    ]
+
+    /// The most bytes read of the file that lists a book's files. A package
+    /// document lists every file of its book, which in a book of thousands
+    /// of files runs past a marker's 64 KB; 4 MiB, tens of thousands of
+    /// files, is my reading, not a measure.
+    private static let listingReadLimit = 4 << 20
+
+    /// `book` at `folder`, when every visible name at the folder's top is
+    /// the book's own: its format's (`mimetype` and `META-INF`, an Office
+    /// package's content types and `_rels`, eBraille's two fixed names), a
+    /// package document's folder its container names, the listing file's
+    /// (its path inside the folder is `listing`), or the first part of a
+    /// path the listing file lists. Any other name means the book lies among
+    /// other files, as an EPUB unzipped into Downloads does, and importing
+    /// the folder would pack all of them: so choosing one file is refused,
+    /// naming another (the first by name). When `needsAListedFile`, a
+    /// listing none of whose files is there is refused as holding no book.
+    private static func bookAlone(
+        _ book: PublicationFolder, at folder: URL, listedBy listing: [String], needsAListedFile: Bool = false
+    ) -> Resolution {
+        // A package document's links start from its own folder; an Office or
+        // OpenDocument package's paths, from the package's top.
+        let base = [.epub, .eBraille].contains(book.kind) ? Array(listing.dropLast()) : []
+        let listed = (MarkerFacts.read(of: listing, in: folder, limit: listingReadLimit)?.listedPaths ?? [])
+            .compactMap { pathInsideBook(pathComponents($0), from: base) }
+        if needsAListedFile, !listed.contains(where: { PublicationFolder.regularFileExists($0, in: folder) }) {
+            return .refused(.listedFilesMissing)
         }
+        var own = harmlessTopNames.union(listing.prefix(1))
+        switch book.kind {
+        case .wordDocument, .presentation, .workbook: own.formUnion(["[Content_Types].xml", "_rels"])
+        // eBraille fixes its package document's and entry page's names (§4.2).
+        case .eBraille: own.formUnion(["mimetype", metaInfName, PublicationFolder.eBraillePackageName, entryPageName])
+        default: own.formUnion(["mimetype", metaInfName])
+        }
+        own.formUnion(containerRootfiles(in: folder).compactMap(\.first) + listed.compactMap(\.first))
+        // The Mac's disks ignore case in names by default, and so does a book
+        // written on one; Swift's strings already ignore Unicode's forms.
+        let ownNames = Set(own.map { $0.lowercased() })
+        let others = PublicationFolder.topLevelNames(of: folder).filter { !ownNames.contains($0.lowercased()) }
+        guard let example = others.min(by: { $0.localizedStandardCompare($1) == .orderedAscending }) else {
+            return .folder(folder, book)
+        }
+        return .refused(.holdsOtherFiles(folder: folder.lastPathComponent, example: example))
+    }
+
+    /// The path `components` names from the folder `base` (its parts below
+    /// the book's top): `.` stays, `..` climbs; nil when it climbs above
+    /// the top, out of the book.
+    private static func pathInsideBook(_ components: [String], from base: [String]) -> [String]? {
+        var parts = base
+        for part in components where part != "." {
+            if part != ".." {
+                parts.append(part)
+            } else if parts.popLast() == nil {
+                return nil
+            }
+        }
+        return parts
     }
 }
 
