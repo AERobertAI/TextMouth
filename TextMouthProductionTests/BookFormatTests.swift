@@ -38,13 +38,30 @@ final class BookFormatTests: XCTestCase {
 
     /// The readers that run a conversion or walk a package check for an
     /// import's Cancel, so the overlay may say Cancel stops the book now; the
-    /// readers that take a file whole do not (B60).
+    /// readers that take a file whole do not (B60). DAISY's reader asks
+    /// every few hundred events, and delimited text's at every row.
     func testWhichFormatsStopAtCancelWhileTheirTextIsRead() {
-        for format: BookFormat in [.rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .slides, .spreadsheet, .mobi, .kfx, .picture, .comic] {
+        for format: BookFormat in [
+            .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .daisy, .slides, .spreadsheet, .csv, .mobi, .kfx, .picture, .comic,
+        ] {
             XCTAssertTrue(format.stopsAtCancelWhileReadingText, "\(format)")
         }
-        for format: BookFormat in [.epub, .txt, .markdown, .html, .webarchive, .ssml, .daisy, .pdf, .audio, .csv] {
+        for format: BookFormat in [.epub, .txt, .markdown, .html, .webarchive, .ssml, .pdf, .audio] {
             XCTAssertFalse(format.stopsAtCancelWhileReadingText, "\(format)")
+        }
+    }
+
+    /// A book known only by its file's name, as the import overlay knows it,
+    /// is stopped by Cancel before its text is read when its format's reader
+    /// checks, when it is audio the import converts, and when it is an
+    /// archive of books, whose one book is converted, read, or extracted
+    /// checking; a book read whole, or audio played as it is, finishes (B60).
+    func testWhichFileNamesCancelStopsBeforeTheirTextIsRead() {
+        for name in ["Memo.RTF", "Survey.csv", "Talking Book.opf", "Lecture.wma", "Sea Shanty.ogg", "Talks.zip", "Talks.rar", "books.tar.gz"] {
+            XCTAssertTrue(BookFormat.readingStopsAtCancel(fileNamed: name), name)
+        }
+        for name in ["Notes.txt", "Almanac.epub", "Lecture.mp3", "Scan.pdf", "Untitled"] {
+            XCTAssertFalse(BookFormat.readingStopsAtCancel(fileNamed: name), name)
         }
     }
 

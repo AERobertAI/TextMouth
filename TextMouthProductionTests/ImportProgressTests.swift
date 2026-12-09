@@ -334,20 +334,30 @@ final class ImportProgressTests: XCTestCase {
     /// The overlay, and VoiceOver's reading of it, say the import stops now
     /// when Cancel stops the book under way (B60): a DAISY book's audio being
     /// converted, an archive being extracted, and a textutil document being
-    /// read; and after the book for a book that finishes first. A talking
+    /// read, or at a step before the conversion or the reading that stops
+    /// it; and after the book for a book that finishes first. A talking
     /// book's chapters being named is one that finishes, since Cancel stops
-    /// the naming alone.
+    /// the naming alone, and so is any book past the reading of its text.
     func testCancellingSaysNowWhenTheBookUnderWayIsStopped() {
         let cases: [(book: String, step: ImportStep, says: String)] = [
             ("Harbour Talks.zip", .convertingAudio, "Cancelling now..."),
             ("Harbour Talks.zip", .extractingArchive, "Cancelling now..."),
+            ("Harbour Talks.zip", .readingSource, "Cancelling now..."),
+            ("Harbour Talks.zip", .preparingPackage, "Cancelling now..."),
+            ("Harbour Talks.zip", .readingText, "Cancelling now..."),
             ("Tracks", .convertingImportedAudio(done: 1, of: 3), "Cancelling now..."),
+            ("Lecture.wma", .copying, "Cancelling now..."),
             ("Scans.tiff", .readingPages(done: 1, of: 4), "Cancelling now..."),
             ("Memo.rtf", .readingText, "Cancelling now..."),
+            ("Memo.rtf", .copying, "Cancelling now..."),
             ("Minutes.ODT", .readingText, "Cancelling now..."),
+            ("Survey.csv", .readingText, "Cancelling now..."),
             ("Notes.txt", .readingText, "Cancelling after this book..."),
+            ("Notes.txt", .copying, "Cancelling after this book..."),
             ("Almanac.epub", .readingText, "Cancelling after this book..."),
-            ("Memo.rtf", .copying, "Cancelling after this book..."),
+            ("Lecture.mp3", .copying, "Cancelling after this book..."),
+            ("Memo.rtf", .savingRecord, "Cancelling after this book..."),
+            ("Harbour Talks.zip", .readingAudio, "Cancelling after this book..."),
             ("Harbour Talks.zip", .namingChapters(done: 1, of: 5), "Cancelling after this book..."),
             ("Untitled", .readingText, "Cancelling after this book..."),
         ]

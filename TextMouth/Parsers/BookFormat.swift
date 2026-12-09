@@ -348,17 +348,34 @@ package enum BookFormat: String, Codable, CaseIterable {
     /// imported (`ImportCancellation.throwIfCancelled()`): the readers that
     /// run a conversion or walk a package part by part, which are textutil's
     /// and TextMouth's own Rich Text and Word readers, Word, braille (whose
-    /// translation helper Cancel stops), slides, spreadsheets, iWork
-    /// documents, Kindle books, and pictures of pages. The others read a file
-    /// whole and finish it (B60).
+    /// translation helper Cancel stops), DAISY, slides, spreadsheets and
+    /// delimited text (a row at a time, `SheetBookWriter`), iWork documents,
+    /// Kindle books, and pictures of pages. The others read a file whole and
+    /// finish it (B60).
     package var stopsAtCancelWhileReadingText: Bool {
         switch self {
-        case .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .slides, .spreadsheet, .iworkPages, .iworkKeynote, .iworkNumbers,
-             .mobi, .kfx, .picture, .comic:
+        case .rtf, .rtfd, .doc, .odt, .wordml, .docx, .braille, .daisy, .slides, .spreadsheet, .csv,
+             .iworkPages, .iworkKeynote, .iworkNumbers, .mobi, .kfx, .picture, .comic:
             return true
-        case .epub, .txt, .markdown, .html, .webarchive, .ssml, .daisy, .pdf, .audio, .csv:
+        case .epub, .txt, .markdown, .html, .webarchive, .ssml, .pdf, .audio:
             return false
         }
+    }
+
+    /// Whether Cancel stops the book in the file named `name` at any step
+    /// up to the reading of its text, the import checking for it at that
+    /// reading or at a step before it, told by the name alone, as the
+    /// import overlay knows the book (B60): a format whose reader checks
+    /// (`stopsAtCancelWhileReadingText`), audio the import converts, whose
+    /// conversion Cancel stops (`AudioFormatExtensions.converted`), and an
+    /// archive of books (`ArchiveInspection.isArchive(named:)`), whose one
+    /// book, a DAISY book or an audiobook's tracks, is converted, read, or
+    /// extracted checking for it.
+    package static func readingStopsAtCancel(fileNamed name: String) -> Bool {
+        if ArchiveInspection.isArchive(named: name) { return true }
+        let fileExtension = (name as NSString).pathExtension.lowercased()
+        return AudioFormatExtensions.converted.contains(fileExtension)
+            || format(forExtension: fileExtension)?.stopsAtCancelWhileReadingText == true
     }
 
     /// The format whose files bear the extension `ext`, in lowercase, or nil

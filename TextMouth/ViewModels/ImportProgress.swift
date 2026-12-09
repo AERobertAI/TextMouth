@@ -32,21 +32,21 @@ struct ImportProgressState: Equatable {
             step == .extractingArchive ? extraction : nil
         }
 
-        /// Whether Cancel stops this book at once, so it is not imported,
-        /// rather than after it (B60): at the steps whose work checks for
-        /// Cancel as it runs, which are the archive's extraction, the
-        /// conversions of audio, a book read page by page, and the reading of
-        /// a text whose reader checks (`BookFormat.stopsAtCancelWhileReadingText`),
-        /// told by the name its file bears. Every other step finishes, and so
-        /// does naming a talking book's chapters, which Cancel stops alone,
-        /// the book being imported with the names it has.
+        /// Whether Cancel stops this book, so it is not imported, rather
+        /// than after it (B60): at the steps whose work checks for Cancel as
+        /// it runs, which are the archive's extraction, the conversions of
+        /// audio, and a book read page by page; and from the first step
+        /// through the reading of its text, for a book whose import checks
+        /// at that reading or before it, told by the name its file bears
+        /// (`BookFormat.readingStopsAtCancel(fileNamed:)`). Every other step
+        /// finishes, and so does naming a talking book's chapters, which
+        /// Cancel stops alone, the book being imported with the names it has.
         var cancelStopsIt: Bool {
             switch step {
             case .extractingArchive, .convertingAudio, .convertingImportedAudio, .readingPages:
                 return true
-            case .readingText:
-                return BookFormat.format(forExtension: (name as NSString).pathExtension.lowercased())?
-                    .stopsAtCancelWhileReadingText ?? false
+            case .checkingFormat, .readingSource, .preparingPackage, .copying, .readingText:
+                return BookFormat.readingStopsAtCancel(fileNamed: name)
             default:
                 return false
             }
