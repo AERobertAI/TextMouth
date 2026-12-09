@@ -49,9 +49,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   Add it on your Mac, then send the book here."
   The iPhone stops a translation by the same limits as the Mac, and one that runs 5 seconds past its limit is abandoned.
   Every later translation then says "TextMouth stopped the braille translation earlier because it took too long, and won't try again until TextMouth is closed and opened again."
-- An eBraille book (.ebrl, or its folder) is not read yet.
-  Open Book… does not offer an .ebrl file, and one opened in TextMouth another way is refused as an unsupported file format.
-  A folder chosen with Import Folder… is refused in the words for a folder with no book, which say it holds no unpacked book (see [Import Folder…](adding-books.md#import-folder)).
+- An eBraille book is read as described in eBraille books, below.
 
 ### Guessing the braille code when a book is added
 <!-- id: guessing-braille-code-when-book; keys: EBAE, UEB, auto-detect, guessed table, guess switch, Braille tab; src: TextMouth/Parsers/BrailleCodeDetector.swift, TextMouth/Parsers/BrailleTableOrigin.swift, TextMouth/Views/Settings/BrailleSettingsView.swift -->
@@ -223,6 +221,35 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   Get a fresh copy of the book, then import it again."
   NAME is one of the two; the number is how many stand at that level.
 - The volumes together are held to the 32 MB limit of a braille file (see Braille file limits, below).
+
+### eBraille books
+<!-- id: ebraille-books; keys: eBraille, .ebrl, braille EPUB, grade guessed, braille display, org.daisy.ebraille; src: TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Services/FileImportService.swift; status: incomplete; issues: FMT40, FR79, B59 -->
+
+- An eBraille book is a braille book in one .ebrl file, or in a folder with the same files, whose braille is in web pages.
+  TextMouth imports one as a braille book, on the Mac and the iPhone:
+  - an .ebrl file, with Open Book… or Files;
+  - an .epub that says in its own package that it is eBraille, kept in the library as .ebrl; a plain .epub stays an EPUB;
+  - an eBraille folder, with Import Folder…, which packs it into one .ebrl file in the library.
+- The braille code comes from the book, whatever the Braille tab says.
+  When the book names its code and grade, that table is used and the book is never said to be guessed.
+  When it names a code but no grade, TextMouth guesses the grade from the braille, and Book Information's Braille Code says "guessed" (see [The Library window](book-information.md)).
+- Its title, author, publisher, date, language, and identifier come from the book, and its pages are the print pages when the book marks them, or else its braille pages.
+- An eBraille book has no braille file characters to choose.
+- A book that does not read is refused in its own words (see eBraille books that can't be read, below).
+- The braille display shows VoiceOver's braille of the print text, not the book's own cells; showing them is planned (FMT40).
+- Left: a book added from a web address that is an eBraille .epub imports the first time, but each reload after that is refused as "another kind of file" and keeps the old copy (B59).
+
+### eBraille books that can't be read
+<!-- id: ebraille-books-that-cant-be; keys: eBraille, .ebrl, ZIP archive, package.opf, braille code, eight-dot; src: TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift -->
+
+- An eBraille book (.ebrl, an eBraille .epub, or an eBraille folder) that can't be read is refused in four sentences of its own, which name no EPUB, and nothing is left in the library:
+  - For a file that is no ZIP archive: "The eBraille file could not be opened as a ZIP archive."
+  - For a book with no package document: "The eBraille book is missing its package document (package.opf)."
+  - For a book in a braille code TextMouth has no table for, naming the first as the book writes it: "This eBraille book is written in the braille code “UEB grade2”, which TextMouth has no table for."
+  - For a book whose pages hold no braille: "This eBraille book holds no braille to read."
+- A book in eight-dot braille gets the eight-dot sentence of a BRF, above.
+  A missing reading order or file is said as for any book, "damaged or incomplete".
+- The iPhone refuses a book that needs one of a Mac's own tables as it does a BRF (see Braille files, above).
 
 ### Braille file limits
 <!-- id: braille-file-limits; keys: 32 MB, page limit, row limit, refusal; src: TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/BrailleBookReader.swift -->
