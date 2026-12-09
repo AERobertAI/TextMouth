@@ -74,10 +74,14 @@ package struct EPUBPictures {
     }
 
     /// The bytes of the picture at `path` in the archive, or nil when the
-    /// book holds no such file, or the file is damaged or too large.
+    /// book holds no such file, or the file is damaged, too large, or holds
+    /// more than the archive records for it (the package guard admitted the
+    /// book by those sizes, `PackageGuard`).
     package func bytes(atPath path: String) -> Data? {
         guard let entry = archive.file(at: path), entry.type == .file,
-              let read = try? ArchiveEntryReader.read(entry, in: archive.archive, limit: Self.maximumPictureBytes),
+              let read = try? ArchiveEntryReader.read(
+                  entry, in: archive.archive, limit: Self.maximumPictureBytes, holdingToDeclaredSize: true
+              ),
               // A checksum of 0 cannot judge the data (see `EPUBParser.text(of:in:)`).
               entry.checksum == 0 || read.checksum == entry.checksum else { return nil }
         return read.data

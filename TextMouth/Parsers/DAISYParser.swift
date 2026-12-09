@@ -156,14 +156,21 @@ package class ArchiveFileProvider: DAISYFileProvider {
     /// budget: the DAISY audio converter carries on past an audio file it
     /// cannot copy, so the import learns of the refusal from the budget.
     package let budget: ArchiveBudget?
+    /// Whether each file is held to the size the archive records for it, as
+    /// a reader must whose archive was admitted by those sizes: within a
+    /// budget, or by the package guard (`PackageGuard`).
+    private let holdsToDeclaredSizes: Bool
     /// The archive's entries by path, read once: a book's every navigation,
     /// SMIL, text, and audio file is looked up by path (PERF20).
     private let index: IndexedArchive
 
-    /// A provider of `archive`'s files, read within `budget` when given.
-    package init(archive: Archive, budget: ArchiveBudget? = nil) {
+    /// A provider of `archive`'s files, read within `budget` when given, and
+    /// each held to the size the archive records for it within a budget or
+    /// when `holdingToDeclaredSizes` says so.
+    package init(archive: Archive, budget: ArchiveBudget? = nil, holdingToDeclaredSizes: Bool = false) {
         self.archive = archive
         self.budget = budget
+        holdsToDeclaredSizes = holdingToDeclaredSizes || budget != nil
         index = IndexedArchive(archive)
     }
 
@@ -179,12 +186,12 @@ package class ArchiveFileProvider: DAISYFileProvider {
     /// else the first file whose path matches it without regard to case.
     /// - Throws: `DAISYParserError.missingContent` when no entry matches,
     ///   and `DAISYParserError.malformedXML` naming the file when it holds
-    ///   more than `ArchiveEntryLimits.current` allows or, within a budget,
-    ///   more than the archive records for it.
+    ///   more than `ArchiveEntryLimits.current` allows or, when held to the
+    ///   archive's sizes (`holdsToDeclaredSizes`), more than it records for it.
     package func readFile(at path: String) throws -> Data {
         let entry = try entry(at: path)
         return try withinBounds(of: entry) {
-            try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: budget != nil).data
+            try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: holdsToDeclaredSizes).data
         }
     }
 
@@ -208,7 +215,7 @@ package class ArchiveFileProvider: DAISYFileProvider {
             var batch = Data()
             batch.reserveCapacity(Self.writeBatchSize)
             _ = try withinBounds(of: entry) {
-                try ArchiveEntryReader.stream(entry, in: archive, limit: nil, holdingToDeclaredSize: budget != nil) { chunk in
+                try ArchiveEntryReader.stream(entry, in: archive, limit: nil, holdingToDeclaredSize: holdsToDeclaredSizes) { chunk in
                     batch.append(chunk)
                     if batch.count >= Self.writeBatchSize {
                         // A failed write (a full disk) is not the archive's damage.

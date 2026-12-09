@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 /// A .tmb package offered for import, identified before anything is copied:
@@ -361,14 +362,18 @@ extension FileImportService {
             return nil
         }
 
-        // Its own record, still valid for its content.
-        if let own = try? inspectTMBPackage(at: location) {
+        // Its own record, still valid for its content. `source`'s was
+        // checked against its whole content as it was identified, so that
+        // check is taken rather than made a second time.
+        if let own = isSource ? source.inspection : try inspectionUnlessCancelled({ try inspectTMBPackage(at: location) }) {
             return bookFromPackageInfo(own.info, packageURL: location, folderPath: folderPath, tmbName: tmbName)
         }
         // The record of another package of the book, which serves only if
         // it describes exactly the content this package holds.
         if !isSource, let info = source.inspection?.info {
-            guard (try? inspectContent(of: location, describedBy: info)) != nil else { return nil }
+            guard try inspectionUnlessCancelled({ try inspectContent(of: location, describedBy: info) }) != nil else {
+                return nil
+            }
             return bookFromPackageInfo(info, packageURL: location, folderPath: folderPath, tmbName: tmbName)
         }
         // Rebuilt from the removal marker.
@@ -384,6 +389,25 @@ extension FileImportService {
             folderPath: folderPath,
             dateAdded: creationDate(of: location)
         )
+    }
+
+    /// What `inspect` finds, or nil when the package fails it, except that
+    /// an import's Cancel is thrown on. A reading Cancel stopped (the
+    /// checksum of a book imported from its folder reads every entry of its
+    /// packed file, `PublicationFolder.contentHash(ofPackedFileAt:)`) says
+    /// nothing of the record; taken as a failed one, it would rebuild the
+    /// book from its marker, losing its reading position and bookmarks.
+    /// - Throws: `ImportCancelled` once the import is cancelled.
+    private static func inspectionUnlessCancelled(
+        _ inspect: () throws -> TMBPackageInspection
+    ) throws -> TMBPackageInspection? {
+        do {
+            return try inspect()
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
+        } catch {
+            return nil
+        }
     }
 
     /// One file of a retained package that a reinstatement writes (content.md,

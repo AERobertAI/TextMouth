@@ -1,5 +1,6 @@
 import SwiftUI
 import TextMouthBase
+import TextMouthParsers
 
 /// What the import overlay shows at one moment (FR10): the bar's books done
 /// of the total, which is 0 of 0 while the bar only spins, the line beneath
@@ -29,6 +30,26 @@ struct ImportProgressState: Equatable {
         /// The extraction its line says: only while it is extracted.
         var extractionShown: ArchiveExtractionProgress? {
             step == .extractingArchive ? extraction : nil
+        }
+
+        /// Whether Cancel stops this book, so it is not imported, rather
+        /// than after it (B60): at the steps whose work checks for Cancel as
+        /// it runs, which are the archive's extraction, the conversions of
+        /// audio, and a book read page by page; and from the first step
+        /// through the reading of its text, for a book whose import checks
+        /// at that reading or before it, told by the name its file bears
+        /// (`BookFormat.readingStopsAtCancel(fileNamed:)`). Every other step
+        /// finishes, and so does naming a talking book's chapters, which
+        /// Cancel stops alone, the book being imported with the names it has.
+        var cancelStopsIt: Bool {
+            switch step {
+            case .extractingArchive, .convertingAudio, .convertingImportedAudio, .readingPages:
+                return true
+            case .checkingFormat, .readingSource, .preparingPackage, .copying, .readingText:
+                return BookFormat.readingStopsAtCancel(fileNamed: name)
+            default:
+                return false
+            }
         }
     }
 
@@ -182,6 +203,14 @@ struct ImportProgressState: Equatable {
         isCancelling = true
     }
 
+    /// When Cancel stops the import now: at its next step before any book is
+    /// under way, at once for a book that Cancel stops, and after the book
+    /// otherwise. What the overlay and VoiceOver say once Cancel is pressed.
+    var cancelEffect: ImportProgressWording.CancelEffect {
+        guard let book else { return .atNextStep }
+        return book.cancelStopsIt ? .stopsNow : .afterThisBook
+    }
+
     /// The lines the overlay shows at `now` under the line that says what
     /// the import is doing: how long the book under way has taken, once
     /// that is long enough to say and until it is done
@@ -198,7 +227,7 @@ struct ImportProgressState: Equatable {
             details.append(timeOnBook)
         }
         if isCancelling {
-            details.append(ImportProgressWording.cancelling(afterBook: book != nil))
+            details.append(ImportProgressWording.cancelling(cancelEffect))
             return details
         }
         if let secondsLeft {
@@ -386,7 +415,7 @@ final class ImportProgress: ObservableObject {
     func cancel() {
         guard !state.isCancelling else { return }
         state.cancel()
-        VoiceOverAnnouncer.announce(ImportProgressWording.cancelling(afterBook: state.book != nil))
+        VoiceOverAnnouncer.announce(ImportProgressWording.cancelling(state.cancelEffect))
     }
 
     /// Ends the import shown, which ended as `ending`: VoiceOver hears how,

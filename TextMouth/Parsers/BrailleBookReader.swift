@@ -49,7 +49,14 @@ package enum BrailleBookReader {
     /// book: an `.ebrl` file, or one saved as `.epub`, which is a braille
     /// book only when it is eBraille (`BookFormat.promotingEBraille(_:at:)`).
     package static func isEBrailleSource(_ url: URL) -> Bool {
-        isEBraille(url) || url.pathExtension.lowercased() == "epub"
+        isEBraille(url) || isNamedLikeAnEPUB(url)
+    }
+
+    /// Whether the file at `url` is named as an EPUB is, by its extension
+    /// alone. A braille book so named is an eBraille book saved as `.epub`,
+    /// and is staged under an `.ebrl` name (`FileImportService.stagedFileName(for:format:)`).
+    package static func isNamedLikeAnEPUB(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "epub"
     }
 
     /// Whether the braille book whose file is at `url` writes its cells in a

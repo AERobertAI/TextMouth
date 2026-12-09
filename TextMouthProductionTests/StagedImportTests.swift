@@ -2,6 +2,7 @@ import CryptoKit
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Every import publishes a book only once its content can be read and its
@@ -252,6 +253,28 @@ final class StagedImportTests: XCTestCase {
         XCTAssertEqual(book.filePath, book.tmbDirectory.appendingPathComponent("audio").path)
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).contentIndex?.chapters.count, 2)
         XCTAssertEqual(book.sourceFilePath, archive.path)
+    }
+
+    /// The import's Cancel stops an audio archive's extraction at its next
+    /// entry, as it stops a large archive's, so the book is not imported and
+    /// nothing is left in the folder; the overlay says at that step that
+    /// Cancel stops the book now (B60). Its tracks need no conversion, which
+    /// Cancel would stop too.
+    func testCancelStopsAnAudioArchivesExtractionAndLeavesNothingBehind() throws {
+        let archive = try makeAudioArchive("Evening Lectures", tracks: ["01.wav", "02.wav"]) { track in
+            try AudioTestFixtures.writeSilence(to: track)
+        }
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) {
+            try FileImportService.importAudioZipWithReport(from: archive, toFolder: folderPath)
+        }) { error in
+            XCTAssertTrue(error is ImportCancelled, "\(error)")
+        }
+
+        XCTAssertEqual(try folderEntries(), [])
+        XCTAssertNoThrow(try FileImportService.importAudioZipWithReport(from: archive, toFolder: folderPath))
     }
 
     /// A DAISY archive whose audio cannot be converted (it has no navigation

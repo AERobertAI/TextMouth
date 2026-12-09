@@ -177,6 +177,36 @@ final class EBrailleImportTests: XCTestCase {
         XCTAssertEqual(try imported(plain).book.format, .epub)
     }
 
+    /// A braille book named like an EPUB is staged as `.ebrl`, in any letter
+    /// case of the extension; one named `.ebrl` or anything else keeps its name,
+    /// and so does a book of another format named like an EPUB.
+    func testOnlyABrailleBookNamedLikeAnEPUBIsStagedAsEBRL() {
+        let epub = URL(fileURLWithPath: "/Users/reader/Salt Ledger.EPUB")
+        XCTAssertEqual(FileImportService.stagedFileName(for: epub, format: .braille), "Salt Ledger.ebrl")
+        XCTAssertEqual(FileImportService.stagedFileName(for: epub, format: .epub), "Salt Ledger.EPUB")
+        XCTAssertEqual(FileImportService.stagedFileName(for: epub), "Salt Ledger.EPUB")
+        let ebrl = URL(fileURLWithPath: "/Users/reader/Salt Ledger.ebrl")
+        XCTAssertEqual(FileImportService.stagedFileName(for: ebrl, format: .braille), "Salt Ledger.ebrl")
+        let brf = URL(fileURLWithPath: "/Users/reader/Salt Ledger.brf")
+        XCTAssertEqual(FileImportService.stagedFileName(for: brf, format: .braille), "Salt Ledger.brf")
+    }
+
+    /// The title and author of an eBraille book come from its package
+    /// document, found by the book's name alone, for a `.ebrl` file and for
+    /// the `.epub` it was saved as, and a `.brf` is read as a BRF is, never
+    /// as a package.
+    func testTheMetadataOfAnEBrailleBookIsReadByItsName() throws {
+        for name in ["Salt Ledger.ebrl", "Salt Ledger.epub"] {
+            let source = try Fixtures.archive(try files(table: grade2, systems: ["UEB grade 2"]), named: name, for: self)
+            let metadata = ImportedFileMetadata.read(
+                from: source, format: .braille, brailleReading: (table: grade2, fileCode: nil)
+            )
+            XCTAssertEqual(metadata.title, "The Salt Ledger", name)
+            XCTAssertEqual(metadata.author, "Brandvold, Henrik", name)
+            XCTAssertEqual(metadata.epub?.title, "The Salt Ledger", name)
+        }
+    }
+
     /// An eBraille book saved as `.epub` whose reading order lists a document
     /// it does not hold is still the eBraille book its package document says
     /// it is: it is refused naming the missing document, and never imported as
