@@ -70,16 +70,16 @@ final class PublicationIndexFileImportTests: XCTestCase {
     /// folder as it was.
     func testEachIndexFileImportsItsWholeFolder() throws {
         let content = odfContent(body: "<text:p>\(Fixtures.textSentence)</text:p>")
-        let cases: [(name: String, files: [String: String], index: String, format: BookFormat, sentence: String?)] = [
-            ("EPUB by its container", Fixtures.epub(), "META-INF/container.xml", .epub, Fixtures.epubSentence),
-            ("EPUB by its package document", Fixtures.epub(), "OEBPS/content.opf", .epub, Fixtures.epubSentence),
-            ("EPUB with its package document at the top", Fixtures.epub(packageAtTop: true), "content.opf", .epub, Fixtures.epubSentence),
-            ("Word", Fixtures.wordDocument, "[Content_Types].xml", .docx, Fixtures.wordSentence),
+        let cases: [(name: String, files: [String: String], index: String, format: BookFormat, packedAs: String, sentence: String?)] = [
+            ("EPUB by its container", Fixtures.epub(), "META-INF/container.xml", .epub, "epub", Fixtures.epubSentence),
+            ("EPUB by its package document", Fixtures.epub(), "OEBPS/content.opf", .epub, "epub", Fixtures.epubSentence),
+            ("EPUB with its package document at the top", Fixtures.epub(packageAtTop: true), "content.opf", .epub, "epub", Fixtures.epubSentence),
+            ("Word", Fixtures.wordDocument, "[Content_Types].xml", .docx, "docx", Fixtures.wordSentence),
             ("OpenDocument text",
              Fixtures.openDocument(mediaType: "application/vnd.oasis.opendocument.text", content: content),
-             "META-INF/manifest.xml", .odt, Fixtures.textSentence),
-            ("eBraille by its package document", eBrailleFiles, "package.opf", .braille, nil),
-            ("eBraille by its index", eBrailleFiles, "index.html", .braille, nil),
+             "META-INF/manifest.xml", .odt, "odt", Fixtures.textSentence),
+            ("eBraille by its package document", eBrailleFiles, "package.opf", .braille, "ebrl", nil),
+            ("eBraille by its index", eBrailleFiles, "index.html", .braille, "ebrl", nil),
         ]
         for (number, example) in cases.enumerated() {
             let folder = try DAISYPackageFixtures.writeFolder(example.files, named: "Book \(number)", in: sources)
@@ -91,7 +91,7 @@ final class PublicationIndexFileImportTests: XCTestCase {
             XCTAssertEqual(book.format, example.format, example.name)
             XCTAssertEqual(book.sourceFilePath, folder.path, example.name)
             XCTAssertEqual(book.md5Hash, try PublicationFolder.contentHash(of: folder), example.name)
-            XCTAssertEqual(book.filePath, book.tmbDirectory.appendingPathComponent("Book \(number).\(book.format == .braille ? "ebrl" : String(describing: example.format))").path, example.name)
+            XCTAssertEqual(book.filePath, book.tmbDirectory.appendingPathComponent("Book \(number).\(example.packedAs)").path, example.name)
             XCTAssertTrue(imported.isFromFolder, example.name)
             XCTAssertFalse(imported.mayDeleteOriginal, "\(example.name): the index file or its folder must not be offered for deletion")
             if let sentence = example.sentence {
@@ -252,7 +252,7 @@ final class PublicationIndexFileImportTests: XCTestCase {
     func testTheRouteAsksAboutIndexFilesFirstAndTheIPhoneSaysSo() throws {
         let service = try source("Services/FileImportService+IndexFiles.swift")
         XCTAssertTrue(service.contains("#if os(iOS)\n        let onPhone = true\n        #else\n        let onPhone = false\n        #endif"))
-        XCTAssertTrue(service.contains("throw PhoneImportRefusal.indexFile"))
+        XCTAssertTrue(service.contains("#if os(iOS)\n                throw PhoneImportRefusal.indexFile\n                #else"))
         let model = try source("ViewModels/LibraryViewModel+Import.swift")
         let queued = try XCTUnwrap(model.range(of: "try FileImportService.importChosenFile(\n                    from: url,"), "the queued import no longer asks")
         let directly = try XCTUnwrap(model.range(of: "func importSingleFileAsync("))

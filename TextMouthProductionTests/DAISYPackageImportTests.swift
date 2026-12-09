@@ -877,7 +877,9 @@ final class DAISYPackageImportTests: XCTestCase {
 
         XCTAssertFalse(types.contains(.folder))
         XCTAssertFalse(types.contains(.directory))
-        XCTAssertEqual(Set(types.filter { $0.conforms(to: .directory) }), Set([packageType, .rtfd] + iWorkPackages))
+        // A folder named .epub, which Books declares a package (FR79, F2).
+        let epubFolders = [UTType("org.idpf.epub-folder")].compactMap { $0 }
+        XCTAssertEqual(Set(types.filter { $0.conforms(to: .directory) }), Set([packageType, .rtfd] + iWorkPackages + epubFolders))
         XCTAssertTrue(types.contains { navigationFile.conforms(to: $0) })
     }
 

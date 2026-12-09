@@ -81,8 +81,15 @@ extension FileImportService {
             // The failure names the file, as any refused file's does.
             return try ImportRun.perform(importing: url.lastPathComponent, observer: observer) { _ in throw error }
         case .refuseChooseTheFolder:
+            // Only the iPhone asks for this (`indexFileAction(for:onPhone:)`),
+            // and only its branch names the phone's refusal: the shared code
+            // never names the iPhone's types outside `#if os(iOS)`.
             return try ImportRun.perform(importing: url.lastPathComponent, observer: observer) { _ in
+                #if os(iOS)
                 throw PhoneImportRefusal.indexFile
+                #else
+                throw IndexFileWithoutBookError(fileName: url.lastPathComponent, listedFilesMissing: false)
+                #endif
             }
         }
     }
