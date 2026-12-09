@@ -230,16 +230,20 @@ enum FormattedChapterWriter {
         /// writer makes does, still keeps its length: the lone half decodes
         /// as one U+FFFD.
         func escaped(_ range: Range<Int>) -> String {
-            let local = (range.lowerBound - window.lowerBound)..<(range.upperBound - window.lowerBound)
-            return XMLEscaping.lengthKeepingHTML(String(decoding: units[local], as: UTF16.self))
+            XMLEscaping.lengthKeepingHTML(String(decoding: units[local(range)], as: UTF16.self))
+        }
+
+        /// `range`, in the chapter's offsets and inside the window, in the
+        /// offsets of `units`.
+        func local(_ range: Range<Int>) -> Range<Int> {
+            (range.lowerBound - window.lowerBound)..<(range.upperBound - window.lowerBound)
         }
 
         /// Whether the reading text at `range`, in the chapter's offsets
         /// and inside the window, has anything to see or hear
         /// (`isBlank(_:)`); a block without is left out.
         func showsSomething(in range: Range<Int>) -> Bool {
-            let local = (range.lowerBound - window.lowerBound)..<(range.upperBound - window.lowerBound)
-            return units[local].contains { !isBlank($0) }
+            units[local(range)].contains { !isBlank($0) }
         }
 
         /// The document whose body is `body`, between the part buttons the

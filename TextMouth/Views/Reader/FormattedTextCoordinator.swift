@@ -896,15 +896,15 @@ extension FormattedTextCoordinator {
             language: ExportBookDetails(viewModel.book).language,
             following: { [weak viewModel] in
                 viewModel?.settingsViewModel.formattedTextFollowing ?? FormattedTextFollowPolicy.Following()
-            },
-            // The book's structure, from its content.md; a book that has
-            // none by rule (one with a password) gives no reader of it.
-            structure: FormattedChapterStructure.Source(viewModel.book).map { source in
-                { index, chapter in
-                    await FormattedChapterStructure.load(from: source, chapterIndex: index, readingText: chapter.text)
-                }
             }
         )
+        // The book's structure, from its content.md; a book that has none
+        // by rule (one with a password) gives no reader of it.
+        if let source = FormattedChapterStructure.Source(viewModel.book) {
+            reader?.structure = { index, chapter in
+                await FormattedChapterStructure.load(from: source, chapterIndex: index, readingText: chapter.text)
+            }
+        }
         subscriptions = [
             viewModel.spokenPlace.sink { [weak self] place in self?.show(place) },
             // Published before the change, as the content is below.

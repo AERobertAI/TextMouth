@@ -98,7 +98,13 @@ final class FormattedMarkdownWriterTests: XCTestCase {
                 chapters += 1
                 let context = "\(fixture.name) chapter \(index)"
 
-                // The same Markdown through both entry points.
+                // The same Markdown through both entry points: the file's
+                // section for this chapter, or the whole of a file without
+                // chapter markers.
+                guard sections.isEmpty || sections.indices.contains(index) else {
+                    XCTFail("\(context): the file has no such section")
+                    continue
+                }
                 let source = sections.isEmpty ? markdown : sections[index].content
                 let plain = try? MarkdownDocParser.parseChapter(markdown: source, includeNavigationHeadings: true)
                 let observed = try? MarkdownDocParser.parseChapterWithStructure(markdown: source, includeNavigationHeadings: true)
@@ -486,9 +492,10 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         let tooDeep = String(repeating: "> ", count: 200) + "deep"
         XCTAssertThrowsError(try ContentMarkdown.chapterWithStructure(in: tooDeep, at: 0, bookTitle: "Book"))
         let kept = MarkdownCacheService.parseMultiChapterMarkdown(tooDeep, bookTitle: "Book", bookAuthor: "")
+        let keptChapter = try XCTUnwrap(kept.chapters.first)
         XCTAssertEqual(
             FormattedChapterStructure.outcome(
-                inContentMarkdown: tooDeep, chapterIndex: 0, readingText: kept.chapters[0].text, bookTitle: "Book"
+                inContentMarkdown: tooDeep, chapterIndex: 0, readingText: keptChapter.text, bookTitle: "Book"
             ),
             .refused
         )
@@ -549,12 +556,13 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         let book = "<!-- chapter: One -->\nAlpha.\n\n<!-- chapter: Two -->\n- Beta\n- Gamma\n"
         let content = MarkdownCacheService.parseMultiChapterMarkdown(book, bookTitle: "Book", bookAuthor: "")
         XCTAssertEqual(content.chapters.map(\.text), ["Alpha.", "Beta\n\nGamma"])
-        let second = FormattedChapterStructure.outcome(
-            inContentMarkdown: book, chapterIndex: 1, readingText: content.chapters[1].text, bookTitle: "Book"
+        let second = try XCTUnwrap(content.chapters.last)
+        let outcome = FormattedChapterStructure.outcome(
+            inContentMarkdown: book, chapterIndex: 1, readingText: second.text, bookTitle: "Book"
         )
-        guard case .structure(let structure) = second else { return XCTFail("the second chapter has no structure") }
+        guard case .structure(let structure) = outcome else { return XCTFail("the second chapter has no structure") }
         let page = try XCTUnwrap(FormattedMarkdownWriter.write(
-            content.chapters[1], structure: structure, labels: Fixtures.labels, styleSheet: ""
+            second, structure: structure, labels: Fixtures.labels, styleSheet: ""
         ))
         XCTAssertEqual(body(page), "<ul><li>" + block(0, "Beta") + "</li><li>" + block(1, "Gamma") + "</li></ul>")
     }

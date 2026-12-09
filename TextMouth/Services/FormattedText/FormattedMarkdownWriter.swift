@@ -451,11 +451,3 @@ enum FormattedMarkdownWriter {
         }
     }
 }
-
-extension FormattedChapterWriter.Frame {
-    /// `range`, in the chapter's offsets and inside the window, in the
-    /// offsets of `units`.
-    func local(_ range: Range<Int>) -> Range<Int> {
-        (range.lowerBound - window.lowerBound)..<(range.upperBound - window.lowerBound)
-    }
-}
