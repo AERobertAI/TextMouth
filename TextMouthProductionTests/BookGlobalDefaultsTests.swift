@@ -283,14 +283,17 @@ final class BookGlobalDefaultsTests: XCTestCase {
     /// speed keeps the voice's speed (FR71).
     func testAnAudiobooksPitchNeverReachesTheVoice() throws {
         let settings = try makeIsolatedSettings("fr81-voice")
-        settings.pitchMultiplier = 1.1
         let reader = makeAudioReader(settings: settings, localWPM: 1.5, localPitch: 1.8)
         defer { reader.close() }
+        // The voice's pitch as the reader opened, whatever the preferences
+        // gave it: opening the audiobook left the book's pitch out of it.
+        let voicePitch = reader.speechService.pitchMultiplier
+        XCTAssertNotEqual(voicePitch, 1.8, accuracy: 0.001, "opening the audiobook gave the voice its audio's pitch")
 
         reader.applyLocalSpeechOverrides()
 
-        XCTAssertEqual(reader.speechService.pitchMultiplier, 1.1, accuracy: 0.001)
-        XCTAssertEqual(reader.audioPitch, 1.8)
+        XCTAssertEqual(reader.speechService.pitchMultiplier, voicePitch, accuracy: 0.001, "the voice keeps its own pitch")
+        XCTAssertEqual(reader.audioPitch, 1.8, "the audio keeps the book's")
     }
 
     /// An open audiobook with no speed of its own takes a new global speed

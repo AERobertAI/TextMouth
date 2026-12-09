@@ -8,6 +8,10 @@ import XCTest
 /// and a resume, and a change of speed. A tap's report, published as each
 /// rendering ends, says what it did; the pitch itself is measured offline
 /// (`AudioPitchTapTests`), as these files hold nothing to measure.
+///
+/// The tests that wait for a tap to render run on a Mac with an audio output
+/// alone: GitHub's runner renders no audio through a tap, which it prepares
+/// and never calls (Scripts/agents/runner-skips.conf).
 @MainActor
 final class AudioPitchPlaybackTests: XCTestCase {
     // MARK: - The Tap in Each Item

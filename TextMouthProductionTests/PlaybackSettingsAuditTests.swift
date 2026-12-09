@@ -497,18 +497,24 @@ final class PlaybackSettingsAuditTests: XCTestCase {
 
     /// Only text books offer speech controls. The text sheet is checked too,
     /// proving the harness can see voice and WPM controls when they exist.
+    /// An audiobook's Audio pitch slider (FR81) is its recording's pitch, not
+    /// a voice's: it is the one control of its sheet that names a pitch, and
+    /// a text book's sheet has none.
     func testRenderedSheetOffersSpeechControlsOnlyForTextBooks() throws {
         let text = makeReader(format: .txt)
         defer { text.close() }
         try withHostedControls(BookVoicePickerView(viewModel: text)) { controls in
             XCTAssertTrue(controls.contains { $0.label == "Select voice for this book" })
             XCTAssertTrue(controls.contains { $0.valueDescription.hasSuffix("words per minute") })
+            XCTAssertFalse(controls.contains { $0.label == BookSettingsWording.audioPitchLabel }, "\(controls.map(\.label))")
         }
 
         let audio = makeReader(format: .audio)
         defer { audio.close() }
         try withHostedControls(BookVoicePickerView(viewModel: audio)) { controls in
-            let spoken = controls.map { "\($0.label) \($0.valueDescription)".lowercased() }
+            let speech = controls.filter { $0.label != BookSettingsWording.audioPitchLabel }
+            XCTAssertEqual(controls.count - speech.count, 1, "one Audio pitch slider: \(controls.map(\.label))")
+            let spoken = speech.map { "\($0.label) \($0.valueDescription)".lowercased() }
             for speechTerm in ["words per minute", "voice", "pitch"] {
                 XCTAssertFalse(spoken.contains { $0.contains(speechTerm) }, speechTerm)
             }
