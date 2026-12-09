@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: both
-assignee:
+assignee: fmt63d2
 created: 2026-12-06
-updated: 2026-12-08
+updated: 2026-12-09
 found-by: orchestrator
-branch:
+branch: feature/daisy-chapter-names
 merged:
 reason:
 related: FR80
