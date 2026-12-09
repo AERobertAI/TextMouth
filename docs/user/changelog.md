@@ -4,6 +4,63 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.7 (December 9, 2026)
+
+### Formatted text: a book's structure
+- Formatted text shows a chapter's lists with their own numbers, tables with their header cells, emphasis, code, and quotations.
+- A checklist item shows a checkbox, which can't be changed.
+- See [What the formatted text shows of the book's structure](reader-windows.md#what-the-formatted-text-shows-of-the-books-structure) for the Mac and [The formatted text's structure](reader-on-iphone.md#the-formatted-texts-structure) for the iPhone.
+
+### Formatted text: following the speech
+- Three settings, in Formatted Text on the Mac's Playback tab and in the iPhone's Reading section: Highlight each word (on), Move VoiceOver to the spoken paragraph (off), and Play from VoiceOver's place (off).
+- With Play from VoiceOver's place on, the Mac's Play/Pause key and menu command, and the iPhone's two-finger double tap, start speech at the paragraph VoiceOver is on.
+- On the iPhone, Follow in Braille becomes Move VoiceOver to the spoken paragraph, and keeps your choice.
+- A chapter over 200,000 characters shows one part at a time, with Previous part and Next part buttons at the page's ends.
+- A focus that waits for a loading page no longer pulls VoiceOver back after you have moved elsewhere.
+- See [Formatted text: following the speech](reader-windows.md#formatted-text-following-the-speech) for the Mac and [Following the speech, and a long chapter's parts](reader-on-iphone.md#following-the-speech-and-a-long-chapters-parts) for the iPhone.
+
+### Formatted text: web links
+- A web or mail link in a book is a link in formatted text. Pressing it asks first, as in "Open example.com in your browser?", with Cancel as the default, and Open opens it outside TextMouth.
+- The setting Ask before opening web links, on by default, is with the other Formatted Text settings.
+- Feed Info and Show Description… show an episode's description as formatted text, with the same links.
+- In a Mac reader window, Return presses a link that has focus.
+- See [Web links in formatted text](reader-windows.md#web-links-in-formatted-text) for the Mac, [the same on the iPhone](reader-on-iphone.md#web-links-in-formatted-text), and [Feed Info and Show Description as formatted text](feed-commands.md#feed-info-and-show-description-as-formatted-text).
+
+### eBraille books
+- eBraille books import: .ebrl files, EPUB files that are eBraille books, and eBraille folders through Import Folder….
+- Their title, author, language, and braille table come from the book. A braille code the book doesn't name is guessed, and Book Information's Braille Code says "guessed".
+- The iPhone imports them too, and refuses one that needs one of the Mac's own tables, as it does a BRF.
+- Eight-dot braille, a code with no table, and a damaged book are refused.
+- A web book that is an eBraille EPUB now reloads after its first load.
+- See [eBraille books](reads-daisy-and-braille.md#ebraille-books).
+
+### Talking books' chapter names
+- At a Mac import, a talking book's chapter named only by a number or a placeholder such as "Section 3" is named from 3 to 10 seconds of its audio. The audio is heard on the Mac, with nothing played or downloaded, when the speech model for the book's language is installed.
+- The import's progress counts the chapters it names, and VoiceOver hears, for example, "Named 15 of 17 chapters from the audio." at the end. Cancel during the naming keeps the book with its own names.
+- The iPhone doesn't name chapters yet.
+- See [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip).
+
+### An audiobook's pitch
+- An audiobook's Audio Settings have an Audio pitch slider under Audio speed, from 0.5 to 2 times. It changes the sound of the recording without changing its speed.
+- Save to Global Settings and Reset cover the speed and the pitch together.
+- Settings' Playback tab has an Audiobooks group with Default audio speed and Default audio pitch; on the iPhone it is a section of Settings after End of Book.
+- At a pitch other than 1, what you hear runs about a tenth of a second behind, and the last tenth of a second of each file is lost.
+- See [A book's own settings](reader-windows.md#a-books-own-settings), [An audiobook's speed and pitch](reader-on-iphone.md#an-audiobooks-speed-and-pitch), [Audiobooks](settings.md#audiobooks), and [Speed and pitch](reads-audiobooks.md#speed-and-pitch).
+
+### A book's index file
+- On the Mac, choosing a book's index file with Open Book…, such as an unpacked EPUB's container.xml, imports its whole folder, as Import Folder… does.
+- Open Book… also offers a folder named .epub.
+- The iPhone refuses an index file, and names Import Folder….
+- See [A book's index file](adding-books.md#a-books-index-file).
+
+### Imports
+- Cancel says "Cancelling now..." when it stops the book being imported, and "Cancelling after this book..." when that book finishes first. Cancel now also stops a ZIP of audio tracks while it unpacks.
+- An EPUB, an eBraille book, or a book kept unpacked in a folder is refused when it holds more than 20,000 files or more than 2 GB once unpacked, and the message says what to do.
+- See [Cancel and speaking the overlay](import-progress-and-errors.md#cancel-and-speaking-the-overlay) and [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
+
+### Fixes
+- An audio output that stops responding no longer freezes the window: speech pauses, and TextMouth says "Speech paused: the audio output is not responding. Press Play to try again." See [The audio output stops responding](reader-speech-problems.md#the-audio-output-stops-responding).
+
 ## 0.6.6 (December 8, 2026)
 
 ### Formatted text in the reader
