@@ -391,9 +391,13 @@ final class ImportProgress: ObservableObject {
     /// Ends the import shown, which ended as `ending`: VoiceOver hears how,
     /// when the import ran long and Cancel was not pressed (a cancelled
     /// batch's alert says where it stopped), and the overlay shows nothing
-    /// more.
-    func end(_ ending: Ending) {
-        if let words = endAnnouncement(for: ending) {
+    /// more. `chapterNaming`, for an import that named a talking book's
+    /// chapters from its audio (FMT63), adds how that went to the same
+    /// announcement, and is heard however short the import was, and after
+    /// Cancel too, since a cancel that stopped the naming alone leaves the
+    /// book imported.
+    func end(_ ending: Ending, chapterNaming: ChapterNamingReport? = nil) {
+        if let words = endAnnouncement(for: ending, chapterNaming: chapterNaming) {
             #if os(iOS)
             VoiceOverAnnouncer.announce(words, priority: Self.unaskedPriority)
             #else
@@ -410,8 +414,14 @@ final class ImportProgress: ObservableObject {
     /// the library's alert says what it found, on screen and to VoiceOver
     /// (`ImportProgressWording.nothingImported(from:result:)`), and an
     /// announcement too would say it twice.
-    private func endAnnouncement(for ending: Ending) -> String? {
-        guard let subject, !state.isCancelling else { return nil }
+    private func endAnnouncement(for ending: Ending, chapterNaming: ChapterNamingReport?) -> String? {
+        guard let subject else { return nil }
+        // Cancel silences the end of an import, but not the word that its
+        // naming of chapters was what it stopped: the book was imported.
+        if state.isCancelling {
+            guard case .book = ending, let chapterNaming, chapterNaming.wasCancelled else { return nil }
+            return ImportProgressWording.chapterNaming(chapterNaming)
+        }
         let ranLong = hasRunLong(at: now())
         switch ending {
         case .batch(let result):
@@ -427,10 +437,13 @@ final class ImportProgress: ObservableObject {
             // On the phone the end of one book is said however short its
             // import was: focus stays where it was, and nothing else says
             // the book is in.
-            return ImportProgressWording.finished(book: subject)
+            let finished: String? = ImportProgressWording.finished(book: subject)
             #else
-            return ranLong ? ImportProgressWording.finished(book: subject) : nil
+            let finished = ranLong ? ImportProgressWording.finished(book: subject) : nil
             #endif
+            // The book's end, and how its chapters were named, as one line.
+            let sentences = [finished, chapterNaming.map(ImportProgressWording.chapterNaming)].compactMap { $0 }
+            return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
         case .failure:
             return ranLong ? ImportProgressWording.failed(subject) : nil
         }

@@ -135,6 +135,11 @@ enum ImportProgressWording {
         // "converting its audio: 12 of 176 tracks"; one file needs no count.
         case let .convertingImportedAudio(done, total) where total > 1:
             return SentenceWording.labelled(phrase, tracks(done: done, of: total))
+        // Naming a talking book's chapters from its audio counts them as
+        // well, as in "naming its chapters from the audio: 12 of 40 chapters"
+        // (FMT63); one chapter needs no count.
+        case let .namingChapters(done, total) where total > 1:
+            return SentenceWording.labelled(phrase, chapters(done: done, of: total))
         // Reading a book of several pictured pages counts them the same way,
         // as in "reading its text: 3 of 12 pages" (FMT34); one picture needs
         // no count.
@@ -150,6 +155,12 @@ enum ImportProgressWording {
     static func tracks(done: Int, of total: Int) -> String {
         // Translators: The total of a count of audio tracks, such as the tracks of a book converted at import. %lld is the number of tracks. Follows "12 of".
         part(done, of: InterfaceText.line("importProgress.tracks", "\(number: total) tracks"))
+    }
+
+    /// The chapters named of a talking book's total: "12 of 40 chapters", as
+    /// an import's line says it while the chapters are named from the audio.
+    static func chapters(done: Int, of total: Int) -> String {
+        part(done, of: BookTextEditWording.chapters(total))
     }
 
     /// The pages read of a book's total: "3 of 12 pages", as an import's line
@@ -477,6 +488,19 @@ enum ImportProgressWording {
     static func finished(book subject: String) -> String {
         // Translators: VoiceOver announcement as the import of one book that ran long ends. %@ is the book's file name.
         InterfaceText.line("importProgress.finished.oneBook", "Finished importing “\(subject)”.")
+    }
+
+    /// What VoiceOver hears as an import ends that named a talking book's
+    /// chapters from its audio (FMT63): "Named 15 of 17 chapters from the
+    /// audio.", or, when the reader cancelled the naming, that the book
+    /// keeps its own names.
+    static func chapterNaming(_ report: ChapterNamingReport) -> String {
+        guard !report.wasCancelled else {
+            // Translators: VoiceOver announcement as an import ends after the reader cancelled the naming of a talking book's chapters from its audio: the book was imported with the chapter names its own book gives.
+            return InterfaceText.line("importProgress.chapterNamingCancelled", "Naming the chapters was cancelled. The book keeps its own chapter names.")
+        }
+        // Translators: VoiceOver announcement as an import ends that named a talking book's chapters from its audio. %1$@ is how many chapters were given a name heard in the audio, with digit grouping, and %2$lld how many chapters were tried; "chapters" agrees with the second number.
+        return InterfaceText.line("importProgress.chaptersNamed", "Named \(report.named.interfaceFormatted()) of \(number: report.heard) chapters from the audio.")
     }
 
     /// Announced as an import that ran long fails; the library's alert says

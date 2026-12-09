@@ -41,6 +41,8 @@ extension FileImportService {
     /// - Parameters:
     ///   - existingBooks: the checksums and IDs of the books the library
     ///     holds, asked for only by a batch, which skips them.
+    ///   - chapterNames: what hears a DAISY talking book's audio to name the
+    ///     chapters its book names only with numbers (FMT63); nil names none.
     /// - Throws: what each import throws.
     static func importCollection(
         _ collection: CollectionArchive,
@@ -48,7 +50,8 @@ extension FileImportService {
         toFolder folderPath: String,
         observers: CollectionImportObservers,
         existingBooks: () -> (hashes: Set<String>, ids: Set<UUID>),
-        isCancelled: @escaping ImportCancellationCheck
+        isCancelled: @escaping ImportCancellationCheck,
+        chapterNames: (any ChapterNameTranscriber)? = nil
     ) throws -> CollectionImport {
         switch collection.form {
         case .largeArchive(let archive, .oneAudiobook):
@@ -68,7 +71,8 @@ extension FileImportService {
                 if let archive = Archive.openedForReading(at: archiveURL),
                    DAISYAudioConverter.hasAudio(in: ArchiveFileProvider(archive: archive)) {
                     return .book(try importDAISYAudioZipWithReport(
-                        from: archiveURL, standingInFor: original, toFolder: folderPath, observer: observer))
+                        from: archiveURL, standingInFor: original, toFolder: folderPath, observer: observer,
+                        chapterNames: chapterNames))
                 }
                 return .book(try importFileWithReport(
                     from: archiveURL, checksum: nil, standingInFor: original, toFolder: folderPath, observer: observer))

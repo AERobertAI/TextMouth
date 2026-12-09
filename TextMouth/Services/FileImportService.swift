@@ -86,6 +86,10 @@ struct ImportedBook {
     /// neither deleted by the "After Importing a Book" preference nor
     /// offered for deletion; the fetch removes it itself.
     var isFromWeb = false
+    /// How the naming of a talking book's chapters from its audio went, when
+    /// the import tried it (FMT63); nil for every other import. Said once as
+    /// the import ends (`ImportProgress.end(_:chapterNaming:)`).
+    var chapterNaming: ChapterNamingReport?
 
     /// Whether the original file must stay exactly where it is: an import
     /// that left chapters or pages out never deletes it or offers to,
@@ -3015,11 +3019,15 @@ enum FileImportService {
     /// - Parameter original: the file the reader chose, when the file given is a
     ///   ZIP archive made to stand in for it (a RAR archive's, `ArchiveStandIn`,
     ///   FMT58): the messages and the book's source name it.
+    /// - Parameter chapterNames: what hears the audio of the chapters the
+    ///   book names only with numbers, to name them (FMT63, `ChapterNaming`);
+    ///   nil, as in every import but the Mac's own, names none.
     static func importDAISYAudioZipWithReport(
         from zipURL: URL,
         standingInFor original: URL?,
         toFolder folderPath: String = "",
-        observer: ImportStepObserver? = nil
+        observer: ImportStepObserver? = nil,
+        chapterNames: (any ChapterNameTranscriber)? = nil
     ) throws -> ImportedBook {
         // The archive as the reader knows it (FMT58).
         let shown = original ?? zipURL
@@ -3051,7 +3059,7 @@ enum FileImportService {
                 let lowercased = path.lowercased()
                 return lowercased.hasSuffix("ncc.html") || lowercased.hasSuffix("ncc.htm")
             }
-            let manifest = try DAISYAudioConverter.convertToAudioBook(
+            var conversion = try DAISYAudioConverter.convert(
                 from: provider,
                 version: isDAISY202 ? .daisy202 : .daisy3,
                 toDirectory: audioDirectory
@@ -3059,9 +3067,15 @@ enum FileImportService {
             if let violation = budget.violation {
                 throw violation
             }
+            // Cancel pressed while the audio converted stops the import here;
+            // one pressed during the naming that follows stops only that.
+            try ImportCancellation.throwIfCancelled()
+            let chapterNaming = try nameChapters(
+                of: &conversion, audioDirectory: audioDirectory, by: chapterNames, run: &run, in: staging.directory
+            )
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-            try encoder.encode(manifest).write(to: audioDirectory.appendingPathComponent("manifest.json"))
+            try encoder.encode(conversion.manifest).write(to: audioDirectory.appendingPathComponent("manifest.json"))
 
             let staged = stagedAudioBook(
                 id: bookID,
@@ -3085,6 +3099,7 @@ enum FileImportService {
             )
             imported.tookOnlyPartOfOriginal = !leftovers.isEmpty
             imported.archiveLeftovers = leftovers
+            imported.chapterNaming = chapterNaming
             return imported
         }
     }

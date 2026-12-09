@@ -178,8 +178,9 @@ enum BookTextEditWording {
         }
     }
 
-    /// `count` chapters, in words: "1 chapter", "3 chapters".
-    private static func chapters(_ count: Int) -> String {
+    /// `count` chapters, in words: "1 chapter", "3 chapters". Also the total
+    /// of the chapters an import counts (`ImportProgressWording.chapters`).
+    static func chapters(_ count: Int) -> String {
         // Translators: A count of chapters inside a sentence about an edited transcript, such as "3 chapters". %lld is the number.
         InterfaceText.line("bookTextEdit.chapters", "\(number: count) chapters")
     }
