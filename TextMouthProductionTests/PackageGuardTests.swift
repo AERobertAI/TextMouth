@@ -172,6 +172,49 @@ final class PackageGuardTests: XCTestCase {
         }
     }
 
+    /// The EPUB reader holds each file to the size its archive records, by
+    /// which the guard admitted the book: a chapter that inflates past it is
+    /// refused as damaged, never read on to the most TextMouth reads from
+    /// one file.
+    func testTheEPUBReaderStopsAFileThatInflatesPastItsDeclaredSize() throws {
+        let epub = try zipFile([TestZIPEntry("bomb.xhtml", Data(count: 100_000))], named: "Bomb.epub", compression: .deflate)
+        try setRecordedSize(of: "bomb.xhtml", in: epub, to: 10)
+        let archive = try Archive(url: epub, accessMode: .read)
+        let entry = try XCTUnwrap(archive["bomb.xhtml"])
+        XCTAssertThrowsError(try EPUBParser.text(of: entry, in: archive)) { error in
+            guard case let .damagedFile(file, reason)? = error as? EPUBParserError else { return XCTFail("\(error)") }
+            XCTAssertEqual(file, "bomb.xhtml")
+            XCTAssertEqual(reason, ArchiveEntryOverflow.pastDeclaredSize(path: "bomb.xhtml", declared: 10).reason)
+        }
+    }
+
+    /// A picture is held to its recorded size as well: one that inflates
+    /// past it is no picture, while an honest one beside it is read whole.
+    func testAPictureThatInflatesPastItsDeclaredSizeIsNotRead() throws {
+        let entries = [TestZIPEntry("bomb.png", Data(count: 100_000)), TestZIPEntry("honest.png", Data(count: 100))]
+        let epub = try zipFile(entries, named: "Pictures.epub", compression: .deflate)
+        try setRecordedSize(of: "bomb.png", in: epub, to: 10)
+        let pictures = try EPUBPictures(url: epub)
+        XCTAssertNil(pictures.bytes(atPath: "bomb.png"))
+        XCTAssertEqual(pictures.bytes(atPath: "honest.png"), Data(count: 100))
+    }
+
+    /// The eBraille reader holds each file to its recorded size: a package
+    /// document that inflates past it is refused as damaged, naming it.
+    func testTheEBrailleReaderStopsAFileThatInflatesPastItsDeclaredSize() throws {
+        var files = EBrailleFixtures.files(body: "<p>\(EBrailleFixtures.cells("SALT"))</p>")
+        files["mimetype"] = "application/epub+zip"
+        let entries = files.sorted { $0.key < $1.key }.map { TestZIPEntry($0.key, Data($0.value.utf8)) }
+        let ebrl = try zipFile(entries, named: "Salt Ledger.ebrl", compression: .deflate)
+        XCTAssertNoThrow(try EBraillePackage.open(at: ebrl))
+        try setRecordedSize(of: "package.opf", in: ebrl, to: 10)
+        XCTAssertThrowsError(try EBraillePackage.open(at: ebrl)) { error in
+            guard case let .malformedXML(file, reason)? = error as? DAISYParserError else { return XCTFail("\(error)") }
+            XCTAssertEqual(file, "package.opf")
+            XCTAssertEqual(reason, ArchiveEntryOverflow.pastDeclaredSize(path: "package.opf", declared: 10).reason)
+        }
+    }
+
     /// An import's Cancel stops the checksum at the next entry.
     func testThePackedChecksumStopsWhenTheImportIsCancelled() throws {
         let epub = try zipFile([TestZIPEntry("a.xhtml", Data(count: 10)), TestZIPEntry("b.xhtml", Data(count: 10))], named: "Two.epub")

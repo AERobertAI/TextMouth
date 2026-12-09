@@ -58,12 +58,10 @@ package enum PackageGuard {
     /// more once unpacked, than `limits` allow. This walk reads the central
     /// directory only as far as the first entry past a limit, and inflates
     /// nothing. It counts what the entries declare, so an entry that lies
-    /// about its size is held by what reads it: the checksum of a packed
-    /// folder holds each entry to the size it declares
-    /// (`ArchiveEntryReader.stream(_:in:consume:)`), so it inflates no more
-    /// than was admitted here; the EPUB and eBraille readers hold each file
-    /// they read to the most they read from one file (`ArchiveEntryLimits`),
-    /// not to its declared size.
+    /// about its size is held by what reads it: the EPUB reader (its text
+    /// and pictures), the eBraille reader, and the checksum of a packed
+    /// folder each hold every file they read to the size it declares
+    /// (`ArchiveEntryReader`), so none inflates more than was admitted here.
     /// - Throws: `PackageGuardRefusal`.
     package static func admit(_ archive: Archive, limits: PackageLimits = .current) throws {
         var entries = 0

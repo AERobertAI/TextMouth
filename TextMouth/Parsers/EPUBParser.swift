@@ -708,12 +708,15 @@ package enum EPUBParser {
     /// it has nothing to verify.)
     /// - Throws: `EPUBParserError.damagedFile` naming the member when its
     ///   data cannot be decompressed, does not match its checksum, or holds
-    ///   more than `ArchiveEntryLimits.current` allows.
+    ///   more than `ArchiveEntryLimits.current` allows or than the archive
+    ///   records for it.
     package static func text(of entry: Entry, in archive: Archive) throws -> String {
         let data: Data
         let checksum: CRC32
         do {
-            (data, checksum) = try ArchiveEntryReader.read(entry, in: archive)
+            // The package guard admitted the book by the sizes its archive
+            // records (`PackageGuard`), so no member is read past its own.
+            (data, checksum) = try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: true)
         } catch let overflow as ArchiveEntryOverflow {
             throw EPUBParserError.damagedFile(file: entry.path, reason: overflow.reason)
         } catch {
