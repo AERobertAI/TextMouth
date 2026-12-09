@@ -1,4 +1,5 @@
 import Foundation
+import SwiftSoup
 import TextMouthBase
 
 // MARK: - A File That Stands for Its Book's Folder (FR79, F2)
@@ -20,14 +21,15 @@ import TextMouthBase
 ///   its parent;
 /// - **`META-INF/manifest.xml`** of an OpenDocument folder, for its parent's
 ///   parent;
-/// - **`index.html`** of an eBraille book, its navigation document, which
-///   the specification requires at the root of its file set (§4.2), for its
+/// - **`index.html`** of an eBraille book, its primary entry page, which
+///   eBraille 1.0 requires at the root of its file set (§4.2) with a `link`
+///   to its package document whose `rel` is `publication` (§8.2), for its
 ///   parent.
 ///
-/// Each file is known by its name and by what it holds (its root element),
-/// never by its name alone: an `index.html`, a `manifest.xml`, or a
-/// `container.xml` that is something else is no index file and imports as
-/// the file it is.
+/// Each file is known by its name and by what it holds (its root element,
+/// or the entry page's link), never by its name alone: an `index.html`, a
+/// `manifest.xml`, or a `container.xml` that is something else is no index
+/// file and imports as the file it is.
 package enum PublicationIndexFile: Equatable, Sendable {
     /// An EPUB's `META-INF/container.xml`.
     case epubContainer
@@ -37,7 +39,7 @@ package enum PublicationIndexFile: Equatable, Sendable {
     case contentTypes
     /// An OpenDocument package's `META-INF/manifest.xml`.
     case openDocumentManifest
-    /// An eBraille book's navigation document, `index.html`.
+    /// An eBraille book's primary entry page, `index.html`.
     case eBrailleNavigation
 
     /// What choosing an index file leads to.
@@ -67,6 +69,10 @@ package enum PublicationIndexFile: Equatable, Sendable {
     private static let manifestRoot = (name: "manifest", namespace: "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0")
     /// The folder that holds an EPUB's container and an OpenDocument file's manifest.
     private static let metaInfName = "META-INF"
+    /// The name eBraille gives its primary entry page (§4.2), in lowercase.
+    private static let entryPageName = "index.html"
+    /// The media type the entry page's link gives the package document (§8.2).
+    private static let packageMediaType = "application/oebps-package+xml"
 
     // MARK: Telling What a File Is
 
@@ -75,8 +81,8 @@ package enum PublicationIndexFile: Equatable, Sendable {
     /// file chosen.
     package static func hasIndexFileName(_ url: URL) -> Bool {
         let name = url.lastPathComponent.lowercased()
-        return ["container.xml", "manifest.xml", "[content_types].xml"].contains(name)
-            || isNavigationName(name) || url.pathExtension.lowercased() == "opf"
+        return ["container.xml", "manifest.xml", "[content_types].xml", entryPageName].contains(name)
+            || url.pathExtension.lowercased() == "opf"
     }
 
     /// What the file at `url` is, by its name and its first bytes, or nil for
@@ -85,8 +91,8 @@ package enum PublicationIndexFile: Equatable, Sendable {
     package static func role(ofFileAt url: URL) -> PublicationIndexFile? {
         guard hasIndexFileName(url), !FolderContents.isFolder(url) else { return nil }
         let name = url.lastPathComponent.lowercased()
-        if isNavigationName(name) {
-            return isEBrailleNavigation(fileAt: url) ? .eBrailleNavigation : nil
+        if name == entryPageName {
+            return linksAnEBraillePackage(fileAt: url) ? .eBrailleNavigation : nil
         }
         guard let facts = MarkerFacts.read(of: [url.lastPathComponent], in: url.deletingLastPathComponent()) else { return nil }
         switch name {
@@ -101,26 +107,34 @@ package enum PublicationIndexFile: Equatable, Sendable {
         }
     }
 
-    /// Whether `name`, in lowercase, is the name an eBraille book's
-    /// navigation document has, `index.html`, or one of its other spellings.
-    private static func isNavigationName(_ name: String) -> Bool {
-        ["index.html", "index.xhtml", "index.htm"].contains(name)
-    }
-
-    /// Whether the HTML file at `url` is an eBraille book's navigation
-    /// document, by its first bytes alone: it links its publication
-    /// (`rel="publication"`), or it is an EPUB navigation document
-    /// (`epub:type`) written in Unicode braille. An `index.html` of any
-    /// other kind is an ordinary web page, which imports as one. (Inside an
-    /// eBraille folder the name alone is enough: `resolve(_:)`.)
-    private static func isEBrailleNavigation(fileAt url: URL) -> Bool {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
-        defer { try? handle.close() }
-        guard let head = try? handle.read(upToCount: PublicationFolder.markerReadLimit),
-              let text = String(data: head, encoding: .utf8)?.lowercased() else { return false }
-        let linksPublication = text.contains("rel=\"publication\"") || text.contains("rel='publication'")
-        let isBrailleNavigation = text.contains("epub:type") && text.unicodeScalars.contains { (0x2800...0x28FF).contains($0.value) }
-        return linksPublication || isBrailleNavigation
+    /// Whether the HTML file at `url` is an eBraille book's primary entry
+    /// page by the mark eBraille 1.0 requires of one (§8.2), so that a
+    /// reading system tells it from any other web page: a `link` whose `rel`
+    /// holds `publication` and which names the package document, by its
+    /// media type, or, giving no type, by an `.opf` name. A page that links
+    /// another kind of publication with the same `rel`, as a W3C audiobook
+    /// links its JSON manifest (Publication Manifest §6.1), is an ordinary
+    /// web page, which imports as one. Only the file's start is read, where
+    /// its head is, and HTML's own rules read the tags, so `rel=publication`
+    /// unquoted, or among other words, counts too. (Inside an eBraille
+    /// folder its name and place are enough: `resolve(_:)`.)
+    private static func linksAnEBraillePackage(fileAt url: URL) -> Bool {
+        guard let head = PublicationFolder.readMarker([url.lastPathComponent], in: url.deletingLastPathComponent()),
+              // A cut through a braille cell's bytes leaves one stand-in character.
+              let page = try? MarkupGuard.parse(String(decoding: head, as: UTF8.self)) else { return false }
+        var linksPackage = false
+        FeedHTMLWalk.visit(page) { element in
+            if element.tagName().lowercased() == "link" {
+                let attribute = { (name: String) -> String in
+                    ((try? element.attr(name)) ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+                }
+                let type = attribute("type")
+                let namesPackage = type.isEmpty ? attribute("href").hasSuffix(".opf") : type == packageMediaType
+                linksPackage = namesPackage && attribute("rel").split(whereSeparator: \.isWhitespace).contains("publication")
+            }
+            return !linksPackage
+        }
+        return linksPackage
     }
 
     // MARK: Finding the Folder
@@ -128,12 +142,12 @@ package enum PublicationIndexFile: Equatable, Sendable {
     /// The book the index file at `url` stands for, the answer for the Mac,
     /// which can read the folder around the file; nil for a file that is no
     /// index file, which imports as the file it is. An `index.html` in an
-    /// eBraille book's folder is its navigation document whatever it holds,
-    /// since the specification fixes its name and place.
+    /// eBraille book's folder is its primary entry page whatever it holds,
+    /// since the specification fixes its name and place (§4.2).
     package static func resolve(_ url: URL) -> Resolution? {
         let parent = url.deletingLastPathComponent()
-        // The navigation document of an eBraille book, by its folder.
-        if isNavigationName(url.lastPathComponent.lowercased()), let book = book(at: parent, accepting: [.eBraille]) {
+        // The primary entry page of an eBraille book, by its folder.
+        if url.lastPathComponent.lowercased() == entryPageName, let book = book(at: parent, accepting: [.eBraille]) {
             return book
         }
         guard let role = role(ofFileAt: url) else { return nil }

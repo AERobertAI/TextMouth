@@ -171,22 +171,60 @@ final class PublicationIndexFileTests: XCTestCase {
         XCTAssertNil(PublicationIndexFile.role(ofFileAt: file("chapter.xhtml", in: folder)))
     }
 
-    /// An `index.html` is an eBraille book's navigation document when it
-    /// links its publication, or is an EPUB navigation document written in
-    /// braille, wherever it is; the iPhone, which sees no folder, asks this.
-    func testAnEBrailleNavigationDocumentIsToldByItsContent() throws {
-        let linked = try writeFolder([
-            "index.html": "<html><head><link rel=\"publication\" href=\"package.opf\"/></head><body/></html>"
-        ], named: "Linked")
-        let braille = try writeFolder(["index.html": EBrailleFixtures.navigationDocument()], named: "Braille")
-        // An EPUB navigation document in print is not eBraille's.
-        let print = try writeFolder([
-            "index.html": "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body><nav epub:type=\"toc\"><ol><li>One</li></ol></nav></body></html>"
-        ], named: "Print")
+    /// The role of an `index.html` holding `html`, in a folder of its own.
+    private func roleOfEntryPage(_ html: String, named name: String = "index.html") throws -> PublicationIndexFile? {
+        PublicationIndexFile.role(ofFileAt: file(name, in: try writeFolder([name: html], named: "Page \(UUID().uuidString)")))
+    }
 
-        XCTAssertEqual(PublicationIndexFile.role(ofFileAt: file("index.html", in: linked)), .eBrailleNavigation)
-        XCTAssertEqual(PublicationIndexFile.role(ofFileAt: file("index.html", in: braille)), .eBrailleNavigation)
-        XCTAssertNil(PublicationIndexFile.role(ofFileAt: file("index.html", in: print)))
+    /// An `index.html` is an eBraille book's primary entry page, wherever it
+    /// is, by the mark eBraille 1.0 requires of one (§8.2): a `link` whose
+    /// `rel` holds `publication` and which names the package document by its
+    /// media type, or by its `.opf` name. HTML's own rules read the tag, as
+    /// a reading system does. The iPhone, which sees no folder, asks this.
+    func testAnEBrailleEntryPageIsToldByItsLinkToThePackage() throws {
+        let entryPages = [
+            "the fixture, as APH writes one": EBrailleFixtures.navigationDocument(),
+            "HTML, unquoted, with no type": "<!DOCTYPE html><html><head><link rel=publication href=package.opf></head><body></body></html>",
+            "among other words, in capitals": "<html><head><LINK REL=\"Alternate Publication\" href=\"package.opf\" type=\"application/oebps-package+xml\"></head></html>",
+        ]
+        for (name, html) in entryPages {
+            XCTAssertEqual(try roleOfEntryPage(html), .eBrailleNavigation, name)
+        }
+    }
+
+    /// No other page is an eBraille entry page: one that links a W3C
+    /// publication's JSON manifest with the same `rel` (Publication Manifest
+    /// §6.1, as an audiobook's entry page does), an EPUB navigation document
+    /// in braille or in print without the link, a page that only mentions
+    /// the link in its text, and a page with the link not named `index.html`,
+    /// the one name eBraille gives its entry page (§4.2).
+    func testOtherPagesAreNoEBrailleEntryPage() throws {
+        let link = "<link rel=\"publication\" href=\"package.opf\" type=\"application/oebps-package+xml\"/>"
+        let pages = [
+            "a W3C manifest": "<html><head><link rel=\"publication\" href=\"publication.json\" type=\"application/ld+json\"/></head></html>",
+            "braille without the link": EBrailleFixtures.navigationDocument().replacingOccurrences(of: link, with: ""),
+            "print without the link": "<html xmlns:epub=\"http://www.idpf.org/2007/ops\"><body><nav epub:type=\"toc\"><ol><li>One</li></ol></nav></body></html>",
+            "the link only as text": "<html><body><pre>&lt;link rel=\"publication\" href=\"package.opf\"/&gt;</pre></body></html>",
+        ]
+        for (name, html) in pages {
+            XCTAssertNil(try roleOfEntryPage(html), name)
+        }
+        for name in ["index.htm", "index.xhtml", "nav.html"] {
+            XCTAssertNil(try roleOfEntryPage("<html><head>\(link)</head></html>", named: name), name)
+        }
+    }
+
+    /// A long entry page is told by its link though the read of its start
+    /// ends inside a braille cell's bytes, which a strict UTF-8 reading of
+    /// that start refuses.
+    func testALongEntryPageCutInsideABrailleCellIsStillTold() throws {
+        let head = "<html><head><link rel=\"publication\" href=\"package.opf\" type=\"application/oebps-package+xml\"/></head><body><p>"
+        // Spaces put the read's end one byte into a three-byte cell.
+        let padding = String(repeating: " ", count: (PublicationFolder.markerReadLimit - head.utf8.count - 1) % 3)
+        let page = head + padding + String(repeating: EBrailleFixtures.cells("HARBOUR"), count: 6_000) + "</p></body></html>"
+        XCTAssertNil(String(data: Data(page.utf8.prefix(PublicationFolder.markerReadLimit)), encoding: .utf8), "the read ends between whole characters")
+
+        XCTAssertEqual(try roleOfEntryPage(page), .eBrailleNavigation)
     }
 
     // MARK: - Where No Book Is
