@@ -476,6 +476,9 @@ final class LogContentPolicyTests: XCTestCase {
         // content rules, a load, or a call of the script that failed (a system error's words), and a page whose web
         // content process ended.
         "FORMATTED_FOCUS", "FORMATTED_MAP_MISMATCH", "FORMATTED_RULES_FAILED", "FORMATTED_LOAD_FAILED", "FORMATTED_SCRIPT_FAILED",
+        // A chapter shown without its lists and tables because its Markdown, read again, did not give the
+        // reader's text (FR78's phase 3): the chapter's number and two lengths.
+        "FORMATTED_WALK_MISMATCH",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was
