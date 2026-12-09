@@ -101,6 +101,7 @@ A hosted view's own work while a test waits.
   So a hosted view's own tasks, such as the Transcribe Audio sheet's loading and a transcription's progress, never run while an asynchronous test waits for them.
   A task a hosted view starts in an asynchronous test begins, but cannot resume after its first suspension, since the test's waits do not let the main queue run.
   A test that waits for such work is synchronous, as TranscriptionSheetViewTests' are, and so are the Transcript rows of Book Information's tests.
+  Or it is asynchronous and waits with `withHostedView(_:size:awaiting:_:)`, which suspends between layouts instead of turning the run loop, so the main queue runs and the view's `.task` finishes: Feed Info's formatted description is written by one.
 - A read of a pop-up's open menu works in both kinds of test, since it never uses the main queue: ClientMenuSession takes the open menu from a timer of the run loop's common modes, which fires while AppKit tracks a menu.
   A hand-off through DispatchQueue.main.async in an asynchronous test never ran, so the menu sat open until its 5-second closer and the read came back empty.
   A read that gets no menu logs a CLIENT_MENU_UNREAD line with the pop-up's state and place.

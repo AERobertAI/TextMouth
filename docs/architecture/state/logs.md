@@ -117,7 +117,7 @@ The diagnostic logs.
   - and FEED_DELETED, FEED_DELETE_PUT_OFF, FEED_DELETE_STOPPED, FEED_DELETE_REFUSED, FEED_DELETE_FOLDER_LEFT, and FEED_DELETE_FOLDER_KEPT, for Delete Feed… (FR14).
 
 ### Log tags: the formatted Book content
-<!-- id: log-tags-formatted-text; keys: FORMATTED_RULES_FAILED, FORMATTED_LOAD_FAILED, FORMATTED_MAP_MISMATCH, FORMATTED_SCRIPT_FAILED, FORMATTED_WALK_MISMATCH, FORMATTED_FOCUS, formatted text; src: TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
+<!-- id: log-tags-formatted-text; keys: FORMATTED_RULES_FAILED, FORMATTED_LOAD_FAILED, FORMATTED_MAP_MISMATCH, FORMATTED_SCRIPT_FAILED, FORMATTED_WALK_MISMATCH, FORMATTED_LINK_NOT_OPENED, FORMATTED_FOCUS; src: TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLockdown.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
 
 - The formatted Book content (FR78; [the page](../formatted-text.md)), every tag pinned:
   - FORMATTED_RULES_FAILED, in the app category, for content rules that WebKit gave no list for or failed to compile: no page loads, and the view says it can't be shown;
@@ -127,6 +127,7 @@ The diagnostic logs.
   - FORMATTED_WALK_MISMATCH, in playback, for a chapter shown without its lists and tables because its Markdown, read again, did not give the reader's text, or gave a structure that does not fit it.
     It holds the chapter's number and two lengths, `walked` (-1 when the file has no such chapter or the structure did not fit) and `expected`, never a word of the book.
     A book with a password, an audiobook, a chapter the reader refused, and a content.md that cannot be read take the same route with no line (see [the page](../formatted-text.md#reading-the-structure));
+  - FORMATTED_LINK_NOT_OPENED, in the app category, for a web link that a test's process was asked to open and did not (`WebLinkOpener`, phase 4): fixed words, never the address (see [the page](../formatted-text-links.md#web-links));
   - and FORMATTED_FOCUS, in focus, for keyboard focus, or on the iPhone VoiceOver's, reaching a block, with its number, never its text, and `by=point` where it was read from VoiceOver's frame: the hand tests read it.
 - Tests print other FORMATTED_ lines that are not log lines (see [Tests of the formatted Book content](../../developer/testing-formatted-text.md)).
 
