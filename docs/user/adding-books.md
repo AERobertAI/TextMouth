@@ -43,6 +43,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - SSML files,
   - Kindle books (.mobi, .prc, .azw, and .azw3, and .kfx, .kfx-zip, .azw8, and .kpf),
   - BRF, BRL, and PEF braille files,
+  - eBraille books (.ebrl),
   - BARD braille packages (.bopf),
   - M3U, M3U8, PLS, and XSPF playlists,
   - pictures of pages (.png, .jpg, .jpeg, .heic, .heif, .tif, .tiff) and comic book archives (.cbz), whose words are found by text recognition,
@@ -100,6 +101,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 
 - Library menu, Import Folder… (Shift-Command-O, in a Library window) imports a book kept unpacked in its folder, one folder per book, or a folder of audio tracks as one audiobook, as a ZIP of the same tracks imports.
   The unpacked books are a DAISY book kept as loose files, and the folder an EPUB, a Word, PowerPoint, or Excel file, or an OpenDocument file unzips to (see below).
+- An eBraille book also imports with Open Book…, as an .ebrl file, or as an .epub that says in its own package that it is eBraille; any other .epub stays an EPUB.
 - A BARD braille book kept as a folder, its volumes and its .bopf package file, imports the same way, as one braille book (see [DAISY and braille books](reads-daisy-and-braille.md)).
 - A key you gave it when it was called Import DAISY Folder… keeps working.
 - Opening such a folder from Finder imports it the same way.
@@ -116,7 +118,9 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - A folder whose name ends in .epub, such as "Guide.epub", can't be chosen in the window Import Folder… opens, which chooses only folders: macOS shows such a folder as one file, since its Books app declares it a book.
     Remove .epub from the folder's name to choose it; TextMouth tells the book by its files, not its name.
 - Not built yet: opening a book's package or index file with Open Book… does not import the whole unpacked book, a folder holding several unpacked books is refused, and an unpacked talking book is read as text, without its audio.
-- TextMouth does not read eBraille books yet, and a folder that holds one (a package.opf that says it is one) is refused in words that are not true of it: the alert says the folder "holds no unpacked book and no audio tracks to import as one book", then lists its files.
+- An eBraille book kept as a folder (a package.opf that says it is eBraille, with its index.html) imports as one braille book, packed into a single .ebrl file in the library (see [DAISY and braille books](reads-daisy-and-braille.md)).
+- Not built yet: choosing an eBraille folder's package.opf with Open Book… does not import the book, since TextMouth reads that file as a DAISY package.
+  Use Import Folder… and choose the folder.
 - A folder you import is never deleted or offered for deletion, whatever Storage settings say about originals, since it holds files that were not copied.
 - Deleting an original also refuses a folder, or a link to one, whatever asked for it: nothing is deleted or sent to the Trash, and the debug log records ORIGINAL_KEPT with the folder's name.
 - A folder that is a link (a symbolic link, such as `ln -s` makes) is read as the folder it points to, since you named it, and is imported as choosing that folder would be.

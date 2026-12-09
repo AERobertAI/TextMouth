@@ -102,9 +102,9 @@ Details: [DAISY and braille books](reads-daisy-and-braille.md).
 - BRF braille file (.brf): the text, translated back from braille by liblouis, in the braille code that TextMouth guesses or you choose, with pages; iPhone: yes, with the tables the app carries for many languages; Tested with made samples.
 - BRL braille file (.brl): the same, with no pages, since it has no page layout; iPhone: yes, as BRF; Basic, since its layout was inferred from a guide and not checked against real files.
 - PEF braille file (.pef): the same, with pages; iPhone: yes, as BRF; Tested with made samples.
-- eBraille book (.ebrl, or its folder): not read yet.
-  Open Book… does not offer an .ebrl file, and one opened in TextMouth another way is refused as an unsupported file format.
-  An eBraille folder chosen with Import Folder… is refused with the words for a folder with no book, which say it holds no unpacked book.
+- eBraille book (.ebrl, an .epub that says it is eBraille, or an eBraille folder with Import Folder…): the text, translated back from braille by liblouis, in the braille code the book names, with pages; iPhone: yes, as BRF; Tested with made samples.
+  Its braille display shows VoiceOver's braille of the print, not the book's own cells, which is planned.
+  Opening an eBraille folder's package.opf with Open Book… is not built yet.
 - BARD braille book (a .bopf package with its BRF volumes, its folder, or its ZIP): one braille book, a heading for each volume, its title, author, and braille code from the package; iPhone: yes for the ZIP or the folder, not for a lone .bopf; Tested with real files.
 - The iPhone reads braille books with the table chosen in the Braille section of its Settings, and has no Braille Code pop-up yet, and a book that needs one of a Mac's own tables the iPhone lacks is refused there (see [DAISY and braille books](reads-daisy-and-braille.md)).
 
