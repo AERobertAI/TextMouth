@@ -160,7 +160,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   A DAISY 3 book's files are not refused there.
 - Only a file you choose by itself is asked whether it is an index file.
   A package file found inside a folder you chose with Import Folder… is imported as the file it is, so nobody is told to use Import Folder… after using it.
-- Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file..
+- Known wrong (FU48): Import Folder… on a folder of loose package files, where it is not one book, imports nothing: each .opf file is tried as a DAISY book and refused, one failure per file.
 
 ## A transcript chosen with its audio
 <!-- id: transcript-chosen-audio; keys: .vtt, .srt, WebVTT, SubRip, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift -->
