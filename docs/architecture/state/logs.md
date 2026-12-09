@@ -156,3 +156,21 @@ The diagnostic logs.
   A braille book read again with other braille file characters writes BRAILLE_FILE_CODE_CHANGED and with another braille code BRAILLE_TABLE_CHANGED (the table's stored value, as "BRAILLE_TABLE_CHANGED: Ledger: read again with en-ueb-g1.ctb", and the kept copy, if any).
   The two in that order for a re-read of both.
   It quotes none of the book's text (Reading a book again in another encoding, in [Text caches](text-caches-rereads-edits.md)).
+
+### Log tags: the speech engine's queue and remote commands
+<!-- id: log-tags-speech-engine-queue; keys: AUDIO_ENGINE_STUCK, AUDIO_ENGINE_START_BEGAN, AUDIO_ENGINE_START_ENDED, REMOTE_COMMAND_RECEIVED, REMOTE_COMMAND_PERFORMED, ENGINE_LET_GO, RESUME_SWITCH_FAILED, B48; src: TextMouth/Services/AudioEngineService.swift, TextMouth/Services/SpeechService.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
+
+- The speech engine's queue (B48; [the page](media-playback-engine-queue.md)), every tag pinned, all in textmouth_transition.log but the reader's:
+  - AUDIO_ENGINE_START_BEGAN and AUDIO_ENGINE_START_ENDED, for each start of the audio engine, "for a play" or "for a resume", the end with its milliseconds and ", failed" or ", once the engine was let go of" when no engine plays.
+    A failed start also writes AUDIO_ENGINE_START_FAILED with the system error's words;
+  - AUDIO_ENGINE_STUCK, once for a call into the hardware that did not return within 5 s, with the call's name and the seconds it had been under way, after which the engine was let go of;
+  - AUDIO_ENGINE_CONFIGURATION_CHANGED, for the engine stopping itself over a change of hardware format, on both platforms, with whether it runs, plays, and is paused;
+  - SPEECH_PAUSED_AUDIO_OUTPUT_STUCK, for speech on the engine that paused at an offset because of it, and ENGINE_LET_GO, for speech that was off the engine and went on as it was;
+  - RESUME_SWITCH_FAILED, for a resume's switch to rendered audio that did not start, after which speech goes on directly;
+  - and PLAYBACK_PAUSED_AFTER_AUDIO_OUTPUT_STUCK, in the debug log, for the reader making that pause its own, with the chapter and offset.
+- Remote commands, from the AirPods, a media key, or Control Center, in the transition log:
+  - REMOTE_COMMAND_RECEIVED, with the command and the answer MediaPlayer was given, written when the command is accepted;
+  - and REMOTE_COMMAND_PERFORMED, with the result, the milliseconds it waited for the main queue, and the milliseconds it took there.
+
+  A received line with no performed line after it is a command the main thread never finished, as B48's Play was.
+  None of these lines holds book text: they name calls, offsets, and milliseconds.

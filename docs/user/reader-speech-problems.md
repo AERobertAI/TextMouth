@@ -108,6 +108,20 @@ After 5 minutes the book or the import fails as any read does, with "Reading the
 If an audiobook's audio stops moving while TextMouth shows it playing, TextMouth stops it after about ten seconds and says: "Playback stopped: the audio stopped responding.
 Press Play to try again; if it stops again, quit and reopen TextMouth."
 
+## The audio output stops responding
+<!-- id: reader-audio-output-not-responding; keys: Speech paused, audio output, AirPods dropped, frozen window, Press Play, stuck output, five seconds; src: TextMouth/Services/SpeechService.swift, TextMouth/Services/SpeechEngineHardware.swift, TextMouth/Services/AudioEngineService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
+
+If the audio output stops answering TextMouth while a book is read aloud, as it can when AirPods drop out, TextMouth waits 5 seconds.
+Speech's first start can take as long as 2.5 seconds, so TextMouth waits twice that before it decides the output has stopped answering.
+It then pauses speech where it was, shows Play, and shows an alert titled Error, which VoiceOver reads: "Speech paused: the audio output is not responding.
+Press Play to try again."
+OK closes the alert.
+The window keeps working through the wait and after it.
+A sleep timer counting minutes waits for Play too.
+
+Play, or the AirPods' next press, then speaks on from that place with the voice itself, not from prepared audio.
+Speech that was not using prepared audio when the output stopped answering is left as it was.
+
 ## Memory growing while a book plays
 <!-- id: reader-memory-growing-while-book-plays; keys: 3 GB, memory footprint, runaway memory, playback stopped, PlaybackMemoryGuard; src: TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
 

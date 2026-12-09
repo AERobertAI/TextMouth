@@ -45,6 +45,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [The reader's moves between books, and search](docs/architecture/state/reader-navigation.md)
 - [Media playback](docs/architecture/state/media-playback.md)
   - [Speech starts after a stop or a pause](docs/architecture/state/media-playback-speech-stops.md)
+  - [The speech engine's queue](docs/architecture/state/media-playback-engine-queue.md)
   - [Voices](docs/architecture/state/voices.md)
 - [The formatted Book content](docs/architecture/formatted-text.md): the web page, its map, and focus.
 - [Timers and statistics](docs/architecture/state/timers-and-statistics.md)

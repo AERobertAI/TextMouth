@@ -25,6 +25,7 @@ A feed is named by its host, never by its whole address, which can carry a priva
 textmouth_debug.log, the main log.
 - Its PLAYBACK_STOPPED_AFTER_REFUSAL line tells of a reader that stopped at a passage the speech engine refused,
 - its PLAYBACK_PAUSED_AFTER_START_STALLS line of a reader that paused where the voice did not start,
+- its PLAYBACK_PAUSED_AFTER_AUDIO_OUTPUT_STUCK line of a reader that paused because the audio output stopped responding,
 - its WHERE_AM_I_CANCEL_UNEXPECTED line of a Where Am I? announcement the system cut short,
 - and its WHERE_AM_I_RESUME_REJECTED line of a book Where Am I? paused that would not resume as the announcement ended, which is left paused.
 
@@ -46,13 +47,17 @@ The debug log names these playback events: AUDIO_PLAYBACK_STALLED (a player whos
 textmouth_timer.log, the sleep timer's log.
 
 ## textmouth_transition.log, the speech engine's log
-<!-- id: textmouth-transition-log-speech-engine; keys: speech engine, voice, watchdog, refused passage; src: TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/ReaderViewModel+SpeechRefusal.swift, TextMouth/Services/AudioEngineService.swift -->
+<!-- id: textmouth-transition-log-speech-engine; keys: speech engine, voice, watchdog, refused passage; src: TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/ReaderViewModel+SpeechRefusal.swift, TextMouth/Services/AudioEngineService.swift, TextMouth/Services/NowPlayingService.swift -->
 
 textmouth_transition.log, the speech engine's log.
 - Its DIRECT_CANCEL_UNEXPECTED, DIRECT_RETRY_ENGINE, DIRECT_RETRY_ENGINE_FAILED, DIRECT_RETRY, DIRECT_RETRY_AT_RESUME, SLEEP_FADE_DIRECT_SEGMENT_REFUSED, DIRECT_RETRY_FAILED, RENDER_REFUSED, and RENDER_RETRY_RENDERED lines tell of a passage the speech engine refused and what TextMouth did then;
 - its DIRECT_WATCHDOG_RECOVERY, DIRECT_START_WATCHDOG_RECOVERY, DIRECT_START_STALLED, and DIRECT_IDLE_STALLED lines of speech that stalled or never started, and how it went on or where it paused;
-- its SEEK_ENGINE_FAILED, DIRECT_WATCHDOG_ENGINE_FAILED, and DIRECT_START_WATCHDOG_ENGINE_FAILED lines of prepared audio that could not play, after which speech went on from the voice;
+- its SEEK_ENGINE_FAILED, RESUME_SWITCH_FAILED, DIRECT_WATCHDOG_ENGINE_FAILED, and DIRECT_START_WATCHDOG_ENGINE_FAILED lines of prepared audio that could not play, after which speech went on from the voice;
 - its AUDIO_ENGINE_START_FAILED lines of a play or a resume that could not start the audio engine, with the system's words for why;
+- its AUDIO_ENGINE_STUCK line of an audio output that did not answer for 5 seconds, with SPEECH_PAUSED_AUDIO_OUTPUT_STUCK after it when speech paused where it was, or ENGINE_LET_GO when speech was not using prepared audio and went on as it was;
+- its AUDIO_ENGINE_START_BEGAN and AUDIO_ENGINE_START_ENDED lines of each start of the audio engine, the second with how many milliseconds the start took;
+- its AUDIO_ENGINE_CONFIGURATION_CHANGED line of the audio engine stopping itself because the Mac's sound output changed;
+- its REMOTE_COMMAND_RECEIVED and REMOTE_COMMAND_PERFORMED lines of each press of the AirPods, a media key, or a Control Center button, the first as TextMouth accepted it, the second with how long it waited and took, so a press that was never carried out shows as a received line alone;
 - its DIRECT_SYNTH_REPLACED lines of each fresh start of the voice and why;
 - and its DIRECT_STALE_STOPPED and DIRECT_PAUSED_START_STOPPED lines of a voice that began a passage TextMouth had already stopped or paused, which TextMouth then stopped, each ending "synthesizer stopped" or "synthesizer said it stopped nothing";
 - all by offsets and lengths, never the passage's words.
