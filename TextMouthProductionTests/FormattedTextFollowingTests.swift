@@ -24,15 +24,6 @@ final class FormattedTextFollowingTests: XCTestCase {
         ReaderSpokenPlace(chapterIndex: chapter, offset: offset)
     }
 
-    /// Runs `body`, a function body, in the script's world of `host`'s
-    /// page, as the coordinator calls the script; nil when the call fails.
-    @discardableResult
-    private func script(_ body: String, _ arguments: [String: Any] = [:], in host: FormattedTextHost) async -> Any? {
-        try? await host.coordinator.webView.callAsyncJavaScript(
-            body, arguments: arguments, in: nil, contentWorld: FormattedTextLockdown.world
-        )
-    }
-
     /// The id of the page's focused element in `host`, "" when none has
     /// focus: where VoiceOver's cursor would be.
     private func focused(in host: FormattedTextHost) async -> String {
@@ -42,7 +33,7 @@ final class FormattedTextFollowingTests: XCTestCase {
     /// Puts the page's focus on block `index`, as VoiceOver's own move
     /// does, and waits for the page's report of it to cross.
     private func moveVoiceOver(toBlock index: Int, in host: FormattedTextHost) async {
-        await script("return textmouth.focusBlock(index)", ["index": index], in: host)
+        await host.script("return textmouth.focusBlock(index)", ["index": index])
         _ = await host.coordinator.scriptState()
     }
 
@@ -225,10 +216,9 @@ final class FormattedTextFollowingTests: XCTestCase {
 
     /// Whether `host`'s page has the Previous part and the Next part button.
     private func partButtons(in host: FormattedTextHost) async -> [Bool] {
-        let found = await script(
+        let found = await host.script(
             "return [previous, next].map((id) => document.getElementById(id) !== null)",
-            ["previous": FormattedTextScript.previousPartID, "next": FormattedTextScript.nextPartID],
-            in: host
+            ["previous": FormattedTextScript.previousPartID, "next": FormattedTextScript.nextPartID]
         )
         return found as? [Bool] ?? []
     }
@@ -237,7 +227,7 @@ final class FormattedTextFollowingTests: XCTestCase {
     /// for the page the press loads; false when none settled.
     private func press(_ id: String, in host: FormattedTextHost) async -> Bool {
         let before = host.settled.count
-        await script("document.getElementById(id).click()", ["id": id], in: host)
+        await host.script("document.getElementById(id).click()", ["id": id])
         return await host.wait { host.settled.count > before }
     }
 
@@ -314,7 +304,7 @@ final class FormattedTextFollowingTests: XCTestCase {
             "Return on a paragraph was left to the page, not to the shortcut that has it"
         )
 
-        await script("document.getElementById(id).focus()", ["id": FormattedTextScript.nextPartID], in: host)
+        await host.script("document.getElementById(id).focus()", ["id": FormattedTextScript.nextPartID])
         let active = await focused(in: host)
         XCTAssertEqual(active, FormattedTextScript.nextPartID, "Next part did not take focus")
         XCTAssertFalse(
@@ -423,7 +413,7 @@ final class FormattedTextFollowingTests: XCTestCase {
             return await FormattedTextLockdown.ruleList.value
         }
         let before = host.settled.count
-        await script("document.getElementById(id).click()", ["id": FormattedTextScript.nextPartID], in: host)
+        await host.script("document.getElementById(id).click()", ["id": FormattedTextScript.nextPartID])
         let owed = await host.wait { host.coordinator.owesFocus }
         XCTAssertTrue(owed, "Next part asked for no focus on its part")
         host.coordinator.focusWentElsewhere()

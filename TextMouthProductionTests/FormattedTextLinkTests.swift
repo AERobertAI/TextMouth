@@ -47,15 +47,6 @@ final class FormattedTextLinkTests: XCTestCase {
         return (made.chapter, page)
     }
 
-    /// Runs `body`, a function body, in the script's world of `host`'s
-    /// page, as the coordinator calls the script; nil when the call fails.
-    @discardableResult
-    private func script(_ body: String, _ arguments: [String: Any] = [:], in host: FormattedTextHost) async -> Any? {
-        try? await host.coordinator.webView.callAsyncJavaScript(
-            body, arguments: arguments, in: nil, contentWorld: FormattedTextLockdown.world
-        )
-    }
-
     /// A settings model on `defaults` that starts no services and posts to a
     /// notification center of its own.
     private func settings(on defaults: UserDefaults) -> SettingsViewModel {
@@ -398,9 +389,8 @@ final class FormattedTextLinkTests: XCTestCase {
         guard await host.load(ReaderSpokenPlace(chapterIndex: 0, offset: 0)) else { return }
         XCTAssertEqual(host.settled, [true])
 
-        let links = await script(
-            "return Array.from(document.querySelectorAll('a'), (a) => [a.getAttribute('href'), a.textContent, a.closest('[id]').id])",
-            in: host
+        let links = await host.script(
+            "return Array.from(document.querySelectorAll('a'), (a) => [a.getAttribute('href'), a.textContent, a.closest('[id]').id])"
         ) as? [[String]]
         XCTAssertEqual(links, [
             ["https://example.com/a", "the site", "b0"],
@@ -411,7 +401,7 @@ final class FormattedTextLinkTests: XCTestCase {
         XCTAssertEqual(state["live"] as? Int, 0)
 
         // The press, from TextMouth's world: the link's own click.
-        await script("document.querySelector('a').click()", in: host)
+        await host.script("document.querySelector('a').click()")
         let asked = await host.wait(10) { host.coordinator.linkQuestion != nil }
         XCTAssertTrue(
             asked,
@@ -428,8 +418,8 @@ final class FormattedTextLinkTests: XCTestCase {
         XCTAssertEqual(host.opened.map(\.absoluteString), ["https://example.com/a"])
 
         // A press of the paragraph's own words still plays from it.
-        await script(
-            "document.getElementById('b1').dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 0}))", in: host
+        await host.script(
+            "document.getElementById('b1').dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 0}))"
         )
         _ = await host.coordinator.scriptState()
         XCTAssertEqual(host.played, [ReaderSpokenPlace(chapterIndex: 0, offset: made.chapter.text.utf16Length - 17)])
@@ -449,14 +439,13 @@ final class FormattedTextLinkTests: XCTestCase {
         guard await host.load(ReaderSpokenPlace(chapterIndex: 0, offset: 0)) else { return }
 
         // dispatchEvent answers false when a listener cancelled the event.
-        let shown = await script(
+        let shown = await host.script(
             """
             const menu = (node) => node.dispatchEvent(
               new MouseEvent('contextmenu', {bubbles: true, cancelable: true, button: 2})
             );
             return [menu(document.querySelector('a')), menu(document.getElementById('b1'))];
-            """,
-            in: host
+            """
         ) as? [Bool]
         XCTAssertEqual(shown, [false, true], "a link's menu was not cancelled, or the paragraph's words lost theirs")
         XCTAssertTrue(FormattedTextScript.styleSheet.contains("a{-webkit-touch-callout:none}"))
@@ -475,14 +464,14 @@ final class FormattedTextLinkTests: XCTestCase {
         XCTAssertFalse(host.coordinator.pageTakesReturn)
         XCTAssertFalse(FormattedTextView.takesReturn(host.coordinator.webView))
 
-        await script("document.querySelector('a').focus()", in: host)
+        await host.script("document.querySelector('a').focus()")
         let onLink = await host.wait(10) { host.coordinator.linkHasFocus }
         XCTAssertTrue(onLink, "the page did not report focus on a link")
         XCTAssertTrue(host.coordinator.pageTakesReturn)
         XCTAssertTrue(FormattedTextView.takesReturn(host.coordinator.webView))
         XCTAssertEqual(host.coordinator.focusedBlock, 0, "focus on a link is focus on its block")
 
-        await script("return textmouth.focusBlock(1)", in: host)
+        await host.script("return textmouth.focusBlock(1)")
         let offLink = await host.wait(10) { !host.coordinator.linkHasFocus && host.coordinator.focusedBlock == 1 }
         XCTAssertTrue(offLink, "focus on a paragraph left Return with the page")
         XCTAssertFalse(FormattedTextView.takesReturn(host.coordinator.webView))

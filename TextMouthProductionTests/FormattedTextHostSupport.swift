@@ -129,6 +129,15 @@ final class FormattedTextHost {
         return await settles(after: before, file: file, line: line)
     }
 
+    /// Runs `body`, a function body, in the script's world of the page, as
+    /// the coordinator calls the script; nil when the call fails.
+    @discardableResult
+    func script(_ body: String, _ arguments: [String: Any] = [:]) async -> Any? {
+        try? await coordinator.webView.callAsyncJavaScript(
+            body, arguments: arguments, in: nil, contentWorld: FormattedTextLockdown.world
+        )
+    }
+
     /// Takes the web view out of its window and closes the window.
     func takeDown() {
         window.contentView = NSView()

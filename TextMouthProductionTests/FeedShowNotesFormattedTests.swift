@@ -58,15 +58,6 @@ final class FeedShowNotesFormattedTests: XCTestCase {
         return (read, page)
     }
 
-    /// Runs `body`, a function body, in the script's world of `host`'s
-    /// page, as the coordinator calls the script; nil when the call fails.
-    @discardableResult
-    private func script(_ body: String, _ arguments: [String: Any] = [:], in host: FormattedTextHost) async -> Any? {
-        try? await host.coordinator.webView.callAsyncJavaScript(
-            body, arguments: arguments, in: nil, contentWorld: FormattedTextLockdown.world
-        )
-    }
-
     // MARK: - Reading the Notes
 
     /// Notes are read from their Markdown: the text is the walk's reading
@@ -203,16 +194,15 @@ final class FeedShowNotesFormattedTests: XCTestCase {
         let written = try XCTUnwrap(host.coordinator.chapter)
         XCTAssertEqual(state["texts"] as? [String], written.blocks.map { Fixtures.pageText(read.text, $0.range) })
 
-        let page = await script(
+        let page = await host.script(
             "return [document.documentElement.getAttribute('aria-label'), String(document.querySelectorAll('ul li').length),"
-                + " String(document.querySelectorAll('a[href]').length), String(document.querySelectorAll('[aria-current]').length)]",
-            in: host
+                + " String(document.querySelectorAll('a[href]').length), String(document.querySelectorAll('[aria-current]').length)]"
         ) as? [String]
         XCTAssertEqual(page, [Self.name, "2", "1", "0"])
 
         // A pressed paragraph plays nothing: there is no book to play.
-        await script(
-            "document.getElementById('b0').dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 0}))", in: host
+        await host.script(
+            "document.getElementById('b0').dispatchEvent(new MouseEvent('click', {bubbles: true, detail: 0}))"
         )
         let later = await host.coordinator.scriptState()
         XCTAssertEqual(later["currentBlocks"] as? [String], [])
@@ -227,7 +217,7 @@ final class FeedShowNotesFormattedTests: XCTestCase {
         defer { host.takeDown() }
         guard await host.showText(read.chapter(named: Self.name), structure: read.structure, name: Self.name) else { return }
 
-        await script("document.querySelector('a').click()", in: host)
+        await host.script("document.querySelector('a').click()")
         let asked = await host.wait(10) { host.coordinator.linkQuestion != nil }
         XCTAssertTrue(asked, "the link's press did not reach the question")
         XCTAssertEqual(host.coordinator.linkQuestion?.question, "Open trams.example in your browser?")
