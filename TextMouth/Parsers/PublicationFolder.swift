@@ -306,14 +306,14 @@ package struct PublicationFolder: Equatable, Sendable {
 
     /// Whether `components`, a path read from a marker file, stays inside
     /// the folder: no empty part, no `.` or `..`, no absolute path.
-    private static func isInsideFolder(_ components: [String]) -> Bool {
+    static func isInsideFolder(_ components: [String]) -> Bool {
         !components.isEmpty && !components.contains { $0.isEmpty || $0 == "." || $0 == ".." }
     }
 
     /// Whether `components` name a regular file inside `folder`: every part
     /// but the last a real folder, the last a regular file, none a symbolic
     /// link, so no marker leads outside the folder.
-    private static func regularFileExists(_ components: [String], in folder: URL) -> Bool {
+    static func regularFileExists(_ components: [String], in folder: URL) -> Bool {
         guard isInsideFolder(components) else { return false }
         var location = folder
         for (index, component) in components.enumerated() {
@@ -327,7 +327,7 @@ package struct PublicationFolder: Equatable, Sendable {
 
     /// The first `markerReadLimit` bytes of the marker file `components` in
     /// `folder`, or nil when it is no regular file inside it or cannot be read.
-    fileprivate static func readMarker(_ components: [String], in folder: URL) -> Data? {
+    static func readMarker(_ components: [String], in folder: URL) -> Data? {
         guard regularFileExists(components, in: folder),
               let handle = try? FileHandle(forReadingFrom: components.reduce(folder) { $0.appendingPathComponent($1) })
         else { return nil }
@@ -350,9 +350,14 @@ package struct PublicationFolder: Equatable, Sendable {
 /// start of the file with Foundation's XML parser, which never fetches an
 /// external entity and which a cut or damaged file only ends early: whatever
 /// it read before stays.
-private final class MarkerFacts: NSObject, XMLParserDelegate {
+final class MarkerFacts: NSObject, XMLParserDelegate {
     /// The namespace of the file's root element.
     private(set) var rootNamespace: String?
+    /// The local name of the file's root element.
+    private(set) var rootName: String?
+    /// The `href` of each `item` element of a package document's manifest,
+    /// in the order the file lists them.
+    private(set) var manifestHrefs: [String] = []
     /// The `dc:format` texts of a package document.
     private(set) var formats: [String] = []
     /// The `rootfile` elements of an EPUB's container.
@@ -387,8 +392,11 @@ private final class MarkerFacts: NSObject, XMLParserDelegate {
         if !sawRoot {
             sawRoot = true
             rootNamespace = namespaceURI
+            rootName = elementName
         }
         switch elementName {
+        case "item": // l10n: no (an XML element name, not interface text)
+            if let href = attributeDict["href"] { manifestHrefs.append(href) } // l10n: no (an XML attribute name, not interface text)
         case "format": formatText = ""
         case "rootfile": rootfiles.append((attributeDict["full-path"] ?? "", attributeDict["media-type"]))
         case "Relationship": // l10n: no (an XML element name, not interface text)
