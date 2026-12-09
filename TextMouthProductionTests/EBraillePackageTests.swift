@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// eBraille packages (FMT40): a `.ebrl` file, an unpacked folder, and an EPUB
@@ -222,35 +223,58 @@ final class EBraillePackageTests: XCTestCase {
 
     // MARK: - Recognizing a Package
 
-    /// A `.ebrl` file and a folder or EPUB or ZIP that names the format
-    /// eBraille are packages; a plain EPUB folder, a book that names another
-    /// format, a missing path, and a file of another kind are not, and no file
-    /// of another kind is opened to find out.
-    func testWhatIsAPackage() throws {
+    /// What the import asks of a file's name, which opens nothing: a `.ebrl`
+    /// file, in any letter case, is an eBraille book, and so is a file named
+    /// like an EPUB, which is a braille book only once its package document
+    /// has said so (`BookFormat.promotingEBraille(_:at:)`); no other name is.
+    func testAnEBrailleSourceIsToldByItsNameAlone() {
+        for name in ["Salt Ledger.ebrl", "Salt Ledger.EBRL", "Salt Ledger.epub", "Salt Ledger.EPUB"] {
+            XCTAssertTrue(BrailleBookReader.isEBrailleSource(URL(fileURLWithPath: "/Users/reader/\(name)")), name)
+        }
+        for name in ["Salt Ledger.brf", "Salt Ledger.zip", "Salt Ledger", "Salt Ledger.pef"] {
+            XCTAssertFalse(BrailleBookReader.isEBrailleSource(URL(fileURLWithPath: "/Users/reader/\(name)")), name)
+        }
+        XCTAssertTrue(BrailleBookReader.isNamedLikeAnEPUB(URL(fileURLWithPath: "/Users/reader/A.Epub")))
+        XCTAssertFalse(BrailleBookReader.isNamedLikeAnEPUB(URL(fileURLWithPath: "/Users/reader/A.ebrl")))
+    }
+
+    /// A folder, `.ebrl`, EPUB, or ZIP whose package document names the format
+    /// eBraille is told so by that document alone; a plain EPUB's folder or
+    /// file, a book that names another format, a missing path, and a file of
+    /// another kind are not.
+    func testWhatNamesEBrailleIsToldByItsPackageDocument() throws {
         let files = EBrailleFixtures.files(body: body)
-        XCTAssertTrue(EBraillePackage.isPackage(at: try EBrailleFixtures.archive(files, for: self)))
-        XCTAssertTrue(EBraillePackage.isPackage(at: try EBrailleFixtures.folder(files, for: self)))
-        XCTAssertTrue(EBraillePackage.isPackage(at: try EBrailleFixtures.archive(files, named: "Salt Ledger.epub", for: self)))
-        XCTAssertTrue(EBraillePackage.isPackage(at: try EBrailleFixtures.archive(files, named: "Salt Ledger.zip", for: self)))
-        // An `.ebrl` whose package says no format is one by its name.
-        var unnamed = files
-        unnamed["package.opf"] = EBrailleFixtures.packageDocument(formats: [])
-        XCTAssertTrue(EBraillePackage.isPackage(at: try EBrailleFixtures.archive(unnamed, for: self)))
+        XCTAssertTrue(EBraillePackage.namesEBraille(at: try EBrailleFixtures.archive(files, for: self)))
+        XCTAssertTrue(EBraillePackage.namesEBraille(at: try EBrailleFixtures.folder(files, for: self)))
+        XCTAssertTrue(EBraillePackage.namesEBraille(at: try EBrailleFixtures.archive(files, named: "Salt Ledger.epub", for: self)))
+        XCTAssertTrue(EBraillePackage.namesEBraille(at: try EBrailleFixtures.archive(files, named: "Salt Ledger.zip", for: self)))
 
         // Not one: an EPUB's folder and file, another format, a missing path, another kind of file.
-        XCTAssertFalse(EBraillePackage.isPackage(at: try EBrailleFixtures.folder(unnamed, for: self)))
-        XCTAssertFalse(EBraillePackage.isPackage(at: try EBrailleFixtures.archive(unnamed, named: "Plain.epub", for: self)))
+        var unnamed = files
+        unnamed["package.opf"] = EBrailleFixtures.packageDocument(formats: [])
+        XCTAssertFalse(EBraillePackage.namesEBraille(at: try EBrailleFixtures.folder(unnamed, for: self)))
+        XCTAssertFalse(EBraillePackage.namesEBraille(at: try EBrailleFixtures.archive(unnamed, named: "Plain.epub", for: self)))
         var other = files
         other["package.opf"] = EBrailleFixtures.packageDocument(formats: ["Unified Braille 9"])
-        XCTAssertFalse(EBraillePackage.isPackage(at: try EBrailleFixtures.folder(other, for: self)))
+        XCTAssertFalse(EBraillePackage.namesEBraille(at: try EBrailleFixtures.folder(other, for: self)))
         let directory = try makeSandboxDirectory("EBrailleKinds")
-        XCTAssertFalse(EBraillePackage.isPackage(at: directory.appendingPathComponent("none.ebrl")))
+        XCTAssertFalse(EBraillePackage.namesEBraille(at: directory.appendingPathComponent("none.ebrl")))
         let text = directory.appendingPathComponent("notes.txt")
         try Data("plain text".utf8).write(to: text)
-        XCTAssertFalse(EBraillePackage.isPackage(at: text))
+        XCTAssertFalse(EBraillePackage.namesEBraille(at: text))
         let damaged = directory.appendingPathComponent("damaged.ebrl")
         try Data("not a ZIP archive".utf8).write(to: damaged)
-        XCTAssertFalse(EBraillePackage.isPackage(at: damaged))
+        XCTAssertFalse(EBraillePackage.namesEBraille(at: damaged))
+    }
+
+    /// The one test of a `dc:format` serves the reader and the marker files
+    /// of an unpacked folder alike, in any letter case.
+    func testTheFormatTestIsSharedWithTheFolderMarkers() {
+        for format in ["eBraille 1.0", "EBRAILLE", "ebraille 1.1 draft"] {
+            XCTAssertTrue(EBraillePackage.namesEBraille(formats: [format]), format)
+        }
+        XCTAssertFalse(EBraillePackage.namesEBraille(formats: ["application/epub+zip", ""]))
+        XCTAssertFalse(EBraillePackage.namesEBraille(formats: []))
     }
 
     /// The format's name is matched without regard to case or the version
@@ -265,6 +289,69 @@ final class EBraillePackageTests: XCTestCase {
         var files = EBrailleFixtures.files(body: body)
         files["package.opf"] = EBrailleFixtures.packageDocument(formats: ["application/epub+zip"])
         XCTAssertFalse(try EBraillePackage.open(at: try EBrailleFixtures.folder(files, for: self)).namesEBraille)
+    }
+
+    // MARK: - Cost (FU44)
+
+    /// The files of a package are found by path in constant time, as spelled
+    /// or else in any letter case; at a spelling, the first listed wins, and
+    /// the exact spelling wins over any other case.
+    func testTheFileIndexFindsAPathAsSpelledOrInAnyCase() {
+        let index = EBraillePackage.FileIndex(["a/Page.html", "a/page.HTML", "b.html", "A/Page.html"])
+        XCTAssertEqual(index.file("a/page.HTML"), "a/page.HTML", "the exact spelling wins")
+        XCTAssertEqual(index.file("a/PAGE.html"), "a/Page.html", "the first listed in any case")
+        XCTAssertEqual(index.file("B.HTML"), "b.html")
+        XCTAssertNil(index.file("c.html"))
+        XCTAssertNil(EBraillePackage.FileIndex([]).file("b.html"))
+    }
+
+    /// A reading order of a thousand and more documents opens, each document
+    /// once and in its order, though the spine lists one of them again.
+    func testAReadingOrderOfManyDocumentsOpensEachOnceInOrder() throws {
+        let names = (0..<1_500).map { "ebraille/vol\($0).html" }
+        var files = [
+            "package.opf": EBrailleFixtures.packageDocument(contentFiles: names + [names[0]]),
+            "index.html": EBrailleFixtures.navigationDocument(),
+        ]
+        for name in names { files[name] = EBrailleFixtures.contentDocument("<p>\(EBrailleFixtures.cells("A"))</p>") }
+        let package = try EBraillePackage.open(at: try EBrailleFixtures.folder(files, for: self))
+        XCTAssertEqual(package.contentPaths, names)
+    }
+
+    /// The metadata is read from the package document alone, as the import
+    /// asks for it after the book was opened and walked: a reading order that
+    /// lists a document that is not there refuses `open(at:)`, but names the
+    /// book all the same, so a book is not opened a second time in full.
+    func testTheMetadataIsReadFromThePackageDocumentAlone() throws {
+        var files = EBrailleFixtures.files(body: body)
+        files["package.opf"] = EBrailleFixtures.packageDocument(contentFiles: ["ebraille/missing.html"])
+        let source = try EBrailleFixtures.archive(files, for: self)
+        XCTAssertThrowsError(try EBraillePackage.open(at: source))
+        let read = try XCTUnwrap(EBraillePackage.readMetadata(from: source))
+        XCTAssertEqual(read.title, "The Salt Ledger")
+        XCTAssertEqual(read.author, "Brandvold, Henrik")
+    }
+
+    /// An import's Cancel stops the package's opening and its walk, which
+    /// check between their reads; the two reads that only ask whether a book
+    /// is eBraille, or what it is called, never take a cancel for an answer
+    /// (a cancelled import would read an eBraille book as an EPUB).
+    func testAnImportsCancelStopsTheOpeningAndTheWalk() throws {
+        let source = try EBrailleFixtures.archive(EBrailleFixtures.files(body: body), for: self)
+        let package = try EBraillePackage.open(at: source)
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        ImportCancellation.$current.withValue(cancellation) {
+            XCTAssertThrowsError(try EBraillePackage.open(at: source)) { XCTAssertTrue($0 is ImportCancelled, "\($0)") }
+            XCTAssertThrowsError(try EBrailleReader.structure(of: package)) { XCTAssertTrue($0 is ImportCancelled, "\($0)") }
+            XCTAssertThrowsError(try EBrailleReader.importTable(ofBookAt: source, settingTable: "en-ueb-g2.ctb")) {
+                XCTAssertTrue($0 is ImportCancelled, "\($0)")
+            }
+            XCTAssertTrue(EBraillePackage.namesEBraille(at: source))
+            XCTAssertNotNil(EBraillePackage.readMetadata(from: source))
+        }
+        // Not cancelled, the same reads go through.
+        XCTAssertNoThrow(try EBrailleReader.structure(of: package))
     }
 
     // MARK: - The Page List

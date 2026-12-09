@@ -1,5 +1,6 @@
 import Foundation
 import SwiftSoup
+import TextMouthBase
 
 // MARK: - Reading an eBraille Book (FMT40)
 
@@ -205,8 +206,9 @@ package enum EBrailleReader {
     /// - Throws: `BrailleFileError.fileTooLarge` when the content documents
     ///   together are larger than one braille file may be
     ///   (`BrailleBookReader.maximumFileBytes`), checked from their sizes before
-    ///   any is read, `.tooManyPages`, `.eightDotBraille`, and the errors of
-    ///   reading and parsing a document.
+    ///   any is read, `.tooManyPages`, `.eightDotBraille`, the errors of
+    ///   reading and parsing a document, and `ImportCancelled` once the
+    ///   import is cancelled, checked before each document.
     static func structure(of package: EBraillePackage) throws -> Structure {
         let known = package.contentPaths.compactMap { package.provider.byteCount(of: $0) }.reduce(0, +)
         guard known <= BrailleBookReader.maximumFileBytes else { throw BrailleFileError.fileTooLarge }
@@ -214,6 +216,9 @@ package enum EBrailleReader {
         var walk = ContentWalk()
         var bytes: Int64 = 0
         for path in package.contentPaths {
+            // An import's Cancel stops the walk at the next document: a book
+            // may hold hundreds, each up to the file limit.
+            try ImportCancellation.throwIfCancelled()
             let html = try EBraillePackage.text(at: path, in: package.provider)
             bytes += Int64(html.utf8.count)
             guard bytes <= BrailleBookReader.maximumFileBytes else { throw BrailleFileError.fileTooLarge }

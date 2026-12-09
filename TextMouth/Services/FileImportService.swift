@@ -331,12 +331,14 @@ struct ImportedFileMetadata {
                 adopt(title: named.title, author: named.author)
                 metadata.epub = named.epub
             }
-        case .braille where EBraillePackage.isPackage(at: url):
+        case .braille where BrailleBookReader.isEBrailleSource(url):
             // An eBraille book names its title, author, publisher, date,
             // language, and identifier in its package document (FMT40), as an
-            // NLS BARD braille book does. The test is the book's own: `url` is
-            // the staged `.ebrl`, or, at import, the `.epub` an eBraille book
-            // was saved as.
+            // NLS BARD braille book does. The test is the file's name, with no
+            // read of the package: `url` is the staged `.ebrl`, or, at import,
+            // the `.epub` an eBraille book was saved as, which is a braille
+            // book only because its package document said so
+            // (`BookFormat.promotingEBraille(_:at:)`).
             if let named = EBraillePackage.readMetadata(from: url) {
                 adopt(title: named.title, author: named.author)
                 metadata.epub = named.epub
@@ -1511,7 +1513,7 @@ enum FileImportService {
     /// `.ebrl`, so the one extension tells every eBraille book's file
     /// (`BrailleBookReader.isEBraille(_:)`).
     static func stagedFileName(for source: URL, format: BookFormat? = nil) -> String {
-        if format == .braille, !BrailleBookReader.isEBraille(source), BrailleBookReader.isEBrailleSource(source) {
+        if format == .braille, BrailleBookReader.isNamedLikeAnEPUB(source) {
             return source.deletingPathExtension().lastPathComponent + "." + EBraillePackage.fileExtension
         }
         let name = source.lastPathComponent

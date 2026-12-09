@@ -390,8 +390,9 @@ final class MarkerFacts: NSObject, XMLParserDelegate {
     /// Whether the root element has been seen.
     private var sawRoot = false
 
-    /// Whether a package document names eBraille as its format.
-    var isEBraille: Bool { formats.contains { $0.lowercased().hasPrefix("ebraille") } }
+    /// Whether a package document names eBraille as its format
+    /// (`EBraillePackage.namesEBraille(formats:)`, the one test).
+    var isEBraille: Bool { EBraillePackage.namesEBraille(formats: formats) }
 
     /// The facts the marker file `components` in `folder` holds, from its
     /// first `limit` bytes; nil when it is no readable regular file inside
