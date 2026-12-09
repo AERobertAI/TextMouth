@@ -37,6 +37,12 @@ package enum PhoneImportRefusal: Error, Equatable, Sendable {
     /// so the Mac's sentences, which speak of "this Mac's" table, would be
     /// wrong here (the review of November 16, finding 5).
     case macBrailleTable(String)
+    /// A book's index file (an EPUB's package document or container, a Word
+    /// or OpenDocument file's manifest, an eBraille book's `index.html`),
+    /// chosen with Open Book…: it stands for the book kept unpacked in its
+    /// folder, and the phone is given the file chosen and nothing beside it,
+    /// so the book's folder is chosen with Import Folder… instead (FR79).
+    case indexFile
 
     // MARK: - Braille
 

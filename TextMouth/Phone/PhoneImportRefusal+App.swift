@@ -20,6 +20,8 @@ extension PhoneImportRefusal: LocalizedError {
             return PhoneImportWording.wordSixOrNinetyFiveRefusal(name)
         case let .macBrailleTable(table):
             return PhoneImportWording.macBrailleTableRefusal(name, table: table)
+        case .indexFile:
+            return PhoneImportWording.indexFileRefusal(name)
         }
     }
 
