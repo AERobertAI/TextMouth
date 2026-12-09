@@ -231,6 +231,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - an .epub that says in its own package that it is eBraille, kept in the library as .ebrl; a plain .epub stays an EPUB;
   - an eBraille folder, with Import Folder…, which packs it into one .ebrl file in the library.
 - The braille code comes from the book, whatever the Braille tab says.
+  A book that names no code, though eBraille requires one, is read with the table the Braille tab names.
   When the book names its code and grade, that table is used and the book is never said to be guessed.
   When it names a code but no grade, TextMouth guesses the grade from the braille, and Book Information's Braille Code says "guessed" (see [The Library window](book-information.md)).
 - Its title, author, publisher, date, language, and identifier come from the book, and its pages are the print pages when the book marks them, or else its braille pages.
@@ -248,7 +249,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
   - For a book in a braille code TextMouth has no table for, naming the first as the book writes it: "This eBraille book is written in the braille code “UEB grade2”, which TextMouth has no table for."
   - For a book whose pages hold no braille: "This eBraille book holds no braille to read."
 - A book in eight-dot braille gets the eight-dot sentence of a BRF, above.
-  A missing reading order or file is said as for any book, "damaged or incomplete".
+  A book that lists no reading order, or lists a page that is not in it, gets the sentence any damaged book gets.
 - The iPhone refuses a book that needs one of a Mac's own tables as it does a BRF (see Braille files, above).
 
 ### Braille file limits

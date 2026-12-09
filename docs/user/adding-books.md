@@ -118,7 +118,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - A folder whose name ends in .epub, such as "Guide.epub", can't be chosen in the window Import Folder… opens, which chooses only folders: macOS shows such a folder as one file, since its Books app declares it a book.
     Remove .epub from the folder's name to choose it; TextMouth tells the book by its files, not its name.
 - Not built yet: opening a book's package or index file with Open Book… does not import the whole unpacked book, a folder holding several unpacked books is refused, and an unpacked talking book is read as text, without its audio.
-- An eBraille book kept as a folder (a package.opf that says it is eBraille, with its index.html) imports as one braille book, packed into a single .ebrl file in the library (see [DAISY and braille books](reads-daisy-and-braille.md)).
+- An eBraille book kept as a folder (a folder whose package.opf says it is eBraille) imports as one braille book, packed into a single .ebrl file in the library (see [DAISY and braille books](reads-daisy-and-braille.md)).
 - Not built yet: choosing an eBraille folder's package.opf with Open Book… does not import the book, since TextMouth reads that file as a DAISY package.
   Use Import Folder… and choose the folder.
 - A folder you import is never deleted or offered for deletion, whatever Storage settings say about originals, since it holds files that were not copied.
