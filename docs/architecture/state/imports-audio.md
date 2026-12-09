@@ -20,6 +20,9 @@ Ogg, AC-3 and E-AC-3, CAF, AIFC, AU, Wave64, AMR, 3GPP audio, and MPEG layers I 
 WAVE (RIFF, RF64, BW64), AIFF, FLAC, MP3, and ADTS AAC are left.
 MPEG-4, QuickTime, and anything unrecognized go to afinfo, whose codec decides (playsAsIs(formatID:fileType:): AAC, Apple Lossless, and MP3 in them stay).
 So an Ogg file named .m4a, or an MP2 feed episode named .mp3, is converted.
+A DAISY talking book's chapters are named from their audio before this conversion (see [Imports: DAISY 3 books](imports-daisy.md#naming-a-talking-books-chapters-at-import)).
+So a book whose audio is converted and never decoded in the app (`AudioFormatExtensions.isNeverDecodedInApp`: Ogg, MP2, AC-3, and the rest of the converted formats but CAF) is not named.
+A CAF book is, and `finishingImport(afterNaming:)` lets its conversion finish after a Cancel that stopped the naming.
 
 ## Reading a source's audio facts
 <!-- id: reading-source-audio-facts; keys: afinfo, afconvert, AAC, Apple Lossless, bit rate, bit depth, SourceInfo, failed Ogg book; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionService.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/OggConversionProgress.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift -->

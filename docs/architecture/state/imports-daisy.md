@@ -20,3 +20,42 @@ Clips are measured at import, so only a DAISY book imported again gains the time
 A web page named .doc (TextutilDocumentReader.extract), a web archive (MainPage.markdown(includesPages:)), and SSML honour includesPages: false, so a read "without pages" gives the text written before pages (PG09).
 With pages, which every written cache has, the output is as before, so no book is read again.
 FeedTextConverter has no pages flag and stays as it is, since dropping page-break numbers would make a feed article read a page number's text ("One 12two").
+
+## Naming a talking book's chapters at import
+<!-- id: daisy-chapter-naming-import; keys: FMT63, D2, talking book, chapter names, namingChapters, bookTitle, DAISYAudioConversion, Cancel; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+NCCParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouthProductionTests/DAISYChapterNamingTests.swift; status: incomplete; issues: FMT63, B60 -->
+
+A talking book's placeholder chapter names are named from its audio on the Mac (FMT63, D2).
+
+- `DAISYAudioConverter.convert(from:version:toDirectory:)` returns a `DAISYAudioConversion`: the manifest and `language`, the first non-empty `dc:language` of the OPF or the NCC (`DAISY202NCCResult.language`), empty when the book gives none.
+  `convertToAudioBook` still returns the manifest alone.
+- `importDAISYAudioZipWithReport(...chapterNames:)` runs, in order: the conversion; `ImportCancellation.throwIfCancelled()`; `nameChapters(of:audioDirectory:by:run:in:)`; the write of `manifest.json`; and `publishReadableBook`, wrapped in `finishingImport(afterNaming:)`.
+  The check after the conversion is what makes Cancel stop the import there, where a DAISY ZIP's conversion used to ignore it.
+- Only the Mac passes a recognizer: `systemChapterNames` is a `SystemChapterNameTranscriber` on macOS and nil on the iPhone (D4), and `LibraryViewModel.importZipAsync` hands it to `importCollection(...chapterNames:)`, so a ZIP, and a RAR, 7z, or tar stand-in, of a DAISY book with audio is named.
+  A DAISY folder is not imported as audio, so it is never named.
+- `ChapterNaming.name(...)` hears only the sections `ChapterNameRules.genericNames(in:language:)` calls generic that have a `nameClip` whose file is not `AudioFormatExtensions.isNeverDecodedInApp`.
+  The import converts that audio after the naming (Ogg, MP2, AC-3, and the other converted formats, but not CAF), and asking the recognizer for it would only fail.
+- It returns nil, so the step never begins, with no such section, no language (`ChapterNameRules.locale(forLanguage:)`), or no installed model (`installedLocale(forLanguage:)`, from `TranscriptionAvailability.modelStatus`); the reason goes to the import log as `CHAPTER_NAMING: skipped`.
+- Each section's window is `ChapterNameRules.window(for:)`: the name clip's start and length, cut to 3 to 10 seconds, 10 for a clip with no end.
+  `heardName(from:language:)` takes the shortest run of the first sentences, at most `longestName` (12) words, that says more than a number, and drops a closing full stop.
+- The step is `ImportStep.namingChapters(done:of:)`, begun before each chapter and once more at the end; the overlay counts it through `ImportProgressWording.chapters(done:of:)`, which reuses `BookTextEditWording.chapters`.
+- The naming is all or nothing.
+  The names are written (`title` to `bookTitle`, the heard name to `title`) only after the last chapter, so Cancel at any chapter, which `isCancelled` reads before each, keeps the book's own names and returns a report with `wasCancelled`.
+  `finishingImport(afterNaming:)` then runs the rest of the import with `ImportCancellation.current` set to nil, so the book, and a conversion of its audio, finish; the books after it in the batch still read the Cancel.
+- Each wait for the recognizer uses `AsyncBridge.waitForResult(timeLimit: transcriber.timeLimit, cancelledBy:)`, 30 seconds (`ChapterNameTranscriber.timeLimit`), and `AsyncBridge.TimeLimitExceeded` ends the hearing and keeps the names already heard.
+  Another error leaves that chapter with the book's name.
+- The report (`ChapterNamingReport`, on `ImportedBook.chapterNaming`) reaches `ImportProgress.end(_:chapterNaming:)`, which joins `ImportProgressWording.chapterNaming(_:)` to the "Finished importing" line, and speaks it after Cancel only when Cancel stopped the naming.
+- Left (FMT63): no command names a book again, and `BookManifestEditing.renameTrack` leaves `nameClip.file` on the old file after a conversion, which D3 must mend.
+  The book's language is not kept in `manifest.json`, a language written as a word ("English") gives no locale, and a book marked only "en" is heard in whichever English the system picks.
+- Left (B60): the overlay says "Cancelling after this book" when Cancel stops the book now, and a cancelled duplicate says its book keeps its names.
+
+## The rules of a placeholder chapter name
+<!-- id: chapter-name-rules; keys: ChapterNameRules, generic name, Roman numeral, label word, Section 3, window, heardName, ChapterNameRulesTests; src: TextMouth/Parsers/ChapterNameRules.swift, TextMouthProductionTests/ChapterNameRulesTests.swift -->
+
+`ChapterNameRules` (TextMouthParsers) is pure: it judges names and heard words, and starts no recognizer.
+
+- A name is generic when, ignoring case, punctuation, and accents, it is empty, a number in digits up to 999, or numbers that a label word names, the label before or after ("Chapter 3", "Section 3.1", "第 3 节", and D1's own "Section 3" in the interface language).
+  Number words count only after a label that names a part of a book ("Chapter Three").
+- A Roman numeral alone, up to 399, counts only when the book's names also hold the numeral before or after it (`genericNames(in:language:)` judges the whole list), so a glossary's "C" and a chapter called "Liv" are names.
+- Names, which stay: a number in words alone, an ordinal, a year, a date or time ("12/5", "10:30"), a label alone, and a number in words after a word that only says "number" ("No One").
+- The label words are English's always, the book's own language's among German, Spanish, French, Italian, Dutch, and Portuguese (`Words.byLanguage`, with three-letter codes mapped by `languageCode(of:)`), and the interface's (`DAISYAudioWording.untitledSection`).
+- What is heard is read more loosely (`isNumberOnly(heard:)`): labels, numbers, and joining words in any order, since a narrator reading "3" says "three".

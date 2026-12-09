@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## An import in progress
-<!-- id: import-in-progress; keys: UTType, file types, staging folder, import queue, archive limits, zip bomb, manifest check, video audiobook; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioManifestCheck.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/Book.swift, TextMouth/Models/FeedItem.swift, TextMouth/Feeds/FeedMediaKind.swift, TextMouth/Resources/Info.plist -->
+<!-- id: import-in-progress; keys: UTType, file types, staging folder, import queue, archive limits, zip bomb, manifest check, video audiobook; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/FileImportService+ChapterNaming.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/StorageGeneration.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/AudioManifest.swift, TextMouth/Parsers/AudioManifestCheck.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/Book.swift, TextMouth/Models/FeedItem.swift, TextMouth/Feeds/FeedMediaKind.swift, TextMouth/Resources/Info.plist -->
 
 An import in progress.
 
@@ -30,6 +30,9 @@ An import in progress.
   Archive.file(at:) is the same rule for an archive not indexed.
   The EPUB reader's lookups and the DAISY reader's use the rule, since a badly made book may name a member in another case than its ZIP spells it.
   DAISY audio conversion copies each audio file through DAISYFileProvider.copyFile(at:to:): out of a ZIP a megabyte at a time (ArchiveEntryReader.stream), never whole, and from a folder as a clone.
+  It also returns the book's language (`DAISYAudioConversion.language`), with which the Mac names the book's placeholder chapters from their audio.
+  That is a step of its own, `ImportStep.namingChapters(done:of:)`, before the book is read (see [Imports: DAISY 3 books](imports-daisy.md#naming-a-talking-books-chapters-at-import)).
+  `ImportCancellation.throwIfCancelled()` follows the conversion, so a Cancel during it stops the import.
   A RAR archive is read through the ZIP that stands in for it (`ArchiveStandIn`), so every line here about a ZIP holds for a .rar and a .cbr (see [Imports: RAR archives](imports-rar.md)), and for a .7z and a .cb7, which take the same path (see [Imports: 7z archives](imports-7z.md)).
   A tar archive, a compressed tar, and a .cbt take it too (see [Imports: tar archives and compressed files](imports-tar.md)).
   A collection, protected or too large for a stand-in, is made ready by `CollectionArchive` first (see [Password-protected books](protected-books.md#protected-and-large-collections)).
@@ -180,7 +183,8 @@ A DAISY book and an NLS BARD braille book are none of these and keep their route
   A folder named like a single-file format ("Guide.epub") that holds no such book is refused as a folder with no book (`canBeKeptAsFolder`), not failed at reading.
 - `LibraryViewModel.importSources` keeps a folder with several package files as one book when `detect` says it is one.
   Its marker files are read only when there are several, since it runs on the main thread.
-- Not built: opening a package or index file of an unpacked book with Open Book… (F2), a folder of several books and a ZIP holding an unpacked book (F3), a talking book's folder with its audio (F4), and tests on the iPhone, whose Import Folder… runs this code (FU39).
+- A file that stands for such a folder, chosen on its own, imports the folder on the Mac and is refused on the iPhone (F2, see [Imports: a book's index file](imports-index-files.md)).
+- Not built: a folder of several books and a ZIP holding an unpacked book (F3), a talking book's folder with its audio (F4), and tests on the iPhone, whose Import Folder… runs this code (FU39).
 - Left: a folder with only a package document, or only a `mimetype`, with the EPUB reader's "missing META-INF/container.xml" sentence.
   An alias is packed as a small file, and a folder name over 250 bytes fails in the system's words.
 

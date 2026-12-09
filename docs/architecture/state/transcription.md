@@ -25,6 +25,26 @@ A transcription in progress (FR05).
   TranscriptionAvailability answers what this Mac offers without downloading a model or reserving a language: whether the system can transcribe, the supported and installed languages, and each language's model status, deciding that a model is installed by the recognizer's own list.
   Every TranscriptionError has a sentence ready to show and speak.
   The language is TranscriptionLanguage.preference (transcriptionLocale), mirrored in config.json.
+## A stretch of a file heard for a chapter's name
+<!-- id: transcription-chapter-name-stretch; keys: FMT63, D2, SpeechAnalyzerEngine, ChapterNameTranscriber, ChapterNameFrames, stretch, timeLimit, in memory; src: TextMouth/Services/ChapterNameTranscriber.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Services/TranscriptionAvailability.swift, TextMouthProductionTests/DAISYChapterNamingTests.swift -->
+
+The import hears the first seconds of a talking book's chapters to name them (FMT63, D2; see [Imports: DAISY 3 books](imports-daisy.md#naming-a-talking-books-chapters-at-import)), with the recognizer a transcription uses and nothing else of the job.
+
+- `ChapterNameTranscriber` is what hears: `installedLocale(forLanguage:)`, `sentences(inFileAt:from:lasting:locale:)`, and `timeLimit`.
+  `SystemChapterNameTranscriber` is the Mac's, and the tests give a scripted one that never loads a model.
+  `installedLocale` asks `TranscriptionAvailability.modelStatus(for:)` and answers only for `.installed`: it downloads and reserves nothing, so an import never downloads a model.
+- `SpeechAnalyzerEngine.transcribe(locale:fileName:progress:feeding:)` is the one analyzer path.
+  `transcribe(fileAt:...)` and the stretch both call it, so the retry after reserving a locale (`assetLocaleNotAllocated`) and the mapping of errors are shared; only what feeds the analyzer differs.
+- The stretch (`SpeechAnalyzerEngine.sentences(inFileAt:from:lasting:locale:)`, macOS 26) decodes the `duration` seconds from `start` into one buffer in the file's format.
+  It converts the buffer to the format the analyzer asks for (SpeechAnalyzer's bestAvailableAudioFormat) and yields it as one input.
+  Nothing is written or played, and a stretch past the file's end has nothing to hear and ends with no results.
+  A file `isNeverDecodedInApp` throws `unreadableFile` before Apple's decoder sees it.
+- `ChapterNameFrames` turns seconds and a sample rate into frame positions and counts, checked as `Double` before the conversion that traps when a number does not fit.
+  A SMIL clip time may be "inf", "nan", or "1e400", and a CAF file may claim any rate.
+  `stretch(from:lasting:rate:length:)` cuts the count at the file's end and returns nil for no frame; `convertedCapacity(of:from:to:)` sizes the converter's output with 1,024 frames of room.
+- `ChapterNameTranscriber.timeLimit` is `AsyncBridge.audioTagsTimeLimit`, 30 seconds, for each answer: a recognizer that ignores even Cancel would otherwise hold the import for good.
+  It is the checker's choice, not a measure: the slowest chapter measured took 0.79 seconds.
+
 ## The app-wide transcription job
 <!-- id: app-wide-transcription-job; keys: job, progress, cancel, VoiceOver announcement, Transcribing; src: TextMouth/ViewModels/TranscriptionJobCenter.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/Platform/macOS/App/AppDelegate.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Services/TranscriptionService.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/ViewModels/TranscribedBooks.swift, TextMouth/ViewModels/LibraryBookUpdates.swift -->
 

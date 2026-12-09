@@ -134,6 +134,19 @@ enum PhoneImportWording {
         return SentenceWording.joined([refusal, refusalNextStep])
     }
 
+    /// The refusal of a book's index file, such as a package document or a
+    /// container, which stands for the book kept unpacked in its folder: the
+    /// phone is given only the file chosen, so the folder is chosen instead:
+    /// "“content” stands for a book kept unpacked in its folder, and TextMouth
+    /// on iPhone can read only the file you choose. To add the book, choose its
+    /// folder with Import Folder… instead." (FR79). The command is named as
+    /// the Add to Library sheet names it.
+    static func indexFileRefusal(_ name: String?) -> String {
+        let folderChoice = AddToLibraryChoice.importFolder.title
+        // Translators: Refusal of a book's index file, such as an EPUB's content.opf, chosen to add on the iPhone, which is given that one file and not the folder around it. %1$@ is the file's quoted name, or "This file". %2$@ is the name of the Add to Library choice that chooses a folder, "Import Folder…": keep it the same as that choice's name.
+        return InterfaceText.line("phoneImport.indexFileRefusal", "\(subject(name)) stands for a book kept unpacked in its folder, and TextMouth on iPhone can read only the file you choose. To add the book, choose its folder with \(folderChoice) instead.")
+    }
+
     /// A refusal's subject: the name in quotation marks, or "This file"
     /// when no name is known.
     private static func subject(_ name: String?) -> String {

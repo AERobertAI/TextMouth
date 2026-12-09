@@ -116,11 +116,10 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - An unpacked book that is damaged is refused in the words of its format's reader, such as "Reading its text failed: The EPUB package document could not be parsed."
   - A folder holding only an EPUB's package document, or only its mimetype file, has no container to read and is refused with "The EPUB is missing META-INF/container.xml."
   - A folder whose name ends in .epub, such as "Guide.epub", can't be chosen in the window Import Folder… opens, which chooses only folders: macOS shows such a folder as one file, since its Books app declares it a book.
-    Remove .epub from the folder's name to choose it; TextMouth tells the book by its files, not its name.
-- Not built yet: opening a book's package or index file with Open Book… does not import the whole unpacked book, a folder holding several unpacked books is refused, and an unpacked talking book is read as text, without its audio.
+    On the Mac, Open Book… can choose it (see A book's index file, below); or remove .epub from the folder's name to choose it here.
+    TextMouth tells the book by its files, not its name.
+- Not built yet: a folder holding several unpacked books is refused, and an unpacked talking book is read as text, without its audio.
 - An eBraille book kept as a folder (a folder whose package.opf says it is eBraille) imports as one braille book, packed into a single .ebrl file in the library (see [DAISY and braille books](reads-daisy-and-braille.md)).
-- Not built yet: choosing an eBraille folder's package.opf with Open Book… does not import the book, since TextMouth reads that file as a DAISY package.
-  Use Import Folder… and choose the folder.
 - A folder you import is never deleted or offered for deletion, whatever Storage settings say about originals, since it holds files that were not copied.
 - Deleting an original also refuses a folder, or a link to one, whatever asked for it: nothing is deleted or sent to the Trash, and the debug log records ORIGINAL_KEPT with the folder's name.
 - A folder that is a link (a symbolic link, such as `ln -s` makes) is read as the folder it points to, since you named it, and is imported as choosing that folder would be.
@@ -131,6 +130,35 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - A link to a folder of DAISY books in folders is refused, as choosing the folder itself is.
 - A folder holding DAISY books in folders inside it is not a book itself and is refused: choose the book folders instead, several at once.
   - The alert for it says that the folder holds no unpacked book and no audio tracks to import as one book, and lists the files found anywhere inside it, which does not say that the books are in the folders within.
+
+## A book's index file
+<!-- id: adding-index-file; keys: Open Book, container.xml, content.opf, index.html, manifest.xml, unzipped EPUB, .epub folder, F2; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Models/IndexFileWording.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift; status: incomplete; issues: B60 -->
+
+- On the Mac, choosing a book's index file with Open Book…, or opening it from Finder, imports the whole folder it stands for, exactly as Import Folder… on that folder would.
+  The book is the same whichever you choose, the same folder again is found to be a book you already have, and the folder is never deleted or offered for deletion.
+- The index files are
+  - an EPUB's or an eBraille book's container, META-INF/container.xml;
+  - an EPUB's or an eBraille book's package document (content.opf, package.opf, or whatever the book names it), which an EPUB may keep up to 3 folders below its META-INF;
+  - an eBraille book's index.html;
+  - a Word, PowerPoint, or Excel file's [Content_Types].xml;
+  - an OpenDocument file's META-INF/manifest.xml.
+- A DAISY 3 book's package document is no index file: it opens the DAISY book as before.
+- A file counts only when it holds what such a file holds, so a web page named index.html, or an XML file named manifest.xml, imports as the file it is.
+  An eBraille index.html is told by the link to its package that eBraille requires of it, and inside an eBraille folder by its name and place.
+- A package document of an eBraille book is no longer taken for a DAISY book.
+- A folder named .epub, such as "Guide.epub", can be chosen with Open Book…: macOS shows it as one file.
+- Three refusals, each naming the file and ending by saying what to do: "To add the book, choose the folder that holds all of its files with Import Folder… instead", or, for the third, "put its files in a folder of their own, and choose that folder with Import Folder… instead".
+  - "…stands for a book kept unpacked in its folder, but no book is there: the rest of the book's files are missing, or are not beside it."
+  - "…but none of the files it lists is there, so there is nothing to import": a package document or container that lists files, none of which is there.
+  - "…but “Downloads” holds other files too, such as “notes.txt”": the book's folder holds more than the book, as when an EPUB is unzipped straight into Downloads.
+    The check looks at the names at the folder's top before any of the book is read or packed, since importing the folder would pack every file in it into the book.
+    Only __MACOSX and Books' own iTunesMetadata.plist, iTunesMetadata-original.plist, and iTunesArtwork do not count as other files.
+    Import Folder… does not refuse such a folder: it packs every file in it into the book.
+- The iPhone is given only the file you choose, so it refuses an index file, told by what it holds.
+  It says "“content” stands for a book kept unpacked in its folder, and TextMouth on iPhone can read only the file you choose."
+  It ends "To add the book, choose its folder with Import Folder… instead."
+  A DAISY 3 book's files are not refused there.
+- Known wrong: Import Folder… on a folder of several EPUB package files that is not one book sends each file through this check, so the Mac refuses each with the first sentence above and the iPhone says to use Import Folder… (B60).
 
 ## A transcript chosen with its audio
 <!-- id: transcript-chosen-audio; keys: .vtt, .srt, WebVTT, SubRip, Attach Transcript, Dock icon, sidecar; src: TextMouth/Services/TranscriptPairing.swift, TextMouth/Services/FileImportService.swift -->

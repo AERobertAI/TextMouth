@@ -34,6 +34,7 @@ From the bottom up, with the folders each takes (under `TextMouth/`) and what it
   It imports Base, ZIPFoundation, and the system's bzip2.
 - **TextMouthParsers** (`Parsers`, `Phone/Parsers`, and on the iPhone `Platform/iOS/Parsers`): the reader of every format, `BookFormat`, `DocumentContent`, and what the readers share, such as `PublicationFolder`.
   It tells an unpacked book's folder by its marker files and packs it, and `BookFormat.detect` asks it.
+  It also holds the rules that name a talking book's placeholder chapters (`ChapterNameRules`), which judge names and heard words and start no recognizer.
   It imports Base, Archives, SwiftSoup, ZIPFoundation, and cmark-gfm.
 - **TextMouthFeeds** (`Feeds`): the feed, OPML, and JSON Feed readers, feed discovery, dates, and the feed network and transfers.
 - **TextMouthSearch** (`Search`): the engines of Search in Book and Search Library, and the matcher they share (`BookTextSearch`).
