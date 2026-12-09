@@ -111,8 +111,9 @@ final class AudioPitchTap {
 
 // MARK: - The Report
 
-/// What one pitch tap's callbacks have done (FR81), for tests and the log.
-/// Each count is the tap's whole life's, as published last.
+/// What one pitch tap's callbacks have done (FR81), for tests, and for the
+/// log when a fault was met (`hasFaults`). Each count is the tap's whole
+/// life's, as published last.
 struct AudioPitchTapCounts: Equatable, Sendable {
     /// How many times AVFoundation prepared the tap for rendering.
     var prepares = 0
@@ -155,10 +156,23 @@ struct AudioPitchTapCounts: Equatable, Sendable {
 }
 
 extension AudioPitchTapCounts: CustomStringConvertible {
-    /// Every count on one line, for a test's failure and the log.
+    /// Every count on one line, for a test's failure.
     var description: String {
         let jump = latestJumpTarget.map { String(format: "%.3f", $0) } ?? "none" // l10n: no (debug log text)
-        return "prepares \(prepares), unprepares \(unprepares), bypassed \(bypassedPrepares); \(sampleRate) Hz, \(channelCount) channels, \(maxFrames) frames at most, latency \(latencyFrames); rendered \(renderedCalls) calls, \(renderedFrames) frames, passed through \(passedThroughCalls); resets \(resets), latest to \(jump), furthest \(String(format: "%.3f", furthestTime)) s; failed fetches \(failedFetches), failed renders \(failedRenders), short pulls \(shortPulls), unpulled \(unpulledFetches); finalized \(isFinalized)" // l10n: no (debug log text)
+        return "prepares \(prepares), unprepares \(unprepares), bypassed \(bypassedPrepares); \(sampleRate) Hz, \(channelCount) channels, \(maxFrames) frames at most, latency \(latencyFrames); rendered \(renderedCalls) calls, \(renderedFrames) frames, passed through \(passedThroughCalls); resets \(resets), latest to \(jump), furthest \(String(format: "%.3f", furthestTime)) s; \(faults); finalized \(isFinalized)" // l10n: no (debug log text)
+    }
+
+    /// Whether a fault was counted: a fetch or a render that failed, or a
+    /// pull of the unit unlike its call's audio. Each is a bug in the tap or
+    /// the unit, which the listener met as a moment of silence or of the
+    /// audio at its own pitch, so the tap's finalize logs them.
+    var hasFaults: Bool {
+        failedFetches + failedRenders + shortPulls + unpulledFetches > 0
+    }
+
+    /// The four fault counts on one line, for the description and the log.
+    var faults: String {
+        "failed fetches \(failedFetches), failed renders \(failedRenders), short pulls \(shortPulls), unpulled \(unpulledFetches)" // l10n: no (debug log text)
     }
 }
 
@@ -259,13 +273,19 @@ private func initPitchTap(
 }
 
 /// The tap's finalize, called once when the last reference to it goes:
-/// ends any rendering, disposes of the unit, publishes the counts a last
-/// time, and frees the state.
+/// ends any rendering, disposes of the unit, logs any fault the rendering
+/// met, publishes the counts a last time, and frees the state.
 private func finalizePitchTap(_ tap: MTAudioProcessingTap) {
     let state = MTAudioProcessingTapGetStorage(tap).assumingMemoryBound(to: AudioPitchTapState.self)
     endRendering(state)
     if let unit = state.pointee.unit {
         AudioComponentInstanceDispose(unit)
+    }
+    // The real-time thread only counts a fault; here, off it, the log
+    // learns of them, once in the tap's life.
+    let counts = state.pointee.counts
+    if counts.hasFaults {
+        DiagnosticLog.event(.playback, "AUDIO_PITCH_FAULTS: \(counts.faults); rendered \(counts.renderedCalls) calls")
     }
     state.pointee.counts.isFinalized = true
     publishCounts(state)

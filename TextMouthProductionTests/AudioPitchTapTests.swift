@@ -167,6 +167,29 @@ final class AudioPitchTapTests: XCTestCase {
         XCTAssertEqual(report.counts.prepares, 0, "never rendered")
     }
 
+    /// A tap's counts hold a fault for the log, which its finalize writes
+    /// (AUDIO_PITCH_FAULTS), when any one of the four fault counts is above
+    /// 0, and none after a clean rendering, whatever else it counted; the
+    /// line names each of the four. No unit can be made to fail here, so
+    /// the finalize's line itself is left to a listener's log.
+    func testAnyOneFaultCountIsAFaultForTheLog() {
+        let clean = AudioPitchTapCounts(prepares: 1, unprepares: 1, renderedCalls: 40, renderedFrames: 40_960, resets: 2)
+        XCTAssertFalse(clean.hasFaults, "\(clean)")
+        let faultCounts: [WritableKeyPath<AudioPitchTapCounts, Int>] = [
+            \.failedFetches, \.failedRenders, \.shortPulls, \.unpulledFetches,
+        ]
+        for fault in faultCounts {
+            var counts = clean
+            counts[keyPath: fault] = 1
+            XCTAssertTrue(counts.hasFaults, "\(counts)")
+        }
+
+        var counts = clean
+        counts.failedRenders = 2
+        counts.shortPulls = 1
+        XCTAssertEqual(counts.faults, "failed fetches 0, failed renders 2, short pulls 1, unpulled 0")
+    }
+
     // MARK: - Helpers
 
     /// Writes `toneSignal` to a file named `name` in a folder of the test's
