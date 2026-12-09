@@ -261,15 +261,26 @@ final class PublicationIndexFileImportTests: XCTestCase {
 
     /// Open Book…'s panel offers the files an index can be: package documents,
     /// XML files (a container, a manifest, content types), and HTML files; and
-    /// on the Mac a folder named `.epub`, which Books declares a package.
+    /// on the Mac a folder named `.epub`, which Books declares a package, by
+    /// the type macOS gives such a folder (`com.apple.ibooks.epub` on macOS
+    /// 27.2, which Books' `org.idpf.epub-folder` alone did not let the panel
+    /// choose), while a plain folder stays unchoosable.
     func testThePanelOffersTheIndexFilesAndAnEPUBFolder() throws {
         let offered = FileImportService.supportedTypes
         for fileExtension in ["opf", "xml", "html"] {
             let type = try XCTUnwrap(UTType(filenameExtension: fileExtension), fileExtension)
             XCTAssertTrue(offered.contains { type.conforms(to: $0) }, "the panel hides .\(fileExtension) files")
         }
-        let epubFolder = try XCTUnwrap(UTType("org.idpf.epub-folder"), "this Mac does not declare Books' type")
-        XCTAssertTrue(offered.contains(epubFolder))
+        /// The type macOS gives a folder named `name` that holds an EPUB's files.
+        func typeOfFolder(named name: String) throws -> UTType {
+            let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: name, in: sources)
+            return try XCTUnwrap(folder.resourceValues(forKeys: [.contentTypeKey]).contentType, name)
+        }
+        let epubFolder = try typeOfFolder(named: "Almanac.epub")
+        let plainFolder = try typeOfFolder(named: "Almanac")
+        try XCTSkipUnless(epubFolder.conforms(to: .package), "this Mac declares no package for a folder named .epub")
+        XCTAssertTrue(offered.contains { epubFolder.conforms(to: $0) }, "the panel cannot choose \(epubFolder.identifier)")
+        XCTAssertFalse(offered.contains { plainFolder.conforms(to: $0) }, "the panel chooses a plain folder")
     }
 
     /// An EPUB kept in a folder named `.epub`, chosen as the package it is
