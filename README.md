@@ -26,6 +26,7 @@ ARCHITECTURE.md, in the same folder, is the index of the pages explaining how th
 
 - [Adding books](docs/user/adding-books.md): Open Book, Finder, ZIP archives, Import Folder…, New from Text.
   - [Import progress and errors](docs/user/import-progress-and-errors.md): the import overlay, and every refusal's sentence.
+    - [Import errors: braille files](docs/user/import-errors-braille.md): every sentence for a braille file.
   - [Duplicate books and Replace Existing](docs/user/duplicate-books.md): the duplicate question, and Replace Existing.
 - [The Library window](docs/user/library-window.md): views, folders, sorting, searching, and commands on books.
   - [Book Information](docs/user/book-information.md): edited details, Text Encoding, and braille pop-ups.

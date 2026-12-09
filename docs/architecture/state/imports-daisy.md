@@ -22,7 +22,7 @@ With pages, which every written cache has, the output is as before, so no book i
 FeedTextConverter has no pages flag and stays as it is, since dropping page-break numbers would make a feed article read a page number's text ("One 12two").
 
 ## Naming a talking book's chapters at import
-<!-- id: daisy-chapter-naming-import; keys: FMT63, D2, talking book, chapter names, namingChapters, bookTitle, DAISYAudioConversion, Cancel; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+NCCParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouthProductionTests/DAISYChapterNamingTests.swift; status: incomplete; issues: FMT63, B60 -->
+<!-- id: daisy-chapter-naming-import; keys: FMT63, D2, talking book, chapter names, namingChapters, bookTitle, DAISYAudioConversion, Cancel; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+NCCParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouthProductionTests/DAISYChapterNamingTests.swift; status: incomplete; issues: FMT63 -->
 
 A talking book's placeholder chapter names are named from its audio on the Mac (FMT63, D2).
 
@@ -46,7 +46,8 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - The report (`ChapterNamingReport`, on `ImportedBook.chapterNaming`) reaches `ImportProgress.end(_:chapterNaming:)`, which joins `ImportProgressWording.chapterNaming(_:)` to the "Finished importing" line, and speaks it after Cancel only when Cancel stopped the naming.
 - Left (FMT63): no command names a book again, and `BookManifestEditing.renameTrack` leaves `nameClip.file` on the old file after a conversion, which D3 must mend.
   The book's language is not kept in `manifest.json`, a language written as a word ("English") gives no locale, and a book marked only "en" is heard in whichever English the system picks.
-- Left (B60): the overlay says "Cancelling after this book" when Cancel stops the book now, and a cancelled duplicate says its book keeps its names.
+- The overlay says "Cancelling now..." for a DAISY book, since it is told by the file's name that Cancel stops it (see [Imports](imports.md#import-progress)).
+  A duplicate's naming is not said: its new copy may be discarded, and the old one stays.
 
 ## The rules of a placeholder chapter name
 <!-- id: chapter-name-rules; keys: ChapterNameRules, generic name, Roman numeral, label word, Section 3, window, heardName, ChapterNameRulesTests; src: TextMouth/Parsers/ChapterNameRules.swift, TextMouthProductionTests/ChapterNameRulesTests.swift -->

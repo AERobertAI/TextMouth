@@ -246,16 +246,31 @@ The sheet follows a change of speed, or of the setting that names the speed, mad
 Copy Reading Position adds the place's time, as in "at 2:13:05 of 9:41:07 in the recording", or for a text book "at 2:10:24 of 4:20:49 at 500 words a minute", which Go to Time takes back; a finished book copies "Finished" in place of its percent, time, and time left.
 
 ### A book's own settings
-<!-- id: reader-book-own-settings; keys: per-book voice, per-book speed, toolbar, Voice button, Audio Settings button, global settings, default audio speed, FR71; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/Models/BookGlobalDefaults.swift -->
+<!-- id: reader-book-own-settings; keys: per-book voice, per-book speed, Voice button, Audio Settings button, Audio pitch, Reset, default audio speed, FR81; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/Models/BookGlobalDefaults.swift -->
 
 A book's own settings open from the reader's toolbar.
 For a text book the button is Voice, which VoiceOver calls Change voice for this book, and its sheet, Voice & Speed for This Book, holds the book's voice, speed, and pitch and what happens when the book ends.
 There Save to Global Settings, which the playback bar offers too, makes the book's voice, speed, and pitch the defaults, and Reset to Global Settings removes all three from the book, saying "Using global voice, speed, and pitch settings".
 For an audiobook the button is Audio Settings, named the same on screen and by VoiceOver.
-Its sheet, Audio Settings for This Book, holds the book's speed, one slider VoiceOver reads as "Audio speed, 1.25 times speed", which moves by 0.05 times; what happens when the book ends; Save to Global Settings; and Reset while the book has a speed of its own.
-An audiobook with no speed of its own plays at the default audio speed, 1.0 times until another is saved, and an open one takes a new default at once.
-Save to Global Settings, which VoiceOver calls Save this book's audio speed as the global default, and which the playback bar offers too while the book has a speed of its own, makes the book's speed that default and says so: "Default audio speed: 1.5 times speed".
-Reset removes the book's own speed: it is Reset to Normal Speed while the default is 1.0 times, and Reset to Global Settings once another is saved, and its hint names the speed it goes to.
+Its sheet, Audio Settings for This Book, holds two sliders, then what happens when the book ends, Save to Global Settings, and Reset while the book has settings of its own.
+- Audio speed is one slider VoiceOver reads as "Audio speed, 1.25 times speed", which moves by 0.05 times.
+- Audio pitch, under it, reads as "Audio pitch, 1.25 times pitch", from 0.5 to 2 times in steps of 0.05.
+  Its hint is "Changes the pitch in steps of 0.05 times".
+  It raises or lowers the recording without changing its speed, and 1 times plays the recording as it is.
+  Its heading on screen is Audio Pitch.
+- A pitch other than 1 has costs of its own, which [Speed and pitch](reads-audiobooks.md#speed-and-pitch) lists.
+- An audiobook's pitch never reaches the voice: Where Am I? and the other words TextMouth speaks keep the voice's own pitch.
+
+An audiobook with no speed of its own plays at the default audio speed, and one with no pitch of its own at the default audio pitch, both 1.0 times until others are saved; an open one takes a new default at once, and the sheet open in another window shows the new default its Reset goes to.
+Both defaults are also set with sliders in the Playback tab of Settings (see [Settings](settings.md#audiobooks)).
+Save to Global Settings makes the book's speed and pitch those defaults and says so: "Default audio settings: 1.5 times speed, 1.0 times pitch".
+- VoiceOver calls it Save this book's audio speed and pitch as the global defaults.
+- The playback bar offers it too while the book has settings of its own.
+- Its hint is "Updates the default audio speed and pitch for every audiobook without settings of its own."
+Reset removes the book's own speed and pitch together, and says where they went: "Audio settings reset to 1.5 times speed, 1.0 times pitch".
+- Its words are Reset to Normal Speed and Pitch while both defaults are normal, which VoiceOver calls Reset to normal audio speed and pitch.
+- Once either default is another, its words are Reset to Global Settings, which VoiceOver calls Reset this book's audio speed and pitch to the global defaults.
+- Its hint names the speed and pitch it goes to, as in "Resets this book to 1.0 times speed, 1.0 times pitch".
 
 ## Search in Book
 <!-- id: reader-windows-search-book; keys: find in book, BookSearchModel, regular expression, Match Case, Command-F, Search Results rotor; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Views/Reader/ReaderView.swift -->

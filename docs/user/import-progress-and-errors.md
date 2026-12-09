@@ -62,13 +62,24 @@ How books are added is in [Adding books](adding-books.md).
 - One with a failure says so in its alert instead.
 
 ### Cancel and speaking the overlay
-<!-- id: cancel-speaking-overlay; keys: Cancelling, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift; status: incomplete; issues: B60 -->
+<!-- id: cancel-speaking-overlay; keys: Cancelling now, Cancelling after this book, Speak Import Progress, No import is under way, Information shortcut; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Parsers/BookFormat.swift; status: incomplete; issues: FU48 -->
 
-- Cancel says at once "Cancelling after this book...", or "Cancelling..." before the first book.
+- Cancel says at once what it will do, on the overlay, and VoiceOver says it:
+  - "Cancelling..." before the first book is under way;
+  - "Cancelling now..." when Cancel stops the book under way, which is then not imported and ends the import;
+  - "Cancelling after this book..." when that book finishes first.
+- Which is said follows the file's name and its step.
+  - Cancel stops, so "Cancelling now..." is said, for a ZIP archive, for audio TextMouth converts, and for a book read page by page.
+    It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, and comic and picture books.
+  - The others finish first: an EPUB, plain text, Markdown, HTML, a web archive, SSML, a PDF, and an audio file TextMouth plays as it is.
+- Cancel now also stops the unpacking of a ZIP of audio tracks, and the check of a book being taken back after Remove from Library Only, so a Cancel there no longer loses the book's place or bookmarks.
 - The alert of a cancelled import says where it stopped.
 - Cancel while a talking book's chapters are named stops only the naming: the book is imported with its own names, and the books after it are not.
   Cancel during a DAISY ZIP's conversion stops the import once the conversion ends.
-- Known wrong (B60): "Cancelling after this book..." is said when Cancel stops the book now, and for a duplicate whose naming Cancel stopped, VoiceOver says the book keeps its names though the new copy is discarded.
+- A book that turns out to be a duplicate says nothing of how its chapters were named, since its new copy may be discarded and the old one stays.
+  This holds after Keep Both or Replace too, which hear no naming line.
+- Known wrong (FU48): the name is only a guide.
+  "Cancelling now..." or "Cancelling after this book..." is the wrong one for an eBraille book named .epub, an early scanned PDF, a DOCX or DAISY book in its first 256 events, an EPUB folder chosen by its .opf file, a file named like x.rtf.gz, and a TextMouth package at its check.
 - Library menu, Speak Import Progress has VoiceOver speak the overlay's lines on request, or say "No import is under way."
 - Give it a key in the Shortcuts tab of Settings, under Information, to use it in every window but an audio editor's, a reader's included (see Works in, under the Shortcuts tab).
 
@@ -79,6 +90,7 @@ How books are added is in [Adding books](adding-books.md).
   Reading its text failed: This file has no text to read."
 - Nothing is added to the library, and the original file stays where it was, whatever Storage settings say about originals.
 - A ZIP batch lists each failed file by name with the same reason after it, while the batch's other books import, and the debug log records the same words in an IMPORT_FAILED line.
+- The sentences for braille files are on [their own page](import-errors-braille.md).
 - These reasons have plain words of their own:
 
 ### A file with no text to read
@@ -115,6 +127,22 @@ How books are added is in [Adding books](adding-books.md).
 - A file that is damaged, or whose header names no believable depth, still hears the damage sentence.
 - An 8-bit or a 128-bit floating-point CAF file does not open as audio at all, and says "The audio file X could not be read for converting."
 - The iPhone gives a WAVE or AIFF file this sentence, and a CAF file there still says "Converting this kind of file isn't available on iPhone yet."
+
+### A book package that is too large
+<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: B61, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift -->
+
+- An EPUB, an eBraille book, or a book kept unpacked in a folder, which TextMouth packs to know its checksum, is refused before any of it is read when its package holds too much.
+  Each refusal names no format and ends with what to do:
+  - "The book holds more than 20,000 files, which is more than TextMouth reads from one book.
+    Get a fresh copy of the book, then import it again."
+  - "The book is more than 2 GB once unpacked, which is more than TextMouth reads from one book.
+    Get a fresh copy of the book, then import it again."
+- The limits are many times what real books hold: the largest of 769 EPUBs measured holds 2,204 files and unpacks to 103 MB, so only a damaged or deliberately made book reaches either.
+- Each file in such a package may unpack only to the size its ZIP records for it.
+  One that holds more is refused as damaged, naming the file, as in "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: it holds more than the 10 bytes the archive records for it.
+  Get a fresh copy of the book, then import it again."
+- Left (B61): a DAISY or BARD braille book in a ZIP has no such check, and a ZIP made to declare a size of 2^63 bytes or more can crash a DAISY import (the check's reading, not traced end to end).
+- Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
 
 ### Documents TextMouth's own readers can't read
 <!-- id: documents-textmouth-own-readers-cant; keys: rtf, rtfd, Word 97-2003, OpenDocument, Word 2003 XML, textutil, damaged, unreadable; src: TextMouth/Parsers/TextutilConverter.swift, TextMouth/Parsers/TextutilSourceCheck.swift -->
@@ -311,44 +339,6 @@ How books are added is in [Adding books](adding-books.md).
   - For a file that holds only a part of a Kindle book, such as the metadata file that sits beside it: "This file holds only part of a Kindle book.
     Open the book's main .kfx file."
 - A KFX book is told copy-protected if its file, a license file beside it, or any part of a book of several is protected, and TextMouth never tries to remove the protection.
-
-### Braille files that can't be read
-<!-- id: braille-files-that-cant-be; keys: BRF, BRL, PEF, braille ASCII, Eurobraille, Unicode braille patterns, eight-dot, liblouis; src: TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift -->
-
-- A braille file that can't be read is refused with a sentence that says what is wrong, as in "Could not import “Emma.brf”.
-  Reading its text failed: Line 12 holds “é”, which is not braille ASCII."
-- The sentences are:
-  - For a BRF or BRL file with something in it that is not braille ASCII: "Line 12 holds “é”, which is not braille ASCII."
-    - Lines are counted from 1 by their ends.
-    - What shows as nothing, or joins the character before it (white space, an invisible character, or a combining mark), is named by its code, as in "Line 1 holds the character U+00A0, which is not braille ASCII."
-    - So is a control character, as in "Line 12 holds the control character U+0007, which is not braille ASCII."
-    - The blank braille pattern U+2800 is named by its code too, as in "Line 1 holds the character U+2800, which is not braille ASCII."
-  - For a BRF or BRL file read as Eurobraille, six-dot, with something in it that is not Eurobraille, the same sentence with the code's name: "Line 3 holds “é”, which is not Eurobraille."
-  - For a BRF or BRL file read as Unicode braille patterns, with a byte that is no braille pattern: "Line 2 holds the byte 0xE9, which is not a Unicode braille pattern."
-  - For a BRF or BRL file read in a seven-bit code, North American Braille ASCII or Eurobraille, with a byte above 0x7F that begins no valid character, which may be a file of eight-bit computer braille: "Line 2 holds the byte 0xE9.
-    This file may be eight-bit computer braille, which TextMouth does not read."
-    - The line and the byte let you find a single stray byte.
-  - For a BRF or BRL file that begins with a UTF-16 byte order mark: "This file is in UTF-16, which TextMouth does not read as braille.
-    Save it in UTF-8 to read it."
-  - For a book that records braille file characters this TextMouth does not know, as a library written by a newer TextMouth can: "TextMouth has no braille file characters named “ascii-braillo-no-047-01”."
-    The book is refused by name, never read as another code, since that would give wrong text with no error.
-  - For a PEF file that is not well-formed XML, is not a PEF document, or has a row that is not braille, which is also what a Pentax photo named .pef gets: "This file could not be read as a PEF braille file.
-    It may be damaged, or another kind of file."
-  - For a PEF file in eight-dot braille, or a BRF or BRL file of Unicode braille patterns that uses dot 7 or 8: "This file is eight-dot braille, which TextMouth does not read."
-  - For a file past a limit (see [What TextMouth reads](reads-pages-and-limits.md)).
-    "This braille file holds more than 32 MB, the most TextMouth reads from one braille file.", "This file has more than 100,000 braille pages, the most TextMouth reads.", or "This file has more than 4,000,000 lines of braille, the most TextMouth reads."
-  - For an eBraille book: [four of its own](reads-daisy-and-braille.md).
-  - For a book that names a braille table this TextMouth does not have, as a library written by a newer TextMouth with more tables can: "TextMouth has no braille table named “en-xx.ctb”."
-    - The same sentence refuses one of this Mac's tables that this Mac no longer has or that its check refused (see [Settings](settings-braille.md)), named with "mac:" before its file name, as in "TextMouth has no braille table named “mac:el.ctb”."
-    - A TextMouth from before it offered this Mac's tables reads every "mac:" name so.
-  - For one of this Mac's tables that could not be checked, as when the braille helper failed: "TextMouth could not check this Mac's braille table “mac:el.ctb”: the braille helper failed.
-    Try again."
-    - The table is not refused, and trying again checks it again.
-    - The other reasons are listed in [Settings](settings-braille.md).
-  - For a translation that TextMouth stopped on, for passing one of the helper's limits (see [Where TextMouth keeps your library](helper-programs.md)): "TextMouth stopped the braille translation because it ran longer than 11 seconds."
-    - The 11 seconds are the 10 allowed plus a share for the book's size.
-    - The reasons are the watchdog's, listed under "Converting X was stopped because ..." in [Adding books](adding-books.md).
-  - For a translation that failed any other way, because the helper is missing, could not start, ended with an error, or wrote output that does not match what it was given: "TextMouth could not translate this braille."
 
 ### Playlists that can't be imported
 <!-- id: playlists-that-cant-be-imported; keys: M3U refused, streaming playlist, HLS, web addresses, 4 MiB; src: TextMouth/Parsers/PlaylistImportWording.swift, TextMouth/Parsers/M3UPlaylist.swift -->

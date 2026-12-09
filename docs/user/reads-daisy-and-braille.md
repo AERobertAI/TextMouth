@@ -256,6 +256,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - A book in eight-dot braille gets the eight-dot sentence of a BRF, above.
   A book that lists no reading order, or lists a page that is not in it, gets the sentence any damaged book gets.
 - The iPhone refuses a book that needs one of a Mac's own tables as it does a BRF (see Braille files, above).
+- A book whose package holds more than 20,000 files, or more than 2 GB once unpacked, is refused with the two sentences an EPUB gets (see [Import progress and errors](import-progress-and-errors.md#a-book-package-that-is-too-large)).
 
 ### Braille file limits
 <!-- id: braille-file-limits; keys: 32 MB, page limit, row limit, refusal; src: TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/BrailleBookReader.swift -->

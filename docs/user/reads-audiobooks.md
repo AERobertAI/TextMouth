@@ -10,6 +10,33 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - TextMouth plays single files in MP3, M4A, M4B, WAV (RF64 and BWF too), AIFF, FLAC, ALAC, or AAC format, and video files in MPEG-4 (.mp4), M4V, or QuickTime (.mov) format, whose sound alone plays.
 - It plays these as they are, except an MPEG-4 or QuickTime file whose sound is not AAC, Apple Lossless, or MP3, which it converts like the audio below.
 
+## Speed and pitch
+<!-- id: audiobook-speed-and-pitch; keys: Audio speed, Audio pitch, time-pitch, 93 ms, delay, FR81, AirPlay; status: incomplete; issues: FU47; src: TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift -->
+
+An audiobook's speed and its pitch are set apart.
+- Speed runs from 0.25 to 4 times in steps of 0.05, and pitch from 0.5 to 2 times in steps of 0.05.
+  Pitch changes the sound of the recording, higher or lower, without changing its speed.
+  Both sliders are in the book's Audio Settings (see [Reader windows](reader-windows.md#a-books-own-settings)), and their defaults in the Playback tab of Settings (see [Settings](settings.md#audiobooks)).
+- A book keeps its own pitch in the field that holds a text book's voice pitch, as it keeps its speed in the field of a text book's speed.
+  A TextMouth from before audiobooks had a pitch, reading such a book, would speak Where Am I? at that pitch (the checker's reading, not tried).
+- At pitch 1, the recording is played as it was before audiobooks had a pitch.
+- A pitch never reaches the voice: Where Am I? and the other words TextMouth speaks in a voice keep the voice's own pitch.
+
+What a pitch other than 1 costs (FU47):
+- What is heard runs 93 milliseconds behind the player's clock, 85 at 48 kHz.
+  The place saved, Where Am I?, bookmarks, the chapter shown, and the transcript following are 93 milliseconds ahead of what you heard.
+- Each jump, such as a skip or a chosen chapter, starts with 93 milliseconds of silence, and a resume can skip up to 93 milliseconds.
+- The last 93 milliseconds of each file are never heard.
+  A DAISY clip that does not run on into the next within 5 milliseconds loses its last 93 milliseconds too.
+- TextMouth does not make up for this delay.
+- If the Mac has no unit to shift pitch with, or one that can't take the recording's format, the book plays at its own pitch and the debug log says AUDIO_PITCH_BYPASSED (see [The diagnostic logs](library-logs.md)), and AUDIO_PITCH_FAULTS when part of its audio could not be shifted.
+  If the player never calls the shifting, as on the test Macs that have no sound output, the playback stops after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.
+  Press Play to try again; if it stops again, quit and reopen TextMouth."
+
+Not yet checked:
+- Nobody has heard the pitch play: the tests measure it offline, and the six that play silent files through the player run only on a Mac.
+- Pitch over AirPlay, and across a switch between AirPods and the Mac, which may skip up to 93 milliseconds and add 93 of silence.
+
 ## Audio that TextMouth converts as it is imported
 <!-- id: audio-that-textmouth-converts-as; keys: afconvert, afinfo, Ogg, AC-3, AMR, MP2, CAF, Wave64; src: TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Models/ConvertedOriginalWording.swift -->
 

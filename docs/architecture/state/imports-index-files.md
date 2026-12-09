@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 Imports: a book kept unpacked in a folder is in [Imports](imports.md#a-book-kept-unpacked-in-a-folder).
 
 ## What choosing an index file does
-<!-- id: index-file-action; keys: PublicationIndexFile, importChosenFile, indexFileAction, Open Book, Import Folder, FR79, F2, org.idpf.epub-folder; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouthProductionTests/PublicationIndexFileImportTests.swift; status: incomplete; issues: B60 -->
+<!-- id: index-file-action; keys: PublicationIndexFile, importChosenFile, indexFileAction, Open Book, Import Folder, FR79, F2, org.idpf.epub-folder; src: TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Services/FileImportService+IndexFiles.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouthProductionTests/PublicationIndexFileImportTests.swift; status: incomplete; issues: FU48 -->
 
 A book's index file (FR79, F2) is a file that stands for the book kept unpacked in its folder (`PublicationFolder`).
 `FileImportService.importChosenFile(from:toFolder:observer:)` replaces `importFileWithReport` in `LibraryViewModel.importSingleFileAsync` and asks `indexFileAction(for:onPhone:)` first.
@@ -21,7 +21,11 @@ A book's index file (FR79, F2) is a file that stands for the book kept unpacked 
 - `FileImportService.supportedTypes` offers, on the Mac only, `com.apple.ibooks.epub` (the type macOS 27.2 gives a folder named `.epub`, measured) and `org.idpf.epub-folder`, so Open Book… can choose one.
   The folder then takes the `importAsFile` path, which imports a folder.
 - Open Book… and a file opened from Finder both reach `importSingleFileAsync` through `importBooks(in:)`.
-  Left (B60): `importSources(for:)` returns a folder of several loose EPUB package files one by one, and each goes through `importChosenFile`, which refuses it as an index file with no book; the iPhone's refusal then names Import Folder… to someone who has just used it.
+  `LibraryViewModel.importPlan(for:)` pairs each source with whether it is asked (`asksIfIndexFile`), and only an item chosen by itself is: `sources == [url]`.
+  A package file found inside a folder that the folder check turned down is imported as the file it is, by `importFileWithReport`, never asked, so nobody is sent to a folder's import by Import Folder… (B60).
+  `importSingleFileAsync(from:...asksIfIndexFile:)` takes the flag, true by default.
+  Left (FU48, the checker's reading, not run): Import Folder… on a folder of loose package files imports nothing on either app.
+  Each top-level .opf is tried as a DAISY book and refused ("Missing DAISY content: No DTBook XML found in DAISY package"), one failure per file, and no HTML file is imported.
 - The tests are `PublicationIndexFileTests` (the roles, the folder each leads to, and the refusals) and `PublicationIndexFileImportTests` (the imports, the panel, and the iPhone's refusal, which runs in the `phone` area too).
 
 ## Telling an index file, and its folder

@@ -148,6 +148,24 @@ config.json holds three of them:
 - Ask before opening web links as asksBeforeOpeningWebLinks.
 Each device keeps its own Move VoiceOver to the spoken paragraph (see [Editing settings in config.json](config-json.md)).
 
+## Audiobooks
+<!-- id: settings-audiobooks; keys: Default audio speed, Default audio pitch, defaultAudioSpeed, defaultAudioPitch, Audiobooks group, FR74; status: incomplete; issues: FU33; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/AudioPitch.swift -->
+
+The Playback tab's Audiobooks group, before the Transcription group, sets the speed and the pitch of every audiobook that keeps none of its own.
+On the iPhone it is a section of Settings called Audiobooks, after End of Book.
+It has two sliders and no steppers:
+- Default audio speed, which VoiceOver reads as "Default audio speed, 1.25 times speed", from 0.25 to 4 times.
+  Its hint is "Default speed for audiobooks.
+  Each audiobook can override this with its own speed."
+- Default audio pitch, read as "Default audio pitch, 1.25 times pitch", from 0.5 to 2 times, with the hint "Default pitch for audiobooks.
+  1.0 is the recording's own.
+  Each audiobook can override this with its own pitch."
+
+Each moves by 0.05 times and starts at 1.0.
+Save to Global Settings in a book's Audio Settings sets both from that book (see [Reader windows](reader-windows.md#a-books-own-settings)), and an audiobook open in a reader takes a new default at once.
+Both are kept in config.json as defaultAudioSpeed and defaultAudioPitch (see [Editing settings in config.json](config-json.md#audiobooks-settings)).
+Known wrong (FU33): the time left that the Library's rows and Speak Info give for an audiobook that follows the default speed is worked out at 1.0 times, so with a default of 1.5 it is off by that factor.
+
 ## Transcription
 <!-- id: settings-transcription; keys: transcriptionLocale, offerTranscriptionAfterImport, speech recognition, language, Transcribe Audio; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Views/Transcription/TranscriptionSettingsSection.swift -->
 

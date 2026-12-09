@@ -36,7 +36,7 @@ A reader's state: its content, cursor (chapter and character offset), headings, 
   ReaderViewModel.formattedText, weak, is the coordinator showing this book, so the switch back to plain text can ask whether focus was in it.
   BookSettingsWording (Views/Reader/ReaderView.swift), which holds every word for a book's own settings, names their sheet (BookVoicePickerView) and the toolbar button that opens it: a text book's Voice ("Change voice for this book" to VoiceOver) and Voice & Speed.
   An audiobook's Audio Settings, the same on screen and to VoiceOver.
-  And audioSpeedLabel, for the audiobook sheet's one speed control, a slider.
+  And audioSpeedLabel and audioPitchLabel, for the audiobook sheet's two controls, a slider each (FR81).
 
 ### Sheets, clocks, and what the library sees
 <!-- id: reader-state-sheets-clocks; keys: ReaderSnapshot, Headings sheet, Go to Percent, Go to Time, PlaceClock, Search in Book, Find Duplicate Books, checkpoint; src: TextMouth/Views/Reader/ReaderSnapshot.swift, TextMouth/Views/Reader/ReaderJumpPanels.swift, TextMouth/Models/PlaceClock.swift, TextMouth/Models/ReaderTimeWording.swift, TextMouth/Views/Reader/HeadingNavigatorView.swift, TextMouth/Views/Reader/BookmarkPanelView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchEngine.swift, TextMouth/Views/Settings/DuplicateFinderView.swift, TextMouth/ViewModels/ReaderViewModel+Jump.swift -->

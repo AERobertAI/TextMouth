@@ -27,7 +27,7 @@ How values are checked:
   A number out of range is moved to the nearest allowed value, a value that cannot be read counts as missing, and each repair is noted in the debug log (textmouth_debug.log, in the data directory's Logs folder, or in ~/Library/Logs/TextMouth when Storage settings put the logs there).
 - If the whole file is not valid JSON, TextMouth leaves it alone at launch and notes why in the debug log.
   The next settings change saves a fresh file over it.
-- An empty text field, an empty or unknown choice, and a speed or pitch of 0 all leave the current setting as it is.
+- An empty text field, an empty or unknown choice, and a voice speed or pitch of 0 all leave the current setting as it is.
 - A missing field also leaves its setting as it is, except for these, which are read as their defaults, so applying the file sets the default:
   - rewindSmartMode, rewindSmartThreshold, sleepFadeOutDuration, sleepTimerAutoClose, punctuationPauseLevel, autoPlayOnNavigate,
   - bluetoothMonitoringEnabled, bluetoothDisconnectDelay, restartTimerGestureEnabled, restartTimerGesturePattern, restartTimerGestureWindow,
@@ -39,11 +39,9 @@ How values are checked:
 Which settings it carries, by Settings tab:
 
 ### Voice settings
-<!-- id: voice-settings; keys: selectedVoiceID, wordsPerMinute, pitchMultiplier, selectedLanguage, defaultAudioSpeed, speed, pitch, audiobook speed; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift -->
+<!-- id: voice-settings; keys: selectedVoiceID, wordsPerMinute, pitchMultiplier, selectedLanguage, speed, pitch; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift -->
 
 Voice: selectedVoiceID, wordsPerMinute (50 to 650), pitchMultiplier (0.5 to 2), and selectedLanguage.
-defaultAudioSpeed is the speed of every audiobook with no speed of its own, a multiple of the recording's (0.25 to 4, default 1), rounded to the nearest 0.05.
-Save to Global Settings in an audiobook's Audio Settings writes it.
 
 ### Playback settings
 <!-- id: playback-settings; keys: skipForwardUnit, rewindSmartMode, endOfBookBehavior, nextBookWindow, sleepFadeOutDuration, showsPageInReader, asksBeforeOpeningWebLinks; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/NextBookWindow.swift -->
@@ -56,6 +54,18 @@ Playback: skipForwardUnit, skipBackwardUnit, shiftSkipForwardUnit, shiftSkipBack
 - highlightsEachWord (true by default), playsFromVoiceOverPlace (false by default), and asksBeforeOpeningWebLinks (true by default), the Formatted Text group's Highlight each word, Play from VoiceOver's place, and Ask before opening web links.
   See [Formatted text: following the speech](settings.md#formatted-text-following-the-speech).
   The iPhone's Settings has them under Reading, and config.json holds them for both.
+
+### Audiobooks settings
+<!-- id: audiobooks-settings; keys: defaultAudioSpeed, defaultAudioPitch, audiobook speed, audiobook pitch, Audiobooks group, FR74, FR81, FU34; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Services/AudioPitch.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+
+Audiobooks, the Playback tab's Audiobooks group: defaultAudioSpeed and defaultAudioPitch.
+Both are keys of the file's top level, as they have been, and are not in an object of their own.
+- defaultAudioSpeed is the speed of every audiobook with no speed of its own, a multiple of the recording's (0.25 to 4, default 1), rounded to the nearest 0.05.
+- defaultAudioPitch is the pitch of every audiobook with no pitch of its own, a multiple of the recording's (0.5 to 2, default 1), rounded to the nearest 0.05.
+  A file with no defaultAudioPitch reads it as 1, so an older file loses nothing, and an older TextMouth reading a newer file keeps the key without using it.
+- For both, a value of 0 or less reads as 1, the normal speed or pitch, and any other is held within its range.
+  A missing key reads as 1 too.
+- Save to Global Settings in an audiobook's Audio Settings writes both, and the sliders of the Audiobooks group do too.
 
 ### Shortcuts settings
 <!-- id: shortcuts-settings; keys: keyboardShortcuts, worksIn, shortcutDoublePressSeconds, hotkeys, key names, twice; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/ShortcutEdits.swift -->

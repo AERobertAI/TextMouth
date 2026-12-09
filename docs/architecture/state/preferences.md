@@ -104,6 +104,25 @@ The preferences store.
   SettingsViewModel lists its key among the service preference keys it observes and announces (shownServicePreferenceKeys), so the pop-up follows a change made in config.json.
   The hosted tests' isolation check (HostedTestIsolationSupport.textMouthKeys) lists the key among those whose value in the user's real store it compares before and after a run.
 
+### The default audiobook speed and pitch
+<!-- id: default-audiobook-speed-and-pitch; keys: defaultAudioSpeed, defaultAudioPitch, isMultiple, FR74, FR81, FU34, BookGlobalDefaults, Audiobooks group; src: TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/BookGlobalDefaults.swift, TextMouth/Services/ConfigService.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Services/AudioPitch.swift, TextMouth/Phone/PhoneSettingsModel.swift -->
+
+The speed and pitch of an audiobook that keeps none of its own (FR71, FR81).
+- Owner: `SettingsViewModel.defaultAudioSpeed` and `defaultAudioPitch`, each @AppStorage under the key of that name.
+  Each is in config.json under a top-level key of the same name, a field of `AppConfig`, which `SettingsViewModel` writes and adopts as it does the others.
+  The keys did not move when Settings gained the Audiobooks group (FR74): `defaultAudioSpeed` stays where it was on disk, and `ConfigService.AppConfig.Portability` lists both in its Playback group, the Audiobooks keys first.
+- The rules are `SettingsPolicy.defaultAudioSpeed` (`AudioSpeed.range`, 0.25 to 4) and `defaultAudioPitch` (`AudioPitch.range`, the voice's 0.5 to 2), each default 1.
+  Neither has a value for "not chosen yet", so a missing key is read as 1.
+  Each is a `NumericSettingRule` with `isMultiple`: a multiple of normal means nothing at 0 or below.
+  So 0, a negative number, or a value that is not finite is the default, 1, rather than the lowest value of the range (FU34: `defaultAudioSpeed` used to give 0.25).
+  Any other value is clamped, and each setter then snaps it to the speed's grid of 0.05 (`AudioSpeed.normalized(_:)`, `AudioPitch.normalized(_:)`).
+- Who may write it: the Audiobooks group's two sliders on the Mac and the iPhone (`PhoneSettingsSection.audiobooks`), and config.json.
+  Save to Global Settings in an audiobook's sheet does, through `BookGlobalDefaults.audioSpeed` and `audioPitch`, which are nil where the book keeps none and then leave that default as it is.
+- How others observe it: a change of either is broadcast as the voice's is (`speechSettingsChanged`).
+  Each open reader applies its own book's settings over it, `applyAudioSettingsOfTheBook()`: an audiobook with no speed or pitch of its own takes the new one at once, and one with its own keeps it.
+  An open audiobook's sheets name the global speed and pitch their Reset goes to, which can change while the book's own settings stay as they are, so the reader sends `objectWillChange` for an audiobook, and each sheet redraws only if what it shows changed (`ReaderSnapshot`, FU34).
+- An audiobook's own pitch is `Book.localPitch`, kept apart from the voice by the reader (see [An audiobook's pitch](media-playback-audio-pitch.md)).
+
 ### Who writes and observes preferences
 <!-- id: who-writes-observes-preferences; keys: StoredPreference, key-value observing, KVO, revision, speed pitch voice; src: TextMouth/Base/StoredPreference.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/SpeechService.swift, TextMouth/Models/SettingsPolicy.swift -->
 
@@ -113,7 +132,8 @@ The preferences store.
   PreferenceObserver (key-value observing) tells SettingsViewModel when a service-owned key changes, so config.json follows.
   A change of logLocation, of showExportInReaderToolbar, of a feed setting, or of a transcription setting is also announced, so the controls showing it, and the readers' toolbars, follow it.
   SpeechService reads the speed, pitch, and voice from its store through SettingsPolicy.
-  A change of the voice, speed, pitch, or global audio speed (defaultAudioSpeed, FR71) posts speechSettingsChanged, and each open reader applies its book's own settings over it; an audiobook with no speed of its own takes the new audio speed (ReaderViewModel.applyAudioSpeedOfTheBook).
+  A change of the voice, speed, pitch, or global audio speed or pitch (defaultAudioSpeed and defaultAudioPitch, FR71, FR81) posts speechSettingsChanged.
+  Each open reader applies its book's own settings over it; an audiobook with no speed or pitch of its own takes the new one (ReaderViewModel.applyAudioSettingsOfTheBook).
 
 ## The config.json mirror
 <!-- id: config-json-mirror; keys: config file, settings file, save delay, file watcher, outside edit, dataDirectoryPath; src: TextMouth/Services/ConfigService.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Models/LenientFields.swift, TextMouth/App/UnsavedChangesTermination.swift, TextMouth/Services/PersistenceFailureCenter.swift, TextMouth/Services/DataDirectoryAvailability.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Services/FileEventWatcher.swift, TextMouth/Platform/macOS/Services/PackageFileEditing.swift, TextMouth/Services/InterfaceTextOverrides.swift -->
@@ -146,6 +166,7 @@ The policy table.
 
 - Owner: SettingsPolicy, the single table of validated preferences.
   Each rule (NumericSettingRule, EnumSettingRule, KeyedSettingRule, ThresholdSettingRule, WholeNumberSettingRule, or CharacterSetSettingRule) states a key, the supported range, cases, or characters, the default, and, for speed and pitch, the value meaning "not chosen yet".
+  A rule with `isMultiple`, the default audiobook speed and pitch, reads 0 or below as its default (see [The default audiobook speed and pitch](#the-default-audiobook-speed-and-pitch)).
   Or, for a threshold, it states the value at or below which it is off: -1 for the repeated-symbol threshold, for the feeds' days, and for their retired kept entries, which only the move to the List and download choice reads, and 0 for the feeds' refresh interval.
   A WholeNumberSettingRule has no off value and moves anything outside its range to the nearest bound, as the List and download choice's number does (1 to 2,000).
 - Who may write it: no one while the app runs; it is a static table whose ranges match the Settings controls.

@@ -159,7 +159,8 @@ Audiobook playback, and its failures.
   - and seekPlayer clamps to the shorter duration, which moved a saved place back.
   Measured on a 3-hour pink-noise MP3 of that kind, the estimate was 78 seconds short and loaded in 1 to 18 ms, while precise timing loaded in a median 0.13 seconds; with a Xing header the two agree.
   The url stays a parameter so that a size limit could return, decided in that one place.
-- Who may write it: the reader (playAudioChapter, setAudioSpeed, retryAudioPlayback).
+- Who may write it: the reader (playAudioChapter, setAudioSpeed, setAudioPitch, retryAudioPlayback).
+  An audiobook's pitch is made by a tap in each item's audio mix, and costs 93 ms (see [An audiobook's pitch](media-playback-audio-pitch.md)).
 - How others observe it: what plays ends once.
   Every load, play from a time, seek, stop, and finish begins a new play (AudioPlaybackGeneration), and AudioEndNoticePolicy judges each of AVFoundation's end-of-file notices by the generation and the playhead read when it was posted.
   - The notice ends the play under way;
