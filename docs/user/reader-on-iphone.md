@@ -143,3 +143,4 @@ VoiceOver reads it when you reach Go To and doesn't announce it as the place mov
 <!-- id: iphone-reader-voice-change; keys: voice, Voice sheet, speech restarts; src: TextMouth/Services/SpeechService.swift -->
 
 A voice chosen while the book plays or is paused takes effect at once: speech goes on from the start of the word you were at, in the new voice, and if the book was paused, Play starts there.
+The place it reads can be a tenth of a second old, so the new voice may say the word just begun once more.

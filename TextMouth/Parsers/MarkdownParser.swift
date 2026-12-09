@@ -43,22 +43,65 @@ package enum MarkdownDocParser {
             throw MarkupRefusal.nestedTooDeeply(limit: limits.deepestNesting)
         }
         return try MarkupGuard.onLargeStack {
-            try readChapter(markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings, limits: limits)
+            try readChapter(
+                markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings, limits: limits
+            ).chapter
+        }
+    }
+
+    /// `parseChapter` with the chapter's structure (FR78's phase 3): the
+    /// same parse and the same walk, which also tells a recorder where each
+    /// block and inline span of the Markdown stands in the reading text it
+    /// writes. The chapter is the one `parseChapter` gives, field for
+    /// field: the recorder only listens.
+    ///
+    /// - Returns: The chapter, and its structure in offsets of the
+    ///   chapter's own text (`MarkdownStructure`).
+    /// - Throws: `MarkupRefusal.nestedTooDeeply`, as `parseChapter` does.
+    package static func parseChapterWithStructure(
+        markdown: String,
+        title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
+        includeNavigationHeadings: Bool = false
+    ) throws -> (chapter: Chapter, structure: MarkdownStructure) {
+        let limits = MarkupGuard.limits
+        guard !MarkdownNesting.isDeeper(markdown, than: limits.deepestNesting) else {
+            throw MarkupRefusal.nestedTooDeeply(limit: limits.deepestNesting)
+        }
+        return try MarkupGuard.onLargeStack {
+            let recorder = MarkdownStructureRecorder()
+            let read = try readChapter(
+                markdown: markdown, title: title, includeNavigationHeadings: includeNavigationHeadings, limits: limits,
+                observer: recorder
+            )
+            let structure = recorder.structure(
+                trimmingPrefix: read.trimmedPrefixLength, textLength: read.chapter.text.utf16Length
+            )
+            return (read.chapter, structure)
         }
     }
 
     /// `parseChapter`'s parse and walk, which its caller runs on the big stack
     /// after the nesting has been counted.
+    ///
+    /// - Parameter observer: Told of the walk's elements and text runs, in
+    ///   offsets of the untrimmed reading text; nil, as every reader but
+    ///   the formatted Book content passes, tells no one.
+    /// - Returns: The chapter, and how many UTF-16 units of white space
+    ///   were trimmed from the start of the walk's text to make the
+    ///   chapter's, which an observer's offsets are ahead by.
     /// - Throws: `MarkupRefusal.nestedTooDeeply` when the parsed tree is deeper than the limit on trees.
     private static func readChapter(
         markdown: String,
         title: String,
         includeNavigationHeadings: Bool,
-        limits: MarkupGuard.Limits
-    ) throws -> Chapter {
+        limits: MarkupGuard.Limits,
+        observer: (any MarkdownWalkObserver)? = nil
+    ) throws -> (chapter: Chapter, trimmedPrefixLength: Int) {
         // Capture headings while emitting their text. Searching for their
         // labels afterwards can bind a heading to an earlier body paragraph.
-        var textExtractor = PlainTextExtractor(includeNavigationHeadings: includeNavigationHeadings, limits: limits)
+        var textExtractor = PlainTextExtractor(
+            includeNavigationHeadings: includeNavigationHeadings, limits: limits, observer: observer
+        )
         MarkdownTree.read(markdown) { document in textExtractor.visit(document) }
         // A tree deeper than the limit was not walked past it: the text read is partial, so refuse it.
         if textExtractor.exceededDepth { throw MarkupRefusal.nestedTooDeeply(limit: limits.deepestNesting) }
@@ -114,7 +157,8 @@ package enum MarkdownDocParser {
             )
         }
 
-        return Chapter(title: docTitle, text: plainText, headings: headings, pages: pages, pictures: pictures)
+        let chapter = Chapter(title: docTitle, text: plainText, headings: headings, pages: pages, pictures: pictures)
+        return (chapter, trimmedPrefixLength)
     }
 }
 
@@ -172,11 +216,19 @@ private struct PlainTextExtractor {
     /// marker line's rest nested past the limit on nesting) and did not read it.
     private(set) var exceededDepth = false
 
+    /// Who is told of the walk's elements and text runs (FR78's phase 3);
+    /// nil for every reader but the formatted Book content. An observer
+    /// only listens: nothing it does reaches the walk, so the reading text,
+    /// the headings, the pages, and the pictures are the same with one as
+    /// without.
+    private let observer: (any MarkdownWalkObserver)?
+
     /// Only generated cache/EPUB Markdown opts into navigation annotations
     /// and page markers (PG01).
-    init(includeNavigationHeadings: Bool, limits: MarkupGuard.Limits) {
+    init(includeNavigationHeadings: Bool, limits: MarkupGuard.Limits, observer: (any MarkdownWalkObserver)? = nil) {
         self.includeNavigationHeadings = includeNavigationHeadings
         self.limits = limits
+        self.observer = observer
     }
 
     /// The reading text the walk made, built from its bytes: ask once and
@@ -218,17 +270,31 @@ private struct PlainTextExtractor {
     mutating func visit(_ node: MarkdownNode) {
         guard enterLevel() else { return }
         defer { leaveLevel() }
+        // An observer hears an element open before anything of it is read
+        // and close after everything of it was. The element is made only
+        // for an observer, so a walk without one does no more than before.
+        guard let observer, let element = MarkdownWalkElement(node) else {
+            read(node)
+            return
+        }
+        observer.open(element)
+        read(node)
+        observer.close()
+    }
+
+    /// Reads `node`, whose level `visit(_:)` entered, by its kind.
+    private mutating func read(_ node: MarkdownNode) {
         switch node.kind {
         case .text, .inlineCode:
             // Text leaves provide ordinary prose and inline formatting
             // contents; inline code is read as its characters.
-            append(node.literalBytes)
+            append(node.literalBytes, isBookText: true)
         case .softBreak:
             // A wrapped Markdown source line is a space in the spoken paragraph.
-            append(" ")
+            append(" ", isBookText: true)
         case .lineBreak:
             // Explicit Markdown hard breaks retain a newline.
-            append("\n")
+            append("\n", isBookText: true)
         case .paragraph:
             // Preserve paragraph boundaries without exposing Markdown syntax.
             separateBlock()
@@ -238,7 +304,7 @@ private struct PlainTextExtractor {
         case .codeBlock:
             // Retain fenced and indented code, including its internal line breaks.
             separateBlock()
-            append(node.literalBytes)
+            append(node.literalBytes, isBookText: true)
             separateBlock()
         case .htmlBlock:
             readHTMLBlock(node.literal)
@@ -296,19 +362,30 @@ private struct PlainTextExtractor {
     /// Append text to the reading. A table cell's first words are kept apart
     /// from the words of its row before them by one space, unless whitespace
     /// on either side already keeps them apart.
-    private mutating func append(_ text: UnsafeRawBufferPointer) {
+    ///
+    /// - Parameter isBookText: Whether `text` is a run of the book's own
+    ///   text (a text's or a code's characters, or the space or line feed a
+    ///   line break reads as), which an observer is told of with its place;
+    ///   false for what the walk writes to keep blocks and cells apart,
+    ///   which belongs to no element.
+    private mutating func append(_ text: UnsafeRawBufferPointer, isBookText: Bool = false) {
         if cellBoundaryIsPending, !text.isEmpty {
             cellBoundaryIsPending = false
             if runsOn(into: text) {
                 write(Self.space)
             }
         }
+        let start = utf16Length
         write(text)
+        if isBookText, utf16Length > start {
+            observer?.text(start..<utf16Length)
+        }
     }
 
-    /// Append `text`, a few characters the walk itself writes, as `append(_:)` does.
-    private mutating func append(_ text: StaticString) {
-        text.withUTF8Buffer { append(UnsafeRawBufferPointer($0)) }
+    /// Append `text`, a few characters the walk itself writes, as
+    /// `append(_:isBookText:)` does.
+    private mutating func append(_ text: StaticString, isBookText: Bool = false) {
+        text.withUTF8Buffer { append(UnsafeRawBufferPointer($0), isBookText: isBookText) }
     }
 
     /// The space that keeps two cells' words apart.

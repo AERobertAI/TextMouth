@@ -15,9 +15,7 @@ final class FormattedChapterWriterTests: XCTestCase {
 
     // MARK: - The Invariant
 
-    /// What must hold of any chapter written: its blocks are in order and
-    /// apart, each block's text in the document is the reading text at its
-    /// offsets, and nothing a person would see or hear lies outside them.
+    /// The invariant every written chapter keeps (`FormattedTextFixtures.assertInvariant`).
     private func assertInvariant(
         _ written: FormattedChapter,
         of text: String,
@@ -25,37 +23,7 @@ final class FormattedChapterWriterTests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) {
-        guard let texts = Fixtures.blockTexts(in: written) else {
-            return XCTFail("\(context): a block's element is not in the document", file: file, line: line)
-        }
-        let units = Array(text.utf16)
-        var end = written.range.lowerBound
-        for (index, block) in written.blocks.enumerated() {
-            guard block.range.lowerBound >= end, block.range.upperBound <= written.range.upperBound,
-                  !block.range.isEmpty, index < texts.count else {
-                return XCTFail("\(context): block \(index) at \(block.range) is out of order or out of the window", file: file, line: line)
-            }
-            XCTAssertTrue(
-                Fixtures.sameUnits(texts[index], Fixtures.pageText(text, block.range)),
-                "\(context): block \(index) at \(block.range) does not hold the reading text there",
-                file: file, line: line
-            )
-            assertBlank(units, end..<block.range.lowerBound, "\(context): before block \(index)", file: file, line: line)
-            end = block.range.upperBound
-        }
-        assertBlank(units, end..<written.range.upperBound, "\(context): after the last block", file: file, line: line)
-        XCTAssertEqual(written.scriptMap.count, written.blocks.count * 2, context, file: file, line: line)
-    }
-
-    /// Fails unless `units` in `range` hold only white space and marks that
-    /// take no room: what the writer may leave out of every block.
-    private func assertBlank(_ units: [UInt16], _ range: Range<Int>, _ context: String, file: StaticString, line: UInt) {
-        guard range.lowerBound <= range.upperBound, range.upperBound <= units.count else {
-            return XCTFail("\(context): \(range) is not in the text", file: file, line: line)
-        }
-        let gap = String(decoding: units[range], as: UTF16.self)
-        let seen = gap.unicodeScalars.first { !$0.properties.isWhitespace && $0.properties.generalCategory != .format }
-        XCTAssertNil(seen, "\(context): the document leaves out U+\(String(seen?.value ?? 0, radix: 16))", file: file, line: line)
+        Fixtures.assertInvariant(written, of: text, context, file: file, line: line)
     }
 
     /// Every chapter of every text book in TestData holds the invariant,

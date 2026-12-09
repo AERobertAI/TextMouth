@@ -38,6 +38,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         var language: String? = nil
         /// How the person has the text follow the speech, from Settings.
         var following: () -> FormattedTextFollowPolicy.Following = { FormattedTextFollowPolicy.Following() }
+        /// Reads the structure of the book's chapter `index`, which the
+        /// reader holds as `chapter`: its lists, tables, emphasis, code,
+        /// and quotations (`FormattedChapterStructure.load`, off the main
+        /// actor). It answers nil for a chapter shown without one. Nil
+        /// itself, as for a book with a password, shows every chapter
+        /// without its structure and reads nothing.
+        var structure: (@MainActor (_ index: Int, _ chapter: Chapter) async -> MarkdownStructure?)? = nil
     }
 
     // MARK: State the views read
@@ -213,6 +220,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// dropped.
     private var generation = 0
 
+    /// The latest load's work until its page reaches WebKit: the content
+    /// rules, then the chapter's structure when it must be read. A dropped
+    /// page cancels it (`dropPage()`), so that the structure read of a
+    /// chapter passed over stops rather than run on behind the page that
+    /// took its place.
+    private var loadTask: Task<Void, Never>?
+
     /// The navigation of the latest load, once it has reached WebKit; nil
     /// from the moment a load begins until then.
     private(set) var navigation: WKNavigation?
@@ -237,6 +251,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// Whether the content rules are in the view.
     private var hasRules = false
+
+    /// The structure last read (`Reader.structure`), with the chapter it
+    /// is of and that chapter's reading text; `structure` is nil for a
+    /// chapter shown without one. Kept so that a chapter's parts, and a
+    /// page loaded again, are written without reading the book again; a
+    /// chapter whose text was replaced reads differently and is read anew.
+    private var readStructure: (chapterIndex: Int, text: String, structure: MarkdownStructure?)?
 
     /// The reading text of the chapter shown, kept to tell whether a
     /// replaced book text changed it. It shares the chapter's storage, so it
@@ -523,12 +544,22 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
     /// Writes `window` of `chapter` and loads it, once the content rules are
     /// compiled.
+    ///
+    /// The page is written at once when the chapter's structure is at hand
+    /// or the reader gives none. Otherwise the structure is read first, off
+    /// the main actor, and the page is written when it is back: until then
+    /// the view holds no document (`chapter` is nil) and is not ready, as
+    /// while any page loads, so the chapter is never shown plain and then
+    /// again with its structure, which would move the text under VoiceOver.
     private func load(_ chapter: Chapter, index: Int, window: Range<Int>) {
-        let formatted = write(chapter, window, reader?.language)
+        let whole = 0..<chapter.text.utf16Length
+        let known = knownStructure(of: chapter, index: index)
+        let formatted = known.map { document(of: chapter, index: index, window: window, structure: $0) }
         self.chapter = formatted
         shownText = chapter.text
         shown = FormattedTextFollowPolicy.Shown(
-            chapterIndex: index, window: formatted.range, textLength: chapter.text.utf16Length
+            // A document's range is its window clamped to the chapter.
+            chapterIndex: index, window: formatted?.range ?? window.clamped(to: whole), textLength: whole.count
         )
         problem = nil
         painted = nil
@@ -544,10 +575,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         // WebKit: that word is the old page's, not this one's, and the map
         // set up against it would be this page's.
         dropPage()
-        schemeHandler.document = Data(formatted.html.utf8)
+        if let formatted { schemeHandler.document = Data(formatted.html.utf8) }
         let generation = generation
         let ruleList = ruleList
-        Task { [weak self] in
+        loadTask = Task { [weak self] in
             let rules = await ruleList()
             guard let self, generation == self.generation else { return }
             // The rules are fixed text, so a list that did not compile is a
@@ -556,12 +587,61 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 self.cannotShow()
                 return
             }
+            if self.chapter == nil {
+                // The structure was not at hand: read it, then write the
+                // page, unless a newer load has taken its place meanwhile.
+                let structure = await self.reader?.structure?(index, chapter)
+                guard generation == self.generation else { return }
+                self.readStructure = (index, chapter.text, structure)
+                let formatted = self.document(of: chapter, index: index, window: window, structure: structure)
+                self.chapter = formatted
+                self.schemeHandler.document = Data(formatted.html.utf8)
+            }
             if !self.hasRules {
                 self.contentController.add(rules)
                 self.hasRules = true
             }
             self.navigation = self.webView.load(URLRequest(url: url))
         }
+    }
+
+    /// The structure of `chapter`, the book's chapter `index`, when it need
+    /// not be read: the one read last, for the same chapter and text
+    /// (possibly none: the chapter is shown without one), or none at all
+    /// when the reader gives no structures. Nil when it must be read first.
+    private func knownStructure(of chapter: Chapter, index: Int) -> MarkdownStructure?? {
+        guard reader?.structure != nil else { return .some(nil) }
+        // Unit for unit, as the structure's offsets count; the same text
+        // again shares its storage with the one kept.
+        guard let read = readStructure, read.chapterIndex == index,
+              read.text.utf8.elementsEqual(chapter.text.utf8) else { return nil }
+        return .some(read.structure)
+    }
+
+    /// `window` of `chapter`, the book's chapter `index`, as its document:
+    /// with `structure` when there is one and it fits the chapter
+    /// (`FormattedMarkdownWriter`), and otherwise from the reading text
+    /// alone (`write`). A structure that does not fit is a bug of the
+    /// walk's observer: it is logged once and forgotten, so the chapter's
+    /// other parts take the plain route without another line.
+    private func document(
+        of chapter: Chapter,
+        index: Int,
+        window: Range<Int>,
+        structure: MarkdownStructure?
+    ) -> FormattedChapter {
+        if let structure {
+            if let formatted = FormattedMarkdownWriter.write(
+                chapter, structure: structure, range: window, language: reader?.language
+            ) {
+                return formatted
+            }
+            FormattedChapterStructure.logMismatch(
+                chapterIndex: index, walked: -1, expected: chapter.text.utf16Length
+            )
+            if readStructure?.chapterIndex == index { readStructure?.structure = nil }
+        }
+        return write(chapter, window, reader?.language)
     }
 
     /// Gives the loaded page its map, and starts following once the page
@@ -618,11 +698,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     /// Forgets the page shown: nothing is sent to it, and no load or answer
-    /// still on its way is taken for it.
+    /// still on its way is taken for it. A load still on its way to WebKit
+    /// is cancelled, and its structure read with it.
     private func dropPage() {
         isReady = false
         navigation = nil
         generation += 1
+        loadTask?.cancel()
+        loadTask = nil
     }
 
     // MARK: - The Script
@@ -705,7 +788,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// (-1 for anything else in it): by the page's own focus, or `byPoint`,
     /// the place the iPhone read from the frame of VoiceOver's element.
     private func noteFocus(onBlock block: Int, byPoint: Bool = false) {
-        focusedBlock = block >= 0 ? block : nil
+        // A block is taken only from a page that is ready, as the point's
+        // way asks one: until then the page in the view may still be the
+        // one a load replaces (for seconds, while a long chapter's structure
+        // is read), whose blocks number another text, and Play from
+        // VoiceOver's place would play a paragraph the person never visited.
+        focusedBlock = isReady && block >= 0 ? block : nil
         // The block's number alone, never its text: the hand tests read
         // these lines to see whether VoiceOver's moves reach the app, and
         // by which way, which decides how phase 2 follows VoiceOver.
@@ -825,6 +913,13 @@ extension FormattedTextCoordinator {
                 viewModel?.settingsViewModel.formattedTextFollowing ?? FormattedTextFollowPolicy.Following()
             }
         )
+        // The book's structure, from its content.md; a book that has none
+        // by rule (one with a password) gives no reader of it.
+        if let source = FormattedChapterStructure.Source(viewModel.book) {
+            reader?.structure = { index, chapter in
+                await FormattedChapterStructure.load(from: source, chapterIndex: index, readingText: chapter.text)
+            }
+        }
         subscriptions = [
             viewModel.spokenPlace.sink { [weak self] place in self?.show(place) },
             // Published before the change, as the content is below.

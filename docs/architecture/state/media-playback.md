@@ -7,6 +7,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 <!-- id: speech-text-books; keys: TTS, text to speech, read aloud, direct mode, rendered audio; src: TextMouth/Services/SpeechService.swift, TextMouth/Services/AudioEngineService.swift -->
 
 Speech, for text books.
+The engine's calls into the audio hardware run on a queue of its own, and a call that does not return pauses speech where it was: [The speech engine's queue](media-playback-engine-queue.md).
 
 ### Speech owner and who may write it
 <!-- id: speech-owner-who-may-write; keys: chunk size, look-ahead, render, warm up, tag guard, SSML, speak; src: TextMouth/Services/SpeechService.swift, TextMouth/Services/AudioEngineService.swift, TextMouth/Services/SpeechMarkupGuard.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+VoiceAndSpeed.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, Scripts/agents/probes/speech-markup-probe-shapes.swift, Scripts/agents/probes/speech-refusal-probe-queue.swift, Scripts/agents/probes/speech-control-character-probe.swift, TextMouthProductionTests/SpeechMarkupGuardTests.swift -->
@@ -27,7 +28,7 @@ Speech, for text books.
     - speak() on text whose rendered audio the engine already holds, with the same signature (the text's hash and UTF-16 length, and the voice; renderedAudioMatches(text:)), as when Play follows Stop, keeps that audio and renders nothing again (RENDER_KEPT in textmouth_transition.log).
   - Rendered audio is a RenderedSpeechAudio: the synthesizer's pieces converted to 16-bit samples as they arrive, in blocks of 128 KB, then the silence padding every render ends with.
     It is immutable, so the look-ahead's engine hands it to the speech service's.
-    A play converts back only what it schedules: RenderedSpeechFeeder schedules a few slices on the player node at once, and fills and schedules the next each time the node reports one consumed, on a serial queue of its own, so a busy main thread starves nothing.
+    A play converts back only what it schedules: RenderedSpeechFeeder schedules a few slices on the player node at once, and fills and schedules the next each time the node reports one consumed, on the engine's queue, so a busy main thread starves nothing.
     A seek schedules from the slice that holds the cursor.
   - The voice is loaded ahead of the first Play: SpeechRenderCoordinator.warmUp(_:) renders one word with it and drops the audio (VoiceWarmUp), once per voice in a session, on the render queue like any render, giving up after 30 seconds.
     A text book's reader asks when it opens and when its voice changes (ReaderViewModel.warmUpVoice()).
@@ -225,6 +226,8 @@ Now Playing and media keys.
 - How others observe it: remote commands go to the active owner, the reader that is playing, or else the focused reader (focusedOwnerID, above), but Play to the focused reader first.
   MediaPlayer doesn't say which thread it calls a command's handler on, so the handlers are made outside the main actor (remoteCommandHandler(for:of:)), where Swift 6's check that main-actor code runs on the main thread can't stop the app.
   The method receiveRemoteCommand(_:by:) accepts a command at once on the main thread, and from any other thread queues it to the main queue, in the order it came, and tells MediaPlayer it succeeded.
+  Each command's acceptance (acceptRemoteCommand(_:)) is logged in textmouth_transition.log as REMOTE_COMMAND_RECEIVED.
+  Its performance on the main queue (performRemoteCommand(_:)) is logged as REMOTE_COMMAND_PERFORMED, with how long it waited and took, so a command that never ended shows (B48).
   Everything the system's Now Playing center is told goes through one writer (writeSystemNowPlaying), which a test can replace to see it.
   The skip and track commands go to the active owner (dispatchSkipCommandToActiveOwner), whose session's handlers call the reader's skipBackward() and skipForward(), as its keyboard shortcuts and playback bar do.
   The reader's performSkip(unit:forward:) plays a finished book again from where a backward skip lands, as a skip during playback plays on, with Play's own start sound after the skip's, but only while its reader is the active owner (NowPlayingSession.isActiveOwner).

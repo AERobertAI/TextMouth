@@ -237,6 +237,25 @@ package struct MarkdownNode {
         kind == .listItem && strcmp(cmark_node_get_type_string(pointer), "tasklist") == 0
     }
 
+    /// Whether a task's box is checked (`[x]`); false for any other node.
+    package var isCheckedTask: Bool {
+        isTaskListItem && cmark_gfm_extensions_get_tasklist_item_checked(pointer)
+    }
+
+    /// How many columns and rows a table cell takes, 1 and 1 for a plain
+    /// cell. A cell that another cell's span covers (a filler, which cmark
+    /// keeps in the tree, empty) has 0 for the side it is covered on. 1 and
+    /// 1 for any other node, and for a count cmark could not give.
+    package var tableCellSpan: (columns: Int, rows: Int) {
+        guard kind == .tableCell else { return (1, 1) }
+        /// cmark's count, which is `UINT_MAX` on error.
+        func count(_ value: UInt32) -> Int { value == UInt32.max ? 1 : Int(value) }
+        return (
+            count(cmark_gfm_extensions_get_table_cell_colspan(pointer)),
+            count(cmark_gfm_extensions_get_table_cell_rowspan(pointer))
+        )
+    }
+
     /// Whether a list numbers its items.
     package var isOrderedList: Bool {
         cmark_node_get_list_type(pointer) == CMARK_ORDERED_LIST
