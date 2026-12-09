@@ -441,22 +441,27 @@ final class ChapterNamingProgressTests: XCTestCase {
     /// so: VoiceOver hears that the naming was cancelled and the book keeps
     /// its own names. After a Cancel that stopped nothing of the naming
     /// the end stays quiet, as every import's end does after Cancel.
+    ///
+    /// Each Cancel comes at a step the book finishes past, the naming or
+    /// the saving of its record, so the overlay says "after this book": the
+    /// same ZIP at its first step would be stopped by Cancel at its
+    /// extraction, and the overlay would say "now" (B60).
     func testACancelledNamingIsSaidAndAnyOtherCancelStaysQuiet() {
         let clock = CommandClock()
         let progress = ImportProgress(now: { clock.now })
 
         let recorder = recordingAnnouncements {
-            progress.showBook("Harbor Soundings.zip")
+            progress.showBook("Harbor Soundings.zip", at: .namingChapters(done: 3, of: 17))
             clock.advance(by: 30)
             progress.cancel()
             progress.end(.book, chapterNaming: ChapterNamingReport(named: 0, heard: 17, wasCancelled: true))
 
-            progress.showBook("Harbor Soundings.zip")
+            progress.showBook("Harbor Soundings.zip", at: .namingChapters(done: 16, of: 17))
             clock.advance(by: 30)
             progress.cancel()
             progress.end(.book, chapterNaming: ChapterNamingReport(named: 17, heard: 17, wasCancelled: false))
 
-            progress.showBook("Harbor Soundings.zip")
+            progress.showBook("Harbor Soundings.zip", at: .savingRecord)
             clock.advance(by: 30)
             progress.cancel()
             progress.end(.book)

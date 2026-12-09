@@ -1,6 +1,7 @@
 import Foundation
 import ZIPFoundation
 import SwiftSoup
+import TextMouthArchives
 import TextMouthBase
 
 package enum EPUBParserError: LocalizedError, LogDescribing {
@@ -167,8 +168,10 @@ package enum EPUBParser {
     /// Open the EPUB at `url` for reading.
     /// - Throws: `EPUBParserError.fileNotFound` when no file is there, checked
     ///   first so a missing file is not reported as `.invalidArchive`, which
-    ///   is thrown when the file cannot be opened as a ZIP archive, and
-    ///   `EncryptedArchiveError` when an entry is protected by a password.
+    ///   is thrown when the file cannot be opened as a ZIP archive,
+    ///   `EncryptedArchiveError` when an entry is protected by a password, and
+    ///   `PackageGuardRefusal` when the package holds too many entries or too
+    ///   much once unpacked (`PackageGuard`).
     package static func openArchive(at url: URL) throws -> Archive {
         guard FileManager.default.fileExists(atPath: url.path) else {
             throw EPUBParserError.fileNotFound(url.path)
@@ -176,11 +179,18 @@ package enum EPUBParser {
         // A password-protected archive is refused in words that say so, since
         // ZIPFoundation would list it empty or short (B27).
         try UnlockedSources.refuseIfLocked(at: url)
+        let archive: Archive
         do {
-            return try UnlockedSources.openArchive(at: url)
+            archive = try UnlockedSources.openArchive(at: url)
         } catch {
             throw EPUBParserError.invalidArchive
         }
+        // One guard for every book kept in a package that is opened here, an
+        // EPUB or an eBraille book: a package of too many entries, or of
+        // more than a book holds once unpacked, is refused before any of it
+        // is read (FU44).
+        try PackageGuard.admit(archive)
+        return archive
     }
 
     // MARK: - Metadata
@@ -698,12 +708,15 @@ package enum EPUBParser {
     /// it has nothing to verify.)
     /// - Throws: `EPUBParserError.damagedFile` naming the member when its
     ///   data cannot be decompressed, does not match its checksum, or holds
-    ///   more than `ArchiveEntryLimits.current` allows.
+    ///   more than `ArchiveEntryLimits.current` allows or than the archive
+    ///   records for it.
     package static func text(of entry: Entry, in archive: Archive) throws -> String {
         let data: Data
         let checksum: CRC32
         do {
-            (data, checksum) = try ArchiveEntryReader.read(entry, in: archive)
+            // The package guard admitted the book by the sizes its archive
+            // records (`PackageGuard`), so no member is read past its own.
+            (data, checksum) = try ArchiveEntryReader.read(entry, in: archive, holdingToDeclaredSize: true)
         } catch let overflow as ArchiveEntryOverflow {
             throw EPUBParserError.damagedFile(file: entry.path, reason: overflow.reason)
         } catch {

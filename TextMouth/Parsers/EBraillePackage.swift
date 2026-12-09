@@ -21,7 +21,10 @@ import ZIPFoundation
 /// alike (`DAISYFileProvider`), as `BardBraillePackage` does for NLS books.
 ///
 /// Nothing here imports a book: `FileImportService` does, from this type's
-/// `isPackage(at:)` and `readMetadata(from:)` (E2).
+/// `readMetadata(from:)` (E2), after `BrailleBookReader.isEBrailleSource(_:)`
+/// has said by the file's extension that the book is one, and
+/// `BookFormat.promotingEBraille(_:at:)` has told an `.epub` that is one by
+/// `namesEBraille(at:)`.
 package struct EBraillePackage {
 
     // MARK: - Recognizing a Package
@@ -32,23 +35,12 @@ package struct EBraillePackage {
     /// The package document's name at the root of every eBraille publication.
     static let packageDocumentName = "package.opf"
 
-    /// The extensions of the files that can hold a packaged eBraille
-    /// publication besides the folder: its own, and an EPUB or ZIP the
-    /// publication was saved as, which "might not be recognized as an eBraille
-    /// publication" (§4.7), so its metadata decides.
-    private static let packagedExtensions: Set<String> = [fileExtension, "epub", "zip"]
-
-    /// Whether `url` is an eBraille publication: a `.ebrl` file or a folder
-    /// that opens as one, or a folder, `.epub`, or `.zip` whose package
-    /// document names the format eBraille (`dc:format`, "eBraille 1.0"). A
-    /// plain EPUB, a DAISY or BARD book, and any file that is no ZIP archive
-    /// are not, and no other kind of file is opened to find out.
-    package static func isPackage(at url: URL) -> Bool {
-        var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder),
-              isFolder.boolValue || packagedExtensions.contains(url.pathExtension.lowercased()),
-              let package = try? open(at: url) else { return false }
-        return package.namesEBraille || (!isFolder.boolValue && url.pathExtension.lowercased() == fileExtension)
+    /// Whether `formats`, the `dc:format` texts of a package document, name
+    /// the format eBraille: one that begins "eBraille" in any letter case
+    /// ("eBraille 1.0", §5.3.3.6). The one test, for this reader and for the
+    /// marker files of an unpacked folder (`MarkerFacts.isEBraille`).
+    static func namesEBraille(formats: [String]) -> Bool {
+        formats.contains { $0.lowercased().hasPrefix("ebraille") }
     }
 
     /// Whether the package document of the publication at `url` names the
@@ -57,13 +49,13 @@ package struct EBraillePackage {
     /// `.epub` from an EPUB (`BookFormat.promotingEBraille(_:at:)`), so one
     /// whose reading order is damaged is refused in eBraille's words, never
     /// read by the EPUB reader, which would take its braille for print. False
-    /// for a file that is no ZIP archive, and for a package with no package
-    /// document or one that cannot be read.
+    /// for a file that is no ZIP archive, for a package with no package
+    /// document or one that cannot be read, and for one past the limits of
+    /// any book's package (`PackageGuard`), which the EPUB reader then refuses
+    /// in the same words.
     package static func namesEBraille(at url: URL) -> Bool {
-        guard let provider = try? makeProvider(for: url),
-              let path = try? packageDocumentPath(in: provider, files: provider.listFiles()),
-              let xml = try? text(at: path, in: provider),
-              let fields = try? readFields(in: xml, file: path) else { return false }
+        guard let opened = try? openPackageDocument(at: url),
+              let fields = try? readFields(in: opened.xml, file: opened.documentPath) else { return false }
         return fields.namesEBraille
     }
 
@@ -71,6 +63,10 @@ package struct EBraillePackage {
 
     /// Where the package's files are read from: its ZIP archive or folder.
     let provider: DAISYFileProvider
+    /// The package's files, found by path in constant time, in any letter
+    /// case (`FileIndex`): listed once, as the lookups of the reading order
+    /// and of the page list need.
+    let files: FileIndex
     /// The package document's path in `provider`.
     let packageDocumentPath: String
     /// The package document's manifest and reading order, as the EPUB reader
@@ -100,10 +96,37 @@ package struct EBraillePackage {
         /// The language tag of the book, "en-Brai", when it says one.
         var language: String = ""
 
-        /// Whether the package names the format eBraille: a `dc:format` that
-        /// begins "eBraille" in any letter case ("eBraille 1.0", §5.3.3.6).
+        /// Whether the package names the format eBraille
+        /// (`EBraillePackage.namesEBraille(formats:)`).
         var namesEBraille: Bool {
-            formats.contains { $0.lowercased().hasPrefix("ebraille") }
+            EBraillePackage.namesEBraille(formats: formats)
+        }
+    }
+
+    /// The files of a package, found by the path a reference writes, in
+    /// constant time: as spelled, or else in any letter case, since a package
+    /// made on another system may spell a reference in another case. The
+    /// first file listed at a spelling wins, as a first-match scan finds it.
+    struct FileIndex {
+        /// The files by their exact spelling.
+        private let exact: Set<String>
+        /// The first file at each spelling, lowercased.
+        private let byLowercasedPath: [String: String]
+
+        /// The index of `paths`, read once.
+        init(_ paths: [String]) {
+            var byLowercasedPath: [String: String] = [:]
+            for path in paths where byLowercasedPath[path.lowercased()] == nil {
+                byLowercasedPath[path.lowercased()] = path
+            }
+            self.exact = Set(paths)
+            self.byLowercasedPath = byLowercasedPath
+        }
+
+        /// The file named `path`, as the package spells it: the one spelled
+        /// so, else the first in any letter case; nil when there is none.
+        func file(_ path: String) -> String? {
+            exact.contains(path) ? path : byLowercasedPath[path.lowercased()]
         }
     }
 
@@ -122,29 +145,34 @@ package struct EBraillePackage {
     ///   naming the package document when it lists no reading order or none
     ///   of it is a content document, or naming a content document the reading
     ///   order lists that is not there (or is too large); and what reading the
-    ///   package document throws (`EPUBParser.readingXML`).
+    ///   package document throws (`EPUBParser.readingXML`), and
+    ///   `PackageGuardRefusal` for a package of too many entries or too much
+    ///   once unpacked (`PackageGuard`). `ImportCancelled` once the import
+    ///   is cancelled, checked between the package's reads.
     static func open(at url: URL) throws -> EBraillePackage {
-        let provider = try makeProvider(for: url)
-        let files = provider.listFiles()
-        let documentPath = try packageDocumentPath(in: provider, files: files)
-        let xml = try text(at: documentPath, in: provider)
-        let package = try readPackageDocument(xml, file: documentPath)
-        let fields = try readFields(in: xml, file: documentPath)
+        let opened = try openPackageDocument(at: url, between: ImportCancellation.throwIfCancelled)
+        try ImportCancellation.throwIfCancelled()
+        let documentPath = opened.documentPath
+        let files = opened.files
+        let package = try readPackageDocument(opened.xml, file: documentPath)
+        let fields = try readFields(in: opened.xml, file: documentPath)
 
         // The navigation document is skipped in the reading order: its labels
         // are not needed, since the content's own headings make the book's
         // table of contents.
-        let navigation = navigationReference(of: package, packageDocumentPath: documentPath).flatMap { file($0, among: files) }
+        let navigation = navigationReference(of: package, packageDocumentPath: documentPath).flatMap(files.file)
         var paths: [String] = []
+        // The paths kept so far, so a document listed twice is kept once
+        // without a scan of the list for each item.
+        var kept = Set<String>()
         for item in package.spineItemRefs.compactMap({ package.manifest[$0] }) where isContentDocument(item) {
             let named = resolved(item.href, relativeTo: documentPath)
-            let found = file(named, among: files)
-            guard let found else {
+            guard let found = files.file(named) else {
                 throw EPUBParserError.damagedFile(
                     file: named, reason: "the book's package lists it, but it is not there" // l10n: no (a parser's damage reason)
                 )
             }
-            if found != navigation, !paths.contains(found) { paths.append(found) }
+            if found != navigation, kept.insert(found).inserted { paths.append(found) }
         }
         guard !paths.isEmpty else {
             throw EPUBParserError.damagedFile(
@@ -152,8 +180,35 @@ package struct EBraillePackage {
             )
         }
         return EBraillePackage(
-            provider: provider, packageDocumentPath: documentPath, package: package, fields: fields,
+            provider: opened.provider, files: files, packageDocumentPath: documentPath, package: package, fields: fields,
             contentPaths: paths, navigationPath: navigation
+        )
+    }
+
+    /// A package opened as far as its package document: where its files are
+    /// read from, its files, and the package document's path and text.
+    private struct OpenedPackageDocument {
+        let provider: DAISYFileProvider
+        let files: FileIndex
+        let documentPath: String
+        let xml: String
+    }
+
+    /// Opens the package at `url` and reads its package document, the one
+    /// way every reader of a package begins (`open(at:)`, `namesEBraille(at:)`,
+    /// `readMetadata(from:)`), so each opens the archive once and lists it once.
+    /// - Parameter between: Run between the reads, after the archive is
+    ///   opened and its files listed and before the package document is read;
+    ///   an import's cancellation check, which `open(at:)` passes.
+    /// - Throws: as `open(at:)` throws before it reads the reading order, and
+    ///   what `between` throws.
+    private static func openPackageDocument(at url: URL, between: () throws -> Void = {}) throws -> OpenedPackageDocument {
+        let provider = try makeProvider(for: url)
+        let files = FileIndex(provider.listFiles())
+        try between()
+        let documentPath = try packageDocumentPath(in: provider, files: files)
+        return OpenedPackageDocument(
+            provider: provider, files: files, documentPath: documentPath, xml: try text(at: documentPath, in: provider)
         )
     }
 
@@ -165,9 +220,11 @@ package struct EBraillePackage {
     private static func makeProvider(for url: URL) throws -> DAISYFileProvider {
         var isFolder: ObjCBool = false
         FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder)
+        // The package guard admitted the archive by the sizes it records
+        // (`PackageGuard`), so no file is read past its own.
         let base: DAISYFileProvider = isFolder.boolValue
             ? DirectoryFileProvider(baseURL: url)
-            : ArchiveFileProvider(archive: try openArchive(at: url))
+            : ArchiveFileProvider(archive: try openArchive(at: url), holdingToDeclaredSizes: true)
         return CachingFileProvider(wrapping: base)
     }
 
@@ -203,24 +260,18 @@ package struct EBraillePackage {
         }
     }
 
-    /// The file of `files` named `path`, found as it is spelled or, failing
-    /// that, in any letter case (a package made on another system).
-    private static func file(_ path: String, among files: [String]) -> String? {
-        files.first { $0 == path } ?? files.first { $0.caseInsensitiveCompare(path) == .orderedSame }
-    }
-
     /// The package document's path: the one `META-INF/container.xml` names
     /// when the package has the container and the file is there, otherwise
     /// `package.opf` at the root (the container is optional in eBraille,
     /// §4.6).
     /// - Throws: `EBrailleRefusal.missingPackageDocument` when there is neither.
-    private static func packageDocumentPath(in provider: DAISYFileProvider, files: [String]) throws -> String {
-        if let container = file(EPUBParser.containerPath, among: files),
+    private static func packageDocumentPath(in provider: DAISYFileProvider, files: FileIndex) throws -> String {
+        if let container = files.file(EPUBParser.containerPath),
            let named = try? EPUBParser.parseContainerForOPFPath(try text(at: container, in: provider)),
-           let found = file(named, among: files) {
+           let found = files.file(named) {
             return found
         }
-        if let root = file(packageDocumentName, among: files) { return root }
+        if let root = files.file(packageDocumentName) { return root }
         throw EBrailleRefusal.missingPackageDocument
     }
 
@@ -327,10 +378,14 @@ package struct EBraillePackage {
     }
 
     /// The title and author of the eBraille publication at `url`, read from
-    /// its package document; nil when `url` is no publication or its package
-    /// cannot be read.
+    /// its package document alone, as `namesEBraille(at:)` reads it: the
+    /// reading order and the content documents are not looked at, since an
+    /// import has read and walked them before it asks (`EBrailleReader.importTable`),
+    /// and a book too damaged to read is refused there; nil when `url` is no
+    /// publication or its package document cannot be read.
     package static func readMetadata(from url: URL) -> (title: String, author: String, epub: EPUBMetadata)? {
-        guard let metadata = try? open(at: url).metadata() else { return nil }
+        guard let opened = try? openPackageDocument(at: url),
+              let metadata = try? EPUBParser.parseMetadata(opened.xml, file: opened.documentPath) else { return nil }
         let author = AuthorPlaceholder.isUnknownAuthor(metadata.author) ? "" : metadata.author
         return (metadata.title, author, metadata)
     }
@@ -347,8 +402,8 @@ package struct EBraillePackage {
     /// - Throws: what reading and parsing the navigation document throws.
     func pageListTitles() throws -> [String: String] {
         guard let path = navigationPath else { return [:] }
+        try ImportCancellation.throwIfCancelled()
         let document = try MarkupGuard.parse(EBraillePackage.text(at: path, in: provider))
-        let files = provider.listFiles()
         var titles: [String: String] = [:]
         for list in try document.select("nav") where PublicationSemantics.isPageList(list) {
             for link in try list.select("a[href]") {
@@ -357,7 +412,7 @@ package struct EBraillePackage {
                 let href = (try? link.attr("href")) ?? ""
                 let named = EBraillePackage.resolved(href, relativeTo: path)
                 let fragment = ParserUtilities.splitFragment(href).fragment
-                let target = (EBraillePackage.file(named, among: files) ?? named) + (fragment.isEmpty ? "" : "#" + fragment)
+                let target = (files.file(named) ?? named) + (fragment.isEmpty ? "" : "#" + fragment)
                 // The first entry for a target is the one kept.
                 if titles[target] == nil { titles[target] = title }
             }

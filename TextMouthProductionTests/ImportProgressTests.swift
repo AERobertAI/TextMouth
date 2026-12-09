@@ -331,6 +331,89 @@ final class ImportProgressTests: XCTestCase {
         XCTAssertFalse(progress.state.isCancelling, "the next import starts afresh")
     }
 
+    /// The overlay, and VoiceOver's reading of it, say the import stops now
+    /// when Cancel stops the book under way (B60): a DAISY book's audio being
+    /// converted, an archive being extracted, and a textutil document being
+    /// read, or at a step before the conversion or the reading that stops
+    /// it; and after the book for a book that finishes first. A talking
+    /// book's chapters being named is one that finishes, since Cancel stops
+    /// the naming alone, and so is any book past the reading of its text.
+    func testCancellingSaysNowWhenTheBookUnderWayIsStopped() {
+        let cases: [(book: String, step: ImportStep, says: String)] = [
+            ("Harbour Talks.zip", .convertingAudio, "Cancelling now..."),
+            ("Harbour Talks.zip", .extractingArchive, "Cancelling now..."),
+            ("Harbour Talks.zip", .readingSource, "Cancelling now..."),
+            ("Harbour Talks.zip", .preparingPackage, "Cancelling now..."),
+            ("Harbour Talks.zip", .readingText, "Cancelling now..."),
+            ("Tracks", .convertingImportedAudio(done: 1, of: 3), "Cancelling now..."),
+            ("Lecture.wma", .copying, "Cancelling now..."),
+            ("Scans.tiff", .readingPages(done: 1, of: 4), "Cancelling now..."),
+            ("Memo.rtf", .readingText, "Cancelling now..."),
+            ("Memo.rtf", .copying, "Cancelling now..."),
+            ("Minutes.ODT", .readingText, "Cancelling now..."),
+            ("Survey.csv", .readingText, "Cancelling now..."),
+            ("Notes.txt", .readingText, "Cancelling after this book..."),
+            ("Notes.txt", .copying, "Cancelling after this book..."),
+            ("Almanac.epub", .readingText, "Cancelling after this book..."),
+            ("Lecture.mp3", .copying, "Cancelling after this book..."),
+            ("Memo.rtf", .savingRecord, "Cancelling after this book..."),
+            ("Harbour Talks.zip", .readingAudio, "Cancelling after this book..."),
+            ("Harbour Talks.zip", .namingChapters(done: 1, of: 5), "Cancelling after this book..."),
+            ("Untitled", .readingText, "Cancelling after this book..."),
+        ]
+        for (book, step, says) in cases {
+            let progress = ImportProgress(now: { Date(timeIntervalSince1970: 0) })
+            let recorder = recordingAnnouncements {
+                progress.receive(.importingBook(number: 1, total: 2, book: book, step: step))
+                progress.cancel()
+            }
+            XCTAssertEqual(progress.state.details(at: Date(timeIntervalSince1970: 0)), [says], "\(book), \(step)")
+            XCTAssertEqual(recorder.announcements.map(\.message), [says], "VoiceOver hears the same: \(book), \(step)")
+            XCTAssertTrue(progress.state.spokenStatus(at: Date(timeIntervalSince1970: 0)).hasSuffix(says), "\(book), \(step)")
+        }
+    }
+
+    /// A book of one, shown with no number, is said the same way, and no book
+    /// under way, only that it is cancelling.
+    func testCancellingASingleBookSaysNowForAConversion() {
+        let progress = ImportProgress(now: { Date(timeIntervalSince1970: 0) })
+        progress.showBook("Memo.rtf")
+        progress.reach(.readingText)
+        progress.cancel()
+        XCTAssertEqual(progress.state.details(at: Date(timeIntervalSince1970: 0)), ["Cancelling now..."])
+    }
+
+    /// The word that Cancel stopped the naming of a talking book's chapters
+    /// is said of a book that is kept, never of a duplicate, whose new copy
+    /// is asked about and may be discarded, the old copy staying (B60).
+    func testACancelledNamingIsSaidOnlyOfABookThatIsKept() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        addTeardownBlock { sandbox.restore() }
+        let words = "Naming the chapters was cancelled. The book keeps its own chapter names."
+
+        /// What VoiceOver hears as `imported` is completed in a library that holds `existing`, after Cancel.
+        func announcements(importing imported: Book, among existing: [Book]) -> [String] {
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: existing)
+            library.importProgress.showBook("Harbour Talks.zip")
+            library.importProgress.cancel()
+            var done = ImportedBook(book: imported)
+            done.chapterNaming = ChapterNamingReport(named: 0, heard: 3, wasCancelled: true)
+            // The original is a folder's, which no import deletes.
+            done.isFromFolder = true
+            return recordingAnnouncements {
+                library.completeSingleImportedBook(done, originalURL: URL(fileURLWithPath: "/Users/reader/Harbour Talks.zip"))
+            }.announcements.map(\.message)
+        }
+
+        let existing = Book(title: "Harbour Talks", format: .audio, filePath: "/Users/reader/old", md5Hash: "same")
+        let copy = Book(title: "Harbour Talks", format: .audio, filePath: "/Users/reader/new", md5Hash: "same")
+        let other = Book(title: "Harbour Talks", format: .audio, filePath: "/Users/reader/new", md5Hash: "other")
+
+        XCTAssertTrue(announcements(importing: other, among: [existing]).contains(words), "a book that is kept hears it")
+        XCTAssertFalse(announcements(importing: copy, among: [existing]).contains(words), "a duplicate's copy is not kept as it stands")
+    }
+
     // MARK: - Imports Waiting
 
     /// The imports queued behind the one shown are counted under it, and
