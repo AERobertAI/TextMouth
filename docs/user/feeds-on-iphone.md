@@ -30,13 +30,18 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
 - Not on the iPhone yet: Move to Library… and Show in Finder, which is the Mac's.
 
 ## Feed Info and Show Description
-<!-- id: iphone-feeds-info; keys: Feed Info, Show Description, description, Unsubscribe, Delete Feed, address, web site; src: TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift -->
+<!-- id: iphone-feeds-info; keys: Feed Info, Show Description, description, Unsubscribe, Delete Feed, address, web site, web link; src: TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU46 -->
 
-- Feed Info… reads its title as a heading, Done, rows for the address, web site, author, items, last check, subscription date, and a warning for a plain-http address, then the description, then Unsubscribe or Resubscribe and Delete Feed….
+- Feed Info… reads its title as a heading, Done, rows for the address, web site, author, items, last check, subscription date, and a warning for a plain-http address, then the description as formatted text, then Unsubscribe or Resubscribe and Delete Feed….
   Each of those two asks first, as the Mac does, and says what it did once its alert has closed.
   The feed's own settings and its download folder are not here yet.
-- Show Description… reads the episode's title as a heading, Close, a line of its feed, date, and duration, and its text, where VoiceOver's text navigation works, and then its web page.
+- Show Description… reads the episode's title as a heading, Close, a line of its feed, date, and duration, and its text as formatted text, and then its web page.
   Focus starts on the text.
+- The description and the text are formatted text, named "Description of" and the title, as the reader's is: one element to a paragraph, with the lists, emphasis, headings, and links the feed's description has.
+  A link to a web or mail address is a link: a double tap asks "Open example.com in your browser?", with Cancel first and the default, and Open opens it in your browser or mail app.
+  Ask before opening web links, under Reading in Settings, covers it (see [Web links in formatted text](reader-on-iphone.md#web-links-in-formatted-text)); a link has no touch-and-hold menu, so there is no Copy Link.
+- VoiceOver stays where you moved it in the notes: it is not pulled back to the text.
+  That is by the code and has not been tried on a phone (FU46).
 
 ## Downloads
 <!-- id: iphone-feeds-downloads; keys: Feed Downloads, Cancel Feed Downloads, background, suspended, data limits, room; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Models/FeedDownloadProgressWording.swift -->

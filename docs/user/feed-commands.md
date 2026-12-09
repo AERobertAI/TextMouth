@@ -173,7 +173,7 @@ Feed Info… shows the feed's address, web site, publisher, episodes, counted as
 Its last check then reads "Not checked since …".
 It also shows a plain-http warning when it applies.
 Each of these is read as one line.
-And its description, under a Description heading, in a text area labelled with the feed's title, as "Description of Planet Money", so VoiceOver says Description once.
+And its description, under a Description heading, as formatted text named with the feed's title, as "Description of Planet Money", so VoiceOver says Description once (see [Feed Info and Show Description as formatted text](#feed-info-and-show-description-as-formatted-text)).
 It chooses the library folder that lists the feed's episodes and articles, its downloads included, all of them at once, since the downloads stay in the feed's own folder in the data directory; a feed whose library folder is gone downloads nothing until you choose another.
 It holds This Feed's Settings:
 - the feed's List and download choice and number, worded with its own items, as in "Every episode listed, newest 5 downloaded" and "5 episodes", under Use the global setting (Every item listed, newest 5 downloaded).
@@ -194,7 +194,32 @@ Once the box is checked again, VoiceOver says "List and download for Finish It! 
 ### Show Description
 <!-- id: feeds-show-description; keys: episode text, show notes, text area; src: TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift -->
 
-Show Description… shows an episode's text in a text area that VoiceOver reads by line, word, and character; Return or Escape closes it.
+Show Description… shows an episode's text as formatted text (see below), with Close under it; Return presses Close, and Escape closes the sheet.
+Keyboard focus, and VoiceOver with it, starts in the text.
+
+### Feed Info and Show Description as formatted text
+<!-- id: feeds-description-formatted-text; keys: description, show notes, web link, Ask before opening web links, Close, Return, Escape, Description of; src: TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Services/FormattedText/FormattedNotes.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift; status: incomplete; issues: FU46 -->
+
+The description in Feed Info and the text in Show Description… are formatted text, the same page the reader's Formatted Text is, in a web area VoiceOver calls "Description of" and the title.
+They keep what the feed's description has of lists, emphasis, headings, and links, and nothing else of the feed's own page: it is shown as the words, and the feed's HTML never reaches the page.
+A description with no such structure shows as plain paragraphs.
+
+- A link to a web or mail address is a link.
+  Pressing it asks "Open example.com in your browser?", or for a mail link "Write to someone@example.com in your mail app?"
+  Cancel is first and the default, and Open opens the link in your browser or mail app.
+  It is the question the reader's links ask, and Ask before opening web links, in the Playback tab, covers it (see [Web links in formatted text](reader-windows.md#web-links-in-formatted-text)).
+  A link has no right-click menu, so there is no Copy Link.
+- Nothing is read aloud from these texts, so nothing is highlighted, and pressing a paragraph plays nothing.
+  A very long text is shown in parts, with Previous part and Next part buttons, as a long chapter is.
+- In Feed Info the text takes no focus when the sheet opens.
+  In Show Description… focus starts on the text's first paragraph, a moment after the sheet opens, and a person who has already moved elsewhere is left there.
+- In Show Description…, Return and Escape, by the code: Escape closes the sheet, even from the text.
+  Return asks about a link that has the keyboard, and anywhere else presses Close.
+  Neither has been pressed in the text by hand.
+
+Limits today (FU46):
+- After Cancel, VoiceOver is back in the text but not on the link; it was heard so in the reader on the iPhone, and not on a Mac.
+- A right click on a link showing no menu is not tried by hand.
 
 ### Book Information of an episode
 <!-- id: feeds-book-info-episode; keys: read-only Book Info, Show book information, Transcribe Audio, Edit Text With, album, genre; src: TextMouth/Views/Library/FeedItemBookInfoSheet.swift, TextMouth/Models/FeedBookUse.swift -->
