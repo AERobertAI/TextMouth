@@ -51,7 +51,7 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
     - and "NLS BARD Braille Package" (`.bopf`, FMT56), since the iPhone copies only the file it is handed, and a package file alone would arrive without its BRF volumes.
       A BARD ZIP, or a folder chosen with Import Folder…, imports there.
       `FileImportService.supportedTypes` names the type only under `#if os(macOS)`; `IOSInfoPlistTests` pins both.
-    The BRF, BRL, and PEF types stay, since the iPhone reads them in the app (DR34).
+    The BRF, BRL, PEF, and eBraille types stay (DR34, FMT40), since the iPhone reads them in the app.
     "Audio and Video Converted with ffmpeg" stays, since the app converts it (FMT54), and so does "Lossless Audio Read by TextMouth".
   - It leaves out the keys `LSMinimumSystemVersion` and `NSAppleEventsUsageDescription`, which are macOS's.
     The Mac's own list names `.azw3` (FMT48), so the Kindle type is the Mac's.
@@ -207,7 +207,7 @@ Each is fenced with `#if os(macOS)` unless it says otherwise.
 - An import's refusal alert is titled "Nothing Imported" on iOS and has no title on the Mac, by design; `ImportRefusalTestSupport` expects each in the 10 EPUB and DOCX refusal tests.
 - Not a fence: `BundledLicenseTests` stays Mac-only, and `BundledLicenseIOSTests` checks the iPhone's Licenses folder (the libraries it links and the code its readers follow).
   An in-app notice naming the LGPL libraries, beside that folder, is not built (QN01).
-- Folder import and the eBraille reader have no iPhone tests (FU39, FU40).
+- Folder import has no iPhone tests (FU39), nor eBraille but for one (FU40).
 
 ## The iPhone app
 <!-- id: iphone-app; keys: interface spec, hand-check list, phone code; src: TextMouth/Phone/PhoneSession.swift -->
