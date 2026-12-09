@@ -230,7 +230,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
     When the first sentences say no more than the number, or run past 12 words, the book's own name stays.
   - A Roman numeral alone, such as "IV", is a placeholder only beside the numerals before or after it in the book's list; a lone "C" or "Liv" is a name.
     A number in words alone ("Seven"), a year, a date, a time, and "No One" are names too, and stay.
-  - A book whose audio is MP2, Ogg, or AC-3 is not named, and a chapter that can't be heard keeps its name.
+  - A book whose audio TextMouth converts as it imports, such as MP2, Ogg, or AC-3, is not named, and a chapter that can't be heard keeps its name.
   - When the recognizer gives no answer for a chapter in 30 seconds, TextMouth stops naming and keeps the names it has heard.
     That limit is a choice, not a measure: the slowest chapter measured took under a second.
   - The book's own name is kept beside the heard one (see [The audiobook manifest](audiobook-manifest.md#the-older-keys)).

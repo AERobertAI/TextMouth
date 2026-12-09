@@ -152,7 +152,7 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - Index file of such a book, chosen with Open Book…: the whole folder, as Import Folder… imports it; iPhone: no, it refuses the file and says to use Import Folder…; Tested with made samples.
   The index files are META-INF/container.xml, an EPUB's or an eBraille book's package document, an eBraille book's index.html, a Word, PowerPoint, or Excel file's [Content_Types].xml, and an OpenDocument file's META-INF/manifest.xml.
   A folder named .epub can be chosen with Open Book… on the Mac, and a book unzipped among other files is refused (see [Adding books](adding-books.md#a-books-index-file)).
-- DAISY audio book in a ZIP: one audiobook whose sections are headings; iPhone: yes; Tested with made samples.
+- DAISY audio book in a ZIP: one audiobook whose sections are headings, a placeholder one named from its audio at a Mac import; iPhone: yes, and it names none; Tested with made samples.
 - TextMouth package (.tmb): a book TextMouth already describes, with its place and bookmarks; iPhone: yes; Tested with made samples.
 
 ## Transcripts and captions
