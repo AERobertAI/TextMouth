@@ -118,6 +118,28 @@ final class PublicationFolderImportTests: XCTestCase {
         XCTAssertEqual(LibraryViewModel.importSources(for: books).count, 2)
     }
 
+    /// Only an item chosen by itself is asked whether it is a book's index
+    /// file (B60): a folder, a file, and an unpacked book's folder are; each
+    /// package file found in a folder that holds several, which the folder
+    /// check turned down as one book, is not, or Import Folder… would send
+    /// every one of them to the folder's import, or, on the iPhone, tell
+    /// someone who chose a folder to choose a folder.
+    func testOnlyAnItemChosenByItselfIsAskedIfItIsAnIndexFile() throws {
+        let epubBooks = try DAISYPackageFixtures.writeFolder(
+            ["a.opf": Fixtures.epubPackageDocument(), "b.opf": Fixtures.epubPackageDocument()],
+            named: "Two EPUB package files", in: sources
+        )
+        let folder = try DAISYPackageFixtures.writeFolder(Fixtures.epub(), named: "Almanac", in: sources)
+        let single = epubBooks.appendingPathComponent("a.opf")
+
+        XCTAssertEqual(LibraryViewModel.importPlan(for: epubBooks).map(\.source.lastPathComponent), ["a.opf", "b.opf"])
+        XCTAssertEqual(LibraryViewModel.importPlan(for: epubBooks).map(\.asksIfIndexFile), [false, false])
+        XCTAssertEqual(LibraryViewModel.importPlan(for: single).map(\.source), [single])
+        XCTAssertEqual(LibraryViewModel.importPlan(for: single).map(\.asksIfIndexFile), [true])
+        XCTAssertEqual(LibraryViewModel.importPlan(for: folder).map(\.source), [folder])
+        XCTAssertEqual(LibraryViewModel.importPlan(for: folder).map(\.asksIfIndexFile), [true])
+    }
+
     // MARK: - Refusals
 
     /// A folder named like a book that holds none is refused as any folder

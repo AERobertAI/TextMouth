@@ -180,6 +180,19 @@ extension LibraryViewModel {
         return packageFiles
     }
 
+    /// What importing the item `url` does: each source (`importSources(for:)`)
+    /// and whether it is asked to be a book's index file, which stands for the
+    /// book kept unpacked in its folder (FR79). Only an item chosen by itself
+    /// is asked. A package file found inside a folder that the folder check
+    /// turned down is one of that folder's books' own, never asked: asking
+    /// would send each to a folder's import, or tell someone who chose a
+    /// folder to choose a folder (B60).
+    nonisolated static func importPlan(for url: URL) -> [(source: URL, asksIfIndexFile: Bool)] {
+        let sources = importSources(for: url)
+        let isChosenByItself = sources == [url]
+        return sources.map { (source: $0, asksIfIndexFile: isChosenByItself) }
+    }
+
     /// Imports `item`, one item chosen or opened in the Library window
     /// `origin`, as the book or books it holds (`importSources(for:)`), each
     /// on the import queue; with `addingToReadingList`, each joins the end
@@ -191,13 +204,14 @@ extension LibraryViewModel {
         openAfterImport: Bool = false,
         addingToReadingList: Bool = false
     ) {
-        for source in Self.importSources(for: item) {
+        for (source, asksIfIndexFile) in Self.importPlan(for: item) {
             importSingleFileAsync(
                 from: source,
                 toFolder: folderPath,
                 openAfterImport: openAfterImport,
                 origin: origin,
-                addingToReadingList: addingToReadingList
+                addingToReadingList: addingToReadingList,
+                asksIfIndexFile: asksIfIndexFile
             )
         }
     }
@@ -669,13 +683,17 @@ extension LibraryViewModel {
     /// the library and its questions are answered (TODO I01). Other files
     /// import meanwhile; their questions wait their turn. With
     /// `addingToReadingList`, as at the Reading List, the book joins the
-    /// end of the reading list (FR09).
+    /// end of the reading list (FR09). `asksIfIndexFile` is whether `url`,
+    /// chosen by itself, is asked to be a book's index file
+    /// (`FileImportService.importChosenFile`); false for a file found inside
+    /// a folder, which is imported as the file it is.
     func importSingleFileAsync(
         from url: URL,
         toFolder folderPath: String,
         openAfterImport: Bool = false,
         origin: ImportOrigin? = nil,
-        addingToReadingList: Bool = false
+        addingToReadingList: Bool = false,
+        asksIfIndexFile: Bool = true
     ) {
         let request = importRequest(
             from: origin,
@@ -691,11 +709,13 @@ extension LibraryViewModel {
             do {
                 // The overlay names the file and each step it begins (FR10).
                 // A book's index file imports its folder (FR79, F2).
-                let imported = try FileImportService.importChosenFile(
-                    from: url,
-                    toFolder: folderPath,
-                    observer: progress.observeBook(url.lastPathComponent, then: queue.stepObserver)
-                )
+                let observer = progress.observeBook(url.lastPathComponent, then: queue.stepObserver)
+                let imported: ImportedBook
+                if asksIfIndexFile {
+                    imported = try FileImportService.importChosenFile(from: url, toFolder: folderPath, observer: observer)
+                } else {
+                    imported = try FileImportService.importFileWithReport(from: url, toFolder: folderPath, observer: observer)
+                }
                 DispatchQueue.main.sync {
                     self.completeSingleImportedBook(imported, originalURL: url, request: request)
                 }
@@ -813,6 +833,13 @@ extension LibraryViewModel {
         request: ImportRequest = ImportRequest()
     ) {
         let book = imported.book
+        // VoiceOver hears the end of an import that ran long (FR10), and how
+        // the naming of a talking book's chapters went (FMT63), but the
+        // naming only of a book that is kept: a duplicate's new copy is asked
+        // about, and may be discarded, with the old copy staying, so what
+        // its chapters were named says nothing true (B60).
+        let isDuplicate = duplicateMatch(for: book) != nil
+        importProgress.end(.book, chapterNaming: isDuplicate ? nil : imported.chapterNaming)
         // Without an original to offer, a later duplicate answer cannot
         // delete it either.
         let deletableOriginal = imported.mayDeleteOriginal ? originalURL : nil
@@ -833,13 +860,6 @@ extension LibraryViewModel {
         if let announcement {
             presentImportMessage(announcement, title: ImportProgressWording.bookImportedTitle)
         }
-        // VoiceOver hears the end of an import that ran long (FR10), and how
-        // the naming of a talking book's chapters went (FMT63), but the
-        // naming only of a book that is kept: a duplicate's new copy is asked
-        // about, and may be discarded, with the old copy staying, so what
-        // its chapters were named says nothing true (B60).
-        let isDuplicate = duplicateMatch(for: book) != nil
-        importProgress.end(.book, chapterNaming: isDuplicate ? nil : imported.chapterNaming)
         addImportedBooksToReadingList([book], request: request)
         finishAddedBook(book, originalURL: deletableOriginal, request: request)
     }
