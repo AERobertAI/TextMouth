@@ -5,11 +5,11 @@ kind: format
 status: in-progress
 priority: P2
 platform: mac
-assignee: ebrlimport
+assignee: ebrlcheck
 created: 2026-10-17
 updated: 2026-12-08
 found-by: the research of 2026-10-17
-branch: feature/ebraille-import
+branch: feature/ebraille-import-check
 merged:
 reason:
 related: FMT20, FMT21
