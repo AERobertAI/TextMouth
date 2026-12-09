@@ -1,15 +1,19 @@
 # Tests of the formatted Book content
-<!-- id: formatted-text-tests; keys: formatted area, FORMATTED_MEASURE, FORMATTED_AX, FORMATTED_UI, web view tests, FU42, ReaderUITests; src: Scripts/test/areas.conf, TextMouthProductionTests/FormattedTextHostSupport.swift, TextMouthProductionTests/FormattedTextMeasurementTests.swift, TextMouthProductionTests/FormattedTextAccessibilityTreeTests.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift, Scripts/agents/runner-skips.conf; status: incomplete; issues: FU42 -->
+<!-- id: formatted-text-tests; keys: formatted area, FORMATTED_MEASURE, FORMATTED_AX, FORMATTED_UI, web view tests, FU42, ReaderUITests; src: Scripts/test/areas.conf, TextMouthProductionTests/FormattedTextHostSupport.swift, TextMouthProductionTests/FormattedTextTestSupport.swift, TextMouthProductionTests/FormattedTextMeasurementTests.swift, TextMouthProductionTests/FormattedTextAccessibilityTreeTests.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/ReaderUITests.swift, Scripts/agents/runner-skips.conf; status: incomplete; issues: FU42 -->
 
 Part of [TextMouth's documentation](../../README.md).
 The formatted Book content (FR78) is described in [The formatted Book content](../architecture/formatted-text.md); the general rules for tests are in [Testing](testing.md).
 
 - The area `formatted` holds these classes:
   - `FormattedChapterWriterTests`, the writer's map on every book of `TestData/`;
+  - `FormattedMarkdownWriterTests`, the book's structure (see below);
   - `FormattedTextLockdownTests`, `FormattedTextFollowTests`, `FormattedTextScriptTests`, and `FormattedTextFollowingTests`;
   - `BookContentModeTests`, `ReaderBookContentTests`, and `FormattedTextCommandsTests`;
   - `FormattedTextMeasurementTests` and `FormattedTextAccessibilityTreeTests`.
 - The iPhone's half runs in the area `phone`, in `PhoneReaderControlsTests`, `PhoneReaderModelTests`, `PhoneFocusRequestsTests`, and `PhoneAudioEditorTests` (Go to Spoken Passage in Book Actions), and in the interface test `ReaderUITests`.
+- `FormattedTextFixtures` (`FormattedTextTestSupport.swift`) is what these tests share: a chapter built piece by piece so every offset is known, and the English labels.
+  `blockTexts(in:)` reads each block's text back from the markup without a web view, passing over the tags inside a block.
+  `assertInvariant` holds that each block's text is the reading text at its offsets, and that nothing a person would see or hear lies outside the blocks.
 - The tests that load a page host a real web view in a window (`FormattedTextHostSupport.swift`), and fail rather than wait out their time when a page can't be shown.
 - Some tests print lines that are not log lines, for reading in a train's result:
   - `FORMATTED_MEASURE`, a line for each of four page sizes (20,000 to 3,400,000 units): the write and load times, a highlight update's median, 95th percentile, and worst time, and the web process's memory.
@@ -48,3 +52,27 @@ The classes of the area `formatted` that phase 2 added or grew:
 - `FormattedChapterWriterTests` checks that a window has the part buttons its edges need and the map is as before.
 - `ReaderBookContentTests.testPlayFromVoiceOversPlaceGoesThroughTheReader` runs on GitHub only, since it makes a real reader; it catches the play, so the reader never speaks.
   `PhoneSessionTests` checks that with no formatted text on screen the two-finger double tap plays or pauses as before.
+
+## Tests of the book's structure
+<!-- id: formatted-text-tests-structure; keys: FormattedMarkdownWriterTests, FormattedTextFixtures, assertInvariant, blockTexts, FR78 phase 3, FORMATTED_WALK_MISMATCH; src: TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouthProductionTests/FormattedTextTestSupport.swift, TextMouthProductionTests/FormattedChapterWriterTests.swift, TextMouthProductionTests/LogContentPolicyTests.swift, Scripts/test/areas.conf -->
+
+`FormattedMarkdownWriterTests` (26 tests, in the areas `formatted` and `reader-text`) holds FR78's phase 3; see [the page](../architecture/formatted-text.md#the-books-structure).
+Most of it checks markup as text, with no web view; the last tests load a page through the coordinator in a hosted web view, with made-up chapters, so no reader is made and nothing speaks.
+
+- The observer changes nothing: every chapter of every text book in `TestData/` reads the same with the observer as without (text, headings, pages, pictures), its structure fits the reader's chapter whole and in a window, and the invariant holds.
+  A made-up Markdown with every structure, markers among it, does the same.
+  `FormattedTextFixtures.assertInvariant` came from `FormattedChapterWriterTests`, where six of its assertions moved unchanged.
+- Each structure's markup is compared with exact strings:
+  - nested lists, a numbered list that starts elsewhere or is cut by a window, an item with nothing to show, and a task list;
+  - a table with header and empty cells, and a cell that spans two columns;
+  - emphasis, code, and links inside a line, a code block, quotations, headings and pictures, raw HTML and markers, and page breaks at the top and inside a list.
+  The strings were derived by reading cmark's source; the likeliest to be off are the two-column cell and the task list.
+- Depth: a hundred quotations, one inside another, are written, and a chapter past the reader's limit is refused and has no structure.
+- A structure that does not fit its chapter writes nothing.
+- The read from content.md:
+  - the structure is used only when its walk gives the reader's text (another text, or a chapter the file lacks, is a mismatch);
+  - a missing file, a file with other text, and a cancelled read give none;
+  - a book with a password, an audiobook, and a book without a package give no source.
+- Through the coordinator: it holds no document until the structure is read, the page follows speech into a table's cell, a newer page cancels the read it replaces, and the replaced page's focus is not taken while the structure is read.
+- `FORMATTED_WALK_MISMATCH` is pinned in `LogContentPolicyTests`.
+- The VoiceOver test of the structure is the one in [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests), run by hand.

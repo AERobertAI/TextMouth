@@ -35,9 +35,9 @@ The research page holds the runs and the times.
 ## The formatted text tests
 <!-- id: voiceover-tests-formatted-text; keys: FormattedTextVoiceOverUITests, formatted-hold, formatted-follow, Current location, B58, currentLocationWords, wordsWhereVoiceOverIs, requireSound; src: TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift, TextMouthiOSUITests/VoiceOverProbeRecord.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, Scripts/agents/runner_voiceover_probe.py; status: incomplete; issues: B58 -->
 
-`FormattedTextVoiceOverUITests` has FR78 phase 2's two tests on the iPhone's formatted text.
-They follow the probe's rules above, and as they press Play, which sounds, they also need the runner's leave to sound, so a run asks for both by hand: `"classes": ["FormattedTextVoiceOverUITests"]` and `"voiceover_probe": true`, through `github_run.run_remotely`.
-Each test writes its calls as `VOPROBE formatted-hold` or `VOPROBE formatted-follow` lines in `ios-ui.log`, which the result keeps whether the test passes, fails, or never ends.
+`FormattedTextVoiceOverUITests` has FR78 phase 2's two tests on the iPhone's formatted text, and phase 3's test of its structure.
+They follow the probe's rules above, and the two of phase 2 press Play, which sounds, so they also need the runner's leave to sound; a run asks for both by hand: `"classes": ["FormattedTextVoiceOverUITests"]` and `"voiceover_probe": true`, through `github_run.run_remotely`.
+Each test writes its calls as `VOPROBE formatted-hold`, `VOPROBE formatted-follow`, or `VOPROBE formatted-structure` lines in `ios-ui.log`, which the result keeps whether the test passes, fails, or never ends.
 
 - `testVoiceOverStaysOnItsParagraphWhileTheBookPlays` (the hold test): the book is a chapter of twenty short paragraphs, each begun by a mark no other holds.
   With the settings as they start, VoiceOver is put on a paragraph far enough on that speech does not reach it, the book plays for 10 seconds, and VoiceOver is still on it.
@@ -45,6 +45,12 @@ Each test writes its calls as `VOPROBE formatted-hold` or `VOPROBE formatted-fol
 - `testMoveVoiceOverFollowsTheSpeechInTheTextAndNotOutsideIt` (the follow test): with Move VoiceOver to the spoken paragraph on, VoiceOver, once in the text, goes to later paragraphs without being moved.
   Put on Skip forward: Sentence, a control outside the text, it stays there while the book plays on (question 46: nothing brings it back).
   The setting is turned on as an iPhone that had Follow in Braille on has it, by the old preference at launch, so the carried value is tested too.
+- `testVoiceOverReadsTheBooksListsAndTable` (the structure test): the book is a Markdown file of a bulleted list holding emphasis, a task list, a list numbered from 3, a table with a header row, a quotation, and code, each after a paragraph that says what follows.
+  The book is never played, so the test makes no sound, and VoiceOver has no "Current location" to say.
+  VoiceOver moves forward from the reader's top, at most 50 moves, until the last paragraph, and every move's words are a `VOPROBE formatted-structure` line.
+  The test asserts only that VoiceOver reached every part and the end; the words are for a person to read.
+  What the run on GitHub (48226300051) heard is in [the page](../architecture/formatted-text.md#what-voiceover-says-in-the-structure), and the run came before the checklist's box lost its name, so the next run should hear each item once.
+  The service has no rotor, so VoiceOver's list and table commands are not tried.
 - `currentSpeech` gives only the last thing VoiceOver said, and while a book plays that may be "Current location", which names no element.
   So a test finds VoiceOver's place by moving: a move answered by "Current location" alone is read again by a move back and a move forward (`wordsWhereVoiceOverIs`), twice at most.
 - B58: the page's moves of `aria-current` make the iPhone's VoiceOver say "Current location" about once a paragraph, so the hold test's last assertion, that VoiceOver said nothing meanwhile, fails by name until the choice is made (question 83).
