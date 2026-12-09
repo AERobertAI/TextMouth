@@ -180,7 +180,8 @@ A DAISY book and an NLS BARD braille book are none of these and keep their route
   A folder named like a single-file format ("Guide.epub") that holds no such book is refused as a folder with no book (`canBeKeptAsFolder`), not failed at reading.
 - `LibraryViewModel.importSources` keeps a folder with several package files as one book when `detect` says it is one.
   Its marker files are read only when there are several, since it runs on the main thread.
-- Not built: opening a package or index file of an unpacked book with Open Book… (F2), a folder of several books and a ZIP holding an unpacked book (F3), a talking book's folder with its audio (F4), and tests on the iPhone, whose Import Folder… runs this code (FU39).
+- A file that stands for such a folder, chosen on its own, imports the folder on the Mac and is refused on the iPhone (F2, see [Imports: a book's index file](imports-index-files.md)).
+- Not built: a folder of several books and a ZIP holding an unpacked book (F3), a talking book's folder with its audio (F4), and tests on the iPhone, whose Import Folder… runs this code (FU39).
 - Left: a folder with only a package document, or only a `mimetype`, with the EPUB reader's "missing META-INF/container.xml" sentence.
   An alias is packed as a small file, and a folder name over 250 bytes fails in the system's words.
 

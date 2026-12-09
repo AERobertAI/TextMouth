@@ -25,7 +25,7 @@ The reader (E1) and the import that calls it (E2) are built on the Mac and the i
   The iPhone's refusal of a Mac-only table is tested only on GitHub (FU40).
 
 ## The eBraille import
-<!-- id: ebraille-import; keys: FMT40, .ebrl, org.daisy.ebraille, dc:format, usesFileCode, checksum, EBrailleRefusal, EBrailleWording; src: TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/BrailleTableOrigin.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Resources/Info.plist, TextMouth/Platform/iOS/Info.plist, TextMouthProductionTests/EBrailleImportTests.swift; status: incomplete; issues: FU44, FR79 -->
+<!-- id: ebraille-import; keys: FMT40, .ebrl, org.daisy.ebraille, dc:format, usesFileCode, checksum, EBrailleRefusal, EBrailleWording; src: TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/BrailleTableOrigin.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Resources/Info.plist, TextMouth/Platform/iOS/Info.plist, TextMouthProductionTests/EBrailleImportTests.swift; status: incomplete; issues: FU44, FR79 -->
 
 An eBraille book is a `.braille` book.
 `BookFormat.braille` lists `ebrl` among its extensions, and the type `org.daisy.ebraille` (extension `ebrl`, conforming to `public.zip-archive`; the specification gives no identifier, so it is ours) is declared in the Mac's `Info.plist` and copied to the iPhone's by `Scripts/ios/sync-info-plist.py`.
@@ -40,7 +40,9 @@ An eBraille book is a `.braille` book.
 - A reload from the web decides a copy's kind as the import does (`copyIsOfBooksKind`, in `LibraryViewModel+WebSource.swift`), so an `.epub` whose `dc:format` names eBraille is braille.
   A web book kept as `.ebrl` reloads from such an `.epub`, and is still refused a copy that is a plain `.epub`; an EPUB book is refused an eBraille copy (see [Reload from Web](web-sources.md#reload-from-web)).
 - A folder named like a single file ("Guide.epub", "Guide.ebrl") that holds no such book is refused as a folder with no book (`canBeKeptAsFolder`), not failed at reading.
-- Not built: opening an eBraille folder's `package.opf` with Open Book…, which treats it as DAISY (FR79's F2).
+- On the Mac, an eBraille folder's `package.opf` or `index.html` chosen with Open Book… imports the folder (FR79, F2), and a `package.opf` that names eBraille is no longer taken for DAISY.
+  `PublicationIndexFile.role(ofFileAt:)` tells `index.html` by the link section 8.2 of eBraille 1.0 requires, `rel="publication"` with the package's media type, read with SwiftSoup.
+  The iPhone refuses either file and names Import Folder… (see [Imports: a book's index file](imports-index-files.md)).
 - Title, author, language, and the rest of the metadata come from the package document, as for a BARD book.
 - The table is chosen at import (`FileImportService.brailleReading(ofImportedBook:)`, `EBrailleReader.importTable`), not by the Braille setting's file code.
   A guess is recorded as `.guessed`, and Book Information's Braille Code says "guessed" with a note to choose another grade (`LibraryInfoWording`, `BrailleCodeChoiceModel`).
