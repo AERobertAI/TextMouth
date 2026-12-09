@@ -115,8 +115,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - The file's tags and chapters come along, and its sound stream is the one it marks as its default, else its first.
   A video's picture is dropped, and so is cover art.
   A file with no sound stream is refused with "“NAME” holds no sound to import."
-- A file whose bytes are not of the format its name says is refused with this sentence:
-  "TextMouth can't read “NAME” as WMA.
+- A file whose bytes are not of the format its name says is refused with this sentence: "TextMouth can't read “NAME” as WMA.
   It may be damaged, or named for another format."
 - A file whose sound the converter does not decode is refused with "TextMouth can't convert the sound of “NAME”: it is in a kind of audio it does not read."
 - Sound that changes its rate or its channels partway through, as joined recordings do, is converted to the form the file begins with.
@@ -212,13 +211,36 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - An import whose manifest has a mistake stops and says what is wrong and where (see [The audiobook manifest](audiobook-manifest.md)).
 
 ## A DAISY audio book in a ZIP
-<!-- id: daisy-audio-book-zip; keys: DAISY audio, SMIL, narration, section audio, heading levels, talking book; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/AudioSegment.swift; status: incomplete; issues: FMT63 -->
+<!-- id: daisy-audio-book-zip; keys: DAISY audio, SMIL, narration, heading levels, talking book, chapter names, D2; src: TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/AudioSegment.swift, TextMouth/Parsers/ChapterNameRules.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Services/FileImportService+ChapterNaming.swift; status: incomplete; issues: FMT63 -->
 
 - A DAISY audio book in a ZIP becomes one audiobook whose sections are its headings.
 - A section plays all of its heading's narration, even where it runs on into other audio files.
 - Each section keeps the level of its heading, so a chapter under a part is a level below it in the Headings list.
 - A heading the book gives only as spoken words, with no written name, is called "Section" and its place among the headings, such as "Section 3".
 - A part whose first chapter starts at the very same place, such as "Part One" right before "Chapter One", stays in the list: it comes just before the chapter, and choosing either plays from the chapter's start.
-- TextMouth also keeps the narrator's first words at each heading.
-  Nothing plays or shows them yet, and the book's chapter names are not yet written out from its audio when you import it.
+- TextMouth keeps the narrator's first words at each heading, and nothing plays or shows them.
+- On the Mac, a chapter named only with a placeholder is named from its audio as the book is imported.
+  - A placeholder is a name that is empty, a number, or a label and a number, such as "3", "Chapter 3", "Kapitel 1", or the "Section 3" above in the language of your interface.
+    The labels are English's always, those of the book's own language when it is German, Spanish, French, Italian, Dutch, or Portuguese, and the interface's own.
+  - TextMouth listens to 3 to 10 seconds of the chapter's audio, where its heading is spoken.
+    It plays nothing aloud and downloads nothing.
+  - It names only when the speech model for the language the book says it is in is installed on this Mac (see [Transcribing an audiobook](transcribing.md#naming-chapters-at-import)).
+    A book that says no language is not named.
+  - The name is the shortest run of the first sentences, of at most 12 words, that says more than a number, such as "The Storm".
+    When the first sentences say no more than the number, or run past 12 words, the book's own name stays.
+  - A Roman numeral alone, such as "IV", is a placeholder only beside the numerals before or after it in the book's list; a lone "C" or "Liv" is a name.
+    A number in words alone ("Seven"), a year, a date, a time, and "No One" are names too, and stay.
+  - A book whose audio is MP2, Ogg, or AC-3 is not named, and a chapter that can't be heard keeps its name.
+  - When the recognizer gives no answer for a chapter in 30 seconds, TextMouth stops naming and keeps the names it has heard.
+    That limit is a choice, not a measure: the slowest chapter measured took under a second.
+  - The book's own name is kept beside the heard one (see [The audiobook manifest](audiobook-manifest.md#the-older-keys)).
+  - When there is no model, no language, or nothing to name, the import says nothing about it, and only the import log has a line.
+  - A book marked only "English", with no country, is heard in whichever English the system picks.
+- The overlay says "naming its chapters from the audio: 12 of 40 chapters" (see [Import progress and errors](import-progress-and-errors.md)).
+  When the import ends, VoiceOver hears, for example, "Named 15 of 17 chapters from the audio."
+- Cancel while the chapters are named keeps the book, with its own chapter names, and none of the names heard.
+  VoiceOver then says that the naming was cancelled and that the book keeps its own chapter names.
+  Cancel while the book's audio is converted stops the import, once that conversion ends.
+- The iPhone names nothing: a book keeps the chapter names its own book gives.
+  A book imported before naming existed keeps its placeholders until it is imported again, and no command names them again yet.
 - A DAISY audiobook imported by an earlier version keeps one stretch of audio per section until it is imported again.
