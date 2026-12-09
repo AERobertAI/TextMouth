@@ -36,7 +36,7 @@ final class AudioPitchTapTests: XCTestCase {
 
             XCTAssertEqual(samples.count, Self.toneSignalFrames, "at \(pitch)")
             let middle = try XCTUnwrap(samples[checked: Self.toneMiddle], "at \(pitch)")
-            XCTAssertEqual(AudioTestFixtures.toneFrequency(middle, sampleRate: Self.sampleRate), hertz, accuracy: hertz * 0.01, "at \(pitch)")
+            XCTAssertEqual(ToneMeasurement.toneFrequency(middle, sampleRate: Self.sampleRate), hertz, accuracy: hertz * 0.01, "at \(pitch)")
         }
     }
 
@@ -55,7 +55,7 @@ final class AudioPitchTapTests: XCTestCase {
 
             XCTAssertEqual(samples.count, Self.toneSignalFrames, url.lastPathComponent)
             let middle = try XCTUnwrap(samples[checked: Self.toneMiddle], url.lastPathComponent)
-            XCTAssertEqual(AudioTestFixtures.toneFrequency(middle, sampleRate: Self.sampleRate), 660, accuracy: 6.6, url.lastPathComponent)
+            XCTAssertEqual(ToneMeasurement.toneFrequency(middle, sampleRate: Self.sampleRate), 660, accuracy: 6.6, url.lastPathComponent)
             XCTAssertEqual(tap.report.counts.channelCount, channels, url.lastPathComponent)
         }
     }
@@ -92,8 +92,8 @@ final class AudioPitchTapTests: XCTestCase {
         XCTAssertTrue(changed)
         let before = try XCTUnwrap(samples[checked: 50_000..<70_000])
         let after = try XCTUnwrap(samples[checked: 90_000..<108_000])
-        XCTAssertEqual(AudioTestFixtures.toneFrequency(before, sampleRate: Self.sampleRate), 880, accuracy: 8.8)
-        XCTAssertEqual(AudioTestFixtures.toneFrequency(after, sampleRate: Self.sampleRate), 220, accuracy: 2.2)
+        XCTAssertEqual(ToneMeasurement.toneFrequency(before, sampleRate: Self.sampleRate), 880, accuracy: 8.8)
+        XCTAssertEqual(ToneMeasurement.toneFrequency(after, sampleRate: Self.sampleRate), 220, accuracy: 2.2)
     }
 
     // MARK: - The Rendering
@@ -150,7 +150,7 @@ final class AudioPitchTapTests: XCTestCase {
         XCTAssertLessThan(AudioTestFixtures.peak(afterJump.prefix(4_000)), 0.05)
         XCTAssertGreaterThan(AudioTestFixtures.peak(try XCTUnwrap(afterJump[checked: 4_200..<8_000])), 0.4)
         let toneAfterJump = try XCTUnwrap(afterJump[checked: 4_410..<17_640])
-        XCTAssertEqual(AudioTestFixtures.toneFrequency(toneAfterJump, sampleRate: Self.sampleRate), 660, accuracy: 6.6)
+        XCTAssertEqual(ToneMeasurement.toneFrequency(toneAfterJump, sampleRate: Self.sampleRate), 660, accuracy: 6.6)
     }
 
     /// A tap let go of is finalized: its unit and state are freed, and its

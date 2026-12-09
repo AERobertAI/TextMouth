@@ -196,7 +196,7 @@ final class FFmpegHelperProtocolTests: XCTestCase {
         ]
         for pitch in pitches {
             let expected = pitch.hertz * 2 * Double(pitch.span.count) / 22_050
-            let found = Double(AudioTestFixtures.zeroCrossings(samples[pitch.span]))
+            let found = Double(ToneMeasurement.zeroCrossings(samples[pitch.span]))
             XCTAssertEqual(found, expected, accuracy: expected * 0.08, "the \(pitch.name) stretch")
             XCTAssertGreaterThan(samples[pitch.span].map { abs($0) }.max() ?? 0, 0.05, "the \(pitch.name) stretch is sound")
         }
