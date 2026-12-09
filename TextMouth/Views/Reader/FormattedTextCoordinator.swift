@@ -788,7 +788,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// (-1 for anything else in it): by the page's own focus, or `byPoint`,
     /// the place the iPhone read from the frame of VoiceOver's element.
     private func noteFocus(onBlock block: Int, byPoint: Bool = false) {
-        focusedBlock = block >= 0 ? block : nil
+        // A block is taken only from a page that is ready, as the point's
+        // way asks one: until then the page in the view may still be the
+        // one a load replaces (for seconds, while a long chapter's structure
+        // is read), whose blocks number another text, and Play from
+        // VoiceOver's place would play a paragraph the person never visited.
+        focusedBlock = isReady && block >= 0 ? block : nil
         // The block's number alone, never its text: the hand tests read
         // these lines to see whether VoiceOver's moves reach the app, and
         // by which way, which decides how phase 2 follows VoiceOver.

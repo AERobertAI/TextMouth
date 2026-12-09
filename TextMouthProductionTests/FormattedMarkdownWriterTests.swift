@@ -782,6 +782,41 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         XCTAssertEqual(started, [0, 1])
     }
 
+    /// While a chapter's structure is read, the page it replaces stays in
+    /// the view, and VoiceOver may move in it: those moves are not taken
+    /// for the new page, whose blocks number another text, so Play from
+    /// VoiceOver's place never plays a paragraph the person did not visit.
+    func testTheReplacedPagesFocusIsNotTakenWhileTheStructureIsRead() async throws {
+        let made = try chapter(Self.structured)
+        let host = FormattedTextHost(chapters: [made.chapter, made.chapter])
+        defer { host.takeDown() }
+        // Chapter 1's read waits until the test lets it end.
+        var mayEnd = false
+        defer { mayEnd = true }
+        host.coordinator.reader?.structure = { index, _ in
+            while index == 1, !mayEnd { try? await Task.sleep(nanoseconds: 5_000_000) }
+            return made.structure
+        }
+        guard await host.load(ReaderSpokenPlace(chapterIndex: 0, offset: 0)) else { return }
+        let before = host.settled.count
+        host.coordinator.show(ReaderSpokenPlace(chapterIndex: 1, offset: 0))
+        XCTAssertNil(host.coordinator.chapter, "chapter 1's page was written before its structure was read")
+
+        // VoiceOver moves to chapter 0's third paragraph, still in the view.
+        _ = try? await host.coordinator.webView.callAsyncJavaScript(
+            "return textmouth.focusBlock(2)", arguments: [:], in: nil, contentWorld: FormattedTextLockdown.world
+        )
+        let state = await host.coordinator.scriptState()
+        XCTAssertEqual(state["active"] as? String, "b2", "the replaced page took no focus")
+        XCTAssertNil(host.coordinator.focusedBlock, "a paragraph of the replaced page was taken for the new one")
+
+        mayEnd = true
+        let settled = await host.wait { host.settled.count > before }
+        XCTAssertTrue(settled, "chapter 1's page did not settle")
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1)
+        XCTAssertNil(host.coordinator.focusedBlock)
+    }
+
     /// A structure that does not fit the chapter is a bug: the chapter is
     /// shown from its reading text alone, and still follows.
     func testAStructureThatDoesNotFitShowsTheChapterPlain() async throws {
