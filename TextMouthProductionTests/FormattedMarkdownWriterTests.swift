@@ -339,8 +339,8 @@ final class FormattedMarkdownWriterTests: XCTestCase {
     }
 
     /// Emphasis, strong emphasis, struck-through text, and code inside a
-    /// line are elements inside their block; a link is its text until
-    /// phase 4, with no address in the page.
+    /// line are elements inside their block, and so is a web link, with
+    /// its address (FR78's phase 4; `FormattedTextLinkTests` has the rest).
     func testEmphasisCodeAndLinksInsideALine() throws {
         let made = try written(
             "Plain *em* **strong** ~~gone~~ and `code` with a [link](https://example.com/a) here."
@@ -348,10 +348,9 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         XCTAssertEqual(made.chapter.text, "Plain em strong gone and code with a link here.")
         XCTAssertEqual(
             body(made.page),
-            block(0, "Plain <em>em</em> <strong>strong</strong> <del>gone</del> and <code>code</code> with a link here.")
+            block(0, "Plain <em>em</em> <strong>strong</strong> <del>gone</del> and <code>code</code> with a "
+                + "<a href=\"https://example.com/a\">link</a> here.")
         )
-        XCTAssertFalse(made.page.html.contains("example.com"))
-        XCTAssertFalse(made.page.html.contains("<a"))
     }
 
     /// Code on lines of its own is a `pre` holding a `code`, with its line
