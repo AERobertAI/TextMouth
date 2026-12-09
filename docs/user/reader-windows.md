@@ -58,7 +58,7 @@ The choice is kept on this Mac, and config.json doesn't carry it.
 
 Limits today (FR78):
 - Control-Tab into the plain text moves VoiceOver only: with VoiceOver off, it does nothing there, since the Tab key never stops on the plain text.
-- The page does not show a book's own style and markup, links as links, or show notes: they come in later phases, and a setting for how much of the book the page shows later still.
+- The page does not show a book's own style and markup, or a link to another place in the book: they come in a later phase, and a setting for how much of the book the page shows later still.
 - A switch of Show Text As, Control-Tab, or Go to Spoken Passage made while the page is still loading puts the keyboard in the text when the page is ready, unless you have moved on in between: with Control-Tab to the playback controls, to another window, or to a view outside the text.
   A move from one of the reader's own controls to another, with Tab or a click, is not noticed, and the keyboard still goes into the text.
   Control-Tab pressed twice during a load goes in, and then out again.
@@ -83,7 +83,7 @@ The words are the same as in Plain Text, and so are the speech and the highlight
   VoiceOver's list of form controls shows the boxes without their words.
 - A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
   HTML written into the book's Markdown is not shown either, and it is not read aloud.
-  A link is shown as its words, and only its words.
+  A link to a web or mail address is a link (see [Web links in formatted text](#web-links-in-formatted-text)); any other link is shown as its words, and only its words.
 - A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book file that is missing or only in the cloud show paragraphs, headings, and page breaks, as before.
   An audiobook has no text to format.
 - For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
@@ -99,7 +99,7 @@ Limits today (FU45):
 ## Formatted text: following the speech
 <!-- id: reader-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, Highlight each word, Previous part, Next part, long chapter, Return, VO-Space; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift -->
 
-Three checkboxes in the Playback tab's Formatted Text group decide how the formatted text follows the speech (see [Settings](settings.md#formatted-text-following-the-speech)).
+Three of the four checkboxes in the Playback tab's Formatted Text group decide how the formatted text follows the speech (see [Settings](settings.md#formatted-text-following-the-speech)).
 
 - Highlight each word, on, paints the word as well as the sentence.
 - Move VoiceOver to the spoken paragraph, off, lets the text move under VoiceOver while it is in the page, and takes VoiceOver to each paragraph the speech reaches.
@@ -119,6 +119,32 @@ Return presses the one the keyboard is on, and so does VO-Space, which always wo
 After Next part the keyboard and VoiceOver are on the new part's first paragraph, and after Previous part on its last, so you read on backward.
 The part then holds still, as your own scroll does, while the keyboard is in it and for 5 seconds after, and goes back to the speech after that.
 A chapter just over the limit can end in a short last part.
+
+## Web links in formatted text
+<!-- id: reader-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, right-click; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift; status: incomplete; issues: FU46 -->
+
+A link in a chapter to a web address (http or https) or to a mail address (mailto) is a link in the formatted text.
+Any other link, such as one to another place in the book, stays its words.
+A link changes nothing about the speech or the highlight, and the book's words are as before.
+
+- Press a link with Return while the keyboard is on it, with VO-Space, or with a click.
+  Return belongs to the page while a link has the keyboard, so it does not open the selected book then.
+- A web link asks "Open example.com in your browser?", naming only the site.
+  A mail link asks "Write to someone@example.com in your mail app?"
+- The question has two buttons, Cancel and Open.
+  Cancel comes first and is the default, so Return presses it, and so does Escape.
+  Open has no key of its own; it opens the link in your browser or mail app, and the book stays as it was.
+- A site in another script is named in its ASCII form, such as "xn--…", which VoiceOver reads as letters: it names the address as it is sent, so a name that only looks like another cannot pass for it.
+  A web address's user name and password, if it has any, are never named.
+- Ask before opening web links, in the Playback tab's Formatted Text group, is last there and on by default (see [Settings](settings.md#formatted-text-following-the-speech)).
+  Off, a link opens at once, and a double click on it opens it once.
+  The setting covers the feed sheets too (see [Feed Info and Show Description as formatted text](feed-commands.md#feed-info-and-show-description-as-formatted-text)).
+- A link has no right-click menu, so it has no Open Link, no Download Linked File, and no Copy Link: pressing it, which asks, is its one way out of the page.
+
+Limits today (FU46):
+- VoiceOver on a Mac has not been heard on a link.
+  The menu-less right click rests on a reading of the system's web engine, and is not tried by hand.
+- Where VoiceOver lands after Cancel is not known on a Mac; on the iPhone it is back in the text, on the word before the link.
 
 ## Books in a library in the cloud
 <!-- id: reader-books-library-cloud; keys: iCloud, download before opening, cloud download, files only in the cloud; src: TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Models/LibraryCloudWording.swift -->
