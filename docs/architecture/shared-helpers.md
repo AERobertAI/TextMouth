@@ -334,7 +334,7 @@ XMLEscaping.showsNothing(_:) is whether a scalar shows nothing: white space of a
 XMLEscaping.hasVisibleText(_:) and the page writer's blank rule both ask it, so a block of em spaces or right-to-left marks is no paragraph.
 
 ## MarkdownNesting
-<!-- id: markdownnesting; keys: block quote depth, list depth, stack overflow, nested lists; src: TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Export/MarkdownNestingWording.swift -->
+<!-- id: markdownnesting; keys: block quote depth, list depth, stack overflow, nested lists; src: TextMouth/Parsers/MarkdownNesting.swift, TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Export/ExportDocumentWalker.swift, TextMouth/Parsers/MarkdownTree.swift, TextMouth/Export/MarkdownNestingWording.swift -->
 
 MarkdownNesting (Parsers/MarkdownNesting.swift) is the first layer of the guard on Markdown's nesting: one linear pass over a Markdown text's bytes that finds how deep its block quotes and lists can nest:
 - a `>` opens a quote, a list marker a list item, a marker after another on the line a list inside it, each two columns of white space before a quote or marker one more level, a tab four;
@@ -349,6 +349,8 @@ MarkdownDocParser.parseChapter:
 
 A marker line's rest, which is parsed again, is counted first.
 Every caller goes through parseChapter: BookParser's .md and .txt, EPUB, MOBI, DOCX, DAISY, and content.md.
+MarkdownDocParser.parseChapterWithStructure counts and refuses the same way and runs the same parse and walk, with a MarkdownWalkObserver told of each element and text run; the chapter it gives is parseChapter's, field for field (FR78 phase 3, [the page](formatted-text.md#the-books-structure)).
+Only the formatted Book content calls it, through ContentMarkdown.chapterWithStructure.
 Markdown is parsed with cmark-gfm directly (MarkdownTree), which the reader's walk and ExportDocumentWalker both read.
 ExportDocumentWalker holds the same limit, through MarkdownTree.read(_:within:insideLevel:_:), so that one limit serves every walk:
 - a text whose quotes and lists pass 128 is refused before anything is parsed, and a tree deeper than 272 levels, which inline emphasis, links, and images also make, is refused before the walk begins, measured with cmark's iterator (MarkdownNode.levels(stopAbove:)), which does not recurse;

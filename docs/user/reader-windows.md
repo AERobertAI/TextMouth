@@ -25,8 +25,9 @@ The area doesn't scroll to the reading position, so in a long chapter the text b
 ## Formatted text, and Show Text As
 <!-- id: reader-formatted-text; keys: Show Text As, Option-Command-R, Control-Tab, Go to Spoken Passage, View menu, Hidden, web view, can't be shown; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift; status: planned; issues: FR78 -->
 
-Book content can show the chapter as a page that keeps its paragraphs, headings, and page breaks, in place of the plain text.
+Book content can show the chapter as a page that keeps its paragraphs, headings, and page breaks, and the lists, tables, emphasis, code, quotations, and checklists of its Markdown, in place of the plain text.
 VoiceOver reads it as a web area named Book content, one element to a paragraph, with the headings on its rotor; a page break reads as "Page 12, page break".
+Lists, tables, and the rest of the book's structure are described in the next section.
 The sentence being spoken has a light background and the word a darker one with an underline, so they differ without color.
 The page follows the speech, and moves VoiceOver only if you ask: while VoiceOver or the keyboard is in the page it neither scrolls nor loads another chapter or another part of this one, though the highlights move on while the speech stays in the part shown.
 It also holds still for 5 seconds after you scroll it.
@@ -57,10 +58,43 @@ The choice is kept on this Mac, and config.json doesn't carry it.
 
 Limits today (FR78):
 - Control-Tab into the plain text moves VoiceOver only: with VoiceOver off, it does nothing there, since the Tab key never stops on the plain text.
-- The page shows paragraphs, headings, and page breaks only: lists, tables, and emphasis, a book's own style and markup, links, and show notes come in later phases, and a setting for how much of the book the page shows later still.
+- The page does not show a book's own style and markup, links as links, or show notes: they come in later phases, and a setting for how much of the book the page shows later still.
 - A switch of Show Text As, Control-Tab, or Go to Spoken Passage made while the page is still loading puts the keyboard in the text when the page is ready, unless you have moved on in between: with Control-Tab to the playback controls, to another window, or to a view outside the text.
   A move from one of the reader's own controls to another, with Tab or a click, is not noticed, and the keyboard still goes into the text.
   Control-Tab pressed twice during a load goes in, and then out again.
+
+## What the formatted text shows of the book's structure
+<!-- id: reader-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift; status: incomplete; issues: FU45 -->
+
+Formatted text shows how the chapter is laid out as well as its paragraphs, headings, and page breaks.
+The words are the same as in Plain Text, and so are the speech and the highlight that follows it.
+
+- A list is shown as a list, and a list inside a list inside it.
+  A numbered list keeps its own numbers, even in a part of a long chapter that begins partway through the list.
+- A table is shown as a table.
+  Its first row is the headers of its columns, which each cell below belongs to.
+  A cell that takes more than one column or row covers them, and a cell with no words is empty.
+  The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
+- Emphasis is italic, strong emphasis is bold, struck-through text is struck through, and code inside a line, and code on lines of its own, are in a fixed-width font.
+  Code on lines of its own keeps its line breaks and spaces.
+- A quotation is set in from a line at its side, and a quotation inside a quotation is set in again.
+- A checklist item has a check box, checked or not, dimmed, which you can't change.
+  The box has no name of its own, so VoiceOver should say whether it is checked and then the item's words, once.
+  VoiceOver's list of form controls shows the boxes without their words.
+- A dividing line between scenes (a horizontal rule in the book's Markdown) is not shown.
+  HTML written into the book's Markdown is not shown either, and it is not read aloud.
+  A link is shown as its words, and only its words.
+- A book with a password, a chapter that is nested too deeply for TextMouth to read the structure of, and a book file that is missing or only in the cloud show paragraphs, headings, and page breaks, as before.
+  An audiobook has no text to format.
+- For a long chapter the page takes a moment longer to appear, since the chapter's structure is read first, and the page you were on, if any, stays until the new one replaces it.
+- VoiceOver on a Mac has not been heard on a list, a table, or a checklist, and VoiceOver's own commands for lists and tables have not been tried.
+  The words VoiceOver said on the iPhone's simulator are in [The reader on the iPhone](reader-on-iphone.md#the-formatted-texts-structure).
+
+Limits today (FU45):
+- A part of a long chapter that begins inside a table has no header row, since the part holds only the words from its start.
+- On the iPhone, VoiceOver says "Row header Column header" as well as its name on a table's first cell, the one in the first row and column, which is how the system's web engine reads that cell.
+  No other cell has extra words, and it is not known what a Mac's VoiceOver says.
+- A checklist item's box is on a line of its own, above the item's words, and the item keeps its bullet.
 
 ## Formatted text: following the speech
 <!-- id: reader-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, Highlight each word, Previous part, Next part, long chapter, Return, VO-Space; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift -->
