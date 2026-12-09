@@ -3088,7 +3088,9 @@ enum FileImportService {
                 staging: staging,
                 source: shown
             )
-            var imported = try publishReadableBook(staged, from: staging, run: &run)
+            var imported = try finishingImport(afterNaming: chapterNaming) {
+                try publishReadableBook(staged, from: staging, run: &run)
+            }
             // Only the audio and its manifest were staged. Text the package
             // leaves out, or other books the archive holds, stay in the
             // archive, which is then their only copy, so it is never

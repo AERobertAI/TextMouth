@@ -54,4 +54,20 @@ extension FileImportService {
         }
         return report
     }
+
+    /// Runs `rest`, the rest of the import of a book whose chapters were
+    /// named as `naming` says, and returns what it returns. A Cancel pressed
+    /// during the naming stopped only the naming, and the book is kept, as
+    /// the overlay's "Cancelling after this book" says: so `rest` runs as if
+    /// Cancel had not been pressed, and a conversion of the book's audio
+    /// (`convertTracks`, which reads the same Cancel) goes on to the end.
+    /// The books after it in the batch still read the Cancel, and are not
+    /// imported.
+    static func finishingImport<Outcome>(
+        afterNaming naming: ChapterNamingReport?,
+        _ rest: () throws -> Outcome
+    ) rethrows -> Outcome {
+        guard naming?.wasCancelled == true else { return try rest() }
+        return try ImportCancellation.$current.withValue(nil, operation: rest)
+    }
 }

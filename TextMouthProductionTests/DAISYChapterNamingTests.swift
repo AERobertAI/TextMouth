@@ -229,6 +229,28 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: imported.book.bookFileURL.path))
     }
 
+    /// Cancel pressed while the chapters are being named keeps the book even
+    /// when the import goes on to convert its audio: a CAF file, which the
+    /// recognizer hears as it is and the import converts, and whose
+    /// conversion reads the same Cancel. The conversion is not stopped, and
+    /// the book is imported with its own names and its converted audio.
+    func testCancelDuringTheNamingKeepsABookWhoseAudioIsConverted() throws {
+        let cancellation = ImportCancellation()
+        let names = ScriptedChapterNames(script: [:]) { key in
+            if key == "a.caf@0" { cancellation.cancel() }
+        }
+        let archive = try makeTalkingBook(titles: Self.titles, language: "en", audio: "a.caf")
+
+        let imported = try ImportCancellation.$current.withValue(cancellation) {
+            try importBook(archive, by: names)
+        }
+
+        XCTAssertEqual(imported.chapterNaming, ChapterNamingReport(named: 0, heard: 3, wasCancelled: true))
+        let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: imported.book.bookFileURL)?.manifest.segments)
+        XCTAssertEqual(sections.map(\.title), Self.titles)
+        XCTAssertFalse(sections.contains { $0.file == "a.caf" }, "the CAF audio was not converted")
+    }
+
     /// Cancel pressed before the naming begins, while the audio is
     /// converted, stops the import, as Cancel stops any import at its next
     /// step: nothing is heard, no book is published, and nothing is left in
@@ -274,12 +296,13 @@ final class DAISYChapterNamingTests: XCTestCase {
     /// A DAISY 2.02 talking book as an archive: one heading for each of
     /// `titles`, linking its section's first phrase, a two-second heading
     /// spoken and four seconds of the section after it, each section six
-    /// seconds of silence in one WAVE file. `language` is its `dc:language`,
-    /// when it has one. The archive is removed when the test ends.
-    private func makeTalkingBook(titles: [String], language: String?) throws -> URL {
+    /// seconds of silence in one audio file named `audio`, of the type its
+    /// extension names. `language` is its `dc:language`, when it has one.
+    /// The archive is removed when the test ends.
+    private func makeTalkingBook(titles: [String], language: String?, audio: String = "a.wav") throws -> URL {
         let phrases = titles.indices.flatMap { number -> [(String, String, Double, Double)] in
             let start = Double(number * 6)
-            return [("p\(number)", "a.wav", start, start + 2), ("b\(number)", "a.wav", start + 2, start + 6)]
+            return [("p\(number)", audio, start, start + 2), ("b\(number)", audio, start + 2, start + 6)]
         }
         let headings = titles.enumerated().map { number, title in
             "<h1><a href=\"part.smil#p\(number)\">\(title)</a></h1>"
@@ -297,12 +320,12 @@ final class DAISYChapterNamingTests: XCTestCase {
         """
         let folder = try AudioTestFixtures.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: folder) }
-        let wave = folder.appendingPathComponent("a.wav")
-        try AudioTestFixtures.writeSilence(to: wave, duration: Double(titles.count * 6))
+        let sound = folder.appendingPathComponent(audio)
+        try AudioTestFixtures.writeSilence(to: sound, duration: Double(titles.count * 6))
         let archive = try makeTemporaryZip(prefix: "ChapterNaming", entries: [
             "ncc.html": Data(ncc.utf8),
             "part.smil": Data(DAISYMultiClipSectionTests.smil202(phrases).utf8),
-            "a.wav": try Data(contentsOf: wave)
+            audio: try Data(contentsOf: sound)
         ])
         addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
         return archive
