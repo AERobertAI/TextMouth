@@ -1,0 +1,317 @@
+import Foundation
+
+// MARK: - Naming a Talking Book's Chapters (FMT63)
+
+/// The rules by which a talking book's generic chapter names, such as
+/// "Section 3", are named from the book's audio at import: which names are
+/// generic, which stretch of the audio is heard for each, and which of the
+/// words heard becomes the name. The rules are pure: the recognizer that
+/// hears the audio, and the import that asks it, are the app's
+/// (`ChapterNaming`).
+///
+/// A name is generic when, ignoring punctuation, case, and accents, it is:
+/// - empty;
+/// - a bare number, in digits up to 999 or as a Roman numeral up to 399;
+/// - or one or more label words ("chapter", "section", "part", "track", the
+///   book's language's own) followed by a number, in digits, as a Roman
+///   numeral, or in words ("Chapter Three").
+///
+/// Anything else is a name, which the import leaves as the book gave it: a
+/// number in words alone ("Seven"), an ordinal ("The First"), a date, a
+/// label without a number ("Prologue" is no label, nor is "Part"). The word
+/// lists are short and kept here, one table for each language the book may
+/// be in; English is always among them, since a book in any language may
+/// number its chapters in English, and so is the interface language's word
+/// for the "Section 3" the converter gives a heading it hears only (D1).
+package enum ChapterNameRules {
+
+    // MARK: - The Window
+
+    /// The shortest and longest stretch of audio, in seconds, heard for a
+    /// chapter's name: the name's own clip, widened to the first and cut to
+    /// the second. Clips of 1.7 seconds or less came back empty six times
+    /// out of eight when heard as they were, so the shortest is 3 seconds;
+    /// a heading whose clip holds its whole section would feed the
+    /// recognizer minutes of the book's text, so the longest is 10.
+    package static let windowLengths: ClosedRange<TimeInterval> = 3...10
+
+    /// The stretch of audio to hear for the name `clip` speaks: it starts
+    /// where the clip starts and lasts as long as the clip, within
+    /// `windowLengths`. A clip with no end plays to the end of its file,
+    /// which is not known here, so it is heard for the longest window.
+    package static func window(for clip: AudioClip) -> (start: TimeInterval, duration: TimeInterval) {
+        let length = clip.endTime > clip.startTime ? clip.endTime - clip.startTime : windowLengths.upperBound
+        return (clip.startTime, min(max(length, windowLengths.lowerBound), windowLengths.upperBound))
+    }
+
+    // MARK: - Generic Names
+
+    /// Whether `name`, a chapter's name as its book gives it, says nothing
+    /// but a number, so that the audio may say more: see the type's
+    /// description.
+    /// - Parameter language: the book's `dc:language` ("en", "de-AT", "deu"),
+    ///   whose label words are known besides English's; nil or an unknown
+    ///   language knows English's alone.
+    package static func isGeneric(_ name: String, language: String?) -> Bool {
+        isNumberOnly(name, words: Words.known(for: language), numberWordsStandAlone: false)
+    }
+
+    /// Whether `text` says nothing but a number, as `isGeneric(_:language:)`
+    /// judges a name, and also when the number is in words alone ("Three"):
+    /// what is heard, not what a book wrote, is read in this way, since a
+    /// narrator reading "3" says "three" and the recognizer may write
+    /// either.
+    private static func isNumberOnly(_ text: String, words: Words, numberWordsStandAlone: Bool) -> Bool {
+        var remaining = tokens(of: text)[...]
+        // The label words in front, if any.
+        let hadLabel = remaining.first.map(words.labels.contains) ?? false
+        while let first = remaining.first, words.labels.contains(first) {
+            remaining = remaining.dropFirst()
+        }
+        // Nothing but labels, or nothing at all: empty is generic. A label
+        // alone ("Part") is a word in a book's name, not a numbered one, but
+        // is no more than a number's start when heard, the narrator going
+        // on to say the number.
+        if remaining.isEmpty { return numberWordsStandAlone || !hadLabel }
+        // The number: digits and Roman numerals, and, after a label or when
+        // told to, number words with the words that join them.
+        let acceptsNumberWords = hadLabel || numberWordsStandAlone
+        var sawNumber = false
+        for token in remaining {
+            if isChapterNumber(token) || isRoman(token) || (acceptsNumberWords && words.numbers.contains(token)) {
+                sawNumber = true
+            } else if !(acceptsNumberWords && words.joiners.contains(token)) {
+                return false
+            }
+        }
+        return sawNumber
+    }
+
+    /// `text` as the lowercase words and numbers it holds, without accents
+    /// or punctuation: "Capítulo 3." is ["capitulo", "3"].
+    private static func tokens(of text: String) -> [String] {
+        text.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+            .split(whereSeparator: { !$0.isLetter && !$0.isNumber })
+            .map(String.init)
+    }
+
+    /// Whether `token` is made of digits alone.
+    private static func isDigits(_ token: String) -> Bool {
+        !token.isEmpty && token.allSatisfy(\.isNumber)
+    }
+
+    /// The largest number in digits taken for a chapter's: a chapter 999 is
+    /// believable, "1999" or "2026" is a year, which is a date, and a date
+    /// is a name.
+    private static let largestChapterNumber = 999
+
+    /// Whether `token` is a number in digits (ASCII ones, with any zeros in
+    /// front) that a chapter could have, up to `largestChapterNumber`.
+    private static func isChapterNumber(_ token: String) -> Bool {
+        Int(token).map { (0...largestChapterNumber).contains($0) } ?? false
+    }
+
+    /// The largest Roman numeral taken for a number: a chapter 399 is
+    /// believable, "Mix" (1009) is a word.
+    private static let largestRoman = 399
+
+    /// Whether `token`, in lowercase, is a Roman numeral from 1 to
+    /// `largestRoman` written in the usual way ("xiv", not "iiii" or "vx").
+    private static func isRoman(_ token: String) -> Bool {
+        guard (1...8).contains(token.count), token.allSatisfy({ "ivxlc".contains($0) }) else { return false }
+        return (1...largestRoman).contains { romanNumeral($0) == token }
+    }
+
+    /// `number`, from 1 to 399, as a lowercase Roman numeral.
+    private static func romanNumeral(_ number: Int) -> String {
+        let hundreds = ["", "c", "cc", "ccc"]
+        let tens = ["", "x", "xx", "xxx", "xl", "l", "lx", "lxx", "lxxx", "xc"]
+        let ones = ["", "i", "ii", "iii", "iv", "v", "vi", "vii", "viii", "ix"]
+        return hundreds[number / 100] + tens[number / 10 % 10] + ones[number % 10]
+    }
+
+    // MARK: - The Words
+
+    /// The words that make a name generic, for one language.
+    fileprivate struct Words {
+        /// What a numbered part of a book is called ("chapter"), without
+        /// accents, lowercase.
+        var labels: Set<String>
+        /// The numbers in words, from zero to twenty and the tens and the
+        /// hundred, lowercase, without accents.
+        var numbers: Set<String>
+        /// The words that join the parts of a number ("twenty and one").
+        var joiners: Set<String>
+
+        /// The words of `language`, with English's and the interface
+        /// language's label word, which a heading made by the converter for
+        /// audio alone uses ("Section 3").
+        static func known(for language: String?) -> Words {
+            var known = english
+            if let code = ChapterNameRules.languageCode(of: language), code != "en", let own = byLanguage[code] {
+                known.merge(own)
+            }
+            known.labels.formUnion(interfaceLabels)
+            return known
+        }
+
+        /// This language's words with `other`'s added.
+        mutating func merge(_ other: Words) {
+            labels.formUnion(other.labels)
+            numbers.formUnion(other.numbers)
+            joiners.formUnion(other.joiners)
+        }
+
+        /// The label words of the placeholder the converter gives a heading
+        /// it names by its place in the book, in the interface language it
+        /// is written in ("Section 0": "section"). The converter's words
+        /// are the interface's, so the same words are found here whatever
+        /// the book's language is.
+        private static var interfaceLabels: Set<String> {
+            Set(ChapterNameRules.tokens(of: DAISYAudioWording.untitledSection(number: 0)).filter { !ChapterNameRules.isDigits($0) })
+        }
+
+        /// A language's words from space-separated lists.
+        init(labels: String, numbers: String, joiners: String) {
+            self.labels = Set(labels.split(separator: " ").map(String.init))
+            self.numbers = Set(numbers.split(separator: " ").map(String.init))
+            self.joiners = Set(joiners.split(separator: " ").map(String.init))
+        }
+
+        /// English's, which every book knows.
+        static let english = Words(
+            labels: "chapter section part track book volume unit lesson disc cd number no",
+            numbers: "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+                + "sixteen seventeen eighteen nineteen twenty thirty forty fifty sixty seventy eighty ninety hundred",
+            joiners: "and"
+        )
+
+        /// The other languages' words, by their two-letter language codes.
+        static let byLanguage: [String: Words] = [
+            "de": Words(
+                labels: "kapitel abschnitt teil track titel buch band lektion folge nummer nr",
+                numbers: "null eins ein eine zwei drei vier funf sechs sieben acht neun zehn elf zwolf dreizehn vierzehn "
+                    + "funfzehn sechzehn siebzehn achtzehn neunzehn zwanzig dreissig vierzig funfzig sechzig "
+                    + "siebzig achtzig neunzig hundert",
+                joiners: "und"
+            ),
+            "es": Words(
+                labels: "capitulo seccion parte pista libro volumen leccion numero titulo",
+                numbers: "cero uno una dos tres cuatro cinco seis siete ocho nueve diez once doce trece catorce quince "
+                    + "dieciseis diecisiete dieciocho diecinueve veinte treinta cuarenta cincuenta sesenta setenta "
+                    + "ochenta noventa cien ciento",
+                joiners: "y"
+            ),
+            "fr": Words(
+                labels: "chapitre section partie piste livre volume titre lecon numero",
+                numbers: "zero un une deux trois quatre cinq six sept huit neuf dix onze douze treize quatorze quinze "
+                    + "seize vingt trente quarante cinquante soixante cent",
+                joiners: "et"
+            ),
+            "it": Words(
+                labels: "capitolo sezione parte traccia libro volume lezione numero titolo",
+                numbers: "zero uno una due tre quattro cinque sei sette otto nove dieci undici dodici tredici quattordici "
+                    + "quindici sedici diciassette diciotto diciannove venti trenta quaranta cinquanta sessanta "
+                    + "settanta ottanta novanta cento",
+                joiners: "e"
+            ),
+            "nl": Words(
+                labels: "hoofdstuk sectie deel track spoor boek les nummer nr",
+                numbers: "nul een twee drie vier vijf zes zeven acht negen tien elf twaalf dertien veertien vijftien "
+                    + "zestien zeventien achttien negentien twintig dertig veertig vijftig zestig zeventig tachtig "
+                    + "negentig honderd",
+                joiners: "en"
+            ),
+            "pt": Words(
+                labels: "capitulo secao parte faixa livro volume licao numero titulo",
+                numbers: "zero um uma dois duas tres quatro cinco seis sete oito nove dez onze doze treze catorze "
+                    + "quatorze quinze dezesseis dezasseis dezessete dezassete dezoito dezenove vinte trinta quarenta "
+                    + "cinquenta sessenta setenta oitenta noventa cem cento",
+                joiners: "e"
+            )
+        ]
+    }
+
+    /// The languages whose own words are known besides English's, by their
+    /// two-letter codes, for a report of what the rules cover.
+    package static var coveredLanguages: [String] {
+        ["en"] + Words.byLanguage.keys.sorted()
+    }
+
+    // MARK: - The Book's Language
+
+    /// The two-letter code of the primary language of `tag`, a book's
+    /// `dc:language` ("en-US", "de_AT", "fra", "ENG"): lowercase, with a
+    /// three-letter code ("eng", "fre", "fra") brought to its two-letter
+    /// one. Nil for no tag, or one that names no language.
+    package static func languageCode(of tag: String?) -> String? {
+        guard let primary = tag?.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: { $0 == "-" || $0 == "_" }).first.map({ $0.lowercased() }),
+              (2...3).contains(primary.count), primary.allSatisfy(\.isLetter) else { return nil }
+        guard primary.count == 3 else { return primary }
+        // ISO 639-2 has two codes for some languages, the bibliographic
+        // ("fre") and the terminologic ("fra"); `Locale` knows the second.
+        return threeLetterCodes[primary] ?? Locale.LanguageCode(primary).identifier(.alpha2)
+    }
+
+    /// The bibliographic three-letter codes whose two-letter language `Locale`
+    /// does not map from them.
+    private static let threeLetterCodes = [
+        "fre": "fr", "ger": "de", "dut": "nl", "chi": "zh", "cze": "cs", "gre": "el", "ice": "is", "mac": "mk",
+        "may": "ms", "per": "fa", "rum": "ro", "slo": "sk", "tib": "bo", "wel": "cy", "baq": "eu", "arm": "hy",
+        "geo": "ka", "bur": "my", "alb": "sq"
+    ]
+
+    /// The locale a recognizer is asked for, for a book whose `dc:language`
+    /// is `tag`: its two-letter language with its region, such as "en-US",
+    /// or only the language. Nil when the book gives no language.
+    package static func locale(forLanguage tag: String?) -> Locale? {
+        guard let code = languageCode(of: tag), let tag else { return nil }
+        let parts = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+            .split(whereSeparator: { $0 == "-" || $0 == "_" })
+        // A region follows the language: two letters ("US") or three digits.
+        let region = parts.dropFirst().first { part in
+            (part.count == 2 && part.allSatisfy(\.isLetter)) || (part.count == 3 && part.allSatisfy(\.isNumber))
+        }
+        return Locale(identifier: region.map { "\(code)-\($0.uppercased())" } ?? code)
+    }
+
+    // MARK: - The Name Heard
+
+    /// The most words a heard name may have: a heading is a few words, and a
+    /// longer run is the narrator going on into the book.
+    package static let longestName = 12
+
+    /// The name `sentences`, the first things said at a chapter's name clip
+    /// in order, give the chapter in place of the generic name `bookName`:
+    /// the shortest run of the first sentences, of no more than
+    /// `longestName` words, that says more than a number. Nil when the
+    /// first sentences say no more than the book's name did, or take more
+    /// than `longestName` words to say it; the book's name then stays.
+    ///
+    /// The run is joined with spaces and a full stop that ends it is left
+    /// out, since a heading is no sentence ("Chapter 3. The Storm").
+    /// - Parameter language: the book's `dc:language`, for the words a
+    ///   number is spoken in (see `isGeneric(_:language:)`).
+    package static func heardName(from sentences: [TranscriptSentence], language: String?) -> String? {
+        let words = Words.known(for: language)
+        var name = ""
+        var wordCount = 0
+        for sentence in sentences {
+            wordCount += sentence.wordCount
+            guard wordCount <= longestName else { return nil }
+            name = name.isEmpty ? sentence.text : name + " " + sentence.text
+            if !isNumberOnly(name, words: words, numberWordsStandAlone: true) {
+                return withoutClosingFullStop(name)
+            }
+        }
+        return nil
+    }
+
+    /// `name` without the single full stop that ends it, if it has one
+    /// ("The Storm." and "The Storm", but "Wait..." stays).
+    private static func withoutClosingFullStop(_ name: String) -> String {
+        guard name.hasSuffix("."), !name.hasSuffix("..") else { return name }
+        return String(name.dropLast()).trimmingCharacters(in: .whitespaces)
+    }
+}
