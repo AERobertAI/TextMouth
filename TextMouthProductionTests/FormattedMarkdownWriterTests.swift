@@ -254,6 +254,20 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         XCTAssertEqual(body(plain.page), "<ol><li>" + block(0, "First") + "</li><li>" + block(1, "Second") + "</li></ol>")
     }
 
+    /// An item with nothing to show, which CommonMark allows (`2.` alone),
+    /// is left out as its empty text is, and the item after it still says
+    /// its own number: the page would otherwise number it, and every item
+    /// after it, one short.
+    func testAnItemWithNothingToShowKeepsTheNumbersAfterIt() throws {
+        let made = try written("1. One\n2.\n3. Three\n4. Four")
+        XCTAssertEqual(made.chapter.text, "One\n\nThree\n\nFour")
+        XCTAssertEqual(
+            body(made.page),
+            "<ol><li>" + block(0, "One") + "</li><li value=\"3\">" + block(1, "Three") + "</li><li>"
+                + block(2, "Four") + "</li></ol>"
+        )
+    }
+
     /// A task's box is a checkbox nobody can change, named by the task's
     /// own words, so the page adds no word of its own.
     func testATaskListHasItsBoxes() throws {

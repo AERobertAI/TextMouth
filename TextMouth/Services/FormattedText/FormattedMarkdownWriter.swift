@@ -241,8 +241,10 @@ enum FormattedMarkdownWriter {
             var isOrdered: Bool
             /// The number of its next item, written or not.
             var nextNumber: Int
-            /// Whether an item of it has been written.
-            var hasItem = false
+            /// The number the page gives the next item written without a
+            /// `value`: 1 for an `ol`'s first item, then one past the item
+            /// written last.
+            var shownNumber = 1
         }
 
         /// The lists being written, innermost last.
@@ -361,15 +363,17 @@ enum FormattedMarkdownWriter {
         }
 
         /// The attribute that numbers the item about to be written, with
-        /// the space before it, or nothing: only the first item written of
-        /// a numbered list says its number, and only when it is not 1 (the
-        /// list starts elsewhere, or the window cut its first items); the
-        /// items after it count on from it. The item is counted.
+        /// the space before it, or nothing: an item of a numbered list says
+        /// its number only where the page would give it another, which is
+        /// where the list starts elsewhere than 1, or items before it were
+        /// left out (cut off by the window, or holding nothing to show, as
+        /// an empty item does); the items after it count on from it. The
+        /// item is counted.
         private mutating func itemNumber() -> String {
             guard let list = lists.last else { return "" }
             lists[lists.count - 1].nextNumber += 1
-            lists[lists.count - 1].hasItem = true
-            guard list.isOrdered, !list.hasItem, list.nextNumber != 1 else { return "" }
+            lists[lists.count - 1].shownNumber = list.nextNumber + 1
+            guard list.isOrdered, list.nextNumber != list.shownNumber else { return "" }
             return " value=\"\(list.nextNumber)\"" // l10n: no (markup)
         }
 
