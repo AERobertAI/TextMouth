@@ -812,9 +812,6 @@ extension LibraryViewModel {
         originalURL: URL,
         request: ImportRequest = ImportRequest()
     ) {
-        // VoiceOver hears the end of an import that ran long (FR10), and how
-        // the naming of a talking book's chapters went (FMT63).
-        importProgress.end(.book, chapterNaming: imported.chapterNaming)
         let book = imported.book
         // Without an original to offer, a later duplicate answer cannot
         // delete it either.
@@ -836,6 +833,13 @@ extension LibraryViewModel {
         if let announcement {
             presentImportMessage(announcement, title: ImportProgressWording.bookImportedTitle)
         }
+        // VoiceOver hears the end of an import that ran long (FR10), and how
+        // the naming of a talking book's chapters went (FMT63), but the
+        // naming only of a book that is kept: a duplicate's new copy is asked
+        // about, and may be discarded, with the old copy staying, so what
+        // its chapters were named says nothing true (B60).
+        let isDuplicate = duplicateMatch(for: book) != nil
+        importProgress.end(.book, chapterNaming: isDuplicate ? nil : imported.chapterNaming)
         addImportedBooksToReadingList([book], request: request)
         finishAddedBook(book, originalURL: deletableOriginal, request: request)
     }

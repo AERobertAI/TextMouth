@@ -373,6 +373,37 @@ final class ImportProgressTests: XCTestCase {
         XCTAssertEqual(progress.state.details(at: Date(timeIntervalSince1970: 0)), ["Cancelling now..."])
     }
 
+    /// The word that Cancel stopped the naming of a talking book's chapters
+    /// is said of a book that is kept, never of a duplicate, whose new copy
+    /// is asked about and may be discarded, the old copy staying (B60).
+    func testACancelledNamingIsSaidOnlyOfABookThatIsKept() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        addTeardownBlock { sandbox.restore() }
+        let words = "Naming the chapters was cancelled. The book keeps its own chapter names."
+
+        /// What VoiceOver hears as `imported` is completed in a library that holds `existing`, after Cancel.
+        func announcements(importing imported: Book, among existing: [Book]) -> [String] {
+            let library = LibraryViewModel(initializeServices: false)
+            library.library = Library(books: existing)
+            library.importProgress.showBook("Harbour Talks.zip")
+            library.importProgress.cancel()
+            var done = ImportedBook(book: imported)
+            done.chapterNaming = ChapterNamingReport(named: 0, heard: 3, wasCancelled: true)
+            // The original is a folder's, which no import deletes.
+            done.isFromFolder = true
+            return recordingAnnouncements {
+                library.completeSingleImportedBook(done, originalURL: URL(fileURLWithPath: "/Users/reader/Harbour Talks.zip"))
+            }.announcements.map(\.message)
+        }
+
+        let existing = Book(title: "Harbour Talks", format: .audio, filePath: "/Users/reader/old", md5Hash: "same")
+        let copy = Book(title: "Harbour Talks", format: .audio, filePath: "/Users/reader/new", md5Hash: "same")
+        let other = Book(title: "Harbour Talks", format: .audio, filePath: "/Users/reader/new", md5Hash: "other")
+
+        XCTAssertTrue(announcements(importing: other, among: [existing]).contains(words), "a book that is kept hears it")
+        XCTAssertFalse(announcements(importing: copy, among: [existing]).contains(words), "a duplicate's copy is not kept as it stands")
+    }
+
     // MARK: - Imports Waiting
 
     /// The imports queued behind the one shown are counted under it, and
