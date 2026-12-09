@@ -17,8 +17,10 @@ import Foundation
 ///   numeral, or in words ("Chapter Three").
 ///
 /// Anything else is a name, which the import leaves as the book gave it: a
-/// number in words alone ("Seven"), an ordinal ("The First"), a date, a
-/// label without a number ("Prologue" is no label, nor is "Part"). The word
+/// number in words alone ("Seven"), an ordinal ("The First"), a date or a
+/// year ("1999"), a label without its number ("Part"), and any other word
+/// ("Prologue"). What the narrator says is read more loosely, a number in
+/// words alone or a label alone saying nothing more (`heardName`). The word
 /// lists are short and kept here, one table for each language the book may
 /// be in; English is always among them, since a book in any language may
 /// number its chapters in English, and so is the interface language's word
