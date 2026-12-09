@@ -1,0 +1,167 @@
+import Foundation
+
+// MARK: - What the Reading Walk Tells of a Chapter (FR78's phase 3)
+
+/// A block or an inline span of a Markdown text that the reading walk
+/// (`PlainTextExtractor`) tells its observer of: what the formatted Book
+/// content shows as a list, a table, emphasis, code, or a quotation.
+///
+/// Raw HTML is no element: the walk reads only TextMouth's own markers in
+/// it, and writes none of it, so none of it reaches an observer. A thematic
+/// break, which holds nothing, is none either.
+package enum MarkdownWalkElement: Equatable, Sendable {
+    /// A paragraph.
+    case paragraph
+    /// A heading of `level` 1 to 6.
+    case heading(level: Int)
+    /// Fenced or indented code.
+    case codeBlock
+    /// A block quote.
+    case blockQuote
+    /// A list, which numbers its items from `start` when `ordered`.
+    case list(ordered: Bool, start: Int)
+    /// A list's item; `task` is nil for a plain item, and for a task says
+    /// whether its box is checked.
+    case listItem(task: Bool?)
+    /// A table.
+    case table
+    /// A table's row: its header row, or a row of its body.
+    case tableRow(isHeader: Bool)
+    /// A cell of a row, with how many columns and rows it takes
+    /// (`MarkdownNode.tableCellSpan`: 0 on a side another cell covers).
+    case tableCell(columns: Int, rows: Int)
+    /// Emphasized text.
+    case emphasis
+    /// Strongly emphasized text.
+    case strong
+    /// Struck-through text.
+    case strikethrough
+    /// Code inside a line.
+    case inlineCode
+    /// A link, with its destination when it names one.
+    case link(destination: String?)
+    /// A picture, whose text is its alternative text, with its source when
+    /// it names one.
+    case image(destination: String?)
+
+    /// The element `node` is, or nil for a node that is none: a text, a
+    /// break, raw HTML, the document, and what the walk reads only as what
+    /// it holds.
+    init?(_ node: MarkdownNode) {
+        switch node.kind {
+        case .paragraph: self = .paragraph
+        case .heading: self = .heading(level: node.headingLevel)
+        case .codeBlock: self = .codeBlock
+        case .blockQuote: self = .blockQuote
+        case .list: self = .list(ordered: node.isOrderedList, start: node.listStart)
+        case .listItem: self = .listItem(task: node.isTaskListItem ? node.isCheckedTask : nil)
+        case .table: self = .table
+        case .tableHeader: self = .tableRow(isHeader: true)
+        case .tableRow: self = .tableRow(isHeader: false)
+        case .tableCell:
+            let span = node.tableCellSpan
+            self = .tableCell(columns: span.columns, rows: span.rows)
+        case .emphasis: self = .emphasis
+        case .strong: self = .strong
+        case .strikethrough: self = .strikethrough
+        case .inlineCode: self = .inlineCode
+        case .link: self = .link(destination: node.destination)
+        case .image: self = .image(destination: node.destination)
+        case .document, .htmlBlock, .thematicBreak, .text, .softBreak, .lineBreak, .inlineHTML, .inlineAttributes,
+             .other:
+            return nil
+        }
+    }
+
+    /// Whether the element is a block whose text is its own: a paragraph, a
+    /// heading, code, or a table's cell. Every run of the book's text
+    /// stands inside one, and none holds another.
+    package var isTextBlock: Bool {
+        switch self {
+        case .paragraph, .heading, .codeBlock, .tableCell: return true
+        case .blockQuote, .list, .listItem, .table, .tableRow, .emphasis, .strong, .strikethrough, .inlineCode, .link,
+             .image:
+            return false
+        }
+    }
+}
+
+/// Who the reading walk tells of a chapter's elements and text runs, as it
+/// writes the reading text. The calls come in reading order, and every
+/// `open` is followed, after what the element holds, by one `close`.
+///
+/// An observer only listens: the walk reads nothing back from it, so the
+/// reading text is the same with one as without.
+package protocol MarkdownWalkObserver: AnyObject {
+    /// An element begins.
+    func open(_ element: MarkdownWalkElement)
+    /// The element opened last, and not yet closed, ends.
+    func close()
+    /// A run of the book's text was written at `range`, in UTF-16 offsets
+    /// of the walk's reading text before its ends are trimmed. What the
+    /// walk writes between blocks and cells to keep them apart is no run.
+    func text(_ range: Range<Int>)
+}
+
+// MARK: - A Chapter's Structure
+
+/// The structure of a chapter's Markdown as the reading walk met it: its
+/// elements, and where each run of the book's text stands in the chapter's
+/// reading text. With the reading text itself it is all the formatted Book
+/// content needs to write the chapter's lists, tables, emphasis, code, and
+/// quotations, since every character it shows is taken from the reading
+/// text at these offsets.
+package struct MarkdownStructure: Equatable, Sendable {
+    /// One step of the walk.
+    package enum Event: Equatable, Sendable {
+        /// An element begins.
+        case open(MarkdownWalkElement)
+        /// The element opened last, and not yet closed, ends.
+        case close
+        /// A run of the book's text, at UTF-16 offsets of the chapter's
+        /// reading text (`Chapter.text`), never empty.
+        case text(Range<Int>)
+    }
+
+    /// The walk's steps, in reading order.
+    package var events: [Event]
+
+    /// A structure of `events`.
+    package init(events: [Event]) {
+        self.events = events
+    }
+}
+
+/// The observer that keeps what the walk tells it, for `MarkdownStructure`.
+final class MarkdownStructureRecorder: MarkdownWalkObserver {
+    /// The steps so far, their text runs in the walk's untrimmed offsets.
+    private var events: [MarkdownStructure.Event] = []
+
+    func open(_ element: MarkdownWalkElement) {
+        events.append(.open(element))
+    }
+
+    func close() {
+        events.append(.close)
+    }
+
+    func text(_ range: Range<Int>) {
+        events.append(.text(range))
+    }
+
+    /// The structure in the chapter's own offsets. The chapter's text is
+    /// the walk's with the white space at its ends trimmed
+    /// (`MarkdownDocParser.readChapter`), so each run moves back by
+    /// `prefix`, the units trimmed from the start, and is cut to the
+    /// `textLength` units that are left; a run of trimmed white space
+    /// alone is dropped.
+    func structure(trimmingPrefix prefix: Int, textLength: Int) -> MarkdownStructure {
+        let kept = 0..<textLength
+        return MarkdownStructure(events: events.compactMap { event in
+            guard case .text(let range) = event else { return event }
+            let lower = min(max(range.lowerBound - prefix, kept.lowerBound), kept.upperBound)
+            let upper = min(max(range.upperBound - prefix, lower), kept.upperBound)
+            return upper > lower ? .text(lower..<upper) : nil
+        })
+    }
+}
