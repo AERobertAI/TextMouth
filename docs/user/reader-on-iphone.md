@@ -212,3 +212,21 @@ VoiceOver reads it when you reach Go To and doesn't announce it as the place mov
 
 A voice chosen while the book plays or is paused takes effect at once: speech goes on from the start of the word you were at, in the new voice, and if the book was paused, Play starts there.
 The place it reads can be a tenth of a second old, so the new voice may say the word just begun once more.
+
+## An audiobook's speed and pitch
+<!-- id: iphone-audiobook-speed-pitch; keys: Audio Settings, Audio speed, Audio pitch, Book Actions, Reset to Normal Speed and Pitch, Save to Global Settings, FR81; src: TextMouth/Platform/iOS/Views/Reader/PhoneVoiceSheet.swift, TextMouth/Phone/PhoneVoiceModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Services/AudioPitch.swift -->
+
+For an audiobook, Book Actions has Audio Settings where a text book has Voice, and it opens the sheet Audio Settings for This Book.
+The sheet is the Mac's, with the same words (see [Reader windows](reader-windows.md#a-books-own-settings)):
+- Audio speed, which VoiceOver reads as "Audio speed, 1.25 times speed", and Audio pitch under it, "Audio pitch, 1.25 times pitch", each a slider that moves by 0.05 times, the pitch from 0.5 to 2 times.
+  The pitch changes the sound of the recording without changing its speed, and its costs are in [Speed and pitch](reads-audiobooks.md#speed-and-pitch).
+- When this book ends, a row that opens its choices.
+- Save to Global Settings, which makes the book's speed and pitch the defaults of every audiobook without its own, and Reset.
+  Reset stays in its place and is dimmed while the book has no settings of its own.
+  Its words are Reset to Normal Speed and Pitch while both defaults are normal, and Reset to Global Settings once either is another.
+- A slider says its new value once, as VoiceOver reads it, and the sheet adds nothing to it.
+  Save to Global Settings and Reset say what they did.
+- The reader's own Speed control, which VoiceOver reads as "Audio speed, 1.25 times speed", moves the speed only; the pitch is set in this sheet.
+
+The defaults are in Settings, under Audiobooks, after End of Book (see [Settings](settings.md#audiobooks)).
+An audiobook's pitch never reaches the voice that speaks Where Am I?.

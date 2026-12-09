@@ -37,9 +37,14 @@ Its MOVE_SHEET_SHOWN line tells of the Move to Folder or Move to Library sheet a
 Its LIBRARY_ROWS_KEPT line tells, when library.json is read, how many of its rows need a newer TextMouth and are kept as they are, and its ASYNC_TIME_LIMIT line of an audio read that passed its limit and was abandoned, naming no file or title.
 
 ## Playback events in the debug log
-<!-- id: playback-events-debug-log; keys: stalled player, memory guard, sound effects; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Services/SoundEffectService.swift -->
+<!-- id: playback-events-debug-log; keys: stalled player, memory guard, sound effects, pitch; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Services/SoundEffectService.swift -->
 
-The debug log names these playback events: AUDIO_PLAYBACK_STALLED (a player whose time stopped moving), AUDIO_MEMORY_RUNAWAY (the memory guard stopping playback or quitting), and SOUND_EFFECT_STUCK (sounds dropped behind one that didn't start).
+The debug log names these playback events:
+- AUDIO_PLAYBACK_STALLED, a player whose time stopped moving;
+- AUDIO_MEMORY_RUNAWAY, the memory guard stopping playback or quitting;
+- SOUND_EFFECT_STUCK, sounds dropped behind one that didn't start;
+- AUDIO_PITCH_BYPASSED, an audiobook set to a pitch other than 1 that plays at its own pitch, because the Mac has no unit to shift pitch with or the unit could not be set up for the recording;
+- AUDIO_PITCH_FAULTS, written once when the shifting of an audiobook's pitch ends having met failures: a slice it could not shift (heard at its own pitch), or one it could not fetch (heard as silence), with the counts.
 
 ## textmouth_timer.log, the sleep timer's log
 <!-- id: textmouth-timer-log-sleep-timer; keys: sleep timer, timer log; src: TextMouth/Base/DiagnosticLog.swift -->
