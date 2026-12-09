@@ -115,6 +115,29 @@ final class EBrailleImportTests: XCTestCase {
         }
     }
 
+    /// The note under Book Information's Braille Code pop-up of an eBraille
+    /// book whose grade was guessed says the grade was guessed and to choose
+    /// another grade, never a BRF's advice to choose Unified English Braille,
+    /// which the book is read in already. A BRF's guess keeps its own note.
+    @MainActor
+    func testAGuessedGradeSaysToChooseAnotherGrade() throws {
+        let source = try Fixtures.archive(try files(table: grade2, systems: ["UEB"]), named: "Guess Note.ebrl", for: self)
+        let book = try imported(source).book
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [book])
+
+        let model = BrailleCodeChoiceModel(book: book, library: library)
+
+        XCTAssertEqual(book.brailleTableOrigin, .guessed)
+        XCTAssertEqual(
+            model.guessNote,
+            "The book names its braille code but not its grade, so the grade was guessed. "
+                + "If it reads wrongly, choose another grade in Braille Code."
+        )
+        let brf = FileManager.default.temporaryDirectory.appendingPathComponent("Ledger.brf")
+        XCTAssertEqual(BrailleCodeWording.guessedRecovery(forBookAt: brf), BrailleCodeWording.guessedRecovery)
+    }
+
     /// A package that names no braille system at all is read with the Braille
     /// setting's table, which is not a guess.
     func testAPackageNamingNoSystemIsReadWithTheSetting() throws {

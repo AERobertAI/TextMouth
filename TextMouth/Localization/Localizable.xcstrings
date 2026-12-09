@@ -114529,6 +114529,18 @@
         }
       }
     },
+    "brailleCode.guessedGradeRecovery" : {
+      "comment" : "Text of Book Information's braille code row. What Book Information says under the pop-up of an eBraille book (a braille book format) whose grade the import guessed: the book names its braille code but not its grade (how far its braille is contracted), so TextMouth guessed it. Plain and short, so VoiceOver and a braille display read it as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The book names its braille code but not its grade, so the grade was guessed. If it reads wrongly, choose another grade in Braille Code."
+          }
+        }
+      }
+    },
     "brailleCode.guessedRecovery" : {
       "comment" : "Text of Speak Info, Book Information's braille code and text encoding rows, and the re-read alerts. What Book Information says under the pop-up of a book whose code the import guessed: where the code came from, how to correct it, and how to keep it. Plain and short, so VoiceOver and a braille display read it as it is.",
       "extractionState" : "manual",

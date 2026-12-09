@@ -151,6 +151,25 @@ enum BrailleCodeWording {
         // Translators: Text of Speak Info, Book Information's braille code and text encoding rows, and the re-read alerts. What Book Information says under the pop-up of a book whose code the import guessed: where the code came from, how to correct it, and how to keep it. Plain and short, so VoiceOver and a braille display read it as it is.
         InterfaceText.line("brailleCode.guessedRecovery", "Guessed from the book's braille. If it reads wrongly, choose Unified English Braille in Braille Code.")
     }
+
+    /// What Book Information says under the pop-up of an eBraille book
+    /// (FMT40) whose grade the import guessed: the book names its braille
+    /// code but not how far it is contracted (`EBrailleTableChoice`), so the
+    /// way to correct it is another grade, not `guessedRecovery`'s Unified
+    /// English Braille, which such a book may be read in already. Plain and
+    /// short, as that note is.
+    static var guessedGradeRecovery: String {
+        // Translators: Text of Book Information's braille code row. What Book Information says under the pop-up of an eBraille book (a braille book format) whose grade the import guessed: the book names its braille code but not its grade (how far its braille is contracted), so TextMouth guessed it. Plain and short, so VoiceOver and a braille display read it as it is.
+        InterfaceText.line("brailleCode.guessedGradeRecovery", "The book names its braille code but not its grade, so the grade was guessed. If it reads wrongly, choose another grade in Braille Code.")
+    }
+
+    /// The note under the pop-up of the braille book whose file is at
+    /// `bookFile`, when the import guessed its code: an eBraille book's grade
+    /// was guessed (`guessedGradeRecovery`), any other braille book's code
+    /// (`guessedRecovery`).
+    static func guessedRecovery(forBookAt bookFile: URL) -> String {
+        BrailleBookReader.isEBraille(bookFile) ? guessedGradeRecovery : guessedRecovery
+    }
     /// The label of the button under that note that keeps the guessed code
     /// (a pop-up cannot be asked for the choice already selected), and what
     /// it does.
