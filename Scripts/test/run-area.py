@@ -27,7 +27,8 @@ file. Afterwards it prints one fact per line, in plain words:
   2. each failed test:    FAILED FooTests.testBar at File.swift:123: message
   3. each compile error:  ERROR File.swift:12: message (20 at most, then "and N more");
   4. each Swift warning, by make check's rule (Scripts/agents/swift_warnings.py),
-     once: WARNING Folder/File.swift:12: message, the path from the repository's top;
+     once: WARNING Folder/File.swift:12: message, the path from the repository's
+     top (a file outside it, such as a package's, keeps its whole path);
   5. a CRASH line when the log shows the test host crashed or restarted;
   6. the log's path;
   7. the last line: PASSED or FAILED, then the elapsed time.
@@ -630,7 +631,7 @@ _LOG_WARNING = _LOG_PASS + """\
 <unknown>:0: warning: the compiler ignored an option
 /work/TextMouth/TextMouthProductionTests/FooTests.swift:12:5: warning: -[TextMouthProductionTests.FooTests testBar] : \
 Thread running at User-interactive quality-of-service class waiting on a lower QoS thread running at Default quality-of-service class.
-printed by a test <unknown>:0: warning: no line of its own
+printed by a test\u2028<unknown>:0: warning: no line of its own
 """
 # A board message that quotes a warning, which the wrapper copied into a passing run's log.
 _LOG_BOARD_QUOTES_A_WARNING = """\
