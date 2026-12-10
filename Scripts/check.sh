@@ -61,7 +61,9 @@
 # "<unknown>:0: warning: -[Module.Class testMethod] : Thread running at
 # User-interactive quality-of-service class waiting on a lower QoS thread":
 # the Thread Performance Checker's and XCTest's other runtime issues. Step 4
-# reports how many there were, by test class, without failing on them.
+# reports how many there were, by test class, without failing on them. The
+# rule is Scripts/agents/swift_warnings.py's, which the build train and the
+# GitHub runner read their logs with too, so no reader can drift from it.
 #
 # Both builds start from scratch, because xcodebuild reports a file's
 # warnings only when it compiles that file. Before step 3 the gate removes
@@ -181,13 +183,9 @@ readonly MAC_BRAILLE_PACK_LIMIT_BYTES=100000
 # iPhone app's limits) read them here.
 readonly APP_SIZE_WARNING_MB=30
 readonly APP_SIZE_LIMIT_MB=40
-# A line in which the Swift compiler reports a warning (see the header).
-readonly SWIFT_WARNING_PATTERN='^(.+\.swift:[0-9]+:[0-9]+|<unknown>:0): warning: '
-# A warning XCTest reports while a test runs (see the header): after
-# "warning: " it names the test, "-[Module.Class testMethod] : ". It may
-# begin "<unknown>:0:" as the compiler's own warnings do, so the Swift
-# warnings are found with this pattern's lines left out.
-readonly XCTEST_RUNTIME_WARNING_PATTERN=': warning: -\[[^] ]+ [^]]+\] : '
+# The one reader of a build log's Swift warnings and XCTest's runtime warnings
+# (see the header), shared with the build train and the GitHub runner (TL56).
+readonly SWIFT_WARNINGS_TOOL="Scripts/agents/swift_warnings.py"
 # How many warnings a step that fails on them names.
 readonly WARNINGS_NAMED=5
 
@@ -475,25 +473,23 @@ remove_earlier_builds() {
 # the build first reported it, with the repository root left off its path.
 # A Release build compiles every file once for each architecture, so the
 # same warning can appear twice. XCTest's runtime warnings are left out.
+# The rule is SWIFT_WARNINGS_TOOL's; its exit status is the tool's, so a
+# caller can tell a log with no warning from a log the tool could not read.
 swift_warnings() {
-  local line
-  grep -E "$SWIFT_WARNING_PATTERN" "$1" 2>/dev/null |
-    grep -v -E "$XCTEST_RUNTIME_WARNING_PATTERN" |
-    awk '!seen[$0]++' |
-    while IFS= read -r line; do
-      printf '%s\n' "${line#"$ROOT/"}"
-    done
+  python3 -I -B "$SWIFT_WARNINGS_TOOL" --root "$ROOT" "$1"
 }
 
 # report_xctest_runtime_warnings <log>: says how many warnings XCTest
 # reported while the tests in <log> ran, each counted once, and how many
 # came from each test class, most first. They are not Swift warnings, so
 # they never fail the gate; the report keeps them from passing unseen.
+# A log the reader cannot read fails the gate, as it would a step later.
 report_xctest_runtime_warnings() {
   local log=$1 warnings count
   (( dry_run )) && return 0
   [[ -f $log ]] || return 0
-  warnings=$(grep -E "$XCTEST_RUNTIME_WARNING_PATTERN" "$log" 2>/dev/null | awk '!seen[$0]++')
+  warnings=$(python3 -I -B "$SWIFT_WARNINGS_TOOL" --runtime "$log") ||
+    fail "step $step_number of $STEP_COUNT ($step_title): $SWIFT_WARNINGS_TOOL could not read XCTest's runtime warnings in $log"
   [[ -n $warnings ]] || return 0
   count=$(grep -c '' <<<"$warnings")
   detail "$(count_of "$count" "runtime warning") from XCTest in $log, which are not Swift warnings and do not fail the gate, by test class:"
@@ -504,7 +500,9 @@ report_xctest_runtime_warnings() {
 
 # require_no_swift_warnings <log>: says that the current step's build log
 # holds no Swift warning, or fails the gate with their number and the first
-# few of them. A missing log fails too, since its warnings cannot be known.
+# few of them. A missing log fails too, since its warnings cannot be known,
+# and so does a log the shared reader fails on: a broken reader that printed
+# nothing must never read as a build with no warning.
 require_no_swift_warnings() {
   local log=$1 warnings count
   if (( dry_run )); then
@@ -513,7 +511,8 @@ require_no_swift_warnings() {
   fi
   [[ -f $log ]] ||
     fail "step $step_number of $STEP_COUNT ($step_title): $log is missing, so the build's Swift warnings are unknown"
-  warnings=$(swift_warnings "$log")
+  warnings=$(swift_warnings "$log") ||
+    fail "step $step_number of $STEP_COUNT ($step_title): $SWIFT_WARNINGS_TOOL could not read $log, so the build's Swift warnings are unknown"
   if [[ -z $warnings ]]; then
     detail "no Swift warnings in $log"
     return 0

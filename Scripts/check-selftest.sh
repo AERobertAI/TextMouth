@@ -554,13 +554,15 @@ write_fixtures() {
 }
 
 # begin_case <description>: starts a case in a fresh sandbox that holds a copy
-# of check.sh and the committed Package.resolved.
+# of check.sh, of the shared reader of Swift warnings it runs, and of the
+# committed Package.resolved.
 begin_case() {
   case_name=$1
   case_problems=""
   sandbox="$WORK/case-$(( passed + failed + 1 ))"
-  mkdir -p "$sandbox/Scripts" "$sandbox/$(dirname "$RESOLVED")"
+  mkdir -p "$sandbox/Scripts/agents" "$sandbox/$(dirname "$RESOLVED")"
   cp "$ROOT/Scripts/check.sh" "$sandbox/Scripts/check.sh"
+  cp "$ROOT/Scripts/agents/swift_warnings.py" "$sandbox/Scripts/agents/swift_warnings.py"
   mkdir -p "$sandbox/Scripts/ios"
   cp "$IOS_SIZE_STUB" "$sandbox/Scripts/ios/app-size.py"
   cp "$ROOT/$RESOLVED" "$sandbox/$RESOLVED"
@@ -1391,6 +1393,16 @@ real_run_cases() {
   expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
   refute_report "left by an earlier build"
   expect_verdict "check: FAILED: step 3 of 4 (build the Release app): build/xcodebuild-Release.log is missing, so the build's Swift warnings are unknown"
+  end_case
+
+  begin_case "a Swift warning reader that fails fails the gate, never reading as a build with no warning"
+  # The sandbox's copy of the shared reader fails as a broken one would: it prints nothing and exits 1.
+  printf 'import sys\nsys.exit(1)\n' > "$sandbox/Scripts/agents/swift_warnings.py"
+  run_gate
+  expect_status 1
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
+  refute_report "no Swift warnings in build/xcodebuild-Release.log"
+  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): Scripts/agents/swift_warnings.py could not read build/xcodebuild-Release.log, so the build's Swift warnings are unknown"
   end_case
 
   begin_case "a run removes earlier builds' compiled code before building and keeps the package checkouts"
