@@ -63,12 +63,11 @@ set_activity() {
 }
 
 # release: frees the slot this wrapper holds, if any, and sets the agent idle.
-# It removes the slot's folder only while the pid file there still names this
-# wrapper (TL58): a build that ran past STALE_SECONDS may have had its slot
-# taken back as hung, and another holder may have taken it since, whose folder
-# it now is, with that holder's pid or, for a moment, none.
+# The slot's folder goes only while its pid file still names this wrapper
+# (release_slot, TL58): a build that ran past STALE_SECONDS may have had its
+# slot taken back as hung, and taken by another holder since.
 release() {
-  [ -n "$held" ] && [ "$(slot_owner "$held")" = "$$" ] && remove_slot "$held"
+  [ -n "$held" ] && release_slot "$held"
   held=""
   if [ -n "$building" ]; then
     building=""
