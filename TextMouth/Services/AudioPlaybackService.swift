@@ -1033,8 +1033,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         followingFile = nil
         rolledOnIntoLoadedFile = false
         // A player let go of goes on rendering its items through their
-        // taps, so each tap leaves its item's mix before the player goes.
-        letGoOfPitchTaps()
+        // taps, so each tap is taken out of its item's mix.
+        Self.takePitchTaps(outOf: forgetEveryPitchTap())
         player = nil
         playerItem = nil
         loadedURL = nil
@@ -1052,9 +1052,10 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// `releasePlayer()` lets go of one, but without calling into it on the
     /// main thread (B07). A player stuck behind the system's audio can block
     /// whatever calls into it, its pause, its rate, its observers' removal,
-    /// its items' mixes, even its release, so all of that is done on a queue
-    /// of its own (`letGo(of:then:)`), which alone waits should the player
-    /// never answer. The main thread only forgets it; the next play builds a
+    /// even its release, so all of that is done on a queue of its own
+    /// (`letGo(of:then:)`), which alone waits should the player never
+    /// answer. The main thread only forgets it, and takes its items' pitch
+    /// taps out of their mixes once it has answered; the next play builds a
     /// fresh player.
     private func letGoOfPlayerOffTheMainThread() {
         guard let stuckPlayer = player else {
@@ -1067,7 +1068,9 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             observations: [
                 playerStatusObservation, itemStatusObservation, followingItemStatusObservation, arrivalObservation,
             ].compactMap { $0 },
-            tappedItems: pitchTaps.compactMap(\.item)
+            // Forgotten here, so the bookkeeping below has no tap to take
+            // out: the queue takes them out once the player answers.
+            tappedItems: forgetEveryPitchTap()
         )
         timeObserver = nil
         playerStatusObservation = nil
@@ -1075,9 +1078,6 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         followingItemStatusObservation = nil
         arrivalObservation = nil
         player = nil
-        // The taps leave their items' mixes on the stuck player's queue, so
-        // the bookkeeping below finds none to take out here.
-        pitchTaps.removeAll()
         // A tick still on its way from the stuck player's observer is turned
         // away, as an earlier player's ticks are.
         timeObserverGeneration += 1
@@ -1088,7 +1088,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
 
     /// A player let go of because it may have stopped responding, with the
     /// observations that call into it when removed, and the items whose
-    /// mixes hold a pitch tap (`letGoOfPitchTaps()`).
+    /// mixes hold a pitch tap (`takePitchTaps(outOf:)`).
     private struct StuckPlayer {
         let player: AVQueuePlayer
         let timeObserver: Any?
@@ -1100,9 +1100,10 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// main thread never waits for one.
     private static let stuckPlayerQueue = DispatchQueue(label: "TextMouth.audio.stuckPlayers", qos: .utility)
 
-    /// Remove `stuck`'s observations, pause it, take its items' pitch taps
-    /// out of their mixes, and release it, all on `stuckPlayerQueue`, then
-    /// call `done` there with whether that was the main thread.
+    /// Remove `stuck`'s observations, pause it, and release it, all on
+    /// `stuckPlayerQueue`, then call `done` there with whether that was the
+    /// main thread. Once it has answered its pause, its items' pitch taps
+    /// are taken out of their mixes (`takePitchTaps(outOf:)`).
     private static func letGo(of stuck: StuckPlayer, then done: (@Sendable (_ onMainThread: Bool) -> Void)?) {
         // The lock carries `stuck` across whole and is emptied on the queue,
         // so from then on the queue alone holds the player: its unchecked
@@ -1119,9 +1120,9 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                     taken.player.removeTimeObserver(observer)
                 }
                 taken.player.pause()
-                // As `letGoOfPitchTaps()` does for a player let go of on the
-                // main thread.
-                taken.tappedItems.forEach { $0.audioMix = nil }
+                // The player has answered, so its items' mixes may be
+                // changed without waiting on it.
+                Self.takePitchTaps(outOf: taken.tappedItems)
             }
             done?(Thread.isMainThread)
         }
@@ -1451,21 +1452,35 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         pitchTaps.removeAll { $0.item == nil || $0.item === leaving }
     }
 
-    /// Takes every pitch tap out of its item's audio mix, then forgets it,
-    /// as the player is let go of (FR81). A player let go of goes on
-    /// rendering the items still in its queue through their taps: measured
-    /// on December 10, 2026, a paused player let go of called its item's tap
-    /// for 5.5 seconds more and never unprepared it in the 12 seconds
-    /// watched, so the tap kept its time-pitch unit and buffers for as long
-    /// as AVFoundation kept the item. Out of the mix, the tap is unprepared
-    /// within 50 ms, and its finalize frees the unit once nothing holds it.
-    /// An item taken off the queue needs none of this: leaving the queue
-    /// ends its rendering (`forgetPitchTaps(of:)`).
-    private func letGoOfPitchTaps() {
-        for entry in pitchTaps {
-            entry.item?.audioMix = nil
+    /// Forgets every pitch tap, as the player is let go of, and returns the
+    /// items whose mixes hold them, for `takePitchTaps(outOf:)`.
+    private func forgetEveryPitchTap() -> [AVPlayerItem] {
+        defer { pitchTaps.removeAll() }
+        return pitchTaps.compactMap(\.item)
+    }
+
+    /// Takes the pitch tap out of each of `items`' audio mixes, as their
+    /// player is let go of (FR81). A player let go of goes on rendering the
+    /// items still in its queue through their taps: measured on December 10,
+    /// 2026, a paused player let go of called its item's tap for 5.5 seconds
+    /// more and never unprepared it in the 12 seconds watched, so the tap
+    /// kept its time-pitch unit and buffers for as long as AVFoundation kept
+    /// the item. With its mix cleared, the tap was unprepared about 50 ms
+    /// later, and finalized once nothing else held it. Taking the items off
+    /// the queue unprepared their taps as quickly, so an item that leaves
+    /// the queue needs none of this (`forgetPitchTaps(of:)`).
+    ///
+    /// An item's mix may be changed only on the main actor, and a player is
+    /// also let go of elsewhere, by the service's deinit and on the stuck
+    /// players' queue, so the change waits for the main actor, which holds
+    /// the items until then.
+    private static func takePitchTaps(outOf items: [AVPlayerItem]) {
+        guard !items.isEmpty else { return }
+        Task { @MainActor in
+            for item in items {
+                item.audioMix = nil
+            }
         }
-        pitchTaps.removeAll()
     }
 
     /// A pitch tap and the item whose audio mix holds it, or is about to.
