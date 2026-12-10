@@ -27,9 +27,10 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 # Importing a sibling module must leave no __pycache__ folder in the repository (set before the import below).
 sys.dont_write_bytecode = True
-# The reader of a retried test's tries lives beside the agents' scripts; this folder's scripts run
-# with `python3 -I`, which leaves their own folder out of the path, so it is added by location.
+# The reader of a retried test's tries, and make check's rule for Swift warnings, live beside the agents' scripts; this
+# folder's scripts run with `python3 -I`, which leaves their own folder out of the path, so it is added by location.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agents"))
+import swift_warnings  # noqa: E402
 import test_bundles  # noqa: E402
 import test_tries  # noqa: E402
 
@@ -465,7 +466,6 @@ _COMPILE_ERROR = re.compile(r"^(/.+?\.swift):(\d+):\d+: error: (.*)$")
 # A printed NSError ("error: Error Domain=...") is not one: interleaved output from two processes can leave such a
 # line starting at "error:".
 _BARE_ERROR = re.compile(r"^(?:[\w+.-]+: )?(?:fatal )?error: (?!Error Domain=)(.*)$")
-_WARNING = re.compile(r"^(/.+?\.swift):(\d+):\d+: warning: (.*)$")
 _CRASH = re.compile(r"crashed|Restarting after unexpected exit, crash, or test timeout")
 # The build wrapper copies the agent's unread board messages into the log
 # (bbs.py's describe_message): a header "#2491 finding from a to b, 10:02:11
@@ -475,14 +475,40 @@ _CRASH = re.compile(r"crashed|Restarting after unexpected exit, crash, or test t
 _BOARD_HEADER = re.compile(r"^#\d+(?: \(unread\))? \S+ from \S+ to \S+, ")
 # A line the build wrapper prints itself.
 _WRAPPER_PREFIX = "[build-slot]"
-# Path pieces that mark a warning as not the repository's own.
-_FOREIGN_PATH = ("/DerivedData", "/SourcePackages/", "/.build/", "/checkouts/", "/TextMouth-DerivedData")
 
 
-def _in_repository(path: str, root: Path) -> bool:
-    """True for a source file of this repository (not a package or DerivedData)."""
-    roots = {str(root), os.path.realpath(root)}
-    return any(path.startswith(r + "/") for r in roots) and not any(p in path for p in _FOREIGN_PATH)
+def _without_board_messages(lines):
+    """`lines`, a log's, less the board messages the build wrapper copied into it (_BOARD_HEADER, above): each runs from
+    its header through its indented lines and the blank line after them, and the first other line is xcodebuild's again."""
+    in_board_message = False
+    for line in lines:
+        if _BOARD_HEADER.match(line):
+            in_board_message = True
+            continue
+        if in_board_message:
+            if line.startswith("  ") or not line.strip():
+                continue
+            in_board_message = False
+        yield line
+
+
+def _swift_warnings(text: str, root: Path) -> Tuple[Tuple[str, str, str], ...]:
+    """The Swift warnings in the log `text`, by make check's rule (Scripts/agents/swift_warnings.py, TL59), less those
+    in a board message: each as (path, line, message), with the checkout `root` left off the path, once.
+
+    The rule reads the log as grep does, split at its newlines only, so a line separator a test prints inside a line
+    makes no warning of what follows it; summarize_log's lines, split by splitlines, would. A warning the compiler gives
+    about its own settings has no file: its path is "<unknown>" and its line 0. Two warnings that differ only in their
+    column read alike here, so they are listed once."""
+    found = swift_warnings.in_log("\n".join(_without_board_messages(text.split("\n"))),
+                                  (root, os.path.realpath(root)))
+    parts = []
+    for warning in found:
+        # The location ends at the first ": warning: ": path, line, and column, or "<unknown>:0".
+        location, message = warning.split(": warning: ", 1)
+        path, number = location.rsplit(":", 2)[:2]
+        parts.append((path, number, message.rstrip("\r")))
+    return tuple(dict.fromkeys(parts))
 
 
 def _executed_without_tries(line: str, tests: int, skipped: int, failures: int) -> str:
@@ -501,27 +527,18 @@ def summarize_log(text: str, root: Path) -> Summary:
     none for the run, so there the bundles' totals are added up
     (test_bundles.py). A failed test is named by its "Test Case ... failed"
     line and gets the file, line and message of its first error line. Compile
-    errors and warnings are de-duplicated (xcodebuild prints errors twice).
+    errors are de-duplicated (xcodebuild prints errors twice). The Swift
+    warnings are make check's, by its rule (_swift_warnings).
     """
     executed_line, executed, failures = None, 0, 0
     test_errors: Dict[str, Tuple[str, str, str]] = {}   # "Class.test" -> first (file, line, message)
     failed_order: List[str] = []
     errors: Dict[Tuple[str, str, str], None] = {}
-    warnings: Dict[Tuple[str, str, str], None] = {}
     crash = None
     succeeded = False
     lines = text.splitlines()
-    in_board_message = False   # inside a board message the wrapper copied into the log
-    for line in lines:
-        if _BOARD_HEADER.match(line):
-            in_board_message = True
-            continue
-        if in_board_message:
-            # The message goes on through its indented lines and the blank
-            # line after it; the first other line is xcodebuild's again.
-            if line.startswith("  ") or not line.strip():
-                continue
-            in_board_message = False
+    # A board message the wrapper copied into the log is no xcodebuild output, however it speaks of crashes or results.
+    for line in _without_board_messages(lines):
         match = _EXECUTED.match(line)
         if match:
             executed_line, executed, failures = match.group(1).strip(), int(match.group(2)), int(match.group(3))
@@ -547,11 +564,6 @@ def summarize_log(text: str, root: Path) -> Summary:
         match = _COMPILE_ERROR.match(line)
         if match:
             errors.setdefault((os.path.basename(match.group(1)), match.group(2), match.group(3)))
-            continue
-        match = _WARNING.match(line)
-        if match:
-            if _in_repository(match.group(1), root):
-                warnings.setdefault((os.path.basename(match.group(1)), match.group(2), match.group(3)))
             continue
         match = _BARE_ERROR.match(line)
         if match and not line.startswith("/"):
@@ -582,7 +594,7 @@ def summarize_log(text: str, root: Path) -> Summary:
     failed_tests = tuple((key,) + test_errors.get(key, ("", "", "")) for key in failed_order)
     return Summary(
         executed_line=executed_line, executed=executed, failures=failures, retried=retried,
-        failed_tests=failed_tests, errors=tuple(errors), warnings=tuple(warnings),
+        failed_tests=failed_tests, errors=tuple(errors), warnings=_swift_warnings(text, root),
         crash=crash, succeeded=succeeded,
         tail=tuple(l.strip() for l in lines if l.strip())[-3:])
 
