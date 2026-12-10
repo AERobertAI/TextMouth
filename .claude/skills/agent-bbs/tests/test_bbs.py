@@ -1749,6 +1749,24 @@ class BuildSlotWrapperTests(BoardTestCase):
         self.assertFalse(old.exists())
         self.assertTrue(young.exists(), "a young slot with an empty pid file stays its holder's")
 
+    def test_a_slot_another_holder_took_while_the_command_ran_is_left_to_that_holder(self) -> None:
+        # TL58: a build that runs past the hung limit may have its slot taken back, and taken by another holder, before
+        # it ends; its release then removed that holder's slot. The command plays both: it moves the wrapper's folder
+        # away, as a take-back's rm ends, and makes the other holder's in its place, with its pid written or not yet.
+        for other_pid in (str(os.getpid()), None):
+            with self.subTest(other_pid=other_pid):
+                self.slot_root = self.make_temp_dir() / "slots"
+                taken_back = self.make_temp_dir() / "taken-back"
+                write_pid = f' && echo {other_pid} > "$BUILD_SLOT_ROOT/slot1/pid"' if other_pid else ""
+                result = self.run_wrapper(
+                    "sh", "-c", f'mv "$BUILD_SLOT_ROOT/slot1" "{taken_back}" && mkdir "$BUILD_SLOT_ROOT/slot1"{write_pid}'
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("acquired slot1", result.stderr)
+                slot = self.slot_root / "slot1"
+                self.assertTrue(slot.is_dir(), "the other holder's slot stays")
+                self.assertEqual([path.read_text().strip() for path in slot.iterdir()], [other_pid] if other_pid else [])
+
     def test_without_its_rules_the_wrapper_runs_nothing(self) -> None:
         # A wrapper that cannot take slots by the rules must not run the build unthrottled.
         lone = self.make_temp_dir() / "build-slot-with-bbs.sh"

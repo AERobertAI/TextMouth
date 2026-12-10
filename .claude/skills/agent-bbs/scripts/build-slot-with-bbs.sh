@@ -8,9 +8,10 @@
 # over 40 minutes. build-slot-rules.sh, beside this script, holds those rules,
 # which Scripts/agents/hold-build-slots.sh follows too.
 #
-# This is the orchestrator's build-slot.sh, with the same lock, plus hooks
-# into the agent message board (bbs.py, beside this script). When BBS_AGENT
-# names a registered board agent, the wrapper:
+# It shares the slots with Scripts/agents/hold-build-slots.sh, which holds all
+# three while the build train runs, so that no agent builds beside the train.
+# It also hooks into the agent message board (bbs.py, beside this script).
+# When BBS_AGENT names a registered board agent, the wrapper:
 #   * prints that agent's unread board messages on stderr before it waits for
 #     a slot, leaving them unread so `bbs.py inbox NAME --unread` still shows
 #     them (build output usually goes to a log nobody reads in full);
@@ -21,8 +22,8 @@
 # for the rest of the run, and never stops the build.
 #
 # Usage: [BBS_AGENT=<name>] build-slot-with-bbs.sh <command...>
-# BUILD_SLOT_ROOT overrides the slot directory. The default is the directory
-# build-slot.sh uses, so both wrappers share the same three slots.
+# BUILD_SLOT_ROOT overrides the slot directory (build-slot-rules.sh), as the
+# tests do; every script that takes slots reads the same default.
 SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # The slots' folder, their number, and how a slot is taken and taken back. A
 # wrapper without them must not run the build unthrottled, so it stops.
@@ -62,8 +63,11 @@ set_activity() {
 }
 
 # release: frees the slot this wrapper holds, if any, and sets the agent idle.
+# The slot's folder goes only while its pid file still names this wrapper
+# (release_slot, TL58): a build that ran past STALE_SECONDS may have had its
+# slot taken back as hung, and taken by another holder since.
 release() {
-  [ -n "$held" ] && remove_slot "$held"
+  [ -n "$held" ] && release_slot "$held"
   held=""
   if [ -n "$building" ]; then
     building=""

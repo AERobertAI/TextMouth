@@ -96,16 +96,17 @@
 #              (Scripts/agents/run-on-runner.py reads those from its request).
 #              A plain `make check` still runs all four steps.
 #
-# Build slots: during Claude Code agent sessions on the development Mac, a
-# wrapper script caps how many xcodebuild processes run at once. The resolve,
-# build, and test steps run inside that wrapper when there is one:
+# Build slots: the gate takes no build slot unless TEXTMOUTH_BUILD_SLOT names
+# a wrapper that caps how many xcodebuild processes run at once; the resolve,
+# build, and test steps then run inside it:
 #   TEXTMOUTH_BUILD_SLOT=<path>  use the wrapper at <path> (must be executable);
-#   TEXTMOUTH_BUILD_SLOT=        (set but empty) never use a wrapper;
-#   (unset)                      use build-slot.sh from the scratchpad of the
-#                                Claude Code session in CLAUDE_CODE_SESSION_ID,
-#                                looked up under TEXTMOUTH_CLAUDE_TMP_ROOT
-#                                (default /tmp/claude-<uid>), when it exists;
-#                                otherwise build directly, as on CI.
+#   TEXTMOUTH_BUILD_SLOT=        (set but empty) or unset: build directly.
+# On the development Mac the gate's caller holds the heavy-work lock
+# (Scripts/agents/heavy_lock.py), which keeps the trains, the type-checks, and
+# the other heavy jobs off the Mac meanwhile. The board's wrapper
+# (.claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh) waits while
+# Scripts/agents/hold-build-slots.sh holds every slot, as it does whenever
+# agents work, so a gate run through it would wait for the holder's release.
 #
 # Output: one line per step on standard output, plus the most useful log lines
 # when a step fails; the last line is always the verdict, PASSED or FAILED.
@@ -321,8 +322,7 @@ read_simulation_settings() {
 # locate_build_slot: chooses the build-slot wrapper as the header describes,
 # setting slot and slot_origin.
 locate_build_slot() {
-  # An explicit setting wins: a path names the wrapper, an empty value
-  # turns wrappers off.
+  # A path names the wrapper; an empty value, like none, builds directly.
   if [[ -n ${TEXTMOUTH_BUILD_SLOT+set} ]]; then
     if [[ -z $TEXTMOUTH_BUILD_SLOT ]]; then
       slot_origin="none (TEXTMOUTH_BUILD_SLOT is empty)"
@@ -333,21 +333,6 @@ locate_build_slot() {
       setup_error "TEXTMOUTH_BUILD_SLOT is not an executable file: $TEXTMOUTH_BUILD_SLOT"
     fi
     return 0
-  fi
-
-  # Otherwise look in this Claude Code session's scratchpad, which lives at
-  # <tmp root>/<project folder>/<session id>/scratchpad. The wildcard stands
-  # for the project folder; the session id, a UUID, keeps another session's
-  # wrapper from ever matching.
-  local session=${CLAUDE_CODE_SESSION_ID:-} candidate
-  if [[ -n $session ]]; then
-    for candidate in "${TEXTMOUTH_CLAUDE_TMP_ROOT:-/tmp/claude-$(id -u)}"/*/"$session"/scratchpad/build-slot.sh; do
-      if [[ -f $candidate && -x $candidate ]]; then
-        slot=$candidate
-        slot_origin="$slot (this Claude Code session's scratchpad)"
-        return 0
-      fi
-    done
   fi
   slot_origin="none, so builds run directly"
 }

@@ -6,8 +6,9 @@
 #
 # A slot is the folder SLOT_ROOT/slotN, made atomically with mkdir: whoever made
 # it holds it, and writes its process ID into the folder's pid file at once. A
-# holder removes its folder when it is done; one that is killed may leave it
-# behind, and that folder is taken back when it is:
+# holder removes its folder when it is done, if the folder is still its own
+# (release_slot); one that is killed may leave it behind, and that folder is
+# taken back when it is:
 #   * abandoned: its pid file names a process that has ended, or it has no pid
 #     yet (no file, or an empty one) and is older than PIDLESS_SECONDS;
 #   * hung, which only the wrapper takes back: its holder is alive but has held
@@ -105,4 +106,18 @@ remove_slot() {
       *) echo "build-slot-rules: no line removes slot $1" >&2; exit 1 ;;
     esac
   )
+}
+
+# release_slot <n>: removes slot n's folder, as its holder does when it is done,
+# but only while the folder's pid file names this script's process (TL58). A
+# slot taken back from a holder that still runs (the wrapper's, held longer than
+# STALE_SECONDS; hold-build-slots.sh's, after the Mac slept past the limits) may
+# be another holder's by the time it lets go, with that holder's pid or, for a
+# moment after its mkdir, none: it is left to that holder, and the status is 2.
+# Otherwise the status is remove_slot's. The pid is read, then the folder
+# removed, so a take-back and a new take in the milliseconds between the two
+# could still be lost.
+release_slot() {
+  [ "$(slot_owner "$1")" = "$$" ] || return 2
+  remove_slot "$1"
 }

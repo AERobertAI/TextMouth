@@ -26,7 +26,9 @@ file. Afterwards it prints one fact per line, in plain words:
      lines added up), or "no tests ran";
   2. each failed test:    FAILED FooTests.testBar at File.swift:123: message
   3. each compile error:  ERROR File.swift:12: message (20 at most, then "and N more");
-  4. each Swift warning inside the repository: WARNING File.swift:12: message;
+  4. each Swift warning, by make check's rule (Scripts/agents/swift_warnings.py),
+     once: WARNING Folder/File.swift:12: message, the path from the repository's
+     top (a file outside it, such as a package's, keeps its whole path);
   5. a CRASH line when the log shows the test host crashed or restarted;
   6. the log's path;
   7. the last line: PASSED or FAILED, then the elapsed time.
@@ -619,11 +621,24 @@ _LOG_COMPILE_ERROR = """\
 
 ** TEST FAILED **
 """
+# A passing run's log with Swift warnings in it, as make check's rule (swift_warnings.py) reads them (TL59): one printed
+# twice; a package's; the compiler's about its own settings, which names no file; and two that are not Swift warnings:
+# XCTest's runtime warning, which names a test, and a warning a test printed after a line separator inside its line.
 _LOG_WARNING = _LOG_PASS + """\
 /work/TextMouth/TextMouth/Model/Thing.swift:7:9: warning: variable 'y' was never mutated
 /work/TextMouth/TextMouth/Model/Thing.swift:7:9: warning: variable 'y' was never mutated
-/Users/x/Library/Developer/Xcode/DerivedData/TextMouth-abc/SourcePackages/checkouts/Pkg/P.swift:3:1: warning: not ours
+/Users/x/Library/Developer/Xcode/DerivedData/TextMouth-abc/SourcePackages/checkouts/Pkg/P.swift:3:1: warning: a package's
+<unknown>:0: warning: the compiler ignored an option
+/work/TextMouth/TextMouthProductionTests/FooTests.swift:12:5: warning: -[TextMouthProductionTests.FooTests testBar] : \
+Thread running at User-interactive quality-of-service class waiting on a lower QoS thread running at Default quality-of-service class.
+printed by a test\u2028<unknown>:0: warning: no line of its own
 """
+# A board message that quotes a warning, which the wrapper copied into a passing run's log.
+_LOG_BOARD_QUOTES_A_WARNING = """\
+#2493 finding from a to b, 10:05:00 17 Oct: /work/TextMouth/TextMouth/Model/Thing.swift:7:9: warning: variable 'y' was never mutated
+  TextMouth/Model/Thing.swift:7:9: warning: variable 'y' was never mutated
+
+""" + _LOG_PASS
 _LOG_CRASH = """\
 Test Case '-[TextMouthProductionTests.BoomTests testBoom]' started.
 Restarting after unexpected exit, crash, or test timeout in BoomTests/testBoom(); summary will include totals from previous launches.
@@ -936,11 +951,21 @@ def selftest() -> int:
     real = summary(_LOG_PASS + "error: Unable to find a destination\n")
     check("a bare error line is still an error", bool(real.errors), real.errors)
 
+    # The Swift warnings are make check's, by its rule (TL59): what it refuses is listed, and nothing else.
     warned = testkit.format_summary(summary(_LOG_WARNING))
-    check("a repository warning is listed once, a package's not",
-          warned.count("WARNING Thing.swift:7: variable 'y' was never mutated") == 1
-          and not any("not ours" in l for l in warned), warned)
+    listed = [l for l in warned if l.startswith("WARNING ")]
+    check("a warning is listed once, with its path from the repository's top",
+          listed.count("WARNING TextMouth/Model/Thing.swift:7: variable 'y' was never mutated") == 1, listed)
+    check("a package's warning is listed too, since make check refuses it",
+          "WARNING /Users/x/Library/Developer/Xcode/DerivedData/TextMouth-abc/SourcePackages/checkouts/Pkg/P.swift:3: "
+          "a package's" in listed, listed)
+    check("the compiler's warning about its own settings is listed",
+          "WARNING <unknown>:0: the compiler ignored an option" in listed, listed)
+    check("XCTest's runtime warning and a warning printed inside a line are not Swift warnings",
+          len(listed) == 3 and not any("testBar" in l or "no line of its own" in l for l in warned), listed)
     check("a warning does not fail the run", warned[-1] == "PASSED", warned)
+    quoted = summary(_LOG_BOARD_QUOTES_A_WARNING)
+    check("a warning a board message quotes is not the build's", not quoted.warnings and quoted.passed, quoted.warnings)
 
     crashed = testkit.format_summary(summary(_LOG_CRASH))
     check("a crash with no Executed line says so", crashed[0] == "no tests ran"

@@ -18,8 +18,9 @@ A request may carry "limit_minutes" to shorten that limit (it cannot lengthen it
 "strict_performance": true, which runs the performance baselines strictly (a number more than twice its baseline
 fails, and a busy machine does not skip them), and "no_warnings": true, which fails the run when the build's log
 shows a Swift warning, by make check's rule (swift_warnings.py). xcodebuild reports a file's warnings only when it
-compiles that file, so this means something only for a build from nothing, "cold": true. Both are what the
-reproducibility gate (check.yml) asks.
+compiles that file, so a build from the cache refuses only the warnings of the files it compiled, and a build from
+nothing, "cold": true, every one. The reproducibility gate (check.yml) asks for both, from nothing; the merge gate's
+full suite (run_suite.py --remote) asks for "no_warnings" on a build from the cache.
 A request sent by hand may carry "type_select_probe": true, which lets LibraryTypeSelectProbeTests run (it skips
 otherwise, since it costs about 72 seconds and its findings are settled). One may also ask for the VoiceOver probe
 (runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests, whatever classes

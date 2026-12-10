@@ -69,7 +69,7 @@ When git cannot tell, the script goes ahead, and TEXTMOUTH_BBS_ALLOW_UNMERGED=1 
 <!-- id: working-with-agents-build-slots; keys: build slot, TEXTMOUTH_BUILD_SLOT, make check, three builds at once; src: .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, Scripts/check.sh -->
 
 `.claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh` runs a build while holding one of three machine-wide build slots, so that at most three wrapped builds share the development Mac's memory at once, and shows the agent as building meanwhile.
-`make check` uses such a wrapper when the TEXTMOUTH_BUILD_SLOT variable names one.
+`make check` uses such a wrapper only when the TEXTMOUTH_BUILD_SLOT variable names one; otherwise it builds directly, under the heavy-work lock its caller holds.
 
 ## How an agent checks its code
 <!-- id: how-agent-checks-code; keys: typecheck-ios, typecheck-mac, typecheck-tests, mac-projection, heavy-work lock, train request; src: Makefile, Scripts/ios/mac-projection.py, Scripts/agents/heavy_lock.py, Scripts/agents/wait-for-result.py -->
