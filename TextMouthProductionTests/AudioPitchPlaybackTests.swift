@@ -32,6 +32,9 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertTrue(playback.play())
         spinMainRunLoop(for: 1.5)
 
+        // The clock moves as soon as with no tap: a tap before the player's
+        // effects held it at 0 for about 1.5 seconds of this 8 kHz file.
+        XCTAssertGreaterThan(try playerClock(of: playback), 0.5, "the player's clock barely moved in 1.5 seconds of play")
         let counts = finishedCounts(of: tap, stopping: playback)
         XCTAssertGreaterThan(counts.renderedFrames, 0, "\(counts)")
         XCTAssertGreaterThan(counts.furthestTime, 0.5, "\(counts)")
@@ -168,8 +171,13 @@ final class AudioPitchPlaybackTests: XCTestCase {
         playback.setPitch(1.5)
         let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
         try assertMixNamesItsAudioTrack(playback)
+        let clockWithTheTap = try playerClock(of: playback)
         spinMainRunLoop(for: 1.5)
 
+        // The tap joins without stopping the clock: one before the player's
+        // effects held it still for about 1.4 seconds.
+        let moved = try playerClock(of: playback) - clockWithTheTap
+        XCTAssertGreaterThan(moved, 0.75, "the player's clock moved \(moved) seconds in 1.5 seconds after the tap joined")
         let counts = finishedCounts(of: tap, stopping: playback)
         XCTAssertGreaterThan(counts.renderedFrames, 0, "\(counts)")
         assertNothingFailed(counts)
@@ -278,6 +286,13 @@ final class AudioPitchPlaybackTests: XCTestCase {
         // are as its prepare left them, whatever process did since.
         XCTAssertTrue(ended, "the tap's rendering never ended after the stop, or never began; its counts as last published: \(report.counts)")
         return report.counts
+    }
+
+    /// The player's own clock, in seconds into the loaded file, read from
+    /// the player rather than the service, which publishes its position four
+    /// times a second.
+    private func playerClock(of playback: AudioPlaybackService) throws -> TimeInterval {
+        CMTimeGetSeconds(try XCTUnwrap(playback._playerForTesting).currentTime())
     }
 
     /// Asserts that `counts` holds no failure: no fetch or render failed, no
