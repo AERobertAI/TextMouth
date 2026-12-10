@@ -154,10 +154,14 @@ To retry one failing test, request a train naming only its class or method (`--c
 The last train names every class and area the change touches.
 
 ### Read the whole result first
-<!-- id: read-whole-result-first; keys: result file, one round, fix every failure; src: -->
+<!-- id: read-whole-result-first; keys: result file, one round, fix every failure, verdict, Swift warnings, incremental build; src: Scripts/agents/build-train.py, Scripts/agents/swift_warnings.py -->
 
 **Reads the whole result before changing anything.**
 It fixes every failure in one round, reviews that round's diff, and asks once.
+The train's "Verdict" is PASSED only when every part passed, and otherwise begins with FAILED and names the parts that failed, as "FAILED (Mac suite and Swift warnings)".
+The parts are the Mac suite, whose own verdict is the "Mac suite verdict" line, the iPhone tests when the run was asked for them (below), and the Swift warnings.
+Any Swift warning in the build's log fails the train, as it fails `make check`, by the same rule (`Scripts/agents/swift_warnings.py`): the summary lists each one, and the result those in the files your branch changes.
+A train's build is incremental, so it sees only the warnings of the files it compiled; `make check` builds from nothing and sees them all.
 
 ### Where the train runs
 <!-- id: where-train-runs; keys: remote train, TestBuild, run.log, run-summary.txt, not run on GitHub, --soon; src: Scripts/agents/wait-for-result.py, Scripts/agents/build-train.py, Scripts/agents/github_run.py, Scripts/agents/runner-skips.conf -->
@@ -169,8 +173,7 @@ What differs is the result.
 Its file in `build/orchestrator/train/results/` carries a line "Run on GitHub" with the run's link, and the log is in the train's folder as `run.log` (the whole `xcodebuild` output) beside `run-summary.txt` (what `summarize` reads).
 The train does not run the iOS census on this Mac: the run builds the iPhone app and its UI tests for the iOS Simulator on GitHub instead.
 Your result lists "iOS errors in files your branch changes" from that build, with the errors themselves (a failed iPhone build is information; it does not change the train's verdict on the tests).
-The train's "Verdict" counts the iPhone tests too, when the run was asked for them: it is PASSED only when the Mac suite and the iPhone tests both passed, and otherwise it begins with FAILED and names the part, as "FAILED (iPhone tests)" or "FAILED (Mac suite and iPhone tests)".
-The Mac suite's own verdict has its own line, "Mac suite verdict", beside the Executed line.
+When the run was asked for the iPhone tests, they are a part of the train's verdict, as "FAILED (iPhone tests)" or "FAILED (Mac suite and iPhone tests)".
 The board post says "yours: 0 Mac failures, 1 iPhone failure, 0 compile errors" for a run with iPhone tests, counting the iPhone failures in the classes you asked for.
 A train leaves 5 minutes after the first waiting request, and a push waits for any run already on `TestBuild`, so a train's run is never cut off by another sender's.
 If the push or the run fails, the board says "the run on GitHub failed, so your request waits for the next train": the request is already back in the queue, so the agent does not ask again.
