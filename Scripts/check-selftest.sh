@@ -917,25 +917,23 @@ build_slot_cases() {
   expect_report "would run in a build slot: make test"
   end_case
 
-  begin_case "the slot in this Claude Code session's scratchpad is found"
+  # TL58: the gate once took a build-slot.sh from the Claude Code session's
+  # scratchpad, a wrapper nothing makes any more; it takes a slot only when
+  # TEXTMOUTH_BUILD_SLOT names one.
+  begin_case "a build-slot.sh in this Claude Code session's scratchpad is not used"
   run_gate CLAUDE_CODE_SESSION_ID="$SESSION" TEXTMOUTH_CLAUDE_TMP_ROOT="$CLAUDE_TMP" -- --dry-run
-  expect_status 0
-  expect_report "build slot: $SESSION_SLOT (this Claude Code session's scratchpad)"
-  expect_report "would run in a build slot: make build"
-  end_case
-
-  begin_case "another session's scratchpad slot is not used"
-  run_gate CLAUDE_CODE_SESSION_ID=another-session TEXTMOUTH_CLAUDE_TMP_ROOT="$CLAUDE_TMP" -- --dry-run
   expect_status 0
   expect_report "build slot: none, so builds run directly"
   expect_report "would run: make build"
+  refute_report "in a build slot"
   end_case
 
-  begin_case "an empty TEXTMOUTH_BUILD_SLOT turns the session's slot off"
-  run_gate TEXTMOUTH_BUILD_SLOT= CLAUDE_CODE_SESSION_ID="$SESSION" TEXTMOUTH_CLAUDE_TMP_ROOT="$CLAUDE_TMP" -- --dry-run
+  begin_case "an empty TEXTMOUTH_BUILD_SLOT builds directly"
+  run_gate TEXTMOUTH_BUILD_SLOT= -- --dry-run
   expect_status 0
   expect_report "build slot: none (TEXTMOUTH_BUILD_SLOT is empty)"
   expect_report "would run: make build"
+  refute_report "in a build slot"
   end_case
 }
 
