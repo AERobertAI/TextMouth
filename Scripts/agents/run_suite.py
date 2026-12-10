@@ -250,7 +250,8 @@ def suite_request(name, commit, ios_size=True):
     # executable by library is a diagnosis, which a train with --mac-size makes when the size needs one.
     # It asks the runner to fail the run on any Swift warning in the build ("no_warnings", read by make check's rule
     # in swift_warnings.py), since make check and every train refuse one (TL57). The build starts from the runner's
-    # cache, so it sees the warnings of the files it compiled: those the merge changed and those that depend on
+    # cache, so it sees the warnings of the files it compiled: those changed since the build the cache holds (the
+    # day's first run whose build finished saved it, from whatever tree that run tested) and those that depend on
     # them. check.yml's build from nothing, at each push of main, sees the rest.
     return {"areas": ["all"], "classes": [], "full": True, "shards": shard.MAX_SHARDS, "ios_size": ios_size,
             "no_warnings": True, "requests": [{"agent": name, "head": commit}]}
