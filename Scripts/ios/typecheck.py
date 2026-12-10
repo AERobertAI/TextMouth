@@ -747,12 +747,20 @@ let package = Package(
 """)
 
 
-def summarize(log_text, src, header, out, tests=False, origins=None, builds=1):
+# What a Mac check's summary says above the warnings it lists. make check fails on any Swift warning in the Mac app and
+# its tests, and so does the build train (TL56), which compile what the Mac checks compile; neither reads the iPhone
+# build's warnings, so the iPhone's checks do not say it.
+MAC_WARNINGS_FAIL = ("Any Swift warning fails make check and the build train (TL56), so fix each one; warnings.txt "
+                     "lists them all.")
+
+
+def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, platform="ios"):
     """Writes errors.txt and summary.md into `out` from the build's log, and
     returns (summary text, error count, link failed, build succeeded). `origins`
     maps a listed test file's place in the copy (inside the test target's folder)
     to its repository path, which the diagnostics are shown under. `builds` is how many builds the log holds (one per test
-    target): each must have finished for the run to succeed."""
+    target): each must have finished for the run to succeed. `platform` is the check's ("ios" or "macos"): a Mac check
+    that lists a warning says MAC_WARNINGS_FAIL above it."""
     origins = origins or {}
     log_text = without_terminal_escapes(log_text)
     errors, warnings, package_problems = set(), set(), 0
@@ -808,7 +816,8 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1):
         lines += ["## Errors by file", "", *[f"- {f}: {n}" for f, n in sorted(per_file.items(), key=lambda i: (-i[1], i[0]))], ""]
         lines += ["## Kinds of error", "", *[f"- {n}: {k}" for k, n in sorted(kinds.items(), key=lambda i: -i[1])[:25]], ""]
     if warnings:
-        lines += ["## Warnings", "", *[f"- {f}:{l}: {m}" for f, l, c, m in sorted(warnings)[:40]], ""]
+        gates = [MAC_WARNINGS_FAIL, ""] if platform == "macos" else []
+        lines += ["## Warnings", "", *gates, *[f"- {f}:{l}: {m}" for f, l, c, m in sorted(warnings)[:40]], ""]
     if not succeeded and not ordered and not link_lines:
         tail = log_text.splitlines()[-30:]
         lines += ["## The build's last lines (no error was recognized)", "", *[f"    {l}" for l in tail], ""]
@@ -1203,7 +1212,8 @@ def main(argv):
         if tests:
             origins = {f"{listed_folder}/{Path(path).name}": path
                        for _target, listed_folder, listed in test_folders(repo, tree, test_kind(tests)) for path in listed}
-        summary, count, _link_failed, succeeded = summarize(log_text, src, header, out, bool(tests), origins, len(commands))
+        summary, count, _link_failed, succeeded = summarize(log_text, src, header, out, bool(tests), origins, len(commands),
+                                                            args.platform)
     except BuildStopped:
         # The reason was already printed; the partial build is not summarized.
         return resource_guard.STOPPED_EXIT_CODE
