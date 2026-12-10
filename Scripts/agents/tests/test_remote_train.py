@@ -21,6 +21,7 @@ from remote_case import (FAILING_LOG, FAILING_SUMMARY, PASSING_LOG, PASSING_SUMM
 import github_run  # noqa: E402
 import heavy_lock  # noqa: E402
 import test_command  # noqa: E402
+from warning_logs import TRAIN_1209_1622, TRAIN_1210_0415  # noqa: E402
 
 train = test_command.load_build_train()
 
@@ -709,6 +710,117 @@ class WholeTrainVerdictTests(RemoteTrainCase):
             verdict = train.train_verdict(mac, interface)
             self.assertEqual(verdict, expected, (mac, interface))
             self.assertTrue(verdict.startswith("PASSED") or verdict.startswith("FAILED") or verdict == "NOT RUN")
+
+
+# The file of FR78's two Swift warnings, and the warnings as a train lists them: their path from the repository's top.
+FR78_FILE = "TextMouthProductionTests/FormattedMarkdownWriterTests.swift"
+FR78_WARNINGS = [f"{FR78_FILE}:758:9: warning: 'ended' mutated after capture by sendable closure",
+                 f"{FR78_FILE}:795:9: warning: 'mayEnd' mutated after capture by sendable closure"]
+
+
+class SwiftWarningsTests(RemoteTrainCase):
+    """A train fails on any Swift warning in its build's log, as make check does, and lists each once (TL56). The logs
+    hold excerpts of two real trains' (warning_logs.py); the summaries are made up."""
+
+    def run_with(self, summary, log, view=DONE):
+        """Runs one train for `fr78`, whose branch changes the file of FR78's two warnings, and `other`, whose branch
+        changes another file, on a run that made `summary` and `log` (None: the run left no log). Returns (summary.md,
+        fr78's result, other's result)."""
+        self.branch("fr78", {FR78_FILE: "final class FormattedMarkdownWriterTests {}"})
+        self.branch("other", {"TextMouth/Services/Other.swift": "struct Other {}"})
+        download = results(summary, log)
+        if log is None:
+            del download["files"]["run.log"]
+        self.gh_runs(download, view=view)
+        self.assertEqual(self.run_train(), "ran")
+        summary_text = (next(train.TRAINS.iterdir()) / "summary.md").read_text()
+        return summary_text, self.result_of("fr78"), self.result_of("other")
+
+    def test_the_runners_checkout_is_where_the_real_logs_name_their_files_from(self):
+        self.assertEqual(train.RUNNER_CHECKOUT, "/Users/runner/work/TextMouth/TextMouth")
+        self.assertIn(f"\n{train.RUNNER_CHECKOUT}/{FR78_WARNINGS[0]}\n", TRAIN_1209_1622)
+
+    def test_a_passing_run_whose_log_holds_fr78s_two_warnings_fails_and_lists_each_once(self):
+        # Train 1209-1622 passed with these two in its log, and make check refused them on December 10. The log here holds
+        # the excerpt twice, as a run of two shards would: each warning is still listed once.
+        summary, fr78, other = self.run_with(PASSING_SUMMARY, TRAIN_1209_1622 + TRAIN_1209_1622 + PASSING_LOG)
+        self.assertIn("- Verdict: FAILED (Swift warnings)\n- Mac suite verdict: PASSED\n", summary)
+        self.assertIn("- Swift warnings in the build: 2 (make check allows none)\n", summary)
+        self.assertIn("\n## Swift warnings\n" + "".join(f"- {w}\n" for w in FR78_WARNINGS), summary)
+        self.assertEqual(summary.count("mutated after capture by sendable closure"), 2)
+        self.assertNotIn("Thread running", summary, "XCTest's runtime warnings are not Swift warnings")
+        self.assertNotIn("appintentsmetadataprocessor", summary, "nor is another tool's warning")
+        self.assertIn("- Verdict of the whole train: FAILED (Swift warnings)", fr78)
+        self.assertIn("- Swift warnings in files your branch changes: 2\n" + "".join(f"  - {w}\n" for w in FR78_WARNINGS),
+                      fr78)
+        self.assertIn("- Swift warnings in the build: 2 (make check allows none)\n"
+                      "- Swift warnings in files your branch changes: 0\n", other)
+        self.assertRegex(self.posts_to("fr78")[-1],
+                         r"^train \S+: FAILED \(Swift warnings\); yours: 0 failures, 0 compile errors, 2 Swift warnings; see ")
+        self.assertRegex(self.posts_to("other")[-1], r"^train \S+: FAILED \(Swift warnings\); yours: 0 failures, "
+                                                      r"0 compile errors, 0 Swift warnings; see ")
+
+    def test_a_passing_run_whose_log_holds_only_xctests_runtime_warnings_passes_as_it_did(self):
+        # Train 1210-0415's log: no Swift warning, three runtime warnings. Its build was incremental and did not compile
+        # FR78's file, so "none" is said of the files it compiled.
+        summary, fr78, _ = self.run_with(PASSING_SUMMARY, TRAIN_1210_0415 + PASSING_LOG)
+        self.assertIn("- Verdict: PASSED\n", summary)
+        self.assertIn("- Swift warnings in the build: none in the files it compiled\n", summary)
+        self.assertNotIn("## Swift warnings", summary)
+        self.assertIn("- Swift warnings in the build: none in the files it compiled\n", fr78)
+        self.assertNotIn("Swift warnings in files your branch changes", fr78)
+        self.assertRegex(self.posts_to("fr78")[-1], r"^train \S+: PASSED; yours: 0 failures, 0 compile errors; see ")
+
+    def test_a_failing_run_with_warnings_names_both_parts(self):
+        summary, fr78, _ = self.run_with(FAILING_SUMMARY, TRAIN_1209_1622 + FAILING_LOG, DONE_FAILED)
+        self.assertIn("- Verdict: FAILED (Mac suite and Swift warnings)\n- Mac suite verdict: FAILED\n", summary)
+        self.assertIn("## Swift warnings\n", summary)
+        self.assertIn("- Verdict of the whole train: FAILED (Mac suite and Swift warnings)", fr78)
+
+    def test_a_passing_run_that_left_no_log_fails_since_its_warnings_are_unknown(self):
+        # make check fails on a missing log too: a run that tested anything writes one.
+        summary, fr78, _ = self.run_with(PASSING_SUMMARY, None)
+        self.assertIn("- Verdict: FAILED (Swift warnings unknown)\n- Mac suite verdict: PASSED\n", summary)
+        self.assertIn("- Swift warnings in the build: not read, since the run left no log\n", summary)
+        self.assertIn("- Verdict of the whole train: FAILED (Swift warnings unknown)", fr78)
+        self.assertRegex(self.posts_to("fr78")[-1], r"^train \S+: FAILED \(Swift warnings unknown\); yours: 0 failures, "
+                                                     r"0 compile errors; see ")
+
+    def test_a_failing_run_that_left_no_log_keeps_the_plain_verdict(self):
+        summary, _, _ = self.run_with(FAILING_SUMMARY, None, DONE_FAILED)
+        self.assertIn("- Verdict: FAILED\n", summary)
+        self.assertIn("- Swift warnings in the build: not read, since the run left no log\n", summary)
+
+    def test_the_verdict_function_with_warnings(self):
+        passed, failed = ("PASSED", "", [], []), ("FAILED", "", [], [])
+        two = FR78_WARNINGS
+        for mac, interface, warnings, expected in [
+                ("PASSED", None, [], "PASSED"), ("FAILED", None, [], "FAILED"),
+                ("PASSED", None, two, "FAILED (Swift warnings)"),
+                ("FAILED", None, two, "FAILED (Mac suite and Swift warnings)"),
+                ("PASSED", (train.IOS_UI_NOT_ASKED, "", [], []), two, "FAILED (Swift warnings)"),
+                ("PASSED", passed, two, "FAILED (Swift warnings)"),
+                ("PASSED", failed, two, "FAILED (iPhone tests and Swift warnings)"),
+                ("FAILED", failed, two, "FAILED (Mac suite, iPhone tests and Swift warnings)"),
+                ("PASSED", passed, [], "PASSED"), ("FAILED", passed, [], "FAILED (Mac suite)"),
+                ("PASSED", None, None, "FAILED (Swift warnings unknown)"),
+                ("PASSED", failed, None, "FAILED (iPhone tests and Swift warnings unknown)"),
+                ("FAILED", None, None, "FAILED"), ("FAILED", failed, None, "FAILED (Mac suite and iPhone tests)"),
+                ("NOT RUN", None, two, "NOT RUN"), ("NOT RUN", None, None, "NOT RUN")]:
+            verdict = train.train_verdict(mac, interface, warnings)
+            self.assertEqual(verdict, expected, (mac, interface, warnings))
+            self.assertTrue(verdict.startswith("PASSED") or verdict.startswith("FAILED") or verdict == "NOT RUN")
+
+    def test_a_warning_is_a_branchs_when_its_whole_path_is_one_the_branch_changes(self):
+        warnings = [*FR78_WARNINGS, "TextMouth/Views/ReaderView.swift:3:1: warning: x",
+                    "TextMouthiOS/Views/PhoneReaderView.swift:4:2: warning: y",
+                    "<unknown>:0: warning: an option the compiler ignored"]
+        self.assertEqual(train.warnings_in_files(warnings, {FR78_FILE}), FR78_WARNINGS)
+        self.assertEqual(train.warnings_in_files(warnings, {"TextMouth/Views/ReaderView.swift"}), [warnings[2]])
+        # A file whose name only ends another's, or that has another's name in another folder, is not it.
+        self.assertEqual(train.warnings_in_files(warnings, {"TextMouthiOS/Views/ReaderView.swift", "ReaderView.swift",
+                                                            "Views/PhoneReaderView.swift"}), [])
+        self.assertEqual(train.warnings_in_files(warnings, set()), [])
 
 
 class NotRunOnGitHubTests(RemoteTrainCase):

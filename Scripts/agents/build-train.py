@@ -29,6 +29,11 @@ into each build". So agents no longer build on their own:
   conflict is then merged again, in the order the requests came, with the
   branches that stay; one that now merges cleanly is taken back, and the
   summary says so. A branch that conflicts with one that stays is not.
+- A train fails on any Swift warning in its build's log, as make check does,
+  by the same rule (swift_warnings.py), and lists each warning once (TL56:
+  on December 10, 2026 make check refused two warnings that two trains had
+  built and passed). Its build is incremental, so it sees only the warnings
+  of the files it compiled; make check builds from nothing.
 - The build and tests run under the Mac's heavy-work lock (heavy_lock.py),
   which Scripts/ios/typecheck.py takes too, so no type-check runs beside a
   train's build. When the merged tree has that script, the train then counts
@@ -91,6 +96,7 @@ import merge_ios_shards  # noqa: E402
 import repo_paths  # noqa: E402
 import runner_skips  # noqa: E402
 import shard  # noqa: E402
+import swift_warnings  # noqa: E402
 import test_bundles  # noqa: E402
 import test_command  # noqa: E402
 import test_tries  # noqa: E402
@@ -890,24 +896,70 @@ def ios_label_and_file(census, train_dir):
     return IOS_CENSUS_LABEL, train_dir / "ios-census.txt"
 
 
-def train_verdict(mac_verdict, interface):
+# Where GitHub's macOS runners check the repository out (their GITHUB_WORKSPACE, /Users/runner/work/<name>/<name>): the
+# run.log of a remote train names its files from there, as a train on this Mac names them from WORKTREE.
+RUNNER_CHECKOUT = "/Users/runner/work/{0}/{0}".format(github_run.REPO.split("/")[-1])
+
+
+def train_warnings(train_dir):
+    """The Swift warnings in the train's build, read from its run.log by make check's rule (swift_warnings.py): each
+    once, in the order the build first reported it, with its path from the repository's top (the train's worktree or
+    GitHub's checkout left off). None when there is no log to read, as when the train ran nothing (its output then says
+    FAILED); train_verdict fails a passing run that left none. A log that exists is always read, so a reading that fails
+    stops the report rather than passing the train."""
+    log = train_dir / "run.log"
+    if not log.exists():
+        return None
+    return swift_warnings.in_log(swift_warnings.read_log(log), (WORKTREE, RUNNER_CHECKOUT))
+
+
+def warnings_in_files(warnings, files):
+    """The Swift warnings among `warnings` (train_warnings' lines) in one of `files`, repository-relative paths such as
+    changed_files gives: those whose path, before the line number, is one of them, whole, as the census's errors are
+    matched. A file that only shares a name with another, in another folder, is not it."""
+    return [warning for warning in warnings if warning.split(":", 1)[0] in files]
+
+
+def warnings_line(warnings):
+    """The line of summary.md and of each result that counts the Swift warnings in the train's build. A train's build is
+    incremental, so "none" is said of the files it compiled only."""
+    if warnings is None:
+        return "- Swift warnings in the build: not read, since the run left no log"
+    if not warnings:
+        return "- Swift warnings in the build: none in the files it compiled"
+    return f"- Swift warnings in the build: {len(warnings)} (make check allows none)"
+
+
+def in_words(parts):
+    """`parts` joined as a sentence lists them: "a", "a and b", "a, b and c"."""
+    return " and ".join(parts) if len(parts) < 3 else f"{', '.join(parts[:-1])} and {parts[-1]}"
+
+
+def train_verdict(mac_verdict, interface, warnings=()):
     """The verdict of the whole train, for every place one is written (summary.md, each agent's result, the board post).
-    `mac_verdict` is the Mac suite's ("PASSED", "FAILED", or "NOT RUN" for a train that ran nothing) and `interface` is
-    remote_ios_ui_result's answer. The iPhone tests count only when the run reported them: an answer that is neither None
-    nor IOS_UI_NOT_ASKED. The train is then PASSED only when both parts passed (the iPhone tests pass only with their own
-    verdict PASSED, so a job that reported nothing does not pass them). Otherwise the verdict begins with FAILED, which
-    readers match with startswith, and names the part that failed in brackets. A train with no iPhone tests keeps the Mac
-    suite's own verdict, plain."""
+    `mac_verdict` is the Mac suite's ("PASSED", "FAILED", or "NOT RUN" for a train that ran nothing), `interface` is
+    remote_ios_ui_result's answer, and `warnings` is train_warnings' (by default, none found). The iPhone tests count
+    only when the run reported them: an answer that is neither None nor IOS_UI_NOT_ASKED. Any Swift warning counts,
+    since make check allows none (TL56), and so does a passing run that left no log to read them in, since make check
+    fails on a missing log too: its warnings are unknown. The train is PASSED only when every part that counts passed
+    (the iPhone tests pass only with their own verdict PASSED, so a job that reported nothing does not pass them).
+    Otherwise the verdict begins with FAILED, which readers match with startswith, and names the parts that failed in
+    brackets. A train with no iPhone tests and nothing to say of Swift warnings keeps the Mac suite's verdict, plain."""
     asked = bool(interface) and interface[0] != IOS_UI_NOT_ASKED
-    if mac_verdict == "NOT RUN" or not asked:
-        # Nothing ran, or the run had no iPhone tests: the Mac suite's verdict is the train's, as it always was.
+    # The Swift warnings' part of the verdict, or "" when they pass. A failed Mac suite's missing log adds nothing to it.
+    warned = ("Swift warnings" if warnings else
+              "Swift warnings unknown" if warnings is None and mac_verdict == "PASSED" else "")
+    if mac_verdict == "NOT RUN" or not (asked or warned):
+        # Nothing ran, or only the Mac suite counts: its verdict is the train's, as it always was.
         return mac_verdict
     failed = []
     if mac_verdict != "PASSED":
         failed.append("Mac suite")
-    if interface[0] != "PASSED":
+    if asked and interface[0] != "PASSED":
         failed.append("iPhone tests")
-    return f"FAILED ({' and '.join(failed)})" if failed else "PASSED"
+    if warned:
+        failed.append(warned)
+    return f"FAILED ({in_words(failed)})" if failed else "PASSED"
 
 
 def counted(count, noun):
@@ -915,13 +967,16 @@ def counted(count, noun):
     return f"{count} {noun}" + ("" if count == 1 else "s")
 
 
-def yours_words(mac_failures, iphone_failures, compile_errors):
+def yours_words(mac_failures, iphone_failures, compile_errors, warnings=None):
     """The board post's "yours:" count. `iphone_failures` is None when the run had no iPhone tests, and the words are then
-    the plain "N failures" they were; otherwise the Mac's and the iPhone's failures are counted apart."""
+    the plain "N failures" they were; otherwise the Mac's and the iPhone's failures are counted apart. `warnings`, the
+    Swift warnings in the agent's files, is None when the train's build had none, and the words then leave them out."""
     if iphone_failures is None:
-        return f"{counted(mac_failures, 'failure')}, {counted(compile_errors, 'compile error')}"
-    return (f"{counted(mac_failures, 'Mac failure')}, {counted(iphone_failures, 'iPhone failure')}, "
-            f"{counted(compile_errors, 'compile error')}")
+        words = f"{counted(mac_failures, 'failure')}, {counted(compile_errors, 'compile error')}"
+    else:
+        words = (f"{counted(mac_failures, 'Mac failure')}, {counted(iphone_failures, 'iPhone failure')}, "
+                 f"{counted(compile_errors, 'compile error')}")
+    return words if warnings is None else f"{words}, {counted(warnings, 'Swift warning')}"
 
 
 # An Executed line that counts no test. A run on GitHub whose build failed prints one ("Executed 0 tests, with 0 tests
@@ -1019,13 +1074,18 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
     mac_verdict, executed, failures, errors, crashed = summarize(output) if merged else ("NOT RUN", "", [], [], False)
     remote = remote_line(train_dir)
     interface = remote_ios_ui_result(train_dir) if remote else None
-    # The whole train's verdict counts the iPhone tests too (TL23); the Mac suite's own stays on its own line.
-    verdict = train_verdict(mac_verdict, interface)
+    # The Swift warnings in the build: make check allows none, so neither does a train (TL56).
+    warnings = train_warnings(train_dir) if merged else None
+    # The whole train's verdict counts the iPhone tests (TL23) and the Swift warnings too; the Mac suite's own stays on
+    # its own line.
+    verdict = train_verdict(mac_verdict, interface, warnings)
     RESULTS.mkdir(parents=True, exist_ok=True)
     summary = [f"# Train {train_id}", "", f"- Base: {base}",
                f"- Merged: {', '.join(r['branch'] + ' (' + r['agent'] + ')' for r in merged) or 'none'}",
                f"- Verdict: {verdict}", f"- Mac suite verdict: {mac_verdict}", f"- {executed}", f"- Crash: {'yes' if crashed else 'no'}",
                f"- Log: {train_dir / 'run.log'}"]
+    if merged:
+        summary += [warnings_line(warnings)]
     if remote:
         summary += [remote]
     if census:
@@ -1049,6 +1109,8 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
     summary += [""]
     if errors:
         summary += ["## Compile errors", *[f"- {e}" for e in errors], ""]
+    if warnings:
+        summary += ["## Swift warnings", *[f"- {w}" for w in warnings], ""]
     if failures:
         summary += ["## Failures", *[f"- {f}" for f in failures], ""]
     if retried:
@@ -1076,7 +1138,13 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
         lines = [f"# {agent}: train {train_id}", "", f"- Your branch: {request['branch']} at {request['head'][:8]}",
                  f"- Verdict of the whole train: {verdict}", f"- Mac suite verdict: {mac_verdict}", f"- {executed}",
                  f"- Failures in the classes you asked for: {len(mine)}", *[f"  - {f}" for f in mine],
-                 f"- Compile errors in files your branch changes: {len(my_errors)}", *[f"  - {e}" for e in my_errors]]
+                 f"- Compile errors in files your branch changes: {len(my_errors)}", *[f"  - {e}" for e in my_errors],
+                 warnings_line(warnings)]
+        # The train's Swift warnings in this branch's files; every one is in the summary.
+        my_warnings = warnings_in_files(warnings or [], touched)
+        if warnings:
+            lines += [f"- Swift warnings in files your branch changes: {len(my_warnings)}",
+                      *[f"  - {w}" for w in my_warnings]]
         # Tests of the train that passed only on a later try: shown, so that one that fails now and then is seen.
         lines += [f"- Passed on a later try: {len(retried)}", *[f"  - {r}" for r in retried]]
         if any(request is other for other in taken_back):
@@ -1125,7 +1193,7 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
         if request.get("not_run"):
             ios_note += f"; {len(request['not_run'])} of what you asked for NOT RUN on GitHub (see your result)"
         post(agent, result_post(train_id, verdict, yours_words(len(mine), len(mine_ui) if interface_line else None,
-                                                               len(my_errors)),
+                                                               len(my_errors), len(my_warnings) if warnings else None),
                                 ios_note, short_path(RESULTS / (agent + ".md")), executed))
     for agent, (request, files) in conflicts.items():
         (RESULTS / f"{agent}.md").write_text(
