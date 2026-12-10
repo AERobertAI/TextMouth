@@ -68,9 +68,10 @@ def runtime_in_log(text):
 
 
 def read_log(path):
-    """The text of the log at `path`. A byte that is not UTF-8 reads as U+FFFD: a log is xcodebuild's output, with
-    whatever the tests printed in it, and no byte of it may stop the reading."""
-    with open(path, encoding="utf-8", errors="replace") as log:
+    """The text of the log at `path`, as grep reads it. A byte that is not UTF-8 reads as U+FFFD: a log is xcodebuild's
+    output, with whatever the tests printed in it, and no byte of it may stop the reading. A carriage return stays where
+    it is (newline="\\n"): Python's default reading would end a line at it, and drop the one before a newline."""
+    with open(path, encoding="utf-8", errors="replace", newline="\n") as log:
         return log.read()
 
 

@@ -169,6 +169,19 @@ class CommandTests(unittest.TestCase):
         result = self.run_tool(path)
         self.assertEqual((result.returncode, result.stdout), (0, SETTINGS_WARNING + "\n"))
 
+    def test_a_carriage_return_ends_no_line_as_grep_reads_the_log(self):
+        # make check read its logs with grep, which ends a line at a newline only. Python's default reading ends one at
+        # a carriage return too, which made the first line here a warning, and drops the one before a newline.
+        path = self.write_log(b"progress\r<unknown>:0: warning: printed after a carriage return\n"
+                              + SETTINGS_WARNING.encode() + b"\r\n")
+        self.assertEqual(swift_warnings.in_log(swift_warnings.read_log(path)), [SETTINGS_WARNING + "\r"])
+        # The command's bytes, beside grep's own reading of the log by the same pattern.
+        tool = subprocess.run([sys.executable, "-I", "-B", str(AGENTS / "swift_warnings.py"), path],
+                              capture_output=True, timeout=60)
+        grep = subprocess.run(["grep", "-E", swift_warnings.SWIFT_WARNING.pattern, path], capture_output=True, timeout=60)
+        self.assertEqual((tool.returncode, tool.stdout), (0, SETTINGS_WARNING.encode() + b"\r\n"))
+        self.assertEqual(tool.stdout, grep.stdout)
+
     def test_a_warning_that_quotes_any_character_is_printed(self):
         quoted = f"{ROOT}/TextMouth/Café.swift:3:1: warning: 'naïve' was never used ☃"
         result = self.run_tool("--root", ROOT, self.write_log(log(quoted)))
