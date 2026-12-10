@@ -236,40 +236,55 @@ final class AudioPitchPlaybackTests: XCTestCase {
     /// tap stalled a play with a file queued behind (B62, cause 3).
     ///
     /// So the race was met near 0.2 seconds, and each play here is one chance
-    /// to meet it: 29 plays, the pitch set at once, every 10 ms from 0.08 to
-    /// 0.28 seconds after the play, and again every 10 ms from 0.17 to 0.23,
-    /// where the harness's mix fell once its track's load is added. Each has
-    /// the next file queued, as the reader queues it at each Play of a
-    /// multi-file book, and each tap must be called with the player's clock
-    /// running on (B63). On GitHub's runner, on December 10, 2026, 154 such
-    /// plays from 0 to 0.5 seconds all went well, the clock standing about
-    /// 0.3 seconds as each tap joined; the Mac's own output is where the
-    /// harness met it. The log gets a line of when each mix joined, to show
-    /// which moments a run covered.
+    /// to meet it: 29 plays, the pitch set at once and every 10 ms from 0.08
+    /// to 0.28 seconds after the play, then seven more aimed at mixes joining
+    /// every 10 ms from 0.19 to 0.25 seconds, where the harness's mix joined,
+    /// whatever the track's load takes on the machine. Each has the next file
+    /// queued, as the reader queues it at each Play of a multi-file book, and
+    /// each tap must be called with the player's clock running on (B63). On
+    /// GitHub's runner, on December 10, 2026, 154 such plays from 0 to 0.5
+    /// seconds all went well, the clock standing about 0.3 seconds as each
+    /// tap joined; the Mac's own output is where the harness met it. The log
+    /// gets a line of when each mix joined, to show which moments a run
+    /// covered.
     func testAPitchFirstSetJustAfterAPlayReachesTheFile() throws {
         let url = try silentFile(named: "16.wav", lasting: 3)
         let next = try silentFile(named: "17.wav", lasting: 3)
-        let setTimes = [0] + (8...28).map { Double($0) / 100 } + (17...23).map { Double($0) / 100 }
-        var joins: [TimeInterval] = []
+        var joins: [(set: TimeInterval, joined: TimeInterval)] = []
         var plays = 0
         var failedPlays = 0
-        for setTime in setTimes {
+        /// Plays once, the first pitch set `setTime` seconds after the play,
+        /// and says whether to go on: three failed plays show the race, and
+        /// more would only add their 3-second waits, past the test's time
+        /// allowance on a broken build.
+        func goesOn(settingThePitchAfter setTime: TimeInterval) throws -> Bool {
             let failuresBefore = testRun?.totalFailureCount ?? 0
             plays += 1
-            if let joinedAt = try playWithAFirstPitchSet(after: setTime, of: url, followedBy: next) {
-                joins.append(joinedAt)
+            if let join = try playWithAFirstPitchSet(after: setTime, of: url, followedBy: next) {
+                joins.append(join)
             }
-            // Three failed plays show the race; more would only add their
-            // 3-second waits, past the test's time allowance on a broken build.
             if (testRun?.totalFailureCount ?? 0) > failuresBefore {
                 failedPlays += 1
             }
-            if failedPlays == 3 {
-                break
-            }
+            return failedPlays < 3
         }
-        let times = joins.sorted().map { String(format: "%.3f", $0) }.joined(separator: " ")
-        print("B63 guard: \(plays) plays, \(failedPlays) failed; each mix joined this many seconds after its play: \(times)")
+
+        // At once, then every 10 ms from 0.08 to 0.28 seconds after the play.
+        for setTime in [0] + (8...28).map({ Double($0) / 100 }) {
+            guard try goesOn(settingThePitchAfter: setTime) else { break }
+        }
+        // Then seven aimed at joins every 10 ms from 0.19 to 0.25 seconds,
+        // each set that much earlier than its aim as the median mix above took
+        // from its set to its join: on GitHub's runner, on December 10, 2026,
+        // the mixes joined 0.04 to 0.07 seconds after the moments meant.
+        let joinDelays = joins.map { $0.joined - $0.set }.sorted()
+        let joinDelay = joinDelays.dropFirst(joinDelays.count / 2).first ?? 0
+        for aim in (19...25).map({ Double($0) / 100 }) where failedPlays < 3 {
+            guard try goesOn(settingThePitchAfter: max(aim - joinDelay, 0)) else { break }
+        }
+        let times = joins.map { $0.joined }.sorted().map { String(format: "%.3f", $0) }.joined(separator: " ")
+        let delay = String(format: "%.3f", joinDelay)
+        print("B63 guard: \(plays) plays, \(failedPlays) failed; a mix joined a median \(delay) s after its set; each mix joined this many seconds after its play: \(times)")
     }
 
     /// One play of B63's guard: a new service plays `url`, with `next` named
@@ -278,13 +293,18 @@ final class AudioPitchPlaybackTests: XCTestCase {
     /// the player's clock runs on after the tap's prepare; a failure says
     /// which went wrong, at which set time, and when the mix joined, so a run
     /// on the Mac can be read without another. Returns the seconds from the
-    /// play to the mix's join, or nil when it never joined.
+    /// play to the pitch's set and to the mix's join, or nil when the mix
+    /// never joined.
     ///
     /// A play that goes well ends once the clock has run 0.2 seconds past
     /// where it stood at the tap's prepare: AVFoundation calls the tap ahead
     /// of the audio it hands on, so by then the tap has been called. Only a
     /// play that fails waits out the 3-second limit.
-    private func playWithAFirstPitchSet(after setTime: TimeInterval, of url: URL, followedBy next: URL) throws -> TimeInterval? {
+    private func playWithAFirstPitchSet(
+        after setTime: TimeInterval,
+        of url: URL,
+        followedBy next: URL
+    ) throws -> (set: TimeInterval, joined: TimeInterval)? {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
         XCTAssertTrue(playback.load(url: url))
@@ -342,7 +362,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
             XCTFail("\(play), \(joined): \(tapStory), and \(clockStory); \(counts)")
         }
         assertNothingFailed(counts)
-        return joinedAt
+        return (set: setAt, joined: joinedAt)
     }
 
     /// A change of pitch reaches every tap, the loaded file's and the
