@@ -333,25 +333,16 @@ extension AudioTestFixtures {
         try file.write(from: buffer)
     }
 
-    /// One stretch of a test signal: `seconds` long, a sine of `frequency`
-    /// hertz at peak `amplitude`, or, at frequency 0, a steady level of
-    /// `amplitude` (0 for silence).
-    struct Tone {
-        let seconds: Double
-        let frequency: Double
-        let amplitude: Float
-
-        /// Silence lasting `seconds`.
-        static func silence(_ seconds: Double) -> Tone {
-            Tone(seconds: seconds, frequency: 0, amplitude: 0)
-        }
-    }
+    /// One stretch of a test signal: `ToneWriting.Tone`, which the iPhone's
+    /// unit tests share, with the samples it makes.
+    typealias Tone = ToneWriting.Tone
 
     /// Writes `tones`, one after another, to `url` at `sampleRate`, the same
     /// in each of `channels` channels: a signal whose levels and frequencies a
     /// filter's effect can be measured on. It is stored as `encoding`
     /// describes (`AVAudioFile` settings, such as AAC's), or as 32-bit float
-    /// linear PCM when that is nil.
+    /// linear PCM when that is nil. (`ToneWriting.writeWAVE` writes the
+    /// float WAVE file by hand, with no audio framework.)
     static func writeTones(
         _ tones: [Tone],
         to url: URL,
@@ -371,16 +362,12 @@ extension AudioTestFixtures {
         settings[AVNumberOfChannelsKey] = channels
         let file = try AVAudioFile(forWriting: url, settings: settings, commonFormat: .pcmFormatFloat32, interleaved: false)
         for tone in tones {
-            let frames = Int((tone.seconds * sampleRate).rounded())
-            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(max(frames, 1))))
-            buffer.frameLength = AVAudioFrameCount(frames)
+            let samples = tone.samples(at: sampleRate)
+            let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(max(samples.count, 1))))
+            buffer.frameLength = AVAudioFrameCount(samples.count)
             let channelData = try XCTUnwrap(buffer.floatChannelData)
             for channel in 0..<channels {
-                for index in 0..<frames {
-                    channelData[channel][index] = tone.frequency == 0
-                        ? tone.amplitude
-                        : tone.amplitude * Float(sin(2 * Double.pi * tone.frequency * Double(index) / sampleRate))
-                }
+                channelData[channel].update(from: samples, count: samples.count)
             }
             try file.write(from: buffer)
         }

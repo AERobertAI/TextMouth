@@ -1491,6 +1491,7 @@ targets:
       - TextMouthProductionTests/FormatSampleFiles.swift
       - TextMouthProductionTests/RunLoopWaiting.swift
       - TextMouthProductionTests/AudioTestFixtures.swift
+      - TextMouthProductionTests/ToneWriting.swift
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/DeepMarkdown.swift
       - TextMouthProductionTests/MOBIFixture.swift
