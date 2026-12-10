@@ -804,6 +804,18 @@ class ShardTests(RunnerTestCase):
         request = {"areas": ["stats"], "classes": [], "full": True}
         self.assertIs(runner.sliced(request, 1, 1), request)
 
+    def test_a_slice_keeps_every_rule_of_the_request(self):
+        # TL57: the merge gate's full suite runs as shards, and each shard applies the request's rules to its own build
+        # and tests ("no_warnings", "strict_performance", "limit_minutes"), so a slice narrows only what it runs. A rule
+        # it dropped would let every shard of the gate pass a Swift warning, and the gate with them.
+        request = {"areas": ["all"], "classes": [], "full": True, "shards": 2, "ios_size": False, "no_warnings": True,
+                   "strict_performance": True, "limit_minutes": 90, "requests": [{"agent": "gate", "head": "abc1234"}]}
+        narrowed = ("areas", "classes", "full", "shard")
+        with mock.patch.object(runner, "classes_of", return_value=self.CLASSES):
+            for number in (1, 2):
+                rules = {key: value for key, value in runner.sliced(request, number, 2).items() if key not in narrowed}
+                self.assertEqual(rules, {key: value for key, value in request.items() if key not in narrowed}, number)
+
     def test_a_shard_runs_only_its_classes(self):
         self.write_request({"areas": ["stats"], "classes": []})
         seen = []
