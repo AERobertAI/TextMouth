@@ -24,8 +24,9 @@
 # three days, then each empty folder not changed for three days. Deleting a
 # slot's old pid file changes the folder, so the folder stays, empty: a dead
 # holder's slots go pid-less that way. hold-build-slots.sh touches its slots'
-# pid files, so the cleaner never takes them while it runs; a wrapper holds a
-# slot for less than STALE_SECONDS. A folder is pid-less, rightly, only between
+# pid files, so the cleaner never takes them while it runs; a wrapper's slot
+# may be taken back as hung once it is STALE_SECONDS old, long before the
+# cleaner's three days. A folder is pid-less, rightly, only between
 # its holder's mkdir and its write: on December 10, 500 such pairs on this Mac
 # (the wrapper's own two commands, in bash 3.2) took 0.14 ms at the median and
 # 0.19 ms at the most, from the folder's birth time to the pid file's. Five
