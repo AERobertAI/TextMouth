@@ -441,7 +441,7 @@ class Summary:
     failures: int = 0                          # its failure count
     failed_tests: Tuple[Tuple[str, str, str, str], ...] = ()  # (Class.test, file, line, message)
     errors: Tuple[Tuple[str, str, str], ...] = ()   # (file, line, message); file may be ""
-    warnings: Tuple[Tuple[str, str, str], ...] = ()
+    warnings: Tuple[Tuple[str, str, str], ...] = ()  # (path from the checkout's top, line, message): make check's
     crash: Optional[str] = None
     retried: Tuple[str, ...] = ()              # "RETRIED Class.test passed on try 2 of 3", one per test
     succeeded: bool = False                    # "** TEST SUCCEEDED **" (or "TEST EXECUTE SUCCEEDED") seen
@@ -478,8 +478,9 @@ _WRAPPER_PREFIX = "[build-slot]"
 
 
 def _without_board_messages(lines):
-    """`lines`, a log's, less the board messages the build wrapper copied into it (_BOARD_HEADER, above): each runs from
-    its header through its indented lines and the blank line after them, and the first other line is xcodebuild's again."""
+    """`lines`, a log's, less the board messages the build wrapper copied into it (_BOARD_HEADER, above): each runs
+    from its header through its indented lines and the blank line after them, and the first other line is
+    xcodebuild's again."""
     in_board_message = False
     for line in lines:
         if _BOARD_HEADER.match(line):
