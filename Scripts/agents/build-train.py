@@ -908,8 +908,9 @@ def train_warnings(train_dir):
     FAILED); train_verdict fails a passing run that left none. A log that exists is always read, so a reading that fails
     stops the report rather than passing the train.
     Only the Mac run's log is read, never the iPhone jobs' (ios.log, ios-ui.log): a train refuses what make check
-    refuses, and make check builds the Mac app and its tests only. The iPhone build reports warnings no Mac build does
-    (on December 10, 2026, four iOS 18 deprecations in test files the iPhone shares)."""
+    refuses, and make check reads the warnings of the Mac app's builds only (it builds the iPhone app for its size
+    without reading them, and never builds the iPhone tests). The iPhone jobs report warnings no Mac build does (on
+    December 10, 2026, four iOS 18 deprecations in test files the iPhone shares)."""
     log = train_dir / "run.log"
     if not log.exists():
         return None

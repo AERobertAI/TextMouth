@@ -772,15 +772,23 @@ class SwiftWarningsTests(RemoteTrainCase):
         self.assertNotIn("Swift warnings in files your branch changes", fr78)
         self.assertRegex(self.posts_to("fr78")[-1], r"^train \S+: PASSED; yours: 0 failures, 0 compile errors; see ")
 
-    def test_the_iphone_jobs_logs_are_not_read_since_make_check_never_builds_the_iphone_app(self):
-        # A train refuses what make check refuses, and make check builds only the Mac app and its tests. Train
-        # 1210-0720's iPhone build (ios.log) reported four iOS 18 deprecations in test files the iPhone shares, which
-        # no Mac build reports; this is one of them, as that log has it (four times: one build for each bundle and arch).
-        iphone = (f"{train.RUNNER_CHECKOUT}/TextMouthProductionTests/FolderSafetyTests.swift:31:32: warning: "
-                  "'init(contentsOf:)' was deprecated in iOS 18: Use `init(contentsOf:encoding:)` instead "
-                  "[#DeprecatedDeclaration]\n")
+    def test_the_iphone_jobs_logs_are_not_read_as_make_check_reads_only_the_mac_builds(self):
+        # A train refuses what make check refuses, and make check reads the Swift warnings of the Mac app's builds only:
+        # it builds the iPhone app for its size without reading them, and never builds the iPhone tests. These are the
+        # four warnings of train 1210-0720's iPhone build (its ios.log), as that log has them, once each: iOS 18
+        # deprecations in test files the iPhone shares, which no Mac build reports. The interface tests' log has them too.
+        iphone = "".join(
+            f"{train.RUNNER_CHECKOUT}/TextMouthProductionTests/{place}: warning: '{old}' was deprecated in iOS 18: "
+            f"Use `{new}` instead [#DeprecatedDeclaration]\n"
+            for place, old, new in (
+                ("SharedPackageMigrationTests.swift:78:28", "init(contentsOfFile:)", "init(contentsOfFile:encoding:)"),
+                ("BookContentIndexTests.swift:520:28", "init(contentsOf:)", "init(contentsOf:encoding:)"),
+                ("FolderSafetyTests.swift:31:32", "init(contentsOf:)", "init(contentsOf:encoding:)"),
+                ("FolderSafetyTests.swift:99:28", "init(contentsOf:)", "init(contentsOf:encoding:)")))
+        # Each is a Swift warning by make check's rule, so a verdict that read these logs would fail the train.
+        self.assertEqual(len(train.swift_warnings.in_log(iphone, (train.RUNNER_CHECKOUT,))), 4)
         summary, fr78, _ = self.run_with(PASSING_SUMMARY, TRAIN_1210_0415 + PASSING_LOG, more_files={
-            "ios-summary.txt": IOS_PASSED, "ios-errors.txt": "", "ios.log": iphone * 4,
+            "ios-summary.txt": IOS_PASSED, "ios-errors.txt": "", "ios.log": iphone,
             "ios-ui-summary.txt": UI_PASSED, "ios-ui.log": iphone})
         self.assertIn("- Verdict: PASSED\n", summary)
         self.assertIn("- Swift warnings in the build: none in the files it compiled\n", summary)
