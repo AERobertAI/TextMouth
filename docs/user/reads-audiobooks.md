@@ -18,7 +18,7 @@ An audiobook's speed and its pitch are set apart.
   Pitch changes the sound of the recording, higher or lower, without changing its speed.
   Both sliders are in the book's Audio Settings (see [Reader windows](reader-windows.md#a-books-own-settings)), and their defaults in the Playback tab of Settings (see [Settings](settings.md#audiobooks)).
 - A book keeps its own pitch in the field that holds a text book's voice pitch, as it keeps its speed in the field of a text book's speed.
-  A TextMouth from before audiobooks had a pitch, reading such a book, would speak Where Am I? at that pitch (the checker's reading, not tried).
+  A TextMouth from before audiobooks had a pitch, reading such a book, would speak Where Am I? at that pitch (read from the code, not tried).
 - At pitch 1, the recording is played as it was before audiobooks had a pitch.
 - A pitch never reaches the voice: Where Am I? and the other words TextMouth speaks in a voice keep the voice's own pitch.
 
@@ -30,7 +30,7 @@ What a pitch other than 1 costs (FU47):
   A DAISY clip that does not run on into the next within 5 milliseconds loses its last 93 milliseconds too.
 - TextMouth does not make up for this delay.
 - If the Mac has no unit to shift pitch with, or one that can't take the recording's format, the book plays at its own pitch and the debug log says AUDIO_PITCH_BYPASSED (see [The diagnostic logs](library-logs.md)), and AUDIO_PITCH_FAULTS when part of its audio could not be shifted.
-  If the player never calls the shifting, as may happen when the pitch is first changed from 1 a fraction of a second after playback starts (the checker's reading, not tried), the playback stops after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.
+  If the player never calls the shifting, as may happen when the pitch is first changed from 1 a fraction of a second after playback starts (not yet seen; B63), the playback stops after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.
   Press Play to try again; if it stops again, quit and reopen TextMouth."
 
 Not yet checked:
