@@ -60,7 +60,8 @@ Not checked: a route change such as an AirPods switch (read as restarting the un
   They run on GitHub too; none can catch a wrong pitch (FU47).
 - Taps let go with their items: `testAFileNamedAgainLetsGoOfTheTapOfTheItemItTookOff`, `testAStopLetsGoOfTheTaps`, and `testAPlayerLetGoOfAsStuckEndsItsTapsRendering`.
   The half where items go after the queue moves on has no test, nor has the `AUDIO_PITCH_FAULTS` line being written (`testAnyOneFaultCountIsAFaultForTheLog` pins the decision and the words).
-- A ninth, `testAPitchFirstSetJustAfterAPlayReachesTheFile`, guards B63's case: a first pitch set in 29 plays, at once, every 10 ms from 0.08 to 0.28 s after a play, and again from 0.17 to 0.23 s, each with the next file queued.
+- A ninth, `testAPitchFirstSetJustAfterAPlayReachesTheFile`, guards B63's case in 29 plays, each with the next file queued.
+  It sets a first pitch at once and every 10 ms from 0.08 to 0.28 s after a play, then aims seven mixes at joins every 10 ms from 0.19 to 0.25 s, by the plays' own time from a set to its join.
   Each failure gives its set time, when the mix joined, and whether the tap went uncalled or the clock stalled, and the log gets when each mix joined.
   The test of a pitch set while playing sets it only once the player's clock moves, past that window.
 - `testTheTapTellsAJumpInTheItemsTimeFromAudioThatFollowsOn` follows `AudioPitchTapTimeline` call by call: a jump, a call covering none of the item's time, and a call with no start or duration.
