@@ -722,13 +722,14 @@ class SwiftWarningsTests(RemoteTrainCase):
     """A train fails on any Swift warning in its build's log, as make check does, and lists each once (TL56). The logs
     hold excerpts of two real trains' (warning_logs.py); the summaries are made up."""
 
-    def run_with(self, summary, log, view=DONE):
+    def run_with(self, summary, log, view=DONE, more_files=None):
         """Runs one train for `fr78`, whose branch changes the file of FR78's two warnings, and `other`, whose branch
-        changes another file, on a run that made `summary` and `log` (None: the run left no log). Returns (summary.md,
-        fr78's result, other's result)."""
+        changes another file, on a run that made `summary` and `log` (None: the run left no log), and the files
+        `more_files` names (the iPhone jobs', say). Returns (summary.md, fr78's result, other's result)."""
         self.branch("fr78", {FR78_FILE: "final class FormattedMarkdownWriterTests {}"})
         self.branch("other", {"TextMouth/Services/Other.swift": "struct Other {}"})
         download = results(summary, log)
+        download["files"].update(more_files or {})
         if log is None:
             del download["files"]["run.log"]
         self.gh_runs(download, view=view)
@@ -770,6 +771,21 @@ class SwiftWarningsTests(RemoteTrainCase):
         self.assertIn("- Swift warnings in the build: none in the files it compiled\n", fr78)
         self.assertNotIn("Swift warnings in files your branch changes", fr78)
         self.assertRegex(self.posts_to("fr78")[-1], r"^train \S+: PASSED; yours: 0 failures, 0 compile errors; see ")
+
+    def test_the_iphone_jobs_logs_are_not_read_since_make_check_never_builds_the_iphone_app(self):
+        # A train refuses what make check refuses, and make check builds only the Mac app and its tests. Train
+        # 1210-0720's iPhone build (ios.log) reported four iOS 18 deprecations in test files the iPhone shares, which
+        # no Mac build reports; this is one of them, as that log has it (four times: one build for each bundle and arch).
+        iphone = (f"{train.RUNNER_CHECKOUT}/TextMouthProductionTests/FolderSafetyTests.swift:31:32: warning: "
+                  "'init(contentsOf:)' was deprecated in iOS 18: Use `init(contentsOf:encoding:)` instead "
+                  "[#DeprecatedDeclaration]\n")
+        summary, fr78, _ = self.run_with(PASSING_SUMMARY, TRAIN_1210_0415 + PASSING_LOG, more_files={
+            "ios-summary.txt": IOS_PASSED, "ios-errors.txt": "", "ios.log": iphone * 4,
+            "ios-ui-summary.txt": UI_PASSED, "ios-ui.log": iphone})
+        self.assertIn("- Verdict: PASSED\n", summary)
+        self.assertIn("- Swift warnings in the build: none in the files it compiled\n", summary)
+        self.assertNotIn("deprecated in iOS 18", summary + fr78)
+        self.assertRegex(self.posts_to("fr78")[-1], r"^train \S+: PASSED; yours: ")
 
     def test_a_failing_run_with_warnings_names_both_parts(self):
         summary, fr78, _ = self.run_with(FAILING_SUMMARY, TRAIN_1209_1622 + FAILING_LOG, DONE_FAILED)

@@ -906,7 +906,10 @@ def train_warnings(train_dir):
     once, in the order the build first reported it, with its path from the repository's top (the train's worktree or
     GitHub's checkout left off). None when there is no log to read, as when the train ran nothing (its output then says
     FAILED); train_verdict fails a passing run that left none. A log that exists is always read, so a reading that fails
-    stops the report rather than passing the train."""
+    stops the report rather than passing the train.
+    Only the Mac run's log is read, never the iPhone jobs' (ios.log, ios-ui.log): a train refuses what make check
+    refuses, and make check builds the Mac app and its tests only. The iPhone build reports warnings no Mac build does
+    (on December 10, 2026, four iOS 18 deprecations in test files the iPhone shares)."""
     log = train_dir / "run.log"
     if not log.exists():
         return None
