@@ -28,7 +28,7 @@ final class FolderSafetyTests: XCTestCase {
                 name
             )
             XCTAssertEqual(viewModel.library.folders.map(\.id), [folder.id])
-            XCTAssertEqual(try String(contentsOf: sentinel), "Retain library")
+            XCTAssertEqual(try String(contentsOf: sentinel, encoding: .utf8), "Retain library")
         }
     }
 
@@ -96,7 +96,7 @@ final class FolderSafetyTests: XCTestCase {
         XCTAssertTrue(viewModel.library.folders.isEmpty)
         XCTAssertTrue(viewModel.showError)
         XCTAssertEqual(viewModel.errorMessage, "Could not create folder: \(reason)")
-        XCTAssertEqual(try String(contentsOf: url), "keep")
+        XCTAssertEqual(try String(contentsOf: url, encoding: .utf8), "keep")
     }
 
     /// Renaming a tree must create empty descendants as well as book packages.
