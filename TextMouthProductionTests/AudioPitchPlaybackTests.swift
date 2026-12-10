@@ -199,7 +199,11 @@ final class AudioPitchPlaybackTests: XCTestCase {
         defer { playback.stop() }
         XCTAssertTrue(playback.load(url: try silentFile(named: "08.wav", lasting: 4)))
         XCTAssertTrue(playback.play())
-        spinMainRunLoop(for: 0.5)
+        // The pitch is set once the player's clock has moved, so the tap
+        // joins a player already under way however slow the machine: a
+        // fixed wait could end in a play's first moments (B63).
+        let player = try XCTUnwrap(playback._playerForTesting)
+        XCTAssertTrue(eventually { CMTimeGetSeconds(player.currentTime()) > 0.1 }, "the player's clock never moved")
         let item = try XCTUnwrap(playback._playerItemForTesting)
         XCTAssertNil(playback._pitchTapForTesting(of: item))
 
