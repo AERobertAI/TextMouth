@@ -54,7 +54,7 @@ Not checked: a route change such as an AirPods switch (read as restarting the un
   The files are at 44.1 kHz: mono and stereo WAVE, and the AAC `RecordingEncoder` writes.
   A seek resets the unit once.
   The iPhone's unit tests share the file, which may therefore name no audio framework: `ToneWriting` writes the tones, and the read is the tap's own `samples(readingFileAt:sampleRate:ranges:framesRead:)`, which only a Debug build holds.
-  The iPhone unprepares the tap only after the read has returned, so the test of the counts the unprepare publishes waits for it.
+  The iPhone may unprepare the tap only after a read has returned, so both tests that read the counts the unprepare publishes, the rendering's and the seek's, wait for it.
   They pass on GitHub, on the Mac and the iPhone.
 - Eight `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, a play held until the tap joins, the next file, a seek, a pause and a resume, speed 2, a pitch set while playing, and a player let go of as stuck.
   Two pin the player's clock, which a tap before the player's effects held: it moves after a play, and runs on as a tap joins.
