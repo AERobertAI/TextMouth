@@ -88,6 +88,38 @@ final class AudioPitchPlaybackTests: XCTestCase {
         assertNothingFailed(following)
     }
 
+    /// A play asked for before the loaded file's tap has joined its item's
+    /// mix waits for it, and the tap renders the file from its first moment:
+    /// a mix that joined once the player ran left the tap out of the file's
+    /// start, or out of all of it (`runAtPlaybackSpeed()`). Here the tap
+    /// joins half a second after the file's track loads, as a slow machine
+    /// makes it join late.
+    func testAPlayWaitsForTheTapToJoinItsItemsMix() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback._pitchMixDelayForTesting = .milliseconds(500)
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "15.wav", lasting: 3)))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+        let player = try XCTUnwrap(playback._playerForTesting)
+
+        // The main actor has not yet let the tap join: the play is held.
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(playback.isPlaying)
+        XCTAssertEqual(player.rate, 0, "the player ran before the tap joined its item's mix")
+        XCTAssertTrue(eventually { item.audioMix != nil }, "the tap never joined the item's mix")
+        XCTAssertEqual(player.rate, 1, "the player did not run as the tap joined its item's mix")
+        spinMainRunLoop(for: 1.5)
+
+        let counts = finishedCounts(of: tap, stopping: playback)
+        XCTAssertGreaterThan(counts.furthestTime, 0.5, "\(counts)")
+        // The tap took all of the file the player rendered, from its start:
+        // a moment it missed would leave its frames short of that time.
+        XCTAssertEqual(Double(counts.renderedFrames) / counts.sampleRate, counts.furthestTime, accuracy: 0.05, "\(counts)")
+        assertNothingFailed(counts)
+    }
+
     // MARK: - Moving and Pausing
 
     /// A seek empties the tap's unit, counted where it landed, and the tap

@@ -695,6 +695,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// responding, once it has, with whether that was the main thread.
     var _stuckPlayerLetGoForTesting: (@Sendable (_ onMainThread: Bool) -> Void)?
 
+    /// While set, a pitch tap joins its item's mix this much later than its
+    /// audio track loads: a hosted test's stand-in for a track that loads
+    /// slowly, as on GitHub's runner (`attachPitchTapIfShifted(to:)`).
+    var _pitchMixDelayForTesting: Duration?
+
     override init() {
         super.init()
     }
@@ -907,7 +912,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         if !playsOn {
             restartLoadedFileIfOutOfStep()
         }
-        guard let player = player, let playerItem else { return false }
+        guard player != nil, let playerItem else { return false }
         // The item can fail before its status observation reaches the main
         // queue. Report it now rather than claim to play it meanwhile.
         if playerItem.status == .failed {
@@ -917,7 +922,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         if !playsOn {
             seekPlayer(toFileTime: fileTime)
         }
-        player.rate = Float(playbackSpeed)
+        runAtPlaybackSpeed()
         isPlaying = true
         isPaused = false
         scheduleProgressCheck()
@@ -985,7 +990,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             }
             return true
         }
-        player.rate = Float(playbackSpeed)
+        runAtPlaybackSpeed()
         scheduleProgressCheck()
         return true
     }
@@ -1184,7 +1189,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     private func seekLoadedFile(to fileTime: TimeInterval) {
         rolledOnIntoLoadedFile = false
         restartLoadedFileIfOutOfStep()
-        guard let player = player else { return }
+        guard player != nil else { return }
         seekPlayer(toFileTime: fileTime)
         if isPlaying && !isPaused {
             // AVFoundation stops a player that reaches the end of its file,
@@ -1193,7 +1198,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             // end that stopped it was posted before this seek and ends
             // nothing now. Playing on from the new position is a fresh start
             // to check.
-            player.rate = Float(playbackSpeed)
+            runAtPlaybackSpeed()
             scheduleProgressCheck()
         }
     }
@@ -1388,7 +1393,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     func setSpeed(_ speed: Double) {
         playbackSpeed = AudioSpeed.normalized(speed)
         if isPlaying && !isPaused {
-            player?.rate = Float(playbackSpeed)
+            runAtPlaybackSpeed()
         }
     }
 
@@ -1423,7 +1428,9 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// every change of pitch from now on reaches it, and it joins the item's
     /// audio mix once the item's audio track is known, a moment later: a
     /// mix's parameters reach only the track they name. A file with no audio
-    /// track gets no mix, and plays, or fails, as it did.
+    /// track gets no mix, and plays, or fails, as it did. A play of the
+    /// loaded file asked for meanwhile starts as the tap joins
+    /// (`runAtPlaybackSpeed()`).
     private func attachPitchTapIfShifted(to item: AVPlayerItem) {
         guard AudioPitch.isShifted(pitch), !pitchTaps.contains(where: { $0.item === item }) else { return }
         guard let tap = AudioPitchTap(pitch: pitch) else {
@@ -1433,12 +1440,46 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         // The list holds the taps of items still about, never more.
         forgetPitchTaps()
         pitchTaps.append(PitchTapOfItem(item: item, tap: tap))
+        let delayForTesting = _pitchMixDelayForTesting
         Task { @MainActor [weak self] in
-            guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first else { return }
+            let track = try? await item.asset.loadTracks(withMediaType: .audio).first
+            if let delayForTesting {
+                try? await Task.sleep(for: delayForTesting)
+            }
             // The item may have been let go of meanwhile, and its tap with it.
-            guard let self, let entry = self.pitchTaps.first(where: { $0.item === item }) else { return }
-            item.audioMix = entry.tap.audioMix(for: track)
+            guard let self, let index = self.pitchTaps.firstIndex(where: { $0.item === item }) else { return }
+            if let track {
+                item.audioMix = self.pitchTaps[index].tap.audioMix(for: track)
+            }
+            self.pitchTaps[index].awaitsMix = false
+            // A play held for the mix starts now, at the speed set meanwhile;
+            // a player already running at that speed is left as it is.
+            if item === self.playerItem, self.isPlaying, !self.isPaused,
+               let player = self.player, player.rate != Float(self.playbackSpeed) {
+                self.runAtPlaybackSpeed()
+            }
         }
+    }
+
+    /// Runs the player at the playback speed, unless the loaded file's
+    /// pitch tap has yet to join its item's mix (FR81): its join then runs
+    /// the player (`attachPitchTapIfShifted(to:)`). A mix that joins an item
+    /// once its player runs leaves the tap out of the file's start, or out
+    /// of all of it. Measured on December 10, 2026, with the mix set 0.2
+    /// seconds after the file's track loaded, 3 of 11 plays never called
+    /// the tap, and the file played at its own pitch; set 0.3 or 0.5
+    /// seconds after, 12 of 12 played the file's start untapped; and 32 of
+    /// 32 plays held until the mix joined rendered all of the file through
+    /// the tap. On GitHub's slower runner a play prepared a tap it never
+    /// called, and its queue never moved on (run 48496767210). The hold
+    /// lasts as long as the track takes to load: for a file on the Mac's own
+    /// disk, a few tens of milliseconds.
+    private func runAtPlaybackSpeed() {
+        guard let player else { return }
+        if let playerItem, pitchTaps.contains(where: { $0.item === playerItem && $0.awaitsMix }) {
+            return
+        }
+        player.rate = Float(playbackSpeed)
     }
 
     /// Forgets the pitch taps of items that are gone and, when given, of
@@ -1490,6 +1531,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     private struct PitchTapOfItem {
         weak var item: AVPlayerItem?
         let tap: AudioPitchTap
+        /// Whether the tap has yet to join the item's mix: true until its
+        /// audio track has loaded and the mix is set, or the item proved to
+        /// have no audio track. A play of the loaded file waits for it
+        /// (`runAtPlaybackSpeed()`).
+        var awaitsMix = true
     }
 
     /// Volume control (for sleep timer fade-out).
@@ -2200,7 +2246,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         guard let player, let item = playerItem, object === item,
               isPlaying, !isPaused else { return }
         player.automaticallyWaitsToMinimizeStalling = true
-        player.rate = Float(playbackSpeed)
+        runAtPlaybackSpeed()
         scheduleProgressCheck()
     }
 
