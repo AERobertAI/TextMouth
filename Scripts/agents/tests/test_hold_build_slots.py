@@ -47,10 +47,10 @@ class HoldBuildSlotsTests(unittest.TestCase):
         os.utime(slot, (changed, changed))  # after the pid file, whose writing changed the folder
         return slot
 
-    def start(self, first_on_path=None):
-        """Starts the script in the background, with the folder `first_on_path` (if given) ahead of PATH; returns its
-        process, which a cleanup releases if the test does not."""
-        env = dict(os.environ, BUILD_SLOT_ROOT=str(self.slots), HOLD_SLOTS_POLL_SECONDS="0.1")
+    def start(self, first_on_path=None, poll_seconds="0.1"):
+        """Starts the script in the background, with the folder `first_on_path` (if given) ahead of PATH, looking at the
+        slots every `poll_seconds`; returns its process, which a cleanup releases if the test does not."""
+        env = dict(os.environ, BUILD_SLOT_ROOT=str(self.slots), HOLD_SLOTS_POLL_SECONDS=poll_seconds)
         if first_on_path:
             env["PATH"] = f"{first_on_path}:{env.get('PATH', '')}"
         with open(self.output, "w") as output:
@@ -110,9 +110,10 @@ class HoldBuildSlotsTests(unittest.TestCase):
         self.assertEqual(list(self.slots.iterdir()), [], "all three freed")
         self.assertRegex(self.output.read_text(), r"released slots 1 2 3 at \d")
 
-    def hold_all_three(self):
-        """Starts the script on no slots and waits until it holds all three; returns its process."""
-        holder = self.start()
+    def hold_all_three(self, poll_seconds="0.1"):
+        """Starts the script on no slots, looking every `poll_seconds`, and waits until it holds all three; returns its
+        process."""
+        holder = self.start(poll_seconds=poll_seconds)
         self.wait_for(lambda: [self.pid_in(n) for n in (1, 2, 3)] == [str(holder.pid)] * 3, "all three slots held")
         return holder
 
@@ -150,6 +151,23 @@ class HoldBuildSlotsTests(unittest.TestCase):
         self.assertEqual(self.pid_in(3), str(os.getpid()), "the script leaves a slot it no longer holds")
         self.assertFalse((self.slots / "slot1").exists() or (self.slots / "slot2").exists(), "and frees its own")
         self.assertRegex(self.output.read_text(), r"released slots 1 2 at \d")
+
+    def test_a_slot_taken_after_the_last_pass_is_left_to_its_holder_at_the_release(self):
+        # TL58's guard at the release: the slots the script holds are as its last pass saw them, up to a poll before,
+        # and the release removed each one, though another holder had taken one since (after the Mac slept past the
+        # rules' limits, or by hand). The poll is long here, and the take and the flag both come within it, so no pass
+        # sees the take: the release must read the pid file again. Five seconds is the test's own margin, not measured.
+        holder = self.hold_all_three(poll_seconds="5")
+        taken = self.folder / "pid"
+        taken.write_text(f"{os.getpid()}\n")
+        taken.replace(self.slots / "slot3" / "pid")  # another live process's slot now, swapped in one step
+        self.release(holder)
+        self.assertEqual(self.pid_in(3), str(os.getpid()), "the holder that took slot3 keeps it")
+        self.assertFalse((self.slots / "slot1").exists() or (self.slots / "slot2").exists(), "and the script frees its own")
+        output = self.output.read_text()
+        self.assertNotIn("lost slot3", output, "no pass saw the take, so the release alone kept it")
+        self.assertRegex(output, r"left slot3 to the holder that took it, at \d")
+        self.assertRegex(output, r"released slots 1 2 at \d")
 
     def test_a_stat_that_is_not_macoss_first_on_path_does_not_stop_the_take_back(self):
         # GNU stat reads -f as "the file system", so `stat -f %m` fails there, and every slot's age was unknown: no

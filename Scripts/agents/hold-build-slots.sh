@@ -105,8 +105,16 @@ while [ ! -e "$RELEASE_FLAG" ]; do
   sleep "$POLL_SECONDS"
 done
 
-# Free only the slots this script still holds, never a build's.
+# Free only the slots this script still holds, never a build's. `held` is as old
+# as the last pass, up to POLL_SECONDS, so each slot's pid file is read again
+# (release_slot): one taken since, after a long sleep or by hand, is left. A
+# removal that fails says why itself, on standard error.
+released=""
 for i in $held; do
-  remove_slot "$i"
+  release_slot "$i"
+  case $? in
+    0) released="$released $i" ;;
+    2) echo "left slot$i to the holder that took it, at $(date '+%H:%M:%S')" ;;
+  esac
 done
-echo "released slots$held at $(date '+%H:%M:%S')"
+echo "released slots$released at $(date '+%H:%M:%S')"
