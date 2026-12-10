@@ -9,12 +9,12 @@ import XCTest
 /// rendering ends, says what it did; the pitch itself is measured offline
 /// (`AudioPitchTapTests`), as these files hold nothing to measure.
 ///
-/// The tests that wait for a tap to render run on a Mac with an audio output
-/// alone (Scripts/agents/runner-skips.conf). GitHub's runner failed them in
-/// train 1209-0514, as this Mac did on December 10, 2026, before a stop took
-/// the taps out of their mixes: a tap's counts are published as its
-/// rendering ends, so the "rendered 0 calls" both read did not show that
-/// the tap was never called.
+/// They run on GitHub's runner too. Its failures in train 1209-0514, like the
+/// development Mac's in make check on December 10, 2026, were the app's
+/// (B62): a stop left each tap in its item's mix, so its rendering never
+/// ended and its counts, published as it ends, read "rendered 0 calls"; a
+/// tap before the player's effects held the player's clock; and a tap that
+/// joined its item's mix once the player ran could go uncalled.
 @MainActor
 final class AudioPitchPlaybackTests: XCTestCase {
     // MARK: - The Tap in Each Item
