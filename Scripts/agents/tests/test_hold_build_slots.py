@@ -107,6 +107,47 @@ class HoldBuildSlotsTests(unittest.TestCase):
         self.assertEqual(list(self.slots.iterdir()), [], "all three freed")
         self.assertRegex(self.output.read_text(), r"released slots 1 2 3 at \d")
 
+    def hold_all_three(self):
+        """Starts the script on no slots and waits until it holds all three; returns its process."""
+        holder = self.start()
+        self.wait_for(lambda: [self.pid_in(n) for n in (1, 2, 3)] == [str(holder.pid)] * 3, "all three slots held")
+        return holder
+
+    def test_the_script_keeps_its_pid_files_from_macoss_tmp_cleaner_and_writes_a_deleted_one_again(self):
+        # macOS's tmp_cleaner deletes a file in /tmp untouched for three days: it left December 8's three slots with no
+        # pid, and a slot with no pid is taken back after PIDLESS_SECONDS, as after the Mac slept that long.
+        holder = self.hold_all_three()
+        four_days_ago = time.time() - 4 * 86400
+        os.utime(self.slots / "slot1" / "pid", (four_days_ago, four_days_ago))
+        (self.slots / "slot2" / "pid").unlink()  # as the cleaner deletes it, in one step
+        self.wait_for(lambda: (self.slots / "slot1" / "pid").stat().st_mtime > time.time() - 30,
+                      "slot1's pid file touched")
+        self.wait_for(lambda: self.pid_in(2) == str(holder.pid), "slot2's pid written again")
+        self.assertNotIn("lost", self.output.read_text(), "a slot whose pid was deleted is still the script's")
+
+    def test_a_slot_the_script_lost_is_taken_again_and_no_file_is_made_in_its_place(self):
+        # A slot removed by hand, or taken back after the Mac slept past the rules' limits: a touch made a file named
+        # slot2 there, which no rule takes back, so slot2 would have stayed blocked after the script ended.
+        holder = self.hold_all_three()
+        (self.slots / "slot2").rename(self.folder / "gone")  # in one step, as an rm -rf ends
+        self.wait_for(lambda: (self.slots / "slot2").is_dir() and self.pid_in(2) == str(holder.pid),
+                      "slot2 taken again")
+        self.release(holder)
+        self.assertRegex(self.output.read_text(), r"lost slot2 at \d")
+        self.assertEqual(list(self.slots.iterdir()), [], "all three freed, and no file left in a slot's place")
+
+    def test_a_slot_another_holder_took_is_left_to_it_and_survives_the_release(self):
+        holder = self.hold_all_three()
+        # Another live process takes slot3 over: its pid file, swapped in one step, names the test's own process.
+        taken = self.folder / "pid"
+        taken.write_text(f"{os.getpid()}\n")
+        taken.replace(self.slots / "slot3" / "pid")
+        self.wait_for(lambda: "lost slot3" in self.output.read_text(), "slot3 dropped")
+        self.release(holder)
+        self.assertEqual(self.pid_in(3), str(os.getpid()), "the script leaves a slot it no longer holds")
+        self.assertFalse((self.slots / "slot1").exists() or (self.slots / "slot2").exists(), "and frees its own")
+        self.assertRegex(self.output.read_text(), r"released slots 1 2 at \d")
+
     def test_without_the_wrappers_rules_it_holds_nothing(self):
         # A copy outside a checkout finds no rules beside the board's wrapper, and stops.
         lone = self.folder / "Scripts" / "agents" / "hold-build-slots.sh"
