@@ -1405,6 +1405,28 @@ real_run_cases() {
   expect_verdict "check: FAILED: step 3 of 4 (build the Release app): Scripts/agents/swift_warnings.py could not read build/xcodebuild-Release.log, so the build's Swift warnings are unknown"
   end_case
 
+  begin_case "a Swift warning reader that fails on the test log fails step 4, never reading as a run with no warning"
+  # The sandbox's reader prints nothing and fails only when it reads the test log's Swift warnings, so the Release
+  # build passes step 3, and the runtime warnings, which step 4 reads first, read as none.
+  printf 'import sys\nsys.exit(1 if sys.argv[-1].endswith("test.log") and "--runtime" not in sys.argv else 0)\n' \
+    > "$sandbox/Scripts/agents/swift_warnings.py"
+  run_gate
+  expect_status 1
+  expect_report "no Swift warnings in build/xcodebuild-Release.log"
+  refute_report "no Swift warnings in build/check/test.log"
+  expect_verdict "check: FAILED: step 4 of 4 (run the hosted XCTest suite): Scripts/agents/swift_warnings.py could not read build/check/test.log, so the build's Swift warnings are unknown"
+  end_case
+
+  begin_case "a reader that fails on XCTest's runtime warnings fails step 4, never reading as a run with none"
+  # The sandbox's reader prints nothing and fails only when it reads the runtime warnings, as step 4 does first.
+  printf 'import sys\nsys.exit(1 if "--runtime" in sys.argv else 0)\n' > "$sandbox/Scripts/agents/swift_warnings.py"
+  run_gate
+  expect_status 1
+  expect_report "no Swift warnings in build/xcodebuild-Release.log"
+  refute_report "no Swift warnings in build/check/test.log"
+  expect_verdict "check: FAILED: step 4 of 4 (run the hosted XCTest suite): Scripts/agents/swift_warnings.py could not read XCTest's runtime warnings in build/check/test.log"
+  end_case
+
   begin_case "a run removes earlier builds' compiled code before building and keeps the package checkouts"
   plant_earlier_builds
   run_gate
