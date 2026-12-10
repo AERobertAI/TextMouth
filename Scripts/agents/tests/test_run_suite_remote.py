@@ -7,6 +7,7 @@ goes to a bare repository in a temporary folder, `gh` is a stand-in, the clock i
 pretend, and the build train's lock, which a remote suite takes, is in a temporary folder.
 """
 import contextlib
+import importlib.util
 import io
 import json
 import subprocess
@@ -14,10 +15,16 @@ import sys
 import unittest
 from unittest import mock
 
-from remote_case import (FAILING_LOG, PASSING_LOG, STARTED, RemoteTestCase, results)
+from remote_case import (AGENTS, FAILING_LOG, PASSING_LOG, STARTED, RemoteTestCase, results)
 import github_run  # noqa: E402
 import heavy_lock  # noqa: E402
+import merge_shards  # noqa: E402
 import run_suite  # noqa: E402
+
+# The runner's script, whose name has hyphens, loaded by path: its rule for a request's "no_warnings" (TL57).
+_spec = importlib.util.spec_from_file_location("run_on_runner", AGENTS / "run-on-runner.py")
+runner = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(runner)
 
 DONE = {"status": "completed", "conclusion": "success", "url": "https://github.example/runs/7001"}
 # The tail of a full run's log, as xcodebuild prints it.
@@ -27,6 +34,9 @@ SUITE_PASSED = ("Test Suite 'All tests' passed at 2026-11-09 10:00:00.000.\n"
 SUITE_FAILED = ("Test Suite 'All tests' failed at 2026-11-09 10:00:00.000.\n"
                 "\t Executed 11853 tests, with 2 failures (0 unexpected) in 900.0 (901.0) seconds\n"
                 "** TEST FAILED **\n")
+# A Swift warning as the build on GitHub's runner prints one, from the runner's checkout (build-train.py's RUNNER_CHECKOUT).
+RUNNER_WARNING = ("/Users/runner/work/TextMouth/TextMouth/TextMouthProductionTests/FormattedMarkdownWriterTests.swift:"
+                  "758:13: warning: mutation of captured var 'ended' in concurrently-executing code")
 
 
 class RunSuiteRemoteTests(RemoteTestCase):
@@ -102,6 +112,44 @@ class RunSuiteRemoteTests(RemoteTestCase):
         request = self.pushed_request(self.pushed_refs()["refs/heads/TestBuild"])
         self.assertIs(request["ios_size"], False)
         self.assertTrue(request["full"], "the gate is still the full suite")
+
+    def test_the_gate_and_the_release_check_both_ask_the_runner_to_refuse_a_swift_warning(self):
+        # TL57: make check and every train refuse a Swift warning, and until December 10, 2026 the merge gate's run did not.
+        for ios_size in (False, True):
+            with self.subTest(ios_size=ios_size):
+                self.gh_runs(results("PASSED\n", SUITE_PASSED))
+                self.run_remote("gate", ios_size=ios_size)
+                request = self.pushed_request(self.pushed_refs()["refs/heads/TestBuild"])
+                self.assertIs(request["no_warnings"], True)
+                self.assertNotIn("cold", request, "the build starts from the runner's cache, as it always did")
+
+    def shard_results(self, log):
+        """A `gh run download` answer as the workflow's join writes it for one shard whose tests all passed, with `log` as
+        the shard's run.log: the runner's own rule judges the shard by the request the gate pushes (enforce_no_warnings
+        with suite_request's request), and the join's own code (merge_shards.merge) writes the files the Mac downloads."""
+        shard = self.folder / "shards" / "shard-results-1"
+        shard.mkdir(parents=True)
+        (shard / "run.log").write_text(log)
+        passed = "Executed 11853 tests, with 81 tests skipped and 0 failures (0 unexpected)\nPASSED in 900 seconds\n"
+        request = run_suite.suite_request("gate", self.head, ios_size=False)
+        output, _ = runner.enforce_no_warnings(request, passed, True, shard / "run.log")
+        (shard / "run-summary.txt").write_text(output)
+        joined = self.folder / "joined"
+        merge_shards.merge(self.folder / "shards", joined, 1)
+        return results((joined / "run-summary.txt").read_text(), (joined / "run.log").read_text())
+
+    def test_a_swift_warning_in_the_build_fails_the_gate_though_every_test_passed(self):
+        # The runner fails the shard, the join closes the run's log as failed, and the log's verdict is the exit status.
+        self.gh_runs(self.shard_results(f"{RUNNER_WARNING}\n{SUITE_PASSED}"), view={**DONE, "conclusion": "failure"})
+        status, out, _ = self.run_remote()
+        self.assertEqual(status, 1, out)
+        self.assertIn("with 81 tests skipped and 0 failures", out, "no test failed")
+
+    def test_a_build_with_no_swift_warning_still_passes_the_gate(self):
+        # The same pieces, with no warning: the request's rule must not fail a clean run.
+        self.gh_runs(self.shard_results(SUITE_PASSED))
+        status, out, _ = self.run_remote()
+        self.assertEqual(status, 0, out)
 
     def test_a_remote_suite_with_failing_tests_exits_one(self):
         self.gh_runs(results("FAILED\n", SUITE_FAILED), view={**DONE, "conclusion": "failure"})
