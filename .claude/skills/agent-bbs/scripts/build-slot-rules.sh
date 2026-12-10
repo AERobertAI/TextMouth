@@ -16,17 +16,23 @@
 # A folder's age is the time since it last changed: since its mkdir, or since a
 # file in it was made or removed.
 #
-# PIDLESS_SECONDS (TL55). Three slot folders with no pid file, left on December
-# 8, 2026 by a cause not found, blocked every wrapped build until they were
+# PIDLESS_SECONDS (TL55). Three slot folders with no pid file, last changed at
+# 00:00:00 on December 8, 2026, blocked every wrapped build until they were
 # removed by hand on December 10: the wrapper took a slot back only by its pid
-# file. A folder is pid-less, rightly, only between its holder's mkdir and its
-# write: on December 10, 500 such pairs on this Mac (the wrapper's own two
-# commands, in bash 3.2) took 0.14 ms at the median and 0.19 ms at the most,
-# from the folder's birth time to the pid file's. Five minutes is more than a
-# million times that, so a Mac too busy to write four bytes in that time still
-# keeps a holder's slot; and a folder left without a pid blocks one slot of
-# three for about five minutes, where those of December 8 blocked all three for
-# two days.
+# file. macOS's daily /tmp cleaner (/usr/libexec/tmp_cleaner, which launchd
+# runs at hour 0) deletes each file in /tmp not read, written or changed for
+# three days, then each empty folder not changed for three days. Deleting a
+# slot's old pid file changes the folder, so the folder stays, empty: a dead
+# holder's slots go pid-less that way. hold-build-slots.sh touches its slots'
+# pid files, so the cleaner never takes them while it runs; a wrapper holds a
+# slot for less than STALE_SECONDS. A folder is pid-less, rightly, only between
+# its holder's mkdir and its write: on December 10, 500 such pairs on this Mac
+# (the wrapper's own two commands, in bash 3.2) took 0.14 ms at the median and
+# 0.19 ms at the most, from the folder's birth time to the pid file's. Five
+# minutes is more than a million times that, so a Mac too busy to write a few
+# bytes in that time still keeps a holder's slot; and a folder left without a
+# pid blocks one slot of three for about five minutes, where those of December
+# 8 blocked all three for two days.
 
 # The slots' folder (BUILD_SLOT_ROOT overrides it, for tests), how many slots
 # there are, and the ages past which a slot is taken back (see above).
