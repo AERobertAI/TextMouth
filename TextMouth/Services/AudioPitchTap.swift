@@ -589,8 +589,9 @@ private func endRendering(_ state: UnsafeMutablePointer<AudioPitchTapState>) {
 /// Notes the item's time `timeRange` covers, a fetch of `frames` frames:
 /// at a jump from where the last fetch ended, the unit is emptied, and the
 /// jump counted. A time that is not a number tells nothing, and the next
-/// fetch is not compared with it. Called on the real-time thread, before the
-/// unit renders the fetch.
+/// fetch is not compared with it. A fetch that covers none of the item's
+/// time is passed over. Called on the real-time thread, before the unit
+/// renders the fetch.
 private func noteTimeRange(
     _ timeRange: CMTimeRange,
     frames: Int,
@@ -599,6 +600,16 @@ private func noteTimeRange(
 ) {
     guard timeRange.start.isNumeric else {
         state.pointee.expectedStart = nil
+        return
+    }
+    // After the player's effects the tap sees the item's time move at the
+    // player's rate, so a call made as the player pauses, seeks, or stops
+    // covers none of it, and starts a call ahead of the audio. Taken for a
+    // jump, it emptied the unit for nothing, and the stop's last call named
+    // a jump to where the player stopped (measured December 10, 2026: in a
+    // harness run, a seek made three such calls and a stop one). The audio
+    // that follows is compared with the fetch before them.
+    if timeRange.duration.isNumeric, timeRange.duration.seconds <= 0 {
         return
     }
     let start = timeRange.start.seconds
