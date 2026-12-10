@@ -224,38 +224,44 @@ final class AudioPitchPlaybackTests: XCTestCase {
 
     // MARK: - A First Pitch Set Just After a Play (B63)
 
-    /// A pitch first set away from 1 in the first quarter second of a play
-    /// gives the playing file a tap that joins a running player, which the
-    /// hold of a play cannot cover (`runAtPlaybackSpeed()`). Every such tap
-    /// must be called, and the player's clock must run on (B63): B62's
-    /// harness saw a mix that joined 0.2 seconds after the player ran leave
-    /// its tap uncalled in 3 of 11 plays.
-    func testAPitchFirstSetInAPlaysFirstQuarterSecondReachesTheFileEveryTime() throws {
-        try assertEveryFirstPitchSetReachesTheFile(after: [0, 0.05, 0.1, 0.15, 0.2, 0.25], rounds: 4, fileNamed: "16.wav")
-    }
+    /// A pitch first set away from 1 just after a play gives the playing
+    /// file a tap that joins a running player, which the hold of a play
+    /// cannot cover (`runAtPlaybackSpeed()`). B62's harness saw a mix that
+    /// joined 0.2 seconds after a play's start leave its tap uncalled in 3 of
+    /// 11 plays, and its stall on GitHub's runner had a file queued behind.
+    /// So the pitch is set at six moments of that window, with the next file
+    /// queued as the reader queues it at each Play of a multi-file book, and
+    /// each tap must be called, with the player's clock running on (B63).
+    /// On GitHub's runner, on December 10, 2026, 154 such plays at moments
+    /// from 0 to 0.5 seconds all went well, the clock standing about 0.3
+    /// seconds as each tap joined, so this is a guard: one play a moment.
+    func testAPitchFirstSetJustAfterAPlayReachesTheFile() throws {
+        let url = try silentFile(named: "16.wav", lasting: 3)
+        let next = try silentFile(named: "17.wav", lasting: 3)
+        for delay in [0, 0.1, 0.15, 0.2, 0.25, 0.3] {
+            let playback = AudioPlaybackService()
+            defer { playback.stop() }
+            XCTAssertTrue(playback.load(url: url))
+            let item = try XCTUnwrap(playback._playerItemForTesting)
+            let player = try XCTUnwrap(playback._playerForTesting)
+            XCTAssertTrue(playback.play())
+            playback.setFileAfterCurrent(next)
+            if delay > 0 {
+                spinMainRunLoop(for: delay)
+            }
+            let clockAtSet = CMTimeGetSeconds(player.currentTime())
+            playback.setPitch(1.5)
+            let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+            spinMainRunLoop(for: 1.5)
 
-    /// As the test before, for a pitch first set in the second quarter
-    /// second of a play, as the player's clock starts to move.
-    func testAPitchFirstSetInAPlaysSecondQuarterSecondReachesTheFileEveryTime() throws {
-        try assertEveryFirstPitchSetReachesTheFile(after: [0.3, 0.35, 0.4, 0.45, 0.5], rounds: 4, fileNamed: "17.wav")
-    }
-
-    /// As the tests before, closer together in the window B62's harness
-    /// found, 0.1 to 0.3 seconds after the play.
-    func testMeasureAPitchFirstSetInTheWindowB62Found() throws {
-        try assertEveryFirstPitchSetReachesTheFile(
-            after: [0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26, 0.28, 0.3], rounds: 3, fileNamed: "18.wav"
-        )
-    }
-
-    /// As the tests before, with the next file named to follow just after
-    /// the play, as the reader names it at each Play of a multi-file book
-    /// (`setFileAfterCurrent(_:)`): the first pitch set gives both items a
-    /// tap at once. B62's stall on GitHub's runner had a file queued behind.
-    func testMeasureAPitchFirstSetWithTheNextFileQueuedBehind() throws {
-        try assertEveryFirstPitchSetReachesTheFile(
-            after: [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5], rounds: 3, fileNamed: "19.wav", followedBy: "20.wav"
-        )
+            // A player started afresh moves its clock about 0.4 seconds after
+            // it runs; one stalled behind an uncalled tap does not move it.
+            let moved = CMTimeGetSeconds(player.currentTime()) - clockAtSet
+            XCTAssertGreaterThan(moved, 0.5, "pitch set \(delay) s after the play: the clock moved \(moved) s in 1.5 s")
+            let counts = finishedCounts(of: tap, stopping: playback)
+            XCTAssertGreaterThan(counts.renderedCalls, 0, "pitch set \(delay) s after the play: \(counts)")
+            assertNothingFailed(counts)
+        }
     }
 
     /// A change of pitch reaches every tap, the loaded file's and the
@@ -420,162 +426,6 @@ final class AudioPitchPlaybackTests: XCTestCase {
             "\(counts)",
             file: file,
             line: line
-        )
-    }
-
-    // MARK: - Helpers for a First Pitch Set Just After a Play (B63)
-
-    /// One play of a silent file whose first pitch away from 1 was set a
-    /// moment after the play began: when it was set, what the player's clock
-    /// did in the watch after it, and what the tap the pitch made did.
-    private struct FirstPitchSetPlay: CustomStringConvertible {
-        /// How long the player's clock is watched after the pitch is set.
-        static let watch: TimeInterval = 1.5
-        /// The least the clock moves in the watch unless the player stalls:
-        /// a player started afresh moves its clock about 0.4 seconds after it
-        /// runs, and B62's own test of a pitch set while a file plays asks
-        /// for 0.75 seconds in 1.5.
-        static let leastMove: TimeInterval = 0.5
-
-        /// The moment asked for, in seconds after the play, and the moment
-        /// the pitch was set, as the run loop let it.
-        let delay: TimeInterval
-        let setAt: TimeInterval
-        /// The player's clock as the pitch was set.
-        let clockAtSet: TimeInterval
-        /// How far the clock moved in the watch, and how long after the set
-        /// it first stood 50 ms past where it stood then, or nil if it never
-        /// did: the time the listener waited for the audio to go on.
-        let clockMoved: TimeInterval
-        let clockWentOnAfter: TimeInterval?
-        /// Whether the tap's rendering ended once the player was stopped, and
-        /// the tap's counts as last published.
-        let renderingEnded: Bool
-        let counts: AudioPitchTapCounts
-
-        /// Whether the tap rendered any of the file.
-        var tapWasCalled: Bool { counts.renderedCalls > 0 }
-        /// Whether the clock barely moved in the watch.
-        var stalled: Bool { clockMoved < Self.leastMove }
-        /// Whether the play went as it must: its tap called and its clock
-        /// running on.
-        var wentWell: Bool { tapWasCalled && !stalled }
-
-        /// The play on one line of numbers, for the log and a failure.
-        var description: String {
-            let wentOn = clockWentOnAfter.map(Self.fixed) ?? "never"
-            return "delay \(Self.fixed(delay)) s, set at \(Self.fixed(setAt)) s, clock at set \(Self.fixed(clockAtSet)) s, "
-                + "clock moved \(Self.fixed(clockMoved)) s, went on after \(wentOn) s, rendering ended \(renderingEnded); \(counts)"
-        }
-
-        /// `value` with three decimals.
-        static func fixed(_ value: Double) -> String {
-            String(format: "%.3f", value)
-        }
-    }
-
-    /// Plays a silent file `rounds` times for each of `delays`, each play on
-    /// a new service at the normal pitch, sets the pitch to 1.5 that many
-    /// seconds after the play, and asserts that every tap so made was called
-    /// with the player's clock running on (B63). Each play is printed to the
-    /// log, with a line of totals by delay, so a run that passes still gives
-    /// its numbers.
-    ///
-    /// With `followingName`, a second silent file of that name is named to
-    /// follow each play just after it begins, as the reader names the next
-    /// file of a multi-file book.
-    private func assertEveryFirstPitchSetReachesTheFile(
-        after delays: [TimeInterval],
-        rounds: Int,
-        fileNamed name: String,
-        followedBy followingName: String? = nil,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) throws {
-        let url = try silentFile(named: name, lasting: 3)
-        let following = try followingName.map { try silentFile(named: $0, lasting: 3) }
-        var plays: [FirstPitchSetPlay] = []
-        for _ in 0..<rounds {
-            for delay in delays {
-                plays.append(try firstPitchSetPlay(of: url, followedBy: following, after: delay))
-            }
-        }
-        let label = "B63 \(name) \(following == nil ? "alone" : "with a file queued behind")"
-        for play in plays {
-            print("\(label) play: \(play)")
-        }
-        let totals = delays.map { delay -> String in
-            let atDelay = plays.filter { $0.delay == delay }
-            let uncalled = atDelay.filter { !$0.tapWasCalled }.count
-            let stalled = atDelay.filter(\.stalled).count
-            return "\(FirstPitchSetPlay.fixed(delay)) s: \(atDelay.count) plays, \(uncalled) uncalled, \(stalled) stalled"
-        }
-        let failed = plays.filter { !$0.wentWell }
-        let summary = "\(label): \(plays.count) plays, \(failed.count) went wrong; " + totals.joined(separator: "; ")
-        print(summary)
-        XCTAssertTrue(
-            failed.isEmpty,
-            "\(summary). The plays that went wrong: " + failed.map(\.description).joined(separator: " | "),
-            file: file,
-            line: line
-        )
-    }
-
-    /// One play of `url` on a new service at the normal pitch, with the pitch
-    /// set to 1.5 `delay` seconds after the play, and the player's clock
-    /// watched for `FirstPitchSetPlay.watch` after that. The player is then
-    /// stopped, which takes the tap out of its item's mix, and the tap's
-    /// counts are read once its rendering ends, or after two seconds when it
-    /// never began. With `following`, that file is named to follow just after
-    /// the play, so the pitch gives its item a tap too.
-    private func firstPitchSetPlay(
-        of url: URL,
-        followedBy following: URL?,
-        after delay: TimeInterval
-    ) throws -> FirstPitchSetPlay {
-        let playback = AudioPlaybackService()
-        defer { playback.stop() }
-        XCTAssertTrue(playback.load(url: url))
-        let item = try XCTUnwrap(playback._playerItemForTesting)
-        let player = try XCTUnwrap(playback._playerForTesting)
-        XCTAssertTrue(playback.play())
-        let played = Date()
-        if let following {
-            playback.setFileAfterCurrent(following)
-        }
-        if delay > 0 {
-            spinMainRunLoop(for: delay)
-        }
-        let setAt = Date().timeIntervalSince(played)
-        let clockAtSet = CMTimeGetSeconds(player.currentTime())
-        playback.setPitch(1.5)
-        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
-
-        let set = Date()
-        var clockWentOnAfter: TimeInterval?
-        while Date().timeIntervalSince(set) < FirstPitchSetPlay.watch {
-            spinMainRunLoop(for: 0.01)
-            if clockWentOnAfter == nil, CMTimeGetSeconds(player.currentTime()) > clockAtSet + 0.05 {
-                clockWentOnAfter = Date().timeIntervalSince(set)
-            }
-        }
-        let clockMoved = CMTimeGetSeconds(player.currentTime()) - clockAtSet
-
-        playback.stop()
-        let report = tap.report
-        // The condition `countsOnceRenderingEnds(of:after:)` waits on, with a
-        // shorter limit, since a tap never prepared waits it out.
-        let renderingEnded = eventually(within: 2) {
-            report.counts.prepares > 0 && report.counts.unprepares == report.counts.prepares
-        }
-        return FirstPitchSetPlay(
-            delay: delay,
-            setAt: setAt,
-            clockAtSet: clockAtSet,
-            clockMoved: clockMoved,
-            clockWentOnAfter: clockWentOnAfter,
-            renderingEnded: renderingEnded,
-            counts: report.counts
         )
     }
 }
