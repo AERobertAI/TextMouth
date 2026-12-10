@@ -264,8 +264,10 @@ Build slots.
   Those rules are build-slot-rules.sh, beside the wrapper; Scripts/agents/hold-build-slots.sh, which holds every slot while the build train runs, follows the first two.
   Each minute it touches its slots' folders and pid files, so that they never look held too long and macOS's daily /tmp cleaner, which deletes files untouched for three days, never takes a pid file.
   It writes again a pid file it finds gone or empty, and leaves a slot whose pid file names another holder to that holder.
+  The wrapper likewise removes its slot on exit only while the slot's pid file still names it, since a slot taken back from it as hung may be another holder's by then.
   BUILD_SLOT_ROOT moves the slots elsewhere.
-  Scripts/check.sh uses such a wrapper when TEXTMOUTH_BUILD_SLOT names one, and Scripts/test/run-area.py does unless given --no-slot (the test kit, below).
+  Scripts/test/run-area.py uses such a wrapper unless given --no-slot (the test kit, below).
+  Scripts/check.sh uses one only when TEXTMOUTH_BUILD_SLOT names it, and otherwise builds directly, under the heavy-work lock its caller holds: in a slot, the gate would wait while hold-build-slots.sh holds them all.
 
 ## The test kit
 <!-- id: test-kit; keys: lint scripts, golden files, fuzzing, sparse image, test scripts, xcodebuild wrapper, test areas; src: TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/VoiceSweepTests.swift, TextMouthProductionTests/ImportFuzzTests.swift, TextMouthProductionTests/StorageDrillTests.swift, TextMouthProductionTests/CorpusReportTests.swift, Scripts/test/testkit.py, Scripts/test/difflint.py, Scripts/test/run-area.py, Scripts/test/areas.conf, Scripts/test/trap-lint.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/test-diff.py, Scripts/test/test-logs.py, Scripts/test/make-corpus.py, Scripts/test/update-goldens.sh, Scripts/test/corpus-report.sh, Scripts/test/voice-sweep.sh, Scripts/test/import-fuzz.sh, Scripts/test/storage-drill.sh, Scripts/test/storage-drill-selftest.sh, TextMouthProductionTests/DiskImageDrill.swift, Makefile -->
