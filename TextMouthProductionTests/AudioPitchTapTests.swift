@@ -1,4 +1,3 @@
-import AVFoundation
 import XCTest
 @testable import TextMouth
 
@@ -6,6 +5,12 @@ import XCTest
 /// through the tap's own audio mix by `AVAssetReaderAudioMixOutput`, as the
 /// player plays it, and the processed samples are measured. Nothing is
 /// played to an output device.
+///
+/// The iPhone's unit bundle shares this file (FU49), so it names no audio
+/// framework: the tones are WAVE files written by hand (`ToneWriting`), the
+/// compressed audio is the AAC the app's own recorder writes
+/// (`RecordingEncoder`), and the read is the tap's own, in a Debug build
+/// (`AudioPitchTap.samples(readingFileAt:sampleRate:ranges:framesRead:)`).
 @MainActor
 final class AudioPitchTapTests: XCTestCase {
     /// The tones' sample rate, at which the unit holds back 4,096 frames.
@@ -13,8 +18,8 @@ final class AudioPitchTapTests: XCTestCase {
 
     /// A second of silence, a second and a half of 440 Hz at half scale, and
     /// half a second of silence: 132,300 frames.
-    private static let toneSignal: [AudioTestFixtures.Tone] = [
-        .silence(1), AudioTestFixtures.Tone(seconds: 1.5, frequency: 440, amplitude: 0.5), .silence(0.5),
+    private static let toneSignal: [ToneWriting.Tone] = [
+        .silence(1), ToneWriting.Tone(seconds: 1.5, frequency: 440, amplitude: 0.5), .silence(0.5),
     ]
 
     /// The frames `toneSignal` lasts.
@@ -29,7 +34,7 @@ final class AudioPitchTapTests: XCTestCase {
     /// Each pitch moves a 440 Hz tone to 440 times its multiple, and the
     /// audio keeps its length, frame for frame: the unit runs at rate 1.
     func testEachPitchShiftsAToneByItsMultipleAndKeepsItsLength() async throws {
-        let url = try writeToneSignal(named: "mono.caf")
+        let url = try writeToneSignal(named: "mono.wav")
         for (pitch, hertz) in [(2.0, 880.0), (0.5, 220.0), (1.5, 660.0), (1.25, 550.0), (1.0, 440.0)] {
             let tap = try XCTUnwrap(AudioPitchTap(pitch: pitch))
             let samples = try await Self.readWhole(url, through: tap)
@@ -44,11 +49,8 @@ final class AudioPitchTapTests: XCTestCase {
     /// are shifted as mono linear PCM is: each channel has a buffer of its
     /// own, and AAC is decoded before the tap.
     func testStereoAndCompressedAudioShiftAlike() async throws {
-        let stereo = try writeToneSignal(named: "stereo.caf", channels: 2)
-        let compressed = try writeToneSignal(
-            named: "mono.m4a",
-            encoding: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVEncoderBitRateKey: 96_000]
-        )
+        let stereo = try writeToneSignal(named: "stereo.wav", channels: 2)
+        let compressed = try await writeCompressedToneSignal()
         for (url, channels) in [(stereo, 2), (compressed, 1)] {
             let tap = try XCTUnwrap(AudioPitchTap(pitch: 1.5))
             let samples = try await Self.readWhole(url, through: tap)
@@ -61,11 +63,15 @@ final class AudioPitchTapTests: XCTestCase {
     }
 
     /// The unit shifts by the cents speech's engine shifts the same pitch by,
-    /// the one mapping both share, clamped to half and twice.
+    /// the one mapping both share, clamped to half and twice: 1,200 cents to
+    /// the octave. The mapping is written out, since the iPhone's unit tests
+    /// may not name speech's engine (`AudioEngineService.pitchCents(for:)`):
+    /// LegacyBookStateTests holds that engine to the same cents, and
+    /// AudioPitchPlaybackTests compares the tap with it on the Mac.
     func testTheUnitShiftsBySpeechsCents() throws {
         for pitch in [0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 0.25, 3.0] {
             let tap = try XCTUnwrap(AudioPitchTap(pitch: pitch))
-            XCTAssertEqual(tap.pitchInCents, AudioEngineService.pitchCents(for: pitch), accuracy: 0.01, "at \(pitch)")
+            XCTAssertEqual(tap.pitchInCents, 1_200 * log2(min(max(pitch, 0.5), 2)), accuracy: 0.01, "at \(pitch)")
         }
         let tap = try XCTUnwrap(AudioPitchTap(pitch: 1))
         tap.setPitch(2)
@@ -78,7 +84,7 @@ final class AudioPitchTapTests: XCTestCase {
     /// rendering: the tone is twice its pitch before the change and half
     /// after it.
     func testAPitchChangedWhileTheUnitRendersTakesEffect() async throws {
-        let url = try writeToneSignal(named: "mono.caf")
+        let url = try writeToneSignal(named: "mono.wav")
         let tap = try XCTUnwrap(AudioPitchTap(pitch: 2))
         // 1.75 seconds in, the middle of the tone.
         var changed = false
@@ -103,7 +109,7 @@ final class AudioPitchTapTests: XCTestCase {
     /// fails, the item's time runs on with no jump, and the report names
     /// the format, the call size, and the unit's latency.
     func testTheUnitRendersEveryFrameOnceAndTheReportSaysSo() async throws {
-        let url = try writeToneSignal(named: "mono.caf")
+        let url = try writeToneSignal(named: "mono.wav")
         let tap = try XCTUnwrap(AudioPitchTap(pitch: 1.5))
         _ = try await Self.readWhole(url, through: tap)
         let counts = tap.report.counts
@@ -132,13 +138,10 @@ final class AudioPitchTapTests: XCTestCase {
     /// where it landed, and the audio after it is shifted as before. The
     /// reader jumps by reading two time ranges, as a player seeks.
     func testAJumpInTheItemsTimeEmptiesTheUnit() async throws {
-        let url = try writeToneSignal(named: "mono.caf")
+        let url = try writeToneSignal(named: "mono.wav")
         let tap = try XCTUnwrap(AudioPitchTap(pitch: 1.5))
         // 0 to 1.6 seconds, the tone playing at its end, then 2.0 to 3.0.
-        let pieces = try await Self.read(url, through: tap, ranges: [
-            CMTimeRange(start: .zero, duration: CMTime(value: 70_560, timescale: 44_100)),
-            CMTimeRange(start: CMTime(value: 88_200, timescale: 44_100), duration: CMTime(value: 44_100, timescale: 44_100)),
-        ])
+        let pieces = try await Self.read(url, through: tap, ranges: [0..<70_560, 88_200..<132_300])
         let counts = tap.report.counts
 
         XCTAssertEqual(pieces.map(\.count), [70_560, 44_100])
@@ -192,23 +195,28 @@ final class AudioPitchTapTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// Writes `toneSignal` to a file named `name` in a folder of the test's
-    /// own, removed after the test, in `channels` channels, stored as
-    /// `encoding` describes or as float linear PCM.
-    private func writeToneSignal(named name: String, channels: Int = 1, encoding: [String: Any]? = nil) throws -> URL {
-        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+    /// Writes `toneSignal` as a WAVE file of float linear PCM named `name`,
+    /// in `channels` channels, in a folder of the test's own, removed after
+    /// the test.
+    private func writeToneSignal(named name: String, channels: Int = 1) throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("AudioPitchTapTests-\(UUID().uuidString)", isDirectory: true)
         addTeardownBlock {
             try? FileManager.default.removeItem(at: folder)
         }
         let url = folder.appendingPathComponent(name)
-        try AudioTestFixtures.writeTones(
-            Self.toneSignal,
-            to: url,
-            sampleRate: Self.sampleRate,
-            channels: channels,
-            encoding: encoding
-        )
+        try ToneWriting.writeWAVE(Self.toneSignal, to: url, sampleRate: Self.sampleRate, channels: channels)
         return url
+    }
+
+    /// `toneSignal` as compressed audio: written in mono, then encoded as the
+    /// app's own recorder encodes a take, as AAC in an MPEG-4 audio file at
+    /// its bit rate for speech (`RecordingEncoder`), beside the take.
+    private func writeCompressedToneSignal() async throws -> URL {
+        let take = try writeToneSignal(named: "take.wav")
+        let compressed = take.deletingLastPathComponent().appendingPathComponent("mono.m4a")
+        try await RecordingEncoder.encode(take: take, to: compressed, title: "Pitch tap test tone")
+        return compressed
     }
 
     /// The first channel of the whole audio file at `url`, read through
@@ -222,69 +230,22 @@ final class AudioPitchTapTests: XCTestCase {
     }
 
     /// The first channel of the audio file at `url`, read at `sampleRate`
-    /// through `tap`'s audio mix: the whole file, or each of `ranges` in
-    /// turn, as a player seeking from one to the next, a piece for each.
-    /// `framesRead` hears the count of the piece's frames read so far as
-    /// they arrive.
+    /// through `tap`'s audio mix: the whole file, or each of `ranges`, in
+    /// frames, in turn, as a player seeking from one to the next, a piece
+    /// for each. `framesRead` hears the count of the piece's frames read so
+    /// far as they arrive. The tap's own read does it, which only a Debug
+    /// build holds, so a Release build of the tests (`make
+    /// release-goldens`) skips the test here.
     private static func read(
         _ url: URL,
         through tap: AudioPitchTap,
-        ranges: [CMTimeRange] = [],
+        ranges: [Range<Int>] = [],
         framesRead: ((Int) -> Void)? = nil
     ) async throws -> [[Float]] {
-        let asset = AVURLAsset(url: url)
-        let tracks = try await asset.loadTracks(withMediaType: .audio)
-        let track = try XCTUnwrap(tracks.first, "no audio track")
-        let reader = try AVAssetReader(asset: asset)
-        let output = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVLinearPCMBitDepthKey: 32,
-            AVLinearPCMIsFloatKey: true,
-            AVLinearPCMIsNonInterleaved: false,
-            AVLinearPCMIsBigEndianKey: false,
-            AVSampleRateKey: sampleRate,
-            AVNumberOfChannelsKey: 1,
-        ])
-        output.audioMix = tap.audioMix(for: track)
-        if let first = ranges.first {
-            output.supportsRandomAccess = true
-            reader.timeRange = first
-        }
-        reader.add(output)
-        XCTAssertTrue(reader.startReading(), "\(String(describing: reader.error))")
-
-        var pieces: [[Float]] = []
-        for (index, range) in ranges.enumerated() where index > 0 {
-            pieces.append(try readPiece(of: output, framesRead: framesRead))
-            output.reset(forReadingTimeRanges: [NSValue(timeRange: range)])
-        }
-        pieces.append(try readPiece(of: output, framesRead: framesRead))
-        if !ranges.isEmpty {
-            // A reader reading by random access finishes once told that no
-            // range follows.
-            output.markConfigurationAsFinal()
-            while output.copyNextSampleBuffer() != nil {}
-        }
-        XCTAssertEqual(reader.status, .completed, "\(String(describing: reader.error))")
-        return pieces
-    }
-
-    /// The samples `output` gives until it has no more for the range it reads.
-    private static func readPiece(of output: AVAssetReaderAudioMixOutput, framesRead: ((Int) -> Void)?) throws -> [Float] {
-        var samples: [Float] = []
-        while let buffer = output.copyNextSampleBuffer() {
-            guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
-            let length = CMBlockBufferGetDataLength(block)
-            var chunk = [Float](repeating: 0, count: length / MemoryLayout<Float>.size)
-            let status = chunk.withUnsafeMutableBytes { bytes -> OSStatus in
-                // An empty block copies nothing.
-                guard let destination = bytes.baseAddress else { return noErr }
-                return CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: destination)
-            }
-            XCTAssertEqual(status, noErr)
-            samples += chunk
-            framesRead?(samples.count)
-        }
-        return samples
+        #if DEBUG
+        return try await tap.samples(readingFileAt: url, sampleRate: sampleRate, ranges: ranges, framesRead: framesRead)
+        #else
+        throw XCTSkip("The pitch tap reads a file without a sound only in a Debug build.")
+        #endif
     }
 }
