@@ -10,8 +10,11 @@ import XCTest
 /// (`AudioPitchTapTests`), as these files hold nothing to measure.
 ///
 /// The tests that wait for a tap to render run on a Mac with an audio output
-/// alone: GitHub's runner renders no audio through a tap, which it prepares
-/// and never calls (Scripts/agents/runner-skips.conf).
+/// alone (Scripts/agents/runner-skips.conf). GitHub's runner failed them in
+/// train 1209-0514, as this Mac did on December 10, 2026, before a stop took
+/// the taps out of their mixes: a tap's counts are published as its
+/// rendering ends, so the "rendered 0 calls" both read did not show that
+/// the tap was never called.
 @MainActor
 final class AudioPitchPlaybackTests: XCTestCase {
     // MARK: - The Tap in Each Item
@@ -265,12 +268,15 @@ final class AudioPitchPlaybackTests: XCTestCase {
     }
 
     /// Stops `playback` and waits for `tap`'s rendering to end, when its
-    /// report is published, and returns its counts.
+    /// report is published, and returns its counts. A stop takes the tap out
+    /// of its item's mix, which ends the rendering within 50 ms (measured).
     private func finishedCounts(of tap: AudioPitchTap, stopping playback: AudioPlaybackService) -> AudioPitchTapCounts {
         let report = tap.report
         playback.stop()
         let ended = eventually { report.counts.prepares > 0 && report.counts.unprepares == report.counts.prepares }
-        XCTAssertTrue(ended, "the tap's rendering never ended, or never began: \(report.counts)")
+        // A rendering's counts are published as it ends, so with no end they
+        // are as its prepare left them, whatever process did since.
+        XCTAssertTrue(ended, "the tap's rendering never ended after the stop, or never began; its counts as last published: \(report.counts)")
         return report.counts
     }
 
