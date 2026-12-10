@@ -255,11 +255,13 @@ A data directory a test leaves elsewhere.
   The check notes the data directory as each test starts, and once the test and its teardown blocks have run, puts back any other and fails the test, naming where it was left.
 
 ## Build slots
-<!-- id: build-slots; keys: mkdir lock, concurrent builds, parallel agents, machine-wide lock, slot reclaim; src: .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, Scripts/check.sh, Scripts/test/run-area.py -->
+<!-- id: build-slots; keys: mkdir lock, concurrent builds, parallel agents, machine-wide lock, slot reclaim, pid file; src: .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, .claude/skills/agent-bbs/scripts/build-slot-rules.sh, Scripts/agents/hold-build-slots.sh, Scripts/check.sh, Scripts/test/run-area.py -->
 
 Build slots.
 
-- Owner: the build-slot wrapper, .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, which runs each build while holding one of three machine-wide slots: directories made atomically with mkdir, released on exit, and reclaimed once they are old and their owner is gone.
+- Owner: the build-slot wrapper, .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, which runs each build while holding one of three machine-wide slots: directories made atomically with mkdir, each with its holder's pid file, and released on exit.
+  A slot left behind is taken back: one whose holder has ended, one with no pid that is older than five minutes (a holder writes its pid well within a millisecond of its mkdir), and one held for over 40 minutes.
+  Those rules are build-slot-rules.sh, beside the wrapper; Scripts/agents/hold-build-slots.sh, which holds every slot while the build train runs, follows them too, but never takes a running build's slot.
   BUILD_SLOT_ROOT moves the slots elsewhere.
   Scripts/check.sh uses such a wrapper when TEXTMOUTH_BUILD_SLOT names one, and Scripts/test/run-area.py does unless given --no-slot (the test kit, below).
 
