@@ -75,7 +75,7 @@ final class SharedPackageMigrationTests: XCTestCase {
             .appendingPathComponent(folder, isDirectory: true)
             .appendingPathComponent(repairedOther.tmbDirectoryName, isDirectory: true)
         XCTAssertTrue(FileManager.default.fileExists(atPath: repairedOther.filePath))
-        XCTAssertEqual(try String(contentsOfFile: repairedOther.filePath), "other content")
+        XCTAssertEqual(try String(contentsOfFile: repairedOther.filePath, encoding: .utf8), "other content")
         XCTAssertFalse(FileManager.default.fileExists(
             atPath: TextMouthPaths.contentMarkdownPath(in: repairedPackage).path
         ))
