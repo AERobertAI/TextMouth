@@ -219,6 +219,19 @@ def report_iphone_build(folder):
         print(f"run_suite:   and {len(per_file) - IOS_FILES_NAMED} more files, in {Path(folder) / 'ios-errors.txt'}", flush=True)
 
 
+def report_warnings(folder):
+    """Prints the Swift warnings in the remote run's log, each once, as a train's summary lists them (the train's own
+    reading, train_warnings): the count, then each warning with its path from the repository's top. The runner failed the
+    run for them (suite_request's "no_warnings"), though its Executed line may count no failure, so these lines say why.
+    Prints nothing for a log with none."""
+    warnings = _train.train_warnings(Path(folder))
+    if not warnings:
+        return
+    print(f"run_suite:{_train.warnings_line(warnings)[1:]}", flush=True)
+    for warning in warnings:
+        print(f"run_suite:   {warning}", flush=True)
+
+
 def suite_request(name, commit, ios_size=True):
     """The request a remote full suite pushes with `commit`'s tree, for the agent `name` (see run_remote); `ios_size`
     False leaves out the iPhone app's size."""
@@ -277,7 +290,9 @@ def run_remote(name, log, commit, cwd=None, ios_size=True):
     # The run's log is the suite's log, where a local run's would be.
     Path(log).parent.mkdir(parents=True, exist_ok=True)
     Path(log).write_bytes(downloaded.read_bytes())
-    return judge_log(log)
+    status = judge_log(log)
+    report_warnings(folder)
+    return status
 
 
 if __name__ == "__main__":

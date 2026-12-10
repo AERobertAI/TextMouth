@@ -123,19 +123,21 @@ class RunSuiteRemoteTests(RemoteTestCase):
                 self.assertIs(request["no_warnings"], True)
                 self.assertNotIn("cold", request, "the build starts from the runner's cache, as it always did")
 
-    def shard_results(self, log):
-        """A `gh run download` answer as the workflow's join writes it for one shard whose tests all passed, with `log` as
-        the shard's run.log: the runner's own rule judges the shard by the request the gate pushes (enforce_no_warnings
-        with suite_request's request), and the join's own code (merge_shards.merge) writes the files the Mac downloads."""
-        shard = self.folder / "shards" / "shard-results-1"
-        shard.mkdir(parents=True)
-        (shard / "run.log").write_text(log)
+    def shard_results(self, log, shards=1):
+        """A `gh run download` answer as the workflow's join writes it for `shards` shards whose tests all passed, each
+        with `log` as its run.log (every shard builds the same tree): the runner's own rule judges each shard by the
+        request the gate pushes (enforce_no_warnings with suite_request's request), and the join's own code
+        (merge_shards.merge) writes the files the Mac downloads."""
         passed = "Executed 11853 tests, with 81 tests skipped and 0 failures (0 unexpected)\nPASSED in 900 seconds\n"
         request = run_suite.suite_request("gate", self.head, ios_size=False)
-        output, _ = runner.enforce_no_warnings(request, passed, True, shard / "run.log")
-        (shard / "run-summary.txt").write_text(output)
+        for number in range(1, shards + 1):
+            shard = self.folder / "shards" / f"shard-results-{number}"
+            shard.mkdir(parents=True)
+            (shard / "run.log").write_text(log)
+            output, _ = runner.enforce_no_warnings(request, passed, True, shard / "run.log")
+            (shard / "run-summary.txt").write_text(output)
         joined = self.folder / "joined"
-        merge_shards.merge(self.folder / "shards", joined, 1)
+        merge_shards.merge(self.folder / "shards", joined, shards)
         return results((joined / "run-summary.txt").read_text(), (joined / "run.log").read_text())
 
     def test_a_swift_warning_in_the_build_fails_the_gate_though_every_test_passed(self):
@@ -145,11 +147,23 @@ class RunSuiteRemoteTests(RemoteTestCase):
         self.assertEqual(status, 1, out)
         self.assertIn("with 81 tests skipped and 0 failures", out, "no test failed")
 
-    def test_a_build_with_no_swift_warning_still_passes_the_gate(self):
-        # The same pieces, with no warning: the request's rule must not fail a clean run.
+    def test_the_gate_lists_each_swift_warning_once_from_the_repositorys_top_as_a_train_does(self):
+        # Both shards built the same tree and printed the same warning; the Executed line counts no failure, so the
+        # listed warning is what says why the gate failed.
+        self.gh_runs(self.shard_results(f"{RUNNER_WARNING}\n{SUITE_PASSED}", shards=2),
+                     view={**DONE, "conclusion": "failure"})
+        status, out, _ = self.run_remote()
+        self.assertEqual(status, 1, out)
+        self.assertIn("run_suite: Swift warnings in the build: 1 (make check allows none)\n", out)
+        listed = "run_suite:   TextMouthProductionTests/FormattedMarkdownWriterTests.swift:758:13: warning: mutation of captured"
+        self.assertEqual(out.count(listed), 1, out)
+
+    def test_a_build_with_no_swift_warning_still_passes_the_gate_and_lists_none(self):
+        # The same pieces, with no warning: the request's rule must not fail a clean run, nor the gate speak of warnings.
         self.gh_runs(self.shard_results(SUITE_PASSED))
         status, out, _ = self.run_remote()
         self.assertEqual(status, 0, out)
+        self.assertNotIn("Swift warning", out)
 
     def test_a_remote_suite_with_failing_tests_exits_one(self):
         self.gh_runs(results("FAILED\n", SUITE_FAILED), view={**DONE, "conclusion": "failure"})
