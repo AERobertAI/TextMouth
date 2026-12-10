@@ -203,7 +203,10 @@ final class AudioPitchPlaybackTests: XCTestCase {
         // joins a player already under way however slow the machine: a
         // fixed wait could end in a play's first moments (B63).
         let player = try XCTUnwrap(playback._playerForTesting)
-        XCTAssertTrue(eventually { CMTimeGetSeconds(player.currentTime()) > 0.1 }, "the player's clock never moved")
+        XCTAssertTrue(
+            eventually(within: 5) { CMTimeGetSeconds(player.currentTime()) > 0.1 },
+            "the player's clock never passed 0.1 s in 5 s of play: it stood at \(CMTimeGetSeconds(player.currentTime())) s"
+        )
         let item = try XCTUnwrap(playback._playerItemForTesting)
         XCTAssertNil(playback._pitchTapForTesting(of: item))
 
