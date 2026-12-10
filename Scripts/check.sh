@@ -104,8 +104,8 @@
 # gate (TL62): it waits with no limit while Scripts/agents/hold-build-slots.sh
 # holds every slot, as it does whenever agents work; it takes back as hung a
 # slot held for over 40 minutes, about as long as step 4 takes; and with
-# BBS_AGENT set it prints board messages into the step's log, where a quoted
-# warning would fail the gate.
+# BBS_AGENT set it prints board messages into each step's log, where a warning
+# quoted in step 4's would fail the gate.
 #
 # Output: one line per step on standard output, plus the most useful log lines
 # when a step fails; the last line is always the verdict, PASSED or FAILED.
