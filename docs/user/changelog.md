@@ -4,7 +4,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
-## 0.6.7 (December 9, 2026)
+## 0.6.7 (December 10, 2026)
 
 ### Formatted text: a book's structure
 - Formatted text shows a chapter's lists with their own numbers, tables with their header cells, emphasis, code, and quotations.
