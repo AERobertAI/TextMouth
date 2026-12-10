@@ -147,8 +147,8 @@ final class AudioPitchTapTests: XCTestCase {
         let afterJump = try XCTUnwrap(pieces[checked: 1])
         // The unit's latency after the jump is quiet: the tone it held from
         // before the jump is gone. Then the tone after the jump is heard.
-        XCTAssertLessThan(AudioTestFixtures.peak(afterJump.prefix(4_000)), 0.05)
-        XCTAssertGreaterThan(AudioTestFixtures.peak(try XCTUnwrap(afterJump[checked: 4_200..<8_000])), 0.4)
+        XCTAssertLessThan(ToneMeasurement.peak(afterJump.prefix(4_000)), 0.05)
+        XCTAssertGreaterThan(ToneMeasurement.peak(try XCTUnwrap(afterJump[checked: 4_200..<8_000])), 0.4)
         let toneAfterJump = try XCTUnwrap(afterJump[checked: 4_410..<17_640])
         XCTAssertEqual(ToneMeasurement.toneFrequency(toneAfterJump, sampleRate: Self.sampleRate), 660, accuracy: 6.6)
     }

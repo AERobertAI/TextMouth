@@ -386,12 +386,8 @@ extension AudioTestFixtures {
         }
     }
 
-    /// The largest magnitude among `samples`.
-    static func peak<Samples: Collection>(_ samples: Samples) -> Float where Samples.Element == Float {
-        samples.reduce(0) { max($0, abs($1)) }
-    }
-
-    /// The root mean square of `samples`.
+    /// The root mean square of `samples`. (The peak is
+    /// `ToneMeasurement.peak`, which the iPhone's unit tests share.)
     static func rms<Samples: Collection>(_ samples: Samples) -> Float where Samples.Element == Float {
         guard !samples.isEmpty else { return 0 }
         return sqrt(samples.reduce(0) { $0 + $1 * $1 } / Float(samples.count))
@@ -427,20 +423,5 @@ extension AudioTestFixtures {
             samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(buffer.frameLength)))
         }
         return samples
-    }
-}
-
-extension Array {
-    /// The element at `index`, or nil when there is none, so a test reading
-    /// a sample its audio turned out not to have fails instead of stopping
-    /// the test host.
-    subscript(checked index: Int) -> Element? {
-        indices.contains(index) ? self[index] : nil
-    }
-
-    /// The elements within `range`, or nil when the array does not hold them
-    /// all, for the same reason.
-    subscript(checked range: Range<Int>) -> ArraySlice<Element>? {
-        range.lowerBound >= 0 && range.upperBound <= count ? self[range] : nil
     }
 }
