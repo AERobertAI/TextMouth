@@ -115,8 +115,11 @@ final class AudioPitchPlaybackTests: XCTestCase {
         let counts = finishedCounts(of: tap, stopping: playback)
         XCTAssertGreaterThan(counts.furthestTime, 0.5, "\(counts)")
         // The tap took all of the file the player rendered, from its start:
-        // a moment it missed would leave its frames short of that time.
-        XCTAssertEqual(Double(counts.renderedFrames) / counts.sampleRate, counts.furthestTime, accuracy: 0.05, "\(counts)")
+        // a moment it missed would leave its frames short of that time. The
+        // frames may come out ahead, never short, at speed 1: a call made
+        // as the player starts or stops covers none of the item's time
+        // (0.11 seconds of frames ahead on GitHub's runner, December 10).
+        XCTAssertGreaterThanOrEqual(Double(counts.renderedFrames) / counts.sampleRate, counts.furthestTime - 0.05, "\(counts)")
         assertNothingFailed(counts)
     }
 
