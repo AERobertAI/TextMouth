@@ -112,15 +112,8 @@ final class AudioPitchTapTests: XCTestCase {
         let url = try writeToneSignal(named: "mono.wav")
         let tap = try XCTUnwrap(AudioPitchTap(pitch: 1.5))
         _ = try await Self.readWhole(url, through: tap)
-        // The unprepare publishes the rendering's counts. On the Mac it has
-        // come when the read returns; on the iPhone it had not (train
-        // 1210-0720: prepares 1, unprepares 0), so the test waits for it,
-        // within a limit.
-        let report = tap.report
-        let unprepared = await eventually(timeout: 10) { report.counts.unprepares > 0 }
-        let counts = report.counts
+        let counts = await countsOnceRenderingEnds(of: tap)
 
-        XCTAssertTrue(unprepared, "the read's end was never followed by an unprepare: \(counts)")
         XCTAssertEqual([counts.prepares, counts.unprepares, counts.bypassedPrepares], [1, 1, 0], "\(counts)")
         XCTAssertEqual(counts.renderedFrames, Self.toneSignalFrames, "\(counts)")
         XCTAssertGreaterThan(counts.renderedCalls, 0, "\(counts)")
@@ -149,7 +142,9 @@ final class AudioPitchTapTests: XCTestCase {
         let tap = try XCTUnwrap(AudioPitchTap(pitch: 1.5))
         // 0 to 1.6 seconds, the tone playing at its end, then 2.0 to 3.0.
         let pieces = try await Self.read(url, through: tap, ranges: [0..<70_560, 88_200..<132_300])
-        let counts = tap.report.counts
+        // The resets and the jump are the process callback's counts, which
+        // only the read's unprepare publishes.
+        let counts = await countsOnceRenderingEnds(of: tap)
 
         XCTAssertEqual(pieces.map(\.count), [70_560, 44_100])
         XCTAssertEqual(counts.resets, 1, "\(counts)")
@@ -226,6 +221,26 @@ final class AudioPitchTapTests: XCTestCase {
         return compressed
     }
 
+    /// What `tap` counted once the rendering of a read has ended. The
+    /// unprepare that ends it publishes what the process callback counted
+    /// (the frames, the resets, the jumps); the Mac unprepares before a read
+    /// returns, but the iPhone unprepared only after a read of the whole
+    /// file had returned (train 1210-0720: prepares 1, unprepares 0). So
+    /// this waits, within a limit, for every prepare's unprepare, as
+    /// AudioPitchPlaybackTests waits after a stop, and fails the calling
+    /// test if the rendering never ends.
+    private func countsOnceRenderingEnds(
+        of tap: AudioPitchTap,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) async -> AudioPitchTapCounts {
+        let report = tap.report
+        let ended = await eventually(timeout: 10) { report.counts.renderingHasEnded }
+        let counts = report.counts
+        XCTAssertTrue(ended, "the read's rendering never ended, or never began: \(counts)", file: file, line: line)
+        return counts
+    }
+
     /// The first channel of the whole audio file at `url`, read through
     /// `tap`'s audio mix, as `read(_:through:ranges:framesRead:)` reads it.
     private static func readWhole(
@@ -254,5 +269,18 @@ final class AudioPitchTapTests: XCTestCase {
         #else
         throw XCTSkip("The pitch tap reads a file without a sound only in a Debug build.")
         #endif
+    }
+}
+
+// MARK: - The End of a Rendering
+
+extension AudioPitchTapCounts {
+    /// Whether the rendering a read or a play began has ended, so these
+    /// counts are final: every prepare has had its unprepare, which
+    /// publishes what the process callback counted. Read from one snapshot
+    /// of the counts. AudioPitchTapTests (on the Mac and the iPhone) and
+    /// AudioPitchPlaybackTests (on the Mac) wait on it.
+    var renderingHasEnded: Bool {
+        prepares > 0 && unprepares == prepares
     }
 }

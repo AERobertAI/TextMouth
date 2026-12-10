@@ -354,7 +354,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
     /// and returns its counts; `cause` names what should have ended it.
     private func countsOnceRenderingEnds(of tap: AudioPitchTap, after cause: String) -> AudioPitchTapCounts {
         let report = tap.report
-        let ended = eventually { report.counts.prepares > 0 && report.counts.unprepares == report.counts.prepares }
+        let ended = eventually { report.counts.renderingHasEnded }
         // A rendering's counts are published as it ends, so with no end they
         // are as its prepare left them, whatever process did since.
         XCTAssertTrue(
