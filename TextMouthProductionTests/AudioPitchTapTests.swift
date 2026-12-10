@@ -112,8 +112,15 @@ final class AudioPitchTapTests: XCTestCase {
         let url = try writeToneSignal(named: "mono.wav")
         let tap = try XCTUnwrap(AudioPitchTap(pitch: 1.5))
         _ = try await Self.readWhole(url, through: tap)
-        let counts = tap.report.counts
+        // The unprepare publishes the rendering's counts. On the Mac it has
+        // come when the read returns; on the iPhone it had not (train
+        // 1210-0720: prepares 1, unprepares 0), so the test waits for it,
+        // within a limit.
+        let report = tap.report
+        let unprepared = await eventually(timeout: 10) { report.counts.unprepares > 0 }
+        let counts = report.counts
 
+        XCTAssertTrue(unprepared, "the read's end was never followed by an unprepare: \(counts)")
         XCTAssertEqual([counts.prepares, counts.unprepares, counts.bypassedPrepares], [1, 1, 0], "\(counts)")
         XCTAssertEqual(counts.renderedFrames, Self.toneSignalFrames, "\(counts)")
         XCTAssertGreaterThan(counts.renderedCalls, 0, "\(counts)")
