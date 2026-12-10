@@ -47,9 +47,12 @@ class HoldBuildSlotsTests(unittest.TestCase):
         os.utime(slot, (changed, changed))  # after the pid file, whose writing changed the folder
         return slot
 
-    def start(self):
-        """Starts the script in the background; returns its process, which a cleanup releases if the test does not."""
+    def start(self, first_on_path=None):
+        """Starts the script in the background, with the folder `first_on_path` (if given) ahead of PATH; returns its
+        process, which a cleanup releases if the test does not."""
         env = dict(os.environ, BUILD_SLOT_ROOT=str(self.slots), HOLD_SLOTS_POLL_SECONDS="0.1")
+        if first_on_path:
+            env["PATH"] = f"{first_on_path}:{env.get('PATH', '')}"
         with open(self.output, "w") as output:
             holder = subprocess.Popen(["bash", str(SCRIPT), str(self.flag)], env=env, stdout=output,
                                       stderr=subprocess.STDOUT)
@@ -147,6 +150,17 @@ class HoldBuildSlotsTests(unittest.TestCase):
         self.assertEqual(self.pid_in(3), str(os.getpid()), "the script leaves a slot it no longer holds")
         self.assertFalse((self.slots / "slot1").exists() or (self.slots / "slot2").exists(), "and frees its own")
         self.assertRegex(self.output.read_text(), r"released slots 1 2 at \d")
+
+    def test_a_stat_that_is_not_macoss_first_on_path_does_not_stop_the_take_back(self):
+        # GNU stat reads -f as "the file system", so `stat -f %m` fails there, and every slot's age was unknown: no
+        # slot left with no pid was taken back on a Mac with GNU coreutils ahead of /usr/bin on its PATH.
+        tools = self.folder / "bin"
+        tools.mkdir()
+        (tools / "stat").write_text("#!/bin/sh\necho 'stat: not the system stat' >&2\nexit 1\n")
+        (tools / "stat").chmod(0o755)
+        self.make_slot(1, PIDLESS_SECONDS + 60)
+        holder = self.start(first_on_path=tools)
+        self.wait_for(lambda: self.pid_in(1) == str(holder.pid), "slot1 taken back and held")
 
     def test_without_the_wrappers_rules_it_holds_nothing(self):
         # A copy outside a checkout finds no rules beside the board's wrapper, and stops.

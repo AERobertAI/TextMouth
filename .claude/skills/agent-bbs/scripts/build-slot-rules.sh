@@ -57,10 +57,12 @@ slot_owner() {
 
 # slot_age <n>: prints how many seconds ago slot n's folder last changed. Fails
 # when the folder cannot be read (another taker removed it), so that no caller
-# reads a missing folder as an old one. Reads the time with macOS's (BSD) stat.
+# reads a missing folder as an old one. Reads the time with macOS's own stat,
+# by its full path: GNU's, if it came first on PATH, reads -f as "the file
+# system" and fails, and then no slot would ever be taken back for its age.
 slot_age() {
   local changed
-  changed=$(stat -f %m "$SLOT_ROOT/slot$1" 2>/dev/null) || return 1
+  changed=$(/usr/bin/stat -f %m "$SLOT_ROOT/slot$1" 2>/dev/null) || return 1
   echo $(( $(date +%s) - changed ))
 }
 
