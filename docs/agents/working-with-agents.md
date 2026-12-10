@@ -158,9 +158,12 @@ The last train names every class and area the change touches.
 
 **Reads the whole result before changing anything.**
 It fixes every failure in one round, reviews that round's diff, and asks once.
-The train's "Verdict" is PASSED only when every part passed, and otherwise begins with FAILED and names the parts that failed, as "FAILED (Mac suite and Swift warnings)".
+The train's "Verdict" is PASSED only when every part passed.
 The parts are the Mac suite, whose own verdict is the "Mac suite verdict" line, the iPhone tests when the run was asked for them (below), and the Swift warnings.
-Any Swift warning in the build's log fails the train, as it fails `make check`, by the same rule (`Scripts/agents/swift_warnings.py`): the summary lists each one, and the result those in the files your branch changes.
+A train that ran nothing is NOT RUN, and one with no iPhone tests and no Swift warnings keeps the Mac suite's verdict, plain FAILED or PASSED.
+Otherwise a failing verdict names the parts that failed, as "FAILED (Mac suite and Swift warnings)", or "FAILED (Swift warnings unknown)" when the Mac suite passed but its run left no log to read.
+Any Swift warning in the Mac run's log fails the train, as it fails `make check`, by the same rule (`Scripts/agents/swift_warnings.py`): the summary lists each one, and the result those in the files your branch changes.
+The iPhone jobs' logs are not read, since `make check` reads the warnings of the Mac app's builds only.
 A train's build is incremental, so it sees only the warnings of the files it compiled; `make check` builds from nothing and sees them all.
 
 ### Where the train runs
