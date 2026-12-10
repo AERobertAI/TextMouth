@@ -240,21 +240,21 @@ final class AudioPitchPlaybackTests: XCTestCase {
         try assertEveryFirstPitchSetReachesTheFile(after: [0.3, 0.35, 0.4, 0.45, 0.5], rounds: 4, fileNamed: "17.wav")
     }
 
-    /// The measurement of a hold for B63's fix, on the app as it is: the
-    /// player is paused just before the first pitch is set, as AVFoundation
-    /// pauses it at a stall, so the tap joins a player that does not run,
-    /// and its join runs the player, as a held play's join does. Every tap
-    /// must be called, and the clock must run on after the join.
-    func testMeasureAPlayerPausedForTheFirstPitchSetInItsFirstQuarterSecond() throws {
+    /// As the tests before, closer together in the window B62's harness
+    /// found, 0.1 to 0.3 seconds after the play.
+    func testMeasureAPitchFirstSetInTheWindowB62Found() throws {
         try assertEveryFirstPitchSetReachesTheFile(
-            after: [0, 0.05, 0.1, 0.15, 0.2, 0.25], rounds: 4, fileNamed: "18.wav", pausingThePlayerFirst: true
+            after: [0.1, 0.12, 0.14, 0.16, 0.18, 0.2, 0.22, 0.24, 0.26, 0.28, 0.3], rounds: 3, fileNamed: "18.wav"
         )
     }
 
-    /// As the test before, in the second quarter second of a play.
-    func testMeasureAPlayerPausedForTheFirstPitchSetInItsSecondQuarterSecond() throws {
+    /// As the tests before, with the next file named to follow just after
+    /// the play, as the reader names it at each Play of a multi-file book
+    /// (`setFileAfterCurrent(_:)`): the first pitch set gives both items a
+    /// tap at once. B62's stall on GitHub's runner had a file queued behind.
+    func testMeasureAPitchFirstSetWithTheNextFileQueuedBehind() throws {
         try assertEveryFirstPitchSetReachesTheFile(
-            after: [0.3, 0.35, 0.4, 0.45, 0.5], rounds: 4, fileNamed: "19.wav", pausingThePlayerFirst: true
+            after: [0, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.35, 0.4, 0.45, 0.5], rounds: 3, fileNamed: "19.wav", followedBy: "20.wav"
         )
     }
 
@@ -481,24 +481,26 @@ final class AudioPitchPlaybackTests: XCTestCase {
     /// log, with a line of totals by delay, so a run that passes still gives
     /// its numbers.
     ///
-    /// With `pausingThePlayerFirst`, the player is paused just before the
-    /// pitch is set, without the service knowing, so the tap's join runs it.
+    /// With `followingName`, a second silent file of that name is named to
+    /// follow each play just after it begins, as the reader names the next
+    /// file of a multi-file book.
     private func assertEveryFirstPitchSetReachesTheFile(
         after delays: [TimeInterval],
         rounds: Int,
         fileNamed name: String,
-        pausingThePlayerFirst: Bool = false,
+        followedBy followingName: String? = nil,
         file: StaticString = #filePath,
         line: UInt = #line
     ) throws {
         let url = try silentFile(named: name, lasting: 3)
+        let following = try followingName.map { try silentFile(named: $0, lasting: 3) }
         var plays: [FirstPitchSetPlay] = []
         for _ in 0..<rounds {
             for delay in delays {
-                plays.append(try firstPitchSetPlay(of: url, after: delay, pausingThePlayerFirst: pausingThePlayerFirst))
+                plays.append(try firstPitchSetPlay(of: url, followedBy: following, after: delay))
             }
         }
-        let label = "B63 \(name) \(pausingThePlayerFirst ? "paused first" : "as the app plays")"
+        let label = "B63 \(name) \(following == nil ? "alone" : "with a file queued behind")"
         for play in plays {
             print("\(label) play: \(play)")
         }
@@ -524,12 +526,12 @@ final class AudioPitchPlaybackTests: XCTestCase {
     /// watched for `FirstPitchSetPlay.watch` after that. The player is then
     /// stopped, which takes the tap out of its item's mix, and the tap's
     /// counts are read once its rendering ends, or after two seconds when it
-    /// never began. With `pausingThePlayerFirst`, the player is paused just
-    /// before the pitch is set, without the service knowing.
+    /// never began. With `following`, that file is named to follow just after
+    /// the play, so the pitch gives its item a tap too.
     private func firstPitchSetPlay(
         of url: URL,
-        after delay: TimeInterval,
-        pausingThePlayerFirst: Bool
+        followedBy following: URL?,
+        after delay: TimeInterval
     ) throws -> FirstPitchSetPlay {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
@@ -538,14 +540,14 @@ final class AudioPitchPlaybackTests: XCTestCase {
         let player = try XCTUnwrap(playback._playerForTesting)
         XCTAssertTrue(playback.play())
         let played = Date()
+        if let following {
+            playback.setFileAfterCurrent(following)
+        }
         if delay > 0 {
             spinMainRunLoop(for: delay)
         }
         let setAt = Date().timeIntervalSince(played)
         let clockAtSet = CMTimeGetSeconds(player.currentTime())
-        if pausingThePlayerFirst {
-            playback._pausePlayerForTesting()
-        }
         playback.setPitch(1.5)
         let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
 
