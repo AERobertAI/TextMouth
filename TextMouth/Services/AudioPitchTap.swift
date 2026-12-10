@@ -263,7 +263,7 @@ private struct AudioPitchTapState {
 /// next, to tell a jump, which empties the unit, from audio that follows on
 /// (FR81). It holds plain values only, since the real-time thread keeps it
 /// in the tap's state.
-struct AudioPitchTapTimeline: Equatable {
+struct AudioPitchTapTimeline {
     /// A gap or overlap in the item's time no larger than this is audio that
     /// follows on: the times a tap is handed may be rounded to their
     /// timescale. A seek, or a resume from the place being heard rather than
@@ -271,7 +271,7 @@ struct AudioPitchTapTimeline: Equatable {
     static let jumpTolerance = 0.005
 
     /// What one call told of the item's time.
-    struct Step: Equatable {
+    struct Step {
         /// Where the call's audio starts, in seconds of the item's time, when
         /// it jumped there from where the audio before it ended; nil when it
         /// follows on, or when no end before it is known.
