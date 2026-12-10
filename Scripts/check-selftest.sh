@@ -572,7 +572,7 @@ begin_case() {
 
 # run_gate [--via-make] [NAME=value...] [-- arguments...]: runs the sandbox's
 # gate, or `make check` with --via-make, with the stubs first on PATH, none of
-# the caller's build-slot or simulation settings, and the given variables,
+# the caller's simulation or GitHub settings, and the given variables,
 # which override the defaults. Stores the report in $output and the exit
 # status in $status.
 # Copies the Makefile into the case's sandbox with the script its size settings
@@ -597,7 +597,6 @@ run_gate() {
     shift
   fi
   output=$(cd "$sandbox" && env \
-      -u TEXTMOUTH_BUILD_SLOT -u CLAUDE_CODE_SESSION_ID -u TEXTMOUTH_CLAUDE_TMP_ROOT \
       -u TEXTMOUTH_CHECK_SIMULATE_FAILURE -u TEXTMOUTH_CHECK_SIMULATE_RESOLVED -u GITHUB_ACTIONS \
       PATH="$STUBS:$PATH" STUB_LOG="$stub_log" STUB_RESOLVED="$RESOLVED" \
       STUB_BUILD_LOG="$FIXTURES/build-clean.log" STUB_TEST_OUTPUT="$FIXTURES/tests-pass.log" \
@@ -898,56 +897,23 @@ refusal_cases() {
   end_case
 }
 
-# build_slot_cases: how the gate chooses the build-slot wrapper.
-build_slot_cases() {
-  begin_case "TEXTMOUTH_BUILD_SLOT must name an executable file"
-  run_gate TEXTMOUTH_BUILD_SLOT="$WORK/no-such-slot.sh" -- --dry-run
-  expect_status 2
-  expect_report "TEXTMOUTH_BUILD_SLOT is not an executable file"
-  end_case
-
-  begin_case "TEXTMOUTH_BUILD_SLOT wraps every xcodebuild step but not generation"
-  run_gate TEXTMOUTH_BUILD_SLOT="$SLOT_STUB" -- --dry-run
-  expect_status 0
-  expect_report "build slot: $SLOT_STUB (from TEXTMOUTH_BUILD_SLOT)"
-  expect_report "would run: make generate"
-  expect_report "would run: make l10n-check"
-  expect_report "would run in a build slot: make resolve-packages"
-  expect_report "would run in a build slot: make build"
-  expect_report "would run in a build slot: make test"
-  end_case
-
-  # TL58: the gate once took a build-slot.sh from the Claude Code session's
-  # scratchpad, a wrapper nothing makes any more; it takes a slot only when
-  # TEXTMOUTH_BUILD_SLOT names one.
-  begin_case "a build-slot.sh in this Claude Code session's scratchpad is not used"
-  run_gate CLAUDE_CODE_SESSION_ID="$SESSION" TEXTMOUTH_CLAUDE_TMP_ROOT="$CLAUDE_TMP" -- --dry-run
-  expect_status 0
-  expect_report "build slot: none, so builds run directly"
-  expect_report "would run: make build"
-  refute_report "in a build slot"
-  end_case
-
-  begin_case "an empty TEXTMOUTH_BUILD_SLOT builds directly"
-  run_gate TEXTMOUTH_BUILD_SLOT= -- --dry-run
-  expect_status 0
-  expect_report "build slot: none (TEXTMOUTH_BUILD_SLOT is empty)"
-  expect_report "would run: make build"
-  refute_report "in a build slot"
-  end_case
-}
-
 # real_run_cases: the gate's own command handling, against the stubs.
 real_run_cases() {
-  begin_case "a passing run executes each step in order inside the build slot"
-  run_gate TEXTMOUTH_BUILD_SLOT="$SLOT_STUB"
+  # The gate takes no build slot (TL62). This run names every wrapper it could
+  # once be given: one in TEXTMOUTH_BUILD_SLOT, which TL62 removed, and one in
+  # a Claude Code session's scratchpad, which TL58 stopped reading. The stub
+  # wrapper records each command run through it, so a step run in a slot would
+  # add a "slot ..." line to the commands.
+  begin_case "make check runs each step in order, in no build slot, whatever wrapper the environment names"
+  copy_makefile
+  run_gate --via-make TEXTMOUTH_BUILD_SLOT="$SLOT_STUB" \
+    CLAUDE_CODE_SESSION_ID="$SESSION" TEXTMOUTH_CLAUDE_TMP_ROOT="$CLAUDE_TMP"
   expect_status 0
-  expect_commands "make generate" "make l10n-check" \
-    "slot make resolve-packages" "make resolve-packages" \
-    "slot make build SIGN_APP=:" "make build SIGN_APP=:" \
-    "slot $IOS_SIZE_RUN" "$IOS_SIZE_RECORD" \
-    "slot make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1" \
-    "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" \
+    "$IOS_SIZE_RECORD" "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1"
+  expect_report "build slot: none, so builds run directly"
+  expect_report "running: make build SIGN_APP=:"
+  refute_report "in a build slot"
   expect_report "Executed 3 tests, with 1 test skipped and 0 failures"
   refute_report "Executed 2 tests"
   expect_report "no Swift warnings in build/xcodebuild-Release.log"
@@ -1957,7 +1923,6 @@ main() {
   write_fixtures
   dry_run_cases
   refusal_cases
-  build_slot_cases
   real_run_cases
   makefile_cases
   install_cases

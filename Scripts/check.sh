@@ -96,17 +96,16 @@
 #              (Scripts/agents/run-on-runner.py reads those from its request).
 #              A plain `make check` still runs all four steps.
 #
-# Build slots: the gate takes no build slot unless TEXTMOUTH_BUILD_SLOT names
-# a wrapper that caps how many xcodebuild processes run at once; the resolve,
-# build, and test steps then run inside it:
-#   TEXTMOUTH_BUILD_SLOT=<path>  use the wrapper at <path> (must be executable);
-#   TEXTMOUTH_BUILD_SLOT=        (set but empty) or unset: build directly.
-# On the development Mac the gate's caller holds the heavy-work lock
+# Build slots: the gate takes none, and runs every step directly. On the
+# development Mac its caller holds the heavy-work lock
 # (Scripts/agents/heavy_lock.py), which keeps the trains, the type-checks, and
-# the other heavy jobs off the Mac meanwhile. The board's wrapper
-# (.claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh) waits while
-# Scripts/agents/hold-build-slots.sh holds every slot, as it does whenever
-# agents work, so a gate run through it would wait for the holder's release.
+# the other heavy jobs off the Mac meanwhile. The board's build-slot wrapper
+# (.claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh) does not suit the
+# gate (TL62): it waits with no limit while Scripts/agents/hold-build-slots.sh
+# holds every slot, as it does whenever agents work; it takes back as hung a
+# slot held for over 40 minutes, about as long as step 4 takes; and with
+# BBS_AGENT set it prints board messages into the step's log, where a quoted
+# warning would fail the gate.
 #
 # Output: one line per step on standard output, plus the most useful log lines
 # when a step fails; the last line is always the verdict, PASSED or FAILED.
@@ -207,8 +206,6 @@ readonly JQ_PIN_DEFINITIONS='
 
 dry_run=0            # 1 when --dry-run was given
 without_tests=0      # 1 when --without-tests was given
-slot=""              # path of the build-slot wrapper, or empty to build directly
-slot_origin=""       # how the wrapper was or was not chosen, for the report
 simulate_failure=""  # step a dry run should fail, from TEXTMOUTH_CHECK_SIMULATE_FAILURE
 simulate_resolved="" # file a dry run treats as the resolution's Package.resolved
 step_number=0        # number of the step in progress, for failure reports
@@ -319,24 +316,6 @@ read_simulation_settings() {
   fi
 }
 
-# locate_build_slot: chooses the build-slot wrapper as the header describes,
-# setting slot and slot_origin.
-locate_build_slot() {
-  # A path names the wrapper; an empty value, like none, builds directly.
-  if [[ -n ${TEXTMOUTH_BUILD_SLOT+set} ]]; then
-    if [[ -z $TEXTMOUTH_BUILD_SLOT ]]; then
-      slot_origin="none (TEXTMOUTH_BUILD_SLOT is empty)"
-    elif [[ -f $TEXTMOUTH_BUILD_SLOT && -x $TEXTMOUTH_BUILD_SLOT ]]; then
-      slot=$(absolute_path "$TEXTMOUTH_BUILD_SLOT")
-      slot_origin="$slot (from TEXTMOUTH_BUILD_SLOT)"
-    else
-      setup_error "TEXTMOUTH_BUILD_SLOT is not an executable file: $TEXTMOUTH_BUILD_SLOT"
-    fi
-    return 0
-  fi
-  slot_origin="none, so builds run directly"
-}
-
 # require_tools: confirms the tools the gate depends on are installed, with an
 # installation hint for each missing one. A dry run needs only jq.
 require_tools() {
@@ -405,21 +384,18 @@ begin_step() {
   say "step $step_number of $STEP_COUNT: $step_title"
 }
 
-# run_step <log name> <yes|no: use the build slot> <command...>: runs the
-# current step's command with all of its output in build/check/<log name>.log,
-# inside the build slot when asked and a wrapper exists, and returns the
-# command's exit status. A dry run prints the command instead, and fails only
-# when TEXTMOUTH_CHECK_SIMULATE_FAILURE names this step.
+# run_step <log name> <command...>: runs the current step's command directly,
+# in no build slot (see the header), with all of its output in
+# build/check/<log name>.log, and returns the command's exit status. A dry run
+# prints the command instead, and fails only when
+# TEXTMOUTH_CHECK_SIMULATE_FAILURE names this step.
 run_step() {
-  local name=$1 use_slot=$2
-  shift 2
-  local log="$LOG_DIR/$name.log" where=""
-  if [[ $use_slot == yes && -n $slot ]]; then
-    where=" in a build slot"
-  fi
+  local name=$1
+  shift
+  local log="$LOG_DIR/$name.log"
 
   if (( dry_run )); then
-    detail "would run$where: $*"
+    detail "would run: $*"
     if [[ $simulate_failure == "$name" ]]; then
       echo "error: simulated failure of the $name step (TEXTMOUTH_CHECK_SIMULATE_FAILURE=$name)" > "$log"
       return 1
@@ -427,10 +403,7 @@ run_step() {
     return 0
   fi
 
-  detail "running$where: $*"
-  if [[ -n $where ]]; then
-    set -- "$slot" "$@"
-  fi
+  detail "running: $*"
   "$@" > "$log" 2>&1
   local status=$?
   if (( status == 0 )); then
@@ -698,7 +671,7 @@ require_braille_pack() {
 # heavy-work lock, which a second wait for it would never get.
 require_ios_app_within_size_limit() {
   local status=0 headlines app_line
-  run_step ios-size yes python3 -I -B "$IOS_SIZE_TOOL" build --summary --check || status=$?
+  run_step ios-size python3 -I -B "$IOS_SIZE_TOOL" build --summary --check || status=$?
   if (( dry_run )); then
     if (( status != 0 )); then
       step_failed ios-size "$status"
@@ -878,7 +851,6 @@ report_performance() {
 main() {
   parse_arguments "$@"
   read_simulation_settings
-  locate_build_slot
   require_tools
   cd "$ROOT" || setup_error "cannot enter the repository root: $ROOT"
   mkdir -p "$LOG_DIR" || setup_error "cannot create $LOG_DIR"
@@ -889,7 +861,9 @@ main() {
   else
     say "TextMouth reproducibility gate"
   fi
-  say "build slot: $slot_origin"
+  # The gate takes no build slot (see the header). This line keeps the words a
+  # run without a slot printed before TL62, so a plain run's report is unchanged.
+  say "build slot: none, so builds run directly"
   say "step logs: $LOG_DIR"
 
   # Copy the committed pins before any tool can rewrite Package.resolved.
@@ -905,15 +879,15 @@ main() {
   fi
 
   begin_step 1 "regenerate the Xcode project from project.yml"
-  run_step generate no make generate || step_failed generate $?
+  run_step generate make generate || step_failed generate $?
   # The String Catalog's rules (FR34): every string of a shipped language translated, placeholders and plural forms
   # agreeing, a comment on every string, nothing stale. It reads the catalog and builds nothing, so it runs here, where
   # a failure costs seconds and not a Release build.
   step_title="$step_title, then check the String Catalog"
-  run_step l10n no make l10n-check || step_failed l10n $? "Run make l10n-check for the whole list; make l10n-status says what each language lacks."
+  run_step l10n make l10n-check || step_failed l10n $? "Run make l10n-check for the whole list; make l10n-status says what each language lacks."
 
   begin_step 2 "resolve Swift packages exactly as Package.resolved pins them"
-  run_step resolve yes make resolve-packages || step_failed resolve $? "$UPDATE_HINT"
+  run_step resolve make resolve-packages || step_failed resolve $? "$UPDATE_HINT"
   local resolution=$RESOLVED_FILE
   if [[ -n $simulate_resolved ]]; then
     resolution=$simulate_resolved
@@ -930,7 +904,7 @@ main() {
   # never installed (make install builds and signs its own), and an unattended
   # gate must never ask for the keychain: it once kept a password dialog on the
   # user's screen for hours, and then failed.
-  run_step build yes make build SIGN_APP=: || step_failed build $?
+  run_step build make build SIGN_APP=: || step_failed build $?
   # The sizes below are the profile's: a Mac's development build is light (no
   # link-time optimization), so it is larger than the app make install ships.
   detail "the size settings' profile: $(python3 -I -B Scripts/size_settings.py --which) (full on GitHub Actions and for make install and make release; light for a Mac's other builds)"
@@ -953,7 +927,7 @@ main() {
     say "the hosted XCTest suite is not run by this gate (--without-tests)"
   else
     begin_step 4 "run the hosted XCTest suite"
-    run_step test yes make test "TEST_DERIVED_DATA=$DERIVED_DATA" PERFORMANCE_STRICT=1 || step_failed test $?
+    run_step test make test "TEST_DERIVED_DATA=$DERIVED_DATA" PERFORMANCE_STRICT=1 || step_failed test $?
     report_tests
     report_performance
     report_xctest_runtime_warnings "$LOG_DIR/test.log"
