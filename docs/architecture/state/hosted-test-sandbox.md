@@ -260,8 +260,8 @@ A data directory a test leaves elsewhere.
 Build slots.
 
 - Owner: the build-slot wrapper, .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, which runs each build while holding one of three machine-wide slots: directories made atomically with mkdir, each with its holder's pid file, and released on exit.
-  A slot left behind is taken back: one whose holder has ended, one with no pid that is older than five minutes (a holder writes its pid well within a millisecond of its mkdir), and one held for over 40 minutes.
-  Those rules are build-slot-rules.sh, beside the wrapper; Scripts/agents/hold-build-slots.sh, which holds every slot while the build train runs, follows them too, but never takes a running build's slot.
+  The wrapper takes a slot back when its holder has ended, when it has no pid and is older than five minutes (a holder writes its pid well within a millisecond of its mkdir), and when its holder still runs but has held it for over 40 minutes.
+  Those rules are build-slot-rules.sh, beside the wrapper; Scripts/agents/hold-build-slots.sh, which holds every slot while the build train runs, follows the first two, and touches its own slots each minute so that they never look held too long.
   BUILD_SLOT_ROOT moves the slots elsewhere.
   Scripts/check.sh uses such a wrapper when TEXTMOUTH_BUILD_SLOT names one, and Scripts/test/run-area.py does unless given --no-slot (the test kit, below).
 
