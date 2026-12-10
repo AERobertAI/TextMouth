@@ -30,11 +30,11 @@ What a pitch other than 1 costs (FU47):
   A DAISY clip that does not run on into the next within 5 milliseconds loses its last 93 milliseconds too.
 - TextMouth does not make up for this delay.
 - If the Mac has no unit to shift pitch with, or one that can't take the recording's format, the book plays at its own pitch and the debug log says AUDIO_PITCH_BYPASSED (see [The diagnostic logs](library-logs.md)), and AUDIO_PITCH_FAULTS when part of its audio could not be shifted.
-  If the player never calls the shifting, as on the test Macs that have no sound output, the playback stops after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.
+  If the player never calls the shifting, as may happen when the pitch is first changed from 1 a fraction of a second after playback starts (the checker's reading, not tried), the playback stops after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.
   Press Play to try again; if it stops again, quit and reopen TextMouth."
 
 Not yet checked:
-- Nobody has heard the pitch play: the tests measure it offline, and the six that play silent files through the player run only on a Mac.
+- Nobody has heard the pitch play: the tests measure it offline, and the eight that play silent files through the player, on the developer's Mac and on GitHub's test Macs, cannot tell whether the pitch is right.
 - Pitch over AirPlay, and across a switch between AirPods and the Mac, which may skip up to 93 milliseconds and add 93 of silence.
 
 ## Audio that TextMouth converts as it is imported

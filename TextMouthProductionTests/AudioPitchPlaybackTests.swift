@@ -9,9 +9,12 @@ import XCTest
 /// rendering ends, says what it did; the pitch itself is measured offline
 /// (`AudioPitchTapTests`), as these files hold nothing to measure.
 ///
-/// The tests that wait for a tap to render run on a Mac with an audio output
-/// alone: GitHub's runner renders no audio through a tap, which it prepares
-/// and never calls (Scripts/agents/runner-skips.conf).
+/// They run on GitHub's runner too. Its failures in train 1209-0514, like the
+/// development Mac's in make check on December 10, 2026, were the app's
+/// (B62): a stop left each tap in its item's mix, so its rendering never
+/// ended and its counts, published as it ends, read "rendered 0 calls"; a
+/// tap before the player's effects held the player's clock; and a tap that
+/// joined its item's mix once the player ran could go uncalled.
 @MainActor
 final class AudioPitchPlaybackTests: XCTestCase {
     // MARK: - The Tap in Each Item
@@ -29,6 +32,9 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertTrue(playback.play())
         spinMainRunLoop(for: 1.5)
 
+        // The clock moves as soon as with no tap: a tap before the player's
+        // effects held it at 0 for about 1.5 seconds of this 8 kHz file.
+        XCTAssertGreaterThan(try playerClock(of: playback), 0.5, "the player's clock barely moved in 1.5 seconds of play")
         let counts = finishedCounts(of: tap, stopping: playback)
         XCTAssertGreaterThan(counts.renderedFrames, 0, "\(counts)")
         XCTAssertGreaterThan(counts.furthestTime, 0.5, "\(counts)")
@@ -80,6 +86,41 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertGreaterThan(following.furthestTime, 0.5, "\(following)")
         assertNothingFailed(first)
         assertNothingFailed(following)
+    }
+
+    /// A play asked for before the loaded file's tap has joined its item's
+    /// mix waits for it, and the tap renders the file from its first moment:
+    /// a mix that joined once the player ran left the tap out of the file's
+    /// start, or out of all of it (`runAtPlaybackSpeed()`). Here the tap
+    /// joins half a second after the file's track loads, as a slow machine
+    /// makes it join late.
+    func testAPlayWaitsForTheTapToJoinItsItemsMix() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        playback._pitchMixDelayForTesting = .milliseconds(500)
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "15.wav", lasting: 3)))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+        let player = try XCTUnwrap(playback._playerForTesting)
+
+        // The main actor has not yet let the tap join: the play is held.
+        XCTAssertTrue(playback.play())
+        XCTAssertTrue(playback.isPlaying)
+        XCTAssertEqual(player.rate, 0, "the player ran before the tap joined its item's mix")
+        XCTAssertTrue(eventually { item.audioMix != nil }, "the tap never joined the item's mix")
+        XCTAssertEqual(player.rate, 1, "the player did not run as the tap joined its item's mix")
+        spinMainRunLoop(for: 1.5)
+
+        let counts = finishedCounts(of: tap, stopping: playback)
+        XCTAssertGreaterThan(counts.furthestTime, 0.5, "\(counts)")
+        // The tap took all of the file the player rendered, from its start:
+        // a moment it missed would leave its frames short of that time. The
+        // frames may come out ahead, never short, at speed 1: a call made
+        // as the player starts or stops covers none of the item's time
+        // (0.11 seconds of frames ahead on GitHub's runner, December 10).
+        XCTAssertGreaterThanOrEqual(Double(counts.renderedFrames) / counts.sampleRate, counts.furthestTime - 0.05, "\(counts)")
+        assertNothingFailed(counts)
     }
 
     // MARK: - Moving and Pausing
@@ -165,8 +206,13 @@ final class AudioPitchPlaybackTests: XCTestCase {
         playback.setPitch(1.5)
         let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
         try assertMixNamesItsAudioTrack(playback)
+        let clockWithTheTap = try playerClock(of: playback)
         spinMainRunLoop(for: 1.5)
 
+        // The tap joins without stopping the clock: one before the player's
+        // effects held it still for about 1.4 seconds.
+        let moved = try playerClock(of: playback) - clockWithTheTap
+        XCTAssertGreaterThan(moved, 0.75, "the player's clock moved \(moved) seconds in 1.5 seconds after the tap joined")
         let counts = finishedCounts(of: tap, stopping: playback)
         XCTAssertGreaterThan(counts.renderedFrames, 0, "\(counts)")
         assertNothingFailed(counts)
@@ -221,6 +267,38 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertTrue(eventually { report.counts.isFinalized }, "\(report.counts)")
     }
 
+    /// A player the watchdog lets go of as stuck (B07) has its tap taken out
+    /// of its item's mix once it answers its pause on its own queue, as a
+    /// stop takes it out, so the tap's rendering ends: a player let go of
+    /// with its tap in the mix went on rendering through it and never
+    /// unprepared it.
+    func testAPlayerLetGoOfAsStuckEndsItsTapsRendering() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        // The watchdog's limits, shortened as PlaybackWatchdogTests shortens
+        // them, so that it judges the play within two seconds.
+        playback.stallRecoveryTimeout = 1
+        playback.stallLimit = 0.5
+        playback.progressCheckInterval = 0.1
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "14.wav", lasting: 10)))
+        let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
+        try assertMixNamesItsAudioTrack(playback)
+        let letGo = expectation(description: "the stuck player was let go of on its own queue")
+        playback._stuckPlayerLetGoForTesting = { _ in letGo.fulfill() }
+        XCTAssertTrue(playback.play())
+        spinMainRunLoop(for: 1)
+
+        // The service reads a clock that stands still from here on, so its
+        // watchdog takes the player for stuck.
+        playback._frozenPlayerTimeForTesting = 1
+        wait(for: [letGo], timeout: 5)
+
+        let counts = countsOnceRenderingEnds(of: tap, after: "the stuck player was let go of")
+        XCTAssertGreaterThan(counts.renderedFrames, 0, "\(counts)")
+        assertNothingFailed(counts)
+    }
+
     /// A stop lets go of the taps: once its item is gone, each tap is
     /// finalized, its unit freed.
     func testAStopLetsGoOfTheTaps() throws {
@@ -264,14 +342,33 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertEqual(parameters.trackID, try XCTUnwrap(audioTrack, file: file, line: line).trackID, file: file, line: line)
     }
 
-    /// Stops `playback` and waits for `tap`'s rendering to end, when its
-    /// report is published, and returns its counts.
+    /// Stops `playback` and returns `tap`'s counts once its rendering ends
+    /// (`countsOnceRenderingEnds(of:after:)`). A stop takes the tap out of
+    /// its item's mix, which ends the rendering within 50 ms (measured).
     private func finishedCounts(of tap: AudioPitchTap, stopping playback: AudioPlaybackService) -> AudioPitchTapCounts {
-        let report = tap.report
         playback.stop()
+        return countsOnceRenderingEnds(of: tap, after: "the stop")
+    }
+
+    /// Waits for `tap`'s rendering to end, when its report is published,
+    /// and returns its counts; `cause` names what should have ended it.
+    private func countsOnceRenderingEnds(of tap: AudioPitchTap, after cause: String) -> AudioPitchTapCounts {
+        let report = tap.report
         let ended = eventually { report.counts.prepares > 0 && report.counts.unprepares == report.counts.prepares }
-        XCTAssertTrue(ended, "the tap's rendering never ended, or never began: \(report.counts)")
+        // A rendering's counts are published as it ends, so with no end they
+        // are as its prepare left them, whatever process did since.
+        XCTAssertTrue(
+            ended,
+            "the tap's rendering never ended after \(cause), or never began; its counts as last published: \(report.counts)"
+        )
         return report.counts
+    }
+
+    /// The player's own clock, in seconds into the loaded file, read from
+    /// the player rather than the service, which publishes its position four
+    /// times a second.
+    private func playerClock(of playback: AudioPlaybackService) throws -> TimeInterval {
+        CMTimeGetSeconds(try XCTUnwrap(playback._playerForTesting).currentTime())
     }
 
     /// Asserts that `counts` holds no failure: no fetch or render failed, no

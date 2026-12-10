@@ -7,10 +7,11 @@ import TextMouthBase
 // MARK: - A Pitch Tap for One Item
 
 /// Shifts the pitch of one player item's audio and keeps its speed (FR81):
-/// an audio processing tap in the item's audio mix that runs Apple's
-/// time-pitch unit (AUNewTimePitch, the unit `AVAudioUnitTimePitch` wraps and
-/// speech's engine shifts its pitch with) at rate 1. The player itself, its
-/// speed, its seeking, and its queue of items, stay as they are.
+/// an audio processing tap in the item's audio mix, after the player's own
+/// effects, that runs Apple's time-pitch unit (AUNewTimePitch, the unit
+/// `AVAudioUnitTimePitch` wraps and speech's engine shifts its pitch with)
+/// at rate 1. The player itself, its speed, its seeking, and its queue of
+/// items, stay as they are.
 ///
 /// The tap is made on the main thread, its unit at the pitch asked for.
 /// `setPitch(_:)` changes the pitch at any time, and the unit takes it on its
@@ -30,9 +31,10 @@ import TextMouthBase
 /// for, 4,096 again, and making the latency up would need that many beyond
 /// the call's own. So the shifted audio is heard 93 ms after the player's
 /// clock, starts 93 ms late after a start or a seek, and the last 93 ms of a
-/// file stay in the unit. A jump in the item's time, a seek or a resume from
-/// elsewhere, empties the unit, so nothing from before the jump is heard
-/// after it.
+/// file stay in the unit: 93 ms of listening, which at speed 2 is 186 ms of
+/// the recording, as the unit renders the audio at the speed it plays. A
+/// jump in the item's time, a seek or a resume from elsewhere, empties the
+/// unit, so nothing from before the jump is heard after it.
 ///
 /// The tap's report (`report`) counts what its callbacks did, published from
 /// prepare, unprepare, and finalize, the callbacks off the real-time thread.
@@ -62,11 +64,20 @@ final class AudioPitchTap {
             process: processPitchTap
         )
         var created: MTAudioProcessingTap?
-        // Before the player's own effects, its change of speed among them:
-        // the unit shifts the recording itself, one frame of it for each
-        // frame the tap returns.
+        // After the player's own effects, its change of speed among them.
+        // Before them, AVFoundation calls the tap only at the pace the audio
+        // is heard and holds the player's clock until enough has gone
+        // through: measured on December 10, 2026, on a Mac, the clock first
+        // moved 1.5 seconds after a play of an 8 kHz file, and 0.7 at
+        // 44.1 kHz, against 0.5 with no tap, and stood about as long again
+        // after each seek, move on to the next file, change of speed, and
+        // pitch set while playing. After them it first moved after 0.4
+        // seconds, and ran on through all of those. The unit then shifts the
+        // audio at the speed it plays, one frame for each frame the tap
+        // returns; the player's own time-pitch algorithm keeps the pitch at
+        // any speed, so the unit's shift is the only one.
         let status = withExtendedLifetime(report) {
-            MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PreEffects, &created)
+            MTAudioProcessingTapCreate(kCFAllocatorDefault, &callbacks, kMTAudioProcessingTapCreationFlag_PostEffects, &created)
         }
         guard status == noErr, let created else { return nil }
         let state = MTAudioProcessingTapGetStorage(created).assumingMemoryBound(to: AudioPitchTapState.self)
@@ -578,8 +589,9 @@ private func endRendering(_ state: UnsafeMutablePointer<AudioPitchTapState>) {
 /// Notes the item's time `timeRange` covers, a fetch of `frames` frames:
 /// at a jump from where the last fetch ended, the unit is emptied, and the
 /// jump counted. A time that is not a number tells nothing, and the next
-/// fetch is not compared with it. Called on the real-time thread, before the
-/// unit renders the fetch.
+/// fetch is not compared with it. A fetch that covers none of the item's
+/// time is passed over. Called on the real-time thread, before the unit
+/// renders the fetch.
 private func noteTimeRange(
     _ timeRange: CMTimeRange,
     frames: Int,
@@ -588,6 +600,16 @@ private func noteTimeRange(
 ) {
     guard timeRange.start.isNumeric else {
         state.pointee.expectedStart = nil
+        return
+    }
+    // After the player's effects the tap sees the item's time move at the
+    // player's rate, so a call made as the player pauses, seeks, or stops
+    // covers none of it, and starts a call ahead of the audio. Taken for a
+    // jump, it emptied the unit for nothing, and the stop's last call named
+    // a jump to where the player stopped (measured December 10, 2026: in a
+    // harness run, a seek made three such calls and a stop one). The audio
+    // that follows is compared with the fetch before them.
+    if timeRange.duration.isNumeric, timeRange.duration.seconds <= 0 {
         return
     }
     let start = timeRange.start.seconds

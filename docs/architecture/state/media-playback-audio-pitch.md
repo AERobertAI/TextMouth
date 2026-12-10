@@ -5,30 +5,39 @@ Part of [Media playback](media-playback.md).
 An audiobook's pitch is its own, apart from the voice's: how it is set and kept is in [Preferences](preferences.md#the-default-audiobook-speed-and-pitch).
 
 ## The tap that shifts the pitch
-<!-- id: audio-pitch-tap; keys: MTAudioProcessingTap, AUNewTimePitch, real-time thread, AVAudioMix, setPitch, PreEffects, pitchCents; src: TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioEngineService.swift -->
+<!-- id: audio-pitch-tap; keys: MTAudioProcessingTap, AUNewTimePitch, real-time thread, AVAudioMix, setPitch, PostEffects, runAtPlaybackSpeed, pitchCents; src: TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPitch.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioEngineService.swift -->
 
-`AVQueuePlayer` has no pitch control, and its speed keeps the pitch, so a pitch is made by a processing tap in each item's audio mix (`AudioPitchTap`): Apple's time-pitch unit (AUNewTimePitch, which speech's engine shifts its pitch with too) run at rate 1, before the player's own effects.
-The unit shifts the recording by the cents `AudioEngineService.pitchCents(for:)` gives, and the player keeps the speed, the seeking, and the queue.
+`AVQueuePlayer` has no pitch control, and its speed keeps the pitch, so a pitch is made by a processing tap in each item's audio mix (`AudioPitchTap`): Apple's time-pitch unit (AUNewTimePitch, which speech's engine shifts its pitch with too) run at rate 1, after the player's own effects.
+Before them, the tap held the player's clock at each play, seek, move to the next file, change of speed, and pitch set while playing: after a play it first moved at 0.7 s at 44.1 kHz and 1.5 s at 8 kHz, against 0.5 s with no tap (measured).
+The unit shifts the audio as it plays, at the player's speed, by the cents `AudioEngineService.pitchCents(for:)` gives, and the player keeps the speed, the seeking, and the queue.
 
 - `AudioPlaybackService.setPitch(_:)` normalizes the pitch (`AudioPitch.normalized(_:)`: 0.5 to 2 on the speed's grid of 0.05), gives the loaded file's item and the following file's one tap each unless the pitch is 1, and sets a tap already there.
   At pitch 1 an item is made with no tap, so a book never given a pitch plays as it did before.
   Back at 1, an item keeps its tap at 0 cents until the next file, since taking it out would jump the audio by the unit's latency.
 - The tap is made at once, and joins the item's mix once its audio track is loaded: a mix's parameters reach only the track they name, so a mix with no track, or another, leaves the audio as it is (measured).
   A file with no audio track gets no mix.
+- A play waits for the tap to join: every run of the player (a play, a resume, a seek or change of speed while playing, a stall's restart) goes through `runAtPlaybackSpeed()`, which holds it while the loaded file's tap has yet to join, and the join runs it.
+  A mix that joined once the player ran left the tap out of the file's start, or all of it (measured).
+  A file whose track never loads is held until the watchdog's start check stops it as stalled (see [Media playback](media-playback.md#audio-playback-watchdog)).
+  Only the loaded file is held: the following file's tap joins as its track loads, normally while the file before it plays, and a tap given to a playing file, as a first pitch is set, joins the running player and renders from then on.
+  A first pitch set about 0.2 s after a play is not covered: a mix that joined then left its tap uncalled in 3 of 11 plays, and an uncalled tap stalled a queue on GitHub's runner (the pitch set's case is not measured).
 - The unit is set up in prepare for the audio's format, and every buffer is allocated there and freed in unprepare.
   Process runs on AVFoundation's real-time audio thread and touches only raw memory: no allocation, no lock, no Swift object, no actor.
   A new pitch reaches the unit as a parameter, which an audio unit lets another thread change while it renders.
 - A jump in the item's time over 5 ms (`jumpTolerance`: a seek, or a resume from elsewhere) empties the unit, so nothing from before the jump is heard after it.
+  A call that covers none of the item's time, as the player pauses, seeks, or stops, is passed over, and the audio after it is compared with the fetch before it.
 - Audio the unit cannot be set up for passes through unchanged, and `AUDIO_PITCH_BYPASSED` is logged; so is a system with no unit.
   A failed render plays that slice at its own pitch and a failed fetch gives silence; both are counted, and `AUDIO_PITCH_FAULTS` is logged once, as the tap is finalized (see [Logs](logs.md)).
 - A pitch tap is dropped with its item: `forgetPitchTaps(of:)` runs as a file named to follow is dropped (`dropFollowingFile`, which the reader reaches at each Play, skip, and chapter start of a multi-file book) and forgets the taps of items that are gone.
   The item's mix holds its tap while AVFoundation holds the item, and the tap's finalize frees the unit after both.
+  Letting go of the player (a stop, a load, a failure, or the watchdog once a stuck player answers its pause) takes each tap out of its item's mix on the main actor (`takePitchTaps(outOf:)`): a player let go of went on rendering through its taps and never unprepared them.
 - The reader keeps the pitch in `audioPitch` and writes it through `setAudioPitch(_:)`, which stores it in `Book.localPitch`, the field a text book's voice pitch uses; `ReaderViewModel+VoiceAndSpeed` never gives an audiobook's `localPitch` to the voice (Where Am I? and the other spoken words).
 
 ## What the unit's latency costs
 <!-- id: audio-pitch-latency; keys: 93 ms, 85 ms, 4096 frames, latency, delay, lost tail, AirPlay, AirPods; status: incomplete; issues: FU47; src: TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/AudioPlaybackService.swift -->
 
-The unit holds back 4,096 frames, 93 ms at 44.1 kHz and 85 ms at 48 kHz (measured), and the tap does not make up for it: a tap can fetch no more of its source in one call than the most frames a call asks for, 4,096 again.
+The unit holds back 4,096 frames at 44.1 and 48 kHz, 93 and 85 ms, and 512 at 8 kHz, 64 ms (measured), and the tap does not make up for it: a tap can fetch no more of its source in one call than the most frames a call asks for, 4,096 again.
+The unit renders after the player's speed, so those are milliseconds of listening: at speed 2, 93 ms hold 186 ms of the recording.
 Only an item with a tap pays it, which is a book at a pitch other than 1:
 - what is heard runs behind the player's clock, so the saved place, Where Am I?, bookmarks, the chapter shown, and the transcript following are that far ahead of what was heard;
 - a jump starts with that much silence, and a resume can skip up to that much;
@@ -39,15 +48,16 @@ Only the tail's fix can be tested on GitHub.
 Not checked: a route change such as an AirPods switch (read as restarting the unit, which skips up to 93 ms and adds 93 ms of silence), and AirPlay (read as rendering on the Mac, so the tap runs).
 
 ## How it is tested
-<!-- id: audio-pitch-tests; keys: AudioPitchTapTests, AudioPitchPlaybackTests, offline render, AVAssetReaderAudioMixOutput, runner-skips.conf, make check, silent files; status: incomplete; issues: FU47; src: TextMouthProductionTests/AudioPitchTapTests.swift, TextMouthProductionTests/AudioPitchPlaybackTests.swift, Scripts/agents/runner-skips.conf, TextMouthProductionTests/BookGlobalDefaultsTests.swift -->
+<!-- id: audio-pitch-tests; keys: AudioPitchTapTests, AudioPitchPlaybackTests, offline render, AVAssetReaderAudioMixOutput, runner-skips.conf, GitHub runner, silent files; status: incomplete; issues: FU47; src: TextMouthProductionTests/AudioPitchTapTests.swift, TextMouthProductionTests/AudioPitchPlaybackTests.swift, Scripts/agents/runner-skips.conf, TextMouthProductionTests/BookGlobalDefaultsTests.swift -->
 
 - `AudioPitchTapTests` measure the pitch offline, through an `AVAssetReaderAudioMixOutput` with the player's own mix: a 440 Hz tone comes out at 880 Hz at 2, 220 at 0.5, 660 at 1.5, and 550 at 1.25, with its length kept and every frame rendered once, in mono and stereo, CAF and AAC, at 8 to 48 kHz.
   A seek resets the unit once.
   They pass on GitHub.
-- The six `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, the next file, a seek, a pause and a resume, speed 2, and a pitch set while playing.
-  GitHub's Macs prepare a tap and never call it, since they start no audio output, and a playing queue there never moves on, so the six are in `runner-skips.conf` and run only at the Mac's make check.
-  None can catch a wrong pitch, and none has run anywhere they could pass (FU47).
-- Taps let go with their items: `testAFileNamedAgainLetsGoOfTheTapOfTheItemItTookOff` runs on GitHub; the half where items go after the queue moves on has no test there, nor has the `AUDIO_PITCH_FAULTS` line being written (`testAnyOneFaultCountIsAFaultForTheLog` pins the decision and the words).
-- When the player never calls a tap, its time stops, the stall check stops playback after about 8 to 10 seconds, and the alert says "Playback stopped: the audio stopped responding.
+- Eight `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, a play held until the tap joins, the next file, a seek, a pause and a resume, speed 2, a pitch set while playing, and a player let go of as stuck.
+  Two pin the player's clock, which a tap before the player's effects held: it moves after a play, and runs on as a tap joins.
+  They run on GitHub too; none can catch a wrong pitch (FU47).
+- Taps let go with their items: `testAFileNamedAgainLetsGoOfTheTapOfTheItemItTookOff`, `testAStopLetsGoOfTheTaps`, and `testAPlayerLetGoOfAsStuckEndsItsTapsRendering`.
+  The half where items go after the queue moves on has no test, nor has the `AUDIO_PITCH_FAULTS` line being written (`testAnyOneFaultCountIsAFaultForTheLog` pins the decision and the words).
+- Should the player stop calling a tap, its time stops, the stall check stops playback after about 8 to 10 seconds, and the alert says "Playback stopped: the audio stopped responding.
   Press Play to try again; if it stops again, quit and reopen TextMouth."
   The watchdog is in [Media playback](media-playback.md#audio-playback-watchdog).
