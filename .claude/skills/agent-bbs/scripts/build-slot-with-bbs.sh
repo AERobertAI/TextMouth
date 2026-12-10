@@ -2,8 +2,11 @@
 # Runs one command while holding one of a fixed number of machine-wide build
 # slots, so several agents can work at once without more than SLOTS xcodebuild
 # processes competing for this 8 GB Mac's memory. Slots are directories made
-# atomically with mkdir; a slot is released on exit, including on signals, and
-# a slot older than STALE_SECONDS whose owner process is gone is reclaimed.
+# atomically with mkdir; a slot is released on exit, including on signals. A
+# slot another holder left behind is taken back: one whose holder has ended,
+# one with no pid file that is older than five minutes (TL55), or one held for
+# over 40 minutes. build-slot-rules.sh, beside this script, holds those rules,
+# which Scripts/agents/hold-build-slots.sh follows too.
 #
 # This is the orchestrator's build-slot.sh, with the same lock, plus hooks
 # into the agent message board (bbs.py, beside this script). When BBS_AGENT
@@ -20,11 +23,13 @@
 # Usage: [BBS_AGENT=<name>] build-slot-with-bbs.sh <command...>
 # BUILD_SLOT_ROOT overrides the slot directory. The default is the directory
 # build-slot.sh uses, so both wrappers share the same three slots.
-SLOT_ROOT=${BUILD_SLOT_ROOT:-/tmp/textmouth-build-slots}
-SLOTS=3
-STALE_SECONDS=2400
-BBS_PY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/bbs.py"
+SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# The slots' folder, their number, and how a slot is taken and taken back. A
+# wrapper without them must not run the build unthrottled, so it stops.
+. "$SCRIPT_DIR/build-slot-rules.sh" || { echo "[build-slot] cannot read $SCRIPT_DIR/build-slot-rules.sh" >&2; exit 2; }
+BBS_PY="$SCRIPT_DIR/bbs.py"
 mkdir -p "$SLOT_ROOT"
+# The number of the slot this wrapper holds, once it holds one.
 held=""
 building=""
 
@@ -56,8 +61,9 @@ set_activity() {
   output=$(python3 "$BBS_PY" activity "$BBS_AGENT" "$@" 2>&1) || { board_failed "$output"; return 1; }
 }
 
+# release: frees the slot this wrapper holds, if any, and sets the agent idle.
 release() {
-  [ -n "$held" ] && rm -rf "$held"
+  [ -n "$held" ] && remove_slot "$held"
   held=""
   if [ -n "$building" ]; then
     building=""
@@ -73,23 +79,19 @@ fi
 show_unread
 
 while [ -z "$held" ]; do
-  for i in $(seq 1 $SLOTS); do
-    slot="$SLOT_ROOT/slot$i"
-    if mkdir "$slot" 2>/dev/null; then
-      echo $$ > "$slot/pid"; held="$slot"; break
+  for i in $(seq 1 "$SLOTS"); do
+    if take_slot "$i"; then
+      held=$i
+      break
     fi
-    # Reclaim a slot whose owner died or that is implausibly old.
-    if [ -f "$slot/pid" ]; then
-      owner=$(cat "$slot/pid" 2>/dev/null)
-      age=$(( $(date +%s) - $(stat -f %m "$slot" 2>/dev/null || echo 0) ))
-      if ! kill -0 "$owner" 2>/dev/null || [ "$age" -gt "$STALE_SECONDS" ]; then
-        rm -rf "$slot"
-      fi
+    # Take back a slot left behind (see build-slot-rules.sh); a later pass takes it.
+    if slot_is_abandoned "$i" || slot_is_hung "$i"; then
+      remove_slot "$i"
     fi
   done
   [ -z "$held" ] && sleep 15
 done
-echo "[build-slot] acquired $(basename "$held") at $(date '+%H:%M:%S')" >&2
+echo "[build-slot] acquired slot$held at $(date '+%H:%M:%S')" >&2
 
 # The note is the command line, cut to stay within the board's one-line limit.
 command_line="$*"

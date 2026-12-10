@@ -180,7 +180,7 @@ The train tests the commit the branch was at when the agent asked, so an agent t
 Every brief points the agent at Making each train count, in `docs/agents/working-with-agents.md`.
 
 ### What each train does
-<!-- id: what-each-train-does; keys: train/base, lock queue, conflict, summary.md, free disk, run-area; src: Scripts/agents/build-train.py, Scripts/agents/heavy_lock.py, Scripts/test/run-area.py -->
+<!-- id: what-each-train-does; keys: train/base, lock queue, conflict, summary.md, free disk, run-area, Swift warnings; src: Scripts/agents/build-train.py, Scripts/agents/heavy_lock.py, Scripts/test/run-area.py, Scripts/agents/swift_warnings.py -->
 
 **Each train:**
 - it waits for the heavy-work lock first in line, ahead of every ticket, so no other job takes the lock before it, for up to 50 minutes, and never runs without it; a train that waited in vain leaves its requests queued for the next one and tells the orchestrator who held the lock;
@@ -188,6 +188,7 @@ Every brief points the agent at Making each train count, in `docs/agents/working
 - it builds once, with two jobs.
   If the build fails to compile only in files some merged branches change, it builds again without those branches, and merges again, in the order of the requests, every branch it had left out for a conflict: one that now merges cleanly is taken back, and the summary says so;
 - it runs the union of the tests asked for, dropping and reporting any name `Scripts/test/run-area.py` does not know;
+- it fails on any Swift warning in its build's log, as `make check` does, by the same rule, and lists each one ([what a result says](working-with-agents.md#read-the-whole-result-first));
 - it writes `build/orchestrator/train/trains/<id>/summary.md`;
 - it waits for the next hour while under 3 GB is free.
 

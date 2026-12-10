@@ -18,6 +18,7 @@ from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
 import test_command  # noqa: E402
+import swift_warnings  # noqa: E402
 
 AGENTS = Path(test_command.AGENTS)
 # The script's name has hyphens, so it is loaded by path.
@@ -245,11 +246,11 @@ class GateRulesTests(RunnerTestCase):
             self.run_main()
         self.assertEqual(seen["env"]["TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT"], "1")
 
-    def test_swift_warnings_are_listed_once_with_the_checkouts_root_left_off_and_other_tools_warnings_are_not_swifts(self):
-        # A test's runtime issue, which XCTest prints as an <unknown> warning naming the test, is not one either.
-        self.assertEqual(runner.swift_warnings(self.WARNING_LOG), [
-            "TextMouth/Foo.swift:12:9: warning: variable 'x' was never mutated",
-            "<unknown>:0: warning: argument unused"])
+    def test_the_run_reads_swift_warnings_by_make_checks_shared_rule(self):
+        # TL56: one module holds the rule for make check, the build train, and this runner; test_swift_warnings.py tests
+        # it. The tests below see it at work: WARNING_LOG's warning twice, the linker's warning, and a test's runtime
+        # issue (which XCTest prints as an <unknown> warning naming the test) make 2 Swift warnings, not 5.
+        self.assertIs(runner.swift_warnings, swift_warnings)
 
     def test_a_request_with_no_warnings_fails_a_passing_run_whose_log_has_one_and_names_the_first(self):
         self.write_request({"areas": ["stats"], "classes": [], "no_warnings": True})

@@ -17,8 +17,9 @@ the workflow uploads and the Mac downloads:
 A request may carry "limit_minutes" to shorten that limit (it cannot lengthen it). It may also carry
 "strict_performance": true, which runs the performance baselines strictly (a number more than twice its baseline
 fails, and a busy machine does not skip them), and "no_warnings": true, which fails the run when the build's log
-shows a Swift warning (xcodebuild reports a file's warnings only when it compiles that file, so this means
-something only for a build from nothing, "cold": true). Both are what the reproducibility gate (check.yml) asks.
+shows a Swift warning, by make check's rule (swift_warnings.py). xcodebuild reports a file's warnings only when it
+compiles that file, so this means something only for a build from nothing, "cold": true. Both are what the
+reproducibility gate (check.yml) asks.
 A request sent by hand may carry "type_select_probe": true, which lets LibraryTypeSelectProbeTests run (it skips
 otherwise, since it costs about 72 seconds and its findings are settled). One may also ask for the VoiceOver probe
 (runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests, whatever classes
@@ -44,7 +45,6 @@ import argparse
 import json
 import os
 import platform
-import re
 import subprocess
 import sys
 import threading
@@ -65,6 +65,7 @@ import runner_settings  # noqa: E402
 import runner_voiceover_probe  # noqa: E402
 import ios_ui_tests  # noqa: E402
 import shard  # noqa: E402
+import swift_warnings  # noqa: E402
 import test_command  # noqa: E402
 from runner_skips import (BadSkipLine, SKIPS_FILE, read_skips, selected_skips, skip_arguments)  # noqa: E402,F401
 sys.path.insert(0, str(AGENTS.parent / "test"))
@@ -395,25 +396,8 @@ def unexplained_failure(train, output, log):
     return "the tests did not pass"
 
 
-# A line in which the Swift compiler reports a warning: "<file>.swift:<line>:<column>: warning: ..." or, about its own
-# settings, "<unknown>:0: warning: ...". Scripts/check.sh's SWIFT_WARNING_PATTERN, less one shape: a test log also holds
-# what XCTest prints while the tests run, and XCTest prints a test's runtime issue as "<unknown>:0: warning: -[Class
-# test] : ..." (from Xcode 27 on, the Thread Performance Checker's priority inversions among them, TL33), which no
-# compiler warning begins with. Other tools' warnings (the linker's) and anything a test prints are not Swift warnings.
-SWIFT_WARNING = re.compile(r"^(.+\.swift:[0-9]+:[0-9]+|<unknown>:0): warning: (?!-\[)")
 # How many warnings a failed run names.
 WARNINGS_NAMED = 5
-
-
-def swift_warnings(log_text, root=ROOT):
-    """The Swift warnings in a build log, each once and in the order first reported, with the checkout's root left off
-    the path (a Debug build compiles each file once, but a file shared by two targets can be reported twice)."""
-    prefix = str(root).rstrip("/") + "/"
-    seen = {}
-    for line in log_text.splitlines():
-        if SWIFT_WARNING.match(line):
-            seen.setdefault(line.replace(prefix, "", 1), None)
-    return list(seen)
 
 
 def enforce_no_warnings(request, output, passed, log):
@@ -421,7 +405,8 @@ def enforce_no_warnings(request, output, passed, log):
     the build's log shows no Swift warning. A run that broke it fails, and says how many warnings and the first few."""
     if not request.get("no_warnings") or not log.exists():
         return output, passed
-    warnings = swift_warnings(log.read_text(encoding="utf-8", errors="replace"))
+    # The rule is make check's (swift_warnings.py): XCTest's runtime warnings and other tools' are not Swift warnings.
+    warnings = swift_warnings.in_log(swift_warnings.read_log(log), (ROOT,))
     if not warnings:
         return output, passed
     named = " | ".join(warnings[:WARNINGS_NAMED])

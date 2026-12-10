@@ -607,6 +607,24 @@ class SummaryTests(TypecheckTestsCase):
         self.assertEqual(count, 0)
         self.assertIn("Warnings in the app and its tests: 1", summary)
 
+    def test_a_mac_check_that_lists_a_warning_says_any_swift_warning_fails_make_check_and_the_train(self):
+        # TL56: make check and the build train fail on any Swift warning, so the summary says so above the list.
+        log = self.line("TextMouthProductionTests/FirstTests.swift", "warning", "variable 'x' was never mutated") + "\n"
+        summary, *_ = typecheck.summarize(log, self.src, "# header", self.folder / "out", True, platform="macos")
+        self.assertIn(f"## Warnings\n\n{typecheck.MAC_WARNINGS_FAIL}\n\n"
+                      "- TextMouthProductionTests/FirstTests.swift:7: variable 'x' was never mutated\n", summary)
+        self.assertIn("Any Swift warning fails make check and the build train", summary)
+
+    def test_an_iphone_checks_warnings_and_a_mac_check_without_one_do_not_say_it(self):
+        # Neither gate reads the iPhone build's warnings; a Mac check with no warning lists none to speak of.
+        log = self.line("TextMouthProductionTests/FirstTests.swift", "warning", "deprecated in iOS 18.0") + "\n"
+        iphone, *_ = typecheck.summarize(log, self.src, "# header", self.folder / "out", True, platform="ios")
+        self.assertIn("## Warnings", iphone)
+        self.assertNotIn(typecheck.MAC_WARNINGS_FAIL, iphone)
+        clean, *_ = typecheck.summarize("Build complete! (1.0s)\n", self.src, "# header", self.folder / "out", True,
+                                        platform="macos")
+        self.assertNotIn(typecheck.MAC_WARNINGS_FAIL, clean)
+
     def test_a_clean_build_of_the_test_target_alone_succeeds(self):
         summary, count, _ = self.summarize(["Build of target: 'TextMouthProductionTests' complete! (1.00s)"])
         self.assertEqual(count, 0)
@@ -692,6 +710,17 @@ class MainTests(TypecheckTestsCase):
         with mock.patch.object(typecheck, "build_once", stopped):
             self.assertEqual(self.main("--platform", "macos"), 4)
         self.assertFalse(heavy_lock.LOCK.exists(), "the lock was left held")
+
+    def test_make_typecheck_tests_summary_says_a_warning_fails_make_check_and_the_train(self):
+        # make typecheck-tests runs `--platform macos --tests`; its summary reaches the agent's terminal and summary.md.
+        log = (f"{typecheck.WORK_ROOT}/macos-tests/src/{typecheck.TEST_TARGET}/FirstTests.swift:7:3: warning: "
+               "variable 'x' was never mutated\nBuild complete! (0.1s)\n")
+        output = io.StringIO()
+        with self.canned_builds(log), contextlib.redirect_stdout(output):
+            status = typecheck.main(["--agent", "t", "--ref", self.commit, "--platform", "macos", "--tests"])
+        self.assertEqual(status, 0, "a warning is no error to the check itself")
+        self.assertIn(typecheck.MAC_WARNINGS_FAIL, output.getvalue())
+        self.assertIn(typecheck.MAC_WARNINGS_FAIL, next(typecheck.RESULTS.glob("*/summary.md")).read_text())
 
     def test_the_plain_mac_check_does_not_build_the_tests(self):
         self.assertEqual(self.main("--platform", "macos"), 0)

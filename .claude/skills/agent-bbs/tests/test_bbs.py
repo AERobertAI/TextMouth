@@ -24,9 +24,10 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
-from typing import List, Tuple
+from typing import List, Optional, Tuple
 from unittest import mock
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
@@ -1649,21 +1650,35 @@ class BuildSlotWrapperTests(BoardTestCase):
     """scripts/build-slot-with-bbs.sh, run against a scratch slot directory."""
 
     WRAPPER = SCRIPTS_DIR / "build-slot-with-bbs.sh"
+    # How old a slot folder with no pid may grow before it is taken back, read from the rules the wrapper sources.
+    PIDLESS_SECONDS = int(
+        re.search(r"^PIDLESS_SECONDS=(\d+)$", (SCRIPTS_DIR / "build-slot-rules.sh").read_text(), re.M).group(1)
+    )
 
     def setUp(self) -> None:
         """Give the wrapper its own slot directory, never the real one."""
         super().setUp()
         self.slot_root = self.make_temp_dir() / "slots"
 
-    def run_wrapper(self, *command: str, agent: str = "") -> subprocess.CompletedProcess:
-        """Run the wrapper around ``command``, as ``agent`` if one is named."""
+    def run_wrapper(self, *command: str, agent: str = "", wrapper: Optional[Path] = None) -> subprocess.CompletedProcess:
+        """Run the wrapper (or ``wrapper``, another copy of it) around ``command``, as ``agent`` if one is named."""
         env = dict(os.environ, BUILD_SLOT_ROOT=str(self.slot_root))
         env.pop("BBS_AGENT", None)
         if agent:
             env["BBS_AGENT"] = agent
         return subprocess.run(
-            ["bash", str(self.WRAPPER), *command], env=env, capture_output=True, text=True, timeout=120
+            ["bash", str(wrapper or self.WRAPPER), *command], env=env, capture_output=True, text=True, timeout=120
         )
+
+    def make_slot(self, name: str, age: float, pid: Optional[str] = None) -> Path:
+        """Make the slot folder ``name``, ``age`` seconds old, with a pid file holding ``pid`` unless it is None."""
+        slot = self.slot_root / name
+        slot.mkdir(parents=True)
+        if pid is not None:
+            (slot / "pid").write_text(pid)
+        changed = time.time() - age
+        os.utime(slot, (changed, changed))  # after the pid file, whose writing changed the folder
+        return slot
 
     def test_without_an_agent_it_only_holds_a_slot(self) -> None:
         result = self.run_wrapper("sh", "-c", 'ls "$BUILD_SLOT_ROOT"; echo built; exit 3')
@@ -1708,6 +1723,40 @@ class BuildSlotWrapperTests(BoardTestCase):
         self.assertIn("acquired slot3", result.stderr)
         self.assertTrue(live.exists(), "a slot whose owner is alive stays held")
         self.assertFalse(dead.exists(), "a slot whose owner died is reclaimed")
+
+    @unittest.skipUnless(sys.platform == "darwin", "the slot lock reads ages with BSD stat")
+    def test_an_old_slot_with_no_pid_file_is_taken_back_and_a_younger_one_is_left_to_its_holder(self) -> None:
+        # TL55: three slot folders with no pid file blocked every wrapped build for two days. One younger than the
+        # limit may be a holder's between its mkdir and its pid write, so it stays, a minute short of the limit too.
+        old = self.make_slot("slot1", self.PIDLESS_SECONDS + 60)
+        younger = self.make_slot("slot2", self.PIDLESS_SECONDS - 60)
+        result = self.run_wrapper("ls", str(self.slot_root))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("acquired slot3", result.stderr)
+        self.assertEqual(result.stdout, "slot2\nslot3\n", "the old slot was taken back before the command ran")
+        self.assertFalse(old.exists())
+        self.assertTrue(younger.exists(), "a younger slot with no pid file stays its holder's")
+        self.assertEqual(list(younger.iterdir()), [], "and nothing was written in it")
+
+    @unittest.skipUnless(sys.platform == "darwin", "the slot lock reads ages with BSD stat")
+    def test_a_slot_whose_pid_file_is_empty_is_one_with_no_pid(self) -> None:
+        # The pid file is empty from its holder's shell making it until the pid is written, and stays so if the holder
+        # is stopped between the two. The wrapper read an empty file as a dead holder's, at any age, before TL55.
+        old = self.make_slot("slot1", self.PIDLESS_SECONDS + 60, pid="")
+        young = self.make_slot("slot2", 0, pid="")
+        result = self.run_wrapper("true")
+        self.assertIn("acquired slot3", result.stderr)
+        self.assertFalse(old.exists())
+        self.assertTrue(young.exists(), "a young slot with an empty pid file stays its holder's")
+
+    def test_without_its_rules_the_wrapper_runs_nothing(self) -> None:
+        # A wrapper that cannot take slots by the rules must not run the build unthrottled.
+        lone = self.make_temp_dir() / "build-slot-with-bbs.sh"
+        shutil.copy(self.WRAPPER, lone)
+        result = self.run_wrapper("sh", "-c", "echo built", wrapper=lone)
+        self.assertEqual((result.returncode, result.stdout), (2, ""))
+        self.assertIn("cannot read", result.stderr)
+        self.assertFalse(self.slot_root.exists(), "no slot was taken")
 
 
 class TransactionTests(BoardTestCase):

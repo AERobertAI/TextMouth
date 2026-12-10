@@ -10,13 +10,19 @@
 # build beside the train's.
 #
 # Each slot is taken with the wrapper's own mkdir lock as soon as it is free
-# (a build already running keeps its slot until it ends), and touched every
-# minute so the wrapper's 40-minute stale rule never reclaims it.
+# (a build already running keeps its slot until it ends), and kept every
+# minute (keep_slot, below) so that no rule takes it back while this script
+# runs. A slot that another holder left behind is taken back by the wrapper's
+# rule (its holder has ended, or it has no pid file and is older than five
+# minutes, TL55), and then held: the wrapper's rules (build-slot-rules.sh,
+# beside the wrapper) are this script's too.
 #
 # Usage: hold-build-slots.sh RELEASE_FLAG
 #   Run it as a background task. It ends, removing the slots it holds, once
 #   the file RELEASE_FLAG exists (create it with `touch`), so the flag should
-#   live in the orchestrator's scratch folder and not exist beforehand.
+#   live in the orchestrator's scratch folder and not exist beforehand. It looks
+#   at the slots and the flag every HOLD_SLOTS_POLL_SECONDS (60 unless set; the
+#   tests set less).
 
 # The release flag is required: without one the slots could never be freed.
 if [ $# -ne 1 ]; then
@@ -29,35 +35,78 @@ if [ -e "$RELEASE_FLAG" ]; then
   exit 2
 fi
 
-# The same slot folder the wrapper uses, honouring its override.
-SLOT_ROOT=${BUILD_SLOT_ROOT:-/tmp/textmouth-build-slots}
+# The wrapper's rules: the same slot folder (honouring its override), and how a
+# slot is taken, taken back, and removed (by its literal name: the user's rule
+# for every rm). This script is in Scripts/agents; the rules are in the board's
+# skill of the same checkout.
+RULES="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)/.claude/skills/agent-bbs/scripts/build-slot-rules.sh"
+. "$RULES" || { echo "hold-build-slots: cannot read $RULES" >&2; exit 2; }
 mkdir -p "$SLOT_ROOT"
+POLL_SECONDS=${HOLD_SLOTS_POLL_SECONDS:-60}
 
-# The numbers of the slots this script holds, space separated.
+# keep_slot <n>: keeps slot n, which this script took, and says whether it
+# still holds it. It touches the slot's folder, so the wrapper never finds it
+# hung, and its pid file, which macOS's daily /tmp cleaner deletes once it is
+# three days old (build-slot-rules.sh): a slot with no pid is taken back after
+# five minutes, as one would be after the Mac slept. A pid file found missing
+# or empty is written again. A slot whose folder is gone, or whose pid file
+# names another holder, is no longer this script's (removed by hand, or taken
+# back after a long sleep), so it is left alone. touch -c makes nothing in a
+# gone folder's place: a plain touch would make a file there, which no rule
+# takes back.
+keep_slot() {
+  local owner
+  [ -d "$SLOT_ROOT/slot$1" ] || return 1
+  owner=$(slot_owner "$1")
+  if [ -z "$owner" ]; then
+    echo $$ > "$SLOT_ROOT/slot$1/pid" || return 1
+  elif [ "$owner" != "$$" ]; then
+    return 1
+  fi
+  # The answer is the ownership above: a touch that fails leaves the slot this
+  # script's, and the next pass looks again.
+  touch -c "$SLOT_ROOT/slot$1/pid" "$SLOT_ROOT/slot$1" || true
+}
+
+# without <n> <numbers...>: prints <numbers> less <n>, each after a space, the
+# form `held` keeps them in.
+without() {
+  local drop=$1 number kept=""
+  shift
+  for number in "$@"; do
+    [ "$number" = "$drop" ] || kept="$kept $number"
+  done
+  echo "$kept"
+}
+
+# The numbers of the slots this script holds, each after a space.
 held=""
 while [ ! -e "$RELEASE_FLAG" ]; do
-  for i in 1 2 3; do
-    slot="$SLOT_ROOT/slot$i"
-    # A slot already held is touched, so it never looks stale.
-    case " $held " in *" $i "*) touch "$slot"; continue ;; esac
-    # mkdir is atomic: it succeeds only when no build holds the slot.
-    if mkdir "$slot" 2>/dev/null; then
-      echo $$ > "$slot/pid"
+  for i in $(seq 1 "$SLOTS"); do
+    # A slot already held is kept; one this script lost is taken again below,
+    # once it is free, like any other.
+    case " $held " in
+      *" $i "*)
+        keep_slot "$i" && continue
+        held=$(without "$i" $held)
+        echo "lost slot$i at $(date '+%H:%M:%S')"
+        ;;
+    esac
+    # A slot left behind is taken back; one a build holds is never, though the
+    # build has run for longer than the wrapper's hung rule allows.
+    if slot_is_abandoned "$i"; then
+      remove_slot "$i"
+    fi
+    if take_slot "$i"; then
       held="$held $i"
       echo "holding slot$i from $(date '+%H:%M:%S')"
     fi
   done
-  sleep 60
+  sleep "$POLL_SECONDS"
 done
 
-# Free only the slots this script took, never a build's. Each rm names its
-# folder literally, relative to the slots' folder: the user's rule for every rm.
-cd "$SLOT_ROOT" || exit 0
+# Free only the slots this script still holds, never a build's.
 for i in $held; do
-  case "$i" in
-    1) rm -r slot1 ;;
-    2) rm -r slot2 ;;
-    3) rm -r slot3 ;;
-  esac
+  remove_slot "$i"
 done
 echo "released slots$held at $(date '+%H:%M:%S')"
