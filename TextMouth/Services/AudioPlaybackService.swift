@@ -1531,10 +1531,12 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     private struct PitchTapOfItem {
         weak var item: AVPlayerItem?
         let tap: AudioPitchTap
-        /// Whether the tap has yet to join the item's mix: true until its
-        /// audio track has loaded and the mix is set, or the item proved to
-        /// have no audio track. A play of the loaded file waits for it
-        /// (`runAtPlaybackSpeed()`).
+        /// Whether the tap has yet to join the item's mix: true until the
+        /// load of the item's audio track ends, and the mix is set when it
+        /// found one. A load that finds no audio track ends the wait with no
+        /// mix, and so does a load that fails, which `try?` reads as no
+        /// track: the item then plays, or fails, as it would with no tap. A
+        /// play of the loaded file waits for it (`runAtPlaybackSpeed()`).
         var awaitsMix = true
     }
 
