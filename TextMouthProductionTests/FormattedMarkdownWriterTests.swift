@@ -754,11 +754,11 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         var cancelled: [Int] = []
         // Chapter 0's read waits until it is cancelled, or until the test
         // ends, so that a read nothing cancels never outlives the test.
-        var ended = false
-        defer { ended = true }
+        let ended = MainActorFlag()
+        defer { ended.isSet = true }
         host.coordinator.reader?.structure = { index, _ in
             started.append(index)
-            while index == 0, !ended {
+            while index == 0, !ended.isSet {
                 if Task.isCancelled {
                     cancelled.append(index)
                     return nil
@@ -791,10 +791,10 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         let host = FormattedTextHost(chapters: [made.chapter, made.chapter])
         defer { host.takeDown() }
         // Chapter 1's read waits until the test lets it end.
-        var mayEnd = false
-        defer { mayEnd = true }
+        let mayEnd = MainActorFlag()
+        defer { mayEnd.isSet = true }
         host.coordinator.reader?.structure = { index, _ in
-            while index == 1, !mayEnd { try? await Task.sleep(nanoseconds: 5_000_000) }
+            while index == 1, !mayEnd.isSet { try? await Task.sleep(nanoseconds: 5_000_000) }
             return made.structure
         }
         guard await host.load(ReaderSpokenPlace(chapterIndex: 0, offset: 0)) else { return }
@@ -810,7 +810,7 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         XCTAssertEqual(state["active"] as? String, "b2", "the replaced page took no focus")
         XCTAssertNil(host.coordinator.focusedBlock, "a paragraph of the replaced page was taken for the new one")
 
-        mayEnd = true
+        mayEnd.isSet = true
         let settled = await host.wait { host.settled.count > before }
         XCTAssertTrue(settled, "chapter 1's page did not settle")
         XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1)
@@ -847,4 +847,15 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         _ = await host.wait { !host.settled.isEmpty }
         XCTAssertEqual(host.settled, [true])
     }
+}
+
+/// A flag a test shares, by reference, with the structure read it hands the
+/// coordinator, so that the test can let that read end. The read is a
+/// main-actor closure, and so Sendable: a local `var` it captured, which the
+/// test set afterwards, drew Swift's "mutated after capture by sendable
+/// closure" warning, and make check's gate allows no Swift warning.
+@MainActor
+private final class MainActorFlag {
+    /// Whether the flag is set; it starts unset.
+    var isSet = false
 }
