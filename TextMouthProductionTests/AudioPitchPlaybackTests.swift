@@ -232,6 +232,38 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertTrue(eventually { report.counts.isFinalized }, "\(report.counts)")
     }
 
+    /// A player the watchdog lets go of as stuck (B07) has its tap taken out
+    /// of its item's mix once it answers its pause on its own queue, as a
+    /// stop takes it out, so the tap's rendering ends: a player let go of
+    /// with its tap in the mix went on rendering through it and never
+    /// unprepared it.
+    func testAPlayerLetGoOfAsStuckEndsItsTapsRendering() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        // The watchdog's limits, shortened as PlaybackWatchdogTests shortens
+        // them, so that it judges the play within two seconds.
+        playback.stallRecoveryTimeout = 1
+        playback.stallLimit = 0.5
+        playback.progressCheckInterval = 0.1
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: try silentFile(named: "14.wav", lasting: 10)))
+        let tap = try XCTUnwrap(playback._playerItemForTesting.flatMap(playback._pitchTapForTesting(of:)))
+        try assertMixNamesItsAudioTrack(playback)
+        let letGo = expectation(description: "the stuck player was let go of on its own queue")
+        playback._stuckPlayerLetGoForTesting = { _ in letGo.fulfill() }
+        XCTAssertTrue(playback.play())
+        spinMainRunLoop(for: 1)
+
+        // The service reads a clock that stands still from here on, so its
+        // watchdog takes the player for stuck.
+        playback._frozenPlayerTimeForTesting = 1
+        wait(for: [letGo], timeout: 5)
+
+        let counts = countsOnceRenderingEnds(of: tap, after: "the stuck player was let go of")
+        XCTAssertGreaterThan(counts.renderedFrames, 0, "\(counts)")
+        assertNothingFailed(counts)
+    }
+
     /// A stop lets go of the taps: once its item is gone, each tap is
     /// finalized, its unit freed.
     func testAStopLetsGoOfTheTaps() throws {
@@ -275,16 +307,25 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertEqual(parameters.trackID, try XCTUnwrap(audioTrack, file: file, line: line).trackID, file: file, line: line)
     }
 
-    /// Stops `playback` and waits for `tap`'s rendering to end, when its
-    /// report is published, and returns its counts. A stop takes the tap out
-    /// of its item's mix, which ends the rendering within 50 ms (measured).
+    /// Stops `playback` and returns `tap`'s counts once its rendering ends
+    /// (`countsOnceRenderingEnds(of:after:)`). A stop takes the tap out of
+    /// its item's mix, which ends the rendering within 50 ms (measured).
     private func finishedCounts(of tap: AudioPitchTap, stopping playback: AudioPlaybackService) -> AudioPitchTapCounts {
-        let report = tap.report
         playback.stop()
+        return countsOnceRenderingEnds(of: tap, after: "the stop")
+    }
+
+    /// Waits for `tap`'s rendering to end, when its report is published,
+    /// and returns its counts; `cause` names what should have ended it.
+    private func countsOnceRenderingEnds(of tap: AudioPitchTap, after cause: String) -> AudioPitchTapCounts {
+        let report = tap.report
         let ended = eventually { report.counts.prepares > 0 && report.counts.unprepares == report.counts.prepares }
         // A rendering's counts are published as it ends, so with no end they
         // are as its prepare left them, whatever process did since.
-        XCTAssertTrue(ended, "the tap's rendering never ended after the stop, or never began; its counts as last published: \(report.counts)")
+        XCTAssertTrue(
+            ended,
+            "the tap's rendering never ended after \(cause), or never began; its counts as last published: \(report.counts)"
+        )
         return report.counts
     }
 
