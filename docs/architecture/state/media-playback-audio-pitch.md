@@ -20,12 +20,14 @@ The unit shifts the audio as it plays, at the player's speed, by the cents `Audi
   A mix that joined once the player ran left the tap out of the file's start, or all of it (measured).
   A file whose track never loads is held until the watchdog's start check stops it as stalled (see [Media playback](media-playback.md#audio-playback-watchdog)).
   Only the loaded file is held: the following file's tap joins as its track loads, normally while the file before it plays, and a tap given to a playing file, as a first pitch is set, joins the running player and renders from then on.
-  A first pitch set about 0.2 s after a play is not covered: a mix that joined then left its tap uncalled in 3 of 11 plays, and an uncalled tap stalled a queue on GitHub's runner (the pitch set's case is not measured).
+  That join is not held, so a first pitch set in a play's first half second could leave its tap uncalled, as a mix that joined 0.2 s after a play's start did in 3 of 11 plays of B62's harness on the Mac (B63).
+  On GitHub's runner none of 154 such plays did, with or without the next file queued, and the clock stood about 0.3 s as each tap joined (measured); the Mac's real output is not measured for it.
 - The unit is set up in prepare for the audio's format, and every buffer is allocated there and freed in unprepare.
   Process runs on AVFoundation's real-time audio thread and touches only raw memory: no allocation, no lock, no Swift object, no actor.
   A new pitch reaches the unit as a parameter, which an audio unit lets another thread change while it renders.
 - A jump in the item's time over 5 ms (`jumpTolerance`: a seek, or a resume from elsewhere) empties the unit, so nothing from before the jump is heard after it.
   A call that covers none of the item's time, as the player pauses, seeks, or stops, is passed over, and the audio after it is compared with the fetch before it.
+  A call whose start or duration is not a number gives no end, so the call after it is compared with nothing: after the player's effects a call's frames are the audio as heard, at the player's speed, and no measure of the item's time (`AudioPitchTapTimeline`).
 - Audio the unit cannot be set up for passes through unchanged, and `AUDIO_PITCH_BYPASSED` is logged; so is a system with no unit.
   A failed render plays that slice at its own pitch and a failed fetch gives silence; both are counted, and `AUDIO_PITCH_FAULTS` is logged once, as the tap is finalized (see [Logs](logs.md)).
 - A pitch tap is dropped with its item: `forgetPitchTaps(of:)` runs as a file named to follow is dropped (`dropFollowingFile`, which the reader reaches at each Play, skip, and chapter start of a multi-file book) and forgets the taps of items that are gone.
@@ -58,6 +60,11 @@ Not checked: a route change such as an AirPods switch (read as restarting the un
   They run on GitHub too; none can catch a wrong pitch (FU47).
 - Taps let go with their items: `testAFileNamedAgainLetsGoOfTheTapOfTheItemItTookOff`, `testAStopLetsGoOfTheTaps`, and `testAPlayerLetGoOfAsStuckEndsItsTapsRendering`.
   The half where items go after the queue moves on has no test, nor has the `AUDIO_PITCH_FAULTS` line being written (`testAnyOneFaultCountIsAFaultForTheLog` pins the decision and the words).
+- A ninth, `testAPitchFirstSetJustAfterAPlayReachesTheFile`, guards B63's case in 29 plays, each with the next file queued.
+  It sets a first pitch at once and every 10 ms from 0.08 to 0.28 s after a play, then aims seven mixes at joins every 10 ms from 0.19 to 0.25 s, by the plays' own time from a set to its join.
+  Each failure gives its set time, when the mix joined, and whether the tap went uncalled or the clock stalled, and the log gets when each mix joined.
+  The test of a pitch set while playing sets it only once the player's clock moves, past that window.
+- `testTheTapTellsAJumpInTheItemsTimeFromAudioThatFollowsOn` follows `AudioPitchTapTimeline` call by call: a jump, a call covering none of the item's time, and a call with no start or duration.
 - Should the player stop calling a tap, its time stops, the stall check stops playback after about 8 to 10 seconds, and the alert says "Playback stopped: the audio stopped responding.
   Press Play to try again; if it stops again, quit and reopen TextMouth."
   The watchdog is in [Media playback](media-playback.md#audio-playback-watchdog).
