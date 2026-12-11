@@ -21,7 +21,8 @@ The unit shifts the audio as it plays, at the player's speed, by the cents `Audi
   A file whose track never loads is held until the watchdog's start check stops it as stalled (see [Media playback](media-playback.md#audio-playback-watchdog)).
   Only the loaded file is held: the following file's tap joins as its track loads, normally while the file before it plays, and a tap given to a playing file, as a first pitch is set, joins the running player and renders from then on.
   That join is not held, so a first pitch set in a play's first half second could leave its tap uncalled, as a mix that joined 0.2 s after a play's start did in 3 of 11 plays of B62's harness on the Mac (B63).
-  On GitHub's runner none of 154 such plays did, with or without the next file queued, and the clock stood about 0.3 s as each tap joined (measured); the Mac's real output is not measured for it.
+  On GitHub's runner none of 154 such plays did, with or without the next file queued, and the clock stood about 0.3 s as each tap joined (measured).
+  On the Mac's own output none of the guard's 29 plays in make check did either, 16 of them joining 0.175 to 0.25 s after the play, so B63 was closed as not reproduced.
 - The unit is set up in prepare for the audio's format, and every buffer is allocated there and freed in unprepare.
   Process runs on AVFoundation's real-time audio thread and touches only raw memory: no allocation, no lock, no Swift object, no actor.
   A new pitch reaches the unit as a parameter, which an audio unit lets another thread change while it renders.
