@@ -3,6 +3,7 @@
 
 Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
+The iPhone finds pages and tables, and holds to the limits, as the Mac does, since both apps share these readers; a Word document older than Word 6 it refuses (see [Documents on iOS](import-progress-and-errors.md#documents-on-ios)).
 
 ## Pages
 <!-- id: pages; keys: Page unit, Go to Page, page labels, re-read, page reader version; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/PageReaderVersions.swift, TextMouth/Models/ReaderPageWording.swift -->
