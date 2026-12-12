@@ -193,7 +193,7 @@ So phase 0 added a portable tree that has the part of the interface those reader
   On iOS it throws `IOSUnavailable` for "Saving a book's details into its EPUB file".
 
 ## Where the iPhone differs
-<!-- id: where-iphone-differs; keys: fenced tests, shared tests, simulator, Core Foundation, XMLParser, Licenses folder, LAME licence; src: project.yml, TextMouthProductionTests/TextEncodingCatalogTests.swift, TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouthProductionTests/BundledLicenseTests.swift, TextMouthProductionTests/ImportRefusalTestSupport.swift; status: incomplete; issues: QN01, FU39, FU40 -->
+<!-- id: where-iphone-differs; keys: fenced tests, shared tests, simulator, Core Foundation, XMLParser, Licenses folder, LAME licence; src: project.yml, TextMouthProductionTests/TextEncodingCatalogTests.swift, TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouthProductionTests/BundledLicenseTests.swift, TextMouthProductionTests/ImportRefusalTestSupport.swift; status: incomplete; issues: QN01, FU39 -->
 
 The Mac's tests that the iPhone's unit bundle shares ([Testing the iPhone app](../developer/testing-iphone.md)) found these.
 Each is fenced with `#if os(macOS)` unless it says otherwise.
@@ -206,7 +206,7 @@ Each is fenced with `#if os(macOS)` unless it says otherwise.
 - An import's refusal alert is titled "Nothing Imported" on iOS and has no title on the Mac, by design; `ImportRefusalTestSupport` expects each in the 10 EPUB and DOCX refusal tests.
 - Not a fence: `BundledLicenseTests` stays Mac-only, and `BundledLicenseIOSTests` checks the iPhone's Licenses folder (the libraries it links and the code its readers follow).
   An in-app notice naming the LGPL libraries, beside that folder, is not built (QN01).
-- Folder import has no iPhone tests (FU39), nor eBraille but for one (FU40).
+- Folder import has no iPhone tests (FU39).
 
 ## The iPhone app
 <!-- id: iphone-app; keys: interface spec, hand-check list, phone code; src: TextMouth/Phone/PhoneSession.swift -->
