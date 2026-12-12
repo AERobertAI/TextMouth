@@ -375,7 +375,9 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
 
     /// The document's own picture loads; a picture on the web, one of
     /// another scheme, and one outside the book's folder do not, and no
-    /// request of another scheme ever leaves the page.
+    /// request of another scheme ever leaves the page. The document's own
+    /// script and its picture's error handler never run, as in a web
+    /// archive: an EPUB's or an HTML book's document is as shut.
     func testABooksOwnDocumentLoadsNothingButTheBooksOwnFiles() async throws {
         let shown = try makeShown()
         defer { shown.host.takeDown() }
@@ -400,6 +402,8 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertEqual(widths["outside"] as? Int, 0)
         XCTAssertEqual(widths["other"] as? Int, 0)
         XCTAssertEqual(page.otherRequests, 0, "the page asked another scheme for a file")
+        let title = await page.script("return document.title") as? String
+        XCTAssertEqual(title, "Harbour Lights", "a script of the book's own document ran")
 
         // A path that leaves the book is no document at all.
         let outside = try XCTUnwrap(URL(string: "textmouth-page://book/own/OEBPS/..%2F..%2Fsecret.xhtml"))

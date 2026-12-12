@@ -38,8 +38,9 @@ enum FormattedOwnBookFixtures {
     that slept on the sandbank beside the outer marker. Nobody spoke of the weather, which was fine.</p>
     <p class="gone">These hidden words are spoken.</p>
     <p><img id="plain" src="images/dot.png"/> <img id="described" src="images/dot.png" alt="A gull on a post"/></p>
-    <p><img id="remote" src="https://example.invalid/x.png"/><img id="outside" src="../../outside.png"/>\
-    <img id="other" src="textmouth-other://probe/x.png"/></p>
+    <p><img id="remote" src="https://example.invalid/x.png" onerror="document.title = 'RAN'"/>\
+    <img id="outside" src="../../outside.png"/><img id="other" src="textmouth-other://probe/x.png"/></p>
+    <script>document.title = 'RAN';</script>
     <table><tr><th>Port</th><th>Tide</th></tr><tr><td>Northquay</td><td>High at noon</td></tr></table>
     <p>See <a id="next" href="ch2.xhtml#deck">the second chapter</a> or <a id="web" href="https://example.com/tides">the \
     tide tables</a> for more.</p>
