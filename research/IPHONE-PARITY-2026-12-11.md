@@ -221,7 +221,7 @@ Everything else these versions added is on both apps; the iPhone's own items (0.
     Issue: none.
 43. **The memory guard's quit and its alert.**
     Mac: past 6 GB it saves your place and quits, and says so at the next launch.
-    iPhone: neither.
+    iPhone: neither; while audio plays, it stops playback once less than about 150 MB is left to it, and saves every place (`PhoneMemoryPolicy`).
     Platform: QA1561, "There is no API provided for gracefully terminating an iOS application."
     iOS ends an app under memory pressure itself.
     Issue: none.
