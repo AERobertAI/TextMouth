@@ -66,7 +66,7 @@ package enum NeroChapterReader {
         // The payload is bounded before it is read.
         let length = range.upperBound - range.lowerBound
         guard length <= maxPayloadLength,
-              let bytes = readBytes(handle: handle, at: range.lowerBound, count: Int(length)) else { return [] }
+              let bytes = handle.exactBytes(at: range.lowerBound, count: Int(length)) else { return [] }
         return parse(chpl: bytes)
     }
 
@@ -78,7 +78,7 @@ package enum NeroChapterReader {
         for _ in 0..<maxBoxesPerLevel {
             // A header must fit in what remains of the parent.
             guard parent.upperBound - position >= plainHeaderLength,
-                  let header = readBytes(handle: handle, at: position, count: Int(plainHeaderLength)) else { return nil }
+                  let header = handle.exactBytes(at: position, count: Int(plainHeaderLength)) else { return nil }
             var size = UInt64(BigEndianBytes.uint32(header, at: 0))
             let boxType = String(decoding: header[4..<8], as: UTF8.self)
             var headerLength = plainHeaderLength
@@ -86,7 +86,7 @@ package enum NeroChapterReader {
             if size == 1 {
                 // A 64-bit size follows the type.
                 guard parent.upperBound - position >= largeHeaderLength,
-                      let large = readBytes(handle: handle, at: position + plainHeaderLength, count: 8) else { return nil }
+                      let large = handle.exactBytes(at: position + plainHeaderLength, count: 8) else { return nil }
                 size = BigEndianBytes.uint64(large, at: 0)
                 headerLength = largeHeaderLength
             } else if size == 0 {
@@ -101,13 +101,6 @@ package enum NeroChapterReader {
             if position >= parent.upperBound { return nil }
         }
         return nil
-    }
-
-    /// Exactly `count` bytes at `offset`, or nil when the file gives fewer.
-    private static func readBytes(handle: FileHandle, at offset: UInt64, count: Int) -> [UInt8]? {
-        guard count >= 0, (try? handle.seek(toOffset: offset)) != nil,
-              let data = try? handle.read(upToCount: count), data.count == count else { return nil }
-        return [UInt8](data)
     }
 
     // MARK: - Reading the payload

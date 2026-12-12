@@ -117,7 +117,7 @@ package enum FLACCueSheetReader {
         var starts: [TrackStart] = []
         var embeddedSheet: CueSheet?
         for _ in 0..<maxBlocks {
-            guard let header = bytes(handle: handle, at: position, count: 4) else { return nil }
+            guard let header = handle.exactBytes(at: position, count: 4) else { return nil }
             let isLast = header[0] & 0x80 != 0
             let type = header[0] & 0x7F
             let length = Int(header[1]) << 16 | Int(header[2]) << 8 | Int(header[3])
@@ -126,15 +126,15 @@ package enum FLACCueSheetReader {
             guard body + UInt64(length) <= fileEnd else { return nil }
             switch type {
             case BlockType.streamInfo:
-                if let info = bytes(handle: handle, at: body, count: min(length, 34)) {
+                if let info = handle.exactBytes(at: body, count: min(length, 34)) {
                     sampleRate = streamInfoSampleRate(info)
                 }
             case BlockType.cueSheet where length <= maxBlockLength:
-                if let block = bytes(handle: handle, at: body, count: length) {
+                if let block = handle.exactBytes(at: body, count: length) {
                     starts = trackStarts(inCueSheetBlock: block)
                 }
             case BlockType.vorbisComment where length <= maxBlockLength:
-                if let block = bytes(handle: handle, at: body, count: length),
+                if let block = handle.exactBytes(at: body, count: length),
                    let text = cueSheetComment(inVorbisCommentBlock: block) {
                     embeddedSheet = CueSheet.parse(text)
                 }
@@ -152,7 +152,7 @@ package enum FLACCueSheetReader {
     /// just past "fLaC" at the file's start, or past an ID3v2 tag first;
     /// nil when there is no "fLaC" there.
     private static func flacStart(handle: FileHandle, fileEnd: UInt64) -> UInt64? {
-        guard let first = bytes(handle: handle, at: 0, count: 10) else { return nil }
+        guard let first = handle.exactBytes(at: 0, count: 10) else { return nil }
         var start: UInt64 = 0
         if Array(first[0..<3]) == Array("ID3".utf8) {
             // The tag's size, after its 10-byte header, in four 7-bit bytes
@@ -160,7 +160,7 @@ package enum FLACCueSheetReader {
             let size = first[6..<10].reduce(UInt64(0)) { $0 << 7 | UInt64($1 & 0x7F) }
             start = 10 + size + (first[5] & 0x10 != 0 ? 10 : 0)
         }
-        guard start + 4 <= fileEnd, let marker = bytes(handle: handle, at: start, count: 4),
+        guard start + 4 <= fileEnd, let marker = handle.exactBytes(at: start, count: 4),
               marker == Array("fLaC".utf8) else { return nil }
         return start + 4
     }
@@ -237,13 +237,6 @@ package enum FLACCueSheetReader {
     }
 
     // MARK: - Bytes
-
-    /// Exactly `count` bytes at `offset`, or nil when the file gives fewer.
-    private static func bytes(handle: FileHandle, at offset: UInt64, count: Int) -> [UInt8]? {
-        guard count >= 0, (try? handle.seek(toOffset: offset)) != nil,
-              let data = try? handle.read(upToCount: count), data.count == count else { return nil }
-        return [UInt8](data)
-    }
 
     /// The 32-bit little-endian value at `offset`; the caller has checked the bounds.
     private static func littleEndian32(_ bytes: [UInt8], at offset: Int) -> UInt32 {

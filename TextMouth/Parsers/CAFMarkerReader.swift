@@ -95,7 +95,7 @@ package enum CAFMarkerReader {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         guard let fileEnd = try? handle.seekToEnd(),
-              let header = bytes(handle: handle, at: 0, count: 8),
+              let header = handle.exactBytes(at: 0, count: 8),
               BigEndianBytes.uint32(header, at: 0) == ChunkType.file, BigEndianBytes.uint16(header, at: 4) == 1 else { return nil }
 
         var sampleRate: Double?
@@ -110,7 +110,7 @@ package enum CAFMarkerReader {
         var position: UInt64 = 8
         for _ in 0..<maxChunks {
             // A header that doesn't fit in what remains ends the walk.
-            guard fileEnd - position >= 12, let chunkHeader = bytes(handle: handle, at: position, count: 12) else { break }
+            guard fileEnd - position >= 12, let chunkHeader = handle.exactBytes(at: position, count: 12) else { break }
             let type = BigEndianBytes.uint32(chunkHeader, at: 0)
             let size = Int64(bitPattern: BigEndianBytes.uint64(chunkHeader, at: 4))
             let body = position + 12
@@ -128,7 +128,7 @@ package enum CAFMarkerReader {
             switch type {
             case ChunkType.description:
                 guard length >= UInt64(descriptionLength),
-                      let chunk = bytes(handle: handle, at: body, count: descriptionLength) else { return nil }
+                      let chunk = handle.exactBytes(at: body, count: descriptionLength) else { return nil }
                 let rate = Double(bitPattern: BigEndianBytes.uint64(chunk, at: 0))
                 guard rate.isFinite, rate > 0 else { return nil }
                 sampleRate = rate
@@ -136,16 +136,16 @@ package enum CAFMarkerReader {
                 framesPerPacket = BigEndianBytes.uint32(chunk, at: 20)
             case ChunkType.packetTable:
                 if length >= UInt64(packetTableHeaderLength),
-                   let chunk = bytes(handle: handle, at: body, count: packetTableHeaderLength) {
+                   let chunk = handle.exactBytes(at: body, count: packetTableHeaderLength) {
                     validFrames = Int64(bitPattern: BigEndianBytes.uint64(chunk, at: 8))
                 }
             case ChunkType.data:
                 audioBytes = length >= editCountLength ? length - editCountLength : 0
             case ChunkType.markers:
-                guard let chunk = bytes(handle: handle, at: body, count: Int(min(length, UInt64(maxMarkChunkLength)))) else { return nil }
+                guard let chunk = handle.exactBytes(at: body, count: Int(min(length, UInt64(maxMarkChunkLength)))) else { return nil }
                 markChunk = (chunk, length)
             case ChunkType.strings where length <= UInt64(maxStringsChunkLength):
-                stringsChunk = bytes(handle: handle, at: body, count: Int(length))
+                stringsChunk = handle.exactBytes(at: body, count: Int(length))
             default:
                 break
             }
@@ -234,12 +234,5 @@ package enum CAFMarkerReader {
     /// A four-letter chunk type as the big-endian number its bytes make.
     private static func fourCharacterCode(_ code: String) -> UInt32 {
         code.utf8.reduce(0) { $0 << 8 | UInt32($1) }
-    }
-
-    /// Exactly `count` bytes at `offset`, or nil when the file gives fewer.
-    private static func bytes(handle: FileHandle, at offset: UInt64, count: Int) -> [UInt8]? {
-        guard count >= 0, (try? handle.seek(toOffset: offset)) != nil,
-              let data = try? handle.read(upToCount: count), data.count == count else { return nil }
-        return [UInt8](data)
     }
 }
