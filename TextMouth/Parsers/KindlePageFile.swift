@@ -65,6 +65,10 @@ package struct KindlePageFile: Equatable, Sendable {
     /// header's length, four bytes each.
     private static let contentHeaderStart = 12
 
+    /// The largest first page number an arabic or roman tuple of the page map may give: no
+    /// printed book numbers its pages past it, and the 65,535 entries after it cannot overflow.
+    static let maximumFirstNumber = 1_000_000_000
+
     /// The bytes of the page header before its JSON: four two-byte numbers.
     private static let pageHeaderFixedLength = 8
 
@@ -193,7 +197,8 @@ package struct KindlePageFile: Equatable, Sendable {
     /// own (counted from 1) to the one before the next tuple's. An entry before the first tuple
     /// is labeled nil, no page; an entry of a `c` tuple past its names is labeled "". Nil for a
     /// map that does not read: a tuple that is not three values, an entry number that does not
-    /// go up, an unknown scheme, or a start that is not a number.
+    /// go up, an unknown scheme, or a first number that is not a number from 0 to
+    /// `maximumFirstNumber`.
     static func labels(fromPageMap map: String, entryCount: Int) -> [String?]? {
         var tuples: [(entry: Int, scheme: Substring, values: Substring)] = []
         var rest = Substring(map)
@@ -214,7 +219,10 @@ package struct KindlePageFile: Equatable, Sendable {
             let scheme = tuple.scheme.trimmingCharacters(in: .whitespaces)
             switch scheme {
             case "a", "r": // l10n: no (the page map's schemes: arabic and roman)
-                guard let start = Int(tuple.values.trimmingCharacters(in: .whitespaces)) else { return nil }
+                // A first number past `maximumFirstNumber`, or below 0, is no page number, and
+                // counting on from it could overflow.
+                guard let start = Int(tuple.values.trimmingCharacters(in: .whitespaces)),
+                      (0...Self.maximumFirstNumber).contains(start) else { return nil }
                 let isRoman = scheme == "r" // l10n: no (the page map's roman scheme)
                 for entry in first..<end {
                     let number = start + (entry - first)

@@ -133,7 +133,9 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: "(1,a,1)", positions: [10, 20], bits: 24)))
         XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: "(1,a,1)", positions: [20, 10])))
         // Page maps that do not read.
-        for map in ["(0,a,1)", "(2,a,1),(1,a,1)", "(1,x,1)", "(1,a,one)", "(1,a)", "(1,a,1"] {
+        // A first number that would overflow as the pages count on from it, or is below 0.
+        for map in ["(0,a,1)", "(2,a,1),(1,a,1)", "(1,x,1)", "(1,a,one)", "(1,a)", "(1,a,1",
+                    "(1,a,9223372036854775807)", "(1,r,-1)"] {
             XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: map, positions: [10, 20])), map)
         }
         // A content header that is not a JSON object.
