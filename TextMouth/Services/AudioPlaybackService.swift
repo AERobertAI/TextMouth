@@ -1428,9 +1428,14 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// every change of pitch from now on reaches it, and it joins the item's
     /// audio mix once the item's audio track is known, a moment later: a
     /// mix's parameters reach only the track they name. A file with no audio
-    /// track gets no mix, and plays, or fails, as it did. A play of the
-    /// loaded file asked for meanwhile starts as the tap joins
-    /// (`runAtPlaybackSpeed()`).
+    /// track gets no mix, and plays, or fails, as it did.
+    ///
+    /// No player runs an item whose tap has yet to join its mix (B63): a
+    /// run asked for meanwhile is held (`runAtPlaybackSpeed()`), and a tap
+    /// given to an item that playback runs through, as a first pitch is set
+    /// while a file plays, holds the player at rate 0 from now until the tap
+    /// joins, with the watchdog's start check armed as at a play. The join
+    /// of a tap that held the player runs it again.
     private func attachPitchTapIfShifted(to item: AVPlayerItem) {
         guard AudioPitch.isShifted(pitch), !pitchTaps.contains(where: { $0.item === item }) else { return }
         guard let tap = AudioPitchTap(pitch: pitch) else {
@@ -1439,7 +1444,13 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         }
         // The list holds the taps of items still about, never more.
         forgetPitchTaps()
-        pitchTaps.append(PitchTapOfItem(item: item, tap: tap))
+        var entry = PitchTapOfItem(item: item, tap: tap)
+        if isPlaying, !isPaused, let player, runs(item, on: player) {
+            entry.holdsPlayer = true
+            player.rate = 0
+            scheduleProgressCheck()
+        }
+        pitchTaps.append(entry)
         let delayForTesting = _pitchMixDelayForTesting
         Task { @MainActor [weak self] in
             let track = try? await item.asset.loadTracks(withMediaType: .audio).first
@@ -1452,34 +1463,48 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                 item.audioMix = self.pitchTaps[index].tap.audioMix(for: track)
             }
             self.pitchTaps[index].awaitsMix = false
-            // A play held for the mix starts now, at the speed set meanwhile;
-            // a player already running at that speed is left as it is.
-            if item === self.playerItem, self.isPlaying, !self.isPaused,
+            // A player held for this tap runs now, at the speed set meanwhile,
+            // unless another tap still holds it; a player already running at
+            // that speed is left as it is.
+            if self.pitchTaps[index].holdsPlayer, self.isPlaying, !self.isPaused,
                let player = self.player, player.rate != Float(self.playbackSpeed) {
                 self.runAtPlaybackSpeed()
             }
         }
     }
 
-    /// Runs the player at the playback speed, unless the loaded file's
-    /// pitch tap has yet to join its item's mix (FR81): its join then runs
-    /// the player (`attachPitchTapIfShifted(to:)`). A mix that joins an item
-    /// once its player runs leaves the tap out of the file's start, or out
-    /// of all of it. Measured on December 10, 2026, with the mix set 0.2
-    /// seconds after the file's track loaded, 3 of 11 plays never called
-    /// the tap, and the file played at its own pitch; set 0.3 or 0.5
-    /// seconds after, 12 of 12 played the file's start untapped; and 32 of
-    /// 32 plays held until the mix joined rendered all of the file through
-    /// the tap. On GitHub's slower runner a play prepared a tap it never
-    /// called, and its queue never moved on (run 48496767210). The hold
-    /// lasts as long as the track takes to load: for a file on the Mac's own
-    /// disk, a few tens of milliseconds.
+    /// Whether `player` plays `item` as it runs: the loaded file's item, or
+    /// the item it renders, which differ only while the queue moves from one
+    /// file to the next (`isQueueOutOfStep`).
+    private func runs(_ item: AVPlayerItem, on player: AVQueuePlayer) -> Bool {
+        item === playerItem || item === player.currentItem
+    }
+
+    /// Runs the player at the playback speed, unless the pitch tap of an
+    /// item it plays (`runs(_:on:)`) has yet to join its item's mix (FR81):
+    /// the tap then holds the player, and its join runs it
+    /// (`attachPitchTapIfShifted(to:)`). A mix that joins an item once its
+    /// player runs leaves the tap out of the file's start, or out of all of
+    /// it. Measured on December 10, 2026, with the mix set 0.2 seconds after
+    /// the file's track loaded, 3 of 11 plays never called the tap, and the
+    /// file played at its own pitch; set 0.3 or 0.5 seconds after, 12 of 12
+    /// played the file's start untapped; and 32 of 32 plays held until the
+    /// mix joined rendered all of the file through the tap. On GitHub's
+    /// slower runner a play prepared a tap it never called, and its queue
+    /// never moved on (run 48496767210). The hold lasts as long as the track
+    /// takes to load: for a file on the Mac's own disk, a few tens of
+    /// milliseconds.
     private func runAtPlaybackSpeed() {
         guard let player else { return }
-        if let playerItem, pitchTaps.contains(where: { $0.item === playerItem && $0.awaitsMix }) {
-            return
+        var held = false
+        for index in pitchTaps.indices where pitchTaps[index].awaitsMix {
+            guard let item = pitchTaps[index].item, runs(item, on: player) else { continue }
+            pitchTaps[index].holdsPlayer = true
+            held = true
         }
-        player.rate = Float(playbackSpeed)
+        if !held {
+            player.rate = Float(playbackSpeed)
+        }
     }
 
     /// Forgets the pitch taps of items that are gone and, when given, of
@@ -1536,8 +1561,13 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         /// found one. A load that finds no audio track ends the wait with no
         /// mix, and so does a load that fails, which `try?` reads as no
         /// track: the item then plays, or fails, as it would with no tap. A
-        /// play of the loaded file waits for it (`runAtPlaybackSpeed()`).
+        /// player that plays the item waits for it (`runAtPlaybackSpeed()`).
         var awaitsMix = true
+        /// Whether the player waits for this tap to join: a run of the player
+        /// was held for it, or it was given to an item the player was running
+        /// through. Its join then runs the player, unless another tap still
+        /// holds it; the join of a tap that held nothing leaves the player be.
+        var holdsPlayer = false
     }
 
     /// Volume control (for sleep timer fade-out).
