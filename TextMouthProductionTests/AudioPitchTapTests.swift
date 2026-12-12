@@ -247,6 +247,25 @@ final class AudioPitchTapTests: XCTestCase {
         XCTAssertEqual(counts.faults, "failed fetches 0, failed renders 2, short pulls 1, unpulled 0")
     }
 
+    /// The tests' reader opens only the kinds of file the tests write, so an
+    /// Ogg file never reaches Apple's reader, whose Vorbis decoder once hung
+    /// a player (B06): each name below is refused by its extension before
+    /// anything is opened. None of the files exists, so a reader that let
+    /// one through would fail the test on the missing file, still reading
+    /// nothing.
+    func testTheReaderOpensOnlyTheKindsOfFileTheTestsWrite() async throws {
+        let tap = try XCTUnwrap(AudioPitchTap(pitch: 1))
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AudioPitchTapTests-none")
+        for name in ["book.ogg", "book.OGA", "book.opus", "book.mp3", "book"] {
+            do {
+                _ = try await Self.read(folder.appendingPathComponent(name), through: tap)
+                XCTFail("\(name) was read")
+            } catch AudioPitchTap.OfflineReadFailure.notATestFile(let refused) {
+                XCTAssertEqual(refused, name)
+            }
+        }
+    }
+
     // MARK: - Helpers
 
     /// Writes `toneSignal` as a WAVE file of float linear PCM named `name`,
