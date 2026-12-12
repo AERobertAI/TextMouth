@@ -189,6 +189,45 @@ final class OwnReaderCancellationTests: XCTestCase {
         XCTAssertLessThan(result.secondsAfterCancel, 1.5)
     }
 
+    /// FU48: the first pass over a Word document's text part, which finds its
+    /// sections before the converter reads the words, hears Cancel. The part
+    /// is 2,000 paragraphs (8,000 elements) and one section; the pass reads
+    /// the section outside an import and in one that is not cancelled, and
+    /// throws `ImportCancelled`, not the sections it had so far, in one that is,
+    /// as the converter that begins with it does.
+    func testTheSectionsPassOverAWordDocumentHearsCancel() throws {
+        let body = String(repeating: "<w:p><w:r><w:t>word</w:t></w:r></w:p>", count: 2_000)
+            + "<w:sectPr><w:pgNumType w:fmt=\"upperRoman\"/></w:sectPr>"
+        let part = Data(docxDocumentXML(body).utf8)
+        XCTAssertEqual(try DOCXSections.read(from: part).sections.count, 1, "outside an import")
+        try ImportCancellation.$current.withValue(ImportCancellation()) {
+            XCTAssertEqual(try DOCXSections.read(from: part).sections.count, 1, "an import that is not cancelled")
+        }
+
+        let cancelled = ImportCancellation()
+        cancelled.cancel()
+        try ImportCancellation.$current.withValue(cancelled) {
+            XCTAssertThrowsError(try DOCXSections.read(from: part)) { error in
+                XCTAssertEqual(error as? ImportCancelled, ImportCancelled())
+            }
+            XCTAssertThrowsError(try DOCXToMarkdownConverter(
+                data: part, styles: DOCXStyles(), numbering: DOCXNumbering(), relationships: [:], includesPages: true
+            )) { error in
+                XCTAssertEqual(error as? ImportCancelled, ImportCancelled())
+            }
+        }
+    }
+
+    /// FU48: Cancel pressed while the sections pass runs over a very large
+    /// text part stops it within a moment, whether it was in the guard's scan or
+    /// the parse. The part is the large Word document's 600,000 elements.
+    func testCancelPartwayThroughTheSectionsPassIsHeardAtOnce() throws {
+        let part = Data(docxDocumentXML(String(repeating: "<w:p><w:r><w:t>word</w:t></w:r></w:p>", count: 150_000)).utf8)
+        let result = cancelPartway(after: 0.02) { _ = try DOCXSections.read(from: part) }
+        XCTAssertEqual(result.thrown as? ImportCancelled, ImportCancelled(), "The pass finished before Cancel, or failed")
+        XCTAssertLessThan(result.secondsAfterCancel, 1.5)
+    }
+
     // MARK: - The whole reading of a document
 
     /// The reading of a rich text file as the import runs it
