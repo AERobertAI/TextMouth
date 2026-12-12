@@ -345,15 +345,12 @@ Export on the iPhone (FR31, phase 1) is the shared `BookExportModel` under a she
   Count the AppKit uses left by compiling, not by searching for `import AppKit`: SwiftUI brings AppKit's names in, and a file that imports it without using it shows no census error, so check strict mode or list the bare imports before calling the census done.
 
 ## What the iPhone's import refuses
-<!-- id: iphone-import-refusals; keys: PhoneImportRefusal, convertedAudio, PhoneImportWording, tracksLeftOut, refuseConversion, copy protection; src: TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService+AudioConversion.swift; status: incomplete; issues: FMT55 -->
+<!-- id: iphone-import-refusals; keys: PhoneImportRefusal, undecodedSound, PhoneImportWording, tracksLeftOut, refuseConversion, copy protection; src: TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift, TextMouth/Phone/PhoneImportWording.swift, TextMouth/Services/FileImportService+AudioConversion.swift -->
 
-- PhoneImportRefusal is thrown only on iOS (`#if os(iOS)`), where the Mac would start a program or, for TextMouth's own audio readers, still converts: FileImportService.convertImportedAudio finds the tracks the import converts and refuses them by kind.
-  - `.convertedAudio` for what afconvert converts (Ogg, AC-3, CAF, and the rest).
-  - The files TextMouth's own readers decode (TTA, WavPack, Monkey's Audio) are no longer refused: `isReadByOwnReader` lets one through by its bytes, or by its name when its bytes are of no format the import converts, and the plist offers their types.
-    An Ogg file named .tta is still refused as Ogg, and a file of no format named so fails in the converter as unreadable, as on the Mac.
-  - The files only FFmpeg reads are no longer refused: the iPhone converts them in the app (FMT54).
-    `refuseConversion` throws `FFmpegAudioConverter.Failure.copyProtected`, the Mac's own sentence, first for a copy-protected one, under the conversion's step, before it refuses another file for its kind.
-    Ogg and the formats the Mac converts with afconvert are FMT55.
+- PhoneImportRefusal is thrown only on iOS (`#if os(iOS)`), where the Mac would start a program the phone has no stand-in for.
+  - No audio is refused for its format: the iPhone converts in the app what only FFmpeg reads (FMT54), what the Mac hands to afconvert (FMT55, see [The audio the Mac hands to afconvert](state/imports-audio-ffmpeg.md#the-audio-the-mac-hands-to-afconvert)), and what TextMouth's own readers decode.
+    `refuseConversion` throws only `FFmpegAudioConverter.Failure.copyProtected`, the Mac's own sentence, for a copy-protected file, under the conversion's step, before any file is converted.
+  - `.undecodedSound` for a file of a format the Mac hands to afconvert whose codec FFmpeg does not decode, thrown by `FFmpegAudioConverter.convert`: the sentence every undecoded sound has, then the next step, naming the track.
   - `.wordSixOrNinetyFive` for the format that needs textutil.
   - `.macBrailleTable` for a braille book that needs one of a Mac's own tables that the iPhone's pack has no table of the same file name for, thrown by BrailleBookReader.markdown before anything is read.
     The iPhone reads other braille books itself, a Mac's `mac:<file>` with the pack's table of that name (see [The translator on the iPhone](state/imports-braille-tables.md#the-translator-on-the-iphone)).
