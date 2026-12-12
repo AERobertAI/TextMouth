@@ -21,9 +21,11 @@ enum PhoneImportCopyPlan {
     static let roomFactor: Int64 = 2
 
     /// Which scratch folder each of the items named `names` is copied into, as the index of the
-    /// item whose folder it shares: its own, except for a Kindle book's page file picked with its
+    /// item whose folder it shares: its own, except for the first page file picked with a Kindle
     /// book (`KindlePageFile.pairing(ofItemNamed:)`), which shares the first such book's, so the
-    /// book's import finds it beside the book and keeps it (DR13).
+    /// book's import finds it beside the book and keeps it (DR13). A further page file for the
+    /// same book has a folder of its own, as one picked without its book has: its copy keeps its
+    /// own name, meets no other copy, and is refused as the Mac refuses it, under its own name.
     static func folderSharing(forItemsNamed names: [String]) -> [Int] {
         let pairings = names.map(KindlePageFile.pairing(ofItemNamed:))
         // The first book of each name.
@@ -31,51 +33,30 @@ enum PhoneImportCopyPlan {
         for (index, pairing) in pairings.enumerated() {
             if let pairing, !pairing.isPageFile, books[pairing.stem] == nil { books[pairing.stem] = index }
         }
+        // The books that have taken their page file.
+        var pagedBooks: Set<Int> = []
         return pairings.enumerated().map { index, pairing in
-            guard let pairing, pairing.isPageFile else { return index }
-            return books[pairing.stem] ?? index
+            guard let pairing, pairing.isPageFile, let book = books[pairing.stem],
+                  pagedBooks.insert(book).inserted else { return index }
+            return book
         }
     }
 
-    /// The name each of the items named `names` is copied under. An item keeps its own name (a
-    /// book's title comes from it), except the first page file picked with a Kindle book
-    /// (`folderSharing(forItemsNamed:)`): the book's import looks for its page file under the
-    /// book's own name with the extension `apnx` or `APNX` only, and the iPhone's disk tells case
-    /// apart, so `harbour.APNX` picked with `Harbour.azw3` is copied as `Harbour.apnx` (FU53).
-    /// Any further page file keeps its own name, which the import never reads, but never one a
-    /// file of the same folder already has (compared without regard to case, as a disk that
-    /// ignores it would): it gets a number before its extension, so no copy overwrites another
-    /// or fails.
+    /// The name each of the items named `names` is copied under: its own (a book's title comes
+    /// from it), except for the page file that shares a Kindle book's folder
+    /// (`folderSharing(forItemsNamed:)`), which takes the book's name with the extension `apnx`
+    /// (FU53). The book's import looks for its page file under the book's own name with `apnx` or
+    /// `APNX` only, and the iPhone's disk tells case apart, so `harbour.APNX` picked with
+    /// `Harbour.azw3` is copied as `Harbour.apnx`. No two copies meet in one folder: a folder
+    /// holds one item, or a book and its page file, whose extensions differ.
     static func copyNames(forItemsNamed names: [String]) -> [String] {
-        let sharing = folderSharing(forItemsNamed: names)
-        // The lowercase names taken in each folder, by the index of the item that owns the folder.
-        var taken: [Int: Set<String>] = [:]
-        // The folders whose book already has its page file.
-        var pagedFolders: Set<Int> = []
-        return names.enumerated().map { index, name in
-            let folder = sharing[index]
-            var candidate = name
-            // An item in a folder that is not its own is a page file picked with its book.
-            if folder != index, pagedFolders.insert(folder).inserted {
-                let book = URL(fileURLWithPath: names[folder]).deletingPathExtension().lastPathComponent
-                candidate = book + "." + KindlePageFile.fileExtension
-            }
-            candidate = unused(candidate, amongLowercased: taken[folder] ?? [])
-            taken[folder, default: []].insert(candidate.lowercased())
-            return candidate
+        folderSharing(forItemsNamed: names).enumerated().map { index, folder in
+            guard folder != index else { return names[index] }
+            // Spelled as the book's import spells the page file beside the book's copy
+            // (`CompanionFiles.file(beside:withExtension:)`), from the book's own name.
+            return URL(fileURLWithPath: names[folder]).deletingPathExtension()
+                .appendingPathExtension(KindlePageFile.fileExtension).lastPathComponent
         }
-    }
-
-    /// `name`, or `name` with " 2", " 3" ... before its extension, whichever is the first whose
-    /// lowercase form is not in `taken`.
-    private static func unused(_ name: String, amongLowercased taken: Set<String>) -> String {
-        guard taken.contains(name.lowercased()) else { return name }
-        let url = URL(fileURLWithPath: name)
-        let stem = url.deletingPathExtension().lastPathComponent
-        let ending = url.pathExtension.isEmpty ? "" : "." + url.pathExtension
-        var number = 2
-        while taken.contains("\(stem) \(number)\(ending)".lowercased()) { number += 1 }
-        return "\(stem) \(number)\(ending)"
     }
 
     /// `tmp/PhoneImport` in the temporary directory `temporary`.
@@ -85,7 +66,8 @@ enum PhoneImportCopyPlan {
 
     /// The scratch folder of one item: `tmp/PhoneImport/<id>`, a folder of
     /// its own, so two items with one name never meet. The copy inside keeps
-    /// the item's own name, since the book's title comes from it (but see `copyNames(forItemsNamed:)`).
+    /// the item's own name, since the book's title comes from it; only a Kindle
+    /// book's page file takes its book's name (`copyNames(forItemsNamed:)`).
     static func scratchFolder(in temporary: URL, id: UUID) -> URL {
         scratchRoot(in: temporary).appendingPathComponent(id.uuidString, isDirectory: true)
     }
