@@ -3,6 +3,12 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
+## On the iPhone
+<!-- id: feed-downloads-on-iphone; keys: iPhone, iOS, background refresh, background download, suspended, parity; src: TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift; status: incomplete; issues: FR53 -->
+
+- The iPhone lists and downloads episodes and articles too, but only while TextMouth is open: it checks no feed and downloads nothing in the background yet.
+- [Feeds on the iPhone](feeds-on-iphone.md) says how its downloads are shown and stopped.
+
 ## Listing and downloading
 <!-- id: feeds-listing-downloading; keys: List and download, newest-N rule, auto download, feedItems; src: TextMouth/Models/FeedItemPolicy.swift, TextMouth/Services/Feeds/FeedNewestRule.swift, TextMouth/Services/Feeds/FeedDownloadManager.swift, TextMouth/Models/FeedSettings.swift -->
 

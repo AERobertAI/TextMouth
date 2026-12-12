@@ -56,10 +56,12 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Imports
 - Cancel says "Cancelling now..." when it stops the book being imported, and "Cancelling after this book..." when that book finishes first. Cancel now also stops a ZIP of audio tracks while it unpacks.
 - An EPUB, an eBraille book, or a book kept unpacked in a folder is refused when it holds more than 20,000 files or more than 2 GB once unpacked, and the message says what to do.
+- On the iPhone too: its import card's Cancel says the same words, and the same limits refuse a book, since both apps share the import.
 - See [Cancel and speaking the overlay](import-progress-and-errors.md#cancel-and-speaking-the-overlay) and [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
 
 ### Fixes
 - An audio output that stops responding no longer freezes the window: speech pauses, and TextMouth says "Speech paused: the audio output is not responding. Press Play to try again." See [The audio output stops responding](reader-speech-problems.md#the-audio-output-stops-responding).
+- On the iPhone too, since both apps share the speech code.
 
 ## 0.6.6 (December 8, 2026)
 
@@ -76,10 +78,12 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Talking books
 - A DAISY talking book in a ZIP keeps its heading levels: the Headings list shows its parts, chapters, and sections nested as in the book, and a heading named only in the audio is listed by its place, as "Section 3".
   One imported by an earlier version shows them once you import it again.
+- On the iPhone too, since both apps share the DAISY reader.
 - See [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip).
 
 ### Books kept in folders
 - Import Folder, in the Library menu and in Add to Library, takes a book kept unpacked in a folder, such as an EPUB, Word, PowerPoint, Excel, or OpenDocument document's folder, and imports it as the one book it is; before, it was refused.
+- On the iPhone too, from Import Folder… in Add to Library.
 - See [Import Folder…](adding-books.md#import-folder).
 
 ### Fixes
@@ -97,25 +101,30 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ### An audiobook's speed as the default
 - Save to Global Settings, in an audiobook's Audio Settings, saves its speed as the default for every audiobook without a speed of its own, open ones included; Reset returns a book to it.
+- On the iPhone too, in an audiobook's Audio Settings.
 - See [A book's own settings](reader-windows.md#a-books-own-settings).
 
 ### Books from web addresses
 - A book added from a web address can reload by itself, every 1, 6, 12, or 24 hours or every week, set in Book Information.
 - Reload from Web is in the menus and among a Library row's VoiceOver actions.
 - With sync on, your other devices get the book and fetch it from the address themselves.
+- On the iPhone too: the interval is in Book Info, and Reload from Web is among a book row's actions and in Book Actions.
 
 ### A book's choices travel with it
 - With sync on, a book's text encoding, braille code, braille file characters, and the text you edited with Edit Text reach your other devices.
 - Sync Now works on any connection.
+- The iPhone can't change a book's choices yet: it has no Text Encoding, Braille Code, or Braille File Characters pop-up, and no Edit Text.
 - See [Syncing your library](syncing-your-library.md#what-sync-carries).
 
 ### VoiceOver on macOS 27
 - A row's VoiceOver actions are in their order again: Go To comes first on a bookmark, not Delete.
 - The audiobook speed slider and Export's Rate and Pitch sliders say "slider" and their hints again.
 - The paused reader's text is read once, not twice.
+- These fixes are the Mac's alone: they change how macOS 27's VoiceOver reads the Mac's own controls.
 
 ### Reader mode
 - Reader mode finds the article on long pages faster and with less memory, on pages of up to 2 million characters.
+- On the iPhone too, where Add from URL… uses the same reader mode.
 
 ## 0.6.4 (December 1, 2026)
 
@@ -127,6 +136,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ### Imports on macOS 27
 - On macOS 27, WMA, MKV, and the other formats TextMouth converts with FFmpeg import again; every one failed before.
+- The fix is in the Mac's helper program; the iPhone runs FFmpeg inside the app, with no helper.
 
 ### On the iPhone
 - Set Up and Join for a sync folder in iCloud Drive work; before, every folder was refused.
@@ -137,6 +147,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ### Archives
 - RAR, 7z, tar, and Zstandard archives that could hang an import or fill memory are refused with a message instead.
+- On the iPhone too, since both apps share the archive readers.
 
 ## 0.6.3 (November 30, 2026)
 
@@ -145,6 +156,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Only the changed files upload, and a device that holds the book takes the new version, with your places moved, once the book is not open.
 - If both devices changed the book before either saw the other's change, the later version wins whole; if only one has a change still waiting, the two are merged file by file.
 - A changed book waits for Wi-Fi or Ethernet before it downloads, as other unasked downloads do.
+- A changed book travels both ways between the Mac and the iPhone, though only the Mac makes or changes a transcript yet.
 - See [Syncing your library](syncing-your-library.md).
 
 ### Braille page numbers
@@ -153,6 +165,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - A Roman numeral at the end of the top line is a page number and leaves the text.
 - A page whose number the book left off, as the even pages of a two-sided book, takes the number its place gives it, when the numbers around it leave no doubt.
 - Every braille book is read again once, at the first launch after the update, with no action from you.
+- On the iPhone too, since both apps share the braille reader; it also reads every braille book again once, at its first launch after the update.
 - See [Pages](reads-pages-and-limits.md) and [DAISY and braille books](reads-daisy-and-braille.md).
 
 ### Recording on the Mac and the iPhone alike
@@ -186,6 +199,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Before this they were refused with advice to export them.
 - The Library's Format column names these books Presentation, Spreadsheet, CSV, Pages Document, Keynote Presentation, and Numbers Spreadsheet.
 - A presentation or workbook saved with a password is added locked, as a Word document is.
+- On the iPhone too, since both apps share these readers.
 - See [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
 
 ### RAR archives and .cbr comics
@@ -200,6 +214,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
   A protected ZIP archive that unpacks to more than 4 GB is not opened yet.
 - A RAR archive that unpacks to more than 4 GB asks, in a Large Archive dialog, whether to import separate books or one audiobook, and is extracted straight into the library with no copy kept.
   Before this it was refused as too large.
+- On the iPhone too, with the same password panel and Large Archive question, since both apps share the import.
 - See [Pictures of pages and comic book archives](reads-text-files.md).
 
 ### 7z archives and .cb7 comics
@@ -248,12 +263,14 @@ Every version of TextMouth, newest first, and what changed for you in each.
   The speech engine marks the end of every sentence there, and TextMouth had taken the first mark for the end of the chapter.
   It now waits for the engine to say the chapter is done, and a spoken export is whole for the same reason.
 - A chapter you leave while it is being prepared stops at once on macOS 27, where the engine cannot be told to stop.
+- The fix is in the speech code both apps share, so it holds on the iPhone too.
 
 ### Feeds sync between your devices
 - Your feeds, their folders, and their own settings (List and download, days after playing, and listening options) sync with the rest of your library, and so does Unsubscribe and Resubscribe.
   A feed you subscribe to on one device appears on the other, and it is checked at once.
 - Each device keeps its own downloaded episodes, and each reads the feed itself.
 - Delete Feed… on one device deletes the feed on the other, including a copy that device subscribed to separately; its downloads go where that device's own removal setting sends them.
+- On the iPhone too, which keeps its own episodes as the Mac does.
 
 ### Feeds on the iPhone
 - Add Feed… is in the Add to Library sheet. The Library lists your feeds in a Feeds section, and each feed's folder lists its episodes or articles, newest first.
@@ -315,6 +332,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - Remember this password keeps it in this device's Keychain, so the book opens without asking next time.
 - Remove Password, in the password panel, saves the book without its password, replacing its file.
 - A password ZIP that TextMouth can't open yet is refused with words saying a password is why, never added empty.
+- On the iPhone too: the same password panel shows over the reader, and over the Library while importing.
 
 ## 0.5.12 (November 25, 2026)
 
