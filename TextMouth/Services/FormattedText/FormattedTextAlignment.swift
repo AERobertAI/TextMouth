@@ -1,0 +1,176 @@
+import Foundation
+
+// MARK: - Lining a Book's Own Document Up with Its Reading Text (FR78's phase 5)
+
+/// Lines the words of a book's own document, as the web view parsed it, up
+/// with the words of the chapter's reading text, which speech reads: the
+/// fine words of each (`FineWords`) by a patience diff
+/// (`PatienceDiff.alignment(of:in:)`), as `PlaceRelocator` lines an old
+/// text up with a new one.
+///
+/// The reading text is never changed by it. The alignment only tells the
+/// page where a place of the reading text is in the document, so the
+/// spoken sentence and word can be painted there:
+/// - a word of the chapter that lines up with a word of the page is
+///   painted on that word;
+/// - a word that lines up with none gets no highlight;
+/// - a chapter that lines up poorly (`Result.isGood`), as one whose text
+///   was edited does, is not shown this way at all: TextMouth's own page of
+///   the reading text is shown, and the score goes to the diagnostic log.
+enum FormattedTextAlignment {
+    /// The document's text as the page's script collected it: each text
+    /// node that holds a letter or a digit, in document order, and the
+    /// number of the block element that holds it (a paragraph, a heading, a
+    /// list's item, a table's cell).
+    struct Page: Equatable, Sendable {
+        /// Each text node's text.
+        var texts: [String]
+        /// Each text node's block, numbered by the script.
+        var blocks: [Int]
+    }
+
+    /// How a chapter lined up with a page.
+    struct Result: Equatable, Sendable {
+        /// The words that lined up, flat, four numbers a word, in order:
+        /// where the word starts in the chapter's reading text and its
+        /// length there, then where it starts in the page's text and its
+        /// length there (UTF-16 units). The page's text is its text nodes
+        /// end to end, with one unit between two nodes of different blocks
+        /// (`pageText(of:)`), which the script counts the same way.
+        var words: [Int] = []
+        /// The blocks that hold a word that lined up, in the chapter's
+        /// order, each with the stretch of the reading text it shows. No
+        /// two overlap.
+        var blocks: [FormattedBlock] = []
+        /// The same blocks for the script, flat, three numbers a block:
+        /// the script's number for its element, where its stretch starts,
+        /// and the stretch's length.
+        var blockMap: [Int] = []
+        /// The length of the page's text, which the script checks its own
+        /// count against.
+        var pageLength = 0
+        /// How many words the chapter has.
+        var chapterWordCount = 0
+        /// How many of them lined up.
+        var alignedWordCount = 0
+        /// How many words the page has from the first that lined up to the
+        /// last.
+        var spanWordCount = 0
+        /// How many words the page has in all.
+        var pageWordCount = 0
+
+        /// The share of the chapter's words that lined up, from 0 to 1.
+        var chapterScore: Double {
+            chapterWordCount == 0 ? 0 : Double(alignedWordCount) / Double(chapterWordCount)
+        }
+
+        /// The share of the page's words, from the first that lined up to
+        /// the last, that lined up: low when the stretch of the document
+        /// the chapter was read from holds much that the reading text does
+        /// not.
+        var spanScore: Double {
+            spanWordCount == 0 ? 0 : Double(alignedWordCount) / Double(spanWordCount)
+        }
+
+        /// Whether the document may be shown for the chapter: nearly every
+        /// word of the chapter is found in it (`chapterFloor`), and the
+        /// stretch they stand in is mostly theirs (`spanFloor`).
+        var isGood: Bool {
+            alignedWordCount > 0 && chapterScore >= FormattedTextAlignment.chapterFloor
+                && spanScore >= FormattedTextAlignment.spanFloor
+        }
+    }
+
+    /// The least share of a chapter's words that must line up for its own
+    /// document to be shown. An estimate, to be set by what the books of
+    /// `TestData/` score: a reading text adds a picture's description and
+    /// leaves out what a document hides, so a whole chapter rarely lines
+    /// up to the last word.
+    static let chapterFloor = 0.85
+
+    /// The least share of the page's words, between the first and the last
+    /// that lined up, that must line up. An estimate.
+    static let spanFloor = 0.5
+
+    /// The page's text: its text nodes end to end, with a line feed
+    /// between two nodes of different blocks, so the last word of one
+    /// paragraph never runs into the first of the next, and a word the
+    /// document splits between two elements of one paragraph (a raised
+    /// first letter) stays one word. Returns the text with each node's
+    /// start in it, in UTF-16 units.
+    static func pageText(of page: Page) -> (text: String, starts: [Int]) {
+        var text = ""
+        var starts: [Int] = []
+        starts.reserveCapacity(page.texts.count)
+        var length = 0
+        for (index, node) in page.texts.enumerated() {
+            if index > 0, page.blocks[index] != page.blocks[index - 1] {
+                text.append("\n")
+                length += 1
+            }
+            starts.append(length)
+            text.append(node)
+            length += node.utf16.count
+        }
+        return (text, starts)
+    }
+
+    /// Lines `chapter`, a chapter's reading text, up with `page`.
+    ///
+    /// The work is linear in the two texts but for the diff's small
+    /// stretches, and runs off the main actor
+    /// (`FormattedTextCoordinator`). A page whose two lists differ in
+    /// length lines up with nothing.
+    static func align(chapter: String, page: Page) -> Result {
+        var result = Result()
+        guard page.texts.count == page.blocks.count else { return result }
+        let (text, starts) = pageText(of: page)
+        let chapterWords = FineWords.words(in: chapter)
+        let pageWords = FineWords.words(in: text)
+        result.pageLength = text.utf16.count
+        result.chapterWordCount = chapterWords.count
+        result.pageWordCount = pageWords.count
+        let partners = PatienceDiff.alignment(of: chapterWords.map(\.key), in: pageWords.map(\.key)).partners
+
+        // Each block's stretch of the reading text: from the first of its
+        // words that lined up to the last, by the script's number.
+        var stretches: [Int: Range<Int>] = [:]
+        // The text node the page word being read starts in: the words come
+        // in the page's order, so it only moves forward.
+        var node = 0
+        var firstPartner: Int?
+        var lastPartner = 0
+        result.words.reserveCapacity(4 * chapterWords.count)
+        for (index, partner) in partners.enumerated() where partner >= 0 {
+            let chapterWord = chapterWords[index]
+            let pageWord = pageWords[partner]
+            result.words += [
+                chapterWord.start, chapterWord.end - chapterWord.start, pageWord.start, pageWord.end - pageWord.start,
+            ]
+            while node + 1 < starts.count, starts[node + 1] <= pageWord.start { node += 1 }
+            let block = page.blocks[node]
+            let stretch = stretches[block]
+            stretches[block] = min(stretch?.lowerBound ?? chapterWord.start, chapterWord.start)
+                ..< max(stretch?.upperBound ?? chapterWord.end, chapterWord.end)
+            firstPartner = firstPartner ?? partner
+            lastPartner = partner
+            result.alignedWordCount += 1
+        }
+        if let firstPartner { result.spanWordCount = lastPartner - firstPartner + 1 }
+
+        // In the chapter's order, each block ends where the next begins: a
+        // list's item that holds a paragraph and words of its own would
+        // otherwise overlap it.
+        let ordered = stretches.sorted {
+            ($0.value.lowerBound, $0.key) < ($1.value.lowerBound, $1.key)
+        }
+        for (index, entry) in ordered.enumerated() {
+            let next = index + 1 < ordered.count ? ordered[index + 1].value.lowerBound : Int.max
+            let range = entry.value.lowerBound..<min(entry.value.upperBound, next)
+            guard !range.isEmpty else { continue }
+            result.blocks.append(FormattedBlock(kind: .paragraph, range: range))
+            result.blockMap += [entry.key, range.lowerBound, range.count]
+        }
+        return result
+    }
+}
