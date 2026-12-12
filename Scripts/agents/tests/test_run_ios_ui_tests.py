@@ -937,10 +937,14 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
         self.assertEqual(uitests.ios_ui_tests.sound_in_files(files), {}, "a unit test names something that makes sound")
 
     def test_every_file_the_unit_target_lists_by_path_is_a_file_that_exists_and_is_read(self):
-        """A path in project.yml that names no file is a mistake the check would otherwise not see."""
-        block = re.search(r"^  TextMouthiOSTests:\n(.*?)^    settings:", (ROOT / "project.yml").read_text(), re.M | re.S).group(1)
-        listed = re.findall(r"^      - (\S+\.swift)\s*$", block, re.M)
+        """A path in project.yml that names no file is a mistake the check would otherwise not see. The list is read by
+        the one reader every tool reads it with (project_sources, TL61)."""
+        reader = uitests.ios_ui_tests.project_sources
+        sources = reader.target_sources((ROOT / "project.yml").read_text(encoding="utf-8"), "TextMouthiOSTests")
+        listed = [path for path in reader.compiled_swift_files(sources, reader.files_on_disk(ROOT))
+                  if not path.startswith("TextMouthiOSTests/")]
         read = {str(path.relative_to(ROOT)) for path in uitests.ios_ui_tests.shared_files(ROOT)}
+        self.assertGreater(len(listed), 100, "the shared files are not where the test looks")
         self.assertEqual(sorted(read), sorted(listed), "a listed file is missing from the tree")
 
     def test_the_check_catches_what_it_is_for(self):
@@ -1064,6 +1068,32 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
             files = uitests.ios_ui_tests.unit_source_files(root)
             self.assertEqual(sorted(path.name for path in files), ["Own.swift", "Shared.swift"])
             self.assertEqual(uitests.ios_ui_tests.sound_in_files(files), {"Shared.swift": "playOrResume"})
+
+    def test_a_path_entry_or_a_listed_folder_that_makes_sound_fails_the_check_too(self):
+        """TL61's break: a file the bundle compiles from a `path:` entry, or from a folder the list names, escaped the
+        check, which read only `- X.swift` lines; the one reader of the list finds both. An entry the reader cannot read
+        fails the check instead of hiding a file."""
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            for name, source in (("TextMouthiOSTests/Own.swift", "final class OwnTests: XCTestCase {}\n"),
+                                 ("Extra/ByPath.swift", "final class ByPathTests: XCTestCase {\n    func testA() { model.togglePlay() }\n}\n"),
+                                 ("MoreTests/Deeper/InFolder.swift", "import AVFoundation\nfinal class InFolderTests: XCTestCase {}\n"),
+                                 ("Fixtures/Pack/Ignored.swift", "let p = AVAudioPlayer()\n")):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(source)
+            (root / "project.yml").write_text(
+                "targets:\n  TextMouthiOSTests:\n    sources:\n      - TextMouthiOSTests\n      - path: Extra/ByPath.swift\n"
+                "      - MoreTests\n      - path: Fixtures/Pack\n        type: folder\n        buildPhase: resources\n")
+            files = uitests.ios_ui_tests.unit_source_files(root)
+            self.assertEqual(sorted(path.name for path in files), ["ByPath.swift", "InFolder.swift", "Own.swift"],
+                             "a folder reference is copied, never compiled, so it is not read")
+            self.assertEqual(uitests.ios_ui_tests.sound_in_files(files),
+                             {"ByPath.swift": "togglePlay", "InFolder.swift": "AVFoundation"})
+            (root / "project.yml").write_text(
+                "targets:\n  TextMouthiOSTests:\n    sources:\n      - TextMouthiOSTests\n      - path: MoreTests\n"
+                "        excludes: [\"**/Deeper/*\"]\n")
+            with self.assertRaises(uitests.ios_ui_tests.project_sources.SourcesError):
+                uitests.ios_ui_tests.unit_source_files(root)
 
     # A write-only speech test, as SpeechRenderCompletenessTests writes: the speech types, a write, the render engine.
     SPEECH_WRITE = (

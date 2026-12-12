@@ -140,6 +140,43 @@ class SourceTests(TypecheckTestsCase):
                        (self.src / typecheck.IOS_TEST_TARGET).rglob("*") if p.is_file())
         self.assertEqual(found, ["PhoneTests.swift", "_SharedWithTheMac/FirstTests.swift"])
 
+    def list_more_for_the_iphone(self, extra):
+        """Commits a project.yml whose iPhone unit target lists `extra` (lines under its sources) after its own entries,
+        with the files those lines name; returns the new commit."""
+        for name in ("Extra/ByPath.swift", "MoreTests/InFolder.swift", "MoreTests/Deeper/Nested.swift",
+                     "MoreTests/Notes.txt", "Fixtures/Pack/Ignored.swift"):
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_text(f"// {name}\n")
+        project = PROJECT_YML.replace("      - TextMouthProductionTests/FirstTests.swift\n",
+                                      "      - TextMouthProductionTests/FirstTests.swift\n" + extra)
+        (self.repo / "project.yml").write_text(project)
+        self.git("add", "-A")
+        self.git("commit", "-q", "-m", "more for the iPhone")
+        return self.git("rev-parse", "HEAD")
+
+    # A file by `path:`, a listed folder, and a folder reference, as XcodeGen reads them (TL61).
+    MORE = ("      - path: Extra/ByPath.swift\n      - MoreTests\n"
+            "      - path: Fixtures/Pack\n        type: folder\n        buildPhase: resources\n")
+
+    def test_a_path_entry_and_a_listed_folders_swift_files_are_listed_and_copied_for_the_iphone(self):
+        """TL61: the type-check read only `- X.swift` lines, so a `path:` entry or a listed folder escaped it; the one
+        reader of the list lists their Swift files, at a commit and in the working tree, and the copy holds them."""
+        commit = self.list_more_for_the_iphone(self.MORE)
+        expected = ["TextMouthProductionTests/FirstTests.swift", "Extra/ByPath.swift", "MoreTests/Deeper/Nested.swift",
+                    "MoreTests/InFolder.swift"]
+        self.assertEqual(typecheck.listed_test_files(self.repo, commit, typecheck.IOS_TEST_TARGET), expected)
+        self.assertEqual(typecheck.listed_test_files(self.repo, typecheck.WORKTREE, typecheck.IOS_TEST_TARGET), expected)
+        typecheck.prepare_sources(self.repo, commit, self.src, census=False, tests="ios")
+        found = sorted(str(p.relative_to(self.src / typecheck.IOS_TEST_TARGET)) for p in
+                       (self.src / typecheck.IOS_TEST_TARGET).rglob("*") if p.is_file())
+        self.assertEqual(found, ["PhoneTests.swift", "_SharedWithTheMac/ByPath.swift", "_SharedWithTheMac/FirstTests.swift",
+                                 "_SharedWithTheMac/InFolder.swift", "_SharedWithTheMac/Nested.swift"])
+
+    def test_an_entry_the_reader_cannot_read_is_refused_not_passed_over(self):
+        commit = self.list_more_for_the_iphone("      - path: MoreTests\n        excludes: [\"Deeper/*\"]\n")
+        with self.assertRaisesRegex(RuntimeError, r"project\.yml at \w+: line \d+: `excludes`"):
+            typecheck.listed_test_files(self.repo, commit, typecheck.IOS_TEST_TARGET)
+
     def test_the_iphone_tests_copy_holds_the_interface_tests_swift_files_only(self):
         typecheck.prepare_sources(self.repo, self.commit, self.src, census=False, tests="ios")
         found = sorted(p.name for p in (self.src / typecheck.IOS_UI_TEST_TARGET).rglob("*") if p.is_file())

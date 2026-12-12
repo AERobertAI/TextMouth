@@ -32,6 +32,7 @@ from typing import NamedTuple
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shard  # noqa: E402
+import project_sources  # noqa: E402  (the one reader of project.yml's sources, TL61)
 # Scripts/test, for the lints' Swift masker (difflint.mask_swift), appended so a module of this folder always wins.
 sys.path.append(str(Path(__file__).resolve().parents[1] / "test"))
 import difflint  # noqa: E402
@@ -253,25 +254,26 @@ def swift_files(folder):
 
 
 def unit_source_files(root=ROOT):
-    """Every Swift file the unit bundle compiles, in path order: its own folder's, and the Mac tests' files that
-    project.yml lists for it by path (so that one file serves the Mac's bundle and the iPhone's; see `shared_files`).
+    """Every Swift file the unit bundle compiles, in path order: its own folder's, and the Swift files project.yml
+    compiles into it from elsewhere (so that one file serves the Mac's bundle and the iPhone's; see `shared_files`).
     A file listed but absent from the tree is left out."""
     root = Path(root)
     return sorted(set(swift_files(root / UNIT_FOLDER)) | set(shared_files(root)))
 
 
 def shared_files(root=ROOT):
-    """The Mac tests' Swift files that project.yml lists among the sources of TextMouthiOSTests, as absolute paths in
-    the order listed: the files the two bundles share. None when project.yml is absent or lists none."""
+    """The Swift files outside the unit folder that project.yml compiles into TextMouthiOSTests, as absolute paths in
+    the order listed: the Mac tests' files the two bundles share, whether listed one by one, by `path:`, or in a listed
+    folder. project_sources.py reads the list, as Scripts/ios/typecheck.py does, so neither misses a form (TL61); an entry
+    it cannot read raises its SourcesError. None when project.yml is absent or has no such target; a file listed but
+    absent from the tree is left out."""
     root = Path(root)
     project = root / "project.yml"
     if not project.is_file():
         return []
-    block = re.search(rf"^  {UNIT_BUNDLE}:\n(.*?)^    settings:", project.read_text(encoding="utf-8"), re.M | re.S)
-    if not block:
-        return []
-    listed = re.findall(r"^      - (\S+\.swift)\s*$", block.group(1), re.M)
-    return [root / path for path in listed if (root / path).is_file()]
+    sources = project_sources.target_sources(project.read_text(encoding="utf-8"), UNIT_BUNDLE) or []
+    listed = project_sources.compiled_swift_files(sources, project_sources.files_on_disk(root))
+    return [root / path for path in listed if not path.startswith(f"{UNIT_FOLDER}/") and (root / path).is_file()]
 
 
 def without_mac_only(text):
