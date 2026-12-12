@@ -81,8 +81,7 @@ Plain text, until you choose, is the text described under Book content above.
 - If the page can't be shown, it says "Formatted text can't be shown." under Book content, and if its highlight can't follow the speech in a chapter, "Formatted text can't follow the speech in this chapter."
   The book goes on playing, and Plain text shows it as before.
 
-The page's lists, tables, and other structure are in the next section, and how the text follows the speech and a long chapter's parts in the one after.
-A book's own style and markup, and its links within the book, come in a later phase (FR78); the web links are in the section after the structure's.
+The sections after this one describe the formatted text in turn: its lists, tables, and other structure; its web links; a book's own pages, with their pictures and style; and how it follows the speech, and a long chapter's parts.
 
 ## The formatted text's structure
 <!-- id: iphone-formatted-text-structure; keys: lists, numbered list, tables, header cells, checklist, emphasis, quotation, code; src: TextMouth/Services/FormattedText/FormattedMarkdownWriter.swift, TextMouth/Services/FormattedText/FormattedChapterStructure.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU45 -->
@@ -129,7 +128,7 @@ Limits today (FR78, FU45):
 <!-- id: iphone-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, touch and hold; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouthiOSUITests/FormattedTextVoiceOverUITests.swift; status: incomplete; issues: FU46 -->
 
 A link in a chapter to a web address (http or https) or to a mail address (mailto) is a link in the formatted text.
-Any other link, such as one to another place in the book, stays its words.
+In TextMouth's own page any other link stays its words; in a book's own pages a link to another place in the book moves the text there (see the next section).
 A link changes nothing about the speech or the highlight.
 
 - VoiceOver reads a link's words and then "Link".
@@ -148,6 +147,24 @@ What VoiceOver said in the simulator, going forward one element at a time: "the 
 Limits today (FU46):
 - After Cancel, VoiceOver is back in the text but on the word before the link, not on the link, so you move to the link again to press it.
 - Not tried on a phone: the question's words as VoiceOver speaks them, and where VoiceOver lands after Cancel.
+
+## A book's own pages in formatted text
+<!-- id: iphone-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, Return, Picture, Dark Mode; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift; status: incomplete; issues: FR78 -->
+
+Formatted text shows a chapter of an EPUB, an HTML book, a DAISY 2.02 book, or a web archive as the book's own page when its words match the chapter's, as on the Mac (see [Reader windows](reader-windows.md#a-books-own-pages-in-formatted-text)).
+The page has the book's pictures, tables, math, and footnote links, in the publisher's style.
+The words read aloud and the highlight are as in plain text.
+- A picture with no description is called "Picture"; one the book marks as decoration is passed over.
+- A footnote's link says "Footnote 3".
+- A link to another place in the book, such as a contents page's entry or a footnote, moves the text and VoiceOver there, and the speech stays where it was.
+  Return, after Go To ("Return to previous reading position"), brings the text and VoiceOver back to the link.
+- Use the book's style, under Reading in Settings, turns the publisher's fonts, colors, and layout off.
+  In Dark Mode the book's page keeps the book's colors, which are usually dark text on a light page; with the switch off, the text takes the system's colors, as TextMouth's own page does.
+- TextMouth's own page shows instead for a chapter whose words don't match its page well enough, a chapter with no words, such as a cover, a chapter longer than about 200,000 characters, and a page larger than 2 MB, missing, or only in iCloud.
+
+Limits today (FR78):
+- Nothing here has been tried on an iPhone or heard with VoiceOver: the tests of a book's own page run on the Mac.
+- In a DAISY book whose chapters share one page, a link to a place in another chapter does nothing.
 
 ## Following the speech, and a long chapter's parts
 <!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FR78 -->
@@ -188,7 +205,7 @@ Today's limits:
 ## Settings for the reader
 <!-- id: iphone-reader-settings; keys: Book content height, Short, Medium, Tall, Hide skip buttons, Shake to restart the timer, Follow in Braille, Reading; src: TextMouth/Phone/PhoneBookContentHeight.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneDefaults.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift -->
 
-Settings has these rows for the reader, the first six under Reading:
+Settings has these rows for the reader, the first seven under Reading:
 - Move VoiceOver to the spoken paragraph, off.
   While VoiceOver is in the book's text, it moves on with the speech: in the formatted text, VoiceOver goes to each new paragraph; in the plain text, the text moves on under VoiceOver, as the switch's earlier name, Follow in Braille, did.
   Once VoiceOver leaves the text, it stays where you put it.
@@ -198,11 +215,13 @@ Settings has these rows for the reader, the first six under Reading:
   Its hint is "While the book is paused and VoiceOver is in formatted text, a two-finger double tap plays from VoiceOver's paragraph."
 - Ask before opening web links, on: a web link in formatted text, or in a feed's description, asks before it opens your browser or mail app (see Web links in formatted text, above).
   Its hint is "A web link in formatted text or in a feed's description asks before it opens your browser or mail app."
+- Use the book's style, on: an EPUB, HTML, DAISY, or web archive book's own pages show in the publisher's fonts, colors, and layout (see A book's own pages in formatted text, above).
+  Its caption names those four kinds of book and ends "What is read aloud stays the same."
 - Book content height, Short, Medium, or Tall: about 6, 12, or 18 lines of text, Medium until you choose, and never more than 55% of the screen.
 - Hide skip buttons from VoiceOver.
 - Shake to restart the timer, under Sleep Timer.
 
-This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight each word, Play from VoiceOver's place, and Ask before opening web links travel in config.json (see [Settings](settings.md#formatted-text-following-the-speech)).
+This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight each word, Play from VoiceOver's place, Ask before opening web links, and Use the book's style travel in config.json (see [Settings](settings.md#formatted-text-following-the-speech)).
 
 ## Go To's value
 <!-- id: iphone-reader-go-to-value; keys: page, time, Go To; src: TextMouth/Phone/PhoneReaderControls.swift -->
