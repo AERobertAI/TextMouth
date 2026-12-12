@@ -147,6 +147,27 @@ class RefusingTests(unittest.TestCase):
     def test_a_tab_before_a_line_is_refused(self):
         self.assertIn("tab", self.refused("targets:\n  Bundle:\n    sources:\n\t- A\n"))
 
+    def test_what_could_bring_in_sources_the_reader_cannot_see_is_refused(self):
+        """fu49bcheck: XcodeGen merges a spec named by a top-level `include` into this one and expands `${NAME}` in a path
+        or a key, and YAML lets a key be quoted or merged in with `<<`, so each could add or hide a source: each is
+        refused, naming its line, never read as no sources."""
+        for text, line in (
+            ("include:\n  - more.yml\n" + project(["- Bundle"]), 1),
+            ("include: more.yml\n" + project(["- Bundle"]), 1),
+            (project(["- path: ${SHARED}/One.swift"]), 11),
+            (project(["- ${SHARED}"]), 11),
+            (project(["- Bundle"]).replace("  After:\n", "  ${AFTER}:\n"), 15),
+            ("targets:\n  \"Bundle\":\n    sources:\n      - A\n", 2),
+            ("targets:\n  Bundle:\n    \"sources\":\n      - Hidden.swift\n", 3),
+            ("<<: *base\ntargets:\n  Bundle:\n    sources:\n      - A\n", 1),
+            ("targets:\n  <<: *more\n  Bundle:\n    sources:\n      - A\n", 2),
+            ("targets: *all\n", 1),
+        ):
+            self.assertRegex(self.refused(text), rf"^line {line}: ", text)
+        # A list at its key's own indent is still read, as YAML reads it.
+        self.assertEqual([source.path for source in ps.target_sources(
+            "targets:\n  Bundle:\n    sources:\n    - A\n    dependencies:\n    - target: App\n", "Bundle")], ["A"])
+
 
 class TheRepositorysProjectTests(unittest.TestCase):
     """The repository's own project.yml, as every tool reads it."""

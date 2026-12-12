@@ -18,7 +18,10 @@ What this reader cannot read faithfully raises SourcesError, naming the line, so
 being passed over: an option that changes which files compile (`excludes`, `includes`, `destinationFilters`,
 `inferDestinationFiltersByPath`, `explicitFolders`, a synchronized folder, a build phase given as an object), a key it
 does not know, sources a target may take from a template or a merge key, a flow-style list or object, an anchor, an
-alias, a tag, a quoted path with an escape, a path outside the repository, and a tab before a line's text.
+alias, a tag, a quoted path with an escape, a path outside the repository, and a tab before a line's text. So is what
+could bring in sources it cannot see (fu49bcheck): another spec merged in by a top-level `include`, a variable XcodeGen
+expands (`${NAME}`) in a path or a key, and a key it cannot read (a quoted one) or a merge key (`<<`) at the top level,
+among the targets, or in the target.
 
 Python 3 standard library only, and importing it leaves no __pycache__ folder in the repository.
 """
@@ -136,10 +139,14 @@ def _scalar(value, line):
 
 def _path(value, line):
     """The repository path the source path `value` (of `line`) names, normalized (`./X/` is `X`). A path that is absolute,
-    or that climbs out of the repository with `..`, is refused."""
+    or that climbs out of the repository with `..`, is refused, and so is one holding a `$`: XcodeGen expands
+    `${NAME}` from its environment, so the path read here would not be the one it compiles."""
     path = PurePosixPath(_scalar(value, line))
     if path.is_absolute() or ".." in path.parts:
         raise SourcesError(f"line {line.number}: a path outside the repository: {value}")
+    if "$" in str(path):
+        raise SourcesError(f"line {line.number}: a path with a variable XcodeGen expands, which this reader cannot read: "
+                           f"{value}")
     return str(path)
 
 
@@ -186,23 +193,50 @@ def _source(head, body):
     return Source(_path(value, head), None, None, head.number)
 
 
+def _readable_keys(entries, name):
+    """`entries` (a mapping's block, from _entries), once each head is a plain `key: value` line or a list's entry (YAML
+    lets a list sit at its key's own indent). A head this reader cannot read as a key, as a quoted key or a variable
+    XcodeGen expands (`${NAME}:`) is, and a merge key (`<<`), which brings keys from elsewhere, are refused: either may
+    hold what the reader looks for in the mapping `name` names (for the message)."""
+    for head, _ in entries:
+        key = _key_of(head)[0]
+        if key == "<<":
+            raise SourcesError(f"line {head.number}: {name} takes keys from elsewhere (`<<`), which may add sources this "
+                               "reader cannot see")
+        if key is None and not head.text.startswith("-"):
+            raise SourcesError(f"line {head.number}: {name} holds a key this reader cannot read: {head.text}")
+    return entries
+
+
+def _keys_under(head, body, name):
+    """The keys of the mapping `name` whose key line is `head` and whose lines are `body`, as _readable_keys passes them.
+    A value on the key's own line (an alias, a flow mapping) is refused, since the keys are then elsewhere."""
+    if _key_of(head)[1]:
+        raise SourcesError(f"line {head.number}: {name} holds a value on its line, not its keys")
+    return _readable_keys(_entries(body) if body else [], name)
+
+
 def target_sources(text, target):
     """The sources of the target `target` in project.yml's `text`, in order, as Source; None when its `targets:` has no
     such target, and none when the target has no `sources`. Raises SourcesError on what it cannot read faithfully (see the
-    module's comment), and on a target that takes keys from a template or a merge key, which could add sources."""
+    module's comment): among it, whatever could add sources it cannot see, as a spec that includes others (`include`),
+    a key it cannot read or a merge key at the top level, among the targets, or in the target, and a template."""
     lines = _content_lines(text)
-    targets = next((body for head, body in (_entries(lines) if lines else []) if head.text == "targets:"), [])
-    named = next(((head, body) for head, body in (_entries(targets) if targets else []) if _key_of(head)[0] == target), None)
+    top = _readable_keys(_entries(lines) if lines else [], "the top level")
+    for head, _ in top:
+        if _key_of(head)[0] == "include":
+            raise SourcesError(f"line {head.number}: `include`, which merges other specs into this one and may add "
+                               "sources this reader cannot see")
+    found = next(((head, body) for head, body in top if _key_of(head)[0] == "targets"), None)
+    targets = _keys_under(*found, "`targets`") if found else []
+    named = next(((head, body) for head, body in targets if _key_of(head)[0] == target), None)
     if named is None:
         return None
-    head, body = named
-    if _key_of(head)[1]:
-        raise SourcesError(f"line {head.number}: the target `{target}` holds a value on its line, not its keys")
-    keys = _entries(body) if body else []
+    keys = _keys_under(*named, f"the target `{target}`")
     for key_head, _ in keys:
-        if _key_of(key_head)[0] in ("templates", "<<"):
-            raise SourcesError(f"line {key_head.number}: `{target}` takes keys from elsewhere "
-                               f"(`{_key_of(key_head)[0]}`), which may add sources this reader cannot see")
+        if _key_of(key_head)[0] == "templates":
+            raise SourcesError(f"line {key_head.number}: the target `{target}` takes keys from elsewhere (`templates`), "
+                               "which may add sources this reader cannot see")
     for index, (key_head, key_body) in enumerate(keys):
         key, value = _key_of(key_head)
         if key != "sources":
