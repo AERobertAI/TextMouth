@@ -1,0 +1,95 @@
+import Foundation
+
+/// Writing a test signal of tones and silences into a WAVE file by hand, as
+/// 32-bit float linear PCM, and the WAVE file's bytes themselves, which
+/// AudioTestFixtures' damaged files are built from too. It names no audio
+/// framework, so the iPhone's unit tests share this file with the Mac's
+/// (AudioTestFixtures imports AVFoundation, which no iPhone unit test may
+/// name); `AudioTestFixtures.writeTones` writes the same tones through
+/// `AVAudioFile`, in any encoding it takes.
+enum ToneWriting {
+    /// One stretch of a test signal: `seconds` long, a sine of `frequency`
+    /// hertz at peak `amplitude`, or, at frequency 0, a steady level of
+    /// `amplitude` (0 for silence).
+    struct Tone {
+        let seconds: Double
+        let frequency: Double
+        let amplitude: Float
+
+        /// Silence lasting `seconds`.
+        static func silence(_ seconds: Double) -> Tone {
+            Tone(seconds: seconds, frequency: 0, amplitude: 0)
+        }
+
+        /// The tone's samples at `sampleRate`: its seconds' worth of frames,
+        /// rounded, a sine starting at 0 on the first of them.
+        func samples(at sampleRate: Double) -> [Float] {
+            let frames = Int((seconds * sampleRate).rounded())
+            guard frequency != 0 else { return [Float](repeating: amplitude, count: frames) }
+            return (0..<frames).map { index in
+                amplitude * Float(sin(2 * Double.pi * frequency * Double(index) / sampleRate))
+            }
+        }
+    }
+
+    /// Writes `tones`, one after another, to `url` as a WAVE file of 32-bit
+    /// float linear PCM at `sampleRate`, the same in each of `channels`
+    /// channels, creating missing folders on the way.
+    static func writeWAVE(_ tones: [Tone], to url: URL, sampleRate: Double, channels: Int = 1) throws {
+        let signal = tones.flatMap { $0.samples(at: sampleRate) }
+        let frameBytes = channels * MemoryLayout<Float>.size
+        // The samples, interleaved: each frame holds the sample once for
+        // each channel, little-endian, as a WAVE file stores them.
+        var samples = Data(capacity: signal.count * frameBytes)
+        for sample in signal {
+            for _ in 0..<channels {
+                appendLittleEndian(sample.bitPattern, to: &samples)
+            }
+        }
+        try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try waveFile(
+            format: floatFormatChunk(channels: channels, sampleRate: sampleRate),
+            declaredSampleBytes: samples.count,
+            samples: samples
+        ).write(to: url)
+    }
+
+    /// The bytes of a WAVE file: a RIFF header, a "fmt " chunk holding
+    /// `format`, and a "data" chunk whose header declares
+    /// `declaredSampleBytes` bytes of samples and which holds `samples`
+    /// (fewer than declared, for a file that was cut off).
+    static func waveFile(format: Data, declaredSampleBytes: Int, samples: Data) -> Data {
+        var file = Data("RIFF".utf8)
+        // The RIFF size counts every byte after it that the header declares:
+        // "WAVE", both chunk headers, and both chunks' declared contents.
+        appendLittleEndian(UInt32(4 + 8 + format.count + 8 + declaredSampleBytes), to: &file)
+        file.append(Data("WAVE".utf8))
+        file.append(Data("fmt ".utf8))
+        appendLittleEndian(UInt32(format.count), to: &file)
+        file.append(format)
+        file.append(Data("data".utf8))
+        appendLittleEndian(UInt32(declaredSampleBytes), to: &file)
+        file.append(samples)
+        return file
+    }
+
+    /// Append `value` to `data` in little-endian byte order, as WAVE headers
+    /// store integers on every host.
+    static func appendLittleEndian<T: FixedWidthInteger>(_ value: T, to data: inout Data) {
+        withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
+    }
+
+    /// A "fmt " chunk describing interleaved 32-bit float linear PCM (the
+    /// IEEE float format, 3) in `channels` channels at `sampleRate`.
+    private static func floatFormatChunk(channels: Int, sampleRate: Double) -> Data {
+        let frameBytes = channels * MemoryLayout<Float>.size
+        var chunk = Data()
+        appendLittleEndian(UInt16(3), to: &chunk)                                  // format: IEEE float
+        appendLittleEndian(UInt16(channels), to: &chunk)                           // channels
+        appendLittleEndian(UInt32(sampleRate), to: &chunk)                         // frames per second
+        appendLittleEndian(UInt32(sampleRate) * UInt32(frameBytes), to: &chunk)    // bytes per second
+        appendLittleEndian(UInt16(frameBytes), to: &chunk)                         // bytes per frame
+        appendLittleEndian(UInt16(32), to: &chunk)                                 // bits per sample
+        return chunk
+    }
+}

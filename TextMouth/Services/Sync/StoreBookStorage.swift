@@ -217,6 +217,7 @@ final class StoreBookStorage: BookCloudStorage {
         switch error as? SyncProblem {
         case .offline: return BookCloudError.offline
         case .notDownloaded: return BookCloudError.provider(stalledSentence(onCostlyPath: SyncActivity.pathIsCostly))
+        case .some(.folderBusy): return BookCloudError.provider(SyncWording.folderBusy)
         case .some(.damaged), .some(.notASyncFolder): return BookCloudError.provider(SyncWording.notASyncFolder)
         case .some(.folderMissing): return BookCloudError.provider(SyncWording.statusFolderMissing(device: SyncWording.thisDevice(isPhone: Self.isPhone)))
         default: return error
