@@ -171,7 +171,7 @@ OffMainWork (Services/StorageDestinationAssessment.swift): runs blocking work, s
 ArchiveExtractor, ArchiveBudget, ArchiveEntryReader, and IndexedArchive (Services/ArchiveExtraction.swift, Archives/ArchiveBudget.swift and ArchiveEntryReader.swift): bounded, cancellable ZIP extraction, the one way to read an archive entry, and the one way to find many entries.
 
 ## PackageGuard
-<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; status: incomplete; issues: B61, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouthProductionTests/PackageGuardTests.swift -->
+<!-- id: packageguard; keys: FU44, PackageLimits, PackageGuardRefusal, zip bomb, entry count, declared size, ArchiveEntryOverflow, contentHash; status: incomplete; issues: B61, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/KFXPackage.swift, TextMouth/Archives/ZipDecryptor.swift, TextMouth/Base/ClampedArithmetic.swift, TextMouthProductionTests/PackageGuardTests.swift, TextMouthProductionTests/ZIP64SizeTests.swift -->
 
 PackageGuard (Archives/PackageGuard.swift): the one check of a book's ZIP package before anything is read from it (FU44), for a book that is opened and read from the archive and never unpacked to disk.
 - `PackageGuard.admit(_:limits:)` walks the central directory and refuses, with a `PackageGuardRefusal`, the first entry past 20,000 entries or past 2,000,000,000 bytes declared in all (`PackageLimits.standard`, the archive limit's own 2 GB, `ArchiveLimits.otherArchiveExpansion`, taken from it).
@@ -182,7 +182,20 @@ PackageGuard (Archives/PackageGuard.swift): the one check of a book's ZIP packag
   Without that a file could declare 10 bytes and inflate to 64 MB, and 200 of them would pass; the readers' limit alone is 64 MB a file.
   The DAISY reader's `ArchiveFileProvider` does the same within a budget, or when `holdingToDeclaredSizes` says so (the eBraille package's does).
 - Its two refusals, `PackageGuardWording`, name no format and each end "Get a fresh copy of the book, then import it again.", translated into every language; the debug log's words are English.
-- Left: DAISY and BARD ZIPs have no such guard, and a crafted ZIP64 size can crash a DAISY import (B61, the check's reading, not traced end to end); an unpacked folder book meets the guard only after it is packed (FU48).
+- A ZIP64 entry may record a size of 2^63 bytes or more, past what an `Int64` holds, and TextMouth's own reads of one do not trap (B61):
+  - the DAISY provider's `byteCount(of:)` counts it as `Int64.max` (`Int64(clamping:)`), past every limit;
+  - `totalByteCount(of:)` adds sizes with `clampedPlus` (Base/ClampedArithmetic.swift), so the BARD and eBraille readers' sums stop at `Int64.max`;
+  - ZIPFoundation 0.9.20 turns such a size into an `Int64` behind a guard that never refuses (`size <= .max` compares with `UInt64.max`).
+    So `ArchiveEntryReader` refuses an entry that records one before reading it (`Entry.recordsSizePastInt64`), with ZIPFoundation's own `invalidEntrySize`, which each reader meets as any entry it cannot read.
+    `KFXPackage` does not look into such an entry;
+  - `ZipDecryptor.admit` adds each entry's offset, 30-byte header, and compressed size with `clampedPlus`, and an end that reaches 2^64 is damage.
+- Left:
+  - DAISY and BARD ZIPs have no such guard;
+  - ZIPFoundation 0.9.20 still traps on crafted records that 0.9.21 guards (B61):
+    - listing an entry whose offset (with a data descriptor, its offset and compressed size together) reaches 2^63;
+    - reading a data-descriptor entry whose central directory alone records a size of 2^63 or more;
+    - `Archive.remove`, which saving a book's details into its EPUB calls, on an entry that records a size of nearly 2^63 or more;
+  - an unpacked folder book meets the guard only after it is packed (FU48).
 
 ## ImportScratchSpace
 <!-- id: importscratchspace; keys: temporary folder, staging, import temp, caches; src: TextMouth/Services/ImportScratchSpace.swift -->
