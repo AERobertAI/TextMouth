@@ -61,7 +61,7 @@ final class DAISYChapterNamingTests: XCTestCase {
         let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: imported.book.bookFileURL)?.manifest.segments)
         XCTAssertEqual(sections.map(\.title), ["Ferry schedules", "The Winter Fleet", "Salt pans", "Chapter 4"])
         XCTAssertEqual(sections.map(\.bookTitle), ["Track 01", nil, "Track 03", nil])
-        XCTAssertEqual(imported.chapterNaming, ChapterNamingReport(named: 2, heard: 3, wasCancelled: false))
+        XCTAssertEqual(imported.chapterNaming, ChapterNamingReport(named: 2, heard: 3, stopped: nil))
         // Each name's window starts at its clip's start, and is widened from
         // the clip's 2 seconds to 3.
         XCTAssertEqual(names.heard.entries, [
@@ -130,7 +130,7 @@ final class DAISYChapterNamingTests: XCTestCase {
         var manifest = AudioManifest(segments: segments)
 
         let report = try ChapterNaming.name(
-            &manifest, language: "en", audioDirectory: folder, by: names, isCancelled: { false }, progress: { _, _ in }
+            &manifest, language: "en", audioDirectory: folder, by: names, stoppedBy: ChapterNamingStop(), progress: { _, _ in }
         )
 
         XCTAssertNil(report)
@@ -210,11 +210,12 @@ final class DAISYChapterNamingTests: XCTestCase {
         let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: imported.book.bookFileURL)?.manifest.segments)
         XCTAssertEqual(sections.map(\.title), ["Ferry schedules", "The Winter Fleet", "Track 03", "Chapter 4"])
         XCTAssertEqual(sections.map(\.bookTitle), ["Track 01", nil, nil, nil])
-        XCTAssertEqual(imported.chapterNaming, ChapterNamingReport(named: 1, heard: 3, wasCancelled: false))
+        XCTAssertEqual(imported.chapterNaming, ChapterNamingReport(named: 1, heard: 3, stopped: nil))
     }
 
-    /// An import with no transcriber, which is every import but the Mac's
-    /// own, hears nothing and leaves the names as the book gave them.
+    /// An import with no transcriber, which is every import but the
+    /// library's own of an archive, on the Mac and the iPhone alike, hears
+    /// nothing and leaves the names as the book gave them.
     func testAnImportWithNoTranscriberNamesNothing() throws {
         let archive = try makeTalkingBook(titles: Self.titles, language: "en")
 
@@ -242,7 +243,7 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertEqual(names.heard.entries, ["installed en", "hear a.wav 0.0 3.0 en", "hear a.wav 12.0 3.0 en"])
         let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: imported.book.bookFileURL)?.manifest.segments)
         XCTAssertEqual(sections.map(\.title), ["Ferry schedules", "The Winter Fleet", "Track 03", "Chapter 4"])
-        XCTAssertEqual(imported.chapterNaming, ChapterNamingReport(named: 1, heard: 3, wasCancelled: false))
+        XCTAssertEqual(imported.chapterNaming, ChapterNamingReport(named: 1, heard: 3, stopped: nil))
     }
 
     /// Cancel pressed while the chapters are being named stops the naming
@@ -262,7 +263,7 @@ final class DAISYChapterNamingTests: XCTestCase {
             try importBook(archive, by: names, observer: steps.observer)
         }
 
-        XCTAssertEqual(imported.chapterNaming, ChapterNamingReport(named: 0, heard: 3, wasCancelled: true))
+        XCTAssertEqual(imported.chapterNaming, ChapterNamingReport(named: 0, heard: 3, stopped: .cancelled))
         let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: imported.book.bookFileURL)?.manifest.segments)
         XCTAssertEqual(sections.map(\.title), Self.titles, "a name heard before the cancel was kept")
         XCTAssertEqual(sections.map(\.bookTitle), [nil, nil, nil, nil])
@@ -287,7 +288,7 @@ final class DAISYChapterNamingTests: XCTestCase {
             try importBook(archive, by: names)
         }
 
-        XCTAssertEqual(imported.chapterNaming, ChapterNamingReport(named: 0, heard: 3, wasCancelled: true))
+        XCTAssertEqual(imported.chapterNaming, ChapterNamingReport(named: 0, heard: 3, stopped: .cancelled))
         let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: imported.book.bookFileURL)?.manifest.segments)
         XCTAssertEqual(sections.map(\.title), Self.titles)
         XCTAssertFalse(sections.contains { $0.file == "a.caf" }, "the CAF audio was not converted")
@@ -412,17 +413,17 @@ final class ChapterNamingProgressTests: XCTestCase {
 
         let recorder = recordingAnnouncements {
             progress.showBook("Harbor Soundings.zip")
-            progress.end(.book, chapterNaming: ChapterNamingReport(named: 15, heard: 17, wasCancelled: false))
+            progress.end(.book, chapterNaming: ChapterNamingReport(named: 15, heard: 17, stopped: nil))
 
             progress.showBook("Harbor Soundings.zip")
             clock.advance(by: 12)
-            progress.end(.book, chapterNaming: ChapterNamingReport(named: 15, heard: 17, wasCancelled: false))
+            progress.end(.book, chapterNaming: ChapterNamingReport(named: 15, heard: 17, stopped: nil))
 
             progress.showBook("Harbor Soundings.zip")
-            progress.end(.book, chapterNaming: ChapterNamingReport(named: 1, heard: 1, wasCancelled: false))
+            progress.end(.book, chapterNaming: ChapterNamingReport(named: 1, heard: 1, stopped: nil))
 
             progress.showBook("Harbor Soundings.zip")
-            progress.end(.book, chapterNaming: ChapterNamingReport(named: 0, heard: 6, wasCancelled: false))
+            progress.end(.book, chapterNaming: ChapterNamingReport(named: 0, heard: 6, stopped: nil))
 
             // An import that did not name chapters says what it always said.
             progress.showBook("Harbor Soundings.zip")
@@ -454,12 +455,12 @@ final class ChapterNamingProgressTests: XCTestCase {
             progress.showBook("Harbor Soundings.zip", at: .namingChapters(done: 3, of: 17))
             clock.advance(by: 30)
             progress.cancel()
-            progress.end(.book, chapterNaming: ChapterNamingReport(named: 0, heard: 17, wasCancelled: true))
+            progress.end(.book, chapterNaming: ChapterNamingReport(named: 0, heard: 17, stopped: .cancelled))
 
             progress.showBook("Harbor Soundings.zip", at: .namingChapters(done: 16, of: 17))
             clock.advance(by: 30)
             progress.cancel()
-            progress.end(.book, chapterNaming: ChapterNamingReport(named: 17, heard: 17, wasCancelled: false))
+            progress.end(.book, chapterNaming: ChapterNamingReport(named: 17, heard: 17, stopped: nil))
 
             progress.showBook("Harbor Soundings.zip", at: .savingRecord)
             clock.advance(by: 30)

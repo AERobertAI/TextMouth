@@ -341413,6 +341413,18 @@
         }
       }
     },
+    "importProgress.chapterNamingLeftTheScreen" : {
+      "comment" : "VoiceOver announcement on the iPhone as an import ends whose naming of a talking book's chapters from its audio stopped because TextMouth left the screen (the phone was locked, or another app was opened): the book was imported with the chapter names its own book gives.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naming the chapters stopped when TextMouth left the screen. The book keeps its own chapter names."
+          }
+        }
+      }
+    },
     "importProgress.chaptersNamed" : {
       "comment" : "VoiceOver announcement as an import ends that named a talking book's chapters from its audio. %1$@ is how many chapters were given a name heard in the audio, with digit grouping, and %2$lld how many chapters were tried; \"chapters\" agrees with the second number.",
       "extractionState" : "manual",
