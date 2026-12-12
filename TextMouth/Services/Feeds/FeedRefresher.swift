@@ -265,10 +265,9 @@ final class FeedRefresher {
         var reports: [FeedRefreshReport] = []
         await withTaskGroup(of: FeedRefreshReport?.self) { group in
             var next = 0
-            // Keeps at most `concurrency` refreshes under way, and starts
-            // none once the refresh was cut short.
+            // Keeps at most `concurrency` refreshes under way.
             func startNext() {
-                guard !isCutShort, next < feedIDs.count else { return }
+                guard next < feedIDs.count else { return }
                 let feedID = feedIDs[next]
                 next += 1
                 group.addTask { await self.refresh(feedID, origin: origin) }
@@ -280,7 +279,12 @@ final class FeedRefresher {
                 if let report {
                     reports.append(report)
                 }
-                startNext()
+                // Cut short (`cutShort()`), the refresh starts no further
+                // feed, and ends with those under way. The group's body is
+                // not the main actor's own, so it asks.
+                if await !self.isCutShort {
+                    startNext()
+                }
             }
         }
         reports.sortStably { $0.feedTitle.localizedStandardCompare($1.feedTitle) == .orderedAscending }
