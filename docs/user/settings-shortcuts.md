@@ -1,5 +1,5 @@
 # Settings: the Shortcuts tab
-<!-- id: settings-shortcuts-tab; keys: keyboard shortcuts, hotkeys, key bindings, Settings window; src: TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/KeyboardShortcut.swift -->
+<!-- id: settings-shortcuts-tab; keys: keyboard shortcuts, hotkeys, key bindings, Settings window; src: TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/KeyboardShortcut.swift; status: incomplete; issues: FR92 -->
 
 Part of [TextMouth's documentation](../../README.md).
 

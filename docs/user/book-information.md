@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: book-information-iphone; keys: iPhone, iOS, Book Info, Kept on all devices, EPUB file, parity; src: TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift; status: incomplete; issues: FR33 -->
+<!-- id: book-information-iphone; keys: iPhone, iOS, Book Info, Kept on all devices, EPUB file, parity; src: TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift; status: incomplete; issues: FR33, FR89, FR90 -->
 
 - The iPhone's Book Info has a book's title and author, an EPUB's and an audiobook's own fields, the web address rows, and, while sync is on, the Kept on all devices switch.
 - It has no Text Encoding, Braille Code, or Braille File Characters pop-up yet, so a book can't be read again there in another encoding or code.

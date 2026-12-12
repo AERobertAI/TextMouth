@@ -7,7 +7,7 @@ The import overlay, every refusal's sentence, and the Book Imported alert are in
 The duplicate question, Replace Existing, and the questions that wait their turn are in [Duplicate books and Replace Existing](duplicate-books.md).
 
 ## The Add to Library sheet
-<!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift -->
+<!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift; status: incomplete; issues: FR85 -->
 
 - Add to Library, the plus button in the Library window's toolbar, opens a sheet with every way to add to the library.
 - It takes the place of the toolbar's Import, New from Text, and Add Feed buttons, whose commands are all in the sheet.

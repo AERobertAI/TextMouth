@@ -1,5 +1,5 @@
 # Settings: the Library tab
-<!-- id: settings-library-tab; keys: custom views, smart folders, saved filters, View pop-up, libraryViews; src: TextMouth/Views/Settings/LibraryViewsSettingsView.swift, TextMouth/Models/LibraryViewsSettingsWording.swift -->
+<!-- id: settings-library-tab; keys: custom views, smart folders, saved filters, View pop-up, libraryViews; src: TextMouth/Views/Settings/LibraryViewsSettingsView.swift, TextMouth/Models/LibraryViewsSettingsWording.swift; status: incomplete; issues: FR87 -->
 
 Part of [TextMouth's documentation](../../README.md).
 

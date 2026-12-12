@@ -1,5 +1,5 @@
 # Letter keys and Speak Info
-<!-- id: library-typing-and-speak-info; keys: type select, type to find, summaries, Shift-Command-I; src: TextMouth/Views/Library/LibraryTitleTyping.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift -->
+<!-- id: library-typing-and-speak-info; keys: type select, type to find, summaries, Shift-Command-I; src: TextMouth/Views/Library/LibraryTitleTyping.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift; status: incomplete; issues: FR86, FR92 -->
 
 Part of [TextMouth's documentation](../../README.md).
 
