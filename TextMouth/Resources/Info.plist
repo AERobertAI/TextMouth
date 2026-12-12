@@ -1004,6 +1004,22 @@
 		</dict>
 		<dict>
 			<key>CFBundleTypeName</key>
+			<string>Kindle Page Numbers</string>
+			<key>CFBundleTypeExtensions</key>
+			<array>
+				<string>apnx</string>
+			</array>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.textmouth.apnx</string>
+			</array>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
 			<string>Kindle Book (KFX)</string>
 			<key>CFBundleTypeExtensions</key>
 			<array>

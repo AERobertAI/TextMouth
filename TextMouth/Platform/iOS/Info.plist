@@ -864,6 +864,22 @@
 		<dict>
 			<key>CFBundleTypeExtensions</key>
 			<array>
+				<string>apnx</string>
+			</array>
+			<key>CFBundleTypeName</key>
+			<string>Kindle Page Numbers</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.textmouth.apnx</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeExtensions</key>
+			<array>
 				<string>kfx</string>
 				<string>kfx-zip</string>
 				<string>azw8</string>
