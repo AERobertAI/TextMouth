@@ -34,6 +34,22 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   `OwnAudioMemoryWatchTests` script the floor.
   `FFmpegInAppTests` is the iPhone's own (see [FFmpeg in the iPhone app](testing-formats.md#ffmpeg-in-the-iphone-app)).
 
+## The eBraille classes the iPhone shares
+<!-- id: ebraille-classes-iphone-shares; keys: FU40, eBraille, .ebrl, Mac-only braille table, PhoneImportRefusal, braille unit tests; src: project.yml, TextMouthProductionTests/EBrailleImportTests.swift, TextMouthProductionTests/EBraillePackageTests.swift, TextMouthProductionTests/EBrailleReaderTests.swift, TextMouthProductionTests/EBrailleTableChoiceTests.swift, TextMouthProductionTests/EBrailleFixtures.swift, TextMouthProductionTests/DAISYPackageFixtures.swift, TextMouthProductionTests/PublicationFolderFixtures.swift, TextMouthiOSTests/EBrailleMacTableRefusalTests.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift -->
+
+- `EBrailleImportTests`, `EBraillePackageTests`, `EBrailleReaderTests`, and `EBrailleTableChoiceTests` are shared, so GitHub shows that the iPhone reads an eBraille book as the Mac does.
+  Their helpers are listed beside them in `project.yml`: `EBrailleFixtures`, `DAISYPackageFixtures`, and `PublicationFolderFixtures`.
+  None of the four is fenced.
+  Each test makes its book from invented words and braille the app's own forward translation wrote.
+- `EBrailleMacTableRefusalTests` (4 tests) is the iPhone's own, since `PhoneImportRefusal.refuseMacBrailleTable(_:)` exists only on iOS.
+  - A book that names no braille system is read with the Braille setting's table.
+    When that is a table only the Mac ships, the import is refused in the iPhone's words, which name the book and the table's file and say to add it on a Mac, and nothing is left in the library.
+    The Mac's own sentences about "this Mac" must not appear.
+  - A book that names its own braille system is read with that table, whatever the setting.
+  - A book read again (`BrailleBookReader.markdown`, `EBrailleReader.parse`) with a Mac-only table is refused the same way, with or without a recorded liblouis version; the sentence with no file name begins "This file".
+  - A Mac table whose file name the iPhone's pack has is read as the pack's table, and gives the same text as that table by its own name.
+- The refusal itself and the iPhone's pack are described under [The eBraille reader](../architecture/state/imports-ebraille.md#the-ebraille-reader).
+
 ## Type-checking and planning shared files
 <!-- id: shared-tests-type-checks-planner; keys: census, typecheck-ios-tests, typecheck-tests-census, planner, SECONDS_PER_TEST; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/ios_ui_tests.py -->
 
