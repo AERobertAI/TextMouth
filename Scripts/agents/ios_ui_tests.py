@@ -69,15 +69,18 @@ TEST_METHOD = re.compile(r"^[ \t]*" + _BEFORE + r"func\s+(test[A-Za-z0-9_]*)\s*\
 
 
 # What would make sound or use a microphone, in three groups, so a unit test of either bundle may name none of them:
-# - the audio frameworks by name (_FRAMEWORKS: MusicDevice, Audio Toolbox's instruments, since TL60) and the app's render
-#   engine (`AudioEngineService`), which a file with an allowance (ALLOWANCES, below) may name when its allowance lists them;
+# - the audio frameworks by name (_FRAMEWORKS: MusicDevice, Audio Toolbox's instruments, since TL60; AVFAudio, where
+#   AVFoundation's players, engine, session, and synthesizer are declared, and AVKit, which brings all of AVFoundation in,
+#   since fu49bcheck) and the app's render engine (`AudioEngineService`), which a file with an allowance (ALLOWANCES,
+#   below) may name when its allowance lists them;
 # - what plays, records, or opens the microphone (_NEVER), which no file may name, whatever its allowance:
 #   - Apple's players, audio engines and their nodes, audio session, recorders, and capture (the microphone and camera);
 #   - Audio Toolbox's and Core Audio's calls and types that start sound. TL60 found seven that a file with an allowance
 #     could name (AudioQueueStart, AudioServicesPlaySystemSound, AudioOutputUnitStart, MusicPlayerStart,
 #     AVSampleBufferAudioRenderer, AVMIDIPlayer, AVCaptureSession); their siblings AudioServicesPlayAlertSound,
 #     AudioDeviceStart, AUGraphStart, and every AVCapture type are refused with them;
-#   - the speech recognizer (`import Speech` uses the microphone's permission);
+#   - the speech recognizer (`import Speech` uses the microphone's permission), however the import is spaced and whatever
+#     kind of declaration it names (`import class Speech.SFSpeechRecognizer`);
 #   - the app's own ways in, which `@testable import TextMouth` exposes: its speech engine and service, its audio session,
 #     its models, and its audio engine's graph;
 # - calls that start sound, which no file may make either: `togglePlay()`, `playOrResume()`, `playSelection()`, `playAudioChapter()`,
@@ -107,11 +110,11 @@ _SOUND_CALLS = (
 )
 # The frameworks, and the app's render engine. They come first in SOUND_PATTERN, so that a name both groups hold is reported
 # by its framework (`AVAudio` for AVAudioPlayer).
-_FRAMEWORKS = r"AVFoundation|AVAudio|AVSpeech|AudioToolbox|AudioUnit|CoreAudio|MediaPlayer|MusicDevice|AudioEngine"
+_FRAMEWORKS = r"AVFoundation|AVFAudio|AVKit|AVAudio|AVSpeech|AudioToolbox|AudioUnit|CoreAudio|MediaPlayer|MusicDevice|AudioEngine"
 _NEVER = (
     r"AVPlayer|AVQueuePlayer|AVAudioPlayer|AVAudioEngine|AVAudio\w*Node|AVAudioSession|AVAudioRecorder|AVCapture\w*|"
     r"AVMIDIPlayer|AVSampleBufferAudioRenderer|AudioQueueStart|AudioServicesPlay\w*|AudioOutputUnitStart|AudioDeviceStart|"
-    r"AUGraphStart|MusicPlayerStart|import Speech|"
+    r"AUGraphStart|MusicPlayerStart|\bimport\s+(?:\w+\s+)?Speech\b|"
     r"SpeechEngine|SpeechService|PhoneAudioSession|PhoneAppModel|ReaderViewModel|prepareGraph|" + _SOUND_CALLS
 )
 # The whole rule, which reads every file no allowance names.

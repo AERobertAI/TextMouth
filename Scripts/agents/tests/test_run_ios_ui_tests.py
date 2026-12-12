@@ -1356,6 +1356,22 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
                       "DispatchQueue.main.async { continuation.resume () }"):
             self.assertEqual(self.sound(f"func testA() {{\n    {quiet} }}\n}}\n"), "", quiet)
 
+    def test_avfaudio_avkit_and_the_speech_recognizer_in_any_import_form_fail_every_file(self):
+        """fu49bcheck's finding: `import AVFAudio` (where AVFoundation's players, engine, session, and synthesizer are
+        declared) and `import AVKit` (which brings all of AVFoundation in) passed a file no allowance names, and the speech
+        recognizer was read only as `import Speech` with one space, so another spacing or an import of one declaration
+        passed every file. Each now fails a file no allowance names, and the pitch tests' reader, whose list holds none."""
+        reader = self.PITCH_READER.read_text(encoding="utf-8")
+        for line, found in (("import AVFAudio", "AVFAudio"), ("@preconcurrency import AVKit", "AVKit"),
+                            ("import  Speech", "import  Speech"), ("import\tSpeech", "import\tSpeech"),
+                            ("import class Speech.SFSpeechRecognizer", "import class Speech"),
+                            ("@preconcurrency import struct Speech.SpeechTranscriber", "import struct Speech")):
+            self.assertEqual(self.sound(f"{line}\n"), found, line)
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(f"{line}\n{reader}", self.PITCH_READER.name), found, line)
+        for quiet in ("@testable import TextMouth\nlet request = SpeechRenderRequest(text: \"Ready.\", voice: nil)\n",
+                      "import TextMouthBase\n"):
+            self.assertEqual(self.sound(quiet), "", quiet)
+
 
 class SettingUpTheSimulatorTests(unittest.TestCase):
     """ready_simulator with a stand-in for simctl: what it asks of the tool, in order, and what it does when a step fails."""
