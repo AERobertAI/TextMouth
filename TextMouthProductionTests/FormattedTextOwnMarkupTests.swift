@@ -135,7 +135,8 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
           describedAlt: byId('described').getAttribute('alt'),
           noteLabel: byId('ref1').getAttribute('aria-label'),
           nextLabel: byId('next').getAttribute('aria-label'),
-          waits: document.querySelectorAll('#tm-wait').length
+          waits: document.querySelectorAll('#tm-wait').length,
+          viewports: Array.from(document.querySelectorAll('meta[name=viewport]')).map((m) => m.getAttribute('content'))
         };
         """) as? [String: Any] ?? [:]
         XCTAssertEqual(facts["visibility"] as? String, "visible")
@@ -148,6 +149,8 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertEqual(facts["noteLabel"] as? String, "Footnote 1")
         XCTAssertNil(facts["nextLabel"] as? String, "a link that is no footnote's keeps its own words")
         XCTAssertEqual(facts["waits"] as? Int, 0)
+        // The iPhone would otherwise lay the document out 980 pixels wide.
+        XCTAssertEqual(facts["viewports"] as? [String], [FormattedTextScript.viewport])
 
         let state = await host.coordinator.scriptState()
         XCTAssertEqual(state["blocks"] as? Int, alignment.blocks.count)

@@ -112,18 +112,30 @@ enum FormattedTextScript {
     /// sight until its words are lined up (`waitSource`).
     static let waitID = "tm-wait" // l10n: no (an element id)
 
+    /// The viewport every page names: as wide as the screen, at its own
+    /// scale. The iPhone lays a page that names none out 980 pixels wide
+    /// and shrinks it to fit, so its text would show at about 40% of its
+    /// size. (The Mac ignores it.)
+    static let viewport = "width=device-width, initial-scale=1" // l10n: no (markup)
+
     /// A second script, run as a book's own document starts to load: it
     /// keeps the document out of sight, and so out of VoiceOver's reach,
-    /// until `setupAligned` has lined its words up and named its pictures.
-    /// A page TextMouth wrote (any address outside `/own/`) is left alone.
+    /// until `setupAligned` has lined its words up and named its pictures,
+    /// and it names TextMouth's `viewport`, which a book's document seldom
+    /// names (one the document names comes later and wins). A page
+    /// TextMouth wrote (any address outside `/own/`) is left alone.
     static let waitSource = #"""
     (function () {
       'use strict';
       if (location.pathname.indexOf('/own/') !== 0 || !document.documentElement) { return; }
-      const style = document.createElementNS('http://www.w3.org/1999/xhtml', 'style');
+      const xhtml = 'http://www.w3.org/1999/xhtml';
+      const style = document.createElementNS(xhtml, 'style');
       style.id = 'tm-wait';
       style.textContent = 'html{visibility:hidden!important}';
-      document.documentElement.appendChild(style);
+      const viewport = document.createElementNS(xhtml, 'meta');
+      viewport.setAttribute('name', 'viewport');
+      viewport.setAttribute('content', '\#(viewport)');
+      document.documentElement.append(style, viewport);
     })();
     """# // l10n: no (a script)
 
