@@ -14,7 +14,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - A new setting, Use the book's style, is on by default. Unchecked, the pages keep their pictures and tables in the system's font and colors.
 - TextMouth's own page still shows for a chapter whose words don't match the book's page closely enough, a chapter with no words such as a cover, a chapter over about 200,000 characters, and a page over 2 MB, missing, or only in iCloud.
 - In a DAISY book whose chapters share one page, a link to a place in another chapter does nothing.
-- On the iPhone too, since both apps share the page code: Use the book's style is a switch under Reading in Settings, and the book's text follows the iPhone's text size. Its tests of a book's own page run on the Mac, and nothing of it has been tried on a phone.
+- On the iPhone too, since both apps share the page code: Use the book's style is a switch under Reading in Settings, and the book's text follows the iPhone's text size.
 - See [A book's own pages in formatted text](reader-windows.md#a-books-own-pages-in-formatted-text) for the Mac and [the same on the iPhone](reader-on-iphone.md#a-books-own-pages-in-formatted-text).
   The setting is in [Formatted text: following the speech](settings.md#formatted-text-following-the-speech).
 
@@ -35,33 +35,30 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [A Kindle book chosen with its .apnx file](adding-books.md#a-kindle-book-chosen-with-its-apnx-file) and [Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books).
 
 ### A CAF audio book's chapters
-- The markers of a CAF audio file are listed as its book's chapters, as a WAVE or AIFF file's are. The audio editor's Save in place of a CAF book no longer warns that TextMouth doesn't read chapter markers back from CAF files.
+- A book whose audio is a CAF file lists the file's markers as its chapters, as a WAVE or AIFF book does. The audio editor's Save in place of a CAF book no longer warns that TextMouth doesn't read chapter markers back from CAF files.
 - A CAF file with more than 10,000 markers lists its first 10,000.
-- On the iPhone too, in its audio editor, since both apps share the marker reading and the editor's Save. The iPhone can't import a CAF file from outside, since iOS lets an app run no converter program: it says "Converting this kind of file isn't available on iPhone yet."
+- On the iPhone too, since both apps share the marker reading and the audio editor's Save.
 - See [Saving and exporting](editing-audio.md#saving-and-exporting).
 
 ### What the iPhone does, page by page
-- Seven pages now open with an On the iPhone section that says what the iPhone has of the page's subject, what it lacks, and why.
-  They are Book Information, Editing a book's text, Feed, episode, and article commands, and Downloading feed episodes and articles.
-  They are also Listening on, feed settings, and transcripts, The Library window, and Transcribing an audiobook.
+- Seven pages now open with a section, On the iPhone, that says what the iPhone has of the page's subject, what it lacks, and why: Book Information; Editing a book's text; Feed, episode, and article commands; Downloading feed episodes and articles; Listening on, feed settings, and transcripts; The Library window; and Transcribing an audiobook.
 - Other pages say in a line or two where the iPhone differs.
 - This changes the documentation only, which both apps share.
 - See [On the iPhone](book-information.md#on-the-iphone) in Book Information, and the same section of each page named above.
 
 ### Fixes
 - While formatted text follows the speech, VoiceOver no longer says "Current location" at each paragraph, about every 6 seconds. It says it once when you pause the book, and nothing while the book plays.
-- On the iPhone too, which is where VoiceOver was heard saying it, since both apps share the page that marks the paragraph being spoken.
-  Whether the Mac's VoiceOver said it was never heard.
+- On the iPhone too, since both apps share the page that marks the paragraph being spoken.
   See [Following the speech, and a long chapter's parts](reader-on-iphone.md#following-the-speech-and-a-long-chapters-parts).
 - An audiobook's time left counts at the speed it will play at, its own or else Default audio speed, as in "40 minutes left" for an hour of audio at 1.5 times; before, it counted at 1 times.
   The Library's rows, the Continue button, the summary line, and Speak Info all say it, in the Library and in a reader.
-- On the iPhone too: the Library's rows, its Continue row, and its summary count the same way, and a new default changes the list when you go back to it. The iPhone has no Speak Info. See [Audiobooks](settings.md#audiobooks).
+- On the iPhone too: the Library's rows, its Continue row, and its summary count the same way, and a change to Default audio speed shows in them when you go back to the Library. See [Audiobooks](settings.md#audiobooks).
 - A sync folder whose files stay busy too long is now said to be busy, not "not downloaded": "Files in the sync folder stayed busy too long, so TextMouth stopped waiting for them." The Sync status says it, as does Set Up or Join, and a book's download from the folder.
 - On the iPhone too, since both apps share the sync code. See [The status line](syncing-your-library.md#the-status-line).
 - A ZIP that records one of its files as 2^63 bytes or more is refused, as past a limit or as damaged, and no longer crashes TextMouth.
-  Two cases still can: a ZIP that records a file's start that far into the archive, and Book Information's save with "Also write to the library's copy of the EPUB file" checked, for a crafted EPUB.
+  Two cases still can: a ZIP that records a file's start that far into the archive, and, on the Mac, Book Information's save with "Also write to the library's copy of the EPUB file" checked, for a crafted EPUB.
   Both wait for an update of TextMouth's ZIP library.
-- On the iPhone too, since both apps share the ZIP readers. The Book Information save is the Mac's alone, since the iPhone saves an EPUB's details to the library only. See [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
+- On the iPhone too, since both apps share the ZIP readers. See [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
 
 ## 0.6.7 (December 10, 2026)
 
