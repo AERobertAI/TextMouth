@@ -114,6 +114,14 @@ Nothing about speech is kept here, so changing substitution rules or speech sett
 A book's file is removed a day after the book was last opened, at once when its text is extracted again or the book is deleted, and whenever its content.md or title changes or a new version of TextMouth is installed.
 Time Machine leaves it out of backups, and macOS may empty it when the disk runs low; the next open simply reads the book again.
 
+## Formatted Documents cache
+<!-- id: formatted-documents-cache; keys: formatted text, EPUB chapters, chapter map, FormattedDocumentMapCache, Time Machine; src: TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+~/Library/Caches/com.textmouth.TextMouth/Formatted Documents: for each EPUB shown as formatted text, a small file that pairs the book's chapters with its own pages, so the whole book is read for that only once (see [Reader windows](reader-windows.md#a-books-own-pages-in-formatted-text)).
+A file serves only while the book's file has the size and date it was made for, and is made again when the book changes.
+One unused for 30 days is removed when another is made.
+Time Machine leaves it out of backups, and macOS may empty it when the disk runs low; the next formatted view of the book makes its file again.
+
 ## Braille Tables cache
 <!-- id: braille-tables-cache; keys: braille tables, liblouis, unpacked tables, Caches, Time Machine; src: TextMouth/Parsers/BrailleTableUnpacker.swift, TextMouth/Models/CloudStorageContract.swift -->
 
