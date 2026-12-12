@@ -26,8 +26,8 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - When you leave TextMouth during the naming, because the phone locks or another app comes forward, the naming stops and the book is imported with its own chapter names.
   When the import ends, VoiceOver says that the naming stopped when TextMouth left the screen, which you may not hear, since TextMouth is usually still away by then.
 - This is the iPhone's half of the Mac's naming from 0.6.7, and both apps now share the naming code. 0.6.7's line that the iPhone doesn't name chapters yet is no longer true.
-- See [Naming chapters at import](transcribing.md#naming-chapters-at-import), [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings),
-  [What VoiceOver hears](import-progress-and-errors.md#what-voiceover-hears), and [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip).
+- See [Naming chapters at import](transcribing.md#naming-chapters-at-import) and [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings).
+  See also [What VoiceOver hears](import-progress-and-errors.md#what-voiceover-hears) and [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip).
 
 ### Kindle page numbers
 - A Kindle book imported with its .apnx file, the file that holds its printed page numbers, has those pages, and Go to Page uses them. A .mobi, .prc, .azw, or .azw3 book can have one. A KF8 book's own page breaks then stop counting as pages.

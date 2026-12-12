@@ -24,7 +24,7 @@ The part shown always holds the reading position, keeps whole paragraphs where i
 The area doesn't scroll to the reading position, so in a long chapter the text begins up to about 10,000 characters before it.
 
 ## Formatted text, and Show Text As
-<!-- id: reader-formatted-text; keys: Show Text As, Option-Command-R, Control-Tab, Go to Spoken Passage, View menu, Hidden, web view, can't be shown; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift; status: planned; issues: FR78 -->
+<!-- id: reader-formatted-text; keys: Show Text As, Option-Command-R, Control-Tab, Go to Spoken Passage, View menu, Hidden, web view, can't be shown; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift; status: planned; issues: FR95 -->
 
 Book content can show the chapter as a page that keeps its paragraphs, headings, and page breaks, and the lists, tables, emphasis, code, quotations, and checklists of its Markdown, in place of the plain text.
 VoiceOver reads it as a web area named Book content, one element to a paragraph, with the headings on its rotor; a page break reads as "Page 12, page break".
@@ -57,7 +57,7 @@ The choice is kept on this Mac, and config.json doesn't carry it.
 - If the page can't be shown, the view says "Formatted text can't be shown." and Plain Text shows the book as before.
   If its highlight can't follow the speech in a chapter, it says "Formatted text can't follow the speech in this chapter." and the book goes on playing.
 
-Limits today (FR78):
+Limits today:
 - Control-Tab into the plain text moves VoiceOver only: with VoiceOver off, it does nothing there, since the Tab key never stops on the plain text.
 - A setting for how much of the book the page shows comes later.
 - A switch of Show Text As, Control-Tab, or Go to Spoken Passage made while the page is still loading puts the keyboard in the text when the page is ready, unless you have moved on in between: with Control-Tab to the playback controls, to another window, or to a view outside the text.
@@ -148,7 +148,7 @@ Limits today (FU46):
 - Where VoiceOver lands after Cancel is not known on a Mac; on the iPhone it is back in the text, on the word before the link.
 
 ## A book's own pages in formatted text
-<!-- id: reader-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, EPUB, DAISY, web archive, Picture; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift; status: incomplete; issues: FR78 -->
+<!-- id: reader-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, EPUB, DAISY, web archive, Picture; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift; status: incomplete; issues: FU55 -->
 
 For an EPUB, an HTML book, a DAISY 2.02 book, or a web archive, formatted text shows each chapter as the book's own page when it can: its pictures, tables, math, and footnote links, in the publisher's fonts, colors, and layout.
 The words read aloud are the same as in plain text, and the highlight follows them on the book's own words.
@@ -171,7 +171,7 @@ TextMouth's own page of the chapter shows instead, with nothing said, when:
 - a web archive holds a page of plain text.
 A DAISY 3 book, a braille book, and every other format show TextMouth's own page, as before.
 
-Limits today (FR78):
+Limits today (FU55):
 - In a book whose chapters share one page, such as an HTML book, a web archive of several chapters, or a DAISY 2.02 book, a link to a place in another chapter, such as a footnote at the end of the book, does nothing.
 - The first time an EPUB is shown this way, TextMouth reads the whole book to pair its chapters with its pages, as an import does, and keeps the pairing in the Caches folder (see [Folders of this Mac's own](this-macs-folders.md#formatted-documents-cache)).
 - VoiceOver has not been heard in a book's own page.
