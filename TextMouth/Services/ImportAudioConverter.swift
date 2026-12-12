@@ -824,24 +824,27 @@ enum ImportAudioConverter {
     /// converted; the UUID makes it unique, and `removeLeftovers(in:)` finds
     /// it by `temporarySuffix`.
     static func temporaryURL(beside source: URL) -> URL {
-        source.deletingLastPathComponent()
-            .appendingPathComponent(".\(UUID().uuidString)\(temporarySuffix)")
+        hiddenURL(beside: source, endingWith: temporarySuffix)
     }
 
     /// The hidden name of the stereo PCM file that step 1 of a downmix
     /// writes: ".<UUID>.audio-downmix.caf", beside `source` for the same
     /// reason as `temporaryURL(beside:)`.
     static func downmixURL(beside source: URL) -> URL {
-        source.deletingLastPathComponent()
-            .appendingPathComponent(".\(UUID().uuidString)\(downmixSuffix)")
+        hiddenURL(beside: source, endingWith: downmixSuffix)
     }
 
     /// The hidden name of the copy of `source` that FFmpeg reads in its
     /// place: ".<UUID>.audio-readable.caf", beside `source`, on its volume,
     /// where the copy is a clone.
     static func readableCopyURL(beside source: URL) -> URL {
-        source.deletingLastPathComponent()
-            .appendingPathComponent(".\(UUID().uuidString)\(readableCopySuffix)")
+        hiddenURL(beside: source, endingWith: readableCopySuffix)
+    }
+
+    /// ".<UUID><suffix>" beside `source`: the form of each hidden name above,
+    /// whose suffix `isTemporaryName(_:)` knows.
+    private static func hiddenURL(beside source: URL, endingWith suffix: String) -> URL {
+        source.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)\(suffix)")
     }
 
     /// Converts `source`, a file the import converts, to AAC or Apple
