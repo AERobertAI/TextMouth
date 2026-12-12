@@ -5,9 +5,9 @@ import TextMouthFeeds
 // MARK: - The Folder's File Work, Shared by Both Platforms (FR43)
 
 /// What both platforms' folder accesses do alike (the Mac's `PlainSyncFolderAccess` and the iPhone's): files
-/// staged whole under a hidden name and moved in, reads and copies through `NSFileCoordinator` on a queue and
-/// cancelled at a limit, the wait for a file to download, the upload rule, and the sweep of leftovers. One
-/// copy, so the two never differ (R2, R4).
+/// staged whole under a hidden name and moved in, reads and copies through `NSFileCoordinator`, each on a thread
+/// of its own at its caller's QoS and cancelled at a limit as `.folderBusy` (B54), the wait for a file to
+/// download, the upload rule, and the sweep of leftovers. One copy, so the two never differ (R2, R4).
 enum SyncFolderIO {
     // MARK: Where a folder has gone
 
@@ -103,9 +103,13 @@ enum SyncFolderIO {
         /// download. A body that has begun is changing the file already, so its outcome is waited for one more
         /// limit, then given up the same way.
         func result(within limit: TimeInterval) throws -> T {
-            if endSignal.wait(timeout: .now() + limit) == .timedOut, giveUpUnlessBegun() || endSignal.wait(timeout: .now() + limit) == .timedOut {
-                coordinator.cancel()
-                throw SyncProblem.folderBusy
+            if endSignal.wait(timeout: .now() + limit) == .timedOut {
+                // Not begun: given up now. Begun: one more limit for the body to end.
+                let gaveUp = giveUpUnlessBegun()
+                if gaveUp || endSignal.wait(timeout: .now() + limit) == .timedOut {
+                    coordinator.cancel()
+                    throw SyncProblem.folderBusy
+                }
             }
             guard case .ended(let result) = stage.withLock({ $0 }) else { throw SyncProblem.folderBusy }
             return try result.get()

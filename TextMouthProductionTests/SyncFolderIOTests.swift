@@ -58,6 +58,43 @@ final class SyncFolderIOTests: XCTestCase {
         XCTAssertFalse(ran.withLock { $0 }, "the body ran after its caller had been told the folder was busy")
     }
 
+    /// A body that began before its caller's limit is changing the file already, so its caller waits one more limit
+    /// for it and gets what it returns: never `.folderBusy` for a write that then lands (B54). The body here outlasts
+    /// the first limit by half of it, and ends half a limit before the second.
+    func testABodyThatBeganBeforeItsLimitIsWaitedFor() throws {
+        let file = URL(fileURLWithPath: "/Users/reader/TextMouth Sync/slow.json")
+        let started = ContinuousClock.now
+        let value = try SyncFolderIO.run(within: 1, at: file, { _ in
+            Thread.sleep(forTimeInterval: 1.5)
+            return 7
+        }) { _, _, accessor in accessor(file) }
+        XCTAssertEqual(value, 7)
+        XCTAssertGreaterThanOrEqual(started.duration(to: ContinuousClock.now), .seconds(1), "the body outlasted the first limit")
+    }
+
+    /// A body still going a limit after its caller's limit ran out is given up as busy, so no caller waits for ever;
+    /// the body, let go afterwards, ends by itself, and what it returns reaches no one.
+    func testABodyStillGoingAfterASecondLimitIsGivenUpAsBusy() throws {
+        let file = URL(fileURLWithPath: "/Users/reader/TextMouth Sync/stuck.json")
+        let release = DispatchSemaphore(value: 0)
+        let ended = DispatchSemaphore(value: 0)
+        let started = ContinuousClock.now
+        XCTAssertThrowsError(try SyncFolderIO.run(within: 0.3, at: file, { _ in
+            _ = release.wait(timeout: .now() + 10)
+            return 1
+        }) { _, _, accessor in
+            accessor(file)
+            ended.signal()
+        }) { error in
+            XCTAssertEqual(error as? SyncProblem, .folderBusy)
+        }
+        let took = started.duration(to: ContinuousClock.now)
+        XCTAssertGreaterThanOrEqual(took, .milliseconds(550), "the body had its second limit")
+        XCTAssertLessThan(took, .seconds(5), "and no more")
+        release.signal()
+        XCTAssertEqual(ended.wait(timeout: .now() + 10), .success, "the body ended once let go")
+    }
+
     /// A coordinated call begins at once even while the process's shared pool of GCD threads is full, as a busy test
     /// host's was (B54): until the fix every call waited in that pool, at utility QoS, and on GitHub's iPhone
     /// simulator one began 53 seconds late. The pool is filled with blocks that wait on a gate, as many as the kernel

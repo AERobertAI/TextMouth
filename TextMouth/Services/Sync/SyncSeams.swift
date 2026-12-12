@@ -16,7 +16,7 @@ protocol SyncFolderAccess: Sendable {
     /// Lists a folder without downloading anything.
     func list(_ folder: URL) throws -> [SyncFolderItem]
     /// Reads `file`: `.offline` at once, `.notDownloaded` when its download stalls for the limit, `.folderBusy` when its
-    /// coordinated read does not begin within it.
+    /// coordinated read does not begin within it (or, begun, has not ended a limit later).
     func read(_ file: URL, within limit: Duration) async throws -> Data
     /// Writes `data` staged and coordinated.
     func write(_ data: Data, to file: URL, replacing: Bool) throws
