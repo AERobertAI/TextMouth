@@ -8,7 +8,7 @@ A golden records the file's format, title, author, chapter and word counts, the 
 The test takes about 1 second.
 
 ## Recording new goldens
-<!-- id: recording-new-goldens; keys: re-record, update goldens, record goldens, heavy lock; src: Scripts/test/update-goldens.sh, Scripts/test/run-area.py, Scripts/agents/heavy_lock.py, TextMouthProductionTests/DocumentGoldenTests.swift -->
+<!-- id: recording-new-goldens; keys: re-record, update goldens, record goldens, heavy lock; src: Scripts/test/update-goldens.sh, Scripts/test/run-area.py, Scripts/agents/heavy_lock.py, Scripts/agents/runner_goldens.py, Scripts/agents/run-on-runner.py, TextMouthProductionTests/DocumentGoldenTests.swift -->
 
 `Scripts/test/update-goldens.sh` records new goldens after a deliberate change to what a parser, the text pipeline, or heading detection produces.
 It runs `DocumentGoldenTests` alone with `TEXTMOUTH_UPDATE_GOLDENS=1`, which writes the goldens into the source tree instead of comparing, and then lists the goldens that changed.
@@ -16,13 +16,26 @@ Review the diff of `TestData/golden` and commit it with the change it records; a
 The two large optional DAISY books are never recorded.
 The script builds, through `run-area.py`, and neither takes the machine-wide heavy-work lock (`Scripts/agents/heavy_lock.py`; see [The heavy-work lock](heavy-work-lock.md)), which only the build train and the iOS type-checks take for themselves.
 So run it under the lock: import `heavy_lock.py` by path (`python3 -I` leaves a script's own folder out of `sys.path`) and run the script inside `with held(owner, wait_seconds):`, so that it does not build beside a train or another build.
+GitHub's runner can record them too, which is how the macOS-dependent goldens are made on its macOS (the Mac may not match it):
+1. Send a request by hand with `github_run.py`, as one shard, with `"update_goldens": true`, `"no_skips": true` (so the two macOS-dependent tests run), and the class `DocumentGoldenTests`.
+   `run-on-runner.py` then gives the test host `TEXTMOUTH_UPDATE_GOLDENS=1`, which writes the goldens into the runner's own checkout, and prints every golden of `TestData/golden` into the run's `run.log` (`Scripts/agents/runner_goldens.py`).
+   The runner's checkout is gone when the job ends and nothing writes into the repository's goldens.
+2. `python3 -I -B Scripts/agents/runner_goldens.py extract RUN_LOG FOLDER` writes them into a new folder.
+   It checks each golden's length and checksum, and writes nothing, naming each block it refused, when a block is cut off, mixed with other output, or wrong.
+3. Copy the files over `TestData/golden` and read `git diff`: the lines that changed are the ones to explain.
+   Q52's 32 files differed from their macOS 26.3 recordings in the `macOS:` line only.
 
 ## The PDF golden's macOS version
 <!-- id: pdf-golden-macos-version; keys: XCTSkip, isMacOSDependentFormatSample, skipped test, macOS major version, Vision OCR; src: TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/TextPipelineFixtures.swift -->
 
 A PDF's golden notes the macOS version it was recorded on, and its test skips on a Mac of another major version, since PDFKit and Vision change what they read with macOS.
-So do the goldens of the format samples in the pdf, rtf, rtfd, doc, dot, odt, ott, and wordml folders (`macOSDependentFormatSampleFolders`), recorded on macOS 26.3; the other format samples are compared on every Mac.
+So do the goldens of the format samples in the pdf, rtf, rtfd, doc, dot, odt, ott, and wordml folders (`macOSDependentFormatSampleFolders`); the other format samples are compared on every Mac.
 The list still names the folders other than pdf, though TextMouth's own readers now read nearly all of their samples.
+All 32 of these goldens (2 PDFs and 30 samples) were recorded on macOS 27.0 (GitHub's runner, 27.0.1), the line `macOS: 27.0`; they match on a macOS 27 Mac and skip on any other major version.
+The comparison is by major version only, so this Mac (27.2.1) and the runner share them.
+Recorded again from macOS 26.3, they differed in that line alone, so nothing changed in what the system's readers return across the two.
+A difference between 27.0 and 27.2 in a PDF's text would fail the PDF test on one of the two machines, since a golden holds one recording (Vision's recognition does differ between them, as Tests left out in [Tests on GitHub Actions](testing-github.md) says).
+Whether this Mac's 27.2.1 matches the 27.0 recordings is shown by `make check` here, not yet checked.
 
 ## Format samples with goldens
 <!-- id: format-samples-goldens; keys: formatSamplesPrefix, formatSampleGoldenName, samples folder, sample list; src: TextMouthProductionTests/TextPipelineFixtures.swift, TextMouthProductionTests/ODTTestSupport.swift, TextMouthProductionTests/DocumentGoldenTests.swift, TextMouthProductionTests/RTFTextutilComparisonTests.swift, TextMouthModuleTests/DOCXRealFileTests.swift, TextMouthModuleTests/WordDocumentReaderTests.swift, TextMouthProductionTests/WordDocumentComparisonTests.swift, TextMouthProductionTests/ODTTextutilComparisonTests.swift, Scripts/test/update-goldens.sh -->

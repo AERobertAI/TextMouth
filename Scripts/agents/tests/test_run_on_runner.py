@@ -202,6 +202,14 @@ class GateRulesTests(RunnerTestCase):
             with self.subTest(request=request):
                 self.assertNotIn(name, runner.runner_environment(request))
 
+    def test_the_goldens_are_recorded_only_when_the_request_asks_for_it(self):
+        name = "TEST_RUNNER_TEXTMOUTH_UPDATE_GOLDENS"
+        self.assertEqual(runner.runner_environment({"update_goldens": True})[name], "1")
+        # Only a real true asks: a word or a number (or nothing) leaves DocumentGoldenTests comparing.
+        for request in ({}, {"update_goldens": False}, {"update_goldens": "true"}, {"update_goldens": 1}):
+            with self.subTest(request=request):
+                self.assertNotIn(name, runner.runner_environment(request))
+
     def test_the_runner_hands_the_test_host_its_time_scale_and_a_request_may_change_it(self):
         name = "TEST_RUNNER_TEXTMOUTH_TEST_TIME_SCALE"
         self.assertEqual(runner.runner_environment({})[name], str(runner.RUNNER_TIME_SCALE))
