@@ -1641,6 +1641,7 @@ targets:
       - TextMouthProductionTests/FolderSafetyTests.swift
       - TextMouthProductionTests/FormatSampleFiles.swift
       - TextMouthProductionTests/FormatSampleFixtures.swift
+      - TextMouthProductionTests/FormattedTextFollowTests.swift
       - TextMouthProductionTests/HTMLExportWriterTests.swift
       - TextMouthProductionTests/HostedTestIsolationSupport.swift
       - TextMouthProductionTests/IOSInfoPlistTests.swift
