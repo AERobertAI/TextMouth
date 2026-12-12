@@ -311,7 +311,13 @@ final class FormattedBookSourceTests: XCTestCase {
                 "WebResourceData": html, "WebResourceMIMEType": "text/html",
                 "WebResourceTextEncodingName": "UTF-8", "WebResourceURL": "https://example.com/a/page",
             ],
-            "WebSubresources": [["WebResourceData": Fixtures.dot, "WebResourceURL": "https://example.com/dot.png"]],
+            "WebSubresources": [
+                ["WebResourceData": Fixtures.dot, "WebResourceURL": "https://example.com/dot.png", "WebResourceMIMEType": "image/png"],
+                ["WebResourceData": Data("alert(1)".utf8), "WebResourceURL": "https://example.com/a.js",
+                 "WebResourceMIMEType": "text/javascript"],
+                ["WebResourceData": Data("p{color:red}".utf8), "WebResourceURL": "https://example.com/a.css",
+                 "WebResourceMIMEType": "text/css; charset=utf-8"],
+            ],
         ]
         try PropertyListSerialization.data(fromPropertyList: archive, format: .binary, options: 0).write(to: file)
         let files = FormattedBookFiles(source: FormattedBookSource(kind: .webArchive, fileURL: file), maps: try mapCache())
@@ -322,6 +328,23 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(page, FormattedBookFiles.Resource(data: html, contentType: "text/html; charset=UTF-8"))
         let other = await refusal { try await files.resource(at: "dot.png") }
         XCTAssertEqual(other, .noSuchFile)
+
+        // Its pictures and style sheets are served by number, and its script is not kept at all.
+        let kept = await files.webArchiveFiles()
+        XCTAssertEqual(kept, FormattedBookFiles.WebFiles(
+            base: "https://example.com/a/page", addresses: ["https://example.com/dot.png", "https://example.com/a.css"]
+        ))
+        let picture = try await files.resource(at: "web/0")
+        XCTAssertEqual(picture, FormattedBookFiles.Resource(data: Fixtures.dot, contentType: "image/png"))
+        let sheet = try await files.resource(at: "web/1")
+        XCTAssertEqual(sheet.contentType, "text/css")
+        for path in ["web/2", "web/-1", "web/x", "web/"] {
+            let refused = await refusal { try await files.resource(at: path) }
+            XCTAssertEqual(refused, .noSuchFile, path)
+        }
+        XCTAssertNil(FormattedBookFiles.webFileType("text/html"))
+        XCTAssertNil(FormattedBookFiles.webFileType(nil))
+        XCTAssertEqual(FormattedBookFiles.webFileType("IMAGE/SVG+XML"), "image/svg+xml")
     }
 
     // MARK: - The Books of TestData

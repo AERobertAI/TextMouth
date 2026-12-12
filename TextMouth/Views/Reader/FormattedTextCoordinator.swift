@@ -258,6 +258,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// for a page TextMouth wrote.
     private(set) var ownPage: OwnPage?
 
+    /// Where the pictures and style sheets of the web archive shown were
+    /// saved from, which its page's script asks the book for by number;
+    /// nil for any other book.
+    private var ownWebFiles: FormattedBookFiles.WebFiles?
+
     /// How the own document shown lined up with its chapter's reading
     /// text; nil for a page TextMouth wrote, and until the words are lined
     /// up.
@@ -803,6 +808,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                     self.refuseOwnPage(why: "document") // l10n: no (a log line's word)
                     return
                 }
+                let webFiles = await own.files.webArchiveFiles()
+                guard generation == self.generation else { return }
+                self.ownWebFiles = webFiles
                 let usesBookStyle = own.usesBookStyle()
                 self.ownPage = OwnPage(path: document.path, isShared: document.isShared, usesBookStyle: usesBookStyle)
                 self.schemeHandler.documentPath = document.path
@@ -850,6 +858,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         let generation = generation
         let text = shownText
         let options: [String: Any] = [
+            // A web archive's own pictures and style sheets, by number.
+            "base": ownWebFiles?.base ?? "", // l10n: no (script)
+            "resources": ownWebFiles?.addresses ?? [], // l10n: no (script)
             "style": ownPage.usesBookStyle, // l10n: no (script)
             "css": FormattedTextScript.ownStyleSheet(usesBookStyle: ownPage.usesBookStyle), // l10n: no (script)
             "name": labels.contentName, // l10n: no (script)

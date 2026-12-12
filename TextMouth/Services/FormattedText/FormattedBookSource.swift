@@ -226,6 +226,27 @@ actor FormattedBookFiles {
     /// The name a web archive's main page is served under.
     static let webPageName = "page.html" // l10n: no (a file name)
 
+    /// What begins the path of a web archive's picture or style sheet,
+    /// before its number among those the archive holds.
+    static let webFilePrefix = "web/" // l10n: no (a path)
+
+    /// The most bytes of a web archive's pictures and style sheets that
+    /// are kept for its page: 32 MB (an estimate, for the iPhone's
+    /// memory). The files past it are not served, and their places in the
+    /// page stay empty.
+    static let maximumWebFileBytes = 32_000_000
+
+    /// A web archive's pictures and style sheets, as its page's script
+    /// needs them: the address the page was saved from, which the page's
+    /// own addresses are relative to, and the address each file was saved
+    /// from, in the order of their numbers.
+    struct WebFiles: Equatable, Sendable {
+        /// The address the main page was saved from.
+        var base: String
+        /// The address each kept file was saved from.
+        var addresses: [String]
+    }
+
     /// The book.
     let source: FormattedBookSource
     /// Where the chapter-to-document maps are kept.
@@ -236,6 +257,10 @@ actor FormattedBookFiles {
     private var provider: (any DAISYFileProvider)??
     /// A web archive's main page, once read.
     private var webPage: Resource??
+    /// A web archive's pictures and style sheets, by number, read with its
+    /// main page, and where each was saved from.
+    private var webFiles: [Resource] = []
+    private var webAddresses = WebFiles(base: "", addresses: [])
     /// The document of each chapter, once found, for a book of the number
     /// of chapters it was found for; `paths` nil is a book with no map.
     private var map: (chapterCount: Int, paths: [String]?)?
@@ -346,8 +371,12 @@ actor FormattedBookFiles {
             guard path == source.fileURL.lastPathComponent else { throw Refusal.noSuchFile }
             return resource(path, try DocumentByteLimit.contents(of: source.fileURL))
         case .webArchive:
-            guard path == Self.webPageName, let page = openedWebPage() else { throw Refusal.noSuchFile }
-            return page
+            guard let page = openedWebPage() else { throw Refusal.noSuchFile }
+            if path == Self.webPageName { return page }
+            // A picture or a style sheet of the archive, by its number.
+            guard path.hasPrefix(Self.webFilePrefix), let number = Int(path.dropFirst(Self.webFilePrefix.count)),
+                  webFiles.indices.contains(number) else { throw Refusal.noSuchFile }
+            return webFiles[number]
         case .epub, .daisy:
             guard let provider = openedProvider() else { throw Refusal.noSuchFile }
             if let folder = provider as? DirectoryFileProvider {
@@ -410,9 +439,19 @@ actor FormattedBookFiles {
         return opened
     }
 
+    /// Where a web archive's pictures and style sheets were saved from;
+    /// nil for any other book, and for an archive that holds none.
+    func webArchiveFiles() -> WebFiles? {
+        guard source.kind == .webArchive, openedWebPage() != nil, !webAddresses.addresses.isEmpty else { return nil }
+        return webAddresses
+    }
+
     /// A web archive's main page, read at first use: its bytes as Safari
-    /// saved them, with the type and encoding the archive names. Nothing
-    /// else of the archive (its pictures, style sheets, frames) is read.
+    /// saved them, with the type and encoding the archive names. Its
+    /// pictures and style sheets are kept with it, up to
+    /// `maximumWebFileBytes`, each under the type the archive names;
+    /// nothing else of the archive (its scripts, its frames) is read, and
+    /// no address in it is ever fetched.
     private func openedWebPage() -> Resource? {
         if let webPage { return webPage }
         var page: Resource?
@@ -430,9 +469,30 @@ actor FormattedBookFiles {
                     ? FormattedBookSource.xhtmlType
                     : charset.map { "text/html; charset=\($0)" } ?? "text/html" // l10n: no (a MIME type)
             )
+            webAddresses.base = main["WebResourceURL"] as? String ?? "" // l10n: no (a property list's key)
+            var kept = 0
+            for file in root["WebSubresources"] as? [[String: Any]] ?? [] { // l10n: no (a property list's key)
+                guard let bytes = file["WebResourceData"] as? Data, // l10n: no (a property list's key)
+                      let address = file["WebResourceURL"] as? String, // l10n: no (a property list's key)
+                      let type = Self.webFileType(file["WebResourceMIMEType"] as? String), // l10n: no (a property list's key)
+                      kept + bytes.count <= Self.maximumWebFileBytes else { continue }
+                kept += bytes.count
+                webFiles.append(Resource(data: bytes, contentType: type))
+                webAddresses.addresses.append(address)
+            }
         }
         webPage = .some(page)
         return page
+    }
+
+    /// The content type a web archive's file of the type `written` is
+    /// served with, or nil for a file the page never shows: only a picture
+    /// or a style sheet is kept, under its type without parameters.
+    static func webFileType(_ written: String?) -> String? {
+        let type = (written ?? "").split(separator: ";").first.map {
+            $0.trimmingCharacters(in: .whitespaces).lowercased()
+        } ?? ""
+        return type.hasPrefix("image/") || type == "text/css" ? type : nil // l10n: no (MIME types)
     }
 }
 

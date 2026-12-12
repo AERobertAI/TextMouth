@@ -168,6 +168,10 @@ enum FormattedTextScript {
     ///   area (`options.name`), gives every picture a name (its own
     ///   description, or `options.picture`), and has a footnote's link say
     ///   what it is (`options.footnote`, with `%@` for the link's text).
+    ///   A web archive's pictures and style sheets, which Safari saved by
+    ///   the addresses in `options.resources`, are asked of the book by
+    ///   their numbers (`options.base` is the address the page was saved
+    ///   from).
     ///   It answers `{texts, blocks, links}`: each text node that holds a
     ///   letter or a digit, the number of the block element holding each,
     ///   and how many links the page has.
@@ -391,6 +395,38 @@ enum FormattedTextScript {
             if (element.id !== 'tm-wait') { element.remove(); }
           });
           document.querySelectorAll('[style]').forEach((element) => element.removeAttribute('style'));
+        }
+        // A web archive's own pictures and style sheets: Safari saved each
+        // by its address, and the page asks the book for it by its number.
+        // An address the archive does not hold is left as it is, and loads
+        // nothing.
+        if (options.resources && options.resources.length) {
+          const numbers = new Map();
+          const spelled = (value, base) => {
+            try { return new URL(value, base || undefined).href; } catch (error) { return null; }
+          };
+          options.resources.forEach((address, number) => {
+            const key = spelled(address);
+            if (key && !numbers.has(key)) { numbers.set(key, number); }
+          });
+          const own = (value) => {
+            const number = numbers.get(spelled(value, options.base));
+            return number === undefined ? null : 'textmouth-page://book/own/web/' + number;
+          };
+          document.querySelectorAll('img[src]').forEach((image) => {
+            const address = own(image.getAttribute('src'));
+            if (!address) { return; }
+            // Only the one address the archive holds is asked for.
+            image.removeAttribute('srcset');
+            if (image.parentElement && image.parentElement.localName === 'picture') {
+              image.parentElement.querySelectorAll('source').forEach((source) => source.remove());
+            }
+            image.setAttribute('src', address);
+          });
+          document.querySelectorAll('link[rel~="stylesheet"][href]').forEach((link) => {
+            const address = own(link.getAttribute('href'));
+            if (address) { link.setAttribute('href', address); }
+          });
         }
         // TextMouth's style sheet, after the book's own.
         const style = document.createElementNS(XHTML, 'style');
