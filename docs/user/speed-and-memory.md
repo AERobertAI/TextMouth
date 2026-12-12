@@ -57,6 +57,7 @@ Memory:
 - macOS keeps a closed window for the rest of the session.
   A closed reader window now lets go of its book's text, headings, and audio, and a closed Library window stops drawing its list until it is shown again.
 - Importing a DAISY audiobook copies its audio out of the ZIP a piece at a time, instead of reading each audio file into memory whole.
+- On the iPhone, rendered audio and a DAISY import use memory the same way, since both apps share that code; what it does when memory runs low is in [The memory limit](reader-speech-problems.md#the-memory-limit).
 
 ## The library list
 <!-- id: speed-library-list; keys: redraw, Moving books, folder move, announcement, StorageHoldReason, sheets; src: TextMouth/ViewModels/LibraryViewModel+MoveToLibrary.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift, TextMouth/ViewModels/LibraryViewModel+FeedItemMove.swift -->
@@ -75,7 +76,7 @@ The library list:
   Try again when that finishes."
 
 ## Searching the library's text
-<!-- id: speed-searching-text; keys: search texts, Preparing books, processor time, Low Power Mode, free space, background priority; src: TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/TextCacheUpdateQueue.swift -->
+<!-- id: speed-searching-text; keys: search texts, Preparing books, processor time, Low Power Mode, free space, background priority; src: TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/TextCacheUpdateQueue.swift; status: incomplete; issues: DR01 -->
 
 Searching the library's text:
 
@@ -86,6 +87,7 @@ Searching the library's text:
   A pass over an unchanged library afterwards takes about half a second.
   It never runs in Low Power Mode, while the data directory moves, or when the disk would be left with less than 1 GB free, and it never downloads a book.
 - A search made before the background work has reached a book makes that book's text itself and says "Preparing 120 of 737 books…"; the first search of all took about 8 seconds on that library.
+- The iPhone has no Search Library yet.
 
 ## Saving your place
 <!-- id: speed-saving-place; keys: reading position, checkpoint, library.json, feed index, config.json, slider, crash; src: TextMouth/ViewModels/LiveReadingPositions.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/ConfigService.swift -->
@@ -127,6 +129,7 @@ Quitting while work is under way (0.4.4):
 - Log out, restart, and shut down wait for the same work as before, with the same words, and are not cancelled by it.
   If you log out while TextMouth is finishing for your Quit, the log out goes on when the work has ended.
 - Work that cannot end gives up after its limit, so the waits add up to about 18 seconds at most (3, 10, and 5).
+- The iPhone has no Quit, since iOS gives an app no way to quit itself.
 
 ## Opening and importing books
 <!-- id: speed-opening-importing; keys: EPUB metadata, import speed, text cache, launch checks, package check; src: TextMouth/Parsers/EPUBMetadata.swift, TextMouth/Models/EPUBMetadataSave.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ReadingTextCache.swift -->

@@ -24,6 +24,7 @@ The reference pages are under `docs/` (see `README.md` and `ARCHITECTURE.md`).
 - [HTML-PARSER-AND-IMPORT-RESEARCH-2026-11-14.md](HTML-PARSER-AND-IMPORT-RESEARCH-2026-11-14.md): The HTML parser's size and the import's algorithms: research (November 14, 2026)
 - [IOS-INTERFACE-SPEC-2026-11-07.md](IOS-INTERFACE-SPEC-2026-11-07.md): TextMouth for iPhone: the interface specification (November 7, 2026)
 - [IOS-PORT-RESEARCH-2026-11-03.md](IOS-PORT-RESEARCH-2026-11-03.md): TextMouth on iOS: research (November 3, 2026)
+- [IPHONE-PARITY-2026-12-11.md](IPHONE-PARITY-2026-12-11.md): What the Mac has and the iPhone lacks, and why (December 11, 2026)
 - [KEYBOARD-SHORTCUTS-RESEARCH-2026-10-07.md](KEYBOARD-SHORTCUTS-RESEARCH-2026-10-07.md): Double-press shortcuts, every shortcut in config.json, and a record of your edits…
 - [KFX-FORMAT-NOTES-2026-11-05.md](KFX-FORMAT-NOTES-2026-11-05.md): KFX format notes (2026-11-05)
 - [LIBRARY-SEARCH-RESEARCH-2026-11-13.md](LIBRARY-SEARCH-RESEARCH-2026-11-13.md): Searching the whole library's text (November 13, 2026)

@@ -10,6 +10,7 @@ The reader window itself, its menus, and search are in [Reader windows](reader-w
 
 Headphone and media keys control the reader that is playing, or, when none is, whichever came last of the reader window you used and the book that paused, or reached its end, while playing.
 A Play command, which some headphones send apart from Play/Pause, goes to that last one even while another book plays.
+On the iPhone, the same commands come from the Lock Screen and from headphones such as AirPods.
 
 ### A book that pauses behind another window
 <!-- id: reader-book-that-pauses-behind-another; keys: paused in Now Playing, headphones disconnecting, voice not starting, waiting to play, auto-play; src: TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/Services/NowPlayingService.swift -->
@@ -63,6 +64,7 @@ So a save never takes the AirPods from the app or the book you were listening to
 <!-- id: reader-windows-sleep-timer; keys: sleep timer sheet, Stop At, presets, minutes, SleepTimerService, SleepTimerView; src: TextMouth/Services/SleepTimerService.swift, TextMouth/Views/Reader/SleepTimerView.swift, TextMouth/Models/SleepTimerDuration.swift -->
 
 The sleep timer runs for a set number of minutes, a preset or typed, or stops at a place in the book: its sheet's Stop At section sets one that stops at the end of the heading, or at the end of the book, for text books and audiobooks alike.
+On the iPhone it is in Book Actions, and shaking the iPhone within a minute after a timer ends by itself starts it again (see [The reader on the iPhone](reader-on-iphone.md#book-actions-and-the-sleep-timer)).
 Headings are one concept for any book: where the next heading of any level begins, as Next Heading finds it, or the book ends, in a text book of any format or an audiobook, whose chapters, tracks, and chapter markers are its headings.
 
 ### End of heading
@@ -127,3 +129,4 @@ Its hint, "Plays the book.", says that it also starts the book.
 Stop, and Release Media Controls, which stops the book, end the wait of a chapter downloading from the cloud, and Play then waits for the chapter again.
 A sleep timer of minutes stops counting down at every stop, as it does at a pause, and counts on only when playback does.
 A voice that reports a word past the end of its text is ignored, with the cursor staying where it was.
+The iPhone has no Release Media Controls yet.

@@ -49,7 +49,7 @@ A moment after the sheet closes, VoiceOver hears what came, as in "Subscribed to
 (see Feeds in the library, below), or, for a feed that uses plain http, an alert warns once, saying the subscription was made.
 
 ### Importing and exporting OPML
-<!-- id: feeds-opml; keys: OPML 2.0, import subscriptions, export subscriptions, feed reader export; src: TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Views/Feeds/FeedWording.swift -->
+<!-- id: feeds-opml; keys: OPML 2.0, import subscriptions, export subscriptions, feed reader export; src: TextMouth/Views/Feeds/OPMLImportSheet.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Views/Feeds/LibraryFeedsWindowSupport.swift, TextMouth/Views/Feeds/FeedWording.swift; status: incomplete; issues: FR53 -->
 
 Library menu, Import OPML… subscribes to each feed in another feed reader's export, each into a folder of its own inside the folder you pick, taking the first feed of a web page that names several, and then says which were subscribed already, which failed and why, and which use plain http.
 A feed it lists that is in your library, unsubscribed, stays unsubscribed and is named, as in "Finish It! is in your library, unsubscribed.
@@ -58,6 +58,7 @@ Cancel stops it after the feed under way.
 Return presses Import, and Escape presses Cancel; while the picker's New Folder fields are shown, Return presses their Create instead, and Escape closes them before it presses Cancel, and once the import has ended Return presses Done.
 Export OPML… saves every feed you subscribe to as OPML 2.0, leaving out those you unsubscribed from and saying how many, as in "Exported 3 subscriptions to TextMouth Subscriptions.opml.
 1 feed you unsubscribed from was left out.", or says there is none to export.
+The iPhone has neither command yet.
 
 ## Feeds in the library
 <!-- id: feeds-in-the-library; keys: Feeds section, Feeds view, feed folder, library rows; src: TextMouth/Views/Feeds/FeedRows.swift, TextMouth/Views/Feeds/FeedLibraryPresentation.swift, TextMouth/Views/Feeds/LibraryFeedFolders.swift -->

@@ -4,13 +4,17 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## The tabs
-<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift; status: incomplete; issues: DR32, FR53, FR87, FR91, FR92, FR93 -->
 
 Settings has these tabs.
 
 Voice, Playback, Shortcuts, Text (substitution rules and repeated symbols), Braille (the language, the braille code, and its contraction), Sounds, Stats (listening time, streak, and books finished), Library (the Library window's views), Feeds (podcast and article feeds), Storage, and Miscellaneous.
 Every tab but Text and Library scrolls when it is taller than the window, its groups in boxes, and Tab, and VoiceOver as it moves, bring each control into view; the Text tab's rule list and the Library tab's list of views scroll by themselves.
 A slider is labelled by its setting alone, as "Speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
+
+On the iPhone, Settings is one list of sections, each under a heading: Voice, Navigation, Rewind on Resume, Punctuation Pauses, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Removal Behavior, Statistics, Interface Language, About, and Sync.
+It has no Shortcuts, Text, Sounds, Library, or Feeds settings, and of the Storage tab's groups it has only Removal Behavior and Sync.
+The Mac's sounds are files of macOS itself, outside the folders an iPhone app works in (see [Sound effects](reader-speech-problems.md#sound-effects)); the other missing settings are not built for the iPhone yet, as each tab's section or page says.
 
 Four tabs have pages of their own, and this page holds the rest:
 
@@ -91,12 +95,14 @@ A book open in another window comes forward, and with This Window chosen, this w
 It decides where the next book opens at the end of a book, with Next in Reading List and Previous in Reading List, and with Next in Folder and Previous in Folder.
 A feed or a folder with a choice of its own overrides it (see [Reader windows](reader-windows.md), [Podcasts and article feeds](feed-listening-and-settings.md), and [The Library window](library-window.md)).
 The file config.json holds it as nextBookWindow, the choice's name (see [Editing settings in config.json](config-json.md)).
+The iPhone has no such choice: it shows one book at a time, on its one reader screen.
 
 ## Show Export in the reader toolbar
 <!-- id: show-export-reader-toolbar; keys: showExportInReaderToolbar, Export button, reader toolbar; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Settings/SettingsView.swift -->
 
 The Playback tab's Reader Toolbar section has Show Export in the reader toolbar, off by default, which puts an Export button in every reader's toolbar.
 File menu, Export… is there either way.
+The iPhone has no such setting: its reader's Book Actions menu has "Export this book" (see [Exporting on the iPhone](exporting-on-iphone.md)).
 
 ## Speed with time left
 <!-- id: speed-time-left; keys: includeSpeedWithTimes, time left, total time, status row, words a minute, playback speed; src: TextMouth/Models/ReaderTimeWording.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift -->
@@ -170,6 +176,7 @@ Known wrong (FU33): the time left that the Library's rows and Speak Info give fo
 <!-- id: settings-transcription; keys: transcriptionLocale, offerTranscriptionAfterImport, speech recognition, language, Transcribe Audio; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Views/Transcription/TranscriptionSettingsSection.swift -->
 
 The Playback tab's Transcription group chooses the language audiobooks are transcribed in, and whether TextMouth offers to transcribe each audiobook it imports (see [Transcribing an audiobook](transcribing.md)).
+The iPhone has no Transcription settings yet, since it can't transcribe yet.
 
 ## Repeated Symbols
 <!-- id: repeated-symbols; keys: repeatedSymbolStyle, repeatedSymbolThreshold, repeatedSymbolSet, asterisks, separator line, run of symbols; src: TextMouth/Views/Settings/RepeatedSymbolsSettingsView.swift, TextMouth/Services/RepeatedSymbolRule.swift -->
