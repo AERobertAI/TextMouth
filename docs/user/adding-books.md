@@ -187,7 +187,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - It must have the book's name, with its extension changed (Harbour.apnx beside Harbour.azw3).
 - On the Mac, the book chosen alone finds its .apnx file beside it.
 - On the iPhone, pick both files in Files: a book picked alone can't reach its .apnx file, since Files lets TextMouth open only the files you pick.
-  The letters' case of the .apnx file's name don't matter (harbour.APNX with Harbour.azw3 works): TextMouth keeps it under the book's name.
+  The case of the letters in the .apnx file's name doesn't matter (harbour.APNX with Harbour.azw3 works): TextMouth keeps it under the book's name.
 - An .apnx file chosen without its book is refused: "Unsupported file format: .apnx".
 
 ## M3U and M3U8 playlists

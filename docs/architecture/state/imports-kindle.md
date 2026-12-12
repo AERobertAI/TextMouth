@@ -200,11 +200,12 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
   A file none of whose pages lands in the book leaves it as it reads without one.
 - Bounds: the file is read through SmallTextFile.data (a regular file, or a link to one, at most 4 MB), every offset and count is held to its length, positions may not go back, and a first page number lies in 0 to 1,000,000,000; any broken rule gives no pages, never a trap.
 - Import: FileImportService.stageContent keeps a page file that reads beside a MOBI book's copy in its package (KindlePageFile.keepCompanion, a link copied as its target), so Redo Text Extraction keeps the pages; MOBIParser reads it only when pages are written.
-- A page file chosen with its book is dropped from the list of items to import (CompanionFiles.droppingCompanionsChosenWithTheirFiles, shared with the transcript pairing); one chosen alone is refused as an unsupported format.
+- A page file chosen with its book is dropped from the list of items to import (`CompanionFiles.droppingCompanionsChosenWithTheirFiles`, shared with the transcript pairing), its path compared case-folded (`CompanionFiles.caseFolded`); one chosen alone is refused as an unsupported format.
 - The Mac looks beside a book chosen alone, which may make macOS ask once for Downloads, Documents, or Desktop; an import TextMouth makes itself reads from its own folders.
-- The iPhone's copier puts a page file picked with its book in the book's scratch folder (PhoneImportCopyPlan.folderSharing); a book picked alone can't reach its page file, since the picker grants only the files picked.
-  - It copies the first page file of a book as the book's name with .apnx (PhoneImportCopyPlan.copyNames, FU53), since the book's import looks only for that spelling or .APNX and the iPhone's disk tells case apart.
-  - A further page file for the book keeps its own name, numbered if it would meet an earlier copy's (case ignored), so no copy overwrites another or fails the import.
+- The iPhone's copier puts the first page file picked with a book in the book's scratch folder (`PhoneImportCopyPlan.copyPlaces`); a book picked alone can't reach its page file, since the picker grants only the files picked.
+  - It pairs the two by their names case-folded (`KindlePageFile.pairing`), as a disk that ignores case compares them: lowercasing parts ΟΔΟΣ from Οδος and STRASSE from straße, which a Mac's disk takes for one name.
+  - It copies that page file as the book's name with .apnx (FU53), since the book's import looks only for that spelling or .APNX and the iPhone's disk tells case apart.
+  - A further page file for the book has a folder of its own and keeps its name, as one picked alone does, so it meets no other copy and is refused as on the Mac.
 - PageReaderVersions is not raised: no package held a page file before DR13, so a re-read of an existing book changes nothing.
 
 ### Names, limits, and files
