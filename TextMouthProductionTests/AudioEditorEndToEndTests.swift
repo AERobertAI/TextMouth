@@ -103,7 +103,7 @@ final class AudioEditorEndToEndTests: XCTestCase {
         XCTAssertEqual(samples[checked: 18_400] ?? 0, 0.1 * gain, accuracy: 0.001, "the third phrase, second now")
         XCTAssertEqual(samples[checked: 26_400] ?? 0, 0.2 * gain, accuracy: 0.001, "the second phrase, moved")
         XCTAssertEqual(samples[checked: 32_800] ?? 1, 0, accuracy: 0.001, "the pause moved with it")
-        XCTAssertEqual(AudioTestFixtures.peak(samples.suffix(4_000)), 0.25, accuracy: 0.01, "the recording")
+        XCTAssertEqual(ToneMeasurement.peak(samples.suffix(4_000)), 0.25, accuracy: 0.01, "the recording")
 
         // An export as M4B keeps the chapter markers where they were set.
         let destination = FileManager.default.temporaryDirectory.appendingPathComponent("ferry-\(UUID().uuidString).m4b")

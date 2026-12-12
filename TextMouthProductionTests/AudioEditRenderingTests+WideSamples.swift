@@ -488,7 +488,7 @@ extension AudioEditRenderingTests {
         var problems: [String] = []
         if samples.count != expectedFrames { problems.append("lasts \(samples.count) frames, not \(expectedFrames)") }
         guard samples.count >= expectedFrames else { return problems }
-        if AudioTestFixtures.peak(samples[8_000..<12_000]) > 0 { problems.append("no silence where it was inserted") }
+        if ToneMeasurement.peak(samples[8_000..<12_000]) > 0 { problems.append("no silence where it was inserted") }
         if AudioTestFixtures.rms(samples[..<8_000]) < 0.1 { problems.append("the sound before it is silent") }
         if AudioTestFixtures.rms(samples[12_000...]) < 0.1 { problems.append("the sound after it is silent") }
         return problems

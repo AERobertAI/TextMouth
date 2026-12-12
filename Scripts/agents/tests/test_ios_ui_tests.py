@@ -167,6 +167,21 @@ class TheUnitTestsTests(TreeCase):
         self.assertEqual(ui.unit_counts(root)["ViaBaseTests"], 1, "a class inheriting a shared base class is a test class")
         self.assertEqual(ui.bundle_of("FeedParserTests", root), "TextMouthiOSTests")
 
+    def test_a_path_entry_or_a_listed_folder_adds_its_classes_to_the_unit_bundle(self):
+        """TL61: the classes of a file listed by `path:`, or under a folder the list names, run on the iPhone too, so they
+        are counted, and requests that name them reach its job."""
+        root = self.with_units(One=self.UNIT)
+        (root / "Extra" / "Deeper").mkdir(parents=True)
+        (root / "Extra" / "ByPath.swift").write_text("final class ByPathTests: XCTestCase {\n    func testA() {}\n}\n")
+        (root / "Extra" / "Deeper" / "InFolder.swift").write_text(
+            "final class InFolderTests: XCTestCase {\n    func testA() {}\n    func testB() {}\n}\n")
+        (root / "project.yml").write_text(
+            "targets:\n  TextMouthiOSTests:\n    sources:\n      - TextMouthiOSTests\n      - path: Extra/ByPath.swift\n"
+            "      - Extra/Deeper\n")
+        self.assertEqual(ui.shared_classes(root), ["ByPathTests", "InFolderTests"])
+        self.assertEqual(ui.unit_counts(root)["InFolderTests"], 2)
+        self.assertEqual(ui.bundle_of("ByPathTests", root), "TextMouthiOSTests")
+
     def test_a_test_fenced_for_the_mac_is_not_counted_for_the_iphone_and_one_in_the_else_branch_is(self):
         source = ("final class MixedTests: XCTestCase {\n    func testBoth() {}\n    #if os(macOS)\n    func testMacOnly() {}\n"
                   "    #if DEBUG\n    func testNestedMac() {}\n    #endif\n    #else\n    func testPhoneOnly() {}\n    #endif\n"

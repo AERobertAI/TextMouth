@@ -26,7 +26,7 @@ project.yml defines two apps over one source folder.
 - Building it for the simulator is the next section.
 
 ## The type-check and projection targets
-<!-- id: type-check-projection-targets; keys: typecheck-ios, typecheck-mac, typecheck-tests, mac-projection, CENSUS, SwiftPM probe package, build/typecheck; src: Scripts/ios/typecheck.py, Scripts/ios/mac-projection.py, Makefile, Scripts/agents/heavy_lock.py -->
+<!-- id: type-check-projection-targets; keys: typecheck-ios, typecheck-mac, typecheck-tests, mac-projection, CENSUS, SwiftPM probe package, build/typecheck; src: Scripts/ios/typecheck.py, Scripts/ios/mac-projection.py, Makefile, Scripts/agents/heavy_lock.py, Scripts/agents/project_sources.py -->
 
 The three make targets run the scripts in `Scripts/ios`.
 They read a commit, so run them on committed work.
@@ -47,12 +47,13 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
   It ends BUILD SUCCEEDED when the Mac app's code compiles and links.
 - **`make typecheck-tests`** is `make typecheck-mac` with the Mac's hosted test target in the package, and the host-free one, `TextMouthModuleTests`, after it.
   It copies the folder `TextMouthProductionTests` and the files `project.yml` lists for that target from `TextMouthTests/Sources/Tests` into one target of the probe package and builds it with `swift build --target TextMouthProductionTests`.
+  `Scripts/agents/project_sources.py` reads which files a target compiles from outside its folder, listed alone, by `path:`, or in a listed folder (TL61), and stops the check with the line number on a form it cannot read.
   It compiles the app and the tests, links no test bundle, and runs no test (SwiftPM link step for a test bundle fails with this Xcode toolchain, with unexpected input file plugins/testing, after every file has compiled, and that is not a test file error).
   An error in a listed file is reported under the file's repository path.
   `REF=<commit>` checks that commit (default HEAD) from any worktree, so an agent can check its branch before asking for a train.
   It has its own work folder (`build/typecheck/macos-tests/`), takes the heavy-work lock itself, and takes about four minutes when most test files compile again, six from a cold start, and seconds when nothing changed, after the wait for the lock.
   Never wrap it in `run_locked.py`.
-- **`make typecheck-ios-tests`** is the same for the iPhone's unit bundle: it compiles `TextMouthiOSTests` and the Mac test files it shares for iOS, and its interface bundle `TextMouthiOSUITests`, and takes the lock itself.
+- **`make typecheck-ios-tests`** is the same for the iPhone's unit bundle: it compiles `TextMouthiOSTests` and the Mac test files it shares for iOS (read through `project_sources.py`, as the no-sound check reads them), and its interface bundle `TextMouthiOSUITests`, and takes the lock itself.
   **`make typecheck-tests-census`** counts which of the Mac's tests compile for the iPhone (slow; it writes `census.md`).
   Both are described in [Testing the iPhone app](testing-iphone.md).
 - **`make mac-projection BASE=main`** compares, for each Swift file the Mac compiles that HEAD changes since BASE (`HEAD=` names another ref), what the Mac compiles of the old text and of the new.

@@ -26,11 +26,13 @@ unit test classes too. Python 3 standard library only, and importing it leaves n
 import re
 import sys
 from pathlib import Path
+from typing import NamedTuple
 
 # Importing this module must leave no __pycache__ folder in the repository.
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import shard  # noqa: E402
+import project_sources  # noqa: E402  (the one reader of project.yml's sources, TL61)
 # Scripts/test, for the lints' Swift masker (difflint.mask_swift), appended so a module of this folder always wins.
 sys.path.append(str(Path(__file__).resolve().parents[1] / "test"))
 import difflint  # noqa: E402
@@ -67,10 +69,26 @@ TEST_METHOD = re.compile(r"^[ \t]*" + _BEFORE + r"func\s+(test[A-Za-z0-9_]*)\s*\
 
 
 # What would make sound or use a microphone, in three groups, so a unit test of either bundle may name none of them:
-# - the audio frameworks and the speech recognizer (`import Speech` uses the microphone's permission);
-# - the app's own ways in, which `@testable import TextMouth` exposes: its players, its recorder, and its audio session;
-# - calls that start sound: `togglePlay()`, `playOrResume()`, `playSelection()`, `playAudioChapter()`,
+# - the audio frameworks by name (_FRAMEWORKS: MusicDevice, Audio Toolbox's instruments, since TL60; AVFAudio, where
+#   AVFoundation's players, engine, session, and synthesizer are declared, and AVKit, which brings all of AVFoundation in,
+#   since fu49bcheck) and the app's render engine (`AudioEngineService`), which a file with an allowance (ALLOWANCES,
+#   below) may name when its allowance lists them;
+# - what plays, records, or opens the microphone (_NEVER), which no file may name, whatever its allowance:
+#   - Apple's players, audio engines and their nodes, audio session, recorders, and capture (the microphone and camera);
+#   - Audio Toolbox's and Core Audio's calls and types that start sound. TL60 found seven that a file with an allowance
+#     could name (AudioQueueStart, AudioServicesPlaySystemSound, AudioOutputUnitStart, MusicPlayerStart,
+#     AVSampleBufferAudioRenderer, AVMIDIPlayer, AVCaptureSession); their siblings AudioServicesPlayAlertSound,
+#     AudioDeviceStart, AUGraphStart, and every AVCapture type are refused with them;
+#   - the speech recognizer (`import Speech` uses the microphone's permission), however the import is spaced and whatever
+#     kind of declaration it names (`import class Speech.SFSpeechRecognizer`);
+#   - the app's own ways in, which `@testable import TextMouth` exposes: its speech engine and service, its audio session,
+#     its models, and its audio engine's graph;
+# - calls that start sound, which no file may make either: `togglePlay()`, `playOrResume()`, `playSelection()`, `playAudioChapter()`,
 #   `startPunchIn()` and `.play(at:)` (any arguments), and any call beginning with play or speak, and `resume(` (a Swift continuation's is not one; `resumeIndexWrites(` is a library helper).
+#   Swift reads two more forms as calls, so they count too (fu49bcheck, December 12, 2026): spaces or tabs before the
+#   parentheses (`synthesizer.speak (utterance)`), and `.play`, `.speak`, or `.resume` with a trailing closure and no
+#   parentheses at all (`engine.play { notStarted += 1 }`, as the Mac's engine tests call AudioEngineService). A bare name
+#   before a brace is not read, since `if let speaking {` and `if timer.plays {` are conditions.
 #   A call on a `…Wording` type (`PhoneReaderWording.playHint(movingBy:)`) only returns the text a control says, so it is
 #   not one either; the same name called on anything else still counts.
 #   Nor is a method's own declaration (`func play(contentsOf url: URL, volume: Float) {}`, the sound effects player that
@@ -79,33 +97,95 @@ TEST_METHOD = re.compile(r"^[ \t]*" + _BEFORE + r"func\s+(test[A-Za-z0-9_]*)\s*\
 # A bare `record(...)` is not read: in these tests it is the feed store, the log, or a test's own list recording a value, and the
 # recorder types and `startRecording` are named above.
 # A false red is the safe side. The check of the unit bundle's files (test_run_ios_ui_tests.py) and the tests census
-# (Scripts/ios/typecheck.py) both read this one pattern, through `sound_in_source`.
+# (Scripts/ios/typecheck.py) both read these patterns, through `sound_in_source`.
 # What may not come just before a call's name: `func` and one space, which make it the method's declaration (above).
 _NOT_A_DECLARATION = r"(?<!\bfunc\s)"
+# What opens a call's arguments after its name: the parentheses, after any spaces or tabs on the name's line.
+_ARGUMENTS = r"[ \t]*\("
 _SOUND_CALLS = (
     r"Recorder|RecordingService|togglePlay|playOrResume|playSelection|playAudioChapter|startPunchIn|startRecording|"
-    r"\.(?:play|speak)\(|(?<!Wording\.)" + _NOT_A_DECLARATION + r"\b(?:play|speak)\w*\(|"
-    r"(?<!continuation\.)" + _NOT_A_DECLARATION + r"\bresume\("
+    r"\.(?:play|speak)" + _ARGUMENTS + r"|\.(?:play|speak|resume)[ \t]*\{|"
+    r"(?<!Wording\.)" + _NOT_A_DECLARATION + r"\b(?:play|speak)\w*" + _ARGUMENTS + r"|"
+    r"(?<!continuation\.)" + _NOT_A_DECLARATION + r"\bresume" + _ARGUMENTS
 )
-SOUND_PATTERN = re.compile(
-    r"AVFoundation|AVAudio|AVSpeech|AVPlayer|AVQueuePlayer|AudioToolbox|AudioUnit|CoreAudio|MediaPlayer|import Speech|"
-    r"SpeechEngine|AudioEngine|PhoneAudioSession|PhoneAppModel|ReaderViewModel|" + _SOUND_CALLS
-)
-
-# The second allowance, the user's answer to question 5 of November 28, 2026 ("writing audio to memory is fine ... if it's
-# not played", on the Mac and on GitHub alike): a test file that only writes speech, with
-# `AVSpeechSynthesizer.write(_:toBufferCallback:)`, into memory or a file, which plays nothing, may name AVFoundation, the
-# speech and audio-buffer types, and the app's render engine (`AudioEngineService`, whose render never builds its audio
-# engine). Only the files named here get it, so each new write-only file is added on purpose and reviewed, and they are read with SPEECH_WRITE_PATTERN in place of SOUND_PATTERN: every
-# call SOUND_PATTERN forbids, and everything that could play what was written (a player, an audio engine or any of its
-# nodes, the audio session, the render engine's graph, the speech service), so the file still may not play, speak, record,
-# or resume anything.
-SPEECH_WRITE_FILES = frozenset({"RealSpeechTestSupport.swift", "SpeechRenderCompletenessTests.swift"})
-SPEECH_WRITE_PATTERN = re.compile(
-    r"AVPlayer|AVQueuePlayer|AVAudioPlayer|AVAudioEngine|AVAudio\w*Node|AVAudioSession|AVAudioRecorder|AudioToolbox|"
-    r"AudioUnit|CoreAudio|MediaPlayer|import Speech|"
+# The frameworks, and the app's render engine. They come first in SOUND_PATTERN, so that a name both groups hold is reported
+# by its framework (`AVAudio` for AVAudioPlayer).
+_FRAMEWORKS = r"AVFoundation|AVFAudio|AVKit|AVAudio|AVSpeech|AudioToolbox|AudioUnit|CoreAudio|MediaPlayer|MusicDevice|AudioEngine"
+_NEVER = (
+    r"AVPlayer|AVQueuePlayer|AVAudioPlayer|AVAudioEngine|AVAudio\w*Node|AVAudioSession|AVAudioRecorder|AVCapture\w*|"
+    r"AVMIDIPlayer|AVSampleBufferAudioRenderer|AudioQueueStart|AudioServicesPlay\w*|AudioOutputUnitStart|AudioDeviceStart|"
+    r"AUGraphStart|MusicPlayerStart|\bimport\s+(?:\w+\s+)?Speech\b|"
     r"SpeechEngine|SpeechService|PhoneAudioSession|PhoneAppModel|ReaderViewModel|prepareGraph|" + _SOUND_CALLS
 )
+# The whole rule, which reads every file no allowance names.
+SOUND_PATTERN = re.compile(_FRAMEWORKS + "|" + _NEVER)
+# What a file with an allowance may still not name, listed or not.
+NEVER_PATTERN = re.compile(_NEVER)
+
+
+class Allowance(NamedTuple):
+    """One allowance of the sound rule (TL60): the test files it covers, by file name, and the audio names
+    (`is_audio_name`) they may use. A file it covers is read with NEVER_PATTERN, and every other audio name in it is
+    refused, so it may use what its allowance lists and nothing more. Only the files named get it, so each new one is
+    added on purpose and reviewed, its names with it."""
+
+    files: frozenset
+    names: frozenset
+
+
+# The speech-writing allowance, the user's answer to question 5 of November 28, 2026 ("writing audio to memory is fine ...
+# if it's not played", on the Mac and on GitHub alike): a test file that only writes speech, with
+# `AVSpeechSynthesizer.write(_:toBufferCallback:)`, into memory or a file, which plays nothing, may name AVFoundation, the
+# speech and audio-buffer types, and the app's render engine (`AudioEngineService`, whose render never builds its audio
+# engine). The names are those the two files used when TL60 made the list (December 11, 2026); a name added to either
+# file is refused until it is listed here.
+SPEECH_WRITING = Allowance(
+    files=frozenset({"RealSpeechTestSupport.swift", "SpeechRenderCompletenessTests.swift"}),
+    names=frozenset({"AVFoundation", "AVSpeechSynthesizer", "AVSpeechSynthesizerDelegate", "AVSpeechSynthesisVoice",
+                     "AVSpeechUtterance", "AVAudioPCMBuffer", "AudioEngineService"}),
+)
+# The files that write with the system's voices (voice_classes, and run-ios-ui-tests.py, read them).
+SPEECH_WRITE_FILES = SPEECH_WRITING.files
+# The file-reading allowance, question 105's answer b (FU49), under the same rule of the user's (November 28-29, 2026:
+# decoding audio into memory without playing it is fine): the pitch tests' reader decodes a file the tests wrote, through a
+# pitch tap's audio mix, into memory with an `AVAssetReaderAudioMixOutput`, and plays nothing. It may name AVFoundation,
+# the asset, its reader and its output, the linear PCM settings' keys and format (the 12 reading names), and the tap it
+# reads through; nothing that could play what it read.
+FILE_READING = Allowance(
+    files=frozenset({"AudioPitchTapReading.swift"}),
+    names=frozenset({"AVFoundation", "AVURLAsset", "AVAssetReader", "AVAssetReaderAudioMixOutput", "AVFormatIDKey",
+                     "kAudioFormatLinearPCM", "AVLinearPCMBitDepthKey", "AVLinearPCMIsFloatKey", "AVLinearPCMIsNonInterleaved",
+                     "AVLinearPCMIsBigEndianKey", "AVSampleRateKey", "AVNumberOfChannelsKey", "AudioPitchTap"}),
+)
+# Every allowance. A file is in one at most.
+ALLOWANCES = (SPEECH_WRITING, FILE_READING)
+
+# A word of Swift code (a name, or a keyword).
+_WORD = re.compile(r"\b[A-Za-z_]\w*")
+# The shapes of an audio name (see is_audio_name): a start of AV, AU, or MP and a capital, or Audio, Music, or MIDI anywhere;
+# and a name of _FRAMEWORKS anywhere.
+_AUDIO_SHAPE = re.compile(r"(?:AV|AU|MP)[A-Z]|.*(?:Audio|Music|MIDI)")
+_FRAMEWORK_NAME = re.compile(_FRAMEWORKS)
+
+
+def is_audio_name(word):
+    """Whether `word`, a word of a file's code, is an audio name: one that a file with an allowance may use only when its
+    allowance lists it. It is the name of a type, a function, or a constant (a capital first, or `k` and a capital) that
+    begins with AV, AU, or MP and a capital (AVFoundation's and AVFAudio's names, AVAssetReader, AVAudioPCMBuffer; Audio
+    Toolbox's AUGraph; MediaPlayer's MPMusicPlayerController), or holds Audio, Music, or MIDI (Audio Toolbox's and Core
+    Audio's AudioQueueStart, ExtAudioFileRead, kAudioFormatLinearPCM, NewMusicSequence, MIDIClientCreate; the app's
+    AudioEngineService and AudioPitchTap), or holds a name of _FRAMEWORKS (MediaPlayer). So every name the whole rule
+    refuses is either one or in NEVER_PATTERN. A name that starts in lower case (a method or a property, as the render
+    engine's `hasRenderedAudio`) is reached through a type the file names, so it is not one. A false red is the safe side."""
+    if not re.match(r"k?[A-Z]", word):
+        return False
+    return bool(_AUDIO_SHAPE.match(word) or _FRAMEWORK_NAME.search(word))
+
+
+def allowed_names(name):
+    """The audio names the test file named `name` may use (its allowance's), or None when no allowance names the file, so
+    that SOUND_PATTERN reads it whole."""
+    return next((allowance.names for allowance in ALLOWANCES if name in allowance.files), None)
 
 
 # The first allowance in the rule above: a test may name `ReaderViewModel` inside one helper, `func makeReader() -> ReaderViewModel`,
@@ -136,19 +216,44 @@ def _cut_reader_helper(code):
     return "", code
 
 
+def _code_of(text):
+    """The Swift source `text` without its comment lines: comments say "plays" in prose, so only code counts, and a line
+    that starts with `//` is not read."""
+    return "\n".join(line for line in text.splitlines() if not line.strip().startswith("//"))
+
+
+def audio_names_in(text):
+    """The audio names (`is_audio_name`) the code of the Swift source `text` uses, as a set: what an allowance must list
+    for a file of this text to pass."""
+    return {word for word in _WORD.findall(_code_of(text)) if is_audio_name(word)}
+
+
+def _first_refused(code, allowed):
+    """The first thing in `code` that the rule refuses, or "" when there is none: with `allowed` None, the first match of
+    SOUND_PATTERN; with an allowance's names, the first match of NEVER_PATTERN or the first audio name they do not list,
+    whichever comes first in the code."""
+    if allowed is None:
+        match = SOUND_PATTERN.search(code)
+        return match.group(0) if match else ""
+    never = NEVER_PATTERN.search(code)
+    unlisted = next((word for word in _WORD.finditer(code) if is_audio_name(word.group(0)) and word.group(0) not in allowed),
+                    None)
+    found = [match for match in (never, unlisted) if match]
+    return min(found, key=lambda match: match.start()).group(0) if found else ""
+
+
 def sound_in_source(text, name=""):
     """The first thing in the Swift source `text` that would make sound (see SOUND_PATTERN), or "" when there is none.
-    Comments say "plays" in prose, so only code counts: a line that starts with `//` is not read. There are two
-    allowances: the `makeReader() -> ReaderViewModel` helper (see _READER_HELPER_HEAD), whose body is read with the type's
-    name removed; and a file `name`d in SPEECH_WRITE_FILES, read with SPEECH_WRITE_PATTERN."""
-    pattern = SPEECH_WRITE_PATTERN if name in SPEECH_WRITE_FILES else SOUND_PATTERN
-    code = "\n".join(line for line in text.splitlines() if not line.strip().startswith("//"))
-    helper, rest = _cut_reader_helper(code)
+    Only code counts (`_code_of`). There are two kinds of allowance: the `makeReader() -> ReaderViewModel` helper (see
+    _READER_HELPER_HEAD), whose body is read with the type's name removed; and a file `name`d in one of ALLOWANCES, which
+    may use the audio names its allowance lists and nothing else of SOUND_PATTERN's (`_first_refused`)."""
+    allowed = allowed_names(name)
+    helper, rest = _cut_reader_helper(_code_of(text))
     # Outside the helper every name counts, ReaderViewModel included; inside it only that one name is let through.
     for part in (rest, re.sub(r"\bReaderViewModel\b", "Reader", helper)):
-        match = pattern.search(part)
-        if match:
-            return match.group(0)
+        found = _first_refused(part, allowed)
+        if found:
+            return found
     return ""
 
 
@@ -170,25 +275,26 @@ def swift_files(folder):
 
 
 def unit_source_files(root=ROOT):
-    """Every Swift file the unit bundle compiles, in path order: its own folder's, and the Mac tests' files that
-    project.yml lists for it by path (so that one file serves the Mac's bundle and the iPhone's; see `shared_files`).
+    """Every Swift file the unit bundle compiles, in path order: its own folder's, and the Swift files project.yml
+    compiles into it from elsewhere (so that one file serves the Mac's bundle and the iPhone's; see `shared_files`).
     A file listed but absent from the tree is left out."""
     root = Path(root)
     return sorted(set(swift_files(root / UNIT_FOLDER)) | set(shared_files(root)))
 
 
 def shared_files(root=ROOT):
-    """The Mac tests' Swift files that project.yml lists among the sources of TextMouthiOSTests, as absolute paths in
-    the order listed: the files the two bundles share. None when project.yml is absent or lists none."""
+    """The Swift files outside the unit folder that project.yml compiles into TextMouthiOSTests, as absolute paths in
+    the order listed: the Mac tests' files the two bundles share, whether listed one by one, by `path:`, or in a listed
+    folder. project_sources.py reads the list, as Scripts/ios/typecheck.py does, so neither misses a form (TL61); an entry
+    it cannot read raises its SourcesError. None when project.yml is absent or has no such target; a file listed but
+    absent from the tree is left out."""
     root = Path(root)
     project = root / "project.yml"
     if not project.is_file():
         return []
-    block = re.search(rf"^  {UNIT_BUNDLE}:\n(.*?)^    settings:", project.read_text(encoding="utf-8"), re.M | re.S)
-    if not block:
-        return []
-    listed = re.findall(r"^      - (\S+\.swift)\s*$", block.group(1), re.M)
-    return [root / path for path in listed if (root / path).is_file()]
+    sources = project_sources.target_sources(project.read_text(encoding="utf-8"), UNIT_BUNDLE) or []
+    listed = project_sources.compiled_swift_files(sources, project_sources.files_on_disk(root))
+    return [root / path for path in listed if not path.startswith(f"{UNIT_FOLDER}/") and (root / path).is_file()]
 
 
 def without_mac_only(text):

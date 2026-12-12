@@ -92,6 +92,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agents"))
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)
 import resource_guard  # noqa: E402
 import ios_ui_tests  # noqa: E402  (the iPhone test classes, and what a unit test may not name)
+import project_sources  # noqa: E402  (the one reader of a target's sources in project.yml, TL61)
 import repo_paths  # noqa: E402
 
 # The main checkout, which holds the package checkouts, the lock, and the
@@ -223,15 +224,30 @@ def prepare_packages(pkgs, pins, say):
             run(["git", "-C", str(target), "checkout", "--quiet", revision])
 
 
+def files_in(repo, commit, folder):
+    """The repository paths of the files at or under `folder` in `commit`, or among the working tree's tracked and new
+    files for WORKTREE, in any order (project_sources.compiled_swift_files lists a listed folder's files with it)."""
+    if commit == WORKTREE:
+        listing = run(["git", "-C", str(repo), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", folder])
+    else:
+        listing = run(["git", "-C", str(repo), "ls-tree", "-r", "-z", "--name-only", commit, "--", folder])
+    return [name for name in listing.stdout.split("\0") if name]
+
+
 def listed_test_files(repo, commit, target=TEST_TARGET):
-    """The Swift files that project.yml at `commit` lists, by path, among the sources of the test target `target`, in its
-    order (the target's own folder is not a file and is not listed). For the Mac's hosted target they are the files of
+    """The Swift files that project.yml at `commit` compiles into the test target `target` from outside the target's own
+    folder, in its order: those it lists one by one or by `path:`, and those under any other folder it lists. The one
+    reader of the list, Scripts/agents/project_sources.py, reads it, as the iPhone's no-sound check does, so the two cannot
+    differ (TL61); an entry it cannot read is refused. For the Mac's hosted target they are the files of
     TextMouthTests/Sources/Tests; for the iPhone's unit target, the Mac tests' files it shares."""
-    text = file_at(repo, commit, "project.yml")
-    block = re.search(rf"^  {target}:\n(.*?)^    settings:", text, re.MULTILINE | re.DOTALL)
-    if not block:
+    try:
+        sources = project_sources.target_sources(file_at(repo, commit, "project.yml"), target)
+    except project_sources.SourcesError as error:
+        raise RuntimeError(f"project.yml at {commit}: {error}") from error
+    if sources is None:
         raise RuntimeError(f"project.yml at {commit} has no {target} target")
-    return re.findall(r"^      - (\S+\.swift)\s*$", block.group(1), re.MULTILINE)
+    files = project_sources.compiled_swift_files(sources, lambda folder: files_in(repo, commit, folder))
+    return [path for path in files if not path.startswith(f"{target}/")]
 
 
 def project_targets(project_text):
