@@ -263,6 +263,14 @@ final class FormattedTextPage: NSObject, WKNavigationDelegate {
     func load(_ html: String, seconds: TimeInterval = 30) async -> Bool {
         guard let url = FormattedTextLockdown.pageURL else { return false }
         handler.document = Data(html.utf8)
+        return await load(at: url, seconds: seconds)
+    }
+
+    /// Loads `url`, an address of the page's own scheme (the page's own, or
+    /// a file of the book the handler serves), and waits up to `seconds`
+    /// (scaled for the machine) for the load to finish; returns whether it
+    /// did.
+    func load(at url: URL, seconds: TimeInterval = 30) async -> Bool {
         let finishedBefore = finished
         let before = finished + failed
         webView.load(URLRequest(url: url))

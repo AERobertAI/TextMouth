@@ -1,0 +1,371 @@
+import SwiftSoup
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+// MARK: - A Book with Documents of Its Own
+
+/// A small EPUB the tests of a book's own document (FR78's phase 5) share:
+/// a blank first document, which makes no chapter, then two chapters with
+/// a style sheet, a picture, a table, a footnote, a link to the other
+/// chapter, a web link, and pictures the page must never load.
+enum FormattedOwnBookFixtures {
+    /// A PNG picture of one pixel.
+    static let dot = Data(
+        base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+    ) ?? Data()
+
+    /// The book's style sheet: it hides one paragraph and colors another.
+    static let styleSheet = ".gone{display:none} .lead{color:rgb(1, 2, 3)}"
+
+    /// An XHTML document titled `title` whose body is `body`.
+    static func xhtml(_ title: String, _ body: String) -> String {
+        """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
+        <head><title>\(title)</title><link rel="stylesheet" href="css/book.css"/></head>
+        <body>\(body)</body>
+        </html>
+        """
+    }
+
+    /// The first chapter's body.
+    static let firstBody = """
+    <h1 id="top">Harbour Lights</h1>
+    <p class="lead">The ferry left at dawn<a epub:type="noteref" href="#fn1" id="ref1">1</a> and nobody waved.</p>
+    <p>All morning the crossing was calm, and the passengers stood along the rail counting the grey seals \
+    that slept on the sandbank beside the outer marker. Nobody spoke of the weather, which was fine.</p>
+    <p class="gone">These hidden words are spoken.</p>
+    <p><img id="plain" src="images/dot.png"/> <img id="described" src="images/dot.png" alt="A gull on a post"/></p>
+    <p><img id="remote" src="https://example.invalid/x.png" alt="Remote"/><img id="outside" src="../../outside.png" \
+    alt="Outside"/><img id="other" src="textmouth-other://probe/x.png" alt="Other"/></p>
+    <table><tr><th>Port</th><th>Tide</th></tr><tr><td>Northquay</td><td>High at noon</td></tr></table>
+    <p>See <a id="next" href="ch2.xhtml#deck">the second chapter</a> or <a id="web" href="https://example.com/tides">the \
+    tide tables</a> for more.</p>
+    <aside epub:type="footnote" id="fn1"><p>A note about the ferry and its timetable.</p></aside>
+    """
+
+    /// The second chapter's body.
+    static let secondBody = """
+    <h1>Second Deck</h1>
+    <p>Below the bridge a narrow stair led down to the second deck, where the benches were bolted to the floor.</p>
+    <p id="deck">The deck was wet with spray and smelled of diesel and oranges.</p>
+    <p>A steward carried cups of tea along the row without spilling one.</p>
+    """
+
+    /// Writes the EPUB into `folder` and returns its file.
+    static func makeEPUB(in folder: URL) throws -> URL {
+        let package = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+        <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+        <dc:identifier id="id">urn:uuid:\(UUID().uuidString)</dc:identifier>
+        <dc:title>Harbour Lights</dc:title><dc:language>en</dc:language>
+        </metadata>
+        <manifest>
+        <item id="cover" href="cover.xhtml" media-type="application/xhtml+xml"/>
+        <item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+        <item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>
+        <item id="css" href="css/book.css" media-type="text/css"/>
+        <item id="dot" href="images/dot.png" media-type="image/png"/>
+        </manifest>
+        <spine><itemref idref="cover"/><itemref idref="ch1"/><itemref idref="ch2"/></spine>
+        </package>
+        """
+        let container = """
+        <?xml version="1.0"?>
+        <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+        <rootfiles><rootfile full-path="OEBPS/content.opf" media-type="application/oebps-package+xml"/></rootfiles>
+        </container>
+        """
+        let zip = try makeTemporaryZip(prefix: "TextMouthOwnMarkup", orderedEntries: [
+            TestZIPEntry("mimetype", Data("application/epub+zip".utf8)),
+            TestZIPEntry("META-INF/container.xml", Data(container.utf8)),
+            TestZIPEntry("OEBPS/content.opf", Data(package.utf8)),
+            TestZIPEntry("OEBPS/cover.xhtml", Data(xhtml("Cover", "<p> </p>").utf8)),
+            TestZIPEntry("OEBPS/ch1.xhtml", Data(xhtml("Harbour Lights", firstBody).utf8)),
+            TestZIPEntry("OEBPS/ch2.xhtml", Data(xhtml("Second Deck", secondBody).utf8)),
+            TestZIPEntry("OEBPS/css/book.css", Data(styleSheet.utf8)),
+            TestZIPEntry("OEBPS/images/dot.png", dot),
+            TestZIPEntry("OEBPS/sound.mp3", Data("not audio".utf8)),
+        ])
+        let epub = folder.appendingPathComponent("book.epub")
+        try FileManager.default.moveItem(at: zip, to: epub)
+        return epub
+    }
+
+    /// The elements whose text stands inside a line, for `page(ofHTML:)`.
+    private static let inlineTags: Set<String> = [
+        "a", "abbr", "b", "bdi", "bdo", "big", "br", "cite", "code", "del", "dfn", "em", "font", "i", "img", "ins",
+        "kbd", "label", "mark", "math", "mi", "mn", "mo", "mrow", "q", "s", "samp", "small", "span", "strike",
+        "strong", "sub", "sup", "svg", "time", "tt", "u", "var",
+    ]
+
+    /// The elements whose text is never read.
+    private static let unreadTags: Set<String> = ["head", "noscript", "script", "style", "template", "title"]
+
+    /// The text nodes of `html` with a letter or a digit, each with a
+    /// number for the nearest element around it that is not set inside a
+    /// line: what the page's script collects in a web view, read here with
+    /// the HTML parser instead, so the alignment of a real book is tested
+    /// without one.
+    static func page(ofHTML html: String) throws -> FormattedTextAlignment.Page {
+        let document = try MarkupGuard.parse(html)
+        var page = FormattedTextAlignment.Page(texts: [], blocks: [])
+        var nextBlock = 1
+        // Depth first, in document order, on a stack of the test's own.
+        var pending: [(node: Node, block: Int)] = [(document.body() ?? document, 0)]
+        while let (node, block) = pending.popLast() {
+            if let text = node as? TextNode {
+                let words = text.getWholeText()
+                if words.unicodeScalars.contains(where: { FineWords.kind(of: $0) != .other }) {
+                    page.texts.append(words)
+                    page.blocks.append(block)
+                }
+            } else if let element = node as? Element {
+                let tag = element.tagName().lowercased()
+                guard !unreadTags.contains(tag) else { continue }
+                var own = block
+                if !inlineTags.contains(tag) {
+                    own = nextBlock
+                    nextBlock += 1
+                }
+                for child in element.getChildNodes().reversed() {
+                    pending.append((child, own))
+                }
+            }
+        }
+        return page
+    }
+}
+
+// MARK: - The Tests
+
+/// A book's own files for the formatted Book content (FR78's phase 5),
+/// with no web view: which document each chapter was read from, the map
+/// kept in the Caches folder, the files as they are served, the files that
+/// are never served (outside the book, beside a one-file book, audio), and
+/// how the documents of the books in `TestData/` line up with their
+/// reading text.
+final class FormattedBookSourceTests: XCTestCase {
+    private typealias Fixtures = FormattedOwnBookFixtures
+
+    /// A cache of maps in a folder of this test's own.
+    private func mapCache() throws -> FormattedDocumentMapCache {
+        FormattedDocumentMapCache(folder: try makeSandboxDirectory("FormattedMaps"))
+    }
+
+    /// The error `body` throws as a refusal, or nil when it throws none or
+    /// another.
+    private func refusal(_ body: () async throws -> FormattedBookFiles.Resource) async -> FormattedBookFiles.Refusal? {
+        do {
+            _ = try await body()
+            return nil
+        } catch {
+            return error as? FormattedBookFiles.Refusal
+        }
+    }
+
+    // MARK: - An EPUB
+
+    /// Each chapter's document is the one the reader read it from: the
+    /// blank first document made no chapter, so chapter 0 is the second
+    /// document. A book held as another number of chapters has no map.
+    func testAnEPUBsMapFollowsTheReadersChapters() async throws {
+        let epub = try Fixtures.makeEPUB(in: makeSandboxDirectory("OwnEPUB"))
+        let read = try EPUBParser.prepareBook(url: epub)
+        XCTAssertEqual(read.chapters.map(\.path), ["OEBPS/ch1.xhtml", "OEBPS/ch2.xhtml"], "the fixture's blank document made a chapter")
+        let source = FormattedBookSource(kind: .epub, fileURL: epub)
+        let cache = try mapCache()
+        let files = FormattedBookFiles(source: source, maps: cache)
+
+        let first = await files.document(forChapter: 0, of: 2)
+        XCTAssertEqual(first, FormattedBookFiles.Document(path: "OEBPS/ch1.xhtml", isShared: false))
+        let second = await files.document(forChapter: 1, of: 2)
+        XCTAssertEqual(second?.path, "OEBPS/ch2.xhtml")
+        let past = await files.document(forChapter: 2, of: 2)
+        XCTAssertNil(past)
+        let chapter = await files.chapterIndex(forDocument: "OEBPS/ch2.xhtml", of: 2)
+        XCTAssertEqual(chapter, 1)
+        let cover = await files.chapterIndex(forDocument: "OEBPS/cover.xhtml", of: 2)
+        XCTAssertNil(cover, "a document that made no chapter is no chapter's")
+        let edited = await files.document(forChapter: 0, of: 3)
+        XCTAssertNil(edited, "a book edited into three chapters has no map")
+
+        // The map is kept, and a kept map is used without reading the book.
+        let key = try XCTUnwrap(FormattedDocumentMapCache.Key(file: epub))
+        XCTAssertEqual(cache.paths(for: source.bookID, key: key), ["OEBPS/ch1.xhtml", "OEBPS/ch2.xhtml"])
+        cache.store(["OEBPS/ch2.xhtml", "OEBPS/ch1.xhtml"], for: source.bookID, key: key)
+        let again = await FormattedBookFiles(source: source, maps: cache).document(forChapter: 0, of: 2)
+        XCTAssertEqual(again?.path, "OEBPS/ch2.xhtml", "the kept map was not used")
+    }
+
+    /// An EPUB's documents, style sheets, and pictures are served with
+    /// their types; a file it does not hold, a path that is none, and
+    /// audio are refused.
+    func testAnEPUBsFilesAreServedAndNothingElse() async throws {
+        let epub = try Fixtures.makeEPUB(in: makeSandboxDirectory("OwnEPUB"))
+        let files = FormattedBookFiles(source: FormattedBookSource(kind: .epub, fileURL: epub), maps: try mapCache())
+
+        let document = try await files.resource(at: "OEBPS/ch1.xhtml")
+        XCTAssertEqual(document.contentType, "application/xhtml+xml")
+        XCTAssertTrue(String(decoding: document.data, as: UTF8.self).contains("Harbour Lights"))
+        let sheet = try await files.resource(at: "OEBPS/css/book.css")
+        XCTAssertEqual(sheet, FormattedBookFiles.Resource(data: Data(Fixtures.styleSheet.utf8), contentType: "text/css"))
+        let picture = try await files.resource(at: "OEBPS/images/dot.png")
+        XCTAssertEqual(picture, FormattedBookFiles.Resource(data: Fixtures.dot, contentType: "image/png"))
+
+        let missing = await refusal { try await files.resource(at: "OEBPS/missing.xhtml") }
+        XCTAssertNil(missing, "a missing file fails as the archive's reader says, not as a refusal")
+        do {
+            _ = try await files.resource(at: "OEBPS/missing.xhtml")
+            XCTFail("a file the book does not hold was served")
+        } catch {}
+        for path in ["OEBPS/../mimetype", "../book.epub", "/OEBPS/ch1.xhtml", "OEBPS//ch1.xhtml", "", "OEBPS/sound.mp3"] {
+            let refused = await refusal { try await files.resource(at: path) }
+            XCTAssertEqual(refused, .noSuchFile, path)
+        }
+    }
+
+    // MARK: - A Folder
+
+    /// A DAISY 2.02 book kept as a folder: its one content document is
+    /// every chapter's, the navigation file is no content document, and a
+    /// symbolic link that leads outside the folder is never followed.
+    func testAFolderServesOnlyWhatIsInsideIt() async throws {
+        let root = try makeSandboxDirectory("OwnFolder")
+        let book = root.appendingPathComponent("book", isDirectory: true)
+        try FileManager.default.createDirectory(at: book.appendingPathComponent("images"), withIntermediateDirectories: true)
+        try Data("<html><body><h1>Contents</h1></body></html>".utf8).write(to: book.appendingPathComponent("ncc.html"))
+        try Data("<html><body><p>The text.</p></body></html>".utf8).write(to: book.appendingPathComponent("content.html"))
+        try Fixtures.dot.write(to: book.appendingPathComponent("images/dot.png"))
+        let secret = root.appendingPathComponent("secret.txt")
+        try Data("outside the book".utf8).write(to: secret)
+        try FileManager.default.createSymbolicLink(at: book.appendingPathComponent("leak.txt"), withDestinationURL: secret)
+        let files = FormattedBookFiles(source: FormattedBookSource(kind: .daisy, fileURL: book), maps: try mapCache())
+
+        let document = await files.document(forChapter: 2, of: 3)
+        XCTAssertEqual(document, FormattedBookFiles.Document(path: "content.html", isShared: true))
+        let chapter = await files.chapterIndex(forDocument: "content.html", of: 3)
+        XCTAssertNil(chapter, "a document of several chapters names none of them")
+        let page = try await files.resource(at: "content.html")
+        XCTAssertEqual(page.contentType, "text/html")
+        let picture = try await files.resource(at: "images/dot.png")
+        XCTAssertEqual(picture.data, Fixtures.dot)
+
+        let leak = await refusal { try await files.resource(at: "leak.txt") }
+        XCTAssertEqual(leak, .outsideTheBook)
+        let folder = await refusal { try await files.resource(at: "images") }
+        XCTAssertEqual(folder, .noSuchFile)
+        XCTAssertTrue(FormattedBookFiles.isDAISYContentDocument("text/part1.HTML"))
+        XCTAssertFalse(FormattedBookFiles.isDAISYContentDocument("NCC.html"))
+        XCTAssertFalse(FormattedBookFiles.isDAISYContentDocument("master.smil"))
+    }
+
+    /// As many content documents as chapters pair with them in the order
+    /// of their names, numbers counted as numbers; any other count but
+    /// one gives no map.
+    func testDAISYDocumentsPairWithChaptersByName() async throws {
+        let book = try makeSandboxDirectory("OwnDAISY")
+        for name in ["part10.html", "part2.html", "ncc.html"] {
+            try Data("<html><body><p>\(name)</p></body></html>".utf8).write(to: book.appendingPathComponent(name))
+        }
+        let files = FormattedBookFiles(source: FormattedBookSource(kind: .daisy, fileURL: book), maps: try mapCache())
+        let first = await files.document(forChapter: 0, of: 2)
+        XCTAssertEqual(first, FormattedBookFiles.Document(path: "part2.html", isShared: false))
+        let second = await files.document(forChapter: 1, of: 2)
+        XCTAssertEqual(second?.path, "part10.html")
+        let three = await files.document(forChapter: 0, of: 3)
+        XCTAssertNil(three, "two documents and three chapters do not pair")
+    }
+
+    // MARK: - One File
+
+    /// An HTML book is its one file: nothing beside it in its folder (the
+    /// book's record, its text) is ever served.
+    func testAnHTMLBookServesOnlyItsOwnFile() async throws {
+        let folder = try makeSandboxDirectory("OwnHTML")
+        let file = folder.appendingPathComponent("story.html")
+        try Data("<html><body><p>Privet.</p></body></html>".utf8).write(to: file)
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("bookInfo.json"))
+        let source = FormattedBookSource(kind: .htmlFile, fileURL: file, charset: "windows-1251")
+        let files = FormattedBookFiles(source: source, maps: try mapCache())
+
+        let document = await files.document(forChapter: 0, of: 1)
+        XCTAssertEqual(document, FormattedBookFiles.Document(path: "story.html", isShared: false))
+        let page = try await files.resource(at: "story.html")
+        XCTAssertEqual(page.contentType, "text/html; charset=windows-1251")
+        let record = await refusal { try await files.resource(at: "bookInfo.json") }
+        XCTAssertEqual(record, .noSuchFile)
+    }
+
+    /// A web archive serves its main page, with the type and encoding the
+    /// archive names, and nothing else.
+    func testAWebArchiveServesItsMainPage() async throws {
+        let folder = try makeSandboxDirectory("OwnArchive")
+        let file = folder.appendingPathComponent("page.webarchive")
+        let html = Data("<html><body><p>Saved page.</p></body></html>".utf8)
+        let archive: [String: Any] = [
+            "WebMainResource": [
+                "WebResourceData": html, "WebResourceMIMEType": "text/html",
+                "WebResourceTextEncodingName": "UTF-8", "WebResourceURL": "https://example.com/a/page",
+            ],
+            "WebSubresources": [["WebResourceData": Fixtures.dot, "WebResourceURL": "https://example.com/dot.png"]],
+        ]
+        try PropertyListSerialization.data(fromPropertyList: archive, format: .binary, options: 0).write(to: file)
+        let files = FormattedBookFiles(source: FormattedBookSource(kind: .webArchive, fileURL: file), maps: try mapCache())
+
+        let document = await files.document(forChapter: 0, of: 1)
+        XCTAssertEqual(document?.path, FormattedBookFiles.webPageName)
+        let page = try await files.resource(at: FormattedBookFiles.webPageName)
+        XCTAssertEqual(page, FormattedBookFiles.Resource(data: html, contentType: "text/html; charset=UTF-8"))
+        let other = await refusal { try await files.resource(at: "dot.png") }
+        XCTAssertEqual(other, .noSuchFile)
+    }
+
+    // MARK: - The Books of TestData
+
+    /// The documents of the EPUB in `TestData/` line up with the reading
+    /// text of their chapters above the floor, every one. The other books
+    /// with documents of their own (the HTML book, the DAISY 2.02 books)
+    /// are lined up too and their scores printed, for whoever sets the
+    /// floors: `FORMATTED_OWN_FIXTURE` lines in the test log.
+    func testTestDataBooksLineUpWithTheirOwnDocuments() async throws {
+        var epubChapters = 0
+        for fixture in try TextPipelineFixtures.testDataBooks() {
+            let book = try TextPipelineFixtures.imported(fixture.url, for: self)
+            guard let source = FormattedBookSource(book) else { continue }
+            let url = book.tmbDirectory.appendingPathComponent("content.md")
+            let markdown = try MarkdownCacheService.cacheText(from: Data(contentsOf: url), at: url)
+            let chapters = MarkdownCacheService.parseMultiChapterMarkdown(markdown, bookTitle: book.title, bookAuthor: "").chapters
+            let files = FormattedBookFiles(source: source, maps: try mapCache())
+            var shown = 0
+            var lowest = 1.0
+            var slowest = 0.0
+            for (index, chapter) in chapters.enumerated() {
+                guard let document = await files.document(forChapter: index, of: chapters.count),
+                      let resource = try? await files.resource(at: document.path) else { continue }
+                let page = try Fixtures.page(ofHTML: String(decoding: resource.data, as: UTF8.self))
+                let began = Date()
+                let result = FormattedTextAlignment.align(chapter: chapter.text, page: page)
+                slowest = max(slowest, Date().timeIntervalSince(began))
+                lowest = min(lowest, result.chapterScore)
+                if result.isGood { shown += 1 }
+                if book.format == .epub {
+                    epubChapters += 1
+                    XCTAssertTrue(
+                        result.isGood,
+                        "\(fixture.name) chapter \(index): \(result.alignedWordCount) of \(result.chapterWordCount) words lined up, "
+                            + "\(result.spanWordCount) in the span"
+                    )
+                }
+            }
+            print(
+                "FORMATTED_OWN_FIXTURE name=\(fixture.name) chapters=\(chapters.count) shown=\(shown) "
+                    + "lowestScore=\(String(format: "%.3f", lowest)) slowestMs=\(Int(slowest * 1000))"
+            )
+        }
+        XCTAssertGreaterThan(epubChapters, 5, "TestData's EPUB was not read")
+    }
+}

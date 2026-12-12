@@ -1,0 +1,369 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// The plain rules of a book's own document in the formatted Book content
+/// (FR78's phase 5), with no web view and no file of a book: how a
+/// document's text nodes line up with a chapter's reading text, the score
+/// that decides whether the document is shown, the path rule that keeps
+/// every address inside the book, the content types, the policy a document
+/// is served with, the navigation rule, and the map kept in the Caches
+/// folder. The iPhone's unit bundle runs them too.
+final class FormattedTextAlignmentTests: XCTestCase {
+    private typealias Alignment = FormattedTextAlignment
+    private typealias Source = FormattedBookSource
+
+    /// A page of text nodes, each with its block.
+    private func page(_ nodes: [(String, Int)]) -> Alignment.Page {
+        Alignment.Page(texts: nodes.map(\.0), blocks: nodes.map(\.1))
+    }
+
+    /// The text of `string` at the UTF-16 offsets `start..<start + length`.
+    private func units(_ string: String, _ start: Int, _ length: Int) -> String {
+        let all = Array(string.utf16)
+        guard start >= 0, length >= 0, start + length <= all.count else { return "<out of range>" }
+        return String(decoding: all[start..<(start + length)], as: UTF16.self)
+    }
+
+    /// Each aligned word of `result` as the chapter's word and the page's.
+    private func pairs(_ result: Alignment.Result, chapter: String, page: Alignment.Page) -> [[String]] {
+        let text = Alignment.pageText(of: page).text
+        return stride(from: 0, to: result.words.count - 3, by: 4).map { index in
+            [
+                units(chapter, result.words[index], result.words[index + 1]),
+                units(text, result.words[index + 2], result.words[index + 3]),
+            ]
+        }
+    }
+
+    /// A made-up word of letters only, so it is one fine word (a digit
+    /// would part it): `stem` and `number` spelled in the letters a to j.
+    private func word(_ stem: String, _ number: Int) -> String {
+        stem + String(number).map { String(UnicodeScalar(UInt8(97 + ($0.wholeNumberValue ?? 0)))) }.joined()
+    }
+
+    // MARK: - Lining Up
+
+    /// Every word of a chapter that the document holds lines up with the
+    /// document's word, each block gets its stretch of the reading text,
+    /// and the page's text is counted with one unit between two blocks.
+    func testADocumentsWordsLineUpWithTheReadingText() {
+        let chapter = "Chapter One\n\nFirst word here.\n\nSecond paragraph."
+        let page = page([("Chapter One", 0), ("First ", 1), ("word", 1), (" here.", 1), ("Second paragraph.", 2)])
+        let result = Alignment.align(chapter: chapter, page: page)
+
+        XCTAssertEqual(
+            pairs(result, chapter: chapter, page: page),
+            [["Chapter", "Chapter"], ["One", "One"], ["First", "First"], ["word", "word"], ["here", "here"],
+             ["Second", "Second"], ["paragraph", "paragraph"]]
+        )
+        XCTAssertEqual(result.chapterWordCount, 7)
+        XCTAssertEqual(result.alignedWordCount, 7)
+        XCTAssertEqual(result.pageWordCount, 7)
+        XCTAssertEqual(result.spanWordCount, 7)
+        XCTAssertEqual(result.chapterScore, 1)
+        XCTAssertTrue(result.isGood)
+        // "Chapter One" + 1 + "First word here." + 1 + "Second paragraph."
+        XCTAssertEqual(result.pageLength, 11 + 1 + 16 + 1 + 17)
+        XCTAssertEqual(result.blocks.map(\.range), [0..<11, 13..<28, 31..<47])
+        XCTAssertEqual(result.blockMap, [0, 0, 11, 1, 13, 15, 2, 31, 16])
+        XCTAssertEqual(units(chapter, 13, 15), "First word here")
+    }
+
+    /// A word the document splits between two elements of one block (a
+    /// raised first letter) is one word, and the last word of one block
+    /// never runs into the first of the next.
+    func testAWordSplitInsideABlockIsOneWordAndBlocksStayApart() {
+        let chapter = "The cat sat.\n\nend start"
+        let page = page([("T", 0), ("he cat sat.", 0), ("end", 1), ("start", 2)])
+        let result = Alignment.align(chapter: chapter, page: page)
+
+        XCTAssertEqual(
+            pairs(result, chapter: chapter, page: page),
+            [["The", "The"], ["cat", "cat"], ["sat", "sat"], ["end", "end"], ["start", "start"]]
+        )
+        XCTAssertEqual(result.blocks.count, 3)
+    }
+
+    /// Words of the reading text that the document does not hold (a
+    /// picture's description the app wrote) line up with nothing, and
+    /// words of the document the reading text leaves out are passed over.
+    func testWordsOnOneSideOnlyLineUpWithNothing() {
+        let chapter = "Before the picture. A drawing of a harbour at dusk. After the picture."
+        let page = page([("Before the picture.", 0), ("Skipped navigation words", 1), ("After the picture.", 2)])
+        let result = Alignment.align(chapter: chapter, page: page)
+
+        XCTAssertEqual(result.chapterWordCount, 13)
+        XCTAssertEqual(result.alignedWordCount, 6)
+        XCTAssertEqual(result.pageWordCount, 9)
+        XCTAssertEqual(result.spanWordCount, 9)
+        XCTAssertFalse(pairs(result, chapter: chapter, page: page).contains { $0[0] == "harbour" })
+        // The block with no word that lined up is no block of the map.
+        XCTAssertEqual(result.blockMap.count, 6)
+        XCTAssertEqual(result.blockMap[0], 0)
+        XCTAssertEqual(result.blockMap[3], 2)
+        XCTAssertFalse(result.isGood, "6 of 13 words is below the floor")
+    }
+
+    /// A list's item that holds a paragraph and words of its own gives
+    /// blocks in the chapter's order that never overlap.
+    func testBlocksNeverOverlap() {
+        let chapter = "alpha beta gamma delta epsilon"
+        // Block 0 holds "alpha" and "epsilon"; block 1, inside it, the rest.
+        let page = page([("alpha ", 0), ("beta gamma delta", 1), (" epsilon", 0)])
+        let result = Alignment.align(chapter: chapter, page: page)
+
+        XCTAssertEqual(result.alignedWordCount, 5)
+        XCTAssertEqual(result.blocks.map(\.range), [0..<6, 6..<22])
+        for (earlier, later) in zip(result.blocks, result.blocks.dropFirst()) {
+            XCTAssertLessThanOrEqual(earlier.range.upperBound, later.range.lowerBound)
+        }
+    }
+
+    // MARK: - The Score
+
+    /// A chapter whose text was edited away from its document lines up
+    /// poorly and is not shown as the document; a nearly whole one is.
+    func testAPoorAlignmentIsRefusedAndAGoodOneKept() {
+        let words = (1...100).map { word("word", $0) }
+        let document = page([(words.joined(separator: " "), 0)])
+
+        let edited = (1...100).map { word("other", $0) }.joined(separator: " ")
+        let poor = Alignment.align(chapter: edited, page: document)
+        XCTAssertEqual(poor.alignedWordCount, 0)
+        XCTAssertFalse(poor.isGood)
+
+        // Ten words of a hundred replaced: 90 percent line up.
+        let mostly = (words.prefix(90) + (1...10).map { word("new", $0) }).joined(separator: " ")
+        let good = Alignment.align(chapter: mostly, page: document)
+        XCTAssertGreaterThanOrEqual(good.chapterScore, Alignment.chapterFloor)
+        XCTAssertTrue(good.isGood)
+
+        // Thirty replaced: 70 percent, below the floor.
+        let less = (words.prefix(70) + (1...30).map { word("new", $0) }).joined(separator: " ")
+        XCTAssertFalse(Alignment.align(chapter: less, page: document).isGood)
+    }
+
+    /// The share of the page is counted only from the first word that
+    /// lined up to the last: a document that holds other chapters before
+    /// and after scores as well as one that holds this chapter alone, and
+    /// a stretch mostly made of words the reading text lacks scores badly.
+    func testTheSpanScoreLooksOnlyAtTheChaptersStretch() {
+        let chapter = (1...20).map { word("inside", $0) }.joined(separator: " ")
+        let before = (1...200).map { word("before", $0) }.joined(separator: " ")
+        let after = (1...200).map { word("after", $0) }.joined(separator: " ")
+        let shared = Alignment.align(chapter: chapter, page: page([(before, 0), (chapter, 1), (after, 2)]))
+        XCTAssertEqual(shared.spanWordCount, 20)
+        XCTAssertEqual(shared.pageWordCount, 420)
+        XCTAssertTrue(shared.isGood)
+
+        // Between each two of the chapter's words stand three others.
+        let padded = (1...20)
+            .map { [word("inside", $0), word("padx", $0), word("pady", $0), word("padz", $0)].joined(separator: " ") }
+            .joined(separator: " ")
+        let diluted = Alignment.align(chapter: chapter, page: page([(padded, 0)]))
+        XCTAssertEqual(diluted.alignedWordCount, 20)
+        XCTAssertLessThan(diluted.spanScore, Alignment.spanFloor)
+        XCTAssertFalse(diluted.isGood)
+    }
+
+    /// A page whose lists differ in length, an empty page, and an empty
+    /// chapter line up with nothing and never trap.
+    func testDegenerateInputsLineUpWithNothing() {
+        XCTAssertFalse(Alignment.align(chapter: "some words", page: Alignment.Page(texts: ["some"], blocks: [])).isGood)
+        XCTAssertFalse(Alignment.align(chapter: "some words", page: Alignment.Page(texts: [], blocks: [])).isGood)
+        XCTAssertFalse(Alignment.align(chapter: "", page: page([("some words", 0)])).isGood)
+        let symbols = Alignment.align(chapter: "… — !", page: page([("… — !", 0)]))
+        XCTAssertEqual(symbols.chapterWordCount, 0)
+        XCTAssertFalse(symbols.isGood)
+    }
+
+    /// Offsets count UTF-16 units, as the page's script counts them: an
+    /// emoji before a word moves it by two.
+    func testOffsetsCountUTF16Units() {
+        let chapter = "\u{1F600} smile now"
+        let page = page([("\u{1F600} smile", 0), ("now", 1)])
+        let result = Alignment.align(chapter: chapter, page: page)
+        XCTAssertEqual(Array(result.words.prefix(8)), [3, 5, 3, 5, 9, 3, 9, 3])
+        XCTAssertEqual(result.pageLength, 8 + 1 + 3)
+    }
+
+    // MARK: - The Path Rule
+
+    /// An address names a file inside the book, by its names with their
+    /// escapes undone, or nothing: any path that would leave the book, and
+    /// any address that is not the book's own, is refused.
+    func testOnlyAPathInsideTheBookIsAPath() throws {
+        func path(_ address: String) -> String? {
+            Source.bookPath(of: URL(string: address))
+        }
+        XCTAssertEqual(path("textmouth-page://book/own/OEBPS/ch1.xhtml"), "OEBPS/ch1.xhtml")
+        XCTAssertEqual(path("textmouth-page://book/own/OEBPS/ch1.xhtml#note-3"), "OEBPS/ch1.xhtml")
+        XCTAssertEqual(path("textmouth-page://book/own/a%20b/c%23d.png"), "a b/c#d.png")
+        XCTAssertEqual(path("TEXTMOUTH-PAGE://book/own/x.css"), "x.css")
+
+        let refused = [
+            "textmouth-page://book/own/../secret.txt",
+            "textmouth-page://book/own/a/../../secret.txt",
+            "textmouth-page://book/own/%2e%2e/secret.txt",
+            "textmouth-page://book/own/a/%2E%2E/b",
+            "textmouth-page://book/own/..%2Fsecret.txt",
+            "textmouth-page://book/own/a%2Fb",
+            "textmouth-page://book/own/a%5Cb",
+            "textmouth-page://book/own/a%00b",
+            "textmouth-page://book/own/a//b",
+            "textmouth-page://book/own/./a",
+            "textmouth-page://book/own/",
+            "textmouth-page://book/own",
+            "textmouth-page://book/chapter",
+            "textmouth-page://book/other/a.xhtml",
+            "textmouth-page://elsewhere/own/a.xhtml",
+            "file:///own/a.xhtml",
+            "https://book/own/a.xhtml",
+        ]
+        for address in refused {
+            XCTAssertNil(path(address), address)
+        }
+        XCTAssertNil(Source.bookPath(of: nil))
+    }
+
+    /// The address of a file is read back as the same path, whatever its
+    /// names hold; a path that is none has no address.
+    func testAPathsAddressReadsBackAsThePath() throws {
+        for path in ["OEBPS/ch1.xhtml", "a b/c#d?e.png", "Text/Kapitel 1 (über).xhtml", "100%/x;y.css", "日本/本.xhtml"] {
+            let url = try XCTUnwrap(Source.url(forPath: path), path)
+            XCTAssertEqual(url.scheme, FormattedTextLockdown.scheme)
+            XCTAssertEqual(Source.bookPath(of: url), path)
+            XCTAssertNil(Source.fragment(of: url), path)
+        }
+        for path in ["", "/a", "a/", "a//b", "../a", "a/../b", ".", "a\\b", "a\u{0}b"] {
+            XCTAssertNil(Source.url(forPath: path), path)
+            XCTAssertFalse(Source.isInsideTheBook(path), path)
+        }
+        XCTAssertEqual(Source.fragment(of: URL(string: "textmouth-page://book/own/a.xhtml#fn%201")), "fn 1")
+        XCTAssertNil(Source.fragment(of: URL(string: "textmouth-page://book/own/a.xhtml#")))
+    }
+
+    // MARK: - Content Types
+
+    /// A document is XHTML by its extension, in an EPUB, or when it begins
+    /// as XML does; an HTML book's page carries the encoding its record
+    /// keeps; pictures, style sheets, and fonts go by their extensions.
+    func testContentTypes() {
+        func type(_ path: String, _ text: String = "", kind: Source.Kind = .epub, charset: String? = nil) -> String {
+            Source.contentType(forPath: path, data: Data(text.utf8), kind: kind, charset: charset)
+        }
+        XCTAssertEqual(type("a.xhtml"), "application/xhtml+xml")
+        XCTAssertEqual(type("a.html"), "application/xhtml+xml")
+        XCTAssertEqual(type("a.HTM", kind: .htmlFile), "text/html")
+        XCTAssertEqual(type("a.html", kind: .htmlFile, charset: "windows-1251"), "text/html; charset=windows-1251")
+        XCTAssertEqual(type("a.html", "\u{FEFF}\n<?xml version=\"1.0\"?><html/>", kind: .daisy), "application/xhtml+xml")
+        XCTAssertEqual(type("a.html", "<!DOCTYPE html><html>", kind: .daisy), "text/html")
+        XCTAssertEqual(type("css/book.CSS"), "text/css")
+        XCTAssertEqual(type("images/cover.jpeg"), "image/jpeg")
+        XCTAssertEqual(type("images/map.svg"), "image/svg+xml")
+        XCTAssertEqual(type("fonts/a.woff2"), "font/woff2")
+        XCTAssertEqual(type("META-INF/container.xml"), "application/octet-stream")
+        XCTAssertEqual(type("noextension"), "application/octet-stream")
+    }
+
+    // MARK: - The Lockdown
+
+    /// A book's own document may load pictures, style sheets, and fonts
+    /// from the book's scheme alone, and nothing else from anywhere; with
+    /// the book's style off, no style sheet or font at all.
+    func testTheOwnDocumentsPolicyAllowsOnlyTheBooksOwnFiles() {
+        let styled = FormattedTextLockdown.ownContentSecurityPolicy(usesBookStyle: true)
+        let plain = FormattedTextLockdown.ownContentSecurityPolicy(usesBookStyle: false)
+        for policy in [styled, plain] {
+            XCTAssertTrue(policy.hasPrefix("default-src 'none';"), policy)
+            XCTAssertTrue(policy.contains("img-src textmouth-page: data:"), policy)
+            for forbidden in ["http", "*", "script-src", "media-src", "frame-src", "connect-src", "unsafe-eval"] {
+                XCTAssertFalse(policy.contains(forbidden), "\(policy) allows \(forbidden)")
+            }
+        }
+        XCTAssertTrue(styled.contains("style-src 'unsafe-inline' textmouth-page:"))
+        XCTAssertTrue(styled.contains("font-src textmouth-page: data:"))
+        XCTAssertTrue(plain.hasSuffix("style-src 'unsafe-inline'"))
+        XCTAssertFalse(plain.contains("font-src"))
+    }
+
+    /// The view makes only its own load of its own page or of the own
+    /// document it is loading: a link, another document of the book, the
+    /// same document at a place, and anything not its own load are refused.
+    func testOnlyTheViewsOwnLoadOfItsDocumentIsAllowed() throws {
+        let document = try XCTUnwrap(Source.url(forPath: "OEBPS/ch1.xhtml"))
+        let other = try XCTUnwrap(Source.url(forPath: "OEBPS/ch2.xhtml"))
+        let place = try XCTUnwrap(URL(string: document.absoluteString + "#note"))
+        func allows(_ url: URL?, own: Bool = true, document: String? = "OEBPS/ch1.xhtml") -> Bool {
+            FormattedTextLockdown.allowsNavigation(to: url, isOwnLoad: own, ownDocument: document)
+        }
+        XCTAssertTrue(allows(document))
+        XCTAssertTrue(allows(FormattedTextLockdown.pageURL))
+        XCTAssertTrue(allows(FormattedTextLockdown.pageURL, document: nil))
+        XCTAssertFalse(allows(document, own: false), "a link to the document itself")
+        XCTAssertFalse(allows(document, document: nil), "no own document is being loaded")
+        XCTAssertFalse(allows(other))
+        XCTAssertFalse(allows(place))
+        XCTAssertFalse(allows(URL(string: "https://example.com/")))
+        XCTAssertFalse(allows(URL(string: "file:///etc/hosts")))
+        XCTAssertFalse(allows(nil))
+    }
+
+    /// TextMouth's style sheet for a book's own document always shows what
+    /// is spoken, hides what is outside the chapter and what takes typing
+    /// or plays, and paints the two highlights; the plain look is added
+    /// only with the book's style off.
+    func testTheOwnStyleSheet() {
+        let styled = FormattedTextScript.ownStyleSheet(usesBookStyle: true)
+        let plain = FormattedTextScript.ownStyleSheet(usesBookStyle: false)
+        for sheet in [styled, plain] {
+            XCTAssertTrue(sheet.contains("[data-tm-shown]{display:revert!important;visibility:visible!important;opacity:1!important}"))
+            XCTAssertTrue(sheet.contains("[data-tm-outside]{display:none!important}"))
+            XCTAssertTrue(sheet.contains("input,textarea,select,button,audio,video,iframe,object,embed{display:none!important}"))
+            XCTAssertTrue(sheet.contains("::highlight(tm-sentence)"))
+            XCTAssertTrue(sheet.contains("::highlight(tm-word)"))
+            XCTAssertFalse(sheet.contains("url("), "the style sheet loads nothing")
+        }
+        XCTAssertFalse(styled.contains("color-scheme"))
+        XCTAssertTrue(plain.contains("color-scheme:light dark"))
+        // The page TextMouth writes keeps its highlights too.
+        XCTAssertTrue(FormattedTextScript.styleSheet.contains("::highlight(tm-sentence)"))
+        XCTAssertTrue(FormattedTextScript.styleSheet.hasSuffix(FormattedTextScript.highlightRules))
+    }
+
+    // MARK: - The Map in the Caches Folder
+
+    /// A map is kept under its book's ID and read back only for the file
+    /// it was found in; one unused for the cache's lifetime is removed.
+    func testTheMapCacheKeepsAMapForItsFileAlone() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("FormattedMaps-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let file = folder.appendingPathComponent("book.epub")
+        try Data("one".utf8).write(to: file)
+        let cache = FormattedDocumentMapCache(folder: folder.appendingPathComponent("maps", isDirectory: true))
+        let book = UUID()
+        let key = try XCTUnwrap(FormattedDocumentMapCache.Key(file: file))
+
+        XCTAssertNil(cache.paths(for: book, key: key))
+        cache.store(["OEBPS/a.xhtml", "OEBPS/b.xhtml"], for: book, key: key)
+        XCTAssertEqual(cache.paths(for: book, key: key), ["OEBPS/a.xhtml", "OEBPS/b.xhtml"])
+        XCTAssertNil(cache.paths(for: UUID(), key: key), "another book")
+
+        // The file changed: its map is no longer its map.
+        try Data("another length".utf8).write(to: file)
+        let changed = try XCTUnwrap(FormattedDocumentMapCache.Key(file: file))
+        XCTAssertNotEqual(changed, key)
+        XCTAssertNil(cache.paths(for: book, key: changed))
+        XCTAssertNil(FormattedDocumentMapCache.Key(file: folder.appendingPathComponent("missing.epub")))
+
+        // Unused for longer than the lifetime, it goes; used within it, it stays.
+        cache.removeExpired(now: Date().addingTimeInterval(FormattedDocumentMapCache.lifetime - 60))
+        XCTAssertNotNil(cache.paths(for: book, key: key))
+        cache.removeExpired(now: Date().addingTimeInterval(FormattedDocumentMapCache.lifetime + 60))
+        XCTAssertNil(cache.paths(for: book, key: key))
+    }
+}
