@@ -35,8 +35,9 @@ final class ChapterNamingStepTests: XCTestCase {
     /// The report of the same book's naming stopped as the app left the
     /// screen: nothing is named.
     private static let leftTheScreen = ChapterNamingReport(named: 0, heard: 3, stopped: .leftTheScreen)
-    /// The stretch of the last chapter heard, the fourth.
-    private static let lastChapter = "a.wav@18"
+    /// The stretch of the last chapter heard, the fourth; read by the
+    /// stand-in's closure, off the main actor.
+    nonisolated private static let lastChapter = "a.wav@18"
     /// What the stand-in is asked when every generic chapter is heard.
     private static let everyChapterHeard = [
         "installed en", "hear a.wav 0.0 3.0 en", "hear a.wav 12.0 3.0 en", "hear a.wav 18.0 3.0 en"
