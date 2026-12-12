@@ -42,14 +42,15 @@ package enum CompanionFiles {
     ) -> [URL] {
         let companions = urls.map(isCompanion)
         guard companions.contains(true) else { return urls }
-        // The companions the other items find, as lowercase paths: a disk that ignores case may
+        // The companions the other items find, as case-folded paths: a disk that ignores case may
         // store a name in another case than the lookup spells it.
         let found = Set(zip(urls, companions).filter { !$0.1 }.compactMap { companionOf($0.0) }.map(key))
         return zip(urls, companions).filter { !($0.1 && found.contains(key($0.0))) }.map(\.0)
     }
 
-    /// The path `url` is compared by: standardized, in lowercase.
+    /// The path `url` is compared by: standardized, and case-folded as a disk that ignores case
+    /// compares names (`caseFolded(_:)`).
     private static func key(_ url: URL) -> String {
-        url.standardizedFileURL.path.lowercased()
+        caseFolded(url.standardizedFileURL.path)
     }
 }
