@@ -171,7 +171,8 @@ package struct KindlePageFile: Equatable, Sendable {
     /// the book (named as a MOBI book is, `BookFormat.mobi`); nil for any other item. A page file
     /// and a book with one `stem` belong together, as they would on a Mac's disk.
     package static func pairing(ofItemNamed name: String) -> (stem: String, isPageFile: Bool)? {
-        let url = URL(fileURLWithPath: name)
+        // A name, not a path: `isDirectory` spares a look at the disk for a folder of that name.
+        let url = URL(fileURLWithPath: name, isDirectory: false)
         let ending = url.pathExtension.lowercased()
         let isPageFile = ending == fileExtension
         guard isPageFile || BookFormat.mobi.fileExtensions.contains(ending) else { return nil }

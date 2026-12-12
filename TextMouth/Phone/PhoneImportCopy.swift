@@ -54,9 +54,10 @@ enum PhoneImportCopyPlan {
         folderSharing(forItemsNamed: names).enumerated().map { index, folder in
             guard folder != index else { return (folder, names[index]) }
             // Spelled as the book's import spells the page file beside the book's copy
-            // (`CompanionFiles.file(beside:withExtension:)`), from the book's own name.
-            let pageFileName = URL(fileURLWithPath: names[folder]).deletingPathExtension()
-                .appendingPathExtension(KindlePageFile.fileExtension).lastPathComponent
+            // (`CompanionFiles.file(beside:withExtension:)`), from the book's own name: a name,
+            // not a path, so `isDirectory` spares a look at the disk.
+            let book = URL(fileURLWithPath: names[folder], isDirectory: false)
+            let pageFileName = book.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension).lastPathComponent
             return (folder, pageFileName)
         }
     }
