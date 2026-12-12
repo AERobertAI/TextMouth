@@ -119,6 +119,7 @@ From 0.5.0 on, TextMouth keeps a setting a later one added when it saves the fil
 
 interface_text.json: the words of TextMouth's interface that you changed (see [Your own words for the interface](settings.md#your-own-words-for-the-interface)).
 TextMouth never makes it by itself: Edit Interface Text… in Settings makes it, or you do.
+On the iPhone nothing makes it yet: Edit Interface Text… is the Mac's, sync doesn't carry the file, and the Files app doesn't show the iPhone's data folder.
 It is a JSON file with a version of 1 and a "languages" object.
 Each language, by its code (es, pt-BR, zh-Hant), holds "lines", and each line is keyed by the line's ID, such as common.sleepTimer.
 A line holds, in this order:
