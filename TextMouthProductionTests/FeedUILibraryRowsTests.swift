@@ -315,7 +315,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
         world.library.library.books.append(other)
 
         let all = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [episode, other], folderBooks: [episode, other], search: "", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [episode, other], folderBooks: [episode, other], search: "", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         XCTAssertEqual(all.entries.map(\.id), ["item:guid:ep-3", "book:\(episode.id.uuidString)", "item:guid:ep-1"])
         XCTAssertEqual(all.otherBooks, [other])
@@ -326,7 +326,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
 
         // The search narrows items and books alike.
         let searched = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [episode, other], search: "MAP", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [episode, other], search: "MAP", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         XCTAssertEqual(searched.entries.map(\.id), ["item:guid:ep-3"])
         XCTAssertEqual(searched.otherBooks, [])
@@ -335,7 +335,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
         // An episode whose book lives in another folder stays an item,
         // downloaded.
         let elsewhere = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [other], folderBooks: [other], search: "", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [other], folderBooks: [other], search: "", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         guard case .item(let moved)? = elsewhere.entries.dropFirst().first else { return XCTFail("\(elsewhere.entries)") }
         XCTAssertEqual(moved.state, .downloaded(bookID: episode.id))
@@ -558,12 +558,12 @@ final class FeedUILibraryRowsTests: XCTestCase {
 
         // The heading, over every entry listed, and over a search's.
         let listing = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [book], folderBooks: [book], search: "", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [book], folderBooks: [book], search: "", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         XCTAssertEqual(listing.entries.count, 10)
         XCTAssertEqual(FeedWording.sectionTitle(listing.noun, count: listing.entries.count, total: listing.total), "Episodes (10 of 12 listed)")
         let searched = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [book], search: "Episode 1", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [book], search: "Episode 1", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         XCTAssertEqual(searched.entries.map(\.id), ["item:guid:ep-1", "item:guid:ep-10"])
         XCTAssertEqual(FeedWording.sectionTitle(searched.noun, count: searched.entries.count, total: searched.total), "Episodes (2)")

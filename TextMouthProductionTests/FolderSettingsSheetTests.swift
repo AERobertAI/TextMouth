@@ -23,7 +23,7 @@ final class FolderSettingsSheetTests: XCTestCase {
             folderID: folderID,
             library: world.library,
             feedFolders: LibraryFeedFolders(center: world.center),
-            wordsPerMinute: 200,
+            wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal,
             defaults: world.preferences
         )
     }

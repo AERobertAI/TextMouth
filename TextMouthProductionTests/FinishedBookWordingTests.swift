@@ -53,7 +53,7 @@ final class FinishedBookWordingTests: XCTestCase {
         let facts = BookInfoFacts(
             finished,
             library: library,
-            wordsPerMinute: 200,
+            wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal,
             cloudStates: BookCloudStates(),
             keptBooks: KeptBooks(file: nil),
             measuresFileSize: false

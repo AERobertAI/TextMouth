@@ -378,6 +378,43 @@ final class PhoneLibraryRowsTests: XCTestCase {
         XCTAssertTrue(rows.summary?.hasPrefix("2 books. ") == true, rows.summary ?? "nil")
     }
 
+    // MARK: - An Audiobook's Time Left (FU33)
+
+    /// The default audiobook speed the rows are built with, which a test
+    /// changes between builds as Settings does.
+    @MainActor
+    private final class DefaultSpeed {
+        var value = AudioSpeed.normal
+    }
+
+    /// An audiobook of an hour with no speed of its own, so its row, the
+    /// Continue row, and the summary count its time left at the default
+    /// audiobook speed, read at each build: a default of 1.5 says 40 minutes
+    /// where normal speed says an hour, in the Mac's words.
+    func testAnAudiobooksTimeLeftFollowsTheDefaultAudiobookSpeed() throws {
+        let book = Book(
+            title: "Dune", author: "Frank Herbert", format: .audio, filePath: "/nonexistent/dune.m4b", md5Hash: "dune-audio",
+            lastOpened: Date(timeIntervalSince1970: 50_000), audioDuration: 3_600
+        )
+        let model = PhoneLibraryFixture.model(books: [book])
+        let speed = DefaultSpeed()
+        let rows = PhoneLibraryFixture.rows(of: model, defaultAudioSpeed: { speed.value }, reach: { model.bookByID(book.id) })
+        func label() throws -> String {
+            try XCTUnwrap(rows.sections.flatMap(\.rows).first { $0.id == .book(book.id) }).label
+        }
+
+        XCTAssertTrue(try label().contains(BookRow.remainingText(3_600).spoken), try label())
+        XCTAssertEqual(rows.continueRow?.timeText, BookRow.remainingText(3_600).visible)
+        XCTAssertTrue(rows.summary?.contains(LibrarySubviewWording.totalRemaining(TimeFormatting.spoken(3_600))) == true, rows.summary ?? "nil")
+
+        speed.value = 1.5
+        rows.rebuild()
+        XCTAssertTrue(try label().contains(BookRow.remainingText(2_400).spoken), try label())
+        XCTAssertEqual(rows.continueRow?.timeText, BookRow.remainingText(2_400).visible)
+        XCTAssertEqual(rows.continueRow?.label, LibraryView.continueAccessibilityLabel(for: book, wpm: 200, defaultAudioSpeed: 1.5))
+        XCTAssertTrue(rows.summary?.contains(LibrarySubviewWording.totalRemaining(TimeFormatting.spoken(2_400))) == true, rows.summary ?? "nil")
+    }
+
     // MARK: - The Continue Row
 
     /// Not playing, the Continue row says the Mac's words with the time left;
