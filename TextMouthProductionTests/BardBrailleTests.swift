@@ -450,6 +450,44 @@ final class BardBrailleTests: XCTestCase {
         XCTAssertFalse(BrailleCodeDetector.looksLikeEBAE(fileAt: file, fileCode: nil))
     }
 
+    /// A ZIP of volumes whose recorded sizes (ZIP64, written into the central
+    /// directory as a crafted archive writes them) together pass the limit is
+    /// refused from those sizes before any volume is read, as folders are.
+    func testZIP64VolumeSizesTogetherPastTheLimitAreRefusedBeforeAnyIsRead() throws {
+        let zip = try packageZip()
+        try setRecordedZIP64Sizes(["salt-v1.brf": 1 << 40, "salt-v2.brf": 1 << 40], in: zip)
+        XCTAssertThrowsError(try BardBraillePackage.open(at: zip).readPages(code: .northAmerican)) {
+            XCTAssertEqual($0 as? BrailleFileError, .fileTooLarge)
+        }
+    }
+
+    /// B61: volumes whose ZIP64 sizes add to more than an Int64 holds (two of
+    /// 2^62) are refused as too large, never trapped on by an overflowing sum.
+    /// Broken, the sum would trap, so this runs on GitHub only.
+    func testZIP64VolumeSizesWhoseSumOverflowAreRefusedNotTrapped() throws {
+        try TestMachine.skipUnlessGitHubRunner("A sum of sizes that overflows would trap the host")
+        let zip = try packageZip()
+        try setRecordedZIP64Sizes(["salt-v1.brf": 1 << 62, "salt-v2.brf": 1 << 62], in: zip)
+        XCTAssertThrowsError(try BardBraillePackage.open(at: zip).readPages(code: .northAmerican)) {
+            XCTAssertEqual($0 as? BrailleFileError, .fileTooLarge)
+        }
+    }
+
+    /// B61: a volume whose ZIP64 size is 2^63 or more, which an Int64 cannot
+    /// hold, is refused as too large, and the package's checksum, which
+    /// records every size, is still made. Broken, the conversion would trap,
+    /// so this runs on GitHub only.
+    func testAZIP64VolumeSizeBeyondAnInt64IsRefusedNotTrapped() throws {
+        try TestMachine.skipUnlessGitHubRunner("A size conversion that overflows would trap the host")
+        let zip = try packageZip()
+        try setRecordedZIP64Sizes(["salt-v2.brf": 1 << 63], in: zip)
+        let package = try BardBraillePackage.open(at: zip)
+        XCTAssertThrowsError(try package.readPages(code: .northAmerican)) {
+            XCTAssertEqual($0 as? BrailleFileError, .fileTooLarge)
+        }
+        XCTAssertFalse(try package.contentHash().isEmpty)
+    }
+
     /// Hrefs that are escaped (a space as %20) or nested in a folder find
     /// their volumes.
     func testEscapedAndNestedHrefsFindTheirVolumes() throws {

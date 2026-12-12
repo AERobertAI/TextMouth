@@ -334,7 +334,7 @@ package struct BardBraillePackage {
     /// is counted when it has been read.
     /// - Throws: `BrailleFileError.fileTooLarge`.
     private func requireVolumesWithinLimit() throws {
-        let known = volumePaths.compactMap { provider.byteCount(of: $0) }.reduce(0, +)
+        let known = provider.totalByteCount(of: volumePaths)
         guard known <= BrailleBookReader.maximumFileBytes else { throw BrailleFileError.fileTooLarge }
     }
 

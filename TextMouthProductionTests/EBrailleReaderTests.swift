@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// Reading an eBraille book (FMT40): the walk of its content documents into
@@ -251,6 +252,49 @@ final class EBrailleReaderTests: XCTestCase {
         let package = try EBraillePackage.open(at: folder)
         XCTAssertThrowsError(try EBrailleReader.structure(of: package)) { error in
             XCTAssertEqual(error as? BrailleFileError, .fileTooLarge)
+        }
+    }
+
+    /// The structure of a packaged book of two content documents whose central
+    /// directory declares the ZIP64 `sizes` (path → size), opened with the
+    /// package guard's limit lifted (it stands in front of the reader and
+    /// refuses sizes this large itself, `PackageGuard`), so the reader's own
+    /// sum is what the test reaches.
+    private func structure(declaringZIP64 sizes: [String: UInt64]) throws -> EBrailleReader.Structure {
+        var files = EBrailleFixtures.files(body: "<p>\(c("A"))</p>")
+        files["package.opf"] = EBrailleFixtures.packageDocument(contentFiles: ["ebraille/vol0.html", "ebraille/vol1.html"])
+        files["ebraille/vol1.html"] = EBrailleFixtures.contentDocument("<p>\(c("B"))</p>")
+        let archive = try EBrailleFixtures.archive(files, for: self)
+        try setRecordedZIP64Sizes(sizes, in: archive)
+        let unguarded = PackageLimits(maximumEntries: PackageLimits.standard.maximumEntries, maximumInflatedBytes: .max)
+        return try PackageLimits.$current.withValue(unguarded) {
+            try EBrailleReader.structure(of: EBraillePackage.open(at: archive))
+        }
+    }
+
+    /// Documents whose ZIP64 sizes together pass the limit are refused from
+    /// those sizes, before any is read.
+    func testZIP64SizesTogetherPastTheLimitAreRefusedBeforeAnyIsRead() throws {
+        XCTAssertThrowsError(try structure(declaringZIP64: ["ebraille/vol0.html": 1 << 40, "ebraille/vol1.html": 1 << 40])) { error in
+            XCTAssertEqual(error as? BrailleFileError, .fileTooLarge)
+        }
+    }
+
+    /// B61: ZIP64 sizes that add to more than an Int64 holds (two of 2^62), or
+    /// one of 2^63 or more, which an Int64 cannot hold, refuse the book as too
+    /// large and never trap. Broken, the sum or the conversion would trap, so
+    /// this runs on GitHub only.
+    func testZIP64SizesThatOverflowRefuseTheBookAndNeverTrap() throws {
+        try TestMachine.skipUnlessGitHubRunner("A sum or a conversion of sizes that overflows would trap the host")
+        let overflowing: [[String: UInt64]] = [
+            ["ebraille/vol0.html": 1 << 62, "ebraille/vol1.html": 1 << 62],
+            ["ebraille/vol0.html": 1 << 63],
+            ["ebraille/vol0.html": .max, "ebraille/vol1.html": .max],
+        ]
+        for sizes in overflowing {
+            XCTAssertThrowsError(try structure(declaringZIP64: sizes), "\(sizes)") { error in
+                XCTAssertEqual(error as? BrailleFileError, .fileTooLarge)
+            }
         }
     }
 

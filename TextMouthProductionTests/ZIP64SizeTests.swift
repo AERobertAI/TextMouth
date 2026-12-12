@@ -37,6 +37,16 @@ final class ZIP64SizeTests: XCTestCase {
         return ArchiveFileProvider(archive: try Archive(url: zip, accessMode: .read))
     }
 
+    /// A provider that knows only the sizes it is given, as a folder or an
+    /// archive does, for the tests of sums.
+    private struct SizedProvider: DAISYFileProvider {
+        /// Each path's size.
+        let sizes: [String: Int64]
+        func listFiles() -> [String] { Array(sizes.keys) }
+        func readFile(at path: String) throws -> Data { throw DAISYParserError.missingContent(path) }
+        func byteCount(of path: String) -> Int64? { sizes[path] }
+    }
+
     // MARK: - The Size of One Entry
 
     /// A size of 2^63 bytes or more, which an `Int64` cannot hold, is counted
@@ -82,5 +92,28 @@ final class ZIP64SizeTests: XCTestCase {
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "the refused copy left a file")
         XCTAssertEqual(try provider.readFile(at: other), Data(count: 10), "the file beside it still reads")
+    }
+
+    // MARK: - The Sum of Many
+
+    /// The sizes of the files asked for are added, a file whose size is not
+    /// known counting nothing.
+    func testTheTotalAddsTheKnownSizes() {
+        let provider = SizedProvider(sizes: ["a.brf": 1_000, "b.brf": 2_500])
+        XCTAssertEqual(provider.totalByteCount(of: ["a.brf", "b.brf"]), 3_500)
+        XCTAssertEqual(provider.totalByteCount(of: ["a.brf", "missing.brf", "b.brf"]), 3_500)
+        XCTAssertEqual(provider.totalByteCount(of: []), 0)
+    }
+
+    /// Sizes that together pass what 64 bits hold give the most an `Int64`
+    /// holds, never a trap and never a negative or small number that a limit
+    /// would let through.
+    func testATotalPastWhatAnInt64HoldsIsItsMostAndNeverTraps() throws {
+        try TestMachine.skipUnlessGitHubRunner("A sum that overflows would trap the host")
+        let provider = SizedProvider(sizes: ["a": 1 << 62, "b": 1 << 62, "c": .max, "d": 1])
+        XCTAssertEqual(provider.totalByteCount(of: ["a", "b"]), Int64.max, "two sizes of 2^62 add to 2^63")
+        XCTAssertEqual(provider.totalByteCount(of: ["c", "d"]), Int64.max)
+        XCTAssertEqual(provider.totalByteCount(of: ["a", "b", "c", "d", "a", "b"]), Int64.max)
+        XCTAssertEqual(provider.totalByteCount(of: ["a", "d"]), (1 << 62) + 1, "a sum an Int64 holds is exact")
     }
 }

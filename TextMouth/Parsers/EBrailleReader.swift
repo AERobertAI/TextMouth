@@ -210,7 +210,7 @@ package enum EBrailleReader {
     ///   reading and parsing a document, and `ImportCancelled` once the
     ///   import is cancelled, checked before each document.
     static func structure(of package: EBraillePackage) throws -> Structure {
-        let known = package.contentPaths.compactMap { package.provider.byteCount(of: $0) }.reduce(0, +)
+        let known = package.provider.totalByteCount(of: package.contentPaths)
         guard known <= BrailleBookReader.maximumFileBytes else { throw BrailleFileError.fileTooLarge }
 
         var walk = ContentWalk()

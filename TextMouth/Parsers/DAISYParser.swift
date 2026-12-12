@@ -96,13 +96,25 @@ package protocol DAISYFileProvider {
     /// The size in bytes of the file at the given relative path, as the file
     /// system or the archive records it, without reading the file; nil when
     /// it is not known. A reader that must refuse a package past a limit
-    /// adds the sizes up before it reads any file (`BardBraillePackage`).
+    /// adds the sizes up before it reads any file (`BardBraillePackage`),
+    /// with `totalByteCount(of:)`.
     func byteCount(of path: String) -> Int64?
 }
 
 extension DAISYFileProvider {
     /// No size is known unless a provider says it.
     package func byteCount(of path: String) -> Int64? { nil }
+
+    /// The sizes of the files at `paths` added together, those whose size is
+    /// not known counting nothing: for a reader that refuses a package whose
+    /// files together pass a limit, before it reads any of them
+    /// (`BardBraillePackage`, `EBrailleReader`). A sum that passes what an
+    /// Int64 holds is held at the most it holds (`clampedPlus`), which no
+    /// limit allows, so a crafted package whose sizes overflow is refused,
+    /// never trapped on.
+    package func totalByteCount(of paths: [String]) -> Int64 {
+        paths.reduce(Int64(0)) { total, path in total.clampedPlus(byteCount(of: path) ?? 0) }
+    }
 
     /// Copy the file by reading it whole and writing it out: for a provider
     /// whose files are small or already in memory. The archive and folder
