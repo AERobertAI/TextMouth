@@ -151,6 +151,7 @@ Go to Percent with 100 lands just short of the end, so Play then plays the last 
 <!-- id: reader-windows-reading-list; keys: Next in Reading List, Previous in Reading List, Remove books when finished, ReadingListReaderWording, read from the list; src: TextMouth/ViewModels/ReaderViewModel+ReadingList.swift, TextMouth/Models/ReadingListReaderWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift -->
 
 A book you open from the Reading List, by its row, its Open item, or Return, is read from the list.
+The iPhone has no Next in Reading List or Previous in Reading List yet.
 Its window is titled "Reading List: Moby-Dick by Herman Melville" in place of "Book: Moby-Dick by Herman Melville", the line under its title says where it stands, as in "Reading list, book 3 of 12", and the full Where Am I? adds the same words.
 When it ends, the list's When a book ends decides what follows, in place of the book's own end-of-book setting:
 
@@ -175,6 +176,7 @@ A book that ends at Stop, or at the end of the list, stays on the list while its
 <!-- id: reader-next-folder-previous-folder; keys: Next in Folder, Previous in Folder, folder navigation, Navigation shortcuts, next item of a feed; src: TextMouth/ViewModels/ReaderViewModel+FolderNavigation.swift, TextMouth/Models/FolderNavigationWording.swift, TextMouth/Models/FolderNavigationHistory.swift -->
 
 Navigate menu, Next in Folder and Previous in Folder go to the next or the previous item of this book's folder or feed, in any reader window, however the book was opened.
+The iPhone has neither yet, though its End of Book choice Continue to Next Book goes on to the next book as on the Mac.
 They have no keys until you give them some in the Shortcuts tab of Settings, under Navigation, and the Navigate menu offers them in a reader window alone.
 
 - Which item: Next goes the way the end of the book would go on, so up in a feed or a folder whose When a book ends plays the one above, and down in every other case, when the end would stop included; Previous goes the other way.
