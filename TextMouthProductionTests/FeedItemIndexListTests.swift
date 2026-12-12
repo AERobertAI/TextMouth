@@ -73,7 +73,7 @@ final class FeedItemIndexListTests: FeedItemIndexTestCase {
         XCTAssertEqual(world.library.displayedBooks(at: location, matching: "touch").map(\.id), [item.id])
         XCTAssertEqual(world.library.displayedBooks(at: LibraryLocation(category: .folders, folderPath: world.folder.path)).map(\.id), [])
         let listing = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: listed, folderBooks: listed, search: "", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: listed, folderBooks: listed, search: "", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         XCTAssertEqual(listing.entries.map(\.id), ["book:" + item.id.uuidString])
     }

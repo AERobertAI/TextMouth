@@ -34,7 +34,7 @@ final class BrailleBookInfoTests: XCTestCase {
         let facts = BookInfoFacts(
             book,
             library: library,
-            wordsPerMinute: 200,
+            wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal,
             cloudStates: BookCloudStates(),
             keptBooks: KeptBooks(file: nil),
             measuresFileSize: false
@@ -108,7 +108,7 @@ final class BrailleBookInfoTests: XCTestCase {
         let library = LibraryViewModel(initializeServices: false)
         library.library = Library(books: [book])
         let facts = BookInfoFacts(
-            book, library: library, wordsPerMinute: 200, cloudStates: BookCloudStates(),
+            book, library: library, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal, cloudStates: BookCloudStates(),
             keptBooks: KeptBooks(file: nil), measuresFileSize: false)
         XCTAssertEqual(facts.brailleCode, "Unified English Braille, contracted (Grade 2)")
         XCTAssertFalse(LibraryInfoWording.brief(.book(facts)).contains("Braille code"))

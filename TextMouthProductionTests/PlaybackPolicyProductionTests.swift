@@ -30,7 +30,7 @@ final class PlaybackPolicyProductionTests: XCTestCase {
                             localWPM: speed, audioDuration: 120)
             let playback = AudioPlaybackService()
             playback.setSpeed(speed)
-            XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200), 120 / playback.playbackSpeed, "\(speed)")
+            XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200, defaultAudioSpeed: AudioSpeed.normal), 120 / playback.playbackSpeed, "\(speed)")
         }
     }
 
@@ -39,7 +39,7 @@ final class PlaybackPolicyProductionTests: XCTestCase {
         let book = Book(title: "Audio", format: .audio, filePath: "audio.wav", md5Hash: "audio",
                         localWPM: 1.2345, audioDuration: 120)
 
-        XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200), 96)
+        XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200, defaultAudioSpeed: AudioSpeed.normal), 96)
     }
 
     func testPercentValidationRejectsEmptyInput() {

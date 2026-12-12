@@ -194,11 +194,11 @@ final class LibraryCloudNoteTests: XCTestCase {
         let books = [book(percentRead: nil, opened: false), book(percentRead: nil), book()]
 
         XCTAssertEqual(
-            TimeRemainingBar(books: books, wpm: 200, booksInCloud: 1).summaryAccessibilityLabel,
+            TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal, booksInCloud: 1).summaryAccessibilityLabel,
             "3 books. 3 books have not been opened yet. 1 book is in the cloud"
         )
         XCTAssertEqual(
-            TimeRemainingBar(books: books, wpm: 200, booksInCloud: 3).summaryAccessibilityLabel,
+            TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal, booksInCloud: 3).summaryAccessibilityLabel,
             "3 books. 3 books have not been opened yet. 3 books are in the cloud"
         )
         XCTAssertEqual(TimeRemainingBar.cloudCountText(1), "1 book in the cloud")
@@ -211,7 +211,7 @@ final class LibraryCloudNoteTests: XCTestCase {
         let books = [book(percentRead: nil, opened: false), book(percentRead: nil), book()]
 
         XCTAssertEqual(
-            TimeRemainingBar(books: books, wpm: 200).summaryAccessibilityLabel,
+            TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal).summaryAccessibilityLabel,
             "3 books. 3 books have not been opened yet"
         )
     }

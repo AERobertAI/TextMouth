@@ -111,6 +111,7 @@ struct PhoneLibraryView: View {
             library: model.library,
             location: location,
             wordsPerMinute: { settings.wordsPerMinute },
+            defaultAudioSpeed: { settings.defaultAudioSpeed },
             removalPreferences: { RemovalPreferencesModel.shared.preferences },
             bookInReach: { session.bookInReach },
             listening: listening

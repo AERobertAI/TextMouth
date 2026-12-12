@@ -353,11 +353,15 @@ struct FeedItemRowContent: Equatable, Identifiable {
     }
 
     /// The row's content for `item` of `feed` in `center`, an article's
-    /// time left estimated at `wordsPerMinute`, as a book row's is, its
-    /// title shown as `articles`, the Leading articles setting, shows a
+    /// time left estimated at `wordsPerMinute`, as a book row's is (and an
+    /// audio item's at `defaultAudioSpeed` when it has no speed of its own,
+    /// FU33), its title shown as `articles`, the Leading articles setting, shows a
     /// book's (a feed names no language, so English's articles count).
     @MainActor
-    init(_ item: FeedItem, of feed: Feed, in center: FeedCenter, wordsPerMinute: Double, articles: LeadingArticles = .partOfTitle) {
+    init(
+        _ item: FeedItem, of feed: Feed, in center: FeedCenter,
+        wordsPerMinute: Double, defaultAudioSpeed: Double, articles: LeadingArticles = .partOfTitle
+    ) {
         let state = center.state(of: item, in: feed.id)
         let isPlayed = item.playedDate != nil
         feedID = feed.id
@@ -371,7 +375,10 @@ struct FeedItemRowContent: Equatable, Identifiable {
         isArticle = item.isArticle
         // The kept row is found by the item's identity, in one step.
         kept = center.library?.feedItemRows(of: feed.id).kept[item.id].map { row in
-            FeedKeptProgress(row, isPlayed: isPlayed, besideDownloadPercentage: state.isDownloading, wordsPerMinute: wordsPerMinute)
+            FeedKeptProgress(
+                row, isPlayed: isPlayed, besideDownloadPercentage: state.isDownloading,
+                wordsPerMinute: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed
+            )
         }
         dateText = item.published.map { FeedWording.itemDate($0) }
         duration = item.duration
@@ -394,7 +401,7 @@ struct FeedKeptProgress: Equatable, Sendable {
     /// download's percentage.
     let spokenProgress: String?
     /// The time left after the place, as a book's row gives it
-    /// (`BookRow.timeRemaining(for:wpm:)`); nil with no progress to say,
+    /// (`BookRow.timeRemaining(for:wpm:defaultAudioSpeed:)`); nil with no progress to say,
     /// since the row's own duration then says how long the item is, and at
     /// the end, where "Finished" says it all (TODO P07).
     let remaining: TimeInterval?
@@ -405,12 +412,13 @@ struct FeedKeptProgress: Equatable, Sendable {
     /// for an item that `isPlayed`, whose row says "Downloading" too when
     /// `besideDownloadPercentage` (its download's percent is the feed
     /// downloads section's, FR10), an article's time left estimated at
-    /// `wordsPerMinute`.
-    init(_ row: Book, isPlayed: Bool, besideDownloadPercentage: Bool, wordsPerMinute: Double) {
+    /// `wordsPerMinute`, or an audio item's at `defaultAudioSpeed` when it
+    /// has no speed of its own (FU33).
+    init(_ row: Book, isPlayed: Bool, besideDownloadPercentage: Bool, wordsPerMinute: Double, defaultAudioSpeed: Double) {
         let shown = isPlayed ? nil : BookRow.progressText(for: row)?.visible
         shownProgress = shown
         spokenProgress = shown == nil ? nil : BookRow.spokenProgress(for: row, besideDownloadPercentage: besideDownloadPercentage)
-        remaining = shown == nil ? nil : BookRow.timeRemaining(for: row, wpm: wordsPerMinute)
+        remaining = shown == nil ? nil : BookRow.timeRemaining(for: row, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed)
         bookmarkCount = row.bookmarks.count
     }
 
@@ -488,7 +496,8 @@ struct FeedFolderListing: Equatable {
     /// a book does; a downloaded item shows as its book when the folder holds
     /// it, so the search narrows it as it narrows the book. An item row
     /// estimates an article's time left at `wordsPerMinute`, the library's
-    /// reading speed, as a book row does, and shows its title as
+    /// reading speed, as a book row does (an audio item's at
+    /// `defaultAudioSpeed`, FU33), and shows its title as
     /// `articles`, the Leading articles setting, shows a book's; while that
     /// shows titles inverted, the search finds an item by its title as its
     /// row shows it too.
@@ -500,6 +509,7 @@ struct FeedFolderListing: Equatable {
         folderBooks: [Book],
         search: String,
         wordsPerMinute: Double,
+        defaultAudioSpeed: Double,
         articles: LeadingArticles = .partOfTitle
     ) -> FeedFolderListing {
         guard let record = center.store.record(of: feedID) else {
@@ -547,7 +557,8 @@ struct FeedFolderListing: Equatable {
             }
             guard query.isEmpty || Self.matches(item, query: query, articles: articles) else { continue }
             listing.entries.append(.item(FeedItemRowContent(
-                item, of: record.feed, in: center, wordsPerMinute: wordsPerMinute, articles: articles
+                item, of: record.feed, in: center,
+                wordsPerMinute: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed, articles: articles
             )))
         }
         listing.otherBooks = shownBooks.filter { !itemBookIDs.contains($0.id) }

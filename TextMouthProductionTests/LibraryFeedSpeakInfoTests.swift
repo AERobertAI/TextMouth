@@ -58,7 +58,7 @@ final class LibraryFeedSpeakInfoTests: XCTestCase {
 
         /// The facts Speak Info reads of `row`.
         func facts(_ row: Book) -> BookInfoFacts {
-            BookInfoFacts(row, library: world.library, wordsPerMinute: 200, cloudStates: BookCloudStates(), keptBooks: KeptBooks(file: nil), measuresFileSize: false)
+            BookInfoFacts(row, library: world.library, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal, cloudStates: BookCloudStates(), keptBooks: KeptBooks(file: nil), measuresFileSize: false)
         }
 
         XCTAssertEqual(facts(episode).feedTitle, title)

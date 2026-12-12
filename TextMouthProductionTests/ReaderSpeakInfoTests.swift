@@ -137,6 +137,30 @@ final class ReaderSpeakInfoTests: XCTestCase {
         let window: NSWindow
     }
 
+    /// An audiobook with no speed of its own is spoken with the time it will
+    /// really take, at the default audiobook speed (FU33): a default of 1.5
+    /// gives two thirds of the length the library's rows said at normal
+    /// speed, and the words are the Library's for the same row.
+    func testSpeakInfoSaysTheTimeLeftAtTheDefaultAudiobookSpeed() throws {
+        let fixture = try makeFixture("Reader Info Audio Speed")
+        // The library's copy of the book is an hour of audio with no place
+        // saved and no speed of its own; Speak Info reads that copy.
+        let index = try XCTUnwrap(fixture.world.library.library.books.firstIndex { $0.id == fixture.book.id })
+        fixture.world.library.library.books[index].format = .audio
+        fixture.world.library.library.books[index].audioDuration = 3_600
+        fixture.world.library.library.books[index].localWPM = nil
+        fixture.world.library.library.books[index].readingPosition = nil
+
+        fixture.world.settings.defaultAudioSpeed = AudioSpeed.normal
+        let atNormal = fixture.reader.speakInfo(.brief, now: Self.now)
+        fixture.world.settings.defaultAudioSpeed = 1.5
+        let atOneAndAHalf = fixture.reader.speakInfo(.brief, now: Self.now)
+
+        XCTAssertTrue(atNormal.contains(LibraryInfoWording.remaining(3_600)), atNormal)
+        XCTAssertTrue(atOneAndAHalf.contains(LibraryInfoWording.remaining(2_400)), atOneAndAHalf)
+        XCTAssertEqual(atOneAndAHalf, libraryWords(for: fixture.book, in: fixture.world, detail: .brief))
+    }
+
     /// A world with one Markdown book and a loaded reader on it, hosted in a
     /// reader-kind window.
     private func makeFixture(_ label: String) throws -> Fixture {
@@ -165,6 +189,7 @@ final class ReaderSpeakInfoTests: XCTestCase {
             library: world.library,
             feedFolders: .shared,
             wordsPerMinute: world.settings.wordsPerMinute,
+            defaultAudioSpeed: world.settings.defaultAudioSpeed,
             cloudStates: .shared,
             keptBooks: .shared,
             measuresFileSize: detail == .full,

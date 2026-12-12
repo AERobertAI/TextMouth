@@ -588,7 +588,7 @@ final class FeedMoveToLibraryCommandTests: XCTestCase {
         var heard: [String] = []
         presenter.announce = { message, _ in heard.append(message) }
         let context = FeedCommandContext(center: world.center, library: world.library, window: nil)
-        let listing = FeedFolderListing.make(feedID: feed.id, center: world.center, shownBooks: [book], folderBooks: [book], search: "", wordsPerMinute: 200)
+        let listing = FeedFolderListing.make(feedID: feed.id, center: world.center, shownBooks: [book], folderBooks: [book], search: "", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
         guard case .book(_, let actions)? = listing.entries.first else { return XCTFail("\(listing.entries)") }
 
         presenter.perform(try XCTUnwrap(actions.first { $0.command == .moveToLibrary }), in: context)
@@ -611,7 +611,7 @@ final class FeedMoveToLibraryCommandTests: XCTestCase {
         XCTAssertEqual(heard, [], "the move was said before its sheet had closed")
         XCTAssertNil(afterMove.pending, "a sentence was kept to be said twice")
         await waitFor("the move is said once its sheet has closed") { heard == [sentence] }
-        let after = FeedFolderListing.make(feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [], search: "", wordsPerMinute: 200)
+        let after = FeedFolderListing.make(feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [], search: "", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
         guard case .item(let row)? = after.entries.first else { return XCTFail("\(after.entries)") }
         XCTAssertEqual(row.state, .inLibrary(bookID: book.id))
         XCTAssertTrue(row.label.hasPrefix("Episode 1, In Library, "), row.label)
@@ -687,7 +687,7 @@ final class FeedInLibraryStateTests: XCTestCase {
         }
         let item = try XCTUnwrap(world.center.store.record(of: feed.id)?.item("guid:ep-1"))
 
-        let content = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200)
+        let content = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
 
         let date = try XCTUnwrap(item.published)
         XCTAssertEqual(content.label, "Episode 1, In Library, \(FeedWording.itemDate(date)), \(TimeFormatting.spoken(64 * 60))")
@@ -726,7 +726,7 @@ final class FeedInLibraryStateTests: XCTestCase {
         XCTAssertEqual(world.library.feedFolderPath(forFolderID: feed.folderID), book.folderPath, "the book is not in its feed's folder")
 
         let listing = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [book], folderBooks: [book], search: "", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [book], folderBooks: [book], search: "", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
 
         XCTAssertEqual(listing.otherBooks, [], "the moved book was listed again among the folder's other books")
@@ -735,7 +735,7 @@ final class FeedInLibraryStateTests: XCTestCase {
         XCTAssertEqual(actions.map(\.title), ["Mark Played", "Show Description…", "Delete Episode…"])
 
         let searched = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [book], search: "Episode", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [book], search: "Episode", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         XCTAssertEqual(searched.entries.map(\.id), ["item:guid:ep-2", "item:guid:ep-3"], "a book narrowed out came back as its item's row")
     }

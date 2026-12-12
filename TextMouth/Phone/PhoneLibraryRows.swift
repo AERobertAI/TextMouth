@@ -84,6 +84,9 @@ final class PhoneLibraryRows: ObservableObject {
     private let feedFolders: LibraryFeedFolders
     /// The speed time left is counted at.
     private let wordsPerMinute: @MainActor () -> Double
+    /// The speed an audiobook with none of its own plays at, which its time
+    /// left is counted at (FU33).
+    private let defaultAudioSpeed: @MainActor () -> Double
     /// The removal preferences, which name a row's removal.
     private let removalPreferences: @MainActor () -> RemovalPreferences
     /// The signature of the list last published.
@@ -101,6 +104,8 @@ final class PhoneLibraryRows: ObservableObject {
     ///   - library: The library the rows come from.
     ///   - location: Where the screen is.
     ///   - wordsPerMinute: The speed time left is counted at, read at each build.
+    ///   - defaultAudioSpeed: The speed an audiobook with none of its own plays
+    ///     at, which its time left is counted at, read at each build (FU33).
     ///   - removalPreferences: The removal preferences, read at each build.
     ///   - bookInReach: The book the Continue row opens, read when it is built.
     ///   - listening: The open book and whether it plays, from the session's
@@ -110,6 +115,7 @@ final class PhoneLibraryRows: ObservableObject {
         library: LibraryViewModel,
         location: LibraryLocation,
         wordsPerMinute: @escaping @MainActor () -> Double,
+        defaultAudioSpeed: @escaping @MainActor () -> Double,
         removalPreferences: @escaping @MainActor () -> RemovalPreferences,
         bookInReach: @escaping @MainActor () -> Book?,
         listening: AnyPublisher<PhoneLibraryListening, Never>
@@ -119,6 +125,7 @@ final class PhoneLibraryRows: ObservableObject {
         feedFolders = library.feeds === FeedCenter.shared ? .shared : LibraryFeedFolders(center: library.feeds)
         self.location = location
         self.wordsPerMinute = wordsPerMinute
+        self.defaultAudioSpeed = defaultAudioSpeed
         self.removalPreferences = removalPreferences
         self.bookInReach = bookInReach
 
@@ -270,9 +277,9 @@ final class PhoneLibraryRows: ObservableObject {
             bookID: book.id,
             label: isPlaying
                 ? PhoneRowWording.nowPlayingLabel(title: book.title)
-                : PhoneRowWording.continueLabel(for: book, wordsPerMinute: wordsPerMinute()),
+                : PhoneRowWording.continueLabel(for: book, wordsPerMinute: wordsPerMinute(), defaultAudioSpeed: defaultAudioSpeed()),
             visibleTitle: PhoneRowWording.continueVisibleTitle(for: book),
-            timeText: isPlaying ? nil : PhoneRowWording.continueTimeText(for: book, wordsPerMinute: wordsPerMinute()),
+            timeText: isPlaying ? nil : PhoneRowWording.continueTimeText(for: book, wordsPerMinute: wordsPerMinute(), defaultAudioSpeed: defaultAudioSpeed()),
             isPlaying: isPlaying
         )
     }
@@ -415,6 +422,7 @@ final class PhoneLibraryRows: ObservableObject {
             in: library,
             feedFolders: feedFolders,
             wordsPerMinute: wordsPerMinute(),
+            defaultAudioSpeed: defaultAudioSpeed(),
             bookCount: { [library] in library.bookCount(inFolderTree: $0.fullPath) }
         )
         contents.folders = contents.feeds.folders
@@ -571,6 +579,7 @@ final class PhoneLibraryRows: ObservableObject {
             book: book,
             isOpenInWindow: library.openBookIDs.contains(book.id),
             wpm: wordsPerMinute(),
+            defaultAudioSpeed: defaultAudioSpeed(),
             // "In Cloud", "Downloading 40%", "Download failed", and "Waiting for Sync", said while sync is on (FR43), by the
             // Mac's own row: its label speaks the note.
             cloudState: cloudState,
@@ -614,6 +623,7 @@ final class PhoneLibraryRows: ObservableObject {
                 of: feedFolder.summary,
                 books: contents.books,
                 wordsPerMinute: wordsPerMinute(),
+                defaultAudioSpeed: defaultAudioSpeed(),
                 livePositions: library.livePositions
             )
         }
@@ -621,6 +631,7 @@ final class PhoneLibraryRows: ObservableObject {
         return TimeRemainingBar(
             books: contents.books,
             wpm: wordsPerMinute(),
+            defaultAudioSpeed: defaultAudioSpeed(),
             livePositions: library.livePositions,
             feedCount: contents.feeds.feeds.count
         ).summaryAccessibilityLabel

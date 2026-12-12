@@ -15,6 +15,9 @@ final class FolderSettingsModel: ObservableObject, Identifiable {
     let feedFolders: LibraryFeedFolders
     /// The reading speed its time remaining is worked out at.
     let wordsPerMinute: Double
+    /// The speed an audiobook with none of its own plays at, which its time
+    /// remaining is worked out at (FU33).
+    let defaultAudioSpeed: Double
     /// The preferences the global "When book ends" is read from.
     private let defaults: UserDefaults
 
@@ -24,12 +27,14 @@ final class FolderSettingsModel: ObservableObject, Identifiable {
         library: LibraryViewModel,
         feedFolders: LibraryFeedFolders,
         wordsPerMinute: Double,
+        defaultAudioSpeed: Double,
         defaults: UserDefaults = .standard
     ) {
         self.folderID = folderID
         self.library = library
         self.feedFolders = feedFolders
         self.wordsPerMinute = wordsPerMinute
+        self.defaultAudioSpeed = defaultAudioSpeed
         self.defaults = defaults
     }
 
@@ -42,7 +47,10 @@ final class FolderSettingsModel: ObservableObject, Identifiable {
     /// The folder's facts as Speak Info gathers them; nil once it is gone.
     var facts: FolderInfoFacts? {
         folder.map {
-            FolderInfoFacts($0, library: library, feedFolders: feedFolders, wordsPerMinute: wordsPerMinute)
+            FolderInfoFacts(
+                $0, library: library, feedFolders: feedFolders,
+                wordsPerMinute: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed
+            )
         }
     }
 

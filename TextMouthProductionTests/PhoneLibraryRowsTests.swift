@@ -42,10 +42,12 @@ enum PhoneLibraryFixture {
     static let phoneRemoval = RemovalPreferences(confirmsFirst: true, movesToTrash: false)
 
     /// The rows of `model` at `location`, with the open book told by
-    /// `listening`, and `reach` the book in reach.
+    /// `listening`, and `reach` the book in reach. `defaultAudioSpeed` reads
+    /// the speed an audiobook with none of its own plays at, at each build.
     static func rows(
         of model: LibraryViewModel,
         at location: LibraryLocation = LibraryLocation(category: .folders, folderPath: ""),
+        defaultAudioSpeed: @escaping @MainActor () -> Double = { AudioSpeed.normal },
         listening: CurrentValueSubject<PhoneLibraryListening, Never> = CurrentValueSubject(.nothingOpen),
         reach: @escaping @MainActor () -> Book? = { nil }
     ) -> PhoneLibraryRows {
@@ -53,6 +55,7 @@ enum PhoneLibraryFixture {
             library: model,
             location: location,
             wordsPerMinute: { 200 },
+            defaultAudioSpeed: defaultAudioSpeed,
             removalPreferences: { phoneRemoval },
             bookInReach: reach,
             listening: listening.eraseToAnyPublisher()
@@ -370,9 +373,54 @@ final class PhoneLibraryRowsTests: XCTestCase {
         let books = [PhoneLibraryFixture.book("Almanac", percent: 50), PhoneLibraryFixture.book("Bestiary", opened: false)]
         let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: books))
 
-        let mac = TimeRemainingBar(books: books, wpm: 200)
+        let mac = TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal)
         XCTAssertEqual(rows.summary, mac.summaryAccessibilityLabel)
         XCTAssertTrue(rows.summary?.hasPrefix("2 books. ") == true, rows.summary ?? "nil")
+    }
+
+    // MARK: - An Audiobook's Time Left (FU33)
+
+    /// The default audiobook speed the rows are built with, which a test
+    /// changes between builds as Settings does.
+    @MainActor
+    private final class DefaultSpeed {
+        var value = AudioSpeed.normal
+    }
+
+    /// An audiobook of an hour with no speed of its own, so its row, the
+    /// Continue row, and the summary count its time left at the default
+    /// audiobook speed, read at each build: a default of 1.5 says 40 minutes
+    /// where normal speed says an hour, in the Mac's words.
+    func testAnAudiobooksTimeLeftFollowsTheDefaultAudiobookSpeed() throws {
+        let book = Book(
+            title: "Dune", author: "Frank Herbert", format: .audio, filePath: "/nonexistent/dune.m4b", md5Hash: "dune-audio",
+            lastOpened: Date(timeIntervalSince1970: 50_000), audioDuration: 3_600
+        )
+        let model = PhoneLibraryFixture.model(books: [book])
+        let speed = DefaultSpeed()
+        let rows = PhoneLibraryFixture.rows(of: model, defaultAudioSpeed: { speed.value }, reach: { model.bookByID(book.id) })
+        /// The book's row label and the summary, as built now.
+        func rowLabel() throws -> String {
+            try XCTUnwrap(rows.sections.flatMap(\.rows).first { $0.id == .book(book.id) }).label
+        }
+        /// The Mac's summary bar for the book at `defaultSpeed`.
+        func macSummary(at defaultSpeed: Double) -> String {
+            TimeRemainingBar(books: [book], wpm: 200, defaultAudioSpeed: defaultSpeed).summaryAccessibilityLabel
+        }
+
+        let atNormal = try rowLabel()
+        XCTAssertTrue(atNormal.contains(BookRow.remainingText(3_600).spoken), atNormal)
+        XCTAssertEqual(rows.continueRow?.timeText, BookRow.remainingText(3_600).visible)
+        XCTAssertEqual(rows.summary, macSummary(at: AudioSpeed.normal))
+
+        speed.value = 1.5
+        rows.rebuild()
+        let atOneAndAHalf = try rowLabel()
+        XCTAssertTrue(atOneAndAHalf.contains(BookRow.remainingText(2_400).spoken), atOneAndAHalf)
+        XCTAssertEqual(rows.continueRow?.timeText, BookRow.remainingText(2_400).visible)
+        XCTAssertEqual(rows.continueRow?.label, LibraryView.continueAccessibilityLabel(for: book, wpm: 200, defaultAudioSpeed: 1.5))
+        XCTAssertEqual(rows.summary, macSummary(at: 1.5))
+        XCTAssertNotEqual(macSummary(at: 1.5), macSummary(at: AudioSpeed.normal), "The summary ignores the default speed")
     }
 
     // MARK: - The Continue Row
@@ -386,7 +434,7 @@ final class PhoneLibraryRowsTests: XCTestCase {
         let rows = PhoneLibraryFixture.rows(of: model, listening: listening, reach: { model.bookByID(book.id) })
 
         let resting = try XCTUnwrap(rows.continueRow)
-        XCTAssertEqual(resting.label, LibraryView.continueAccessibilityLabel(for: book, wpm: 200))
+        XCTAssertEqual(resting.label, LibraryView.continueAccessibilityLabel(for: book, wpm: 200, defaultAudioSpeed: AudioSpeed.normal))
         XCTAssertEqual(resting.visibleTitle, "Continue: Emma")
         XCTAssertFalse(resting.isPlaying)
 
