@@ -381,6 +381,11 @@ final class FeedCenter: ObservableObject {
     private(set) weak var library: FeedLibraryHost?
     /// Whether `start(library:)` has run.
     private(set) var hasStarted = false
+    /// The work `start(library:)` began, until it has ended: the records
+    /// read, and the launch's refresh when the settings ask for one. A
+    /// refresh the system asks for in the background waits for it
+    /// (`refreshInBackground()`).
+    private var startWork: Task<Void, Never>?
     /// The scheduled refreshes, while they run.
     private var schedule: Task<Void, Never>?
     /// Hears the interval setting change, to reschedule.
@@ -471,8 +476,10 @@ final class FeedCenter: ObservableObject {
         // Weak, then strong once it runs: a strong capture made here would
         // hold the center before the task began, though the observers below
         // are written for its going; the guard keeps the work as it was.
-        return Task { [weak self] in
+        let work = Task { [weak self] in
             guard let self else { return }
+            // Ended, the work is forgotten: nothing waits for it any more.
+            defer { startWork = nil }
             await store.load()
             moveKeptEntriesOverrides()
             await fetchStates.load()
@@ -512,6 +519,8 @@ final class FeedCenter: ObservableObject {
                 await refreshAll(origin: .launch)
             }
         }
+        startWork = work
+        return work
     }
 
     /// Sweeps the hidden holders a Delete Download left in the feeds' own
@@ -891,6 +900,34 @@ final class FeedCenter: ObservableObject {
         let summary = await refresher.refreshAll(origin: origin)
         events.send(.refreshedAll(summary))
         return summary
+    }
+
+    /// Refreshes every feed because the system gave the app time in the
+    /// background (the iPhone's `BGAppRefreshTask`, FR53, phase F2), as a
+    /// scheduled refresh does, and returns once it has ended. The system may
+    /// have launched the app for it: the engine's start is waited for first,
+    /// and when that start refreshed every feed itself, as the settings ask
+    /// at launch, that refresh is the one, and no second follows it.
+    /// - Returns: Whether a refresh of every feed ran to its end here, or
+    ///   the launch's did; false for an engine that never started.
+    @discardableResult
+    func refreshInBackground() async -> Bool {
+        guard hasStarted else { return false }
+        if let startWork {
+            let refreshesAtLaunch = environment.worksOnItsOwn && settings.refreshAtLaunch
+            await startWork.value
+            if refreshesAtLaunch {
+                return true
+            }
+        }
+        await refreshAll(origin: .scheduled)
+        return true
+    }
+
+    /// Cuts the refreshes under way short (`FeedRefresher.cutShort()`), as
+    /// when the system ends the time it gave a refresh in the background.
+    func cutRefreshShort() {
+        refresher.cutShort()
     }
 
     /// Announces the end of one feed's refresh, and asks for the newest-N
