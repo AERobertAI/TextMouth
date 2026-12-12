@@ -4,6 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 The reader window itself, its menus, and search are in [Reader windows](reader-windows.md).
+On the iPhone, Go To takes a page too, and its Settings have a Pages section (see [Go To's value](reader-on-iphone.md#go-tos-value)).
 
 ## Pages
 <!-- id: reader-pages; keys: page labels, roman numerals, printed page numbers, PageBreak, page list; src: TextMouth/Parsers/BookPages.swift, TextMouth/Models/PageReaderVersions.swift -->
