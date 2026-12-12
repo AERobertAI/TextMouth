@@ -146,7 +146,10 @@ final class KindlePageFileTests: XCTestCase {
 
     func testThePageFileBesideABookIsFoundByItsNameInEitherCase() throws {
         let book = try write(book: [1], named: "Harbour.azw3", pageFile: [2], pageExtension: "APNX")
-        XCTAssertEqual(KindlePageFile.companion(of: book)?.lastPathComponent, "Harbour.APNX")
+        // A disk that ignores case (a Mac's, and the simulator's on it) finds the file by the first
+        // spelling looked for, and answers that spelling; one that tells case apart finds it by the
+        // second. Either way it is the file written.
+        XCTAssertEqual(KindlePageFile.companion(of: book)?.lastPathComponent.lowercased(), "harbour.apnx")
         // A page file is not its own companion, and a folder of the name is no page file.
         XCTAssertNil(KindlePageFile.companion(of: book.deletingPathExtension().appendingPathExtension("APNX")))
         let other = try writeMOBI([1], named: "Quay.mobi")
