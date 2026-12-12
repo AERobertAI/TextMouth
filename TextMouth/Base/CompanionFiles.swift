@@ -23,6 +23,15 @@ package enum CompanionFiles {
         return nil
     }
 
+    /// `name` as names are compared without regard to case: case-folded, as a disk that ignores
+    /// case compares them. A Mac's disk takes ΟΔΟΣ for Οδος, and STRASSE for straße, though their
+    /// lowercase forms differ, so lowercasing would pair fewer names than the disk does (FU53).
+    /// An é written as one character or as two needs nothing more: Swift's strings, sets, and
+    /// dictionaries already take the two for one.
+    package static func caseFolded(_ name: String) -> String {
+        name.folding(options: .caseInsensitive, locale: nil)
+    }
+
     /// `urls`, the items chosen to import, without the companions among them (`isCompanion`)
     /// that another item chosen with them finds beside itself (`companionOf`): that item's import
     /// takes the companion in, so it is no item of its own. A companion chosen without its file,

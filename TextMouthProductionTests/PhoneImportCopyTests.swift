@@ -73,6 +73,14 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(copyNames(names), ["Harbour.azw3", "Harbour.azw3", "Harbour.apnx"])
     }
 
+    /// A page file is paired with its book as a disk that ignores case compares their names (case
+    /// folding): a capital sigma and a final one, or SS and ß, lowercase to different letters but
+    /// name one file on a Mac's disk, so the iPhone pairs them too and names the copy after the book.
+    func testAPageFileIsPairedAsADiskThatIgnoresCaseComparesNames() {
+        XCTAssertEqual(copyNames(["Οδος.azw3", "ΟΔΟΣ.APNX"]), ["Οδος.azw3", "Οδος.apnx"])
+        XCTAssertEqual(copyNames(["STRASSE.mobi", "straße.apnx"]), ["STRASSE.mobi", "STRASSE.apnx"])
+    }
+
     /// Room means twice the size free; an unknown amount is given the
     /// benefit of the doubt; the doubling never overflows.
     func testRoomIsTwiceTheSize() {
