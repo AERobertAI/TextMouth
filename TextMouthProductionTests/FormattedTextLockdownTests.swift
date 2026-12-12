@@ -124,27 +124,36 @@ final class FormattedTextLockdownTests: XCTestCase {
         /// The response and the bytes received.
         var response: URLResponse?
         var data = Data()
+        /// Told of each event as well, for a test that lets the task go and
+        /// must still know what it heard.
+        var onEvent: ((String) -> Void)?
 
         init(_ address: String) {
             request = URLRequest(url: URL(string: address) ?? URL(fileURLWithPath: "/"))
         }
 
+        /// Keeps `event` and tells `onEvent`.
+        private func record(_ event: String) {
+            events.append(event)
+            onEvent?(event)
+        }
+
         func didReceive(_ response: URLResponse) {
-            events.append("response")
+            record("response")
             self.response = response
         }
 
         func didReceive(_ data: Data) {
-            events.append("data")
+            record("data")
             self.data.append(data)
         }
 
         func didFinish() {
-            events.append("finish")
+            record("finish")
         }
 
         func didFailWithError(_ error: Error) {
-            events.append("fail")
+            record("fail")
         }
     }
 
@@ -195,5 +204,46 @@ final class FormattedTextLockdownTests: XCTestCase {
         handler.webView(webView, stop: answered)
         handler.answer(answered, at: url, with: Data())
         XCTAssertEqual(answered.events, ["response", "data", "finish"])
+    }
+
+    /// A file of a book's own document is read off the main actor (FR78's
+    /// phase 5), and WebKit may stop its task meanwhile. The stopped task
+    /// stays held by its read until the read ends, so no task WebKit starts
+    /// meanwhile can take its identity, which keys the tasks the handler
+    /// holds, and be answered with this file. It is never answered, and is
+    /// let go once the read ends; a task left running gets the file.
+    func testABooksFileReadHoldsItsStoppedTaskUntilTheReadEnds() async throws {
+        let epub = try FormattedOwnBookFixtures.makeEPUB(in: makeSandboxDirectory("HeldTask"))
+        let handler = FormattedTextSchemeHandler()
+        handler.files = FormattedBookFiles(
+            source: FormattedBookSource(kind: .epub, fileURL: epub),
+            maps: FormattedDocumentMapCache(folder: try makeSandboxDirectory("HeldTaskMaps"))
+        )
+        let webView = WKWebView(frame: .zero)
+        let address = "textmouth-page://book/own/OEBPS/css/book.css"
+
+        // Started and stopped before its read can run (the main actor is
+        // this test's until it waits), then let go by the test.
+        var heard: [String] = []
+        weak var stopped: RecordingTask?
+        do {
+            let task = RecordingTask(address)
+            task.onEvent = { heard.append($0) }
+            stopped = task
+            handler.webView(webView, start: task)
+            handler.webView(webView, stop: task)
+        }
+        XCTAssertNotNil(stopped, "the stopped task was let go while its read was on its way, so another task could take its identity")
+
+        let running = RecordingTask(address)
+        handler.webView(webView, start: running)
+        let end = Date().addingTimeInterval(TestMachine.allowed(10))
+        while (stopped != nil || running.events.isEmpty) && Date() < end {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNil(stopped, "the read never ended, or kept the stopped task after it")
+        XCTAssertEqual(heard, [], "the stopped task was answered")
+        XCTAssertEqual(running.events, ["response", "data", "finish"])
+        XCTAssertEqual(running.data, Data(FormattedOwnBookFixtures.styleSheet.utf8))
     }
 }

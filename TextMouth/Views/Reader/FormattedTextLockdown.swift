@@ -200,15 +200,18 @@ final class FormattedTextSchemeHandler: NSObject, WKURLSchemeHandler {
         }
         let limit = path == documentPath ? FormattedTextLockdown.maximumDocumentBytes : Int.max
         let policy = FormattedTextLockdown.ownContentSecurityPolicy(usesBookStyle: usesBookStyle)
-        // The file is read off the main actor; the task is found again by
-        // its identity, since WebKit may have stopped it meanwhile.
+        // The file is read off the main actor, and WebKit may stop the task
+        // meanwhile. The read holds the task until it ends: a task WebKit
+        // stopped and let go could otherwise be freed, and a task it starts
+        // next could take its identity (the key of `liveTasks`) and be
+        // answered with this file. It answers only this task, while held.
         Task { [weak self] in
             let resource = try? await files.resource(at: path)
-            guard let self, let task = self.liveTasks[id] else { return }
+            guard let self, let live = self.liveTasks[id], live === urlSchemeTask else { return }
             if let resource, resource.data.count <= limit {
-                self.answer(task, at: url, with: resource.data, contentType: resource.contentType, policy: policy)
+                self.answer(urlSchemeTask, at: url, with: resource.data, contentType: resource.contentType, policy: policy)
             } else {
-                self.fail(task, with: URLError(resource == nil ? .fileDoesNotExist : .dataLengthExceedsMaximum))
+                self.fail(urlSchemeTask, with: URLError(resource == nil ? .fileDoesNotExist : .dataLengthExceedsMaximum))
             }
         }
     }
