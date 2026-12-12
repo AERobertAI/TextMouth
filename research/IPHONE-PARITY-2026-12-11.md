@@ -16,7 +16,7 @@ Three branches change this tonight and are not counted as done: `fmt63d4` (FMT63
 
 ## Counts
 
-46 gaps: 12 platform, 0 size, 2 the user's decision, and 32 not built yet, of which 5 are the spec's choices awaiting an answer, 1 (FMT63) is being built tonight, and 1 (46) is unverified.
+47 gaps: 12 platform, 0 size, 2 the user's decision, and 33 not built yet, of which 5 are the spec's choices awaiting an answer, 1 (FMT63) is being built tonight, and 1 (46) is unverified.
 Each gap is one entry below, numbered for the list at the end.
 
 ## Formats (`docs/user/formats-list.md`)
@@ -240,6 +240,10 @@ Everything else these versions added is on both apps; the iPhone's own items (0.
     Import Folder… or a ZIP carries them.
     Not built yet, if confirmed: copying a playlist with the files picked beside it.
     Issue: none.
+47. **The Audio Editing settings:** "Preview filters before applying", "Play half a second after each move", and Filter Presets…, which edits, adds, reorders, and resets the presets.
+    iPhone: none of the three; `AudioFilterPresetsView` opens only from the Mac's Storage settings.
+    Not built yet.
+    Issue: none.
 
 ## Not gaps
 
@@ -291,6 +295,7 @@ Each estimate is mine, in lines of Swift with tests and the 24 languages' lines,
 15. Saving details into the EPUB file (34): about 400, an XML writer that keeps the package as it was.
 16. Keyboard shortcuts on a hardware keyboard (36): about 1,000, unless question 5 below takes it off this list.
 17. Playlists and CUE sheets chosen with their files (46): about 150, once a phone shows the gap.
+18. The Audio Editing settings (47): about 200.
 
 ## Questions for the user
 
