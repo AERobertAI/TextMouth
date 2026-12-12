@@ -81,6 +81,17 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(copyNames(["STRASSE.mobi", "straße.apnx"]), ["STRASSE.mobi", "STRASSE.apnx"])
     }
 
+    /// A name with more dots pairs by all of it but its last extension, and its page file's copy
+    /// keeps every dot; a name that is all extension (`.apnx`) has no extension to Foundation, so
+    /// it is neither a book nor a page file and keeps its own folder; an é written as one
+    /// character pairs with one written as two.
+    func testNamesWithMoreDotsWithNoStemOrInAnotherUnicodeForm() {
+        XCTAssertEqual(copyNames(["Harbour.v2.azw3", "harbour.V2.APNX"]), ["Harbour.v2.azw3", "Harbour.v2.apnx"])
+        XCTAssertEqual(copyNames(["Harbour.v2.azw3", "Harbour.v3.apnx"]), ["Harbour.v2.azw3", "Harbour.v3.apnx"])
+        XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: [".azw3", ".apnx", "Harbour.azw3"]), [0, 1, 2])
+        XCTAssertEqual(copyNames(["Caf\u{E9}.azw3", "CAFE\u{301}.apnx"]), ["Caf\u{E9}.azw3", "Caf\u{E9}.apnx"])
+    }
+
     /// Room means twice the size free; an unknown amount is given the
     /// benefit of the doubt; the doubling never overflows.
     func testRoomIsTwiceTheSize() {
