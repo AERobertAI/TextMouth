@@ -1597,6 +1597,7 @@ targets:
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/CountWordingTests.swift
       - TextMouthModuleTests/DelimitedTextReaderTests.swift
+      - TextMouthProductionTests/DAISYPackageFixtures.swift
       - TextMouthModuleTests/DOCXEmphasisTests.swift
       - TextMouthModuleTests/DOCXHiddenTextTests.swift
       - TextMouthProductionTests/DOCXMalformedXMLTests.swift
@@ -1612,6 +1613,11 @@ targets:
       - TextMouthProductionTests/DataDirectoryServicesTests.swift
       - TextMouthProductionTests/DeepMarkdown.swift
       - TextMouthModuleTests/DocumentByteLimitTests.swift
+      - TextMouthProductionTests/EBrailleFixtures.swift
+      - TextMouthProductionTests/EBrailleImportTests.swift
+      - TextMouthProductionTests/EBraillePackageTests.swift
+      - TextMouthProductionTests/EBrailleReaderTests.swift
+      - TextMouthProductionTests/EBrailleTableChoiceTests.swift
       - TextMouthProductionTests/EPUBExportRoundTripTests.swift
       - TextMouthProductionTests/EPUBExportWriterNavigationTests.swift
       - TextMouthProductionTests/EPUBExportWriterTests.swift
@@ -1779,6 +1785,7 @@ targets:
       - TextMouthProductionTests/PlaybackFuzzOperations.swift
       - TextMouthProductionTests/PlaybackFuzzOperationsTests.swift
       - TextMouthProductionTests/PreferenceStoreTests.swift
+      - TextMouthProductionTests/PublicationFolderFixtures.swift
       - TextMouthProductionTests/RTFExportWriterTests.swift
       - TextMouthProductionTests/ReadingStatsDayAttributionTests.swift
       - TextMouthProductionTests/ReadingTextCacheTests.swift
