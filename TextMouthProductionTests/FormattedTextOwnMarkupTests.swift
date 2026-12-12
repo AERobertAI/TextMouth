@@ -13,10 +13,10 @@ import XCTest
 /// named; speech is painted on the document's own words; a spoken word the
 /// book's style hides is shown; the book's style can be turned off; a link
 /// within the book moves the view and Go Back returns; nothing loads but
-/// the book's own files; a chapter that does not line up, is too long, or
-/// has no document is shown as TextMouth writes it; and a document several
-/// chapters share shows each its own part. Nothing speaks, and no link
-/// opens anything.
+/// the book's own files, and a document's own refresh goes nowhere; a
+/// chapter that does not line up, is too long, or has no document is shown
+/// as TextMouth writes it; and a document several chapters share shows each
+/// its own part. Nothing speaks, and no link opens anything.
 @MainActor
 final class FormattedTextOwnMarkupTests: XCTestCase {
     private typealias Fixtures = FormattedOwnBookFixtures
@@ -450,6 +450,32 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         let count = chapters.count
         host.coordinator.reader?.ownMarkup = FormattedTextCoordinator.OwnMarkup(files: files, chapterCount: { count })
         return host
+    }
+
+    /// A document that asks to go elsewhere by itself, with a refresh to
+    /// its own file under another address, stays where it is: only the
+    /// coordinator's own load of a page is allowed. (Let through, the
+    /// refresh would replace the page with a copy nothing set up, which
+    /// the wait keeps out of sight.)
+    func testADocumentsOwnRefreshGoesNowhere() async throws {
+        let text = "The ferry left at noon. Nobody on the quay looked up."
+        let host = try makeFolderBook(
+            content: """
+            <html><head><meta http-equiv="refresh" content="0; url=content.html?again"></head>
+            <body><p>\(text)</p></body></html>
+            """,
+            chapters: [Chapter(title: "Ferry", text: text)]
+        )
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        XCTAssertEqual(host.coordinator.ownPage?.path, "content.html")
+
+        // The refresh is due at once: a moment for it to come and be refused.
+        try await Task.sleep(nanoseconds: UInt64(TestMachine.allowed(1) * 1_000_000_000))
+        let address = await answer(host, "return location.search + '|' + getComputedStyle(document.documentElement).visibility")
+        XCTAssertEqual(address, "|visible", "the document's refresh loaded a page the coordinator did not ask for")
+        XCTAssertTrue(host.coordinator.isReady)
+        XCTAssertEqual(host.settled, [true])
     }
 
     /// A DAISY 2.02 book kept as a folder whose one content document holds

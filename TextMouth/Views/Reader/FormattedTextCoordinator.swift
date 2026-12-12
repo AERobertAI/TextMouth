@@ -381,6 +381,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// from the moment a load begins until then.
     private(set) var navigation: WKNavigation?
 
+    /// Whether the latest load has reached WebKit and its document has not
+    /// yet come in (`webView(_:didCommit:)`): only then may the page's main
+    /// frame go anywhere. A document can ask to go elsewhere with no script
+    /// and no press (a book's `<meta http-equiv="refresh">`); that comes
+    /// once it is in, and is refused.
+    private var awaitsLoad = false
+
     /// Whether the page shown was loaded again after its web content process
     /// ended and has not become ready since. If its process ends again first,
     /// the page cannot be shown: one whose process ends at every load would
@@ -865,6 +872,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 self.contentController.add(rules)
                 self.hasRules = true
             }
+            self.awaitsLoad = true
             self.navigation = self.webView.load(URLRequest(url: url))
         }
     }
@@ -1184,6 +1192,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private func dropPage() {
         isReady = false
         navigation = nil
+        awaitsLoad = false
         generation += 1
         loadTask?.cancel()
         loadTask = nil
@@ -1301,10 +1310,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// navigation, so the view never goes anywhere. A link the person
     /// pressed is cancelled like the rest, and its address handed to
     /// `linkPressed(_:)`, which asks about a web link and opens it outside
-    /// TextMouth; anything else the page asks for (there is nothing: its
-    /// scripts never run) is cancelled and forgotten.
+    /// TextMouth; anything else the page asks for is cancelled and
+    /// forgotten. Its scripts never run, but a book's own document can ask
+    /// with none (a `meta` refresh): that comes once the document is in,
+    /// when no load of the coordinator's is awaited (`awaitsLoad`).
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
-        let isOwnLoad = navigationAction.navigationType == .other && navigationAction.targetFrame?.isMainFrame == true
+        let isOwnLoad = awaitsLoad && navigationAction.navigationType == .other
+            && navigationAction.targetFrame?.isMainFrame == true
         if FormattedTextLockdown.allowsNavigation(
             to: navigationAction.request.url, isOwnLoad: isOwnLoad, ownDocument: ownPage?.path
         ) { return .allow }
@@ -1354,6 +1366,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// opens.
     func endLinkQuestion() {
         linkQuestion = nil
+    }
+
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        // The latest load's document is in: the page stays on it.
+        if isLatest(navigation) { awaitsLoad = false }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {

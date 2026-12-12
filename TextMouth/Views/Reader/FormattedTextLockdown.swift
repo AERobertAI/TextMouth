@@ -131,9 +131,11 @@ enum FormattedTextLockdown {
     }
 
     /// Whether the view may make the navigation to `url`: only its own load
-    /// of its own page. A link, a form, a redirect, and a new window are all
-    /// refused. A pressed web link is refused like the rest: the view goes
-    /// nowhere, and the link is asked about and opened outside TextMouth
+    /// of its own page (`isOwnLoad`: one the coordinator asked for and is
+    /// still waiting on, in the main frame). A link, a form, a redirect, a
+    /// document's own refresh, and a new window are all refused. A pressed
+    /// web link is refused like the rest: the view goes nowhere, and the
+    /// link is asked about and opened outside TextMouth
     /// (`FormattedTextCoordinator.linkPressed`, FR78's phase 4).
     ///
     /// With `ownDocument`, the path inside the book of the document the
