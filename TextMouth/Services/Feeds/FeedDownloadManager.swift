@@ -1298,6 +1298,12 @@ final class FeedDownloadManager {
     /// forgets the list: each item still listed and not downloaded downloads
     /// again, going on from its resume data when it has some. None opens
     /// its book when done. The engine runs this once as it starts.
+    ///
+    /// With a transport, the list is kept as the downloads change
+    /// (`listPlace()`), and a download asked for while the file was being
+    /// read, as a transfer found again can be, may have written it anew just
+    /// before it was removed. So what was last listed is forgotten once the
+    /// file is gone, and the list is written again as it stands.
     func resumeDownloadsSavedAtQuit() async {
         let list = savedAtQuitFile
         let saved = await OffMainWork.run(on: .global(qos: .utility)) { () -> [SavedDownload] in
@@ -1305,9 +1311,11 @@ final class FeedDownloadManager {
             guard let data = try? Data(contentsOf: list) else { return [] }
             return (try? JSONDecoder().decode([SavedDownload].self, from: data)) ?? []
         }
+        listedPlace = []
         for download in saved {
             self.download(download.itemID, of: download.feedID, origin: download.origin)
         }
+        placeChanged()
     }
 
     /// Writes the list of downloads `saved` to `file`; a failure only means

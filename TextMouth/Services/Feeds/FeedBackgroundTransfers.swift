@@ -111,8 +111,10 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
     private var waiters: [FeedTransferKey: Waiter] = [:]
     /// The file of each item that arrived while nobody waited.
     private var arrived: [FeedTransferKey: FeedArrivedFile] = [:]
-    /// The items whose task, started ahead of the manager, failed: none is
-    /// started ahead again, and the manager hears why when it asks itself.
+    /// The items no task is started for ahead of the manager: one whose
+    /// task, started ahead, failed, so the manager hears why when it asks
+    /// itself; and one whose download the manager just cancelled, which it
+    /// still lists as wanted until its own download has ended.
     private var failedAhead: Set<FeedTransferKey> = []
     /// The episodes' files the manager wants now, in its order.
     private var wanted: [FeedTransferTicket] = []
@@ -267,6 +269,9 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
     private func cancelAwaited(_ key: FeedTransferKey, wait: Int) {
         guard waiters[key]?.id == wait, let waiter = waiters.removeValue(forKey: key) else { return }
         running.removeValue(forKey: key)?.task.cancel()
+        // The manager still names the item as wanted until its download has
+        // ended: no task is started for it ahead meanwhile.
+        failedAhead.insert(key)
         waiter.continuation.resume(throwing: FeedTransferFailure(error: .cancelled, resumeData: nil))
     }
 

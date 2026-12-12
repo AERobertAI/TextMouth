@@ -494,13 +494,13 @@ final class FeedCenter: ObservableObject {
             // What a Delete Download cut short left hidden in a feed's
             // folder goes, as that deletion would have sent it.
             await sweepRemovalHolders()
+            // On the iPhone, the transfers that outlived the app's last run
+            // are found again (FR53, phase F3): asked for before any download
+            // below can begin the session without the manager's word.
+            downloads.adoptTransfers()
             // The downloads under way when TextMouth last quit go on, the
             // one that ran from where it stopped.
             await downloads.resumeDownloadsSavedAtQuit()
-            // On the iPhone, the transfers that outlived the app's last run
-            // are found again, after the list above was read, since asking
-            // for one writes the list anew (FR53, phase F3).
-            downloads.adoptTransfers()
             // A reader closing lets a played download it held be deleted; the
             // newest-N rule waits for its own passes (FR11).
             lifecycleObservers.append(
