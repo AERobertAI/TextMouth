@@ -104,6 +104,19 @@ final class PhoneAppModel: ObservableObject {
             self.session.noteAppLeavingForeground(readerScreenShowing: PhoneRoute.showsReader(self.path))
             PhoneLifeCycle.flushPendingWrites(because: "entered-background")
         }
+        // Search Library on top as the app leaves the screen is that screen
+        // left, as Back leaves it, and the app's return is its return: iOS
+        // calls no `onDisappear` or `onAppear` for either, and a book playing
+        // behind a locked phone would otherwise have the library's texts
+        // prepared under it (DR01's check).
+        lifeCycle.onDidEnterBackground { [weak self] in
+            guard let self, PhoneRoute.showsLibrarySearch(self.path) else { return }
+            self.librarySearch.screenClosed()
+        }
+        lifeCycle.onWillEnterForeground { [weak self] in
+            guard let self, PhoneRoute.showsLibrarySearch(self.path) else { return }
+            self.librarySearch.screenOpened()
+        }
         showReaderSubscription = session.showReaderRequests.sink { [weak self] _ in
             self?.showReader()
         }

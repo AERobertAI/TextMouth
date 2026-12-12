@@ -133,6 +133,47 @@ final class PhoneAppModelTests: XCTestCase {
         XCTAssertTrue(model.librarySearch.matchCase, "the app made a second model")
     }
 
+    /// The app going to the background with Search Library on top is that
+    /// screen left, as Back leaves it: the search waiting for typing to
+    /// pause stops, and the library's texts are no longer prepared; the
+    /// app's return is the screen's return, and the search runs again. With
+    /// the reader a result opened on top, the search's screen closed as the
+    /// reader was pushed, and neither moment opens it (DR01's check: iOS
+    /// calls no `onDisappear` for the background, so a book playing behind
+    /// a locked phone had the library's texts prepared under it).
+    func testTheBackgroundLeavesSearchLibraryAndTheReturnComesBackToIt() throws {
+        let parts = try makeParts("PhoneModelSearchBackground")
+        let model = makeModel(parts)
+        let search = model.librarySearch
+        let preparation = LibrarySearchPreparation.shared
+        addTeardownBlock { search.screenClosed() }
+        model.path = [.librarySearch]
+        // As the screen's appearance does; then typing, which waits a second
+        // to pause before it searches.
+        search.screenOpened()
+        search.query = "harbor"
+        XCTAssertNotNil(search.searchTask)
+
+        model.lifeCycle.sceneDidEnterBackground()
+        XCTAssertNil(search.searchTask, "the search went on in the background")
+        XCTAssertTrue(search.searchWasCutOff)
+        XCTAssertFalse(preparation.isSearchShowing, "the library's texts are still prepared in the background")
+
+        model.lifeCycle.sceneWillEnterForeground()
+        XCTAssertFalse(search.searchWasCutOff)
+        XCTAssertNotNil(search.searchTask, "the return did not run the search again")
+        XCTAssertTrue(preparation.isSearchShowing, "the return did not prepare the texts again")
+
+        // A result's reader pushed over the search, which closed its screen.
+        search.screenClosed()
+        model.path = [.librarySearch, .reader]
+        model.lifeCycle.sceneDidEnterBackground()
+        model.lifeCycle.sceneWillEnterForeground()
+        XCTAssertFalse(preparation.isSearchShowing, "the return opened the search's screen under the reader")
+        XCTAssertTrue(search.searchWasCutOff, "the search ran under the reader")
+        XCTAssertNil(search.searchTask)
+    }
+
     /// The audio editor closes the reader of the book it opens on. When
     /// that reader's screen shows, as when Edit Audio… was chosen in its Book
     /// Actions (FR61), the screen is left for the one it was opened from, so

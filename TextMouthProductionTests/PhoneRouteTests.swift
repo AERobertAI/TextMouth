@@ -50,4 +50,14 @@ final class PhoneRouteTests: XCTestCase {
         XCTAssertFalse(PhoneRoute.showsReader([.folder(path: "Novels"), .settings]))
         XCTAssertTrue(PhoneRoute.showsReader([.reader, .settings]))
     }
+
+    /// Whether a path has Search Library's screen on top, from the Library's
+    /// top or a folder: under the reader a result opened, it does not show.
+    func testWhetherAPathShowsSearchLibraryOnTop() {
+        XCTAssertTrue(PhoneRoute.showsLibrarySearch([.librarySearch]))
+        XCTAssertTrue(PhoneRoute.showsLibrarySearch([.folder(path: "Novels"), .librarySearch]))
+        XCTAssertFalse(PhoneRoute.showsLibrarySearch([.librarySearch, .reader]), "the reader a result opened is on top")
+        XCTAssertFalse(PhoneRoute.showsLibrarySearch([]))
+        XCTAssertFalse(PhoneRoute.showsLibrarySearch([.reader]))
+    }
 }

@@ -38,4 +38,10 @@ enum PhoneRoute: Hashable, Sendable {
     static func showsReader(_ path: [PhoneRoute]) -> Bool {
         path.contains(.reader)
     }
+
+    /// Whether `path` has Search Library's screen on top, where the listener
+    /// is: not under the reader a result opened, which closed it.
+    static func showsLibrarySearch(_ path: [PhoneRoute]) -> Bool {
+        path.last == .librarySearch
+    }
 }

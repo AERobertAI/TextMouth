@@ -413,10 +413,10 @@ final class LibrarySearchModel: ObservableObject {
     // MARK: Showing and Leaving
 
     /// The Mac's window, or the iPhone's screen, that shows the searches
-    /// opened: the background preparation of the library's texts is raised
-    /// while it shows, a search being likely soon, and starts over when none
-    /// is under way, to prepare what changed since; and a search that
-    /// leaving cut off runs again.
+    /// opened, or came back with the app (`PhoneAppModel`): the background
+    /// preparation of the library's texts is raised while it shows, a search
+    /// being likely soon, and starts over when none is under way, to prepare
+    /// what changed since; and a search that leaving cut off runs again.
     func screenOpened(preparation: LibrarySearchPreparation = .shared) {
         preparation.searchWindowOpened()
         if searchWasCutOff {
@@ -426,13 +426,14 @@ final class LibrarySearchModel: ObservableObject {
     }
 
     /// The window or screen that shows the searches closed, or went under
-    /// another: a search under way, or waiting for typing to pause, stops, so
-    /// nothing is announced from a screen that is gone, and runs again when
-    /// it shows next (`screenOpened(preparation:)`); the query, its options,
-    /// and the results stay. A Show All under way stops too, and is not run
-    /// again: its row stays for the listener to press (DR01's check). No
-    /// focus is left on the screen to read the end of a search
-    /// (`focusReadsTheEnd`). The preparation goes back to the background.
+    /// another, or the app left the screen with it on top (`PhoneAppModel`):
+    /// a search under way, or waiting for typing to pause, stops, so nothing
+    /// is announced from a screen that is gone, and runs again when it shows
+    /// next (`screenOpened(preparation:)`); the query, its options, and the
+    /// results stay. A Show All under way stops too, and is not run again:
+    /// its row stays for the listener to press (DR01's check). No focus is
+    /// left on the screen to read the end of a search (`focusReadsTheEnd`).
+    /// The preparation goes back to the background.
     func screenClosed(preparation: LibrarySearchPreparation = .shared) {
         if searchTask != nil {
             cancelSearch()
