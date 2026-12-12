@@ -175,10 +175,11 @@ Its rows, the Continue button, the summary line, and Speak Info, in the Library 
 A new default changes the Mac's Library at once, and the iPhone's list when you go back to it.
 
 ## Transcription
-<!-- id: settings-transcription; keys: transcriptionLocale, offerTranscriptionAfterImport, speech recognition, language, Transcribe Audio; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Views/Transcription/TranscriptionSettingsSection.swift -->
+<!-- id: settings-transcription; keys: transcriptionLocale, offerTranscriptionAfterImport, speech recognition, language, Transcribe Audio; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Views/Transcription/TranscriptionSettingsSection.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTranscriptionSettingsSection.swift -->
 
 The Playback tab's Transcription group chooses the language audiobooks are transcribed in, and whether TextMouth offers to transcribe each audiobook it imports (see [Transcribing an audiobook](transcribing.md)).
-The iPhone has no Transcription settings yet, since it can't transcribe yet.
+The iPhone's Transcription section chooses a language and downloads its speech model, which naming a talking book's chapters at import needs (see [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings)).
+It has no offer to transcribe, since the iPhone can't transcribe yet.
 
 ## Repeated Symbols
 <!-- id: repeated-symbols; keys: repeatedSymbolStyle, repeatedSymbolThreshold, repeatedSymbolSet, asterisks, separator line, run of symbols; src: TextMouth/Views/Settings/RepeatedSymbolsSettingsView.swift, TextMouth/Services/RepeatedSymbolRule.swift -->
