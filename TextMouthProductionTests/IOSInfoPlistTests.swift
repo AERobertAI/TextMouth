@@ -438,9 +438,10 @@ final class IOSInfoPlistTests: XCTestCase {
     /// (`beginBackgroundTask`) and a background `URLSession` need none.
     func testTheBackgroundModesAreAudioAndFetch() throws {
         let modes = try XCTUnwrap(try iosPlist()["UIBackgroundModes"] as? [String])
-        XCTAssertEqual(modes, ["audio", "fetch"])
-        XCTAssertTrue(modes.contains("audio"), "Without audio every book stops as the screen locks")
-        XCTAssertTrue(modes.contains("fetch"), "Without fetch the system runs no app refresh task")
+        XCTAssertEqual(
+            modes, ["audio", "fetch"],
+            "Without audio every book stops as the screen locks, and without fetch the system runs no app refresh task"
+        )
     }
 
     /// The feeds' refresh task is permitted by its own name (FR53, phase F2),
@@ -466,8 +467,11 @@ final class IOSInfoPlistTests: XCTestCase {
         let identifiers = try XCTUnwrap(try iosPlist()["BGTaskSchedulerPermittedIdentifiers"] as? [String])
         let iOSTarget = try XCTUnwrap(block(ofTarget: "TextMouthiOS", in: try projectYAML()))
 
-        XCTAssertEqual(identifiers.first, "com.textmouth.TextMouth.iOS.export.*")
-        XCTAssertEqual(identifiers.count, 2, "The export's wildcard, and the feeds' refresh task")
+        XCTAssertEqual(
+            identifiers,
+            ["com.textmouth.TextMouth.iOS.export.*", "com.textmouth.TextMouth.iOS.feeds.refresh"],
+            "The export's wildcard, and the feeds' refresh task, and no other"
+        )
         XCTAssertTrue(
             iOSTarget.contains("PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouth.iOS\n"),
             "The wildcard's prefix is not the iPhone app's bundle identifier"
