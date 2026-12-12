@@ -210,11 +210,22 @@ final class ChapterNamingStepTests: XCTestCase {
     /// chapters from its audio: the system's support for the recognizer, and
     /// the English model's state (FMT63, D4, which times a naming only where
     /// that model is installed). Both are questions to the system: nothing
-    /// is downloaded, and no model is loaded. Every iPhone system the app
-    /// runs on is new enough for the recognizer.
-    func testThisDevicesRecognizerIsWrittenToTheLog() async {
+    /// is downloaded, and no model is loaded. The model's state is asked
+    /// within the import's own limit (`AsyncBridge.audioTagsTimeLimit`),
+    /// since no test had asked the iPhone's simulator before: a system that
+    /// never answers is written so, and not waited on. Every iPhone system
+    /// the app runs on is new enough for the recognizer.
+    func testThisDevicesRecognizerIsWrittenToTheLog() {
         let support = TranscriptionAvailability.systemSupport
-        let english = await TranscriptionAvailability.modelStatus(for: Locale(identifier: "en-US"))
+        let english: String
+        do {
+            english = try AsyncBridge.waitForResult(timeLimit: AsyncBridge.audioTagsTimeLimit) { () async -> String in
+                let status = await TranscriptionAvailability.modelStatus(for: Locale(identifier: "en-US"))
+                return "\(status)"
+            }
+        } catch {
+            english = "not answered: \(error)"
+        }
         print("CHAPTER_NAMING_PROBE: recognizer \(support), English model \(english)")
         #if os(iOS)
         XCTAssertNotEqual(support, .needsNewerSystem)
