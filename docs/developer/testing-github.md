@@ -179,7 +179,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   The audio tests are no longer among them (see Audio under What differs from this Mac).
   `AudioEngineBehaviorTests`' two offline render tests of a refused chunk, `testARefusedRenderIsReportedAtOnce` and `testARenderHandsTheSynthesizerTheTextGuarded`, run there.
   They skip themselves, as `testARefusedRenderIsRenderedAgainStrictlyGuarded` does, since the runner's voice renders the raw chunk.
-  This Mac's voice renders it too on macOS 27, so all three skip here as well, and no machine runs their checks.
+  This Mac's voice renders it too on macOS 27, so all three skip here as well; the engine's side of their checks (each refusal logged, the retry strictly guarded) runs on every machine with a scripted refusal, in `SpeechWriteTraceTests.testARefusedRenderIsWrittenAgainOnAFreshWriter`.
   The families that stay out:
   - 15 tests of Vision's text recognition, which fails with no error on the runner's macOS 27.0.1 and reads correctly on 27.2.1;
   - `OggAfconvertTests` and `OggAudioConverterTests` (1 each): they pass Ogg to Apple's decoders, which once locked up a Mac, so no run is allowed to exercise them;

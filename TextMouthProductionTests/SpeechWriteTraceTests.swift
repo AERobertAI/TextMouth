@@ -194,7 +194,13 @@ final class SpeechWriteTraceTests: XCTestCase {
     /// A text the speech engine refuses (`didCancel` and no buffer) is written
     /// once more with every bracket silent, on a writer of its own; when that
     /// is refused too nothing is installed, and when it is written whole, on
-    /// macOS 27's segments, all of it is.
+    /// macOS 27's segments, all of it is. Each refusal is logged
+    /// (`RENDER_REFUSED`), and so is the retry's audio
+    /// (`RENDER_RETRY_RENDERED`). These are the engine's side of the checks
+    /// of `AudioEngineBehaviorTests`' real-voice refusal tests, which skip
+    /// wherever their voice renders their chunk, as it does on macOS 27 on
+    /// GitHub's runner and the development Mac; here they run on every
+    /// machine.
     func testARefusedRenderIsWrittenAgainOnAFreshWriter() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let whole = SpeechWriteTrace.fortySentencesOnMacOS27
@@ -209,15 +215,33 @@ final class SpeechWriteTraceTests: XCTestCase {
                 return writers.add(ScriptedTraceWriter(scenario.traces[min(index, scenario.traces.count - 1)]))
             })
             defer { engine.discardRenderedAudio() }
+            // The guard each write's text is handed through, applied as the app applies it.
+            let guards = OSAllocatedUnfairLock<[AudioEngineService.RenderGuard]>(initialState: [])
+            engine._spokenTextForTesting = { text, guarding in
+                guards.withLock { $0.append(guarding) }
+                return guarding.apply(to: text)
+            }
             let request = SpeechRenderRequest(text: whole.text, voice: nil)
 
-            let installed = render(request, with: engine)
+            var installed: Bool?
+            let lines = logLines(in: .speechTransitions) {
+                installed = render(request, with: engine)
+            }
 
             XCTAssertEqual(installed, scenario.installs, scenario.name)
             XCTAssertEqual(writers.count, 2, "\(scenario.name): a refused text is written once more, and only once")
             XCTAssertEqual(engine.hasRenderedAudio, scenario.installs, scenario.name)
+            XCTAssertFalse(engine.isRendering, scenario.name)
+            XCTAssertEqual(guards.withLock { $0 }, [.markup, .everyBracket], "\(scenario.name): the retry was not strictly guarded")
+            let refusals = lines.filter { $0.contains("RENDER_REFUSED:") && $0.contains("after 0 frames") }
+            XCTAssertEqual(refusals.count, scenario.installs ? 1 : 2, "\(scenario.name): \(lines)")
+            XCTAssertTrue(refusals.first?.contains("rendering it again strictly guarded") == true, "\(scenario.name): \(lines)")
             if scenario.installs {
                 XCTAssertEqual(engine._frameForCharOffsetForTesting(whole.textLength), AVAudioFramePosition(whole.audioFrames), scenario.name)
+                XCTAssertEqual(engine.renderedSignature, request.signature, scenario.name)
+                XCTAssertTrue(lines.contains { $0.contains("RENDER_RETRY_RENDERED: the strictly guarded render delivered") }, "\(scenario.name): \(lines)")
+            } else {
+                XCTAssertTrue(refusals.last?.contains("nothing installed, direct speech goes on") == true, "\(scenario.name): \(lines)")
             }
         }
     }
