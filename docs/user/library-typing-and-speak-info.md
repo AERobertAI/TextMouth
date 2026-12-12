@@ -3,6 +3,8 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
+The iPhone has no letter keys in its Library, and no Speak Info or Speak Full Info, yet; they are not built for it.
+
 ## Letter keys in a Library window
 <!-- id: letter-keys-library-window; keys: type-ahead, first letter, list navigation, single-key shortcuts, Shift-J; src: TextMouth/Views/Library/LibraryTitleTyping.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Models/TitleTyping.swift -->
 
