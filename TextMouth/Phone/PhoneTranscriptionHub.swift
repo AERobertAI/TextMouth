@@ -42,6 +42,17 @@ struct PhoneTranscriptionCard: Equatable, Sendable {
     }
 }
 
+#if DEBUG
+/// The speech model's download in an interface test's launch that asked for a missing model
+/// (`PhoneLaunchRequest.speechModelVariable`): it downloads nothing and ends at once as a cancelled download does, so
+/// the sheet says so and still offers Download. Compiled into debug builds only.
+struct PhoneUITestModelInstaller: TranscriptionModelInstalling {
+    func install(locale: Locale, progress: @escaping @Sendable (Double) -> Void) async throws {
+        throw CancellationError()
+    }
+}
+#endif
+
 /// The book Attach Transcript… was chosen for, while the iPhone's file picker shows (DR27).
 struct PhoneTranscriptAttachChoice: Identifiable, Equatable {
     /// Tells one showing of the picker from the next.
@@ -204,6 +215,14 @@ final class PhoneTranscriptionHub: ObservableObject {
             services: {
                 var services = TranscriptionSheetServices.live
                 services.announce = { message, _ in PhoneAnnouncer.say(message) }
+                #if DEBUG
+                // An interface test's launch that asked for it meets a phone that can transcribe and lacks the model.
+                if PhoneLaunchRequest.scriptsAMissingSpeechModel(ProcessInfo.processInfo.environment) {
+                    services.systemSupport = { .available }
+                    services.modelStatus = { .needsDownload($0) }
+                    services.installer = PhoneUITestModelInstaller()
+                }
+                #endif
                 return services
             },
             cleanupServices: {

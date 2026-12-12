@@ -39,6 +39,51 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         ])
     }
 
+    // MARK: - Transcribe Audio
+
+    /// An audiobook's Book Actions offer Transcribe Audio… and Attach Transcript… after Edit Audio… (DR27), in the
+    /// Mac's Book menu's order. The Transcribe Audio sheet, on a phone whose speech model is not downloaded (the
+    /// launch scripts that, so the test reads the same sheet on any device), reads its title, Cancel and Transcribe,
+    /// then the audio's length, the estimate, the language with its model's state, where the language is chosen, and
+    /// the Download button, and passes the audit. Nothing is pressed but Cancel: nothing downloads, and nothing is
+    /// transcribed or played.
+    func testTheTranscribeAudioSheetHasItsOrder() throws {
+        let book = try writeSilentWAV(named: "Harbour Survey.wav", seconds: 6)
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_SPEECH_MODEL": "missing"])
+
+        let command = app.buttons["Transcribe Audio…"]
+        XCTAssertFalse(command.exists, "Transcribe Audio… is loose on the reader:\n\(app.debugDescription)")
+        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        assertOrder(
+            ["Export this book", "Edit Audio…", "Transcribe Audio…", "Attach Transcript…"],
+            in: try elementsInOrder(of: app)
+        )
+        XCTAssertFalse(app.buttons["Delete Transcript…"].exists, "a book with no transcript is offered its deletion")
+        command.tap()
+
+        let title = "Transcribe Harbour Survey"
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
+        // The sheet is ready once it has looked for the model: Download is offered, and Transcribe is dimmed.
+        let download = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Download the")).firstMatch
+        XCTAssertTrue(download.waitForExistence(timeout: Self.patience), "The sheet offers no download:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons["Transcribe"].isEnabled, "Transcribe can be pressed with no speech model")
+
+        // A label ending in an ellipsis is matched by its beginning: the audio's length, the estimate, and the
+        // language's name are the device's to word.
+        assertOrder(
+            [
+                title, "Cancel", "Transcribe", "Audio:…", "Time to transcribe:…", "Language:…",
+                "Choose the language in Settings, Transcription.", "Download the…",
+            ],
+            in: try elementsOfSheet(titled: title, in: app)
+        )
+        keepScreenshot(of: app, named: "Transcribe Audio sheet, model missing")
+        try audit(app, screen: "Transcribe Audio sheet", accepting: [.navigationTitle(title), .barItem("Cancel"), .barItem("Transcribe")])
+
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Book Actions"].waitForExistence(timeout: Self.patience), "Cancel never closed the sheet:\n\(app.debugDescription)")
+    }
+
     // MARK: - Settings
 
     /// Settings, pushed from the Library, reads its rows in the spec's order
@@ -65,6 +110,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Ask before opening web links", "Use the book's style",
             "Book content height", "Hide skip buttons from VoiceOver",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
+            // Transcription's language row and the Mac's offer switch, after Pictures (FU54, DR27).
+            "Transcription language", "Offer to transcribe after importing an audiobook",
             "Confirm before removing a book",
             "Reading Statistics",
             "Version", "Share Logs…",
