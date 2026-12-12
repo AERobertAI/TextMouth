@@ -208,8 +208,8 @@ Every other MOBI test reads books that `MOBIFixture` builds in code, with PalmDO
 
 `KindlePageFileTests` (both bundles, the `readers` area) build each .apnx file in the test.
 Every cut-short copy and changed byte gives no pages or pages inside the file, never a trap; a MOBI 6 book and a KF8 book with fragments find each page at its words; a damaged, mismatched, or misplaced file leaves the book as it reads alone; a link to a pipe is refused at once.
-A page file its book finds under another spelling, one that matches its name only when both are case-folded (a capital sigma for a final one), is no book of its own.
-`PhoneImportCopyTests` checks that the first page file picked with its book shares the book's scratch folder under the book's name, whatever the case of either name, and that a second has a folder of its own; one test runs the real copy in temporary folders.
+A page file its book finds by a case-folded match is no book of its own.
+`PhoneImportCopyTests` checks that the first page file picked with a book is copied beside it under the book's name, a second into its own folder; one test runs the real copy.
 
 ## Pictures, playlists, lexicons, and refusal advice
 <!-- id: tests-pictures-playlists-lexicons; keys: PageImageReaderTests, PageImageArchiveTests, PLSAndXSPFPlaylistTests, PronunciationLexiconTests, RefusedFormatAdviceTests, scripted recognizer; src: TextMouthProductionTests/PageImageReaderTests.swift, TextMouthProductionTests/PageImageArchiveTests.swift, TextMouthModuleTests/PageImageDecoderTests.swift, TextMouthProductionTests/PageImageImportTests.swift, TextMouthProductionTests/PageImageProgressTests.swift, TextMouthProductionTests/PageImageTextTests.swift, TextMouthProductionTests/PageImageWordingTests.swift, TextMouthProductionTests/PageImageScriptedRecognizer.swift, TextMouthProductionTests/PageImageTestFixtures.swift, TextMouthProductionTests/PLSAndXSPFPlaylistTests.swift, TextMouthProductionTests/PronunciationLexiconTests.swift, TextMouthProductionTests/RefusedFormatAdviceTests.swift -->
