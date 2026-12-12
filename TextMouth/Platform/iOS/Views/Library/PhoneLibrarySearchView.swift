@@ -84,8 +84,11 @@ struct PhoneLibrarySearchView: View {
         // Leaving, by Back or for a book, stops the search.
         .onDisappear { model.screenClosed() }
         // A control that went from under VoiceOver as the search ended, or
-        // the listener's own move off a Show All row they pressed.
+        // the listener's own move off a Show All row they pressed. While
+        // focus is on Stop or the progress, the move to the status line
+        // reads how the search ended, which is then not announced as well.
         .onChange(of: focus) { old, new in
+            model.focusReadsTheEnd = PhoneLibrarySearchElement.goesWhenTheSearchEnds(new)
             if new == nil { focusLeft(old) }
             forgetShowAllIfMovedOff(old)
         }

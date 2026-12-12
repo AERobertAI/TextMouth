@@ -508,6 +508,55 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertEqual(announcements.messages, ["Stopped after 1 of 3 books: 2 matches in 1 book"])
     }
 
+    /// While the screen moves focus to the status line as a search ends,
+    /// which VoiceOver then reads (the iPhone's, with focus on Stop or the
+    /// progress), neither the end nor a stop is announced as well, so the
+    /// words are said once; the status line holds them all the same. Show
+    /// All's words, which no focus move reads, are still said, and once the
+    /// screen closes an end is announced again (DR01's check: the iPhone
+    /// said a stop twice, announced and then read on the status line).
+    func testAnEndThatFocusReadsIsNotAnnouncedAsWell() async {
+        let log = RunLog()
+        let announcements = AnnouncementLog()
+        let book = makeBook(0, title: "The Long Road")
+        let started = DispatchSemaphore(value: 0)
+        let model = makeModel(BookList([book]), announcements) { query, options, books, limits, isCancelled, report in
+            log.record(query: query, options: options, books: books, limits: limits)
+            guard limits != .wholeBook, query == "thread" else {
+                return reportEach([makeResult(book, order: 0, kept: 30)], given: books.count, report: report)
+            }
+            // The search to stop lists the book, then waits to be stopped.
+            report(makeResult(book, order: 0, kept: 30), makeTally(given: 1, searched: 1, withMatches: 1, matches: 30))
+            started.signal()
+            log.recordCancellation(waitOnSearchThread { isCancelled() })
+            return .cancelled
+        }
+        model.focusReadsTheEnd = true
+
+        await searchAndWait(model, "needle")
+        XCTAssertFalse(model.status.isSearching)
+        XCTAssertEqual(announcements.messages, [], "an end the focus move reads was announced as well")
+
+        model.query = "thread"
+        let didStart = await eventually { started.wait(timeout: .now()) == .success }
+        XCTAssertTrue(didStart, "the search to stop never started")
+        model.stopSearch()
+        XCTAssertTrue(model.status.text.hasPrefix("Stopped after 1 of 1 book:"), "Actual: \(model.status.text)")
+        XCTAssertEqual(announcements.messages, [], "a stop the focus move reads was announced as well")
+        let wasStopped = await eventually { log.cancellations == [true] }
+        XCTAssertTrue(wasStopped, "Stop did not stop the search: \(log.cancellations)")
+
+        model.showAllMatches(in: book.id)
+        await model.showAllTask?.value
+        let listed = LibrarySearchWording.listedAll(30, of: 30, isLowerBound: false, bookTitle: "The Long Road")
+        XCTAssertEqual(announcements.messages, [listed], "Show All's words went unsaid")
+
+        model.screenClosed()
+        XCTAssertFalse(model.focusReadsTheEnd, "a closed screen still had focus to read the end")
+        await searchAndWait(model, "needles")
+        XCTAssertEqual(announcements.messages, [listed, model.status.text], "an end was not announced once the screen closed")
+    }
+
     // MARK: Debounce
 
     /// Steady typing runs one search, for the final text, and announces it

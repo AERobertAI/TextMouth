@@ -264,6 +264,15 @@ final class LibrarySearchModel: ObservableObject {
     /// when it opens (`screenClosed(preparation:)`).
     private(set) var searchWasCutOff = false
 
+    /// Whether the screen that shows the searches moves VoiceOver's focus to
+    /// the status line as the search under way ends, so that VoiceOver reads
+    /// how it ended there: the iPhone's screen does while focus is on Stop or
+    /// the progress, which go as the search ends (`PhoneLibrarySearchView`).
+    /// The end, or a stop, is then not announced as well, so its words are
+    /// said once (DR01's check). The Mac's window never sets it, and a
+    /// closing clears it (`screenClosed(preparation:)`).
+    var focusReadsTheEnd = false
+
     /// Whether the search under way is one a closing cut off, run again
     /// over the rows it had listed by then (`screenOpened(preparation:)`):
     /// it keeps those rows until it lists their books again, rather than
@@ -382,6 +391,14 @@ final class LibrarySearchModel: ObservableObject {
         let reached = batch.tally ?? tally
         cancelSearch()
         status = .finished(Self.stoppedText(tally: reached, sections: sections))
+        announceTheEnd()
+    }
+
+    /// Says the status, how the search ended, unless the screen's focus
+    /// moves to the status line, which VoiceOver then reads
+    /// (`focusReadsTheEnd`).
+    private func announceTheEnd() {
+        guard !focusReadsTheEnd else { return }
         announce(status.text)
     }
 
@@ -413,8 +430,9 @@ final class LibrarySearchModel: ObservableObject {
     /// nothing is announced from a screen that is gone, and runs again when
     /// it shows next (`screenOpened(preparation:)`); the query, its options,
     /// and the results stay. A Show All under way stops too, and is not run
-    /// again: its row stays for the listener to press (DR01's check). The
-    /// preparation goes back to the background.
+    /// again: its row stays for the listener to press (DR01's check). No
+    /// focus is left on the screen to read the end of a search
+    /// (`focusReadsTheEnd`). The preparation goes back to the background.
     func screenClosed(preparation: LibrarySearchPreparation = .shared) {
         if searchTask != nil {
             cancelSearch()
@@ -422,6 +440,7 @@ final class LibrarySearchModel: ObservableObject {
         } else {
             stopShowAll()
         }
+        focusReadsTheEnd = false
         preparation.searchWindowClosed()
     }
 
@@ -467,7 +486,7 @@ final class LibrarySearchModel: ObservableObject {
             groups = []
             status = .noBooks
             searchTask = nil
-            announce(status.text)
+            announceTheEnd()
             return
         }
         status = .searching(LibrarySearchTally(booksGiven: books.count))
@@ -588,7 +607,7 @@ final class LibrarySearchModel: ObservableObject {
         case .cancelled:
             return
         }
-        announce(status.text)
+        announceTheEnd()
     }
 
     /// `groups` with `added` put in their places, in the order of the books
