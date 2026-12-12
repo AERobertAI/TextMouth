@@ -264,8 +264,9 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
     /// The transcription this sheet shows, once it started one or found its
     /// book's under way.
     private var watchedJobID: UUID?
-    /// The download under way.
-    private var downloadTask: Task<Void, Never>?
+    /// The model's download, which the iPhone's Settings run the same way
+    /// (`PhoneSpeechModelDownload`).
+    private let download = TranscriptionModelDownload()
     /// The phase whose lines VoiceOver last heard (`announceSheet()`).
     private var announcedPhase: Phase?
     /// What the sheet hears from the transcription center.
@@ -652,51 +653,36 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
     /// VoiceOver hears how it ended. Once installed, the book can be
     /// transcribed.
     func downloadModel() {
-        guard offersDownload, let language, downloadTask == nil else { return }
+        guard offersDownload, let language, !download.isRunning else { return }
         modelState = .downloading(nil)
         downloadNoticeWording = nil
-        let installer = services.installer
-        // Each share done is shown on the main actor, as it is reported.
-        let report: @Sendable (Double) -> Void = { [weak self] fraction in
-            Task { @MainActor in
-                self?.showDownload(fraction)
-            }
-        }
-        downloadTask = Task { [weak self] in
-            let failure: Error?
-            do {
-                try await installer.install(locale: Locale(identifier: language), progress: report)
-                failure = nil
-            } catch {
-                failure = error
-            }
-            await self?.downloadEnded(failure)
-        }
+        download.start(
+            locale: Locale(identifier: language),
+            with: services.installer,
+            progress: { [weak self] share in self?.showDownload(share) },
+            ended: { [weak self] ending in await self?.downloadEnded(ending) }
+        )
     }
 
     /// Stops the download under way.
     func cancelDownload() {
-        downloadTask?.cancel()
+        download.cancel()
     }
 
-    /// Shows that `fraction` of the download is done, while it runs.
-    private func showDownload(_ fraction: Double) {
-        guard case .downloading = modelState, fraction.isFinite else { return }
-        modelState = .downloading(min(1, max(0, fraction)))
+    /// Shows that `share` of the download is done, while it runs; the
+    /// download holds it between 0 and 1.
+    private func showDownload(_ share: Double) {
+        guard case .downloading = modelState else { return }
+        modelState = .downloading(share)
     }
 
     /// Ends the download: one that finished has the model's status read
     /// again, so the line and Transcribe follow what the system installed;
     /// one cancelled or failed says so.
-    private func downloadEnded(_ error: Error?) async {
-        downloadTask = nil
+    private func downloadEnded(_ ending: TranscriptionModelDownloadEnding) async {
         let name = modelLanguageName
-        if let error {
+        if let notice = ending.notice(languageName: name) {
             modelState = .needsDownload
-            let reason = error.localizedDescription
-            let notice: () -> String = error is CancellationError
-                ? { TranscriptionWording.downloadCancelled(languageName: name) }
-                : { TranscriptionWording.downloadFailed(languageName: name, reason: reason) }
             downloadNoticeWording = notice
             services.announce(notice(), window)
             return
@@ -714,14 +700,14 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
     /// Closes the sheet, stopping a download under way. A transcription
     /// under way goes on, and a sheet opened again for the book shows it.
     func close() {
-        downloadTask?.cancel()
+        download.cancel()
         onClose()
     }
 
     /// The sheet went away however it was closed: a download under way
     /// stops.
     func sheetClosed() {
-        downloadTask?.cancel()
+        download.cancel()
     }
 
     /// Escape in a sheet without a Cancel button, one that only says why
