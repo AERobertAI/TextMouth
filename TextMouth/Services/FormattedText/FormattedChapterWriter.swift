@@ -250,7 +250,7 @@ enum FormattedChapterWriter {
         /// window's edges need, with `blocks` as its map.
         func document(body: String, blocks: [FormattedBlock], styleSheet: String) -> FormattedChapter {
             var html = "<!DOCTYPE html><html aria-label=\"\(XMLEscaping.attribute(labels.contentName))\"><head>" // l10n: no (markup)
-            html += "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">" // l10n: no (markup)
+            html += "<meta charset=\"utf-8\"><meta name=\"viewport\" content=\"\(FormattedTextScript.viewport)\">" // l10n: no (markup)
             html += "<title>\(XMLEscaping.text(chapter.title))</title><style>\(styleSheet)</style></head><body>" // l10n: no (markup)
             if window.lowerBound > whole.lowerBound {
                 html += partButton(FormattedTextScript.previousPartID, labels.previousPart, lang: appLang)

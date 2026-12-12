@@ -28,7 +28,7 @@ The area doesn't scroll to the reading position, so in a long chapter the text b
 
 Book content can show the chapter as a page that keeps its paragraphs, headings, and page breaks, and the lists, tables, emphasis, code, quotations, and checklists of its Markdown, in place of the plain text.
 VoiceOver reads it as a web area named Book content, one element to a paragraph, with the headings on its rotor; a page break reads as "Page 12, page break".
-Lists, tables, and the rest of the book's structure are described in the next section.
+Lists, tables, and the rest of the book's structure are described in the next section, and a book's own pages, with their pictures and style, in [A book's own pages in formatted text](#a-books-own-pages-in-formatted-text).
 The sentence being spoken has a light background and the word a darker one with an underline, so they differ without color.
 The page follows the speech, and moves VoiceOver only if you ask: while VoiceOver or the keyboard is in the page it neither scrolls nor loads another chapter or another part of this one, though the highlights move on while the speech stays in the part shown.
 It also holds still for 5 seconds after you scroll it.
@@ -59,7 +59,7 @@ The choice is kept on this Mac, and config.json doesn't carry it.
 
 Limits today (FR78):
 - Control-Tab into the plain text moves VoiceOver only: with VoiceOver off, it does nothing there, since the Tab key never stops on the plain text.
-- The page does not show a book's own style and markup, or a link to another place in the book: they come in a later phase, and a setting for how much of the book the page shows later still.
+- A setting for how much of the book the page shows comes later.
 - A switch of Show Text As, Control-Tab, or Go to Spoken Passage made while the page is still loading puts the keyboard in the text when the page is ready, unless you have moved on in between: with Control-Tab to the playback controls, to another window, or to a view outside the text.
   A move from one of the reader's own controls to another, with Tab or a click, is not noticed, and the keyboard still goes into the text.
   Control-Tab pressed twice during a load goes in, and then out again.
@@ -125,7 +125,7 @@ A chapter just over the limit can end in a short last part.
 <!-- id: reader-formatted-text-links; keys: web link, mail link, Open, Cancel, Ask before opening web links, mail app, Copy Link, right-click; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextLinks.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift; status: incomplete; issues: FU46 -->
 
 A link in a chapter to a web address (http or https) or to a mail address (mailto) is a link in the formatted text.
-Any other link, such as one to another place in the book, stays its words.
+In TextMouth's own page any other link stays its words; in a book's own pages a link to another place in the book moves the text there (see the next section).
 A link changes nothing about the speech or the highlight, and the book's words are as before.
 
 - Press a link with Return while the keyboard is on it, with VO-Space, or with a click.
@@ -146,6 +146,35 @@ Limits today (FU46):
 - VoiceOver on a Mac has not been heard on a link.
   The menu-less right click rests on a reading of the system's web engine, and is not tried by hand.
 - Where VoiceOver lands after Cancel is not known on a Mac; on the iPhone it is back in the text, on the word before the link.
+
+## A book's own pages in formatted text
+<!-- id: reader-formatted-own; keys: book's own style, pictures, footnotes, Use the book's style, EPUB, DAISY, web archive, Picture; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift; status: incomplete; issues: FR78 -->
+
+For an EPUB, an HTML book, a DAISY 2.02 book, or a web archive, formatted text shows each chapter as the book's own page when it can: its pictures, tables, math, and footnote links, in the publisher's fonts, colors, and layout.
+The words read aloud are the same as in plain text, and the highlight follows them on the book's own words.
+- A picture is named by its description; one the book gives no description is called "Picture", and one the book marks as decoration is passed over.
+- A footnote's link says "Footnote 3", and goes to the note.
+- A link to another place in the book, such as a contents page's entry or a footnote, moves the text and VoiceOver there, and the speech stays where it was.
+  With Play from VoiceOver's place on, Play then reads from where VoiceOver landed.
+  Go Back brings the text and VoiceOver back to the link (see [Go Back](#go-back)).
+- A link to a web or mail address asks first, as in TextMouth's own page.
+- Words the book's style would hide are shown when they are read aloud.
+- Form fields, buttons, sound, video, and frames in a book's page are not shown, and nothing in the page runs or loads from outside the book.
+- Use the book's style, in the Playback tab's Formatted Text group and on by default, turns the publisher's fonts, colors, and layout off when you uncheck it: the page keeps its pictures and tables, in the system's font and colors.
+  In Dark Mode the book's page keeps the book's colors, which are usually dark text on a light page.
+
+TextMouth's own page of the chapter shows instead, with nothing said, when:
+- the book's page doesn't match the chapter's words well enough: at least 85% of the chapter's words must be found in it, which a chapter whose text was edited may not reach;
+- the chapter has no words, such as a cover page that is one picture;
+- the chapter is longer than about 200,000 characters, so it keeps its Previous part and Next part buttons;
+- the book's page is larger than 2 MB, is missing, or is only in the cloud;
+- a web archive holds a page of plain text.
+A DAISY 3 book, a braille book, and every other format show TextMouth's own page, as before.
+
+Limits today (FR78):
+- In a DAISY book whose chapters share one page, a link to a place in another chapter, such as a footnote at the end of the book, does nothing.
+- The first time an EPUB is shown this way, TextMouth reads the whole book to pair its chapters with its pages, as an import does, and keeps the pairing in the Caches folder (see [Folders of this Mac's own](this-macs-folders.md#formatted-documents-cache)).
+- VoiceOver has not been heard in a book's own page.
 
 ## Books in a library in the cloud
 <!-- id: reader-books-library-cloud; keys: iCloud, download before opening, cloud download, files only in the cloud; src: TextMouth/ViewModels/ReaderViewModel+CloudDownload.swift, TextMouth/Models/LibraryCloudWording.swift -->
@@ -297,12 +326,14 @@ Once the sheet has closed, VoiceOver says where the audio moved to, as in "Moved
 Return chooses a focused result in a text book's list too.
 
 ## Go Back
-<!-- id: reader-go-back; keys: Command-[, Return button, last jump, previous position, undo jump; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/BookSearchView.swift -->
+<!-- id: reader-go-back; keys: Command-[, Return button, last jump, previous position, undo jump, link within the book; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift -->
 
 Go Back (Command-[), in the Navigate menu, and the toolbar's Return button, which VoiceOver calls "Return to previous reading position" and which is there only while there is a place to return to, take a reader back to where its last jump began.
 The jump may have been to a search result, a heading, a bookmark, a page, a percent, or a time.
 VoiceOver says "Returned to previous position."
 Only the last jump is remembered, and Go Back with no place to return to says "No previous position to return to."
+A link in a book's own pages moves only the text: after one, Go Back brings the text and VoiceOver back to the link, which VoiceOver reads, and moves no speech.
+A second Go Back then takes the speech back from its own last jump, if it made one.
 
 ## Search in Book with no text to search
 <!-- id: reader-search-book-no-text-search; keys: no transcript, transcript only in iCloud, audio changed, Transcribe Audio, edited text; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/ReaderViewModel.swift -->

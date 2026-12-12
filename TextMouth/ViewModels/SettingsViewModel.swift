@@ -398,6 +398,14 @@ final class SettingsViewModel: ObservableObject {
     @AppStorage var asksBeforeOpeningWebLinks: Bool {
         didSet { syncToConfig() }
     }
+    /// Use the book's style (FR78's phase 5): whether formatted text shows
+    /// a book's own document in the book's own style. On by default, and
+    /// portable. An open reader's page is loaded again when it changes
+    /// (`FormattedTextCoordinator.settingsChanged()`), which every change
+    /// of a setting here tells it of.
+    @AppStorage var usesBookStyle: Bool {
+        didSet { syncToConfig() }
+    }
     /// Move VoiceOver to the spoken paragraph (FR78): whether VoiceOver,
     /// while it is in the book's text, moves on with the speech. Off by
     /// default. Like `bookContentMode` it is kept on this device alone, so
@@ -711,6 +719,7 @@ final class SettingsViewModel: ObservableObject {
         _highlightsEachWord = AppStorage(wrappedValue: true, "highlightsEachWord", store: userDefaults)
         _playsFromVoiceOverPlace = AppStorage(wrappedValue: false, "playsFromVoiceOverPlace", store: userDefaults)
         _asksBeforeOpeningWebLinks = AppStorage(wrappedValue: true, FormattedTextLinkPolicy.asksFirstKey, store: userDefaults)
+        _usesBookStyle = AppStorage(wrappedValue: true, FormattedTextLinkPolicy.usesBookStyleKey, store: userDefaults)
         _movesVoiceOverToSpokenParagraph = Published(
             initialValue: FormattedTextFollowPolicy.movesVoiceOverPreference.read(from: userDefaults)
         )
@@ -881,6 +890,7 @@ final class SettingsViewModel: ObservableObject {
         config.highlightsEachWord = highlightsEachWord
         config.playsFromVoiceOverPlace = playsFromVoiceOverPlace
         config.asksBeforeOpeningWebLinks = asksBeforeOpeningWebLinks
+        config.usesBookStyle = usesBookStyle
         writeServicePreferences(into: &config)
         // Preserve dataDirectoryPath — it's managed by the Storage settings tab
         config.dataDirectoryPath = ConfigService.AppConfig.currentDataDirectoryPath
@@ -987,6 +997,7 @@ final class SettingsViewModel: ObservableObject {
             adopt(config.highlightsEachWord, into: \.highlightsEachWord)
             adopt(config.playsFromVoiceOverPlace, into: \.playsFromVoiceOverPlace)
             adopt(config.asksBeforeOpeningWebLinks, into: \.asksBeforeOpeningWebLinks)
+            adopt(config.usesBookStyle, into: \.usesBookStyle)
             shortcutsWereRepaired = adoptServicePreferences(from: config)
             requestDataDirectoryMove(to: config.dataDirectoryPath)
         }

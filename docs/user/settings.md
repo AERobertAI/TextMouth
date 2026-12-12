@@ -124,7 +124,7 @@ The Page navigation unit and Go to Page… work whichever way the checkboxes are
 ## Formatted text: following the speech
 <!-- id: formatted-text-settings; keys: highlightsEachWord, playsFromVoiceOverPlace, asksBeforeOpeningWebLinks, Highlight each word, Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, Ask before opening web links, Formatted Text group; src: TextMouth/Models/BookContentWording.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift -->
 
-The Playback tab's Formatted Text group, after the Pages group, has four checkboxes about the book's text shown as formatted text (see [Reader windows](reader-windows.md#formatted-text-and-show-text-as)).
+The Playback tab's Formatted Text group, after the Pages group, has five checkboxes about the book's text shown as formatted text (see [Reader windows](reader-windows.md#formatted-text-and-show-text-as)).
 Each hint is shown as a caption under its checkbox, and VoiceOver says it once, as the checkbox's hint.
 
 - "Highlight each word", on by default, marks the word being spoken as well as its sentence.
@@ -138,20 +138,24 @@ Each hint is shown as a caption under its checkbox, and VoiceOver says it once, 
   It works while the book is paused and VoiceOver is on a paragraph of the formatted text: the Play / Pause key, and Play / Pause in the Playback menu, then play from the start of that paragraph.
   On the paragraph where the speech stopped, they play on from where it stopped, as they always do.
   The Play button, the media keys, and a headphone's button play as before.
-- "Ask before opening web links", on by default and last in the group, has a web or mail link in the formatted text ask "Open example.com in your browser?" before it opens your browser or mail app.
+- "Ask before opening web links", on by default, has a web or mail link in the formatted text ask "Open example.com in your browser?" before it opens your browser or mail app.
   See [Reader windows](reader-windows.md#web-links-in-formatted-text).
   Off, a link opens at once.
   It covers the links in a feed's description too, in Feed Info and Show Description….
+- "Use the book's style", on by default and last in the group, shows an EPUB's, an HTML book's, a DAISY 2.02 book's, or a web archive's own pages in the publisher's fonts, colors, and layout (see [Reader windows](reader-windows.md#a-books-own-pages-in-formatted-text)).
+  Off, those pages keep their pictures and tables in the system's font and colors.
+  A reader showing a book's own page shows it again at once, and what is read aloud stays the same.
 
 Play from VoiceOver's place asks where the keyboard is, which is where VoiceOver is only while "Synchronize keyboard focus and VoiceOver cursor", in VoiceOver Utility's Navigation settings, is on, as it is by default.
 With it off, Play / Pause may play from a paragraph VoiceOver has left, or from where the speech stopped.
 Move VoiceOver to the spoken paragraph has the same limit: with VoiceOver away from the keyboard, it may pull VoiceOver back into the text.
 
-The iPhone's Settings has the same four switches under Reading (see [The reader on the iPhone](reader-on-iphone.md#settings-for-the-reader)).
-config.json holds three of them:
+The iPhone's Settings has the same five switches under Reading (see [The reader on the iPhone](reader-on-iphone.md#settings-for-the-reader)).
+config.json holds four of them:
 - Highlight each word as highlightsEachWord.
 - Play from VoiceOver's place as playsFromVoiceOverPlace.
 - Ask before opening web links as asksBeforeOpeningWebLinks.
+- Use the book's style as usesBookStyle.
 Each device keeps its own Move VoiceOver to the spoken paragraph (see [Editing settings in config.json](config-json.md)).
 
 ## Audiobooks

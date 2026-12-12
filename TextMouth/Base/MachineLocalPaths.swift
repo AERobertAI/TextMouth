@@ -112,6 +112,13 @@ package enum MachineLocalPaths {
         caches.appendingPathComponent("Reading Text", isDirectory: true)
     }
 
+    /// Each EPUB's chapter-to-document map, kept for the formatted Book
+    /// content (`FormattedDocumentMapCache`): found again from the book's
+    /// file whenever macOS or iOS empties the Caches folder.
+    package static var formattedDocumentMaps: URL {
+        caches.appendingPathComponent("Formatted Documents", isDirectory: true)
+    }
+
     /// Each book's reading text, kept for Search Library
     /// (`LibrarySearchTextStore`): made again by a search whenever a book's
     /// content.md changes, and by the next search when macOS empties the

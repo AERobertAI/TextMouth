@@ -1,0 +1,608 @@
+import AppKit
+import WebKit
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// A book's own document in the formatted Book content (FR78's phase 5),
+/// in a hosted `WKWebView` that never shows: a small EPUB's chapters are
+/// read as the reader reads them, and the coordinator shows each as the
+/// book's own document. The tests hold what the phase promises: the
+/// document's pictures, table, style, and footnote link are there and
+/// named; speech is painted on the document's own words; a spoken word the
+/// book's style hides is shown; the book's style can be turned off; a link
+/// within the book moves the view and Go Back returns; nothing loads but
+/// the book's own files, and a document's own refresh goes nowhere; a
+/// chapter that does not line up, is too long, or has no document is shown
+/// as TextMouth writes it; and a document several chapters share shows each
+/// its own part. Nothing speaks, and no link opens anything.
+@MainActor
+final class FormattedTextOwnMarkupTests: XCTestCase {
+    private typealias Fixtures = FormattedOwnBookFixtures
+
+    /// What a test changes while its page is up.
+    private final class Switches {
+        /// Whether Use the book's style is on.
+        var usesBookStyle = true
+        /// Each word the coordinator sent of Go Back's link: true when one
+        /// was kept, false when it was forgotten.
+        var linkReturns: [Bool] = []
+    }
+
+    /// A host showing the fixture EPUB, its chapters, and its switches.
+    private struct Shown {
+        let host: FormattedTextHost
+        let chapters: [Chapter]
+        let switches: Switches
+        let files: FormattedBookFiles
+    }
+
+    /// Reads the fixture EPUB as the reader does and hosts a coordinator
+    /// that may show its own documents. `change` edits the chapters the
+    /// reader holds, and `keptMap` is put in the map cache before the
+    /// first load.
+    private func makeShown(
+        change: ((inout [Chapter]) -> Void)? = nil,
+        keptMap: [String]? = nil
+    ) throws -> Shown {
+        let epub = try Fixtures.makeEPUB(in: makeSandboxDirectory("OwnMarkup"))
+        let read = try EPUBParser.prepareBook(url: epub).chapters.map(\.chapter)
+        // A fixture that lost a chapter fails here, before a `change` of
+        // the first chapter would trap on an empty list.
+        var chapters = try XCTUnwrap(read.count == 2 ? read : nil, "the fixture EPUB reads as two chapters")
+        change?(&chapters)
+        let source = FormattedBookSource(kind: .epub, fileURL: epub)
+        let cache = FormattedDocumentMapCache(folder: try makeSandboxDirectory("OwnMarkupMaps"))
+        if let keptMap, let key = FormattedDocumentMapCache.Key(file: epub) {
+            cache.store(keptMap, for: source.bookID, key: key)
+        }
+        let files = FormattedBookFiles(source: source, maps: cache)
+        let switches = Switches()
+        let host = FormattedTextHost(chapters: chapters)
+        let count = chapters.count
+        host.coordinator.reader?.ownMarkup = FormattedTextCoordinator.OwnMarkup(
+            files: files, chapterCount: { count }, usesBookStyle: { switches.usesBookStyle }
+        )
+        host.coordinator.reader?.linkReturnChanged = { switches.linkReturns.append($0) }
+        return Shown(host: host, chapters: chapters, switches: switches, files: files)
+    }
+
+    /// A place in a chapter.
+    private func place(_ offset: Int, chapter: Int = 0) -> ReaderSpokenPlace {
+        ReaderSpokenPlace(chapterIndex: chapter, offset: offset)
+    }
+
+    /// What `body`, a function body run in the page, answers as a string;
+    /// "" when it answers none.
+    private func answer(_ host: FormattedTextHost, _ body: String) async -> String {
+        (await host.script(body)) as? String ?? ""
+    }
+
+    /// Waits, up to 20 seconds scaled for the machine, until `body`, a
+    /// function body run in the page, answers true.
+    private func pageComesTo(_ host: FormattedTextHost, _ body: String) async -> Bool {
+        let end = Date().addingTimeInterval(TestMachine.allowed(20))
+        while Date() < end {
+            if (await host.script(body)) as? Bool == true { return true }
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        return false
+    }
+
+    /// Where `words` stand in `text`, in UTF-16 units; 0 with a failure
+    /// when they are not there.
+    private func offset(of words: String, in text: String, file: StaticString = #filePath, line: UInt = #line) -> Int {
+        let range = (text as NSString).range(of: words)
+        XCTAssertNotEqual(range.location, NSNotFound, "the reading text lacks “\(words)”", file: file, line: line)
+        return range.location == NSNotFound ? 0 : range.location
+    }
+
+    // MARK: - The Document Shown
+
+    /// A chapter of the EPUB is shown as the book's own document: its
+    /// words line up, the page is in sight and named as the book's text
+    /// is, the book's style applies, the table is a table, every picture
+    /// has a name (its own description, or "Picture"), the footnote's link
+    /// says what it is, and there is no live region.
+    func testAChapterIsShownAsTheBooksOwnDocument() async throws {
+        let shown = try makeShown()
+        let host = shown.host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+
+        XCTAssertEqual(host.settled, [true])
+        XCTAssertTrue(host.coordinator.isReady)
+        XCTAssertNil(host.coordinator.problem)
+        XCTAssertEqual(
+            host.coordinator.ownPage,
+            FormattedTextCoordinator.OwnPage(path: "OEBPS/ch1.xhtml", isShared: false, usesBookStyle: true)
+        )
+        // The iPhone's view paints the page's own background behind it.
+        XCTAssertTrue(host.coordinator.showsBookColors, "a page in the book's own style is not shown in its colors")
+        let alignment = try XCTUnwrap(host.coordinator.alignment)
+        XCTAssertTrue(
+            alignment.isGood,
+            "\(alignment.alignedWordCount) of \(alignment.chapterWordCount) words lined up, \(alignment.spanWordCount) in the span"
+        )
+        XCTAssertEqual(host.coordinator.chapter?.blocks, alignment.blocks)
+        XCTAssertFalse(alignment.blocks.isEmpty)
+
+        let facts = await host.script("""
+        const byId = (id) => document.getElementById(id);
+        return {
+          visibility: getComputedStyle(document.documentElement).visibility,
+          name: document.documentElement.getAttribute('aria-label'),
+          leadColor: getComputedStyle(document.querySelector('.lead')).color,
+          headerCells: document.querySelectorAll('table th').length,
+          plainAlt: byId('plain').getAttribute('alt'),
+          describedAlt: byId('described').getAttribute('alt'),
+          noteLabel: byId('ref1').getAttribute('aria-label'),
+          nextLabel: byId('next').getAttribute('aria-label'),
+          waits: document.querySelectorAll('#tm-wait').length,
+          viewports: Array.from(document.querySelectorAll('meta[name=viewport]')).map((m) => m.getAttribute('content'))
+        };
+        """) as? [String: Any] ?? [:]
+        XCTAssertEqual(facts["visibility"] as? String, "visible")
+        XCTAssertEqual(facts["name"] as? String, ReaderTextArea.accessibilityLabel)
+        XCTAssertEqual(facts["leadColor"] as? String, "rgb(1, 2, 3)", "the book's style sheet did not apply")
+        XCTAssertEqual(facts["headerCells"] as? Int, 2)
+        XCTAssertEqual(facts["plainAlt"] as? String, BookContentWording.pictureName)
+        XCTAssertEqual(BookContentWording.pictureName, "Picture")
+        XCTAssertEqual(facts["describedAlt"] as? String, "A gull on a post")
+        XCTAssertEqual(facts["noteLabel"] as? String, "Footnote 1")
+        XCTAssertNil(facts["nextLabel"] as? String, "a link that is no footnote's keeps its own words")
+        XCTAssertEqual(facts["waits"] as? Int, 0)
+        // The iPhone would otherwise lay the document out 980 pixels wide.
+        XCTAssertEqual(facts["viewports"] as? [String], [FormattedTextScript.viewport])
+
+        let state = await host.coordinator.scriptState()
+        XCTAssertEqual(state["blocks"] as? Int, alignment.blocks.count)
+        XCTAssertEqual(state["live"] as? Int, 0)
+        XCTAssertEqual(state["otherChanges"] as? Int, 0)
+    }
+
+    /// As speech moves, the sentence and the word are painted on the
+    /// document's own words, one block is the current one, and the
+    /// document changes in no other way.
+    func testSpeechIsPaintedOnTheDocumentsOwnWords() async throws {
+        let shown = try makeShown()
+        let host = shown.host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        let text = shown.chapters[0].text
+        let paints = (await host.coordinator.scriptState())["paints"] as? Bool ?? false
+
+        host.coordinator.show(place(offset(of: "nobody waved", in: text) + 2))
+        var state = await host.coordinator.scriptState()
+        if paints {
+            XCTAssertEqual(state["word"] as? [String], ["nobody"])
+            XCTAssertTrue(((state["sentence"] as? [String])?.first ?? "").contains("nobody waved"))
+        }
+        let lead = await answer(host, "const e = document.querySelectorAll('[aria-current]'); return e.length + ':' + (e[0] ? e[0].className : '')")
+        XCTAssertEqual(lead, "1:lead")
+
+        host.coordinator.show(place(offset(of: "Northquay", in: text) + 1))
+        state = await host.coordinator.scriptState()
+        if paints { XCTAssertEqual(state["word"] as? [String], ["Northquay"]) }
+        let cell = await answer(host, "const e = document.querySelectorAll('[aria-current]'); return e.length + ':' + (e[0] ? e[0].localName : '')")
+        XCTAssertEqual(cell, "1:td")
+
+        try await Task.sleep(nanoseconds: 100_000_000)
+        state = await host.coordinator.scriptState()
+        XCTAssertEqual(state["otherChanges"] as? Int, 0, "speech changed the document beyond aria-current")
+        XCTAssertEqual(state["live"] as? Int, 0)
+        XCTAssertTrue(host.played.isEmpty)
+    }
+
+    /// A paragraph the book's style hides, whose words the reader reads
+    /// aloud, is shown: TextMouth's style sheet has the last word.
+    func testASpokenWordTheBooksStyleHidesIsShown() async throws {
+        let shown = try makeShown()
+        let host = shown.host
+        defer { host.takeDown() }
+        guard shown.chapters[0].text.contains("These hidden words are spoken") else {
+            XCTFail("the reader leaves the hidden paragraph out, so the fixture no longer tests this")
+            return
+        }
+        guard await host.load(place(0)) else { return }
+
+        let display = await answer(host, "return getComputedStyle(document.querySelector('.gone')).display")
+        XCTAssertEqual(display, "block")
+        let marked = await host.script("return document.querySelector('.gone').hasAttribute('data-tm-shown')") as? Bool
+        XCTAssertEqual(marked, true)
+        // The words are painted like any others.
+        host.coordinator.show(place(offset(of: "hidden words", in: shown.chapters[0].text)))
+        let current = await answer(host, "const e = document.querySelector('[aria-current]'); return e ? e.className : ''")
+        XCTAssertEqual(current, "gone")
+    }
+
+    /// A paragraph the book hides with an important rule more specific
+    /// than TextMouth's (an id's), and one its own important style hides,
+    /// are shown all the same, since their words are spoken.
+    func testASpokenWordTheBooksImportantStyleHidesIsShown() async throws {
+        let text = "Before the notes.\n\nThe first hidden note.\n\nThe second hidden note."
+        let host = try makeFolderBook(
+            content: """
+            <html><head><style>#first{display:none!important}</style></head><body>
+            <p>Before the notes.</p><p id="first">The first hidden note.</p>
+            <p id="second" style="visibility:hidden!important">The second hidden note.</p>
+            </body></html>
+            """,
+            chapters: [Chapter(title: "Notes", text: text)]
+        )
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        XCTAssertNotNil(host.coordinator.ownPage)
+
+        let styles = await answer(host, """
+        return ['first', 'second'].map((id) => {
+          const style = getComputedStyle(document.getElementById(id));
+          return style.display + ' ' + style.visibility;
+        }).join(', ');
+        """)
+        XCTAssertEqual(styles, "block visible, block visible")
+    }
+
+    // MARK: - Use the Book's Style
+
+    /// With Use the book's style off the document has none of the book's
+    /// style, and turning the setting on loads it again with it.
+    func testTheBooksStyleCanBeTurnedOffAndOn() async throws {
+        let shown = try makeShown()
+        let host = shown.host
+        defer { host.takeDown() }
+        shown.switches.usesBookStyle = false
+        guard await host.load(place(0)) else { return }
+
+        XCTAssertEqual(host.coordinator.ownPage?.usesBookStyle, false)
+        XCTAssertFalse(host.coordinator.showsBookColors, "a page without the book's style is shown in its colors")
+        let plain = await host.script("""
+        return {
+          leadColor: getComputedStyle(document.querySelector('.lead')).color,
+          links: document.querySelectorAll('link[rel~="stylesheet"]').length,
+          goneDisplay: getComputedStyle(document.querySelector('.gone')).display
+        };
+        """) as? [String: Any] ?? [:]
+        XCTAssertNotEqual(plain["leadColor"] as? String, "rgb(1, 2, 3)")
+        XCTAssertEqual(plain["links"] as? Int, 0)
+        XCTAssertEqual(plain["goneDisplay"] as? String, "block")
+
+        // The same settings again load nothing.
+        host.coordinator.settingsChanged()
+        XCTAssertEqual(host.settled.count, 1)
+
+        shown.switches.usesBookStyle = true
+        host.coordinator.settingsChanged()
+        let loaded = await host.wait { host.settled.count == 2 }
+        XCTAssertTrue(loaded, "the page did not load again with the book's style")
+        XCTAssertEqual(host.coordinator.ownPage?.usesBookStyle, true)
+        XCTAssertTrue(host.coordinator.showsBookColors)
+        let color = await answer(host, "return getComputedStyle(document.querySelector('.lead')).color")
+        XCTAssertEqual(color, "rgb(1, 2, 3)")
+    }
+
+    // MARK: - Links within the Book
+
+    /// A link to another chapter shows that chapter at the place the link
+    /// names, with focus there, and moves no speech; Go Back brings the
+    /// view back to the link's chapter, once.
+    func testALinkToAnotherChapterMovesTheViewAndGoBackReturns() async throws {
+        let shown = try makeShown()
+        let host = shown.host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+
+        host.coordinator.linkPressed(URL(string: "textmouth-page://book/own/OEBPS/ch2.xhtml#deck"))
+        let moved = await host.wait { host.settled.count == 2 }
+        XCTAssertTrue(moved, "the link's chapter did not load")
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1)
+        XCTAssertEqual(host.coordinator.ownPage?.path, "OEBPS/ch2.xhtml")
+        XCTAssertEqual(host.coordinator.linkReturn?.chapterIndex, 0)
+        XCTAssertEqual(shown.switches.linkReturns, [true])
+        XCTAssertTrue(host.played.isEmpty, "a link moved speech")
+        let onDeck = await pageComesTo(host, "return document.activeElement && document.activeElement.id === 'deck'")
+        XCTAssertTrue(onDeck, "focus did not come to the place the link names")
+
+        // Speech in the first chapter does not pull the view back while focus is in it.
+        host.focusIsInView = true
+        host.coordinator.show(place(5))
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 1)
+
+        XCTAssertTrue(host.coordinator.returnToLink())
+        let back = await host.wait { host.settled.count == 3 }
+        XCTAssertTrue(back, "Go Back did not load the link's chapter")
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 0)
+        XCTAssertNil(host.coordinator.linkReturn)
+        XCTAssertEqual(shown.switches.linkReturns, [true, false])
+        XCTAssertFalse(host.coordinator.returnToLink(), "there was a second link to return to")
+        XCTAssertTrue(host.played.isEmpty)
+    }
+
+    /// A footnote's link, pressed in the page, moves focus to the note in
+    /// the same document without loading anything, and Go Back puts focus
+    /// on the link again.
+    func testAFootnoteLinkMovesToTheNoteAndGoBackReturnsToTheLink() async throws {
+        let shown = try makeShown()
+        let host = shown.host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+
+        await host.script("document.getElementById('ref1').click(); return true")
+        let kept = await host.wait { host.coordinator.linkReturn != nil }
+        XCTAssertTrue(kept, "the pressed footnote link moved nothing: the page's navigation did not reach the coordinator")
+        // The note's link is the page's first link.
+        XCTAssertEqual(host.coordinator.linkReturn?.chapterIndex, 0)
+        XCTAssertEqual(host.coordinator.linkReturn?.link, 0)
+        let onNote = await pageComesTo(
+            host, "return !!document.activeElement && document.activeElement.textContent.includes('A note about the ferry')"
+        )
+        XCTAssertTrue(onNote, "focus did not come to the note")
+        XCTAssertEqual(host.settled.count, 1, "a place in the same document loaded a page")
+        XCTAssertTrue(host.opened.isEmpty)
+        XCTAssertNil(host.coordinator.linkQuestion)
+
+        XCTAssertTrue(host.coordinator.returnToLink())
+        let onLink = await pageComesTo(host, "return !!document.activeElement && document.activeElement.id === 'ref1'")
+        XCTAssertTrue(onLink, "Go Back did not put focus on the link")
+        XCTAssertEqual(host.settled.count, 1)
+        XCTAssertEqual(shown.switches.linkReturns, [true, false])
+    }
+
+    /// A link to a file of the book that is no chapter's, and a link out
+    /// of the book's folder, go nowhere; a web link still asks first.
+    func testOtherLinksGoNowhereAndAWebLinkStillAsks() async throws {
+        let shown = try makeShown()
+        let host = shown.host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+
+        for address in [
+            "textmouth-page://book/own/OEBPS/images/dot.png", "textmouth-page://book/own/OEBPS/cover.xhtml",
+            "textmouth-page://book/own/OEBPS/missing.xhtml#x", "textmouth-page://book/secret", "file:///etc/hosts",
+        ] {
+            host.coordinator.linkPressed(URL(string: address))
+        }
+        try await Task.sleep(nanoseconds: 300_000_000)
+        XCTAssertEqual(host.settled.count, 1)
+        XCTAssertEqual(host.coordinator.shown?.chapterIndex, 0)
+        XCTAssertNil(host.coordinator.linkReturn)
+        XCTAssertNil(host.coordinator.linkQuestion)
+
+        await host.script("document.getElementById('web').click(); return true")
+        let asked = await host.wait { host.coordinator.linkQuestion != nil }
+        XCTAssertTrue(asked, "the web link did not ask")
+        XCTAssertEqual(host.coordinator.linkQuestion?.name, "example.com")
+        XCTAssertTrue(host.opened.isEmpty)
+        XCTAssertEqual(host.settled.count, 1)
+    }
+
+    // MARK: - Nothing but the Book's Own Files
+
+    /// The document's own picture loads; a picture on the web, one of
+    /// another scheme, and one outside the book's folder do not, and no
+    /// request of another scheme ever leaves the page. The document's own
+    /// script and its picture's error handler never run, as in a web
+    /// archive: an EPUB's or an HTML book's document is as shut.
+    func testABooksOwnDocumentLoadsNothingButTheBooksOwnFiles() async throws {
+        let shown = try makeShown()
+        defer { shown.host.takeDown() }
+        let compiled = await FormattedTextLockdown.ruleList.value
+        let rules = try XCTUnwrap(compiled, "the content rules did not compile")
+        let page = FormattedTextPage(rules: rules)
+        defer { page.takeDown() }
+        page.handler.files = shown.files
+        page.handler.documentPath = "OEBPS/ch1.xhtml"
+        let url = try XCTUnwrap(FormattedBookSource.url(forPath: "OEBPS/ch1.xhtml"))
+        guard await page.load(at: url) else {
+            XCTFail("the book's own document did not load")
+            return
+        }
+
+        let widths = await page.script("""
+        const width = (id) => document.getElementById(id).naturalWidth;
+        return {plain: width('plain'), remote: width('remote'), outside: width('outside'), other: width('other')};
+        """) as? [String: Any] ?? [:]
+        XCTAssertEqual(widths["plain"] as? Int, 1, "the book's own picture did not load")
+        XCTAssertEqual(widths["remote"] as? Int, 0)
+        XCTAssertEqual(widths["outside"] as? Int, 0)
+        XCTAssertEqual(widths["other"] as? Int, 0)
+        XCTAssertEqual(page.otherRequests, 0, "the page asked another scheme for a file")
+        let title = await page.script("return document.title") as? String
+        XCTAssertEqual(title, "Harbour Lights", "a script of the book's own document ran")
+
+        // A path that leaves the book is no document at all.
+        let outside = try XCTUnwrap(URL(string: "textmouth-page://book/own/OEBPS/..%2F..%2Fsecret.xhtml"))
+        let loaded = await page.load(at: outside)
+        XCTAssertFalse(loaded, "a path outside the book was served")
+    }
+
+    // MARK: - TextMouth's Own Page Instead
+
+    /// A chapter whose text was edited away from its document lines up
+    /// poorly: TextMouth's own page of the reading text is shown, once,
+    /// and follows speech as ever.
+    func testAChapterThatLinesUpPoorlyIsShownAsTextMouthWritesIt() async throws {
+        let edited = "An edited chapter. None of these sentences stands in the book's document, so nothing lines up."
+        let shown = try makeShown(change: { $0[0].text = edited })
+        let host = shown.host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+
+        XCTAssertEqual(host.settled, [true])
+        XCTAssertNil(host.coordinator.ownPage)
+        // The document came in first; TextMouth's page, in its place, takes
+        // the box's colors again.
+        XCTAssertFalse(host.coordinator.showsBookColors)
+        XCTAssertTrue(host.coordinator.isReady)
+        XCTAssertNil(host.coordinator.problem)
+        XCTAssertFalse(host.coordinator.chapter?.html.isEmpty ?? true)
+        let state = await host.coordinator.scriptState(full: true)
+        XCTAssertEqual((state["texts"] as? [String])?.joined(), edited)
+        host.coordinator.show(place(3))
+        let current = await host.coordinator.scriptState()
+        XCTAssertEqual(current["currentBlocks"] as? [String], ["b0"])
+    }
+
+    /// A chapter longer than a page of TextMouth's shows at once keeps its
+    /// parts: its own document is not tried.
+    func testAVeryLongChapterKeepsItsParts() async throws {
+        let sentence = "A long chapter repeats this sentence many times over. "
+        let long = String(repeating: sentence, count: FormattedTextFollowPolicy.maximumWindowLength / sentence.count + 2)
+        let shown = try makeShown(change: { $0[0].text = long })
+        let host = shown.host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+
+        XCTAssertNil(host.coordinator.ownPage)
+        XCTAssertNil(host.coordinator.alignment)
+        XCTAssertLessThanOrEqual(host.coordinator.shown?.window.count ?? .max, FormattedTextFollowPolicy.maximumWindowLength)
+        XCTAssertEqual(host.settled, [true])
+    }
+
+    /// A document whose web content process ends, and ends again while its
+    /// reload is on its way, gives way to TextMouth's own page of the
+    /// chapter, which shows, rather than leave the chapter unshown.
+    func testADocumentWhoseProcessEndsAgainGivesWayToTextMouthsPage() async throws {
+        let shown = try makeShown()
+        let host = shown.host
+        defer { host.takeDown() }
+        // Each load of the document asks for the style setting just before
+        // it reaches WebKit: the second (the reload) ends its process again
+        // as soon as it is on its way.
+        var documentLoads = 0
+        host.coordinator.reader?.ownMarkup = FormattedTextCoordinator.OwnMarkup(
+            files: shown.files,
+            chapterCount: { 2 },
+            usesBookStyle: {
+                documentLoads += 1
+                if documentLoads == 2 {
+                    Task { @MainActor in host.coordinator.webViewWebContentProcessDidTerminate(host.coordinator.webView) }
+                }
+                return true
+            }
+        )
+        guard await host.load(place(0)) else { return }
+        XCTAssertNotNil(host.coordinator.ownPage)
+
+        host.coordinator.webViewWebContentProcessDidTerminate(host.coordinator.webView)
+        let settled = await host.wait { host.settled.count == 2 }
+        XCTAssertTrue(settled, "the chapter did not settle after its document's process ended twice")
+        XCTAssertEqual(documentLoads, 2, "the document was loaded again after its process ended twice")
+        XCTAssertEqual(host.settled, [true, true])
+        XCTAssertNil(host.coordinator.problem)
+        XCTAssertNil(host.coordinator.ownPage)
+        XCTAssertTrue(host.coordinator.isReady)
+        XCTAssertFalse(host.coordinator.chapter?.html.isEmpty ?? true, "TextMouth's own page was not written")
+    }
+
+    /// A chapter whose document the book does not hold is shown as
+    /// TextMouth writes it, with no problem said.
+    func testAMissingDocumentIsShownAsTextMouthWritesIt() async throws {
+        let shown = try makeShown(keptMap: ["OEBPS/missing.xhtml", "OEBPS/ch2.xhtml"])
+        let host = shown.host
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+
+        XCTAssertEqual(host.settled, [true])
+        XCTAssertNil(host.coordinator.ownPage)
+        XCTAssertNil(host.coordinator.problem)
+        XCTAssertTrue(host.coordinator.isReady)
+        let state = await host.coordinator.scriptState(full: true)
+        XCTAssertEqual((state["tags"] as? [String])?.first, "h1")
+    }
+
+    // MARK: - A Book Kept as a Folder
+
+    /// A host showing a DAISY 2.02 book kept as a folder, whose one content
+    /// document, content.html, is `content`, and which the reader holds as
+    /// `chapters`.
+    private func makeFolderBook(content: String, chapters: [Chapter]) throws -> FormattedTextHost {
+        let book = try makeSandboxDirectory("OwnFolder")
+        try Data("<html><body><h1>Contents</h1></body></html>".utf8).write(to: book.appendingPathComponent("ncc.html"))
+        try Data(content.utf8).write(to: book.appendingPathComponent("content.html"))
+        let files = FormattedBookFiles(
+            source: FormattedBookSource(kind: .daisy, fileURL: book),
+            maps: FormattedDocumentMapCache(folder: try makeSandboxDirectory("OwnFolderMaps"))
+        )
+        let host = FormattedTextHost(chapters: chapters)
+        let count = chapters.count
+        host.coordinator.reader?.ownMarkup = FormattedTextCoordinator.OwnMarkup(files: files, chapterCount: { count })
+        return host
+    }
+
+    /// A document that asks to go elsewhere by itself, with a refresh to
+    /// its own file under another address, stays where it is: only the
+    /// coordinator's own load of a page is allowed. (Let through, the
+    /// refresh would replace the page with a copy nothing set up, which
+    /// the wait keeps out of sight.)
+    func testADocumentsOwnRefreshGoesNowhere() async throws {
+        let text = "The ferry left at noon. Nobody on the quay looked up."
+        let host = try makeFolderBook(
+            content: """
+            <html><head><meta http-equiv="refresh" content="0; url=content.html?again"></head>
+            <body><p>\(text)</p></body></html>
+            """,
+            chapters: [Chapter(title: "Ferry", text: text)]
+        )
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        XCTAssertEqual(host.coordinator.ownPage?.path, "content.html")
+
+        // The refresh is due at once: a moment for it to come and be refused.
+        try await Task.sleep(nanoseconds: UInt64(TestMachine.allowed(1) * 1_000_000_000))
+        let address = await answer(host, "return location.search + '|' + getComputedStyle(document.documentElement).visibility")
+        XCTAssertEqual(address, "|visible", "the document's refresh loaded a page the coordinator did not ask for")
+        XCTAssertTrue(host.coordinator.isReady)
+        XCTAssertEqual(host.settled, [true])
+    }
+
+    /// A DAISY 2.02 book kept as a folder whose one content document holds
+    /// all three chapters, which share nearly every word, and a picture
+    /// each: the middle chapter lines up with its own part of the document
+    /// alone, the page shows only that part, its picture with it, and
+    /// speech is painted there. So it does whether the parts stand straight
+    /// in the body, as an HTML book's often do, or each in a section of its
+    /// own, parted by rules: a rule between two parts shows with both.
+    func testAChapterOfASharedDocumentShowsItsOwnPartAlone() async throws {
+        let paragraph = "The tide came in and the boats rose with it, as they did every evening."
+        let picture = "data:image/png;base64,\(Fixtures.dot.base64EncodedString())"
+        let names = ["one", "two", "three"]
+        let parts = names.map {
+            "<h1>Part \($0)</h1><img alt=\"The quay\" src=\"\(picture)\"/><p>\(paragraph)</p><p>\(paragraph)</p>"
+        }
+        let chapters = names.map { Chapter(title: "Part \($0)", text: "Part \($0)\n\n\(paragraph)\n\n\(paragraph)") }
+        let layouts = [
+            (parts.joined(), "- - - - h1 img p p - - - -"),
+            (parts.map { "<section>\($0)</section>" }.joined(separator: "<hr/>"), "- - - - hr h1 img p p hr - - - -"),
+        ]
+        for (body, expected) in layouts {
+            let host = try makeFolderBook(content: "<html><body>\(body)</body></html>", chapters: chapters)
+            defer { host.takeDown() }
+            guard await host.load(place(0, chapter: 1)) else { return }
+
+            XCTAssertEqual(
+                host.coordinator.ownPage,
+                FormattedTextCoordinator.OwnPage(path: "content.html", isShared: true, usesBookStyle: true)
+            )
+            let alignment = try XCTUnwrap(host.coordinator.alignment)
+            XCTAssertTrue(alignment.isGood, "\(alignment.spanWordCount) words in the span of \(alignment.chapterWordCount)")
+            XCTAssertEqual(alignment.spanWordCount, alignment.chapterWordCount, "the stretch reached other chapters")
+            // An element inside a hidden section has no box of its own.
+            let visible = await answer(host, """
+            return Array.from(document.querySelectorAll('h1, img, p, hr'))
+              .map((element) => element.getClientRects().length === 0 ? '-' : element.localName).join(' ');
+            """)
+            XCTAssertEqual(visible, expected, "the page shows more or less than the chapter's part")
+
+            // The first "boats" of the chapter is in its first paragraph, the
+            // document's fifth block.
+            host.coordinator.show(place(offset(of: "boats", in: chapters[1].text), chapter: 1))
+            let current = await answer(host, """
+            const blocks = Array.from(document.querySelectorAll('h1, p'));
+            return Array.from(document.querySelectorAll('[aria-current]')).map((e) => blocks.indexOf(e)).join(',');
+            """)
+            XCTAssertEqual(current, "4")
+        }
+    }
+}
