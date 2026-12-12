@@ -264,6 +264,18 @@ final class LibrarySearchModel: ObservableObject {
     /// when it opens (`screenClosed(preparation:)`).
     private(set) var searchWasCutOff = false
 
+    /// Whether the search under way is one a closing cut off, run again
+    /// over the rows it had listed by then (`screenOpened(preparation:)`):
+    /// it keeps those rows until it lists their books again, rather than
+    /// clearing the list at its first batch as a new search does, so the
+    /// row a listener comes back to from a book stays put under VoiceOver
+    /// (DR01's check). The books it does not list again go once it ends or
+    /// is stopped (`dropTheRowsNotListedAgain()`).
+    private var keepsTheRowsListed = false
+    /// The books the search under way has listed again, while it keeps the
+    /// rows listed before it.
+    private var booksListedAgain: Set<UUID> = []
+
     /// The books a search reads, asked as each search starts.
     private let books: @MainActor () -> [LibrarySearchBook]
     /// Runs a search.
@@ -344,6 +356,8 @@ final class LibrarySearchModel: ObservableObject {
         searchTask = nil
         stopShowAll()
         running = nil
+        keepsTheRowsListed = false
+        booksListedAgain = []
         generation += 1
     }
 
@@ -357,21 +371,26 @@ final class LibrarySearchModel: ObservableObject {
 
     /// Stops the search under way at once, as its Stop button does, keeping
     /// what it has found so far, and says how far it got; does nothing while
-    /// no search runs, as while typing pauses.
+    /// no search runs, as while typing pauses. A search run again after a
+    /// cut-off keeps only the rows it has listed again, so the list holds
+    /// what the words count.
     func stopSearch() {
         guard case .searching(let tally) = status, let running else { return }
         let batch = running.inbox.take()
         publish(batch, generation: generation, foundWith: running.found)
+        dropTheRowsNotListedAgain()
         let reached = batch.tally ?? tally
         cancelSearch()
         status = .finished(Self.stoppedText(tally: reached, sections: sections))
         announce(status.text)
     }
 
-    /// Searches again for the current query and options, as an edit does:
-    /// after the library changed, or to try again.
+    /// Searches again for the current query and options, as the window or
+    /// screen does for a search its closing cut off: the rows that search
+    /// had listed stay until this one lists their books again, and those it
+    /// does not go once it ends (`keepsTheRowsListed`).
     func searchAgain() {
-        restartSearch()
+        restartSearch(keepingTheRowsListed: true)
     }
 
     // MARK: Showing and Leaving
@@ -409,7 +428,10 @@ final class LibrarySearchModel: ObservableObject {
     /// Start over for the current query: cancel whatever search is pending
     /// or running, then, unless the query is empty, search again once typing
     /// pauses.
-    private func restartSearch() {
+    /// - Parameter keepingTheRowsListed: Whether the search keeps the rows
+    ///   listed until it lists their books again (`searchAgain()`); it does
+    ///   only when this very query and these options found them.
+    private func restartSearch(keepingTheRowsListed: Bool = false) {
         cancelSearch()
         guard !query.isEmpty else {
             // Nothing to search for: clear at once.
@@ -420,6 +442,8 @@ final class LibrarySearchModel: ObservableObject {
         let generation = generation
         let query = query
         let options = options
+        keepsTheRowsListed = keepingTheRowsListed && !groups.isEmpty
+            && query == foundQuery && options == foundOptions
         status = .searching(LibrarySearchTally())
         let debounceInterval = debounceInterval
         searchTask = Task { [weak self] in
@@ -507,20 +531,34 @@ final class LibrarySearchModel: ObservableObject {
 
     /// Shows `batch`, the newest results of the search of `generation`,
     /// found with `foundWith`'s query and options, when it is still current:
-    /// the first batch replaces the older search's results, and each adds
-    /// its books in their order.
+    /// the first batch replaces the older search's results, unless the
+    /// search runs again over them after a cut-off (`keepsTheRowsListed`),
+    /// and each adds its books in their order, replacing a book listed.
     private func publish(_ batch: Batch, generation: Int, foundWith found: (String, TextSearchOptions)) {
         guard generation == self.generation else { return }
         if batch.isFirst {
-            groups = []
+            if !keepsTheRowsListed { groups = [] }
             (foundQuery, foundOptions) = found
         }
         if !batch.results.isEmpty {
+            if keepsTheRowsListed {
+                booksListedAgain.formUnion(batch.results.map(\.book.id))
+            }
             groups = Self.merged(groups, adding: batch.results.map(LibrarySearchGroup.init))
         }
         if let tally = batch.tally, status.isSearching {
             status = .searching(tally)
         }
+    }
+
+    /// Ends keeping the rows that were listed when a search was run again:
+    /// the books it has not listed again go, so the list holds what it
+    /// found, as its words count. Nothing for a search that keeps no rows.
+    private func dropTheRowsNotListedAgain() {
+        guard keepsTheRowsListed else { return }
+        groups.removeAll { !booksListedAgain.contains($0.id) }
+        keepsTheRowsListed = false
+        booksListedAgain = []
     }
 
     /// Shows the outcome of the search of `generation`, with `last`, what it
@@ -537,9 +575,11 @@ final class LibrarySearchModel: ObservableObject {
         switch outcome {
         case .finished(let tally):
             // The last batch, which replaces an older search's rows when it
-            // is the first; a search that found nothing leaves none.
+            // is the first; a search run again drops the books it did not
+            // list again; a search that found nothing leaves none.
             publish(last, generation: generation, foundWith: found)
             (foundQuery, foundOptions) = found
+            dropTheRowsNotListedAgain()
             if tally.booksWithMatches == 0 { groups = [] }
             status = .finished(Self.finishedText(tally: tally, sections: sections))
         case .invalidPattern(let reason):

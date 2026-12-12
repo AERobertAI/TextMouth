@@ -391,6 +391,123 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertEqual(log.queries, ["needle", "needle"], "a search ran after the screen closed")
     }
 
+    /// Brings `model`, whose searches `cutOffRunner` makes up, to the moment
+    /// these tests are about: types the search, waits for its first run to
+    /// list two books, cuts it off by closing the screen, and opens the
+    /// screen again, so the search runs again. Returns once the run again's
+    /// first batch, the first book alone, has reached the list, with the row
+    /// IDs the first run listed.
+    private func cutOffAndRunAgain(_ model: LibrarySearchModel, log: RunLog) async -> [String] {
+        model.screenOpened()
+        model.query = "needle"
+        let listedBoth = await eventually { model.sections.count == 2 }
+        XCTAssertTrue(listedBoth, "the first search never listed its two books")
+        let rowIDs = model.sections.flatMap { $0.rows.map(\.id) }
+
+        model.screenClosed()
+        XCTAssertTrue(model.searchWasCutOff)
+        let wasStopped = await eventually { log.cancellations == [true] }
+        XCTAssertTrue(wasStopped, "closing did not stop the first search: \(log.cancellations)")
+
+        model.screenOpened()
+        // The run again's first batch, the first book alone, reaches the
+        // list: one book done of three, which the first search had passed.
+        let firstBatch = await eventually {
+            if case .searching(let tally) = model.status { return tally.booksDone == 1 }
+            return false
+        }
+        XCTAssertTrue(firstBatch, "the run again's first batch never reached the list")
+        return rowIDs
+    }
+
+    /// The searches `cutOffAndRunAgain(_:log:)` needs, over `first`, `second`,
+    /// and a third book that holds no match. The first run lists `first` and
+    /// `second`, then waits to be cut off. The run again lists `first`, then
+    /// waits for `release` and ends, `second` no longer holding a match.
+    private func cutOffRunner(
+        first: LibrarySearchBook,
+        second: LibrarySearchBook,
+        log: RunLog,
+        release: DispatchSemaphore
+    ) -> LibrarySearchModel.Runner {
+        { query, options, books, limits, isCancelled, report in
+            log.record(query: query, options: options, books: books, limits: limits)
+            report(makeResult(first, order: 0, kept: 2), makeTally(given: 3, searched: 1, withMatches: 1, matches: 2))
+            guard log.calls.count == 1 else {
+                // Run again: once released, the rest, the second book no
+                // longer holding a match.
+                log.recordGate(waitForGate(release))
+                if isCancelled() { return .cancelled }
+                report(nil, makeTally(given: 3, searched: 2, withMatches: 1, matches: 2))
+                let tally = makeTally(given: 3, searched: 3, withMatches: 1, matches: 2)
+                report(nil, tally)
+                return .finished(tally)
+            }
+            // The first search lists two books, then is cut off.
+            report(makeResult(second, order: 1, kept: 3), makeTally(given: 3, searched: 2, withMatches: 2, matches: 5))
+            log.recordCancellation(waitOnSearchThread { isCancelled() })
+            return .cancelled
+        }
+    }
+
+    /// A search the closing cut off runs again as the screen opens, over the
+    /// rows it had listed: they stay until it lists their books again, so
+    /// the row a listener comes back to from a book stays under VoiceOver;
+    /// a book it no longer finds goes once it ends, and the list then holds
+    /// what its one announcement counts (DR01's check: the run again cleared
+    /// the list at its first batch, taking the row from under VoiceOver).
+    func testASearchRunAgainAfterACutOffKeepsItsRowsUntilItListsThemAgain() async {
+        let log = RunLog()
+        let announcements = AnnouncementLog()
+        let first = makeBook(0)
+        let second = makeBook(1)
+        let release = DispatchSemaphore(value: 0)
+        let model = makeModel(
+            BookList([first, second, makeBook(2)]), announcements,
+            runner: cutOffRunner(first: first, second: second, log: log, release: release)
+        )
+        // Released however the test ends, so no search thread stays blocked.
+        defer { release.signal() }
+
+        let rowIDs = await cutOffAndRunAgain(model, log: log)
+        XCTAssertEqual(
+            model.sections.flatMap { $0.rows.map(\.id) }, rowIDs,
+            "the run again cleared the rows of a book it had not reached yet"
+        )
+
+        release.signal()
+        await model.searchTask?.value
+        XCTAssertEqual(log.gates, [true])
+        XCTAssertEqual(model.sections.map(\.id), [first.id], "a book the run again no longer finds stayed listed")
+        XCTAssertEqual(model.status, .finished("2 matches in 1 book"))
+        XCTAssertEqual(announcements.messages, ["2 matches in 1 book"], "not one count, for the search that ended")
+    }
+
+    /// Stop, in a search run again after a cut-off, keeps the books it has
+    /// listed again and drops those it had not reached, so the list holds
+    /// what the stopped status counts.
+    func testStopInASearchRunAgainKeepsOnlyWhatItListedAgain() async {
+        let log = RunLog()
+        let announcements = AnnouncementLog()
+        let first = makeBook(0)
+        let second = makeBook(1)
+        let release = DispatchSemaphore(value: 0)
+        let model = makeModel(
+            BookList([first, second, makeBook(2)]), announcements,
+            runner: cutOffRunner(first: first, second: second, log: log, release: release)
+        )
+        // The run again, stopped, still waits for its release: given as the
+        // test ends, so no search thread stays blocked.
+        defer { release.signal() }
+
+        _ = await cutOffAndRunAgain(model, log: log)
+        model.stopSearch()
+
+        XCTAssertEqual(model.sections.map(\.id), [first.id], "Stop kept the rows of a book the run again had not reached")
+        XCTAssertEqual(model.status, .finished("Stopped after 1 of 3 books: 2 matches in 1 book"))
+        XCTAssertEqual(announcements.messages, ["Stopped after 1 of 3 books: 2 matches in 1 book"])
+    }
+
     // MARK: Debounce
 
     /// Steady typing runs one search, for the final text, and announces it
