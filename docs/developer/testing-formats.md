@@ -218,7 +218,8 @@ Every other MOBI test reads books that `MOBIFixture` builds in code, with PalmDO
 - CueSheetTests read the sheet text, CueSheetArrangementTests make the sections from folders (Finder's order, a sheet's places, a sheet past its audio, files outside the folder), and CueSheetImportTests import a sheet, a folder, and a ZIP end to end.
 - FLACCueSheetReaderTests read the CUESHEET block and an embedded sheet; AudioMarkerListTests read the Broadcast Wave sample's two cue points, write markers into WAVE, AIFF, and CAF files made in the test and read them back, and compare afinfo's list.
   AudioFileInfoTests list the markers of all 18 samples.
-- CAFMarkerReaderTests, module tests that also run on the iPhone, build CAF files byte by byte: names found by their IDs and cut to 1,024 bytes, the length from the pakt or data chunk, the first 10,000 markers, the chapters made, and damaged or cut-off files, which read as nothing and never trap.
+- CAFMarkerReaderTests, module tests that also run on the iPhone, build CAF files byte by byte: names found by their IDs and cut to 1,024 bytes, the length from the pakt or data chunk, the first 10,000 markers, and the chapters made.
+  A damaged file reads as nothing, and a file cut off at every length never traps.
 - OggChapterCommentTests read CHAPTERnnn comments; ChapterTrackWriterTests write a chapter track and check the packets of the copy against the source's.
 - AudacityLabelsTests and ChapterListExportTests read and write label files and the exported chapter lists, and AudioEditorSavingTests and AudioEditorEndToEndTests check that a save and an export keep their chapter markers.
 - Not covered: other programs reading the markers written, cue sheets from the wild, and the labels checkbox with VoiceOver.
