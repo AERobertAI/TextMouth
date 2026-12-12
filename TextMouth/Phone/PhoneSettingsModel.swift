@@ -412,6 +412,16 @@ struct PhoneSettingsSwitch: Sendable {
         )
     }
 
+    /// Under Reading: Use the book's style, in formatted text (FR78's
+    /// phase 5).
+    static var useBookStyle: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(
+            title: BookContentWording.useBookStyleTitle,
+            hint: BookContentWording.useBookStyleHint,
+            showsHintAsCaption: true
+        )
+    }
+
     /// Under Reading: the phone's own (FR54).
     static var hideSkipButtons: PhoneSettingsSwitch {
         PhoneSettingsSwitch(

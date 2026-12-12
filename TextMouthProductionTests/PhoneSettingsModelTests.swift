@@ -300,6 +300,13 @@ final class PhoneSettingsModelTests: XCTestCase {
                 "A web link in formatted text or in a feed's description asks before it opens your browser or mail app.",
                 true
             ),
+            // The book's own style (FR78's phase 5).
+            (
+                .useBookStyle, "Use the book's style", "Use the book's style",
+                "Formatted text shows an EPUB, HTML, DAISY, or web archive book in its publisher's fonts, colors, and layout. "
+                    + "What is read aloud stays the same.",
+                true
+            ),
             (
                 .hideSkipButtons, "Hide skip buttons from VoiceOver", "Hide skip buttons from VoiceOver",
                 "Adjusting Play makes the same moves.", true

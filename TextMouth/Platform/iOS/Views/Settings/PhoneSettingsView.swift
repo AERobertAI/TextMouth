@@ -210,6 +210,7 @@ struct PhoneSettingsView: View {
             switchRow(.highlightEachWord, isOn: noted($settings.highlightsEachWord))
             switchRow(.playFromVoiceOverPlace, isOn: noted($settings.playsFromVoiceOverPlace))
             switchRow(.askBeforeOpeningLinks, isOn: noted($settings.asksBeforeOpeningWebLinks))
+            switchRow(.useBookStyle, isOn: noted($settings.usesBookStyle))
             choiceRow(.bookContentHeight, value: bookContentHeight.title)
             switchRow(.hideSkipButtons, isOn: hidesSkipsFromVoiceOver)
         case .braille:

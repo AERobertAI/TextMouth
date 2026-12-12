@@ -616,6 +616,15 @@ struct PlaybackSettingsView: View {
                         set: { settingsViewModel.asksBeforeOpeningWebLinks = $0 }
                     )
                 )
+                // The book's own style (phase 5), in a book's own document.
+                hintedToggle(
+                    BookContentWording.useBookStyleTitle,
+                    hint: BookContentWording.useBookStyleHint,
+                    isOn: Binding(
+                        get: { settingsViewModel.usesBookStyle },
+                        set: { settingsViewModel.usesBookStyle = $0 }
+                    )
+                )
             } header: {
                 Text(BookContentWording.settingsSection)
             }
