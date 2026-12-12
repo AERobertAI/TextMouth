@@ -122,9 +122,10 @@ enum FormattedTextAlignment {
     }
 
     /// Lines chapter `index` of `chapters` up with `page`, the document
-    /// every one of `chapters` was read from, in order (a DAISY 2.02 book's
-    /// only content document): all their words line up with the page at
-    /// once, end to end, and the result is chapter `index`'s alone.
+    /// every one of `chapters` was read from, in order (an HTML book's or a
+    /// web archive's one file, or a DAISY 2.02 book's only content
+    /// document): all their words line up with the page at once, end to
+    /// end, and the result is chapter `index`'s alone.
     ///
     /// Lined up alone, a chapter whose document also holds the chapters
     /// before it would pair its common words ("the", "and", "said") with
