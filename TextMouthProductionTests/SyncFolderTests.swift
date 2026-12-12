@@ -106,6 +106,23 @@ final class SyncFolderTests: XCTestCase {
         XCTAssertEqual(arrived, store)
     }
 
+    /// A store.json held busy is said as busy, never as a folder that isn't a sync folder, and Join waits for it as
+    /// it waits for one not yet downloaded (B54: a coordination that runs out of time is what it is).
+    func testAStoreHeldBusyIsBusyAndJoinWaitsForIt() async throws {
+        let (folder, drive) = try makeFolder()
+        let store = SyncStoreFile(formatVersion: 1, storeID: UUID(), created: Date(timeIntervalSince1970: 1), createdBy: "Mac", createdByVersion: "0.6.0")
+        try drive.write(SyncFormats.encode(store), to: folder.storeURL, replacing: false)
+        drive.setBusy(SyncNames.storeFile)
+        do {
+            _ = try await folder.readStore(within: .seconds(1))
+            XCTFail("a busy store.json")
+        } catch { XCTAssertEqual(error as? SyncProblem, .folderBusy) }
+        let arrived = try await folder.waitForStore(timeout: .seconds(60), interval: .seconds(2)) { _ in
+            drive.setBusy(SyncNames.storeFile, false)
+        }
+        XCTAssertEqual(arrived, store)
+    }
+
     /// A missing folder is a problem the engine can say.
     func testFolderMissing() async throws {
         let (_, drive) = try makeFolder()

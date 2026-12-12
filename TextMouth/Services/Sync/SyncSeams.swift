@@ -15,7 +15,8 @@ protocol SyncFolderAccess: Sendable {
     func withFolder<T: Sendable>(_ body: @Sendable (URL) async throws -> T) async throws -> T
     /// Lists a folder without downloading anything.
     func list(_ folder: URL) throws -> [SyncFolderItem]
-    /// Reads `file`: `.offline` at once, `.notDownloaded` at the limit.
+    /// Reads `file`: `.offline` at once, `.notDownloaded` when its download stalls for the limit, `.folderBusy` when its
+    /// coordinated read does not begin within it.
     func read(_ file: URL, within limit: Duration) async throws -> Data
     /// Writes `data` staged and coordinated.
     func write(_ data: Data, to file: URL, replacing: Bool) throws
@@ -29,29 +30,21 @@ protocol SyncFolderAccess: Sendable {
     /// A default does nothing.
     func sweepPartialFiles(in folder: URL, olderThan age: TimeInterval)
     /// Copies `file` out of the sync folder to the local `destination`, waiting for it to download,
-    /// within `limit`: `.offline` at once, `.notDownloaded` at the limit. Unlike `read`, a large
+    /// within `limit`: `.offline` at once, `.notDownloaded` or `.folderBusy` at the limit, as `read`. Unlike `read`, a large
     /// blob never sits in memory whole. A default does it through `read` and `write`.
     func fetch(_ file: URL, to destination: URL, within limit: Duration) async throws
 }
 
 extension SyncFolderAccess {
-    /// `copyIn`, run on the queue coordinated calls use and awaited, so a stuck iCloud Drive call holds neither the
-    /// engine actor nor a cooperative thread for the 30 seconds it may take (R2).
+    /// `copyIn`, run on a thread of its own at the task's QoS and awaited (`SyncFolderIO.awaitDetached`), so a stuck
+    /// iCloud Drive call holds neither the engine actor nor a cooperative thread for the 30 seconds it may take (R2).
     func copyInOffActor(_ local: URL, to file: URL) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            SyncFolderIO.coordinationQueue.async {
-                continuation.resume(with: Result { try self.copyIn(local, to: file) })
-            }
-        }
+        try await SyncFolderIO.awaitDetached { try self.copyIn(local, to: file) }
     }
 
-    /// `write`, run on the same queue and awaited.
+    /// `write`, run the same way and awaited.
     func writeOffActor(_ data: Data, to file: URL, replacing: Bool) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            SyncFolderIO.coordinationQueue.async {
-                continuation.resume(with: Result { try self.write(data, to: file, replacing: replacing) })
-            }
-        }
+        try await SyncFolderIO.awaitDetached { try self.write(data, to: file, replacing: replacing) }
     }
 
     /// An access that stages nothing has nothing to sweep.
@@ -81,6 +74,9 @@ enum SyncProblem: Error, Equatable, Sendable {
     case notDownloaded(device: String), exists, damaged(file: String)
     /// Set Up Sync was given a folder outside iCloud Drive, or the library is itself kept in a cloud folder (R6).
     case notInICloudDrive, libraryNotLocal
+    /// A coordinated read or write of a file in the folder did not begin within its limit: the system's file
+    /// coordination, iCloud Drive, or another app held the file. Never a download not come (B54).
+    case folderBusy
 }
 
 /// What started a sync.

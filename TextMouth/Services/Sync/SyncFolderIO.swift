@@ -23,60 +23,131 @@ enum SyncFolderIO {
     /// How long one coordinated call may take before it is cancelled, in seconds (R2).
     static let coordinationLimit: TimeInterval = 30
 
-    /// The queue coordinated calls run on, so none holds the engine actor or a cooperative thread.
-    static let coordinationQueue = DispatchQueue(label: "com.textmouth.sync-coordination", qos: .utility, attributes: .concurrent)
-
     /// A limit in seconds.
     static func seconds(of limit: Duration) -> TimeInterval {
         Double(limit.components.seconds) + Double(limit.components.attoseconds) / 1e18
     }
 
-    /// Holds the coordinator of a call so the caller can cancel it at the limit.
-    ///
-    /// `@unchecked Sendable`: `coordinator` is set once, before the call starts, and `cancel()` only asks it to
-    /// stop; `NSFileCoordinator.cancel()` is documented as callable from any thread.
-    private final class CoordinatorBox: @unchecked Sendable {
-        let coordinator = NSFileCoordinator(filePresenter: nil)
-        func cancel() { coordinator.cancel() }
+    // MARK: A thread of its own for each call (B54)
+
+    /// The quality of service of the calling thread, which the work it waits for runs at; `.default` for a thread
+    /// that has none of its own.
+    static func callerQoS() -> DispatchQoS.QoSClass {
+        let qos = DispatchQoS.QoSClass(rawValue: qos_class_self()) ?? .default
+        return qos == .unspecified ? .default : qos
     }
 
-    /// Runs one coordinated call on a queue and waits for it at most `limit` seconds: at the limit the
-    /// coordinator is cancelled, so a call still waiting for iCloud Drive gives up, and the caller is
-    /// told `.notDownloaded` instead of waiting on.
-    private static func run<T: Sendable>(
-        within limit: TimeInterval,
-        at url: URL,
-        _ call: @escaping @Sendable (NSFileCoordinator, NSErrorPointer, @escaping @Sendable (Result<T, Error>) -> Void) -> Void
-    ) throws -> T {
-        let box = CoordinatorBox()
-        let outcome = OSAllocatedUnfairLock<Result<T, Error>?>(initialState: nil)
-        let finished = DispatchSemaphore(value: 0)
-        coordinationQueue.async {
-            var failure: NSError?
-            call(box.coordinator, &failure) { result in outcome.withLock { $0 = result } }
-            if let failure {
-                outcome.withLock { current in
-                    if current == nil { current = .failure(failure) }
+    /// Runs `work` on a serial queue of its own at `qos`.
+    ///
+    /// Until B54, every coordinated call ran on one shared concurrent queue at utility QoS, while its caller waited
+    /// at a higher QoS on a semaphore, which lends the waited-on work no priority (B39). GCD starts such a queue's
+    /// work only while the process has a core to spare at that QoS and its pool of such threads is not full, so a
+    /// busy process held calls back: on GitHub's iPhone simulator a test's coordinated write began 53 seconds after
+    /// it was queued, its 30-second limit long gone. A serial queue is given a thread at once, whatever else the
+    /// process is doing, and at the caller's QoS the call is never passed over for lesser work.
+    static func runDetached(at qos: DispatchQoS.QoSClass, _ work: @escaping @Sendable () -> Void) {
+        DispatchQueue(label: "com.textmouth.sync-coordination", qos: DispatchQoS(qosClass: qos, relativePriority: 0)).async(execute: work)
+    }
+
+    /// Runs the blocking `work` (a coordinated call, or a write that makes one) on a thread of its own at the
+    /// calling task's QoS and awaits it, so a stuck iCloud Drive call holds neither an actor nor a cooperative
+    /// thread for the limit it may take (R2).
+    static func awaitDetached<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        let qos = callerQoS()
+        return try await withCheckedThrowingContinuation { continuation in
+            runDetached(at: qos) { continuation.resume(with: Result { try work() }) }
+        }
+    }
+
+    // MARK: Coordinated calls
+
+    /// One coordinated call and its caller's wait: the coordinator the caller cancels at the limit, and where the
+    /// call stands, so that a body whose turn comes after its caller gave up never runs (B54).
+    ///
+    /// `@unchecked Sendable`: `coordinator` is set once, before the call starts, and `NSFileCoordinator.cancel()`
+    /// is documented as callable from any thread; `stage` is read and changed only under its own lock.
+    private final class CoordinatedCall<T: Sendable>: @unchecked Sendable {
+        /// Where the call stands: waiting for its coordination, running its body, given up by its caller, or ended.
+        enum Stage: Sendable { case waiting, accessing, abandoned, ended(Result<T, Error>) }
+
+        let coordinator = NSFileCoordinator(filePresenter: nil)
+        private let stage = OSAllocatedUnfairLock<Stage>(initialState: .waiting)
+        private let endSignal = DispatchSemaphore(value: 0)
+
+        /// Marks the body as begun; false when the caller has given up, so the body must not touch the file.
+        func begin() -> Bool {
+            stage.withLock { stage in
+                guard case .waiting = stage else { return false }
+                stage = .accessing
+                return true
+            }
+        }
+
+        /// Ends the call with `result` and wakes its caller; only the first end counts, and none after the caller
+        /// gave up.
+        func end(_ result: Result<T, Error>) {
+            let first = stage.withLock { stage in
+                switch stage {
+                case .waiting, .accessing:
+                    stage = .ended(result)
+                    return true
+                case .abandoned, .ended:
+                    return false
                 }
             }
-            finished.signal()
+            if first { endSignal.signal() }
         }
-        if finished.wait(timeout: .now() + limit) == .timedOut {
-            box.cancel()
-            throw SyncProblem.notDownloaded(device: url.deletingLastPathComponent().lastPathComponent)
+
+        /// Waits for the call's result at most `limit` seconds. At the limit, a call whose body has not begun is
+        /// given up and its coordinator cancelled, so its body never runs; it is `.folderBusy`, what it is, never a
+        /// download. A body that has begun is changing the file already, so its outcome is waited for one more
+        /// limit, then given up the same way.
+        func result(within limit: TimeInterval) throws -> T {
+            if endSignal.wait(timeout: .now() + limit) == .timedOut, giveUpUnlessBegun() || endSignal.wait(timeout: .now() + limit) == .timedOut {
+                coordinator.cancel()
+                throw SyncProblem.folderBusy
+            }
+            guard case .ended(let result) = stage.withLock({ $0 }) else { throw SyncProblem.folderBusy }
+            return try result.get()
         }
-        guard let result = outcome.withLock({ $0 }) else { throw SyncProblem.damaged(file: url.lastPathComponent) }
-        return try result.get()
+
+        /// Gives the call up if its body has not begun; true when it was given up.
+        private func giveUpUnlessBegun() -> Bool {
+            stage.withLock { stage in
+                guard case .waiting = stage else { return false }
+                stage = .abandoned
+                return true
+            }
+        }
+    }
+
+    /// Runs `body` with `url` coordinated, by `coordinate`, on a thread of its own at the caller's QoS, and waits
+    /// for it at most `limit` seconds (`CoordinatedCall.result(within:)`). A coordination that ends without running
+    /// the body ends with its error. Not private, so a test can pass a `coordinate` of its own.
+    static func run<T: Sendable>(
+        within limit: TimeInterval,
+        at url: URL,
+        _ body: @escaping @Sendable (URL) throws -> T,
+        coordinate: @escaping @Sendable (NSFileCoordinator, NSErrorPointer, (URL) -> Void) -> Void
+    ) throws -> T {
+        let call = CoordinatedCall<T>()
+        runDetached(at: callerQoS()) {
+            var failure: NSError?
+            coordinate(call.coordinator, &failure) { accessed in
+                guard call.begin() else { return }
+                call.end(Result { try body(accessed) })
+            }
+            call.end(.failure((failure as Error?) ?? SyncProblem.damaged(file: url.lastPathComponent)))
+        }
+        return try call.result(within: limit)
     }
 
     /// Runs `body` with `url` coordinated for reading, so iCloud Drive's copy is not read mid-change.
     static func coordinated<T: Sendable>(
         reading url: URL, within limit: TimeInterval = coordinationLimit, _ body: @escaping @Sendable (URL) throws -> T
     ) throws -> T {
-        try run(within: limit, at: url) { coordinator, error, finish in
-            coordinator.coordinate(readingItemAt: url, options: [.withoutChanges], error: error) { accessed in
-                finish(Result { try body(accessed) })
-            }
+        try run(within: limit, at: url, body) { coordinator, error, accessor in
+            coordinator.coordinate(readingItemAt: url, options: [.withoutChanges], error: error, byAccessor: accessor)
         }
     }
 
@@ -84,10 +155,8 @@ enum SyncFolderIO {
     static func coordinated<T: Sendable>(
         writing url: URL, replacing: Bool, within limit: TimeInterval = coordinationLimit, _ body: @escaping @Sendable (URL) throws -> T
     ) throws -> T {
-        try run(within: limit, at: url) { coordinator, error, finish in
-            coordinator.coordinate(writingItemAt: url, options: replacing ? [.forReplacing] : [], error: error) { accessed in
-                finish(Result { try body(accessed) })
-            }
+        try run(within: limit, at: url, body) { coordinator, error, accessor in
+            coordinator.coordinate(writingItemAt: url, options: replacing ? [.forReplacing] : [], error: error, byAccessor: accessor)
         }
     }
 
@@ -185,17 +254,13 @@ enum SyncFolderIO {
         return (try? fresh.resourceValues(forKeys: [.totalFileAllocatedSizeKey]))?.totalFileAllocatedSize.map(Int64.init)
     }
 
-    /// Reads `file` whole, after waiting for it to be here, on a queue of its own.
+    /// Reads `file` whole, after waiting for it to be here, on a thread of its own.
     static func read(
         _ file: URL, within limit: Duration, items: UbiquitousItemStatusProvider, reachability: NetworkReachability, pollInterval: Duration
     ) async throws -> Data {
         try await waitUntilHere(file, within: limit, items: items, reachability: reachability, pollInterval: pollInterval)
         let seconds = seconds(of: limit)
-        return try await withCheckedThrowingContinuation { continuation in
-            coordinationQueue.async {
-                continuation.resume(with: Result { try coordinated(reading: file, within: seconds) { try Data(contentsOf: $0) } })
-            }
-        }
+        return try await awaitDetached { try coordinated(reading: file, within: seconds) { try Data(contentsOf: $0) } }
     }
 
     /// Copies `file` to `destination` (a clone where the volume allows, so a large blob is never in memory),
@@ -206,11 +271,7 @@ enum SyncFolderIO {
         try await waitUntilHere(file, within: limit, items: items, reachability: reachability, pollInterval: pollInterval)
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         let seconds = seconds(of: limit)
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            coordinationQueue.async {
-                continuation.resume(with: Result { try coordinated(reading: file, within: seconds) { try FileManager.default.copyItem(at: $0, to: destination) } })
-            }
-        }
+        try await awaitDetached { try coordinated(reading: file, within: seconds) { try FileManager.default.copyItem(at: $0, to: destination) } }
     }
 
     // MARK: The upload rule

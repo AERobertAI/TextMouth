@@ -763525,6 +763525,162 @@
         }
       }
     },
+    "sync.folderBusy" : {
+      "comment" : "Why a sync, or a book's download from the sync folder, stopped: a file in the sync folder in iCloud Drive stayed in use (by the system, iCloud Drive, or another app) for too long. Said in the Sync status and the download view.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ظلت ملفات في مجلد المزامنة مشغولة لوقت طويل جدًا، لذا توقف TextMouth عن انتظارها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সিঙ্ক ফোল্ডারের ফাইলগুলো অনেকক্ষণ ব্যস্ত ছিল, তাই TextMouth সেগুলোর জন্য অপেক্ষা করা বন্ধ করেছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dateien im Synchronisierungsordner waren zu lange belegt, daher hat TextMouth aufgehört, auf sie zu warten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files in the sync folder stayed busy too long, so TextMouth stopped waiting for them."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Los archivos de la carpeta de sincronización estuvieron ocupados demasiado tiempo, así que TextMouth dejó de esperarlos."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل‌های پوشهٔ همگام‌سازی بیش از حد مشغول ماندند، برای همین TextMouth دیگر منتظر آن‌ها نماند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Des fichiers du dossier de synchronisation sont restés occupés trop longtemps, TextMouth a donc cessé de les attendre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קבצים בתיקיית הסנכרון נשארו תפוסים זמן רב מדי, ולכן TextMouth הפסיק לחכות להם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिंक फ़ोल्डर की फ़ाइलें बहुत देर तक व्यस्त रहीं, इसलिए TextMouth ने उनकी प्रतीक्षा करना बंद कर दिया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File di folder sinkronisasi sibuk terlalu lama, jadi TextMouth berhenti menunggunya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "I file della cartella di sincronizzazione sono rimasti occupati troppo a lungo, quindi TextMouth ha smesso di aspettarli."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期フォルダのファイルが長時間使用中だったため、TextMouth は待つのをやめました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화 폴더의 파일이 너무 오래 사용 중이어서 TextMouth가 기다리기를 멈췄습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bestanden in de synchronisatiemap bleven te lang bezet, dus TextMouth is gestopt met erop te wachten."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pliki w folderze synchronizacji były zbyt długo zajęte, więc TextMouth przestał na nie czekać."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Os arquivos da pasta de sincronização ficaram ocupados por tempo demais, então o TextMouth parou de esperar por eles."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файлы в папке синхронизации слишком долго были заняты, поэтому TextMouth перестал их ждать."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Filer i synkroniseringsmappen var upptagna för länge, så TextMouth slutade vänta på dem."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์ในโฟลเดอร์ซิงค์ไม่ว่างนานเกินไป TextMouth จึงหยุดรอไฟล์เหล่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eşzamanlama klasöründeki dosyalar çok uzun süre meşgul kaldı, bu yüzden TextMouth onları beklemeyi bıraktı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файли в папці синхронізації надто довго були зайняті, тож TextMouth перестав на них чекати."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سنک فولڈر کی فائلیں بہت دیر تک مصروف رہیں، اس لیے TextMouth نے ان کا انتظار کرنا چھوڑ دیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Các tệp trong thư mục đồng bộ bận quá lâu, nên TextMouth đã ngừng chờ chúng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步文件夹中的文件被占用太久，因此 TextMouth 停止了等待。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步檔案夾中的檔案被佔用太久，因此 TextMouth 停止了等待。"
+          }
+        }
+      }
+    },
     "sync.iCloudDriveFull" : {
       "comment" : "Shown when Set Up Sync or Join Sync Folder fails because iCloud Drive has no room left.",
       "extractionState" : "manual",

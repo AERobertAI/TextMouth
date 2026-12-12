@@ -18,7 +18,8 @@ final class SyncFolderIOTests: XCTestCase {
     }
 
     /// A coordinated write that can't start is cancelled at its limit: the body never runs, the caller is told the
-    /// file hasn't arrived, and it takes about the limit, not for ever.
+    /// folder was busy, never that a file hasn't downloaded (B54: a write downloads nothing, and the old report named
+    /// the file's folder as a device), and it takes about the limit, not for ever.
     func testACoordinationThatCannotStartIsCancelledAtItsLimit() throws {
         let file = try makeSandboxDirectory("folder-io-cancel").appendingPathComponent("held.json")
         try Data("x".utf8).write(to: file)
@@ -31,11 +32,72 @@ final class SyncFolderIOTests: XCTestCase {
             XCTFail("the body ran though the coordination never began")
             return 1
         }) { error in
-            XCTAssertEqual(error as? SyncProblem, .notDownloaded(device: file.deletingLastPathComponent().lastPathComponent))
+            XCTAssertEqual(error as? SyncProblem, .folderBusy)
         }
         let took = started.duration(to: ContinuousClock.now)
         XCTAssertLessThan(took, .seconds(10), "the call gave up at its limit")
         XCTAssertGreaterThanOrEqual(took, .milliseconds(400), "and not before it")
+    }
+
+    /// A coordination granted only after its caller gave up at the limit never runs its body: the caller was told the
+    /// folder was busy, so the file must stay as it was. On GitHub's iPhone simulator a starved write began 23 seconds
+    /// after its coordinator was cancelled (B54, "made on an already-cancelled NSFileCoordinator instance"); here a
+    /// stand-in coordination grants its accessor after the limit, as that one would have.
+    func testABodyGrantedAfterItsCallerGaveUpNeverRuns() throws {
+        let file = URL(fileURLWithPath: "/Users/reader/TextMouth Sync/late.json")
+        let ran = OSAllocatedUnfairLock(initialState: false)
+        let granted = DispatchSemaphore(value: 0)
+        XCTAssertThrowsError(try SyncFolderIO.run(within: 0.2, at: file, { _ in ran.withLock { $0 = true } }) { _, _, accessor in
+            Thread.sleep(forTimeInterval: 0.6)
+            accessor(file)
+            granted.signal()
+        }) { error in
+            XCTAssertEqual(error as? SyncProblem, .folderBusy)
+        }
+        XCTAssertEqual(granted.wait(timeout: .now() + 10), .success, "the late grant came")
+        XCTAssertFalse(ran.withLock { $0 }, "the body ran after its caller had been told the folder was busy")
+    }
+
+    /// A coordinated call begins at once even while the process's shared pool of GCD threads is full, as a busy test
+    /// host's was (B54): until the fix every call waited in that pool, at utility QoS, and on GitHub's iPhone
+    /// simulator one began 53 seconds late. The pool is filled with blocks that wait on a gate, as many as the kernel
+    /// lets one process run (`kern.wq_max_constrained_threads`), and a further block of it proves it full by not
+    /// starting while the call runs.
+    func testACoordinatedCallNeverWaitsForTheSharedThreadPool() throws {
+        let file = try makeSandboxDirectory("folder-io-pool").appendingPathComponent("a.json")
+        try Data("x".utf8).write(to: file)
+        let gate = DispatchSemaphore(value: 0)
+        let blockers = Self.sharedPoolSize()
+        // Every blocker lets go at the end, or by itself after 20 seconds, so nothing outlives the test for long.
+        defer { for _ in 0..<blockers { gate.signal() } }
+        let waiting = OSAllocatedUnfairLock(initialState: 0)
+        for _ in 0..<blockers {
+            DispatchQueue.global(qos: .utility).async {
+                waiting.withLock { $0 += 1 }
+                _ = gate.wait(timeout: .now() + 20)
+            }
+        }
+        // Until every blocker waits, or for 5 seconds: fewer start only when the process holds some of the pool already.
+        let filling = ContinuousClock.now
+        while waiting.withLock({ $0 }) < blockers, filling.duration(to: ContinuousClock.now) < .seconds(5) { usleep(10_000) }
+        let probeRan = OSAllocatedUnfairLock(initialState: false)
+        DispatchQueue.global(qos: .utility).async { probeRan.withLock { $0 = true } }
+
+        let started = ContinuousClock.now
+        let written = try SyncFolderIO.coordinated(writing: file, replacing: true, within: 10) { _ in true }
+        let took = started.duration(to: ContinuousClock.now)
+        XCTAssertTrue(written)
+        XCTAssertFalse(probeRan.withLock { $0 }, "the pool was not full, so this test proved nothing")
+        XCTAssertLessThan(took, .seconds(5), "the call waited for a thread")
+    }
+
+    /// How many threads GCD runs at once for one process's shared queues: the kernel's `kern.wq_max_constrained_threads`,
+    /// or its long-standing 64 where the value can't be read.
+    private static func sharedPoolSize() -> Int {
+        var value: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        guard sysctlbyname("kern.wq_max_constrained_threads", &value, &size, nil, 0) == 0, value > 0 else { return 64 }
+        return Int(value)
     }
 
     /// A virtual clock for the wait: sleeping moves it on at once, so no real time decides a test.
