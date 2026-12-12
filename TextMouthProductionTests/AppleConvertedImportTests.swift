@@ -1,0 +1,303 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// Every sample of the audio the Mac hands to Apple's converter (Ogg, AC-3
+/// and Enhanced AC-3, MP2, AMR, 3GPP, AU, AIFF-C, CAF, and Wave64), converted
+/// and imported through the import's own path, with one table of what each
+/// must become (FMT55). The Mac's host runs it with afinfo and afconvert, in
+/// their own processes as ever, and the iPhone's unit bundle, which shares
+/// this file, with the FFmpeg in the app: the same assertions pass on both,
+/// so each file becomes on the iPhone the book the Mac makes of it, of the
+/// same codec, channels, sample rate, bit rate, length, chapters, title, and
+/// author, in an .m4a that carries no tags. The one sample whose .m4a
+/// differs, Opus in a CAF, says how in the table. Nothing is played: the
+/// sources are decoded by a converter, and only the .m4a is opened here.
+final class AppleConvertedImportTests: XCTestCase {
+    /// What one sample must be converted to, and imported as.
+    private struct Expected {
+        /// The sample, in TestData.
+        let sample: String
+        /// The codec of the .m4a, as its sample entry names it: "aac" or "alac".
+        let codec: String
+        /// The .m4a's sample rate, in hertz.
+        let sampleRate: Double
+        /// How long the sound lasts, in seconds, as afinfo states it (an
+        /// Ogg file's as its header gives it).
+        let seconds: TimeInterval
+        /// Whether the source's codec keeps every bit (so the .m4a is Apple
+        /// Lossless), and the bits of its samples then.
+        var bits: Int?
+        /// The book's chapters; nil for one chapter named as the book is.
+        var chapters: [String]?
+        /// The book's title and author; nil for the file's name and no author.
+        var title: String?
+        var author: String?
+
+        /// The sample's own name.
+        var name: String { (sample as NSString).lastPathComponent }
+        /// The book's title: the tags', or the file's name without its extension.
+        var bookTitle: String { title ?? (name as NSString).deletingPathExtension }
+    }
+
+    /// The three chapters of the Ogg sample made from three tones.
+    private let threeTones = ["Tone 440 Hz", "Tone 660 Hz - second", "Tone 880 Hz (café)"]
+
+    /// The sample rate of the .m4a made of Opus in a CAF, the one difference
+    /// between the two apps' files: afconvert writes AAC at the rate the CAF
+    /// states for its Opus (24,000 Hz, as afinfo reads it), and FFmpeg
+    /// decodes Opus at 48,000 Hz whatever the file states, which the iPhone
+    /// then writes.
+    private var opusInCAFRate: Double {
+        #if os(iOS)
+        48_000
+        #else
+        24_000
+        #endif
+    }
+
+    /// Every sample, and what it becomes: Ogg holding Vorbis, Opus, and FLAC
+    /// (Apple Lossless), and Vorbis with tags and chapters; raw AC-3 and
+    /// Enhanced AC-3; MP2; AMR alone and in 3GPP; AAC in 3GPP; AU; AIFF-C
+    /// with IMA ADPCM and with mu-law; CAF with PCM, Apple Lossless, and
+    /// Opus; and Wave64. Each is mono. The lengths are afinfo's, read on
+    /// December 12, 2026 (macOS 27.2).
+    private var expectations: [Expected] {
+        [
+            Expected(sample: "audio/ogg-vorbis-tone.ogg", codec: "aac", sampleRate: 22_050, seconds: 2),
+            Expected(sample: "audio/ogg-opus-tone.opus", codec: "aac", sampleRate: 48_000, seconds: 2),
+            Expected(sample: "audio/ogg-flac-tone.oga", codec: "alac", sampleRate: 22_050, seconds: 4, bits: 16),
+            Expected(sample: "format-samples/ogg/tones-chapters.ogg", codec: "aac", sampleRate: 22_050, seconds: 3,
+                     chapters: threeTones, title: "Three Tones", author: "TextMouth Test"),
+            Expected(sample: "format-samples/ac3/tones.ac3", codec: "aac", sampleRate: 32_000, seconds: 3.024),
+            Expected(sample: "format-samples/eac3/tones.ec3", codec: "aac", sampleRate: 32_000, seconds: 3.024),
+            Expected(sample: "format-samples/mp2/tones.mp2", codec: "aac", sampleRate: 22_050, seconds: 3.030204),
+            Expected(sample: "format-samples/amr/tones.amr", codec: "aac", sampleRate: 8_000, seconds: 3.02),
+            Expected(sample: "format-samples/3gp/tones-amr.3gp", codec: "aac", sampleRate: 8_000, seconds: 3),
+            Expected(sample: "format-samples/3gp/tones-aac.3gp", codec: "aac", sampleRate: 22_050, seconds: 3),
+            Expected(sample: "format-samples/au/tones.au", codec: "alac", sampleRate: 22_050, seconds: 3, bits: 16),
+            Expected(sample: "format-samples/aifc/tones-ima4.aifc", codec: "aac", sampleRate: 22_050, seconds: 3.001179),
+            Expected(sample: "format-samples/aifc/tones-ulaw.aifc", codec: "aac", sampleRate: 8_000, seconds: 3),
+            Expected(sample: "format-samples/caf/tones-pcm.caf", codec: "alac", sampleRate: 22_050, seconds: 3, bits: 16),
+            Expected(sample: "format-samples/caf/tones-alac.caf", codec: "alac", sampleRate: 22_050, seconds: 3, bits: 16),
+            Expected(sample: "format-samples/caf/tones-opus.caf", codec: "aac", sampleRate: opusInCAFRate, seconds: 3),
+            Expected(sample: "format-samples/w64/tones.w64", codec: "alac", sampleRate: 22_050, seconds: 3.000091, bits: 16),
+        ]
+    }
+
+    /// A copy of the TestData file `sample` under its own name, in a new
+    /// folder of this test's own.
+    private func copy(of sample: String) throws -> URL {
+        let file = try requireFile(sample)
+        let copy = try makeSandboxDirectory("apple-converted").appendingPathComponent(file.lastPathComponent)
+        try FileManager.default.copyItem(at: file, to: copy)
+        return copy
+    }
+
+    /// The converter the import uses, with the FFmpeg session the app
+    /// carries on an engine of the test's own: afconvert on the Mac, which
+    /// asks that session nothing for these files, and on the iPhone the
+    /// session in the app.
+    private func converter() throws -> ImportAudioConverter.Tool {
+        var tool = ImportAudioConverter.Tool.afconvert
+        tool.ffmpeg = try bundledFFmpegTool()
+        return tool
+    }
+
+    /// The .m4a the Mac's rules make of a mono source that says these facts,
+    /// in a file of `bytes` bytes: what both apps must have written.
+    private func target(for expected: Expected, bytes: Int64) -> ImportAudioConverter.Target {
+        let info = ImportAudioConverter.SourceInfo(
+            sampleRate: expected.sampleRate, channels: 1, duration: expected.seconds, formatID: expected.codec,
+            bitsPerSample: expected.bits, isLossless: expected.bits != nil)
+        return ImportAudioConverter.target(for: info, bytes: bytes)
+    }
+
+    // MARK: - The Samples Are All Here
+
+    /// Every sample of these formats in TestData has its expectation here,
+    /// and its container in the sniff's tests, so a sample added later is
+    /// converted too.
+    func testEverySampleOfTheseFormatsIsExpected() throws {
+        let root = try formatSampleURL("ac3").deletingLastPathComponent()
+        var samples = ["audio/ogg-vorbis-tone.ogg", "audio/ogg-opus-tone.opus", "audio/ogg-flac-tone.oga"]
+        for folder in ["3gp", "ac3", "aifc", "amr", "au", "caf", "eac3", "mp2", "ogg", "w64"] {
+            let names = try FileManager.default.contentsOfDirectory(atPath: root.appendingPathComponent(folder).path)
+            samples += names.filter { !$0.hasPrefix(".") }.map { "format-samples/\(folder)/\($0)" }
+        }
+        XCTAssertEqual(Set(samples), Set(expectations.map(\.sample)))
+        XCTAssertEqual(Set(samples), Set(AppleConvertedContainerTests.samples.map(\.sample)))
+    }
+
+    // MARK: - Converting
+
+    /// Each sample becomes an .m4a beside it, named for it, of the codec,
+    /// channel, and sample rate the Mac's rules give its source, at the bit
+    /// rate those rules give the same file (`ImportAudioConverter.target(for:bytes:)`),
+    /// lasting as long as the source to within the import's own tolerance,
+    /// and carrying no title and no artist; the source is untouched and
+    /// nothing else is left in its folder. Every mismatch is reported,
+    /// sample by sample.
+    func testEverySampleBecomesTheM4ATheMacsRulesGive() async throws {
+        let tool = try converter()
+        var mismatches: [String] = []
+        for expected in expectations {
+            let source = try copy(of: expected.sample)
+            let before = try Data(contentsOf: source)
+            let conversion: ImportAudioConverter.Conversion
+            do {
+                conversion = try await ImportAudioConverter.convert(source, using: tool, keepingChapters: true)
+            } catch {
+                mismatches.append("\(expected.name): not converted: \(error)")
+                continue
+            }
+            let wanted = target(for: expected, bytes: Int64(before.count))
+            let entry = try M4ASampleEntry.read(conversion.converted)
+            let tags = await AudioPlaybackService.extractFullMetadata(from: conversion.converted)
+            let found = [
+                conversion.converted.lastPathComponent, entry?.codec ?? "unreadable", String(entry?.channels ?? 0),
+                String(entry?.sampleRate ?? 0), String(describing: conversion.bitRate), tags.title, tags.artist,
+            ]
+            let stem = (expected.name as NSString).deletingPathExtension
+            let rules = [
+                "\(stem).m4a", expected.codec, "1", String(expected.sampleRate), String(describing: wanted.bitRate), "", "",
+            ]
+            if found != rules { mismatches.append("\(expected.name): \(found), not \(rules)") }
+            if (wanted.appleLosslessBitDepth == nil) != (expected.codec == "aac") {
+                mismatches.append("\(expected.name): the table's codec is not the rules' for its source")
+            }
+            switch await AudioMediaProbe.duration(of: conversion.converted) {
+            case let .success(seconds) where abs(seconds - expected.seconds) <= ImportAudioConverter.allowedLengthError(for: expected.seconds):
+                break
+            case let outcome:
+                mismatches.append("\(expected.name): lasts \(outcome), not \(expected.seconds) seconds")
+            }
+            if try Data(contentsOf: source) != before { mismatches.append("\(expected.name): the source was changed") }
+            let left = namesOfFiles(in: source.deletingLastPathComponent())
+            if left != [expected.name, "\(stem).m4a"].sorted() { mismatches.append("\(expected.name): left \(left)") }
+        }
+        XCTAssertEqual(mismatches, [])
+    }
+
+    // MARK: - Importing
+
+    /// Each sample imports as an .m4a book of its codec, with the title and
+    /// author its source gives (an Ogg file's tags; any other's name, and no
+    /// author, since afinfo's formats are named before they are converted
+    /// and no tag of theirs is read) and its chapters (the Ogg sample's
+    /// three; one, named as the book is, for a file with none); the file
+    /// imported from is untouched. Every mismatch is reported, sample by
+    /// sample.
+    func testEverySampleImportsAsTheSameBook() throws {
+        let tool = try bundledFFmpegTool()
+        var mismatches: [String] = []
+        for expected in expectations {
+            let source = try copy(of: expected.sample)
+            let before = try Data(contentsOf: source)
+            let imported: ImportedBook
+            do {
+                imported = try FFmpegAudioConverter.$tool.withValue(tool) { try FileImportService.importFileWithReport(from: source) }
+            } catch {
+                mismatches.append("\(expected.name): not imported: \((error as? ImportFailure)?.errorDescription ?? "\(error)")")
+                continue
+            }
+            addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+            let file = URL(fileURLWithPath: imported.book.filePath)
+            let entry = try M4ASampleEntry.read(file)
+            let chapters = try BookContentAnalysisService.load(book: imported.book).content.chapters.map(\.title)
+            let found = [
+                file.lastPathComponent, entry?.codec ?? "unreadable", chapters.joined(separator: " | "),
+                imported.book.title, imported.book.author,
+            ]
+            let wanted = [
+                "\((expected.name as NSString).deletingPathExtension).m4a", expected.codec,
+                (expected.chapters ?? [expected.bookTitle]).joined(separator: " | "),
+                expected.bookTitle, expected.author ?? Book.unknownAuthor,
+            ]
+            if found != wanted { mismatches.append("\(expected.name): \(found), not \(wanted)") }
+            if try Data(contentsOf: source) != before { mismatches.append("\(expected.name): the file imported from was changed") }
+        }
+        XCTAssertEqual(mismatches, [])
+    }
+
+    /// A CAF file's markers and an AIFF-C file's become the chapters of the
+    /// book each imports as, on both apps: the Mac has them from afinfo, and
+    /// the iPhone from the file's own bytes (`CAFMarkerReader`, DR29;
+    /// `AIFFMarkerReader`). On the Mac, afinfo must list what those readers
+    /// read, so the readers the iPhone relies on are checked against Apple's
+    /// own tool.
+    func testAFilesMarkersBecomeItsBooksChapters() throws {
+        let tool = try bundledFFmpegTool()
+        let folder = try makeSandboxDirectory("apple-converted-markers")
+        let caf = try AppleConvertedSamples.markedCAF(in: folder)
+        let aifc = try AppleConvertedSamples.markedAIFC(in: folder)
+        let files: [(file: URL, codec: String, chapters: [String], container: FFmpegContainer)] = [
+            (caf, "alac", AppleConvertedSamples.cafMarkers.map(\.name), .caf),
+            (aifc, "aac", AppleConvertedSamples.aifcMarkers.map(\.name), .aiff),
+        ]
+        for entry in files {
+            let name = entry.file.lastPathComponent
+            #if os(macOS)
+            // afinfo, a program the iPhone has not, lists the same markers at the same places.
+            let info = try AsyncBridge.waitForResult { try await AudioFileInfo.read(entry.file) }
+            XCTAssertEqual(info?.markerChapters, FFmpegAudioConverter.chaptersTheMacKeeps(of: entry.file, as: entry.container), name)
+            #endif
+            let imported = try FFmpegAudioConverter.$tool.withValue(tool) { try FileImportService.importFileWithReport(from: entry.file) }
+            addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+            let file = URL(fileURLWithPath: imported.book.filePath)
+            let stem = (name as NSString).deletingPathExtension
+            XCTAssertEqual(file.lastPathComponent, "\(stem).m4a", name)
+            XCTAssertEqual(try M4ASampleEntry.read(file)?.codec, entry.codec, name)
+            XCTAssertEqual(imported.book.title, stem, name)
+            XCTAssertEqual(try BookContentAnalysisService.load(book: imported.book).content.chapters.map(\.title), entry.chapters, name)
+        }
+    }
+
+    /// A folder of tracks of these formats imports as one book whose tracks
+    /// are all .m4a, in their order, and the import's steps count them, from
+    /// none of three to three of three ("converting its audio: 3 of 3
+    /// tracks"), as the Mac's do; the folder imported from keeps its own
+    /// files.
+    func testAFolderOfTheseFormatsConvertsEveryTrack() throws {
+        let folder = try makeSandboxDirectory("apple-converted-folder").appendingPathComponent("Radio Drama")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let tracks = ["01.ogg": "audio/ogg-vorbis-tone.ogg", "02.mp2": "format-samples/mp2/tones.mp2", "03.caf": "format-samples/caf/tones-alac.caf"]
+        for (name, sample) in tracks {
+            try FileManager.default.copyItem(at: try requireFile(sample), to: folder.appendingPathComponent(name))
+        }
+        var steps: [ImportStep] = []
+
+        let imported = try FFmpegAudioConverter.$tool.withValue(try bundledFFmpegTool()) {
+            try FileImportService.importAudioFolderWithReport(from: folder) { step, _ in steps.append(step) }
+        }
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+
+        XCTAssertEqual(try AudioBookParser.trackPaths(in: URL(fileURLWithPath: imported.book.filePath)).sorted(), ["01.m4a", "02.m4a", "03.m4a"])
+        XCTAssertTrue(steps.contains(.convertingImportedAudio(done: 0, of: 3)), "\(steps)")
+        XCTAssertTrue(steps.contains(.convertingImportedAudio(done: 3, of: 3)), "\(steps)")
+        XCTAssertEqual(namesOfFiles(in: folder), tracks.keys.sorted())
+    }
+
+    // MARK: - No Audio
+
+    /// A file named for one of these formats whose bytes are of no audio is
+    /// unreadable, in the Mac's sentence, on both apps: the iPhone no longer
+    /// says the format is not available on it.
+    func testAFileOfNoAudioIsUnreadableOnBoth() async throws {
+        let tool = try converter()
+        for name in ["Notes.ogg", "Notes.ac3", "Notes.caf", "Notes.amr", "Notes.3gp", "Notes.w64", "Notes.aifc", "Notes.au", "Notes.mp2"] {
+            let folder = try makeSandboxDirectory("apple-converted-none")
+            let source = try AppleConvertedSamples.write(Array("These are notes, and no audio at all.".utf8), named: name, in: folder)
+            do {
+                _ = try await ImportAudioConverter.convert(source, using: tool)
+                XCTFail("\(name): converted")
+            } catch {
+                XCTAssertEqual(error as? ImportAudioConverter.Failure, .unreadable(fileName: name), name)
+                XCTAssertEqual(
+                    (error as? LocalizedError)?.errorDescription, "The audio file \(name) could not be read for converting.", name)
+            }
+            XCTAssertEqual(namesOfFiles(in: folder), [name], name)
+        }
+    }
+}
