@@ -1,11 +1,13 @@
+import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
 /// A Kindle book's page file (`.apnx`, DR13), made in each test as the format's public
 /// descriptions lay it out (see `KindlePageFile`): the file read on its own, every way a damaged
-/// one gives no pages and never a trap, and a MOBI 6 and a KF8 book read with one beside them.
-/// No Mac-only API, so the iPhone's unit bundle runs it too.
+/// one gives no pages and never a trap, a MOBI 6 and a KF8 book read with one beside them, and
+/// the import that keeps one in the book's package. No Mac-only API, so the iPhone's unit bundle
+/// runs it too.
 final class KindlePageFileTests: XCTestCase {
 
     // MARK: - Helpers
@@ -212,5 +214,45 @@ final class KindlePageFileTests: XCTestCase {
         // A MOBI 6 book's page file beside a KF8 book leaves the book's own page break its page.
         let mobi6 = try write(book: fixture.data(), named: "Quay.azw3", pageFile: Self.pageFile(pageMap: "(1,a,10)", positions: positions))
         XCTAssertEqual(try MOBIParser.prepareBook(url: mobi6).chapters.first?.chapter.pages.map(\.label), ["99"])
+    }
+
+    // MARK: - Importing
+
+    func testABookImportedWithItsPageFileKeepsItInItsPackageAndHasItsPages() throws {
+        let fixture = harbourBook()
+        let positions = [try offset(of: "<p>Front", in: fixture.html), try offset(of: "<p>The first", in: fixture.html)]
+        let url = try write(book: fixture.data(), named: "Harbour.mobi",
+                            pageFile: Self.pageFile(pageMap: "(1,a,1)", positions: positions))
+        let book = try FileImportService.importFile(from: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        let kept = book.bookFileURL.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: kept.path), kept.lastPathComponent)
+        let markdown = try String(
+            contentsOf: book.tmbDirectory.appendingPathComponent(TextMouthPaths.contentMarkdownFileName), encoding: .utf8)
+        XCTAssertTrue(markdown.contains(MarkdownPageMarker(label: "1", ordinal: 1).markdown), markdown)
+        XCTAssertTrue(markdown.contains(MarkdownPageMarker(label: "2", ordinal: 2).markdown), markdown)
+        // A later read of the package's copy, as Redo Text Extraction makes, keeps the pages.
+        let reread = try MOBIParser.prepareBook(url: book.bookFileURL)
+        XCTAssertEqual(reread.chapters.flatMap { $0.chapter.pages.map(\.label) }, ["1", "2"])
+    }
+
+    func testOnlyAPageFileThatReadsIsKept() throws {
+        let source = try write(book: [1, 2, 3], named: "Quay.azw3", pageFile: [0, 1, 0, 1, 9])
+        let copy = try makeSandboxDirectory("KindleCopy").appendingPathComponent("Quay.azw3")
+        KindlePageFile.keepCompanion(of: source, besideCopy: copy)
+        XCTAssertNil(KindlePageFile.companion(of: copy))
+    }
+
+    func testAPageFileChosenWithItsBookIsNoBookOfItsOwn() throws {
+        let book = try write(book: [1], named: "Harbour.azw3", pageFile: [2])
+        let pageFile = book.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension)
+        let alone = try writeMOBI([2], named: "Alone.apnx")
+        let notes = try writeMOBI([3], named: "Notes.txt")
+        XCTAssertEqual(KindlePageFile.droppingPageFilesChosenWithTheirBooks([pageFile, book, alone, notes]), [book, alone, notes])
+        XCTAssertEqual(KindlePageFile.droppingPageFilesChosenWithTheirBooks([book, notes]), [book, notes])
+    }
+
+    func testThePageFileIsOfferedInTheFilePickers() {
+        XCTAssertTrue(FileImportService.supportedTypes.contains { $0.identifier == "com.textmouth.apnx" })
     }
 }

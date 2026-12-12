@@ -135,6 +135,40 @@ package struct KindlePageFile: Equatable, Sendable {
         return nil
     }
 
+    // MARK: Importing
+
+    /// Copies the page file beside the Kindle book `source` to beside `book`, the book's copy in
+    /// its package, under `book`'s name with the extension `apnx`, so every later read of the
+    /// copy finds it (DR13). Only a page file that reads is kept; one that does not, or a copy
+    /// that fails, is left, and the book imports the same without its pages.
+    package static func keepCompanion(of source: URL, besideCopy book: URL) {
+        guard let file = companion(of: source), beside(source) != nil else { return }
+        try? FileManager.default.copyItem(at: file, to: book.deletingPathExtension().appendingPathExtension(fileExtension))
+    }
+
+    /// `urls`, the items chosen to import, without the page files among them that a Kindle book
+    /// chosen with them finds beside itself (`companion(of:)`): the book's import keeps that file
+    /// (`keepCompanion(of:besideCopy:)`), so it is no book of its own, and importing it as one
+    /// would only refuse it. A page file chosen without its book stays, and is refused as a file
+    /// TextMouth does not read.
+    package static func droppingPageFilesChosenWithTheirBooks(_ urls: [URL]) -> [URL] {
+        CompanionFiles.droppingCompanionsChosenWithTheirFiles(
+            urls, isCompanion: { $0.pathExtension.lowercased() == fileExtension },
+            companionOf: { BookFormat.detect(from: $0) == .mobi ? companion(of: $0) : nil })
+    }
+
+    /// How the item named `name` pairs a page file with its Kindle book: its name without the
+    /// extension, in lowercase, and whether it is the page file (by its extension) or the book
+    /// (named as a MOBI book is, `BookFormat.mobi`); nil for any other item. A page file and a
+    /// book with one `stem` belong together.
+    package static func pairing(ofItemNamed name: String) -> (stem: String, isPageFile: Bool)? {
+        let url = URL(fileURLWithPath: name)
+        let ending = url.pathExtension.lowercased()
+        let isPageFile = ending == fileExtension
+        guard isPageFile || BookFormat.mobi.fileExtensions.contains(ending) else { return nil }
+        return (url.deletingPathExtension().lastPathComponent.lowercased(), isPageFile)
+    }
+
     // MARK: Pages in the Reading Text
 
     /// The pages as the targets the converter writes page markers at (`HTMLPageTargets`), each

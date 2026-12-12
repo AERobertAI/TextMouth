@@ -22,6 +22,17 @@ final class PhoneImportCopyTests: XCTestCase {
         )
     }
 
+    /// A Kindle book's page file picked with it shares the book's scratch
+    /// folder, so the book's import finds it beside the book (DR13); every
+    /// other item, a page file without its book among them, has its own.
+    func testAPageFilePickedWithItsBookSharesItsFolder() {
+        XCTAssertEqual(
+            PhoneImportCopyPlan.folderSharing(
+                forItemsNamed: ["harbour.APNX", "Notes.txt", "Harbour.mobi", "Other.apnx", "Harbour.azw3"]),
+            [2, 1, 2, 3, 4]
+        )
+    }
+
     /// Room means twice the size free; an unknown amount is given the
     /// benefit of the doubt; the doubling never overflows.
     func testRoomIsTwiceTheSize() {
