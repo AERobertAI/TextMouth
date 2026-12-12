@@ -136,7 +136,7 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
   Only the first is a result.
 
 ## What differs from this Mac
-<!-- id: what-differs-from-this-mac; keys: coreaudiod, virtual machine, spindump, thread pool starvation, skip list, test timeout, no_skips; src: TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/EndBehaviorMatrixTests.swift, TextMouth/Parsers/ParserUtilities.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouthProductionTests/ImportProgressTests.swift, TextMouthProductionTests/RetainedPackageImportTests.swift, TextMouthProductionTests/PodcastChaptersHeadingsTests.swift, TextMouthProductionTests/PublishedFileProgressTests.swift, TextMouthProductionTests/ReaderAudioFailureTests.swift, Scripts/agents/run-on-runner.py, Scripts/agents/runner_settings.py, Scripts/agents/runner_diagnose.py, Scripts/agents/runner_audio_probe.py, Scripts/agents/runner_ax_probe.py, .github/workflows/tests.yml -->
+<!-- id: what-differs-from-this-mac; keys: coreaudiod, virtual machine, spindump, thread pool starvation, skip list, test timeout, no_skips; src: TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/EndBehaviorMatrixTests.swift, TextMouth/Parsers/ParserUtilities.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouthProductionTests/ImportProgressTests.swift, TextMouthProductionTests/RetainedPackageImportTests.swift, TextMouthProductionTests/PodcastChaptersHeadingsTests.swift, TextMouthProductionTests/PublishedFileProgressTests.swift, TextMouthProductionTests/ReaderAudioFailureTests.swift, Scripts/agents/run-on-runner.py, Scripts/agents/runner_settings.py, Scripts/agents/runner_diagnose.py, Scripts/agents/runner_audio_probe.py, Scripts/agents/runner_ax_probe.py, Scripts/agents/runner_goldens.py, .github/workflows/tests.yml -->
 
 The runner is a virtual machine: macOS 27.0.1 on arm64 (this Mac runs 27.2.1), no display session, no sound hardware that works, and no Accessibility permission.
 These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), not yet on `xcode-27`.
@@ -164,6 +164,8 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   `diagnose` times the machine, package resolution, a build with no change, and a leaf and a hub edit, and names the files recompiled (`runner_diagnose.py`).
   `audio_probe` asks whether audio decodes (`runner_audio_probe.py`), `ax_probe` whether a process can be an accessibility client (`runner_ax_probe.py`), and `parallel_workers` (2 or 3) runs the tests in clones of the test host.
   `voiceover_probe` asks whether VoiceOver starts, moves, and speaks in a test ([VoiceOver tests on GitHub](testing-voiceover.md)).
+  `update_goldens` (with `no_skips`, as one shard) records `DocumentGoldenTests`' goldens on the runner and prints them into `run.log`, from which `runner_goldens.py extract` takes them ([Recording new goldens](testing-goldens.md)).
+  It records and does not answer a question, and writes only into the runner's checkout.
   Parallel hosts ran 22 classes (553 tests) in 224 s against about 406 s in one, but their log is in Swift's "Test case 'X.y()' passed on 'My Mac (pid)'" form, which the readers of the train, the merge, and `run-area.py` do not count ("Executed 0 tests"), so they are not used.
 - **The 2-minute limit.**
   `-test-timeouts-enabled` fails a test that passes its allowance; xcodebuild rounds the allowance up to a whole minute (its logs say "exceeded execution time allowance of 2 minutes"), so the runner sets 120 seconds, and then restarts the test host and goes on.
@@ -174,7 +176,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 <!-- id: tests-left-out; keys: runner-skips.conf, skip list, no_skips, Not run on GitHub, virtual machine; src: Scripts/agents/runner-skips.conf, Scripts/agents/runner_skips.py, Scripts/agents/run-on-runner.py, Scripts/agents/tests/test_run_on_runner.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/test/run-area.py -->
 
 - **Tests left out.**
-  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 28 entries, each a test or, for one, a class.
+  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 26 entries, each a test or, for one, a class.
   Each is `Class.testName  # reason`, or `Class  # reason` for a whole class, and each reason says why the test cannot work on the runner and that it still runs on this Mac.
   The audio tests are no longer among them (see Audio under What differs from this Mac).
   The families that stay out:
@@ -182,7 +184,6 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   - 15 tests of Vision's text recognition, which fails with no error on the runner's macOS 27.0.1 and reads correctly on 27.2.1;
   - `OggAfconvertTests` and `OggAudioConverterTests` (1 each): they pass Ogg to Apple's decoders, which once locked up a Mac, so no run is allowed to exercise them;
   - `BookmarkKeyboardAccessTests` (1): with Keyboard navigation on, the focus never settles in a session with no active window;
-  - `DocumentGoldenTests` (2): goldens recorded on this Mac's macOS, which another macOS draws differently;
   - `FormattedTextAccessibilityTreeTests` (the class) and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt` (FR78): they read WebKit's accessibility tree of the formatted text as an accessibility client.
     A page's web process answers a client only if it holds the Accessibility permission, which the runner's test host lacks: train 1207-1453 saw 7 elements and no web area (the cause is read from WebKit's sources, not measured).
     They skip on this Mac too unless its test host holds the permission, so no machine tests the tree until FU42 does it in a Mac UI test through `XCUIElement` (see [Tests of the formatted Book content](testing-formatted-text.md)).
