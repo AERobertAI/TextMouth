@@ -347,6 +347,39 @@ final class FormattedBookSourceTests: XCTestCase {
         XCTAssertEqual(FormattedBookFiles.webFileType("IMAGE/SVG+XML"), "image/svg+xml")
     }
 
+    /// A web archive whose main page is plain text has no document of its
+    /// own: the import reads it as plain text, and TextMouth's page shows
+    /// its paragraphs, where the document would be one run of words. A page
+    /// with no type is a web page, as the import reads it, and XHTML is
+    /// served as XHTML.
+    func testAWebArchiveOfPlainTextHasNoDocument() async throws {
+        let folder = try makeSandboxDirectory("OwnPlainArchive")
+        let cases: [(written: String, served: String?)] = [
+            ("Text/Plain; charset=UTF-8", nil), ("", "text/html"), ("APPLICATION/XHTML+XML", FormattedBookSource.xhtmlType),
+        ]
+        for (number, (written, served)) in cases.enumerated() {
+            let file = folder.appendingPathComponent("page\(number).webarchive")
+            let archive: [String: Any] = [
+                "WebMainResource": ["WebResourceData": Data("A line.\n\nAnother line.".utf8), "WebResourceMIMEType": written],
+            ]
+            try PropertyListSerialization.data(fromPropertyList: archive, format: .binary, options: 0).write(to: file)
+            let files = FormattedBookFiles(source: FormattedBookSource(kind: .webArchive, fileURL: file), maps: try mapCache())
+
+            let document = await files.document(forChapter: 1, of: 2)
+            guard let served else {
+                XCTAssertNil(document, written)
+                let refused = await refusal { try await files.resource(at: FormattedBookFiles.webPageName) }
+                XCTAssertEqual(refused, .noSuchFile, written)
+                continue
+            }
+            XCTAssertEqual(document, FormattedBookFiles.Document(path: FormattedBookFiles.webPageName, isShared: true), written)
+            let page = try await files.resource(at: FormattedBookFiles.webPageName)
+            XCTAssertEqual(page.contentType, served, written)
+        }
+        XCTAssertNil(FormattedBookFiles.webPageType("text/plain"))
+        XCTAssertEqual(FormattedBookFiles.webPageType(nil), "")
+    }
+
     // MARK: - The Books of TestData
 
     /// The documents of the EPUB in `TestData/` line up with the reading

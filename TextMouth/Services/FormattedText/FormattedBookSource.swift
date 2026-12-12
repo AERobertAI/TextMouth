@@ -310,7 +310,8 @@ actor FormattedBookFiles {
     ///   in the Caches folder (`FormattedDocumentMapCache`), and found
     ///   again only when the file changes.
     /// - An HTML book and a web archive are one document, which every
-    ///   chapter was read from.
+    ///   chapter was read from; an archive only when it holds a web page
+    ///   (`openedWebPage()`).
     /// - A DAISY 2.02 book's content documents pair with its chapters when
     ///   there are as many of one as of the other, in the order of their
     ///   names, or when there is one document for them all.
@@ -323,6 +324,7 @@ actor FormattedBookFiles {
         case .htmlFile:
             return Array(repeating: source.fileURL.lastPathComponent, count: chapterCount)
         case .webArchive:
+            guard openedWebPage() != nil else { return nil }
             return Array(repeating: Self.webPageName, count: chapterCount)
         case .epub:
             let key = FormattedDocumentMapCache.Key(file: source.fileURL)
@@ -455,17 +457,19 @@ actor FormattedBookFiles {
     /// `maximumWebFileBytes`, each under the type the archive names;
     /// nothing else of the archive (its scripts, its frames) is read, and
     /// no address in it is ever fetched.
+    ///
+    /// Nil for a main page of plain text (`webPageType`).
     private func openedWebPage() -> Resource? {
         if let webPage { return webPage }
         var page: Resource?
         if let data = try? DocumentByteLimit.contents(of: source.fileURL),
            let root = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any],
            let main = root["WebMainResource"] as? [String: Any], // l10n: no (a property list's key)
-           let bytes = main["WebResourceData"] as? Data { // l10n: no (a property list's key)
-            let type = (main["WebResourceMIMEType"] as? String ?? "").lowercased() // l10n: no (a property list's key)
+           let bytes = main["WebResourceData"] as? Data, // l10n: no (a property list's key)
+           let type = Self.webPageType(main["WebResourceMIMEType"] as? String) { // l10n: no (a property list's key)
             let charset = (main["WebResourceTextEncodingName"] as? String) // l10n: no (a property list's key)
                 .flatMap { $0.isEmpty ? nil : $0 }
-            let isXML = type.contains("xhtml") || FormattedBookSource.beginsAsXML(bytes) // l10n: no (a MIME type)
+            let isXML = type == FormattedBookSource.xhtmlType || FormattedBookSource.beginsAsXML(bytes)
             page = Resource(
                 data: bytes,
                 contentType: isXML
@@ -492,10 +496,19 @@ actor FormattedBookFiles {
     /// served with, or nil for a file the page never shows: only a picture
     /// or a style sheet is kept, under its type without parameters.
     static func webFileType(_ written: String?) -> String? {
-        let type = (written ?? "").split(separator: ";").first.map {
-            $0.trimmingCharacters(in: .whitespaces).lowercased()
-        } ?? ""
+        let type = WebArchiveReader.normalizedType(written ?? "")
         return type.hasPrefix("image/") || type == "text/css" ? type : nil // l10n: no (MIME types)
+    }
+
+    /// The type of a web archive's main page written as `written`, read as
+    /// the import reads it (`WebArchiveReader`); nil for plain text, which
+    /// the import reads as plain text: shown as a document, it would be one
+    /// run of words with no paragraphs, where TextMouth's own page shows
+    /// them. (The import takes no main page but plain text, HTML, XHTML,
+    /// and one with no type.)
+    static func webPageType(_ written: String?) -> String? {
+        let type = WebArchiveReader.normalizedType(written ?? "")
+        return type == "text/plain" ? nil : type // l10n: no (a MIME type)
     }
 }
 
