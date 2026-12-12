@@ -33,6 +33,7 @@
 "FFmpegImportRealTests": 7.6,
 "FFmpegInAppTests": 6.6,
 "FeedUITests": 156.4,
+"FormattedTextVoiceOverUITests": 0.7,
 "InProcessEngineTests": 8.0,
 "InterfaceTextExportUITests": 77.8,
 "InterfaceTextOverridesIOSTests": 0.6,
@@ -91,6 +92,7 @@
 "SyncReviewFixTests": 1.2,
 "SyncSettingsUITests": 154.1,
 "TextutilHTMLStructureTests": 5.0,
+"VoiceOverProbeUITests": 0.6,
 "XLSXReaderTests": 7.0,
 "XMLInputGuardTests": 0.8
 }
