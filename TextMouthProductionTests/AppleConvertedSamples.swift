@@ -2,7 +2,8 @@ import Foundation
 
 /// Samples the tests of FMT55 build, which the repository's own lack: an
 /// AIFF-C file and a CAF file with markers, a CAF file whose sound is in a
-/// codec TextMouth's FFmpeg does not decode, and damaged copies of a sample.
+/// codec TextMouth's FFmpeg does not decode, a CAF file with the chunks of
+/// an HE-AAC file, and damaged copies of a sample.
 /// Each is built by hand from its format's specification, with no Core Audio
 /// call, so the iPhone's unit bundle shares the file.
 enum AppleConvertedSamples {
@@ -21,14 +22,16 @@ enum AppleConvertedSamples {
     /// The sample rate of the CAF files built here, in hertz: the samples' own.
     static let cafSampleRate: Double = 22_050
 
-    /// A CAF file's header and its `desc` chunk, of mono sound at
-    /// `cafSampleRate` in the codec `format`, with packets of
-    /// `bytesPerPacket` bytes and `framesPerPacket` frames, and `bits` bits
-    /// a sample.
-    private static func cafStart(format: String, bytesPerPacket: UInt32, framesPerPacket: UInt32, bits: UInt32) -> [UInt8] {
+    /// A CAF file's header and its `desc` chunk, of mono sound at `rate`
+    /// (`cafSampleRate` unless given) in the codec `format`, with packets of
+    /// `bytesPerPacket` bytes (0: each its own size) and `framesPerPacket`
+    /// frames, and `bits` bits a sample.
+    private static func cafStart(
+        format: String, bytesPerPacket: UInt32, framesPerPacket: UInt32, bits: UInt32, rate: Double = cafSampleRate
+    ) -> [UInt8] {
         // "caff", version 1, no flags; then the rate, the codec, no format flags (big-endian
         // whole numbers, for linear PCM), the packet's bytes and frames, one channel, and the bits.
-        let description = big(cafSampleRate.bitPattern) + Array(format.utf8) + big(UInt32(0))
+        let description = big(rate.bitPattern) + Array(format.utf8) + big(UInt32(0))
             + big(bytesPerPacket) + big(framesPerPacket) + big(UInt32(1)) + big(bits)
         return Array("caff".utf8) + big(UInt16(1)) + big(UInt16(0)) + cafChunk("desc", description)
     }
@@ -77,6 +80,37 @@ enum AppleConvertedSamples {
         let bytes = cafStart(format: "apac", bytesPerPacket: 1_024, framesPerPacket: 1_024, bits: 0)
             + cafData([UInt8](repeating: 0, count: 4_096))
         return try write(bytes, named: "Clip.caf", in: folder)
+    }
+
+    /// The packets and frames of the HE-AAC file `heAACShapedCAF(in:)`
+    /// copies the chunks of: three seconds of mono at 22,050 Hz, which
+    /// afconvert (`-f caff -d aach`, macOS 27.2) wrote on December 12, 2026
+    /// as 35 packets of 1,024 frames at the 11,025 Hz its `desc` chunk
+    /// states, the AAC core's rate: 33,075 valid frames, after 2,112 of
+    /// priming and before 653 of remainder (afinfo: "33075 valid frames +
+    /// 2112 priming + 653 remainder = 35840", "estimated duration: 3.000000
+    /// sec").
+    static let heAAC = (packets: 35, validFrames: 33_075, priming: 2_112, remainder: 653, rate: 11_025.0)
+
+    /// "Talk.caf" in `folder`: a CAF file with the chunks of an HE-AAC file
+    /// afconvert wrote (`heAAC`): a `desc` chunk of AAC at the core's rate,
+    /// packets of 1,024 frames each of its own size, and, unless
+    /// `withPacketTable` is false, the `pakt` chunk that counts its valid
+    /// frames (its header, then each packet's size, 100 bytes); then the
+    /// packets, zeros, which no decoder reads here. Without the packet table
+    /// nothing in the file says how long it lasts.
+    static func heAACShapedCAF(in folder: URL, withPacketTable: Bool = true) throws -> URL {
+        let packetBytes = 100
+        var bytes = cafStart(format: "aac ", bytesPerPacket: 0, framesPerPacket: 1_024, bits: 0, rate: heAAC.rate)
+        if withPacketTable {
+            // The packets, the valid frames (64-bit), the priming and remainder frames (32-bit), then each
+            // packet's size as a variable-length number (one byte below 128).
+            let header = big(Int64(heAAC.packets)) + big(Int64(heAAC.validFrames))
+                + big(Int32(heAAC.priming)) + big(Int32(heAAC.remainder))
+            bytes += cafChunk("pakt", header + [UInt8](repeating: UInt8(packetBytes), count: heAAC.packets))
+        }
+        bytes += cafData([UInt8](repeating: 0, count: heAAC.packets * packetBytes))
+        return try write(bytes, named: "Talk.caf", in: folder)
     }
 
     // MARK: - AIFF-C

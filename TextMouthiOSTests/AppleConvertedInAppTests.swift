@@ -9,8 +9,9 @@ import XCTest
 /// among them, so that none reaches one of Apple's decoders; that a damaged
 /// copy of each ends cleanly; that Cancel stops a conversion and a stuck one
 /// is stopped, with nothing left behind; that a raw stream is not held to
-/// FFmpeg's estimate of its length; and that sound only Apple's converter
-/// decodes is refused with the next step.
+/// FFmpeg's estimate of its length, and a CAF is held to the length its own
+/// chunks state; and that sound only Apple's converter decodes is refused
+/// with the next step.
 ///
 /// `AppleConvertedImportTests`, shared with the Mac, shows that each sample
 /// becomes the same book on both; `AppleConvertedContainerTests` tests the
@@ -178,33 +179,43 @@ final class AppleConvertedInAppTests: XCTestCase {
     /// A raw stream states no length, so what FFmpeg says of one is its
     /// estimate, and the converted file is measured, not held to it: an AC-3
     /// stream whose probe says 100 seconds still converts, and lasts its own
-    /// three seconds. A CAF states its length, and one that says 100 seconds
-    /// of three fails its check, as on the Mac.
+    /// three seconds. A CAF states its length in its own chunks, as afinfo
+    /// reads it on the Mac, and is held to that, not to FFmpeg's (which is
+    /// half an HE-AAC file's): one whose probe says 100 seconds converts,
+    /// lasting the three its chunks state. An AIFF-C file states its length,
+    /// and one that says 100 seconds of three fails its check, as on the Mac.
     func testARawStreamIsMeasuredAndAStatedLengthIsHeldTo() async throws {
         // A probe that says 100 seconds; the decode is the session's own.
         let lying = FFmpegTestStream.probe(info: FFmpegTestStream.replacing(
             "duration", with: "100.000000", in: FFmpegTestStream.replacing("format_duration", with: "100.000000", in: FFmpegTestStream.wmaInfo)))
 
-        // Both samples' sizes could hold 100 seconds at the lowest rate a length is believed at (1 kbit/s), so the
-        // length is believed of both, and only the container's kind keeps the raw stream from being held to it.
+        // Each sample's size could hold 100 seconds at the lowest rate a length is believed at (1 kbit/s), so the
+        // length is believed of each, and only the container keeps a file from being held to it.
         let raw = try copy(of: "format-samples/ac3/tones.ac3")
         XCTAssertNotNil(FFmpegAudioConverter.believedDuration(100, ofFileNamed: "tones.ac3", bytes: ImportAudioConverter.fileSize(of: raw)))
         let (rawHelper, _) = try ffmpegHelperStandIn(probe: .write(lying, status: 0))
         let conversion = try await ImportAudioConverter.convert(raw, using: converter(ffmpegTool(helper: rawHelper)))
         XCTAssertEqual(conversion.duration, 3.024, accuracy: 0.2)
 
-        let stated = try copy(of: "format-samples/caf/tones-pcm.caf")
+        let caf = try copy(of: "format-samples/caf/tones-pcm.caf")
+        XCTAssertNotNil(FFmpegAudioConverter.believedDuration(100, ofFileNamed: "tones-pcm.caf", bytes: ImportAudioConverter.fileSize(of: caf)))
+        let (cafHelper, _) = try ffmpegHelperStandIn(probe: .write(lying, status: 0))
+        let held = try await ImportAudioConverter.convert(caf, using: converter(ffmpegTool(helper: cafHelper)))
+        XCTAssertEqual(held.duration, 3, accuracy: 0.01, "a CAF is not held to the length its chunks state")
+
+        let stated = try copy(of: "format-samples/aifc/tones-ulaw.aifc")
+        XCTAssertNotNil(FFmpegAudioConverter.believedDuration(100, ofFileNamed: "tones-ulaw.aifc", bytes: ImportAudioConverter.fileSize(of: stated)))
         let (statedHelper, _) = try ffmpegHelperStandIn(probe: .write(lying, status: 0))
         do {
             _ = try await ImportAudioConverter.convert(stated, using: converter(ffmpegTool(helper: statedHelper)))
-            XCTFail("a CAF that lasts 3 seconds of a stated 100 must fail its check")
+            XCTFail("an AIFF-C file that lasts 3 seconds of a stated 100 must fail its check")
         } catch {
-            guard case .checkFailed(fileName: "tones-pcm.caf", let reason)? = error as? ImportAudioConverter.Failure else {
+            guard case .checkFailed(fileName: "tones-ulaw.aifc", let reason)? = error as? ImportAudioConverter.Failure else {
                 return XCTFail("\(error)")
             }
             XCTAssertTrue(reason.contains("not 100.0"), reason)
         }
-        XCTAssertEqual(namesOfFiles(in: stated.deletingLastPathComponent()), ["tones-pcm.caf"])
+        XCTAssertEqual(namesOfFiles(in: stated.deletingLastPathComponent()), ["tones-ulaw.aifc"])
     }
 
     // MARK: - Sound Only a Mac Decodes

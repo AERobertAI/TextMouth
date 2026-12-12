@@ -182,6 +182,27 @@ enum FFmpegAudioConverter {
             guard self == .afconvert, let duration, duration > 0 else { return nil }
             return Double(bytes) * 8 / duration
         }
+
+        /// The length the file at `source`, read as `container`, states:
+        /// the length its converted file is held to, and its limits and its
+        /// AAC's bit rate follow. `reported` is FFmpeg's.
+        ///
+        /// Afconvert's recipe takes a CAF file's from the file's own chunks
+        /// (`CAFMarkerReader`: its packet table's valid frames, or its
+        /// audio's bytes for packets of one size, over the sample rate its
+        /// `desc` chunk states), which is the length afinfo gives the Mac.
+        /// FFmpeg's is not that for HE-AAC: the packet table counts frames at
+        /// the rate the `desc` chunk states, half the rate the sound decodes
+        /// at, and FFmpeg counts them at the decoded rate, so it states half
+        /// the length (measured on December 12, 2026 with FFmpeg 7.1.1's
+        /// ffprobe: 1.6 seconds for a 3-second HE-AAC file afconvert wrote,
+        /// whose converted file would then fail its check). Every other file,
+        /// and a CAF whose chunks state no length, keeps FFmpeg's.
+        func statedLength(of source: URL, as container: FFmpegContainer, reported: TimeInterval?) -> TimeInterval? {
+            guard self == .afconvert, container == .caf,
+                  let own = CAFMarkerReader.read(at: source)?.duration, own > 0 else { return reported }
+            return own
+        }
     }
 
     /// The chapters the Mac's conversion keeps of the file at `source`, read
@@ -747,7 +768,9 @@ enum FFmpegAudioConverter {
     /// (FMT55). A container that states no length of its own
     /// (`FFmpegContainer.statesItsLength`: a raw AC-3, MPEG audio, AAC, or
     /// AMR stream) has FFmpeg's estimate for its limits and its plan, and the
-    /// converted file is measured, not held to the estimate. A file of such
+    /// converted file is measured, not held to the estimate; a CAF file is
+    /// held to the length its own chunks state, as on the Mac
+    /// (`Recipe.statedLength(of:as:reported:)`). A file of such
     /// a format whose sound is in a codec FFmpeg does not decode, and Apple's
     /// converter does, is refused on the iPhone with the next step
     /// (`PhoneImportRefusal.undecodedSound`).
@@ -783,7 +806,8 @@ enum FFmpegAudioConverter {
         let bytesBefore = ImportAudioConverter.fileSize(of: source)
         // A length the file's size cannot hold is no length (as afinfo's is
         // not): the limits and the check then go by what is measured.
-        let stated = believedDuration(report.duration, ofFileNamed: name, bytes: bytesBefore)
+        let stated = believedDuration(
+            recipe.statedLength(of: source, as: container, reported: report.duration), ofFileNamed: name, bytes: bytesBefore)
         let sizeAverage = recipe.sizeAverage(bytes: bytesBefore, duration: stated)
         let planned = try plan(for: report, fileName: name, sizeAverage: sizeAverage)
         let duration = stated ?? assumedDuration(ofBytes: bytesBefore)
