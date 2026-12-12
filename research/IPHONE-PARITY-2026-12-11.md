@@ -16,7 +16,7 @@ Three branches change this tonight and are not counted as done: `fmt63d4` (FMT63
 
 ## Counts
 
-47 gaps: 12 platform, 0 size, 2 the user's decision, and 33 not built yet, of which 5 are the spec's choices awaiting an answer, 1 (FMT63) is being built tonight, and 1 (46) is unverified.
+48 gaps: 12 platform, 0 size, 2 the user's decision, and 34 not built yet, of which 5 are the spec's choices awaiting an answer, 1 (FMT63) is being built tonight, and 1 (46) is unverified.
 Each gap is one entry below, numbered for the list at the end.
 
 ## Formats (`docs/user/formats-list.md`)
@@ -244,6 +244,10 @@ Everything else these versions added is on both apps; the iPhone's own items (0.
     iPhone: none of the three; `AudioFilterPresetsView` opens only from the Mac's Storage settings.
     Not built yet.
     Issue: none.
+48. **Convert transcript to and Convert headings to** in the Export sheet: a transcript as WebVTT, SubRip, or another form, and an audiobook's headings as a CUE sheet or Audacity labels.
+    iPhone: neither row; its Convert to choices are Markdown, HTML, RTF, EPUB, BRF, and PEF (`docs/user/exporting-on-iphone.md`).
+    Not built yet: the writers are shared code (`TimedTextWriters`, `ChapterListWriters`).
+    Issue: none; FR31, the iPhone's export, does not name them.
 
 ## Not gaps
 
@@ -296,6 +300,7 @@ Each estimate is mine, in lines of Swift with tests and the 24 languages' lines,
 16. Keyboard shortcuts on a hardware keyboard (36): about 1,000, unless question 5 below takes it off this list.
 17. Playlists and CUE sheets chosen with their files (46): about 150, once a phone shows the gap.
 18. The Audio Editing settings (47): about 200.
+19. Convert transcript to and Convert headings to on the iPhone (48): about 150.
 
 ## Questions for the user
 
