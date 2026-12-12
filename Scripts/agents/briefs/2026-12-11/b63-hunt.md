@@ -1,7 +1,7 @@
 # b63hunt (Opus): find why B63's guard failed twice on GitHub, and fix the cause
 
 Slug: `b63hunt`. Issue: B63 (reopened December 12, assigned to you).
-**Your branch:** `git switch -c fix/b63-github-stall <<MAIN>>` (main after this morning's merges).
+**Your branch:** `git switch -c fix/b63-github-stall 633551eeb` (main after this morning's merges).
 
 ## What happened
 
