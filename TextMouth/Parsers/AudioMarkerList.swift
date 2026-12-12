@@ -10,10 +10,12 @@ import TextMouthBase
 /// when AVFoundation finds none (`FileChapterReaders`), and the audio editor
 /// writes its chapters into it once a WAVE, AIFF, or CAF render is written.
 ///
-/// Only files a reader may open are opened (`AudioFormatExtensions.isNeverDecodedInApp`):
-/// WAVE and AIFF, which TextMouth plays as they are, and TextMouth's own CAF
-/// files. A CAF from outside is converted at import, and its markers reach
-/// the converted file through `afinfo`, in a child process
+/// Only files a reader may open are opened with Core Audio
+/// (`AudioFormatExtensions.isNeverDecodedInApp`): WAVE and AIFF, which
+/// TextMouth plays as they are. A CAF is read from its own bytes, as any
+/// CAF may be (`CAFMarkerReader`, DR29), and written to only when it is
+/// TextMouth's own; a CAF from outside is converted at import, and its
+/// markers reach the converted file through `afinfo`, in a child process
 /// (`AudioFileInfo.markers`). Opening a file for its markers reads its
 /// chunks, not its samples: no decoder runs.
 package enum AudioMarkerList {
@@ -45,17 +47,28 @@ package enum AudioMarkerList {
     /// by hand takes (`NeroChapterReader.Chapter`). Empty when the file has no
     /// markers or cannot be read.
     package static func chapters(at url: URL) -> [NeroChapterReader.Chapter] {
-        guard let read = read(at: url), read.sampleRate > 0 else { return [] }
-        return read.markers.map { NeroChapterReader.Chapter(title: $0.name, start: $0.frame / read.sampleRate) }
+        guard let read = read(at: url) else { return [] }
+        return chapters(of: read.markers, sampleRate: read.sampleRate)
+    }
+
+    /// The chapters `markers` mark in audio of `sampleRate` frames a second,
+    /// as `chapters(at:)` makes them; none for a rate that isn't above zero.
+    package static func chapters(of markers: [Marker], sampleRate: Double) -> [NeroChapterReader.Chapter] {
+        guard sampleRate > 0 else { return [] }
+        return markers.map { NeroChapterReader.Chapter(title: $0.name, start: $0.frame / sampleRate) }
     }
 
     /// The markers of the file at `url`, in the file's order, with its sample
     /// rate, which their frames count in; nil for a file this helper never
-    /// opens, or one Core Audio cannot open.
+    /// opens, or one Core Audio cannot open. A CAF is read from its own
+    /// bytes (`CAFMarkerReader`), which is nil for one that is damaged.
     package static func read(at url: URL) -> (markers: [Marker], sampleRate: Double)? {
+        if CAFMarkerReader.mayHold(url) {
+            return CAFMarkerReader.read(at: url).map { ($0.markers, $0.sampleRate) }
+        }
         guard mayHoldMarkers(url), !AudioFormatExtensions.isNeverDecodedInApp(url) else { return nil }
         var file: AudioFileID?
-        let status = AudioFileOpenURL(url as CFURL, .readPermission, 0, &file) // lint-ok: refused above unless WAVE, AIFF, or TextMouth's own CAF, and never Ogg
+        let status = AudioFileOpenURL(url as CFURL, .readPermission, 0, &file) // lint-ok: refused above unless WAVE or AIFF, and never Ogg
         guard status == noErr, let file else { return nil }
         defer { AudioFileClose(file) }
         guard let sampleRate = sampleRate(of: file) else { return nil }
