@@ -110,7 +110,7 @@ Everything else these versions added is on both apps; the iPhone's own items (0.
     Issue: FU08.
 17. **Edit Interface Text…** (0.5.10, your own words for the interface).
     Mac: opens interface_text.json in your text editor and uses your lines.
-    iPhone: Export Interface Text… only, so no line of your own applies.
+    iPhone: Export Interface Text… only; it reads interface_text.json from its own data folder, which the Files app doesn't show and no sync code names, so no line of your own reaches it.
     Not built yet: the Mac's round trip through another app has no iOS equal, so the iPhone needs an editor or an import of the file.
     Issue: none.
 18. **Import Rules… and Export Rules…** (0.5.0, pronunciation lexicons), with the Text tab's rules and repeated symbols.
