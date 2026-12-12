@@ -13,14 +13,14 @@ final class PhoneSettingsModelTests: XCTestCase {
     /// The screen's headings are the spec's, in its order as the outside
     /// reviews left it: Navigation in Skip Controls' place, Reading, new,
     /// after Sleep Timer, Audiobooks (FR74) after End of Book, and Feeds
-    /// (FR53, phase F2) after Pictures.
+    /// (FR53, phase F2) after Transcription (FU54), which follows Pictures.
     func testTheSectionsAreInTheSpecsOrderAndWords() {
         XCTAssertEqual(
             PhoneSettingsSection.allCases.map(\.title),
             [
                 "Voice", "Navigation", "Rewind on Resume", "Punctuation Pauses", "End of Book", "Audiobooks", "Sleep Timer",
-                "Reading", "Braille", "Times", "Pages", "Pictures", "Feeds", "Removal Behavior", "Statistics", "Interface Language",
-                "About", "Sync",
+                "Reading", "Braille", "Times", "Pages", "Pictures", "Transcription", "Feeds", "Removal Behavior", "Statistics",
+                "Interface Language", "About", "Sync",
             ]
         )
     }

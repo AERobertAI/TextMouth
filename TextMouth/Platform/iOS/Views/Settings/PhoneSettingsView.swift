@@ -232,6 +232,9 @@ struct PhoneSettingsView: View {
             }
             choiceRow(.brailleFileCode, value: PhoneSettingsModel.brailleFileCodeName(settings.brailleFileCode))
             switchRow(.guessBrailleTable, isOn: noted($settings.guessesBrailleTable))
+        case .transcription:
+            // Its own view, as Sync is: the language list, the model's state, and the download are its own, and so is the focus they return.
+            PhoneTranscriptionSettingsSection(settings: settings)
         case .removalBehavior:
             switchRow(.confirmBeforeRemoving, isOn: confirmsBeforeRemoving)
         case .statistics:

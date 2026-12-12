@@ -13,12 +13,13 @@ final class PhoneFeedSettingsTests: XCTestCase {
     // MARK: - The Section and Its Rows
 
     /// The section is called what the Mac's tab is, and stands after
-    /// Pictures and before Removal Behavior.
-    func testTheSectionIsFeedsAfterPictures() throws {
+    /// Transcription (FU54), which follows Pictures, and before Removal
+    /// Behavior.
+    func testTheSectionIsFeedsAfterTranscription() throws {
         let sections = PhoneSettingsSection.allCases
         let feeds = try XCTUnwrap(sections.firstIndex(of: .feeds))
         XCTAssertEqual(PhoneSettingsSection.feeds.title, "Feeds")
-        XCTAssertEqual(sections[feeds - 1], .pictures)
+        XCTAssertEqual(sections[feeds - 1], .transcription)
         XCTAssertEqual(sections[feeds + 1], .removalBehavior)
     }
 

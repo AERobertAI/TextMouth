@@ -36,6 +36,8 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
     /// Which descriptions of pictures are spoken, and the instructions to
     /// the language model that describes them, after Pages as on the Mac.
     case pictures
+    /// The language of the speech model and its download, the Mac's Transcription group (FU54).
+    case transcription
     /// How feeds refresh and what they download (FR53, phase F2), the Mac's
     /// Feeds tab, with the iPhone's own "Download on cellular".
     case feeds
@@ -64,6 +66,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
         case .feeds: return FeedSettingsWording.tabTitle
         case .reading: return PhoneSettingsWording.readingSection
         case .braille: return BrailleSettingsWording.sectionHeader
+        case .transcription: return TranscriptionWording.settingsSection
         case .removalBehavior: return Words.removalBehavior.title
         case .statistics: return PhoneSettingsWording.statisticsSection
         case .interfaceLanguage: return InterfaceLanguagePickerWording.title

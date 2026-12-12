@@ -72,7 +72,7 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
 ## Settings for feeds
 <!-- id: iphone-feeds-settings; keys: Feeds section, Download on cellular, Refresh feeds every, List and download, How many of the newest, Delete downloads after playing; src: TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneSettingsWording.swift, TextMouth/Phone/PhoneDefaults.swift; status: incomplete; issues: FR53 -->
 
-Settings has a Feeds section, after Pictures, with the Mac's settings in the Mac's words ([Feed settings](feed-listening-and-settings.md)), in this order:
+Settings has a Feeds section, after Transcription, with the Mac's settings in the Mac's words ([Feed settings](feed-listening-and-settings.md)), in this order:
 - "Refresh every feed when TextMouth opens", a switch;
 - "Refresh feeds every", a number of hours you swipe up or down to change, whose hint is "iOS refreshes no sooner than this, when it allows.", then the switch "Only at launch and when I ask", which dims the hours;
 - "List and download", a row that says the choice in force and opens the Mac's three choices, then "How many of the newest", dimmed while downloads are by hand;
