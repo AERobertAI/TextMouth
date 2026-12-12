@@ -60,9 +60,10 @@ final class AppleConvertedImportTests: XCTestCase {
     /// Every sample, and what it becomes: Ogg holding Vorbis, Opus, and FLAC
     /// (Apple Lossless), and Vorbis with tags and chapters; raw AC-3 and
     /// Enhanced AC-3; MP2; AMR alone and in 3GPP; AAC in 3GPP; AU; AIFF-C
-    /// with IMA ADPCM and with mu-law; CAF with PCM, Apple Lossless, and
-    /// Opus; and Wave64. Each is mono. The lengths are afinfo's, read on
-    /// December 12, 2026 (macOS 27.2).
+    /// with IMA ADPCM and with mu-law; CAF with PCM, Apple Lossless, Opus,
+    /// IMA ADPCM, and iLBC (the last two with afconvert's packet table, which
+    /// FFmpeg reads through a copy); and Wave64. Each is mono. The lengths
+    /// are afinfo's, read on December 12, 2026 (macOS 27.2).
     private var expectations: [Expected] {
         [
             Expected(sample: "audio/ogg-vorbis-tone.ogg", codec: "aac", sampleRate: 22_050, seconds: 2),
@@ -82,6 +83,8 @@ final class AppleConvertedImportTests: XCTestCase {
             Expected(sample: "format-samples/caf/tones-pcm.caf", codec: "alac", sampleRate: 22_050, seconds: 3, bits: 16),
             Expected(sample: "format-samples/caf/tones-alac.caf", codec: "alac", sampleRate: 22_050, seconds: 3, bits: 16),
             Expected(sample: "format-samples/caf/tones-opus.caf", codec: "aac", sampleRate: opusInCAFRate, seconds: 3),
+            Expected(sample: "format-samples/caf/tones-ima4.caf", codec: "aac", sampleRate: 22_050, seconds: 3),
+            Expected(sample: "format-samples/caf/tones-ilbc.caf", codec: "aac", sampleRate: 8_000, seconds: 3),
             Expected(sample: "format-samples/w64/tones.w64", codec: "alac", sampleRate: 22_050, seconds: 3.000091, bits: 16),
         ]
     }

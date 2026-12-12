@@ -90,6 +90,12 @@ enum ImportAudioConverter {
     /// orphaned-converter sweep find it as they find the .m4a.
     static let downmixSuffix = ".audio-downmix.caf"
 
+    /// What ends the hidden name of the copy of a CAF file the iPhone's
+    /// FFmpeg reads in its place (`readableCopyURL(beside:)`,
+    /// `FFmpegAudioConverter.readableCopy(of:as:)`), a suffix of its own so
+    /// that `isTemporaryName(_:)` knows it.
+    static let readableCopySuffix = ".audio-readable.caf"
+
     /// The free space a downmix leaves on the volume beyond its stereo PCM
     /// file: 512 MB, for the .m4a written next and for the rest of the
     /// system (`downmixBytesNeeded(duration:target:)`).
@@ -830,6 +836,14 @@ enum ImportAudioConverter {
             .appendingPathComponent(".\(UUID().uuidString)\(downmixSuffix)")
     }
 
+    /// The hidden name of the copy of `source` that FFmpeg reads in its
+    /// place: ".<UUID>.audio-readable.caf", beside `source`, on its volume,
+    /// where the copy is a clone.
+    static func readableCopyURL(beside source: URL) -> URL {
+        source.deletingLastPathComponent()
+            .appendingPathComponent(".\(UUID().uuidString)\(readableCopySuffix)")
+    }
+
     /// Converts `source`, a file the import converts, to AAC or Apple
     /// Lossless (`target(for:bytes:)`) in an .m4a file beside it,
     /// under a hidden temporary name, and checks the result: it must play,
@@ -1290,13 +1304,13 @@ enum ImportAudioConverter {
 
     /// Whether `name` is a hidden temporary name of a conversion: it starts
     /// with ".", ends with one of the suffixes (`temporarySuffix`,
-    /// `legacyTemporarySuffix`, `downmixSuffix`), and has something before
-    /// the suffix.
+    /// `legacyTemporarySuffix`, `downmixSuffix`, `readableCopySuffix`), and
+    /// has something before the suffix.
     static func isTemporaryName(_ name: String) -> Bool {
         guard name.hasPrefix(".") else { return false }
         // Each suffix starts with ".", so a name equal to one would pass the
         // first two tests with nothing in front.
-        return [temporarySuffix, legacyTemporarySuffix, downmixSuffix].contains { suffix in
+        return [temporarySuffix, legacyTemporarySuffix, downmixSuffix, readableCopySuffix].contains { suffix in
             name.hasSuffix(suffix) && name.count > suffix.count
         }
     }

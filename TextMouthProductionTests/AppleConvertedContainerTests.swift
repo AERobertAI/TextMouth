@@ -23,7 +23,8 @@ final class AppleConvertedContainerTests: XCTestCase {
         ("format-samples/au/tones.au", .au),
         ("format-samples/aifc/tones-ima4.aifc", .aiff), ("format-samples/aifc/tones-ulaw.aifc", .aiff),
         ("format-samples/caf/tones-pcm.caf", .caf), ("format-samples/caf/tones-alac.caf", .caf),
-        ("format-samples/caf/tones-opus.caf", .caf), ("format-samples/w64/tones.w64", .wave64),
+        ("format-samples/caf/tones-opus.caf", .caf), ("format-samples/caf/tones-ima4.caf", .caf),
+        ("format-samples/caf/tones-ilbc.caf", .caf), ("format-samples/w64/tones.w64", .wave64),
     ]
 
     /// The containers of this group, in the order the type declares them.
@@ -240,6 +241,74 @@ final class AppleConvertedContainerTests: XCTestCase {
         let unstated = try AppleConvertedSamples.heAACShapedCAF(in: try makeSandboxDirectory("apple-converted-unstated"), withPacketTable: false)
         XCTAssertEqual(afconvert.statedLength(of: unstated, as: .caf, reported: 1.5), 1.5)
         XCTAssertNil(afconvert.statedLength(of: unstated, as: .caf, reported: nil))
+    }
+
+    // MARK: - The Copy FFmpeg Reads
+
+    /// An afconvert CAF of IMA4 or of iLBC, whose packet table states no
+    /// packets, which FFmpeg's CAF demuxer refuses, is read through a copy
+    /// beside it, under a hidden temporary name the leftover sweep knows,
+    /// that differs from it only in the table stating the packets its data
+    /// holds (1,034 and 151, afinfo's counts). The source is untouched. A
+    /// CAF whose packets vary in size, one with no packet table, and a file
+    /// of any other container are read as they are (fmt55check's finding:
+    /// before, the iPhone refused both samples as damaged).
+    func testACAFWhoseTableStatesNoPacketsIsReadThroughACopy() throws {
+        let folder = try makeSandboxDirectory("apple-converted-readable")
+        for (sample, packets) in [("format-samples/caf/tones-ima4.caf", Int64(1_034)), ("format-samples/caf/tones-ilbc.caf", 151)] {
+            let source = folder.appendingPathComponent((sample as NSString).lastPathComponent)
+            try FileManager.default.copyItem(at: try requireFile(sample), to: source)
+            let before = try Data(contentsOf: source)
+            let count = try XCTUnwrap(CAFMarkerReader.read(at: source)?.unstatedPacketCount, sample)
+            XCTAssertEqual(count.packets, packets, sample)
+
+            let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
+            XCTAssertEqual(copy.deletingLastPathComponent().path, source.deletingLastPathComponent().path, sample)
+            XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), sample)
+            var wanted = before
+            let at = Int(count.offset)
+            wanted.replaceSubrange(at..<at + 8, with: withUnsafeBytes(of: packets.bigEndian) { Data($0) })
+            XCTAssertEqual(try Data(contentsOf: copy), wanted, sample)
+            XCTAssertNil(CAFMarkerReader.read(at: copy)?.unstatedPacketCount, sample)
+            XCTAssertEqual(try Data(contentsOf: source), before, "\(sample): the source was changed")
+            // A copy an interrupted conversion left is removed as its other files are.
+            ImportAudioConverter.removeLeftovers(in: folder)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), sample)
+        }
+        XCTAssertEqual(namesOfFiles(in: folder), ["tones-ilbc.caf", "tones-ima4.caf"])
+
+        let asTheyAre: [(sample: String, container: FFmpegContainer)] = [
+            ("format-samples/caf/tones-alac.caf", .caf), ("format-samples/caf/tones-pcm.caf", .caf),
+            ("format-samples/caf/tones-opus.caf", .caf), ("format-samples/aifc/tones-ima4.aifc", .aiff),
+        ]
+        for entry in asTheyAre {
+            let name = (entry.sample as NSString).lastPathComponent
+            let alone = try makeSandboxDirectory("apple-converted-as-it-is").appendingPathComponent(name)
+            try FileManager.default.copyItem(at: try requireFile(entry.sample), to: alone)
+            XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: alone, as: entry.container), entry.sample)
+            XCTAssertEqual(namesOfFiles(in: alone.deletingLastPathComponent()), [name], entry.sample)
+        }
+        XCTAssertFalse(ImportAudioConverter.isTemporaryName(ImportAudioConverter.readableCopySuffix))
+        XCTAssertFalse(ImportAudioConverter.isTemporaryName("Talk\(ImportAudioConverter.readableCopySuffix)"))
+    }
+
+    /// When the copy can't be written, the file is refused as one that could
+    /// not be read for converting, and nothing is left beside it.
+    func testACopyThatCannotBeWrittenRefusesTheFile() throws {
+        try XCTSkipIf(getuid() == 0, "the superuser can write where permissions forbid")
+        let locked = try makeSandboxDirectory("apple-converted-locked")
+        let source = locked.appendingPathComponent("tones-ima4.caf")
+        try FileManager.default.copyItem(at: try requireFile("format-samples/caf/tones-ima4.caf"), to: source)
+        // Read and search only. The permission is restored before the sandbox folder is removed.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path) }
+
+        XCTAssertThrowsError(try FFmpegAudioConverter.readableCopy(of: source, as: .caf)) { error in
+            guard case .unreadable(fileName: "tones-ima4.caf")? = error as? ImportAudioConverter.Failure else {
+                return XCTFail("refused for \(error), not as unreadable")
+            }
+        }
+        XCTAssertEqual(namesOfFiles(in: locked), ["tones-ima4.caf"])
     }
 
     // MARK: - The Chapters the Mac Keeps
