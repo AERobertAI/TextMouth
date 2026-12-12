@@ -244,6 +244,7 @@ final class PhoneSpeechModelDownloadTests: XCTestCase {
         let shown = await eventually { model.state == .downloading(0.1) }
         XCTAssertTrue(shown, "the download never showed its share")
         model.download()
+        XCTAssertEqual(model.state, .downloading(0.1), "a second press started the download's line again")
         let requested = await installer.requested
         XCTAssertEqual(requested, ["en-US"], "a second press asked for a second download")
         model.cancelDownload()
