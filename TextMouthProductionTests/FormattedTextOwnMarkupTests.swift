@@ -13,9 +13,10 @@ import XCTest
 /// named; speech is painted on the document's own words; a spoken word the
 /// book's style hides is shown; the book's style can be turned off; a link
 /// within the book moves the view and Go Back returns; nothing loads but
-/// the book's own files; and a chapter that does not line up, is too long,
-/// or has no document is shown as TextMouth writes it. Nothing speaks, and
-/// no link opens anything.
+/// the book's own files; a chapter that does not line up, is too long, or
+/// has no document is shown as TextMouth writes it; and a document several
+/// chapters share shows each its own part. Nothing speaks, and no link
+/// opens anything.
 @MainActor
 final class FormattedTextOwnMarkupTests: XCTestCase {
     private typealias Fixtures = FormattedOwnBookFixtures
@@ -430,5 +431,60 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertTrue(host.coordinator.isReady)
         let state = await host.coordinator.scriptState(full: true)
         XCTAssertEqual((state["tags"] as? [String])?.first, "h1")
+    }
+
+    // MARK: - A Book Kept as a Folder
+
+    /// A host showing a DAISY 2.02 book kept as a folder, whose one content
+    /// document, content.html, is `content`, and which the reader holds as
+    /// `chapters`.
+    private func makeFolderBook(content: String, chapters: [Chapter]) throws -> FormattedTextHost {
+        let book = try makeSandboxDirectory("OwnFolder")
+        try Data("<html><body><h1>Contents</h1></body></html>".utf8).write(to: book.appendingPathComponent("ncc.html"))
+        try Data(content.utf8).write(to: book.appendingPathComponent("content.html"))
+        let files = FormattedBookFiles(
+            source: FormattedBookSource(kind: .daisy, fileURL: book),
+            maps: FormattedDocumentMapCache(folder: try makeSandboxDirectory("OwnFolderMaps"))
+        )
+        let host = FormattedTextHost(chapters: chapters)
+        let count = chapters.count
+        host.coordinator.reader?.ownMarkup = FormattedTextCoordinator.OwnMarkup(files: files, chapterCount: { count })
+        return host
+    }
+
+    /// A DAISY 2.02 book kept as a folder whose one content document holds
+    /// all three chapters, which share nearly every word: the last chapter
+    /// lines up with its own part of the document alone, the page shows
+    /// only that part, and speech is painted there.
+    func testAChapterOfASharedDocumentShowsItsOwnPartAlone() async throws {
+        let paragraph = "The tide came in and the boats rose with it, as they did every evening."
+        let names = ["one", "two", "three"]
+        let parts = names.map { "<h1>Part \($0)</h1><p>\(paragraph)</p><p>\(paragraph)</p>" }
+        let chapters = names.map { Chapter(title: "Part \($0)", text: "Part \($0)\n\n\(paragraph)\n\n\(paragraph)") }
+        let host = try makeFolderBook(content: "<html><body>\(parts.joined())</body></html>", chapters: chapters)
+        defer { host.takeDown() }
+        guard await host.load(place(0, chapter: 2)) else { return }
+
+        XCTAssertEqual(
+            host.coordinator.ownPage,
+            FormattedTextCoordinator.OwnPage(path: "content.html", isShared: true, usesBookStyle: true)
+        )
+        let alignment = try XCTUnwrap(host.coordinator.alignment)
+        XCTAssertTrue(alignment.isGood, "\(alignment.spanWordCount) words in the span of \(alignment.chapterWordCount)")
+        XCTAssertEqual(alignment.spanWordCount, alignment.chapterWordCount, "the stretch reached other chapters")
+        let visible = await answer(host, """
+        return Array.from(document.querySelectorAll('h1, p'))
+          .map((element) => getComputedStyle(element).display === 'none' ? '-' : element.localName).join(' ');
+        """)
+        XCTAssertEqual(visible, "- - - - - - h1 p p", "the page shows more than the chapter's part")
+
+        // The first "boats" of the chapter is in its first paragraph, the
+        // document's eighth block.
+        host.coordinator.show(place(offset(of: "boats", in: chapters[2].text), chapter: 2))
+        let current = await answer(host, """
+        const blocks = Array.from(document.querySelectorAll('h1, p'));
+        return Array.from(document.querySelectorAll('[aria-current]')).map((e) => blocks.indexOf(e)).join(',');
+        """)
+        XCTAssertEqual(current, "7")
     }
 }

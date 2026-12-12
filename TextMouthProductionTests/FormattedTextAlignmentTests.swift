@@ -168,6 +168,39 @@ final class FormattedTextAlignmentTests: XCTestCase {
         XCTAssertFalse(diluted.isGood)
     }
 
+    /// A document every chapter was read from, whose chapters share their
+    /// common words, as a novel's do: lined up alone, a later chapter's
+    /// words pair with the same words of the chapters before it (the diff
+    /// pairs a word as early as it can), so its stretch runs back to the
+    /// document's start; lined up with every chapter, each finds its own
+    /// block and nothing else.
+    func testAChapterOfASharedDocumentLinesUpWithItsOwnStretch() {
+        // Six chapters, a block each: five sentences of the same common
+        // words, each with one word of the chapter's own.
+        let common = "the rain fell on a quiet harbour and nobody spoke of it"
+        let chapters = (1...6).map { chapter in
+            (1...5).map { sentence in "\(common) \(word("only", 10 * chapter + sentence)) \(common)." }
+                .joined(separator: " ")
+        }
+        let page = makePage(chapters.enumerated().map { ($1, $0) })
+        let starts = Alignment.pageText(of: page).starts
+
+        let alone = Alignment.align(chapter: chapters[3], page: page)
+        XCTAssertGreaterThan(alone.spanWordCount, alone.chapterWordCount)
+        XCTAssertFalse(alone.isGood, "a chapter lined up alone stretched back over the chapters before it")
+        for (index, chapter) in chapters.enumerated() {
+            let result = Alignment.align(chapter: index, of: chapters, page: page)
+            XCTAssertTrue(result.isGood, "chapter \(index)")
+            XCTAssertEqual(result.alignedWordCount, result.chapterWordCount, "chapter \(index)")
+            XCTAssertEqual(result.spanWordCount, result.chapterWordCount, "chapter \(index)")
+            // Its own block alone, from its first word to its last.
+            XCTAssertEqual(result.blockMap, [index, 0, chapter.utf16.count - 1], "chapter \(index)")
+            XCTAssertEqual(result.words.dropFirst(2).first, starts[index], "chapter \(index)")
+        }
+        // An index no chapter has lines up with nothing.
+        XCTAssertEqual(Alignment.align(chapter: 6, of: chapters, page: page), Alignment.Result())
+    }
+
     /// A page whose lists differ in length, an empty page, and an empty
     /// chapter line up with nothing and never trap.
     func testDegenerateInputsLineUpWithNothing() {

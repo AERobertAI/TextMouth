@@ -115,22 +115,54 @@ enum FormattedTextAlignment {
         return (text, starts)
     }
 
-    /// Lines `chapter`, a chapter's reading text, up with `page`.
-    ///
-    /// The work is linear in the two texts but for the diff's small
-    /// stretches, and runs off the main actor
-    /// (`FormattedTextCoordinator`). A page whose two lists differ in
-    /// length lines up with nothing.
+    /// Lines `chapter`, a chapter's reading text, up with `page`, a
+    /// document no other chapter was read from.
     static func align(chapter: String, page: Page) -> Result {
+        align(chapter: 0, of: [chapter], page: page)
+    }
+
+    /// Lines chapter `index` of `chapters` up with `page`, the document
+    /// every one of `chapters` was read from, in order (a DAISY 2.02 book's
+    /// only content document): all their words line up with the page at
+    /// once, end to end, and the result is chapter `index`'s alone.
+    ///
+    /// Lined up alone, a chapter whose document also holds the chapters
+    /// before it would pair its common words ("the", "and", "said") with
+    /// theirs, since the diff pairs a word as early as it can: its stretch
+    /// of the page would run back toward the document's start, so it would
+    /// be refused by the span score or, just above the floor, shown with
+    /// chapters that are not its own. (Ten chapters of Pride and Prejudice
+    /// in one document, lined up one at a time: eight were refused, and
+    /// the third kept its stretch from the second chapter's start.) Lined
+    /// up together, each chapter's words find their own stretch.
+    ///
+    /// The work is linear in the texts but for the diff's small stretches,
+    /// and runs off the main actor (`FormattedTextCoordinator`). A page
+    /// whose two lists differ in length, or an index none of `chapters`
+    /// has, lines up with nothing.
+    static func align(chapter index: Int, of chapters: [String], page: Page) -> Result {
         var result = Result()
-        guard page.texts.count == page.blocks.count else { return result }
+        guard chapters.indices.contains(index), page.texts.count == page.blocks.count else { return result }
         let (text, starts) = pageText(of: page)
-        let chapterWords = FineWords.words(in: chapter)
+        // The shown chapter's words, and the keys of every chapter's words
+        // end to end, with where the shown chapter's begin among them.
+        let chapterWords = FineWords.words(in: chapters[index])
+        var keys: [UInt64] = []
+        var firstKey = 0
+        for (number, reading) in chapters.enumerated() {
+            if number == index {
+                firstKey = keys.count
+                keys += chapterWords.map(\.key)
+            } else {
+                FineWords.forEachWord(in: reading) { _, _, key in keys.append(key) }
+            }
+        }
         let pageWords = FineWords.words(in: text)
         result.pageLength = text.utf16.count
         result.chapterWordCount = chapterWords.count
         result.pageWordCount = pageWords.count
-        let partners = PatienceDiff.alignment(of: chapterWords.map(\.key), in: pageWords.map(\.key)).partners
+        let partners = PatienceDiff.alignment(of: keys, in: pageWords.map(\.key))
+            .partners[firstKey..<(firstKey + chapterWords.count)]
 
         // Each block's stretch of the reading text: from the first of its
         // words that lined up to the last, by the script's number.
@@ -141,8 +173,8 @@ enum FormattedTextAlignment {
         var firstPartner: Int?
         var lastPartner = 0
         result.words.reserveCapacity(4 * chapterWords.count)
-        for (index, partner) in partners.enumerated() where partner >= 0 {
-            let chapterWord = chapterWords[index]
+        for (offset, partner) in partners.enumerated() where partner >= 0 {
+            let chapterWord = chapterWords[offset]
             let pageWord = pageWords[partner]
             result.words += [
                 chapterWord.start, chapterWord.end - chapterWord.start, pageWord.start, pageWord.end - pageWord.start,

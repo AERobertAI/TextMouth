@@ -891,7 +891,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private func prepareOwnPage() {
         guard let ownPage, let shown else { return }
         let generation = generation
-        let text = shownText
+        let (readings, index) = readings(of: ownPage, shown: shown)
         let options: [String: Any] = [
             // A web archive's own pictures and style sheets, by number.
             "base": ownWebFiles?.base ?? "", // l10n: no (script)
@@ -915,13 +915,30 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             let began = Date()
             self.loadTask = Task { [weak self] in
                 let aligned = await Task.detached(priority: .userInitiated) {
-                    FormattedTextAlignment.align(chapter: text, page: page)
+                    FormattedTextAlignment.align(chapter: index, of: readings, page: page)
                 }.value
                 guard let self, generation == self.generation else { return }
                 let milliseconds = Int((Date().timeIntervalSince(began) * 1000).rounded())
                 self.finishOwnPage(aligned, ownPage: ownPage, shown: shown, milliseconds: milliseconds)
             }
         }
+    }
+
+    /// The reading texts `ownPage` is lined up with, and which of them is
+    /// the chapter `shown`: the chapter's own text alone, or, for a document
+    /// every chapter of the book was read from (`FormattedBookFiles
+    /// .Document.isShared`), every chapter's text in order, the shown one
+    /// as it is shown (`FormattedTextAlignment.align(chapter:of:page:)`).
+    private func readings(
+        of ownPage: OwnPage,
+        shown: FormattedTextFollowPolicy.Shown
+    ) -> (readings: [String], index: Int) {
+        let count = reader?.ownMarkup?.chapterCount() ?? 0
+        guard ownPage.isShared, (0..<count).contains(shown.chapterIndex) else { return ([shownText], 0) }
+        let readings = (0..<count).map { index in
+            index == shown.chapterIndex ? shownText : reader?.chapter(index)?.text ?? ""
+        }
+        return (readings, shown.chapterIndex)
     }
 
     /// The own document's words are lined up: a chapter that lined up well
