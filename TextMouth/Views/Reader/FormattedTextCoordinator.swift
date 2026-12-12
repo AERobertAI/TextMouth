@@ -25,6 +25,16 @@ import TextMouthParsers
 /// and opened outside TextMouth (`linkPressed(_:)`, FR78's phase 4). And it
 /// shows a text that is no book's, a feed's notes, with no place to follow
 /// (`showText(_:structure:name:)`).
+///
+/// A chapter of an EPUB, an HTML book, a web archive, or a DAISY 2.02 book
+/// is shown as the book's own document, with its pictures, tables, MathML,
+/// footnote links, and style (phase 5), when the document's words line up
+/// with the chapter's reading text (`FormattedTextAlignment`); otherwise,
+/// and for every other book, as TextMouth writes it. Either way the
+/// reading text, and so what is spoken, is the same: the book's markup is
+/// only shown. A link within the book moves the view and VoiceOver, never
+/// speech, and Go Back returns to the link (`bookLinkPressed`,
+/// `returnToLink()`).
 @MainActor
 final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDelegate {
     /// What the coordinator asks of the reader whose book it shows. A struct
@@ -58,6 +68,45 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// itself, as for a book with a password, shows every chapter
         /// without its structure and reads nothing.
         var structure: (@MainActor (_ index: Int, _ chapter: Chapter) async -> MarkdownStructure?)? = nil
+        /// The book's own documents and files, for a book that has
+        /// documents a web view can show (FR78's phase 5); nil shows every
+        /// chapter as TextMouth writes it.
+        var ownMarkup: OwnMarkup? = nil
+        /// Told, with true, when a link of the page has moved only the
+        /// view, so Go Back returns to the link, and with false when that
+        /// return point is gone.
+        var linkReturnChanged: (_ hasReturn: Bool) -> Void = { _ in }
+    }
+
+    /// How the coordinator reaches a book's own documents (phase 5).
+    struct OwnMarkup {
+        /// The book's documents and files, and which chapter each is of.
+        var files: FormattedBookFiles
+        /// How many chapters the reader holds the book as.
+        var chapterCount: @MainActor () -> Int
+        /// Whether the person has Use the book's style on.
+        var usesBookStyle: @MainActor () -> Bool = { true }
+    }
+
+    /// A book's own document in the view, shown or still loading.
+    struct OwnPage: Equatable, Sendable {
+        /// The document's path inside the book.
+        var path: String
+        /// Whether other chapters were read from the document too: the
+        /// page then shows only this chapter's part.
+        var isShared: Bool
+        /// Whether it was loaded with the book's style.
+        var usesBookStyle: Bool
+    }
+
+    /// Where Go Back returns the view to after a link within the book.
+    struct LinkReturn: Equatable, Sendable {
+        /// The chapter the link is in.
+        var chapterIndex: Int
+        /// The link's number in its page, when the page told it.
+        var link: Int?
+        /// The block focus was on when the link was pressed.
+        var block: Int?
     }
 
     // MARK: State the views read
@@ -213,6 +262,44 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// (`FormattedTextView.takesReturn`).
     var pageTakesReturn: Bool { partButtonHasFocus || linkHasFocus }
 
+    /// The book's own document the view shows or is loading (phase 5); nil
+    /// for a page TextMouth wrote.
+    private(set) var ownPage: OwnPage?
+
+    /// Whether the page in the view is a book's own document in the book's
+    /// own style, set as each page comes in. Its colors are the book's, and
+    /// a book that names none has dark text, in Dark Mode too (WebKit's
+    /// light scheme), so it needs the page's own background behind it: the
+    /// iPhone's view, which lets the box behind it show through every other
+    /// page, is opaque for it (`PhoneFormattedTextView`), as the Mac's
+    /// always is.
+    @Published private(set) var showsBookColors = false
+
+    /// Where the pictures and style sheets of the web archive shown were
+    /// saved from, which its page's script asks the book for by number;
+    /// nil for any other book.
+    private var ownWebFiles: FormattedBookFiles.WebFiles?
+
+    /// How the own document shown lined up with its chapter's reading
+    /// text; nil for a page TextMouth wrote, and until the words are lined
+    /// up.
+    private(set) var alignment: FormattedTextAlignment.Result?
+
+    /// The chapters whose own document was tried and could not be shown,
+    /// each with the reading text it was tried for: such a chapter is
+    /// shown as TextMouth writes it without another try, until its text
+    /// changes. The text shares the chapter's storage.
+    private var ownRefused: [Int: String] = [:]
+
+    /// The link of the own document pressed last, by its number in the
+    /// page, and when: the navigation that follows is that link's
+    /// (`bookLinkPressed`).
+    private var pressedLink: (index: Int, at: Date)?
+
+    /// Where Go Back returns the view to: the link within the book that
+    /// was followed last; nil when the latest jump was no such link.
+    private(set) var linkReturn: LinkReturn?
+
     /// The latest place the reader gave.
     private var place: ReaderSpokenPlace?
 
@@ -255,6 +342,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// person reads on backward from the paragraph before the one they
         /// were on.
         case last
+        /// The place a link within the book names in the page (phase 5),
+        /// or the page's start when it names none.
+        case anchor(String?)
+        /// The link Go Back returns to, by its number in the page, or
+        /// else the block focus was on when it was pressed.
+        case link(Int?, block: Int?)
     }
 
     /// The block the view takes focus on once its page is ready
@@ -296,6 +389,13 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The navigation of the latest load, once it has reached WebKit; nil
     /// from the moment a load begins until then.
     private(set) var navigation: WKNavigation?
+
+    /// Whether the latest load has reached WebKit and its document has not
+    /// yet come in (`webView(_:didCommit:)`): only then may the page's main
+    /// frame go anywhere. A document can ask to go elsewhere with no script
+    /// and no press (a book's `<meta http-equiv="refresh">`); that comes
+    /// once it is in, and is refused.
+    private var awaitsLoad = false
 
     /// Whether the page shown was loaded again after its web content process
     /// ended and has not become ready since. If its process ends again first,
@@ -434,6 +534,20 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             block = chapter.blocks.indices.first
         case .last:
             block = chapter.blocks.indices.last
+        case .anchor(let name):
+            // The place is the page's to find. A page TextMouth wrote has
+            // no such places, and takes focus at its start.
+            guard ownPage == nil else {
+                call("return textmouth.goToAnchor(name)", ["name": name ?? ""]) // l10n: no (script)
+                return
+            }
+            block = chapter.blocks.indices.first
+        case .link(let link, let fallback):
+            if ownPage != nil, let link {
+                call("return textmouth.focusLink(link)", ["link": link]) // l10n: no (script)
+                return
+            }
+            block = fallback.flatMap { chapter.blocks.indices.contains($0) ? $0 : nil } ?? chapter.blocks.indices.first
         }
         guard let block else { return }
         focusBlock(block)
@@ -614,8 +728,17 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// choice it is painted by changed (Highlight each word), at once and
     /// without waiting for the reader's next refresh, which a paused book
     /// may not send.
+    ///
+    /// A book's own document is loaded again when Use the book's style
+    /// changed, whatever has focus: the change is the person's own.
     func settingsChanged() {
-        guard let reader, reader.following() != paintedFollowing else { return }
+        guard let reader else { return }
+        if let ownPage, let shown, let chapter = reader.chapter(shown.chapterIndex),
+           let usesBookStyle = reader.ownMarkup?.usesBookStyle(), usesBookStyle != ownPage.usesBookStyle {
+            load(chapter, index: shown.chapterIndex, window: shown.window)
+            return
+        }
+        guard reader.following() != paintedFollowing else { return }
         follow()
     }
 
@@ -673,15 +796,28 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// the view holds no document (`chapter` is nil) and is not ready, as
     /// while any page loads, so the chapter is never shown plain and then
     /// again with its structure, which would move the text under VoiceOver.
+    ///
+    /// A chapter that has a document of the book's own (`ownMarkup(for:)`)
+    /// loads that document instead (phase 5): it has no page of TextMouth's
+    /// until its words are lined up (`prepareOwnPage()`), and if they do
+    /// not line up, or the document cannot be had, the chapter loads again
+    /// as TextMouth writes it (`refuseOwnPage(why:)`).
     private func load(_ chapter: Chapter, index: Int, window: Range<Int>) {
         let whole = 0..<chapter.text.utf16Length
-        let known = knownStructure(of: chapter, index: index)
+        let own = ownMarkup(for: chapter, index: index, length: whole.count)
+        let known: MarkdownStructure?? = own == nil ? knownStructure(of: chapter, index: index) : nil
         let formatted = known.map { document(of: chapter, index: index, window: window, structure: $0) }
         self.chapter = formatted
+        ownPage = nil
+        alignment = nil
+        pressedLink = nil
         shownText = chapter.text
         shown = FormattedTextFollowPolicy.Shown(
-            // A document's range is its window clamped to the chapter.
-            chapterIndex: index, window: formatted?.range ?? window.clamped(to: whole), textLength: whole.count
+            // A document's range is its window clamped to the chapter; a
+            // book's own document shows the whole chapter.
+            chapterIndex: index,
+            window: own != nil ? whole : formatted?.range ?? window.clamped(to: whole),
+            textLength: whole.count
         )
         problem = nil
         painted = nil
@@ -698,19 +834,40 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         // WebKit: that word is the old page's, not this one's, and the map
         // set up against it would be this page's.
         dropPage()
+        // Only a book's own document may ask for the book's files.
+        schemeHandler.files = own?.files
+        schemeHandler.documentPath = nil
         if let formatted { schemeHandler.document = Data(formatted.html.utf8) }
         let generation = generation
         let ruleList = ruleList
+        let chapterCount = own?.chapterCount() ?? 0
         loadTask = Task { [weak self] in
             let rules = await ruleList()
             guard let self, generation == self.generation else { return }
             // The rules are fixed text, so a list that did not compile is a
             // bug, logged where it is compiled: no page loads without them.
-            guard let rules, let url = FormattedTextLockdown.pageURL else {
+            guard let rules, var url = FormattedTextLockdown.pageURL else {
                 self.cannotShow()
                 return
             }
-            if self.chapter == nil {
+            if let own {
+                // The chapter's own document, by the book's map, which is
+                // read off the main actor.
+                let document = await own.files.document(forChapter: index, of: chapterCount)
+                guard generation == self.generation else { return }
+                guard let document, let address = FormattedBookSource.url(forPath: document.path) else {
+                    self.refuseOwnPage(why: "document") // l10n: no (a log line's word)
+                    return
+                }
+                let webFiles = await own.files.webArchiveFiles()
+                guard generation == self.generation else { return }
+                self.ownWebFiles = webFiles
+                let usesBookStyle = own.usesBookStyle()
+                self.ownPage = OwnPage(path: document.path, isShared: document.isShared, usesBookStyle: usesBookStyle)
+                self.schemeHandler.documentPath = document.path
+                self.schemeHandler.usesBookStyle = usesBookStyle
+                url = address
+            } else if self.chapter == nil {
                 // The structure was not at hand: read it, then write the
                 // page, unless a newer load has taken its place meanwhile.
                 let structure = await self.reader?.structure?(index, chapter)
@@ -724,9 +881,223 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
                 self.contentController.add(rules)
                 self.hasRules = true
             }
+            self.awaitsLoad = true
             self.navigation = self.webView.load(URLRequest(url: url))
         }
     }
+
+    // MARK: - The Book's Own Document (phase 5)
+
+    /// How to reach the own document of `chapter`, the book's chapter
+    /// `index`, whose reading text is `length` units long; nil when the
+    /// chapter is shown as TextMouth writes it: the book has no documents
+    /// to show, the chapter is empty or longer than a page of TextMouth's
+    /// shows at once (`FormattedTextFollowPolicy.maximumWindowLength`, so
+    /// a long chapter keeps its parts), its own document was already tried
+    /// for this text and refused, or a test writes the page itself.
+    private func ownMarkup(for chapter: Chapter, index: Int, length: Int) -> OwnMarkup? {
+        guard write == nil, let own = reader?.ownMarkup, length > 0,
+              length <= FormattedTextFollowPolicy.maximumWindowLength else { return nil }
+        if let refused = ownRefused[index], refused.utf8.elementsEqual(chapter.text.utf8) { return nil }
+        return own
+    }
+
+    /// The loaded own document is readied and its words are lined up with
+    /// the chapter's reading text, off the main actor; the page stays out
+    /// of sight until then (`FormattedTextScript.waitSource`).
+    private func prepareOwnPage() {
+        guard let ownPage, let shown else { return }
+        let generation = generation
+        let (readings, index) = readings(of: ownPage, shown: shown)
+        let options: [String: Any] = [
+            // A web archive's own pictures and style sheets, by number.
+            "base": ownWebFiles?.base ?? "", // l10n: no (script)
+            "resources": ownWebFiles?.addresses ?? [], // l10n: no (script)
+            "style": ownPage.usesBookStyle, // l10n: no (script)
+            "css": FormattedTextScript.ownStyleSheet(usesBookStyle: ownPage.usesBookStyle), // l10n: no (script)
+            "name": labels.contentName, // l10n: no (script)
+            "picture": BookContentWording.pictureName, // l10n: no (script)
+            // The script puts the link's own text where the mark stands.
+            "footnote": BookContentWording.footnoteLink("%@"), // l10n: no (script)
+        ]
+        call("return textmouth.prepare(options)", ["options": options]) { [weak self] result in // l10n: no (script)
+            guard let self, generation == self.generation else { return }
+            guard let answer = (try? result.get()) as? [String: Any],
+                  let texts = answer["texts"] as? [String], // l10n: no (the script's answer)
+                  let blocks = answer["blocks"] as? [Int] else { // l10n: no (the script's answer)
+                self.refuseOwnPage(why: "script") // l10n: no (a log line's word)
+                return
+            }
+            let page = FormattedTextAlignment.Page(texts: texts, blocks: blocks)
+            let began = Date()
+            self.loadTask = Task { [weak self] in
+                let aligned = await Task.detached(priority: .userInitiated) {
+                    FormattedTextAlignment.align(chapter: index, of: readings, page: page)
+                }.value
+                guard let self, generation == self.generation else { return }
+                let milliseconds = Int((Date().timeIntervalSince(began) * 1000).rounded())
+                self.finishOwnPage(aligned, ownPage: ownPage, shown: shown, milliseconds: milliseconds)
+            }
+        }
+    }
+
+    /// The reading texts `ownPage` is lined up with, and which of them is
+    /// the chapter `shown`: the chapter's own text alone, or, for a document
+    /// every chapter of the book was read from (`FormattedBookFiles
+    /// .Document.isShared`), every chapter's text in order, the shown one
+    /// as it is shown (`FormattedTextAlignment.align(chapter:of:page:)`).
+    private func readings(
+        of ownPage: OwnPage,
+        shown: FormattedTextFollowPolicy.Shown
+    ) -> (readings: [String], index: Int) {
+        let count = reader?.ownMarkup?.chapterCount() ?? 0
+        guard ownPage.isShared, (0..<count).contains(shown.chapterIndex) else { return ([shownText], 0) }
+        let readings = (0..<count).map { index in
+            index == shown.chapterIndex ? shownText : reader?.chapter(index)?.text ?? ""
+        }
+        return (readings, shown.chapterIndex)
+    }
+
+    /// The own document's words are lined up: a chapter that lined up well
+    /// gets its map and is followed; one that lined up poorly is shown as
+    /// TextMouth writes it. Either way the score goes to the log.
+    private func finishOwnPage(
+        _ aligned: FormattedTextAlignment.Result,
+        ownPage: OwnPage,
+        shown: FormattedTextFollowPolicy.Shown,
+        milliseconds: Int
+    ) {
+        alignment = aligned
+        DiagnosticLog.event(
+            .playback,
+            "FORMATTED_ALIGNMENT: chapter=\(shown.chapterIndex) aligned=\(aligned.alignedWordCount) "
+                + "words=\(aligned.chapterWordCount) span=\(aligned.spanWordCount) pageWords=\(aligned.pageWordCount) "
+                + "blocks=\(aligned.blocks.count) ms=\(milliseconds) good=\(aligned.isGood)"
+        )
+        guard aligned.isGood else {
+            refuseOwnPage(why: "score") // l10n: no (a log line's word)
+            return
+        }
+        // The page is the book's, so there is no document of TextMouth's:
+        // only the blocks, each with its stretch of the reading text.
+        chapter = FormattedChapter(html: "", blocks: aligned.blocks, range: 0..<shown.textLength)
+        let generation = generation
+        call("return textmouth.setupAligned(words, map, length, trims)", [ // l10n: no (script)
+            "words": aligned.words, "map": aligned.blockMap, // l10n: no (script)
+            "length": aligned.pageLength, "trims": ownPage.isShared, // l10n: no (script)
+        ]) { [weak self] result in
+            guard let self, generation == self.generation else { return }
+            guard ((try? result.get()) as? [String: Any])?["ok"] as? Bool == true else { // l10n: no (the script's answer)
+                self.refuseOwnPage(why: "setup") // l10n: no (a log line's word)
+                return
+            }
+            self.becomeReady()
+            self.settled()
+        }
+    }
+
+    /// The chapter shown cannot be shown as the book's own document, for
+    /// the reason `why` names in the log: it is remembered, so it is not
+    /// tried again for the same text, and loaded as TextMouth writes it.
+    private func refuseOwnPage(why: String) {
+        guard let shown, let chapter = reader?.chapter(shown.chapterIndex) else {
+            cannotShow()
+            return
+        }
+        // Numbers and one fixed word, never the book's words.
+        DiagnosticLog.event(.playback, "FORMATTED_ALIGNMENT: chapter=\(shown.chapterIndex) generated=\(why)")
+        ownRefused[shown.chapterIndex] = chapter.text
+        // A page loaded again after its process ended keeps that mark.
+        let awaitsReady = reloadAwaitsReady
+        load(chapter, index: shown.chapterIndex, window: FormattedTextFollowPolicy.window(in: chapter.text, around: 0))
+        reloadAwaitsReady = awaitsReady
+    }
+
+    /// The page shown is ready: its map held, so it is followed from now.
+    private func becomeReady() {
+        isReady = true
+        reloadAwaitsReady = false
+        follow()
+    }
+
+    // MARK: - Links within the Book (phase 5)
+
+    /// The person pressed a link of the book's own document that goes to
+    /// the file at `path` of the book, at the place `anchor` names there
+    /// (nil for the file's start): a contents page's entry, a footnote's
+    /// number, a cross-reference.
+    ///
+    /// The view and VoiceOver move there; speech does not. (With Play
+    /// from VoiceOver's place on, Play then starts at the paragraph
+    /// VoiceOver landed on, as it does anywhere in formatted text.) The
+    /// link is kept as the place Go Back returns to. The view then holds
+    /// the new place as it holds the person's own scroll.
+    ///
+    /// A place in the document shown is found by the page. Another
+    /// document is shown as the chapter that was read from it; a file
+    /// that is no chapter's (a picture, a document left out of the
+    /// reading order, one shared by several chapters) goes nowhere.
+    func bookLinkPressed(path: String, anchor: String?) {
+        guard isReady, let ownPage, let shown, let files = reader?.ownMarkup?.files else { return }
+        let pressed = pressedLink.flatMap { now().timeIntervalSince($0.at) < 2 ? $0.index : nil }
+        pressedLink = nil
+        let origin = LinkReturn(chapterIndex: shown.chapterIndex, link: pressed, block: focusedBlock)
+        guard path != ownPage.path else {
+            let generation = generation
+            call("return textmouth.goToAnchor(name)", ["name": anchor ?? ""]) { [weak self] result in // l10n: no (script)
+                guard let self, generation == self.generation,
+                      ((try? result.get()) as? [String: Any])?["found"] as? Bool == true else { return } // l10n: no (the script's answer)
+                self.lastScroll = self.now()
+                self.setLinkReturn(origin)
+            }
+            return
+        }
+        let generation = generation
+        let chapterCount = reader?.ownMarkup?.chapterCount() ?? 0
+        Task { [weak self] in
+            let target = await files.chapterIndex(forDocument: path, of: chapterCount)
+            guard let self, generation == self.generation, let target, target != origin.chapterIndex,
+                  let chapter = self.reader?.chapter(target) else { return }
+            self.lastScroll = self.now()
+            self.load(chapter, index: target, window: FormattedTextFollowPolicy.window(in: chapter.text, around: 0))
+            self.setLinkReturn(origin)
+            self.focus(.anchor(anchor))
+        }
+    }
+
+    /// Go Back after a link within the book: brings the view back to the
+    /// link's chapter and puts focus, and so VoiceOver, on the link, or on
+    /// the paragraph focus was on when it was pressed. Speech does not
+    /// move.
+    ///
+    /// - Returns: Whether there was a link to return to.
+    func returnToLink() -> Bool {
+        guard let back = linkReturn else { return false }
+        setLinkReturn(nil)
+        guard let chapter = reader?.chapter(back.chapterIndex) else { return true }
+        lastScroll = now()
+        if shown?.chapterIndex != back.chapterIndex {
+            load(chapter, index: back.chapterIndex, window: FormattedTextFollowPolicy.window(in: chapter.text, around: 0))
+        }
+        focus(.link(back.link, block: back.block))
+        return true
+    }
+
+    /// Forgets the link Go Back would return to: another jump is now the
+    /// latest.
+    func forgetLinkReturn() {
+        setLinkReturn(nil)
+    }
+
+    /// Keeps `link` as the place Go Back returns to, or forgets it with
+    /// nil, and tells the reader.
+    private func setLinkReturn(_ link: LinkReturn?) {
+        guard link != linkReturn else { return }
+        linkReturn = link
+        reader?.linkReturnChanged(link != nil)
+    }
+
+    // MARK: - The Structure and the Document
 
     /// The structure of `chapter`, the book's chapter `index`, when it need
     /// not be read: the one read last, for the same chapter and text
@@ -771,15 +1142,18 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Gives the loaded page its map, and starts following once the page
     /// says every block's length is the map's.
     private func setUp() {
+        // A book's own document is readied and lined up first.
+        guard ownPage == nil else {
+            prepareOwnPage()
+            return
+        }
         guard let chapter else { return }
         let generation = generation
         call("return textmouth.setup(map)", ["map": chapter.scriptMap]) { [weak self] result in // l10n: no (script)
             guard let self, generation == self.generation else { return }
             let answer = (try? result.get()) as? [String: Any]
             if answer?["ok"] as? Bool == true { // l10n: no (the script's answer)
-                self.isReady = true
-                self.reloadAwaitsReady = false
-                self.follow()
+                self.becomeReady()
             } else {
                 // A bug of the writer's or the script's: say so, and paint
                 // nothing rather than paint the wrong words.
@@ -827,6 +1201,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private func dropPage() {
         isReady = false
         navigation = nil
+        awaitsLoad = false
         generation += 1
         loadTask?.cancel()
         loadTask = nil
@@ -899,6 +1274,9 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         case "part": // l10n: no (a message's type)
             // Previous part (-1) or Next part (1).
             showPart(block < 0 ? .previous : .next)
+        case "link": // l10n: no (a message's type)
+            // A link of the book's own document was pressed: its number.
+            pressedLink = (block, now())
         default:
             break
         }
@@ -941,11 +1319,16 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// navigation, so the view never goes anywhere. A link the person
     /// pressed is cancelled like the rest, and its address handed to
     /// `linkPressed(_:)`, which asks about a web link and opens it outside
-    /// TextMouth; anything else the page asks for (there is nothing: its
-    /// scripts never run) is cancelled and forgotten.
+    /// TextMouth; anything else the page asks for is cancelled and
+    /// forgotten. Its scripts never run, but a book's own document can ask
+    /// with none (a `meta` refresh): that comes once the document is in,
+    /// when no load of the coordinator's is awaited (`awaitsLoad`).
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
-        let isOwnLoad = navigationAction.navigationType == .other && navigationAction.targetFrame?.isMainFrame == true
-        if FormattedTextLockdown.allowsNavigation(to: navigationAction.request.url, isOwnLoad: isOwnLoad) { return .allow }
+        let isOwnLoad = awaitsLoad && navigationAction.navigationType == .other
+            && navigationAction.targetFrame?.isMainFrame == true
+        if FormattedTextLockdown.allowsNavigation(
+            to: navigationAction.request.url, isOwnLoad: isOwnLoad, ownDocument: ownPage?.path
+        ) { return .allow }
         if navigationAction.navigationType == .linkActivated { linkPressed(navigationAction.request.url) }
         return .cancel
     }
@@ -960,7 +1343,14 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// double click; with the question off, so is the second click of a
     /// double click on the link just opened. A press after Cancel asks
     /// again, however soon.
+    ///
+    /// A link to a file of the book itself, in a book's own document,
+    /// moves the view within the book (`bookLinkPressed`, phase 5).
     func linkPressed(_ url: URL?) {
+        if let path = FormattedBookSource.bookPath(of: url) {
+            bookLinkPressed(path: path, anchor: FormattedBookSource.fragment(of: url))
+            return
+        }
         guard let link = FormattedTextLinkPolicy.webLink(to: url?.absoluteString), linkQuestion == nil else { return }
         guard !links.asksFirst() else {
             linkQuestion = link
@@ -987,6 +1377,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         linkQuestion = nil
     }
 
+    func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
+        guard isLatest(navigation) else { return }
+        // The latest load's document is in: the page stays on it, and the
+        // view shows its colors from now (`showsBookColors`).
+        awaitsLoad = false
+        let showsBookColors = ownPage?.usesBookStyle == true
+        if showsBookColors != self.showsBookColors { self.showsBookColors = showsBookColors }
+    }
+
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         // Only the latest load's page is set up: an earlier one's map is gone.
         guard isLatest(navigation) else { return }
@@ -1004,8 +1403,16 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// Logs the failure of the latest load, a bug since the page is served
     /// from memory, and says the text cannot be shown; a load a later load
     /// replaced was cancelled by it and is nothing to report.
+    ///
+    /// A book's own document that fails to load (it is missing, only in
+    /// the cloud, or too large) is no bug: its chapter is shown as
+    /// TextMouth writes it.
     private func noteFailedLoad(_ navigation: WKNavigation?, _ error: Error) {
         guard isLatest(navigation) else { return }
+        guard ownPage == nil else {
+            refuseOwnPage(why: "load") // l10n: no (a log line's word)
+            return
+        }
         DiagnosticLog.event(.playback, "FORMATTED_LOAD_FAILED: \(ErrorLogDescription.logDescription(of: error))")
         cannotShow()
     }
@@ -1015,9 +1422,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// iPhone's does in the background. The view is left blank, and each
     /// paint's call would fail and be logged, so the page is loaded again:
     /// now, or, while the app may not load, once it is active. A page whose
-    /// process ends again before its reload is ready cannot be shown; an end
-    /// in the background is the system's doing, never the page's, so it
-    /// only puts the reload off.
+    /// process ends again before its reload is ready cannot be shown, but a
+    /// book's own document gives way to TextMouth's lighter page of the
+    /// chapter first (`refuseOwnPage(why:)`, which keeps the reload's mark);
+    /// an end in the background is the system's doing, never the page's,
+    /// so it only puts the reload off.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard shown != nil else { return }
         DiagnosticLog.event(.playback, "FORMATTED_LOAD_FAILED: the page's web content process ended")
@@ -1027,7 +1436,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             return
         }
         guard !reloadAwaitsReady else {
-            cannotShow()
+            if ownPage != nil {
+                refuseOwnPage(why: "process") // l10n: no (a log line's word)
+            } else {
+                cannotShow()
+            }
             return
         }
         reloadShownPage()
@@ -1099,6 +1512,18 @@ extension FormattedTextCoordinator {
                 await FormattedChapterStructure.load(from: source, chapterIndex: index, readingText: chapter.text)
             }
         }
+        // The book's own documents (phase 5), for a book that has some.
+        if let source = FormattedBookSource(viewModel.book) {
+            reader?.ownMarkup = OwnMarkup(
+                files: FormattedBookFiles(source: source),
+                chapterCount: { [weak viewModel] in viewModel?.content?.chapters.count ?? 0 },
+                usesBookStyle: { [weak viewModel] in viewModel?.settingsViewModel.usesBookStyle ?? true }
+            )
+        }
+        // Go Back returns to a link that moved only the view.
+        reader?.linkReturnChanged = { [weak viewModel] hasReturn in viewModel?.hasFormattedLinkReturn = hasReturn }
+        linkReturn = nil
+        viewModel.hasFormattedLinkReturn = false
         // Ask before opening web links, as this reader's settings have it.
         links.asksFirst = { [weak viewModel] in viewModel?.settingsViewModel.asksBeforeOpeningWebLinks ?? true }
         subscriptions = [

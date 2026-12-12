@@ -2,7 +2,7 @@
 <!-- id: formatted-text-phase-4; keys: FR78 phase 4, web links, feed notes, show notes, formatted text; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Services/FormattedText/FormattedTextLinkPolicy.swift, TextMouth/Services/FormattedText/FormattedNotes.swift -->
 
 Part of [The formatted Book content](formatted-text.md), which holds the lockdown these sections work under, the writers, and the focus rules.
-Phase 4 of FR78 made a web link in a book's text a link of the page, and gave the feed sheets' text the same page.
+Phase 4 of FR78 made a web link in a book's text a link of the page, and gave the feed sheets' text the same page; phase 5 added the links within a book's own document, and Go Back from them.
 What the person sees is in [Reader windows](../user/reader-windows.md#web-links-in-formatted-text), [The reader on the iPhone](../user/reader-on-iphone.md#web-links-in-formatted-text), and [Feed commands](../user/feed-commands.md#feed-info-and-show-description-as-formatted-text).
 
 ## Web links
@@ -40,6 +40,26 @@ What the person sees is in [Reader windows](../user/reader-windows.md#web-links-
   The run's lines: `currentSpeech after Cancel 0.01 s: spoke "Read"`, then `moveBackward to read VoiceOver's place 1 0.52 s: spoke "Links sample opens here."`
   Nobody has heard the Mac's links.
   That a right click on a Mac link shows no menu is the check's reading of WebKit, not run.
+
+## Links within the book
+<!-- id: formatted-text-book-links; keys: bookLinkPressed, LinkReturn, returnToLink, hasFormattedLinkReturn, pressedLink, Go Back, footnote link, contents page; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift -->
+
+Phase 5: a link of a book's own document ([A book's own document](formatted-text-own.md)) keeps its place in the book, as `textmouth-page://book/own/<path>#<place>`.
+- The view cancels the link's navigation like any other; `linkPressed(_:)` hands an address in the book (`bookPath(of:)`) and its fragment to `bookLinkPressed(path:anchor:)`, and every other address to the web link rules above.
+- The script posts `link` with the pressed link's number before the navigation, so the coordinator knows which link it was (`pressedLink`, if the navigation comes within 2 seconds).
+- A place in the document shown is the page's to find (`goToAnchor`): by id or name, it is scrolled to, and focus goes to the block that holds it or the first after it.
+  A place the page does not hold, or one in a part hidden as another chapter's, goes nowhere.
+- Another file is shown as the chapter read from it (`chapterIndex(forDocument:of:)`), with focus at the place once it is set up; a file that is no one chapter's (a picture, a document outside the reading order, one several chapters share) goes nowhere.
+- Speech never moves, and the view holds still after the move as after the person's own scroll (`lastScroll`).
+  With Play from VoiceOver's place on, Play then starts at the paragraph VoiceOver landed on, as anywhere in the formatted text.
+- The link is kept as the place Go Back returns to (`LinkReturn`: its chapter, its number, and the block focus was on), and the reader learns of it through `linkReturnChanged`, which sets `ReaderViewModel.hasFormattedLinkReturn`.
+- Go Back and the Return button (`goBack` and `returnToSavedPosition`) try the link first (`returnToFormattedLink`).
+  `returnToLink` shows the link's chapter again if another is shown, and puts focus on the link (`focusLink`), or on that block when the link's number is not known.
+  Speech does not move, and nothing is announced: VoiceOver reads the link.
+- Only the latest jump returns: a jump that moves speech (`savePositionForReturn`) forgets the link, and Go Back returns speech as before.
+  After a return to a link, Go Back returns speech to where its last jump began, if it has one.
+- The Mac's toolbar shows the Return button while either return is held; the iPhone's Return to Previous Position, always in the grid, goes through the same `goBack`.
+- A press that finds no place says nothing.
 
 ## A text of its own
 <!-- id: formatted-text-notes; keys: FormattedNotes, FormattedNotesArea, showText, focusFirstBlock, isBookContent, descriptionNotes, FEED_NOTES_KEYS, show notes; src: TextMouth/Services/FormattedText/FormattedNotes.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouthProductionTests/FeedShowNotesFormattedTests.swift; status: incomplete; issues: FU46 -->

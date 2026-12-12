@@ -51,6 +51,7 @@ extension ConfigService.AppConfig {
         config.highlightsEachWord = false
         config.playsFromVoiceOverPlace = true
         config.asksBeforeOpeningWebLinks = false
+        config.usesBookStyle = false
         config.soundEffectsEnabled = false
         config.soundEffectsVolume = 0.35
         // Every event, as TextMouth writes them, each with another sound.

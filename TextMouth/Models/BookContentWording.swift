@@ -193,6 +193,35 @@ enum BookContentWording {
         InterfaceText.line("bookContent.settings.askBeforeOpeningLinks.hint", "A web link in formatted text or in a feed's description asks before it opens your browser or mail app.")
     }
 
+    /// The setting that shows a book's own document in the book's own
+    /// style (FR78's phase 5).
+    static var useBookStyleTitle: String {
+        // Translators: Title of a setting. When on, a book's formatted text is shown with the fonts, colors, and layout its publisher gave it; when off, in TextMouth's plain style.
+        InterfaceText.line("bookContent.settings.useBookStyle", "Use the book's style")
+    }
+
+    /// What Use the book's style does.
+    static var useBookStyleHint: String {
+        // Translators: Hint of the "Use the book's style" setting. "Formatted text" is the book's text shown with its formatting. The setting changes only how the text looks, never what is read aloud.
+        InterfaceText.line("bookContent.settings.useBookStyle.hint", "Formatted text shows an EPUB, HTML, DAISY, or web archive book in its publisher's fonts, colors, and layout. What is read aloud stays the same.")
+    }
+
+    // MARK: - A Book's Own Document
+
+    /// What VoiceOver calls a picture that has no description of its own:
+    /// "Picture", never the picture's file name.
+    static var pictureName: String {
+        // Translators: What VoiceOver says for a picture in a book that has no description of its own.
+        InterfaceText.line("bookContent.picture", "Picture")
+    }
+
+    /// What VoiceOver calls a footnote's link, from the link's own text,
+    /// usually the note's number: "Footnote 3".
+    static func footnoteLink(_ text: String) -> String {
+        // Translators: What VoiceOver says for a link in a book's text that goes to a footnote. %@ is the link's own text, usually the footnote's number, such as "3".
+        InterfaceText.line("bookContent.footnoteLink", "Footnote \(text)")
+    }
+
     // MARK: - Web Links
 
     /// The question asked before a web link opens the browser: "Open

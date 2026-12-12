@@ -68,8 +68,9 @@ struct PhoneFormattedText: View {
 /// so a focus waiting for the notes' page is dropped once VoiceOver has
 /// gone elsewhere (B57).
 struct PhoneFormattedTextView: UIViewRepresentable {
-    /// Runs the web view hosted.
-    let text: FormattedTextCoordinator
+    /// Runs the web view hosted; observed, so the view learns when a page
+    /// in the book's own colors comes in (`showsBookColors`).
+    @ObservedObject var text: FormattedTextCoordinator
     /// Counts the book as read, as VoiceOver comes into the text
     /// (`PhoneReaderModel.noteReading()`); a sheet's notes count nothing.
     var noteReading: @MainActor () -> Void = {}
@@ -85,8 +86,9 @@ struct PhoneFormattedTextView: UIViewRepresentable {
 
     func makeUIView(context: Context) -> WKWebView {
         let webView = text.webView
-        // The box behind shows through, in light and dark appearance.
-        webView.isOpaque = false
+        // The box behind shows through, in light and dark appearance, but
+        // for a page in the book's own colors.
+        webView.isOpaque = text.showsBookColors
         webView.backgroundColor = .clear
         webView.scrollView.backgroundColor = .clear
         context.coordinator.watch(webView, for: text, noteReading: noteReading)
@@ -102,7 +104,14 @@ struct PhoneFormattedTextView: UIViewRepresentable {
         return webView
     }
 
-    func updateUIView(_ webView: WKWebView, context: Context) {}
+    /// A book's own document in its own style is set on the page's own
+    /// background, which WebKit paints only in an opaque view: its colors
+    /// are the book's, and a book that names none has dark text, which the
+    /// box behind, dark in Dark Mode, would leave unreadable. Every other
+    /// page names both schemes, so its colors follow the box's.
+    func updateUIView(_ webView: WKWebView, context: Context) {
+        if webView.isOpaque != text.showsBookColors { webView.isOpaque = text.showsBookColors }
+    }
 
     /// Stops the watcher's observers, and its hold on the screen's sleep, as
     /// the view goes.
