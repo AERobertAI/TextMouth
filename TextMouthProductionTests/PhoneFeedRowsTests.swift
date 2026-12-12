@@ -337,6 +337,19 @@ final class PhoneFeedRowsTests: XCTestCase {
         for quiet in [FeedEvent.downloadStarted(feedID: feed.id, itemID: "guid:ep-1"), .downloadCancelled(feedID: feed.id, itemID: "guid:ep-1"), .subscribed(feedID: feed.id)] {
             XCTAssertNil(PhoneFeedAnnouncements.words(for: quiet, in: world.center, opening: []), "\(quiet)")
         }
+        // In the background nothing is said (FR53, phases F2 and F3): a download that ends with the screen locked, or one
+        // a refresh the system started brought, says nothing aloud; its row says how it ended when it is next read.
+        for silent in [finished, failed, FeedEvent.itemPolicyApplied(global: true, feedIDs: [])] {
+            XCTAssertNil(
+                PhoneFeedAnnouncements.words(for: silent, in: world.center, opening: [], isInBackground: true),
+                "\(silent) was spoken in the background"
+            )
+        }
+        // A change of "List and download" is said as it takes effect, as the note under the choice promises (FR53, phase F2).
+        XCTAssertEqual(
+            PhoneFeedAnnouncements.words(for: .itemPolicyApplied(global: true, feedIDs: []), in: world.center, opening: []),
+            FeedWording.itemPolicyApplied(global: world.center.settings.itemPolicy)
+        )
 
         world.center.store.updateItem("guid:ep-1", of: feed.id) { $0.downloadOrigin = .window }
         XCTAssertNil(PhoneFeedAnnouncements.words(for: finished, in: world.center, opening: []), "the rule's own download was announced")

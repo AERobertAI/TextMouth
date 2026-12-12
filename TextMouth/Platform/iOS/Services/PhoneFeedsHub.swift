@@ -58,7 +58,13 @@ final class PhoneFeedsHub {
 
     /// Says what `event` calls for (`PhoneFeedAnnouncements`), then forgets that the item it ends was being opened.
     func heard(_ event: FeedEvent, in center: FeedCenter) {
-        if let words = PhoneFeedAnnouncements.words(for: event, in: center, opening: opening) {
+        let words = PhoneFeedAnnouncements.words(
+            for: event,
+            in: center,
+            opening: opening,
+            isInBackground: PhoneBackgroundWork.isInBackground
+        )
+        if let words {
             PhoneAnnouncer.say(words)
         }
         switch event {

@@ -15,6 +15,15 @@ import TextMouthParsers
 /// them, so nothing is said), and those Open asked for, whose end is the
 /// reader opening on the item, which says itself.
 ///
+/// A change of the "List and download" choice is said as it takes effect, in
+/// the Mac's sentence (FR53, phase F2), since the note under the choice, in
+/// Settings and in Feed Info, promises that VoiceOver announces it then.
+///
+/// Nothing is said while TextMouth is in the background (FR53, phases F2 and
+/// F3): a refresh the system started, and a download that ends with the
+/// screen locked, say nothing aloud, by the iPhone spec's rule that the book
+/// is the feedback. The row says how the download ended when it is next read.
+///
 /// A plain type that compiles on both apps, so the Mac's test host tests it.
 enum PhoneFeedAnnouncements {
     /// An item of a feed, as the engine names it.
@@ -32,8 +41,15 @@ enum PhoneFeedAnnouncements {
     ///   - event: What the engine announced.
     ///   - center: The engine, which keeps each item's title and who asked for its download.
     ///   - opening: The items the listener opened, whose downloads open them when they end.
+    ///   - isInBackground: Whether TextMouth is in the background, where nothing is said.
     @MainActor
-    static func words(for event: FeedEvent, in center: FeedCenter, opening: Set<ItemKey>) -> String? {
+    static func words(
+        for event: FeedEvent,
+        in center: FeedCenter,
+        opening: Set<ItemKey>,
+        isInBackground: Bool = false
+    ) -> String? {
+        guard !isInBackground else { return nil }
         switch event {
         case .downloadFinished(let feedID, let itemID, let bookID):
             guard let item = askedFor(itemID, of: feedID, in: center), !opening.contains(ItemKey(feedID: feedID, itemID: itemID)) else {
@@ -44,7 +60,9 @@ enum PhoneFeedAnnouncements {
             guard let item = askedFor(itemID, of: feedID, in: center) else { return nil }
             let failed = FeedItemState.failed(reason)
             return SentenceWording.commaJoined([item.title, failed.visibleNote, failed.reason].compactMap { $0 })
-        case .subscribed, .refreshed, .refreshedAll, .downloadStarted, .downloadCancelled, .itemPolicyApplied:
+        case .itemPolicyApplied(let global, let feedIDs):
+            return FeedWording.itemPolicyApplied(global: global, feedIDs: feedIDs, in: center)
+        case .subscribed, .refreshed, .refreshedAll, .downloadStarted, .downloadCancelled:
             return nil
         }
     }
