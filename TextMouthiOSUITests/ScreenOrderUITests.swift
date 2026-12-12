@@ -66,6 +66,11 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Ask before opening web links", "Use the book's style",
             "Book content height", "Hide skip buttons from VoiceOver",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
+            // The Feeds section (FR53, phases F2 and F3), the Mac's Feeds tab and the iPhone's own Download on cellular:
+            // its switches and its choice row. Its three steppers are left out, as every stepper of this screen is.
+            "Refresh every feed when TextMouth opens", "Only at launch and when I ask",
+            "List and download",
+            "Never delete played downloads", "Download on cellular",
             "Confirm before removing a book",
             "Reading Statistics",
             "Version", "Share Logs…",
@@ -85,6 +90,45 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // `audit`). The first header, "Voice", is accepted for contrast: a
         // false positive (`Accepted.firstHeader`).
         try audit(app, screen: "Settings", informing: .dynamicType, accepting: [.navigationTitle("Settings"), .firstHeader("Voice")])
+    }
+
+    // MARK: - Settings, Feeds (FR53, phases F2 and F3)
+
+    /// The Feeds section's "List and download" row says the choice in force
+    /// as its value, and opens a sheet of the Mac's three choices under its
+    /// own title, the one in force marked selected; Cancel closes it with the
+    /// setting as it was. Then Download on cellular, lower in the section,
+    /// is a switch that is off until the listener turns it on. Nothing is
+    /// changed, and nothing here reaches the network or makes a sound.
+    func testTheFeedsSectionHasItsChoiceSheetAndItsCellularSwitch() throws {
+        let app = try launch(sendingTheBook: false)
+        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
+        let row = app.buttons["List and download"]
+        try swipeThroughTheList(of: app, towardTheEnd: true) { row.exists && row.isHittable }
+        XCTAssertTrue(row.exists && row.isHittable, "No List and download row:\n\(app.debugDescription)")
+        let standard = "Every item listed, newest 5 downloaded"
+        XCTAssertEqual(row.value as? String, standard, "The row does not say the choice in force as its value")
+
+        tap(row, until: app.navigationBars["List and download"], in: app, what: "List and download")
+        let elements = try elementsOfSheet(titled: "List and download", in: app)
+        assertOrder(
+            ["List and download", "Cancel", standard, "Every item listed, downloads by hand", "Only the newest 5 listed"],
+            in: elements
+        )
+        XCTAssertTrue(app.buttons[standard].isSelected, "The choice in force is not marked selected")
+        try audit(app, screen: "List and download choice", accepting: [.navigationTitle("List and download"), .barItem("Cancel")])
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(
+            app.navigationBars["List and download"].waitForNonExistence(timeout: Self.patience),
+            "Cancel left the sheet open:\n\(app.debugDescription)"
+        )
+        XCTAssertEqual(row.value as? String, standard, "Cancel changed the choice")
+
+        let cellular = app.switches["Download on cellular"]
+        try swipeThroughTheList(of: app, towardTheEnd: true) { cellular.exists && cellular.isHittable }
+        XCTAssertTrue(cellular.exists, "No Download on cellular switch:\n\(app.debugDescription)")
+        XCTAssertEqual(cellular.value as? String, "0", "Download on cellular is on before the listener turned it on")
+        keepScreenshot(of: app, named: "Settings, Feeds")
     }
 
     // MARK: - The reader's sheets
