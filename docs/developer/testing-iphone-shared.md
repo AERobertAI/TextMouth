@@ -1,6 +1,8 @@
 # Mac tests the iPhone shares
-<!-- id: mac-tests-iphone-shares; keys: shared test files, fence, os(macOS), census, RunLoopWaiting, typecheck-ios-tests, typecheck-tests-census, unit bundle; src: project.yml, Makefile, Scripts/ios/typecheck.py, Scripts/agents/ios_ui_tests.py, Scripts/agents/tests/test_run_ios_ui_tests.py, TextMouthProductionTests/RunLoopWaiting.swift, TextMouthProductionTests/ToneMeasurement.swift, TextMouthProductionTests/ToneWriting.swift, TextMouthProductionTests/AudioPitchTapReading.swift, TextMouthProductionTests/AudioTestFixtures.swift, TextMouthProductionTests/BrailleFileCodeTests.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift, TextMouthProductionTests/LeadingArticlesSortTests.swift, TextMouthProductionTests/TextEncodingCatalogTests.swift, TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouthProductionTests/FolderDuplicateRepairTests.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, TextMouthProductionTests/LanguagePackTests.swift, TextMouthProductionTests/SpeechRenderCompletenessTests.swift, TextMouthProductionTests/RealSpeechTestSupport.swift -->
+<!-- id: mac-tests-iphone-shares; keys: shared test files, fence, os(macOS), RunLoopWaiting, unit bundle; src: project.yml, Scripts/agents/tests/test_run_ios_ui_tests.py, TextMouthProductionTests/RunLoopWaiting.swift, TextMouthProductionTests/ToneMeasurement.swift, TextMouthProductionTests/ToneWriting.swift, TextMouthProductionTests/AudioPitchTapReading.swift, TextMouthProductionTests/AudioTestFixtures.swift, TextMouthProductionTests/BrailleFileCodeTests.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift, TextMouthProductionTests/LeadingArticlesSortTests.swift, TextMouthProductionTests/TextEncodingCatalogTests.swift, TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouthProductionTests/FolderDuplicateRepairTests.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, TextMouthProductionTests/LanguagePackTests.swift, TextMouthProductionTests/SpeechRenderCompletenessTests.swift, TextMouthProductionTests/RealSpeechTestSupport.swift -->
 
+Part of [TextMouth's documentation](../../README.md).
+The iPhone app's own tests are in [Testing the iPhone app](testing-iphone.md).
 
 A Mac test file the iPhone can run is listed by path in the `sources` of `TextMouthiOSTests` in `project.yml`, so one file serves both bundles and the Mac suite compiles and runs the same classes.
 Its helpers are listed beside it (`DOCXTestPackages`, `CollectionTestSupport`, `ImportDecisionTestSupport`, `LibraryIndexTestSupport`, `ImportRefusalTestSupport`, `DamagedFileTestSupport`, `RunLoopWaiting.swift`, `ToneMeasurement.swift`, `ToneWriting.swift`, and `AudioPitchTapReading.swift`).
@@ -31,6 +33,10 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   The reads that need one (`AVAudioFile`, afinfo) are in `OwnAudioConvertedFileSupport.swift`, Mac-only, so the iPhone checks a converted file's length with `AudioMediaProbe`, within 1 ms of its frames over its rate; the Mac also checks its codec, depth, and samples.
   `OwnAudioMemoryWatchTests` script the floor.
   `FFmpegInAppTests` is the iPhone's own (see [FFmpeg in the iPhone app](testing-formats.md#ffmpeg-in-the-iphone-app)).
+
+## Type-checking and planning shared files
+<!-- id: shared-tests-type-checks-planner; keys: census, typecheck-ios-tests, typecheck-tests-census, planner, SECONDS_PER_TEST; src: Makefile, Scripts/ios/typecheck.py, Scripts/agents/ios_ui_tests.py -->
+
 - **The type-checks:** `make typecheck-ios-tests` compiles the unit bundle and its shared files for iOS, and takes the lock itself.
   Run it with `make typecheck-tests` before a train request that changes a shared test file.
   `make typecheck-tests-census` is the slow count of which Mac tests compile for the iPhone, written to `census.md` under `build/typecheck/results/`.
