@@ -258,6 +258,31 @@ final class AudioEditorSelectingTests: XCTestCase {
         XCTAssertEqual(try keptMarkers(of: harness.fixture).map(\.time), [2, 4, 7], "a save waits for the markers asked to be kept")
     }
 
+    /// Markers waiting behind a write of markers still under way are written
+    /// before a save starts, not after it has returned (Q58). The save is
+    /// asked for in the same turn as the two markers, so the first marker's
+    /// write is always still under way when it starts, which the editor's
+    /// own Save reached only when that write was slow:
+    /// `testMarkersMovedByEditsAreKeptWhereTheyMoved` failed so on GitHub's
+    /// runner (train 1207-0516).
+    func testMarkersWaitingBehindAWriteAreKeptBeforeASave() async throws {
+        let harness = try await openRamp(seconds: 10)
+        let model = harness.model
+        model.select(AudioTimeRange(start: 2, end: 4))
+        await model.cut()
+        await model.session.markersKept()
+        model.move(to: 1)
+        model.addMarker()
+        model.move(to: 5)
+        model.addMarker()
+        XCTAssertTrue(model.session.isKeepingMarkers, "the markers were written before the save was asked for")
+
+        try await model.session.save()
+
+        XCTAssertEqual(try keptMarkers(of: harness.fixture).map(\.time), [1, 5], "a save waits for the markers waiting to be kept")
+        XCTAssertFalse(model.session.isKeepingMarkers)
+    }
+
     /// Revert to Original deletes the markers, says so first and after, and
     /// Redo doesn't bring them back.
     func testRevertToOriginalDeletesTheMarkers() async throws {

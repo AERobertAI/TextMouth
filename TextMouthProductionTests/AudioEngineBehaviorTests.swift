@@ -1217,7 +1217,10 @@ final class AudioEngineBehaviorTests: XCTestCase {
     /// longer rendering, instead of holding the render queue for two
     /// minutes. Rendered offline: nothing is heard. Skips when the voice is
     /// not installed, or when the engine on this Mac does not refuse the
-    /// chunk.
+    /// chunk, as its voice does not on macOS 27, on GitHub's runner or the
+    /// development Mac; the engine's side of these checks runs wherever the
+    /// Mac suite runs, with a scripted refusal
+    /// (`SpeechWriteTraceTests.testARefusedRenderIsWrittenAgainOnAFreshWriter`).
     @MainActor
     func testARefusedRenderIsReportedAtOnce() throws {
         let voice = try OfflineRenderProbe.compactVoice()

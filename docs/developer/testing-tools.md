@@ -88,7 +88,14 @@ It fails on any difference that its `knownDifferences` does not list with the re
 `testEveryXPathTheReadersPassIsCompared` scans the four reader files for XPath strings and fails on one the comparison does not make; its floor on how many it finds is 4, since the EPUB reader's package, NCX, and page list moved to `XMLElementIndex`.
 
 ## Mac braille table check tests
-<!-- id: mac-braille-table-check-tests; keys: peakResidentBytes, liblouis, braille helper, watchdog, flaky, peak memory, table check; src: TextMouthProductionTests/MacBrailleTableCheckTests.swift, TextMouth/Services/MacBrailleTableCheck.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
+<!-- id: mac-braille-table-check-tests; keys: peakResidentBytes, liblouis, braille helper, watchdog, flaky, peak memory, table check, speedTimings; src: TextMouthProductionTests/MacBrailleTableCheckTests.swift, TextMouthProductionTests/BrailleEmphasisRoundTripTests.swift, TextMouth/Services/MacBrailleTableCheck.swift, TextMouth/Services/BrailleTranslator.swift, TextMouth/Platform/macOS/Services/WatchedProcess.swift -->
+
+A check times a table again while its fastest times are too slow, so with the real clock a stall of the machine can add a timing.
+A test that counts the helper's runs therefore scripts the tool's clock (`Tool.clock`, which times runs only; the watchdog keeps its own) or stills it, as `testTheCheckNeverReadsAPrintOnlyTableBack` does.
+`testAStallInOneTimingNeverRefusesAFastTable` stalls the print in one timing and the reading back in the next, and expects the table usable after those two, with one `BRAILLE_MAC_TABLE_TIMED_AGAIN` line.
+`testATableTooSlowIsRefusedAndMeasuredAgain` expects `speedTimings` timings at each check, and that line before each after the first.
+Both read only the log lines written during the check.
+`BrailleEmphasisRoundTripTests.testAMacTableLiblouisCannotReadBackWritesNoEmphasis` binds verdicts of its own, so every run of it times the Norwegian table afresh rather than reading a kept verdict.
 
 `MacBrailleTableCheckTests` reads the memory of the braille helper it checks a table with.
 The watchdog (`WatchedProcess`) takes one reading the moment the helper exists, before it waits one poll interval (1 ms), so a helper that ends at once is still measured.
