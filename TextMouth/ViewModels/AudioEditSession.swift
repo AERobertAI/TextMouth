@@ -348,7 +348,9 @@ final class AudioEditSession: ObservableObject {
     }
 
     /// Waits until every marker asked to be kept so far is written, or has
-    /// failed to be, which the debug log records.
+    /// failed to be, which the debug log records. While no save is under way
+    /// each write's end starts the markers waiting behind it, so the wait
+    /// covers those too; during a save they wait for its end (`save`).
     func markersKept() async {
         while let write = markersWrite {
             await write.value
@@ -444,13 +446,19 @@ final class AudioEditSession: ObservableObject {
     func save(progress: (@Sendable (Double) -> Void)? = nil) async throws -> AudioEditSaveOutcome {
         guard let library else { throw AudioEditError.bookNotInLibrary }
         // Markers asked to be kept before the save are written under the
-        // file's name now; those asked for during it wait for its name after.
+        // file's name now, those waiting behind a write under way too; those
+        // asked for during it wait for its name after. The wait comes before
+        // the save is marked under way (Q58): marked first, it stopped the
+        // markers waiting behind the write from being written until the save
+        // had ended, so the edit list could lack a marker dropped just before
+        // Save when the save returned. Nothing runs between the wait's end
+        // and the mark, so every marker asked for meanwhile is written.
+        await markersKept()
         isSaving = true
         defer {
             isSaving = false
             writeMarkersIfIdle()
         }
-        await markersKept()
         let outcome = try await library.saveAudioEdits(ofBook: bookID, audioFile: audioFile, timeRoute: savedFileRoute, progress: progress)
         // The file holds the audio as edited now, so the route starts here,
         // whatever reading the history back does.

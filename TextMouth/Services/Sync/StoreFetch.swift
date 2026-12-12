@@ -83,10 +83,10 @@ struct StoreFetch: Sendable {
     ///
     /// `progress` is told, after each file, how many files and bytes are here, and the totals, which the
     /// manifest gives even for a placeholder whose pointer lists no files. Throws a
-    /// `SyncProblem`: `.offline`, `.notDownloaded` at the limit, `.damaged` for a blob that doesn't
-    /// match its name (it stays in staging, never in the package), `.anotherStore` for a
-    /// pointer of another store. A cancelled task stops between files; what was moved in stays, and
-    /// the pointer says so, so the next fetch goes on from there.
+    /// `SyncProblem`: `.offline`, `.notDownloaded` at the limit, `.folderBusy` for a file held busy past
+    /// it (B54), `.damaged` for a blob that doesn't match its name (it stays in staging, never in the
+    /// package), `.anotherStore` for a pointer of another store. A cancelled task stops between files;
+    /// what was moved in stays, and the pointer says so, so the next fetch goes on from there.
     ///
     /// Every file is written at its manifest `path`, so the book's content has the name it had where it was
     /// backed up. Returns that content file's path (the first `content` file of the manifest, by path), which

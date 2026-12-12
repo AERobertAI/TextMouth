@@ -413,6 +413,9 @@ final class LogContentPolicyTests: XCTestCase {
         "TRANSCRIPTION_STARTED", "TRANSCRIPTION_FINISHED", "TRANSCRIPTION_CANCELLED", "TRANSCRIPTION_FAILED",
         // Braille (October 20, 2026): one of this Mac's tables refused by its check, and why.
         "BRAILLE_MAC_TABLE_REFUSED",
+        // A timing of one of this Mac's tables found too slow before the check times it again (Q59): the table's
+        // stored value and its runs' times in milliseconds.
+        "BRAILLE_MAC_TABLE_TIMED_AGAIN",
         // Braille tables unpacked from the pack (FR40): a table that could not be unpacked, with its file name and why;
         // it holds no book text.
         "BRAILLE_TABLES_UNAVAILABLE",

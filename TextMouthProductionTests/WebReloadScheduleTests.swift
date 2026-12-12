@@ -692,7 +692,7 @@ final class WebReloadScheduleTests: CloudMaintenanceTestCase {
         /// The list's row of `book`, which belongs to the selection `targets`.
         func row(_ book: Book, targets: [Book]) -> LibraryBookListRow {
             LibraryBookListRow(
-                book: book, shownTitle: nil, isOpenInWindow: false, wpm: 200, isEditMode: false, isEditSelected: false,
+                book: book, shownTitle: nil, isOpenInWindow: false, wpm: 200, defaultAudioSpeed: AudioSpeed.normal, isEditMode: false, isEditSelected: false,
                 cloudState: nil, isKeptOnThisMac: false, targets: targets, cloudCommands: [], manualMoves: nil,
                 removalPreferences: RemovalPreferences(confirmsFirst: true, movesToTrash: true), livePosition: .inert,
                 isInReadingList: false, readingListCommands: [], actions: actions

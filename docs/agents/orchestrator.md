@@ -171,6 +171,7 @@ It asks the runner to fail the run on any Swift warning (`"no_warnings"`), as `m
 Its build starts from the runner's cache, the build of the day's first run whose build finished, so it sees the warnings of the files changed since that run's tree and of those that depend on them; `check.yml`'s build from nothing sees the rest.
 `python3 -I Scripts/agents/copy_phases.py A.pbxproj B.pbxproj` says whether two projects copy the same files to the same places.
 `Scripts/agents/regenerate-project.py` is what `make generate` runs.
+`project_sources.py` reads a target's sources in `project.yml` (TL61).
 Their tests are in `Scripts/agents/tests`.
 
 ### An agent's part in a train

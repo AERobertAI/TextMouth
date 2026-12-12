@@ -21,6 +21,8 @@ shows a Swift warning, by make check's rule (swift_warnings.py). xcodebuild repo
 compiles that file, so a build from the cache refuses only the warnings of the files it compiled, and a build from
 nothing, "cold": true, every one. The reproducibility gate (check.yml) asks for both, from nothing; the merge gate's
 full suite (run_suite.py --remote) asks for "no_warnings" on a build from the cache.
+A request sent by hand may carry "update_goldens": true (with "no_skips": true, and the class DocumentGoldenTests), which
+records the document goldens on the runner and prints them into run.log (runner_goldens.py extracts them on the Mac).
 A request sent by hand may carry "type_select_probe": true, which lets LibraryTypeSelectProbeTests run (it skips
 otherwise, since it costs about 72 seconds and its findings are settled). One may also ask for the VoiceOver probe
 (runner_voiceover_probe.py, which names its request key), which the first shard runs before its tests, whatever classes
@@ -59,6 +61,7 @@ AGENTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTS))
 import github_run  # noqa: E402  (the path above must be set first)
 import runner_audio_probe  # noqa: E402
+import runner_goldens  # noqa: E402
 import runner_ax_probe  # noqa: E402
 import runner_module_cache  # noqa: E402
 import runner_diagnose  # noqa: E402
@@ -132,6 +135,9 @@ def runner_environment(request):
         environment["TEST_RUNNER_TEXTMOUTH_PERFORMANCE_STRICT"] = "1"
     if request.get("type_select_probe"):
         environment["TEST_RUNNER_TEXTMOUTH_TYPE_SELECT_PROBE"] = "1"
+    if request.get("update_goldens") is True:
+        # DocumentGoldenTests records instead of comparing; main() then prints the goldens into the log (runner_goldens.py).
+        environment["TEST_RUNNER_TEXTMOUTH_UPDATE_GOLDENS"] = "1"
     return environment
 
 
@@ -491,6 +497,9 @@ def main(argv):
     output, timed_out = run_tests(train, request, out, limit)
     output, passed = judge(train, output, out / "run.log", timed_out, limit)
     output, passed = enforce_no_warnings(request, output, passed, out / "run.log")
+    if request.get("update_goldens") is True:
+        # A request sent by hand records the document goldens; the log carries them back to the Mac (runner_goldens.py).
+        print(f"run-on-runner: {runner_goldens.emit(ROOT, out / 'run.log')} goldens written into run.log", flush=True)
     write_results(train, request, out, output, passed, time.monotonic() - started,
                   len(selected_skips(request, read_skips())))
     print((out / "summary.md").read_text())

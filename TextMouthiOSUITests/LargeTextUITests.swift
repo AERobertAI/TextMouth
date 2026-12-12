@@ -79,12 +79,10 @@ final class LargeTextUITests: TextMouthUITestCase {
         let app = try launch(sendingTheBook: false, textSize: Self.largestText)
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let label = app.staticTexts["Close sleep timer sheet after setting a timer"]
-        // The row waits among the later ones: swipe until it is made, at most ten times, the screen still after each.
-        for _ in 0..<10 where !label.exists {
-            app.swipeUp()
-            try waitUntilStill(app)
-        }
-        XCTAssertTrue(label.exists, "No sleep timer switch label in Settings:\n\(app.debugDescription)")
+        // The row waits among the later ones: swipe until it is made or the list ends, the screen still after each (Q62).
+        let swipes = try swipeThroughTheList(of: app, towardTheEnd: true) { label.exists }
+        print("SLEEP-LABEL after \(swipes) swipes, made: \(label.exists)")
+        XCTAssertTrue(label.exists, "No sleep timer switch label in Settings after \(swipes) swipes:\n\(app.debugDescription)")
         try waitUntilStill(app)
         let frame = label.frame
         let traits = UITraitCollection(preferredContentSizeCategory: .accessibilityExtraExtraExtraLarge)

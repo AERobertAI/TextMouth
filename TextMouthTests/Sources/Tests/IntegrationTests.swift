@@ -275,7 +275,7 @@ test("Library: update reading position → time estimation uses position") {
     library.addBook(book)
 
     // Time at beginning (no position)
-    let fullTime = library.books[0].estimatedTimeRemaining(wpm: 200.0)
+    let fullTime = library.books[0].estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal)
     try assertTrue(fullTime != nil)
     // 50000 words / 200 wpm * 60 = 15000 seconds
     try assertTrue(abs(fullTime! - 15000.0) < 1.0, "Full time should be 15000s, got \(fullTime!)")
@@ -284,7 +284,7 @@ test("Library: update reading position → time estimation uses position") {
     let pos = ReadingPosition(chapterIndex: 5, characterOffset: 0, globalCharacterOffset: 125000)
     library.updateReadingPosition(bookID: bookID, position: pos)
 
-    let halfTime = library.books[0].estimatedTimeRemaining(wpm: 200.0)
+    let halfTime = library.books[0].estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal)
     try assertTrue(halfTime != nil)
     // Should be approximately half of full time
     try assertTrue(abs(halfTime! - 7500.0) < 1.0, "Half time should be 7500s, got \(halfTime!)")
@@ -302,7 +302,7 @@ test("Per-book WPM override affects time estimation") {
     )
 
     // With local WPM of 400 (not global 200)
-    let timeWithLocal = book.estimatedTimeRemaining(wpm: 200.0)!
+    let timeWithLocal = book.estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal)!
     // 10000 / 400 * 60 = 1500s
     try assertTrue(abs(timeWithLocal - 1500.0) < 1.0, "Should use local WPM 400, got \(timeWithLocal)")
 
@@ -315,7 +315,7 @@ test("Per-book WPM override affects time estimation") {
         totalWordCount: 10000,
         totalCharacterCount: 50000
     )
-    let timeWithGlobal = bookNoLocal.estimatedTimeRemaining(wpm: 200.0)!
+    let timeWithGlobal = bookNoLocal.estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal)!
     // 10000 / 200 * 60 = 3000s
     try assertTrue(abs(timeWithGlobal - 3000.0) < 1.0, "Should use global WPM 200, got \(timeWithGlobal)")
 }
@@ -332,7 +332,7 @@ test("Audio book: time estimation uses duration and speed multiplier") {
         audioDuration: 7200.0 // 2 hours
     )
 
-    let remaining = audioBook.estimatedTimeRemaining(wpm: 200.0)
+    let remaining = audioBook.estimatedTimeRemaining(wpm: 200.0, defaultAudioSpeed: AudioSpeed.normal)
     try assertTrue(remaining != nil)
     // duration/speed = 7200/1.5 = 4800s adjusted, at 50% through = 2400s
     try assertTrue(abs(remaining! - 2400.0) < 1.0, "Audio remaining should be 2400s, got \(remaining!)")

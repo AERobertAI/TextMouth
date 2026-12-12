@@ -21,9 +21,9 @@ final class AudioFilterTests: XCTestCase {
     /// volume multiplies every sample, by a factor or by decibels.
     func testVolumeScalesTheLevel() throws {
         let output = try run("volume=0.5", on: [.init(seconds: 1, frequency: 440, amplitude: 0.8)])
-        XCTAssertEqual(AudioTestFixtures.peak(output), 0.4, accuracy: 0.001)
+        XCTAssertEqual(ToneMeasurement.peak(output), 0.4, accuracy: 0.001)
         let decibels = try run("volume=-6dB", on: [.init(seconds: 1, frequency: 440, amplitude: 0.8)])
-        XCTAssertEqual(AudioTestFixtures.peak(decibels), 0.8 * 0.501, accuracy: 0.002)
+        XCTAssertEqual(ToneMeasurement.peak(decibels), 0.8 * 0.501, accuracy: 0.002)
     }
 
     /// A high pass keeps sound well above its frequency and removes sound
@@ -96,10 +96,10 @@ final class AudioFilterTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(measured.integrated), -16, accuracy: 0.3)
 
         let capped = try run("loudnorm=I=-5:TP=-6", on: quiet)
-        XCTAssertEqual(AudioTestFixtures.peak(capped), 0.501, accuracy: 0.005)
+        XCTAssertEqual(ToneMeasurement.peak(capped), 0.501, accuracy: 0.005)
 
         let silent = try run("loudnorm=I=-16", on: [.silence(1)])
-        XCTAssertEqual(AudioTestFixtures.peak(silent), 0, "silence has no loudness to bring anywhere")
+        XCTAssertEqual(ToneMeasurement.peak(silent), 0, "silence has no loudness to bring anywhere")
     }
 
     /// Silence removal does what ffmpeg 7's does with the same options. The
@@ -173,7 +173,7 @@ final class AudioFilterTests: XCTestCase {
     /// Filters run one after another in the order written.
     func testAChainRunsItsFiltersInOrder() throws {
         let output = try run("volume=0.5,volume=0.5,areverse", on: [.init(seconds: 1, frequency: 0, amplitude: 0.8)])
-        XCTAssertEqual(AudioTestFixtures.peak(output), 0.2, accuracy: 0.000_1)
+        XCTAssertEqual(ToneMeasurement.peak(output), 0.2, accuracy: 0.000_1)
     }
 
     // MARK: - The Processor

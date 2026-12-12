@@ -173,6 +173,7 @@ final class SyncSettingsModel: ObservableObject {
         case .anotherStore: return SyncWording.anotherStore
         case .laterVersion: return SyncWording.statusLaterVersion
         case .notDownloaded: return SyncWording.waitingForFiles
+        case .folderBusy: return SyncWording.folderBusy
         case .folderMissing, .offline: return SyncWording.statusFolderMissing(device: SyncWording.thisDevice(isPhone: isPhone))
         case .notInICloudDrive: return SyncWording.notInICloudDrive
         case .libraryNotLocal: return SyncWording.libraryNotLocal(isPhone: isPhone)

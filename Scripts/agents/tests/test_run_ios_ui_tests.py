@@ -937,10 +937,14 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
         self.assertEqual(uitests.ios_ui_tests.sound_in_files(files), {}, "a unit test names something that makes sound")
 
     def test_every_file_the_unit_target_lists_by_path_is_a_file_that_exists_and_is_read(self):
-        """A path in project.yml that names no file is a mistake the check would otherwise not see."""
-        block = re.search(r"^  TextMouthiOSTests:\n(.*?)^    settings:", (ROOT / "project.yml").read_text(), re.M | re.S).group(1)
-        listed = re.findall(r"^      - (\S+\.swift)\s*$", block, re.M)
+        """A path in project.yml that names no file is a mistake the check would otherwise not see. The list is read by
+        the one reader every tool reads it with (project_sources, TL61)."""
+        reader = uitests.ios_ui_tests.project_sources
+        sources = reader.target_sources((ROOT / "project.yml").read_text(encoding="utf-8"), "TextMouthiOSTests")
+        listed = [path for path in reader.compiled_swift_files(sources, reader.files_on_disk(ROOT))
+                  if not path.startswith("TextMouthiOSTests/")]
         read = {str(path.relative_to(ROOT)) for path in uitests.ios_ui_tests.shared_files(ROOT)}
+        self.assertGreater(len(listed), 100, "the shared files are not where the test looks")
         self.assertEqual(sorted(read), sorted(listed), "a listed file is missing from the tree")
 
     def test_the_check_catches_what_it_is_for(self):
@@ -1065,6 +1069,32 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
             self.assertEqual(sorted(path.name for path in files), ["Own.swift", "Shared.swift"])
             self.assertEqual(uitests.ios_ui_tests.sound_in_files(files), {"Shared.swift": "playOrResume"})
 
+    def test_a_path_entry_or_a_listed_folder_that_makes_sound_fails_the_check_too(self):
+        """TL61's break: a file the bundle compiles from a `path:` entry, or from a folder the list names, escaped the
+        check, which read only `- X.swift` lines; the one reader of the list finds both. An entry the reader cannot read
+        fails the check instead of hiding a file."""
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            for name, source in (("TextMouthiOSTests/Own.swift", "final class OwnTests: XCTestCase {}\n"),
+                                 ("Extra/ByPath.swift", "final class ByPathTests: XCTestCase {\n    func testA() { model.togglePlay() }\n}\n"),
+                                 ("MoreTests/Deeper/InFolder.swift", "import AVFoundation\nfinal class InFolderTests: XCTestCase {}\n"),
+                                 ("Fixtures/Pack/Ignored.swift", "let p = AVAudioPlayer()\n")):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                (root / name).write_text(source)
+            (root / "project.yml").write_text(
+                "targets:\n  TextMouthiOSTests:\n    sources:\n      - TextMouthiOSTests\n      - path: Extra/ByPath.swift\n"
+                "      - MoreTests\n      - path: Fixtures/Pack\n        type: folder\n        buildPhase: resources\n")
+            files = uitests.ios_ui_tests.unit_source_files(root)
+            self.assertEqual(sorted(path.name for path in files), ["ByPath.swift", "InFolder.swift", "Own.swift"],
+                             "a folder reference is copied, never compiled, so it is not read")
+            self.assertEqual(uitests.ios_ui_tests.sound_in_files(files),
+                             {"ByPath.swift": "togglePlay", "InFolder.swift": "AVFoundation"})
+            (root / "project.yml").write_text(
+                "targets:\n  TextMouthiOSTests:\n    sources:\n      - TextMouthiOSTests\n      - path: MoreTests\n"
+                "        excludes: [\"**/Deeper/*\"]\n")
+            with self.assertRaises(uitests.ios_ui_tests.project_sources.SourcesError):
+                uitests.ios_ui_tests.unit_source_files(root)
+
     # A write-only speech test, as SpeechRenderCompletenessTests writes: the speech types, a write, the render engine.
     SPEECH_WRITE = (
         "import AVFoundation\n"
@@ -1088,19 +1118,206 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
         self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.SPEECH_WRITE, "OtherTests.swift"), "AVFoundation")
         self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.SPEECH_WRITE), "AVFoundation")
         # The user's answer covers a write into a file as well as into memory: writing the buffers to an AVAudioFile
-        # plays nothing either.
+        # plays nothing either. The files do not do it, so their list (TL60) leaves AVAudioFile out, and a file that
+        # starts to is refused until the name is listed, reviewed like the rest.
         to_file = self.SPEECH_WRITE.replace(
             "        synthesizer.stopSpeaking",
             "        let file = try AVAudioFile(forWriting: url, settings: format.settings)\n"
             "        try file.write(from: buffer)\n"
             "        synthesizer.stopSpeaking",
         )
+        listed = self.allowing(self.SPEECH_WRITE_NAMES | {"AVAudioFile"})
         for name in allowed:
-            self.assertEqual(uitests.ios_ui_tests.sound_in_source(to_file, name), "", name)
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(to_file, name), "AVAudioFile", name)
+            with listed:
+                self.assertEqual(uitests.ios_ui_tests.sound_in_source(to_file, name), "", name)
         for name in allowed:
             real = ROOT / "TextMouthProductionTests" / name
             self.assertTrue(real.is_file(), f"{name} is named in the allowance but is not in the tree")
             self.assertEqual(uitests.ios_ui_tests.sound_in_files([real]), {}, name)
+
+    # The pitch tests' reader (FU49), the one file the file-reading allowance names.
+    PITCH_READER = ROOT / "TextMouthProductionTests" / "AudioPitchTapReading.swift"
+
+    def test_the_pitch_tests_reader_may_name_its_reading_names_and_only_under_its_own_name(self):
+        """Question 105's answer b: the reader decodes into memory in the tests, so the app holds no test-only read, and
+        the allowance is the reader's file's alone; the pitch tests' own file still names no audio framework."""
+        text = self.PITCH_READER.read_text(encoding="utf-8")
+        self.assertIn("AVAssetReaderAudioMixOutput", text, "the reader is not where this test looks")
+        self.assertEqual(uitests.ios_ui_tests.sound_in_source(text, self.PITCH_READER.name), "")
+        self.assertEqual(uitests.ios_ui_tests.sound_in_source(text, "AudioPitchTapTests.swift"), "AVFoundation")
+        self.assertEqual(uitests.ios_ui_tests.allowed_names("AudioPitchTapTests.swift"), None)
+        tests = ROOT / "TextMouthProductionTests" / "AudioPitchTapTests.swift"
+        self.assertEqual(uitests.ios_ui_tests.sound_in_files([tests]), {})
+        self.assertIn(self.PITCH_READER, uitests.ios_ui_tests.unit_source_files(ROOT), "the iPhone's bundle compiles it")
+        self.assertNotIn("readingFileAt", (ROOT / "TextMouth" / "Services" / "AudioPitchTap.swift").read_text(encoding="utf-8"),
+                         "the test-only read is back in the app")
+
+    # What a test that plays, records, or speaks would add to the pitch tests' reader, and what the check names for each.
+    LOUD_IN_THE_READER = (
+        ("let player = try AVAudioPlayer(contentsOf: url)\n    player.play()", "AVAudioPlayer"),
+        ("let engine = AVAudioEngine()\n    try engine.start()", "AVAudioEngine"),
+        ("AudioQueueStart(queue, nil)", "AudioQueueStart"),
+        ("let item = AVPlayerItem(asset: AVURLAsset(url: url))\n    AVPlayer(playerItem: item).play()", "AVPlayer"),
+        ("AudioServicesPlaySystemSound(1104)", "AudioServicesPlaySystemSound"),
+        ("let sampler = AVAudioUnitSampler()", "AVAudioUnitSampler"),
+        ("_ = AudioPlaybackService()", "AudioPlaybackService"),
+        ("let recorder = try AVAudioRecorder(url: url, settings: [:])\n    recorder.record()", "AVAudioRecorder"),
+        ("AudioQueueNewInput(&format, callback, nil, nil, nil, 0, &queue)", "AudioQueueNewInput"),
+        ("let capture = AVCaptureSession()\n    capture.startRunning()", "AVCaptureSession"),
+        ("try AVAudioSession.sharedInstance().setCategory(.playAndRecord)", "AVAudioSession"),
+        ("AVSpeechSynthesizer().speak(AVSpeechUtterance(string: \"Ready.\"))", "AVSpeechSynthesizer"),
+    )
+
+    def test_the_check_refuses_a_test_that_plays_records_or_speaks_in_the_pitch_tests_reader(self):
+        """FU49's proof: the reading allowance lets its file decode into memory and nothing more. Each way to play,
+        record, or speak, added to the real reader, fails the check, by NEVER_PATTERN or as an audio name the allowance
+        does not list; the reader as it is passes, so each refusal is its call's."""
+        text = self.PITCH_READER.read_text(encoding="utf-8")
+        self.assertEqual(uitests.ios_ui_tests.sound_in_source(text, self.PITCH_READER.name), "")
+        for call, refused in self.LOUD_IN_THE_READER:
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_function(text, call), self.PITCH_READER.name),
+                             refused, call)
+
+    def test_a_loud_copy_of_the_reader_fails_the_bundles_check_end_to_end(self):
+        """The same proof through the check's own path: a scratch tree whose iPhone target lists a copy of the reader
+        that also plays fails `sound_in_files` over the bundle's files, as the check of the real tree would."""
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "TextMouthiOSTests").mkdir()
+            (root / "TextMouthiOSTests" / "Own.swift").write_text("final class OwnTests: XCTestCase {}\n")
+            shared = root / "TextMouthProductionTests"
+            shared.mkdir()
+            reader = shared / self.PITCH_READER.name
+            reader.write_text(self.PITCH_READER.read_text(encoding="utf-8"))
+            (root / "project.yml").write_text(
+                "targets:\n  TextMouthiOSTests:\n    sources:\n      - TextMouthiOSTests\n"
+                f"      - TextMouthProductionTests/{self.PITCH_READER.name}\n")
+            files = uitests.ios_ui_tests.unit_source_files(root)
+            self.assertEqual(uitests.ios_ui_tests.sound_in_files(files), {}, "the reader as it is passes")
+            reader.write_text(self.with_function(reader.read_text(), "let engine = AVAudioEngine()\n    try engine.start()"))
+            self.assertEqual(uitests.ios_ui_tests.sound_in_files(files), {self.PITCH_READER.name: "AVAudioEngine"})
+
+    # The speech-writing allowance's names, and a file it covers.
+    SPEECH_WRITE_NAMES = uitests.ios_ui_tests.SPEECH_WRITING.names
+    SPEECH_WRITE_FILE = sorted(uitests.ios_ui_tests.SPEECH_WRITING.files)[0]
+
+    def allowing(self, names):
+        """A patch under which the speech-writing allowance lists `names` in place of its own (enter it with `with`)."""
+        allowance = uitests.ios_ui_tests.Allowance(files=uitests.ios_ui_tests.SPEECH_WRITING.files, names=frozenset(names))
+        return mock.patch.object(uitests.ios_ui_tests, "ALLOWANCES", (allowance,))
+
+    def with_call(self, call):
+        """SPEECH_WRITE with the line `call` added to its test."""
+        return self.SPEECH_WRITE.replace("        synthesizer.stopSpeaking", f"        {call}\n        synthesizer.stopSpeaking")
+
+    def allowed_files(self):
+        """Each file an allowance names, as (its name, its text in the tree, which passes the check as it is)."""
+        files = {path.name: path for path in uitests.ios_ui_tests.unit_source_files(ROOT)}
+        return [(name, files[name].read_text(encoding="utf-8")) for allowance in uitests.ios_ui_tests.ALLOWANCES
+                for name in sorted(allowance.files)]
+
+    @staticmethod
+    def with_function(text, call):
+        """`text` with a function added at its end that makes `call`."""
+        return text + f"\nfunc addedByTheTest() throws {{\n    {call}\n}}\n"
+
+    def test_each_allowance_lists_exactly_the_audio_names_its_files_use(self):
+        """TL60: an allowance names what its files may use. Its list is what they use today, so a name they start to use
+        is refused (the check above), and a name they stop using is struck from the list here."""
+        files = {path.name: path for path in uitests.ios_ui_tests.unit_source_files(ROOT)}
+        for allowance in uitests.ios_ui_tests.ALLOWANCES:
+            missing = sorted(allowance.files - set(files))
+            self.assertEqual(missing, [], "an allowance names a file the unit bundle does not compile")
+            used = set().union(*(uitests.ios_ui_tests.audio_names_in(files[name].read_text(encoding="utf-8"))
+                                 for name in allowance.files))
+            self.assertEqual(sorted(used), sorted(allowance.names), f"the allowance of {sorted(allowance.files)}")
+        every = [name for allowance in uitests.ios_ui_tests.ALLOWANCES for name in allowance.files]
+        self.assertEqual(len(every), len(set(every)), "a file is in two allowances")
+
+    def test_an_audio_name_its_allowance_does_not_list_is_refused_in_an_allowed_file(self):
+        """TL60: every other audio name is refused in an allowed file: Apple's audio names of every shape, and the app's
+        own audio types. The same line in a file no allowance names is read with the whole rule, as before."""
+        for call, refused in (
+            ("let reader = try AVAssetReader(asset: asset)", "AVAssetReader"),
+            ("let format = kAudioFormatLinearPCM", "kAudioFormatLinearPCM"),
+            ("let tap = AudioPitchTap(pitch: 2)", "AudioPitchTap"),
+            ("ExtAudioFileOpenURL(url as CFURL, &file)", "ExtAudioFileOpenURL"),
+            ("NewMusicSequence(&sequence)", "NewMusicSequence"),
+            ("MIDIClientCreate(name, nil, nil, &client)", "MIDIClientCreate"),
+            ("var graph: AUGraph?", "AUGraph"),
+            ("let center = MPNowPlayingInfoCenter.default()", "MPNowPlayingInfoCenter"),
+            ("_ = MediaPlayer.self", "MediaPlayer"),
+            ("let status = MusicDeviceMIDIEvent(sampler, 0x90, 60, 127, 0)", "MusicDeviceMIDIEvent"),
+        ):
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), self.SPEECH_WRITE_FILE), refused, call)
+        # A method or a property of a listed type is reached through that type: the render engine's own words pass.
+        quiet = self.with_call("XCTAssertTrue(engine.hasRenderedAudio); engine.discardRenderedAudio()")
+        self.assertEqual(uitests.ios_ui_tests.sound_in_source(quiet, self.SPEECH_WRITE_FILE), "")
+
+    def test_the_whole_rules_framework_names_are_audio_names_so_an_allowance_must_list_them(self):
+        """Every name SOUND_PATTERN refuses outside NEVER_PATTERN is an audio name, so an allowed file is never read more
+        loosely than its list says; and the words a reader of a file needs, but no audio name, are not ones."""
+        frameworks = uitests.ios_ui_tests._FRAMEWORKS.split("|")
+        self.assertIn("MusicDevice", frameworks, "TL60: Audio Toolbox's instruments are a framework of the rule")
+        for name in frameworks:
+            self.assertTrue(uitests.ios_ui_tests.is_audio_name(name), name)
+        for word in ("hasRenderedAudio", "audioMix", "CMTime", "CMSampleBufferGetDataBuffer", "SpeechRenderCoordinator",
+                     "XCTestCase", "MP3Encoder", "OSAllocatedUnfairLock"):
+            self.assertFalse(uitests.ios_ui_tests.is_audio_name(word), word)
+
+    # The seven ways to sound or the microphone that TL60 found the speech-writing allowance let through, each as a test
+    # would write it, then their siblings refused with them.
+    TL60_SEVEN = (
+        ("AudioQueueStart(queue, nil)", "AudioQueueStart"),
+        ("AudioServicesPlaySystemSound(1104)", "AudioServicesPlaySystemSound"),
+        ("AudioOutputUnitStart(unit)", "AudioOutputUnitStart"),
+        ("MusicPlayerStart(player)", "MusicPlayerStart"),
+        ("let renderer = AVSampleBufferAudioRenderer()", "AVSampleBufferAudioRenderer"),
+        ("let midi = try AVMIDIPlayer(contentsOf: url, soundBankURL: nil)", "AVMIDIPlayer"),
+        ("let session = AVCaptureSession()", "AVCaptureSession"),
+    )
+    SIBLINGS = (
+        ("AudioServicesPlayAlertSound(1005)", "AudioServicesPlayAlertSound"),
+        ("AudioDeviceStart(device, procID)", "AudioDeviceStart"),
+        ("AUGraphStart(graph)", "AUGraphStart"),
+        ("let input = AVCaptureDevice.default(for: .audio)", "AVCaptureDevice"),
+    )
+
+    def test_the_seven_ways_to_sound_tl60_found_are_refused_in_every_file_even_when_listed(self):
+        """TL60: each of the seven, and its siblings, fails a file no allowance names, a file each allowance names, and
+        a file whose allowance lists the very name: NEVER_PATTERN reads every allowed file, whatever its list says."""
+        allowed = self.allowed_files()
+        for call, refused in self.TL60_SEVEN + self.SIBLINGS:
+            self.assertEqual(self.sound(f"func testA() {{ {call} }}\n"), refused, call)
+            for name, text in allowed:
+                self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_function(text, call), name), refused,
+                                 f"{call} in {name}")
+            with self.allowing(self.SPEECH_WRITE_NAMES | {refused}):
+                self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), self.SPEECH_WRITE_FILE), refused,
+                                 f"{call}, listed")
+
+    def test_music_device_is_refused_in_every_file(self):
+        """TL60: MusicDevice joins the frameworks, so its calls fail every file: by the whole rule, and as an unlisted
+        audio name in an allowed one."""
+        call = "MusicDeviceMIDIEvent(sampler, 0x90, 60, 127, 0)"
+        self.assertEqual(self.sound(f"func testA() {{ {call} }}\n"), "MusicDevice")
+        self.assertEqual(self.sound("import AudioToolbox.MusicDevice\n"), "AudioToolbox")
+        self.assertEqual(self.sound("let unit: MusicDeviceComponent = sampler\n"), "MusicDevice")
+        for name, text in self.allowed_files():
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_function(text, call), name), "MusicDeviceMIDIEvent",
+                             name)
+
+    def test_a_player_engine_session_recorder_or_service_stays_refused_in_an_allowed_file_even_when_listed(self):
+        """The rest of NEVER_PATTERN holds whatever an allowance lists: a list can let a file read or write, never play,
+        record, or speak."""
+        for call, refused in (("let p = AVAudioPlayer()", "AVAudioPlayer"), ("let e = AVAudioEngine()", "AVAudioEngine"),
+                              ("let n = AVAudioPlayerNode()", "AVAudioPlayerNode"), ("let q = AVQueuePlayer()", "AVQueuePlayer"),
+                              ("try AVAudioSession.sharedInstance().setActive(true)", "AVAudioSession"),
+                              ("let r = try AVAudioRecorder(url: url, settings: [:])", "AVAudioRecorder"),
+                              ("let v = SpeechService()", "SpeechService"), ("let s = PhoneAudioSession()", "PhoneAudioSession")):
+            with self.allowing(self.SPEECH_WRITE_NAMES | {refused}):
+                self.assertNotEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), self.SPEECH_WRITE_FILE), "", call)
 
     def test_a_speech_write_file_still_may_not_play_speak_record_or_resume(self):
         """The breaks: anything that would make the written speech heard, or any other sound, fails a named file too."""
@@ -1114,6 +1331,46 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
             self.assertNotEqual(uitests.ios_ui_tests.sound_in_source(loud, name), "", call)
         loud = self.SPEECH_WRITE.replace("import AVFoundation\n", "import AVFoundation\nimport Speech\n")
         self.assertEqual(uitests.ios_ui_tests.sound_in_source(loud, name), "import Speech")
+
+    # Calls that Swift reads with no parenthesis right after the name (fu49bcheck: `swiftc -typecheck` accepts each form),
+    # as a test would write them, and what the check names for each.
+    SPACED_AND_TRAILING_CALLS = (
+        ("synthesizer.speak (utterance)", ".speak ("),
+        ("_ = service.play ()", ".play ("),
+        ("player.play\t()", ".play\t("),
+        ("_ = service.resume ()", "resume ("),
+        ("_ = service.playClips (chain, fromChapterTime: 0)", "playClips ("),
+        ("engine.play { notStarted += 1 }", ".play {"),
+        ("XCTAssertTrue(engine.resume { notResumed += 1 })", ".resume {"),
+    )
+
+    def test_a_call_with_spaces_before_its_parentheses_or_a_trailing_closure_counts_in_every_file(self):
+        """fu49bcheck's finding: the calls were read only with a parenthesis right after the name, so a speech writer's
+        allowance let `synthesizer.speak (utterance)` and `engine.play { }` (the Mac's engine tests' own form) speak aloud,
+        and any file could play `AudioPlaybackService` with `service.play ()`. Each now fails a file no allowance names and
+        a speech writer alike; a bare name before a brace is a condition, not a call, and a declaration stays one."""
+        for call, found in self.SPACED_AND_TRAILING_CALLS:
+            self.assertEqual(self.sound(f"func testA() {{\n    {call}\n}}\n"), found, call)
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), self.SPEECH_WRITE_FILE), found, call)
+        for quiet in ("if let speaking {", "if timer.plays {", "while model.isPlaying {", "func play (x: Int) {}",
+                      "DispatchQueue.main.async { continuation.resume () }"):
+            self.assertEqual(self.sound(f"func testA() {{\n    {quiet} }}\n}}\n"), "", quiet)
+
+    def test_avfaudio_avkit_and_the_speech_recognizer_in_any_import_form_fail_every_file(self):
+        """fu49bcheck's finding: `import AVFAudio` (where AVFoundation's players, engine, session, and synthesizer are
+        declared) and `import AVKit` (which brings all of AVFoundation in) passed a file no allowance names, and the speech
+        recognizer was read only as `import Speech` with one space, so another spacing or an import of one declaration
+        passed every file. Each now fails a file no allowance names, and the pitch tests' reader, whose list holds none."""
+        reader = self.PITCH_READER.read_text(encoding="utf-8")
+        for line, found in (("import AVFAudio", "AVFAudio"), ("@preconcurrency import AVKit", "AVKit"),
+                            ("import  Speech", "import  Speech"), ("import\tSpeech", "import\tSpeech"),
+                            ("import class Speech.SFSpeechRecognizer", "import class Speech"),
+                            ("@preconcurrency import struct Speech.SpeechTranscriber", "import struct Speech")):
+            self.assertEqual(self.sound(f"{line}\n"), found, line)
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(f"{line}\n{reader}", self.PITCH_READER.name), found, line)
+        for quiet in ("@testable import TextMouth\nlet request = SpeechRenderRequest(text: \"Ready.\", voice: nil)\n",
+                      "import TextMouthBase\n"):
+            self.assertEqual(self.sound(quiet), "", quiet)
 
 
 class SettingUpTheSimulatorTests(unittest.TestCase):

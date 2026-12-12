@@ -175,6 +175,7 @@ enum PhoneFeedRows {
         in library: LibraryViewModel,
         feedFolders: LibraryFeedFolders,
         wordsPerMinute: Double,
+        defaultAudioSpeed: Double,
         bookCount: (BookFolder) -> Int
     ) -> Gathered {
         let center = feedFolders.center
@@ -200,7 +201,8 @@ enum PhoneFeedRows {
                 shownBooks: books,
                 folderBooks: books,
                 search: "",
-                wordsPerMinute: wordsPerMinute
+                wordsPerMinute: wordsPerMinute,
+                defaultAudioSpeed: defaultAudioSpeed
             )
             gathered.folder = FolderContents(feedID: feedID, listing: listing, summary: center.folderSummary(of: feedID, now: Date()))
         }
@@ -241,8 +243,14 @@ enum PhoneFeedRows {
     /// What the summary under a feed's folder says: its items counted, then
     /// its last check, as the Mac's summary bar says them, with the time left
     /// in the downloads in between when there are any.
-    static func summary(of feed: FeedWording.FolderSummary, books: [Book], wordsPerMinute: Double, livePositions: LiveReadingPositions) -> String {
-        var bar = TimeRemainingBar(books: books, wpm: wordsPerMinute, livePositions: livePositions)
+    static func summary(
+        of feed: FeedWording.FolderSummary,
+        books: [Book],
+        wordsPerMinute: Double,
+        defaultAudioSpeed: Double,
+        livePositions: LiveReadingPositions
+    ) -> String {
+        var bar = TimeRemainingBar(books: books, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions)
         bar.feedSummary = feed
         return bar.summaryAccessibilityLabel
     }

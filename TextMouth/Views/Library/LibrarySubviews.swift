@@ -347,6 +347,9 @@ struct EditModeBar: View {
 struct TimeRemainingBar: View {
     let books: [Book]
     let wpm: Double
+    /// The speed an audiobook with none of its own plays at, which its time
+    /// left is figured at (FU33).
+    let defaultAudioSpeed: Double
     /// How many of `books` are in the cloud (FR02), which the bar shows and
     /// speaks when it is more than 0. The list counts them in a cloud
     /// library and passes 0 anywhere else, where the bar is as it was.
@@ -382,7 +385,7 @@ struct TimeRemainingBar: View {
     @State private var tally = TimeRemainingTally()
 
     var body: some View {
-        let sum = tally.sum(of: books, wpm: wpm, livePositions: livePositions)
+        let sum = tally.sum(of: books, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions)
         // Built once for the bar's text and its label.
         let counted = countText
         if sum.known > 0 || sum.unknown > 0 || feedSummary != nil || feedCount > 0 {
@@ -478,7 +481,7 @@ struct TimeRemainingBar: View {
 
     /// What VoiceOver says for the whole bar, as its body sets it.
     var summaryAccessibilityLabel: String {
-        let sum = TimeRemainingTally.sum(of: books, wpm: wpm, livePositions: livePositions)
+        let sum = TimeRemainingTally.sum(of: books, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed, livePositions: livePositions)
         return accessibilityLabel(for: sum, counting: countText)
     }
 
@@ -609,6 +612,9 @@ struct BookRow: View {
     var shownTitle: String? = nil
     var isOpenInWindow: Bool = false
     var wpm: Double = 200
+    /// The speed an audiobook with none of its own plays at, which its time
+    /// left is figured at (FU33).
+    var defaultAudioSpeed: Double = AudioSpeed.normal
     var isEditMode: Bool = false
     var isEditSelected: Bool = false
     /// The book's cloud state, shown and spoken after the New or Now Reading
@@ -757,7 +763,7 @@ struct BookRow: View {
                             .foregroundColor(.secondary)
                     }
 
-                    if let remaining = Self.timeRemaining(for: shownBook, wpm: wpm) {
+                    if let remaining = Self.timeRemaining(for: shownBook, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed) {
                         Text(Self.remainingText(remaining).visible)
                             .font(.caption)
                             .foregroundColor(.secondary)
@@ -858,7 +864,7 @@ struct BookRow: View {
         if let progress = Self.spokenProgress(for: shownBook, besideDownloadPercentage: besideDownloadPercentage) {
             parts.append(progress)
         }
-        if let remaining = Self.timeRemaining(for: shownBook, wpm: wpm) {
+        if let remaining = Self.timeRemaining(for: shownBook, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed) {
             parts.append(Self.remainingText(remaining).spoken)
         }
         parts.append(book.format.displayName)
@@ -895,12 +901,13 @@ struct BookRow: View {
     }
 
     /// The time left after the reading position that the row shows and
-    /// speaks: the book's estimate at `wpm` (`Book.estimatedTimeRemaining(wpm:)`),
+    /// speaks: the book's estimate at `wpm` and `defaultAudioSpeed`
+    /// (`Book.estimatedTimeRemaining(wpm:defaultAudioSpeed:)`),
     /// or nil when it is unknown, and for a book resting at its end, whose
     /// "Finished" says it all where "0:00 left" once stood (TODO P07). Speak
     /// Info says what the row says.
-    nonisolated static func timeRemaining(for book: Book, wpm: Double) -> TimeInterval? {
-        book.restsAtEnd ? nil : book.estimatedTimeRemaining(wpm: wpm)
+    nonisolated static func timeRemaining(for book: Book, wpm: Double, defaultAudioSpeed: Double) -> TimeInterval? {
+        book.restsAtEnd ? nil : book.estimatedTimeRemaining(wpm: wpm, defaultAudioSpeed: defaultAudioSpeed)
     }
 
     /// The time left after the reading position as a library row shows
@@ -1047,6 +1054,9 @@ struct LibraryBookListRow: View, Equatable {
     let isOpenInWindow: Bool
     /// The speed the time left is figured at.
     let wpm: Double
+    /// The speed an audiobook with none of its own plays at, which its time
+    /// left is figured at (FU33).
+    let defaultAudioSpeed: Double
     /// Whether the list is in edit mode.
     let isEditMode: Bool
     /// Whether the book is selected in edit mode.
@@ -1112,6 +1122,7 @@ struct LibraryBookListRow: View, Equatable {
             && lhs.shownTitle == rhs.shownTitle
             && lhs.isOpenInWindow == rhs.isOpenInWindow
             && lhs.wpm == rhs.wpm
+            && lhs.defaultAudioSpeed == rhs.defaultAudioSpeed
             && lhs.isEditMode == rhs.isEditMode
             && lhs.isEditSelected == rhs.isEditSelected
             && lhs.cloudState == rhs.cloudState
@@ -1136,6 +1147,7 @@ struct LibraryBookListRow: View, Equatable {
             shownTitle: shownTitle,
             isOpenInWindow: isOpenInWindow,
             wpm: wpm,
+            defaultAudioSpeed: defaultAudioSpeed,
             isEditMode: isEditMode,
             isEditSelected: isEditSelected,
             cloudState: cloudState,

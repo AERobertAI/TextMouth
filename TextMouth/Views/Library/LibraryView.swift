@@ -465,6 +465,7 @@ struct LibraryView: View {
                 TimeRemainingBar(
                     books: allBooks,
                     wpm: settingsViewModel.wordsPerMinute,
+                    defaultAudioSpeed: settingsViewModel.defaultAudioSpeed,
                     booksInCloud: cloudStates.countInTheCloud(allBooks),
                     booksKept: cloudStates.countKept(allBooks, in: keptBooks),
                     focusIdentifier: focusTarget == .timeSummary ? voiceOverFocusID : nil,
@@ -1093,7 +1094,7 @@ struct LibraryView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     Spacer()
-                    if let timeText = Self.continueTimeText(for: lastBook, wpm: settingsViewModel.wordsPerMinute) {
+                    if let timeText = Self.continueTimeText(for: lastBook, wpm: settingsViewModel.wordsPerMinute, defaultAudioSpeed: settingsViewModel.defaultAudioSpeed) {
                         Text(timeText)
                             .font(.caption)
                             .foregroundColor(.secondary)
@@ -1104,7 +1105,9 @@ struct LibraryView: View {
                 .background(Color.accentColor.opacity(0.1))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(Self.continueAccessibilityLabel(for: lastBook, wpm: settingsViewModel.wordsPerMinute))
+            .accessibilityLabel(Self.continueAccessibilityLabel(
+                for: lastBook, wpm: settingsViewModel.wordsPerMinute, defaultAudioSpeed: settingsViewModel.defaultAudioSpeed
+            ))
             .accessibilityHint(LibraryListWording.continueHint)
             .accessibilityIdentifier(voiceOverFocusID)
             .background(StandardVoiceOverFocus(delay: 1.2))
@@ -1116,17 +1119,17 @@ struct LibraryView: View {
     /// book has no time left to show: its estimate is unknown, or it rests
     /// at its end, where a row says "Finished" and the button once said
     /// "0:00 left" (TODO P07).
-    nonisolated static func continueTimeText(for book: Book, wpm: Double) -> String? {
-        BookRow.timeRemaining(for: book, wpm: wpm).map { BookRow.remainingText($0).visible }
+    nonisolated static func continueTimeText(for book: Book, wpm: Double, defaultAudioSpeed: Double) -> String? {
+        BookRow.timeRemaining(for: book, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed).map { BookRow.remainingText($0).visible }
     }
 
     /// What VoiceOver says for the Continue button, "Continue listening to
     /// Emma, 16 minutes remaining", with its time spoken as the book's row
     /// speaks it. A book with no time left to show, as a finished one,
     /// leaves the time out: "Continue listening to Emma".
-    nonisolated static func continueAccessibilityLabel(for book: Book, wpm: Double) -> String {
+    nonisolated static func continueAccessibilityLabel(for book: Book, wpm: Double, defaultAudioSpeed: Double) -> String {
         let label = LibraryListWording.continueListeningTo(book.title)
-        guard let remaining = BookRow.timeRemaining(for: book, wpm: wpm) else { return label }
+        guard let remaining = BookRow.timeRemaining(for: book, wpm: wpm, defaultAudioSpeed: defaultAudioSpeed) else { return label }
         return "\(label), \(BookRow.remainingText(remaining).spoken)"
     }
 
@@ -1251,6 +1254,7 @@ struct LibraryView: View {
             shownTitle: libraryViewModel.rowTitle(of: book, articles: context.articles),
             isOpenInWindow: libraryViewModel.openBookIDs.contains(book.id),
             wpm: settingsViewModel.wordsPerMinute,
+            defaultAudioSpeed: settingsViewModel.defaultAudioSpeed,
             isEditMode: isEditMode,
             isEditSelected: editSelection.contains(book.id),
             cloudState: cloudStates.listedState(of: book.id),
@@ -1384,6 +1388,7 @@ struct LibraryView: View {
                 folderBooks: allBooks,
                 search: searchText,
                 wordsPerMinute: settingsViewModel.wordsPerMinute,
+                defaultAudioSpeed: settingsViewModel.defaultAudioSpeed,
                 articles: context.articles,
                 bookRow: { book, actions in bookRow(book, context: context, feedActions: actions) },
                 perform: performFeedItemAction
@@ -1466,6 +1471,7 @@ struct LibraryView: View {
             folderBooks: allBooks,
             search: searchText,
             wordsPerMinute: settingsViewModel.wordsPerMinute,
+            defaultAudioSpeed: settingsViewModel.defaultAudioSpeed,
             articles: articles
         )
         let entries = listing.entries.map { entry -> LibraryInfoRow in
@@ -1927,6 +1933,7 @@ struct LibraryView: View {
                     library: libraryViewModel,
                     feedFolders: feedFolders,
                     wordsPerMinute: settingsViewModel.wordsPerMinute,
+                    defaultAudioSpeed: settingsViewModel.defaultAudioSpeed,
                     cloudStates: cloudStates,
                     keptBooks: keptBooks,
                     measuresFileSize: spoken == .full
@@ -1976,7 +1983,8 @@ struct LibraryView: View {
                     folderID: folderID,
                     library: libraryViewModel,
                     feedFolders: feedFolders,
-                    wordsPerMinute: settingsViewModel.wordsPerMinute
+                    wordsPerMinute: settingsViewModel.wordsPerMinute,
+                    defaultAudioSpeed: settingsViewModel.defaultAudioSpeed
                 )
             },
             announce: announceToVoiceOver
