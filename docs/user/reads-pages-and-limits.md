@@ -130,16 +130,26 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - A Markdown file has pages only where it holds page lines (see [Editing a book's text](editing-book-text.md)).
 
 ### Pages in MOBI books
-<!-- id: pages-mobi-books; keys: APNX, .apnx, page list, Kindle page numbers; src: TextMouth/Parsers/MOBIParser.swift; status: incomplete; issues: DR13 -->
+<!-- id: pages-mobi-books; keys: APNX, .apnx, page file, Kindle page numbers, printed pages; src: TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift -->
 
-- Kindle books in the MOBI format have no pages.
-- The Kindle keeps a book's page numbers in a separate .apnx file beside it, which TextMouth does not read yet.
+- A Kindle book in the MOBI format has no pages of its own: the Kindle keeps its printed page numbers in a separate .apnx file with the book's name, beside it.
+- A .mobi, .prc, .azw, or .azw3 book imported with its .apnx file has those page numbers, and Go to Page uses them.
+  A KF8 book's own page breaks are then not pages, since the .apnx file is its page list.
+- The .apnx file is kept with the book in the library, so Redo Text Extraction keeps the pages.
+- On the Mac, choosing the book alone is enough: TextMouth finds the .apnx file beside it.
+  If the book is in Downloads, Documents, or Desktop, macOS may ask once whether TextMouth may open files there; if you don't allow it, the book has no pages.
+- On the iPhone, choose the book and its .apnx file together in Files.
+  A book chosen alone can't reach its .apnx file, since Files lets TextMouth open only the files you pick.
+- An .apnx file chosen without its book is refused: "Unsupported file format: .apnx".
+- An .apnx file that is damaged, or whose pages all fall outside the book, is passed over, and the book reads as it does without one.
+- An .apnx file counts places in one half of a book that holds both MOBI 6 and KF8: TextMouth reads the KF8 half, so an .apnx file made for the MOBI 6 half is passed over.
+- A KFX book doesn't read an .apnx file: its pages are its own print page list.
 
 ### Pages in KF8 books
 <!-- id: pages-kf8-books; keys: pagebreak, EPUB page breaks, hybrid, MOBI 6 half; src: TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIParser.swift -->
 
 - In Kindle books in the KF8 format, pages are the page breaks the book kept from the EPUB it was made from, when it has them.
-- KF8 keeps no page list, so a book that has page breaks in its text has pages, and one without them has none.
+- KF8 keeps no page list, so a book that has page breaks in its text has pages, and one without them has none, unless it is imported with its .apnx file ([Pages in MOBI books](#pages-in-mobi-books)).
 - A book that holds both MOBI 6 and KF8 has pages from its KF8 half only.
 
 ### Pages in KFX books
