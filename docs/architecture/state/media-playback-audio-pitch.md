@@ -16,13 +16,16 @@ The unit shifts the audio as it plays, at the player's speed, by the cents `Audi
   Back at 1, an item keeps its tap at 0 cents until the next file, since taking it out would jump the audio by the unit's latency.
 - The tap is made at once, and joins the item's mix once its audio track is loaded: a mix's parameters reach only the track they name, so a mix with no track, or another, leaves the audio as it is (measured).
   A file with no audio track gets no mix.
-- A play waits for the tap to join: every run of the player (a play, a resume, a seek or change of speed while playing, a stall's restart) goes through `runAtPlaybackSpeed()`, which holds it while the loaded file's tap has yet to join, and the join runs it.
-  A mix that joined once the player ran left the tap out of the file's start, or all of it (measured).
+- No player runs an item whose tap has yet to join its mix.
+  Every run of the player (a play, a resume, a seek or change of speed while playing, a stall's restart) goes through `runAtPlaybackSpeed()`, which holds it while the tap of the loaded file's item, or of the item the player renders as the queue moves on, has yet to join.
+  A tap given to an item the player runs through, as a first pitch is set while a file plays, holds the player at rate 0 until it joins, and arms the watchdog's start check as a play does.
+  The join of a tap that held the player runs it, unless another tap still holds it (`holdsPlayer`).
   A file whose track never loads is held until the watchdog's start check stops it as stalled (see [Media playback](media-playback.md#audio-playback-watchdog)).
-  Only the loaded file is held: the following file's tap joins as its track loads, normally while the file before it plays, and a tap given to a playing file, as a first pitch is set, joins the running player and renders from then on.
-  That join is not held, so a first pitch set in a play's first half second could leave its tap uncalled, as a mix that joined 0.2 s after a play's start did in 3 of 11 plays of B62's harness on the Mac (B63).
-  On GitHub's runner none of 154 such plays did, with or without the next file queued, and the clock stood about 0.3 s as each tap joined (measured).
-  On the Mac's own output none of the guard's 29 plays in make check did either, 16 of them joining 0.175 to 0.25 s after the play, so B63 was closed as not reproduced.
+  The following file's tap holds nothing: it joins as its track loads, normally while the file before it plays, and a queue that reaches the file first plays on as it joins, which can leave it out (below).
+- The hold is there because a mix that joins a running player can leave its tap out: Apple's AudioQueue.h sets up a processing tap only on a stopped queue ("paused is not sufficient"), so AVFoundation stops and starts the player's audio again for it.
+  A mix that joined 0.2 to 0.5 s after a play left the tap out of the file's start, and at 0.2 s out of all of it in 3 of 11 plays, the file playing at its own pitch (B62's harness on the Mac's own output).
+  A first pitch set just after a play did the same on GitHub's runner before its hold (B63): in 4 of 13 train runs of B63's guard a tap was prepared and never called, 3 of them its play with the pitch set at once (the mix joining 0.021 to 0.038 s after the play).
+  In 3 of the 4 the player's clock stood still too, until the watchdog's alert; in the other the file played on at its own pitch.
 - The unit is set up in prepare for the audio's format, and every buffer is allocated there and freed in unprepare.
   Process runs on AVFoundation's real-time audio thread and touches only raw memory: no allocation, no lock, no Swift object, no actor.
   A new pitch reaches the unit as a parameter, which an audio unit lets another thread change while it renders.
@@ -60,12 +63,13 @@ Not checked: a route change such as an AirPods switch (read as restarting the un
   The iPhone may unprepare the tap only after a read has returned, so both tests that read the counts the unprepare publishes, the rendering's and the seek's, wait for it.
   They pass on GitHub, on the Mac and the iPhone.
 - Eight `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, a play held until the tap joins, the next file, a seek, a pause and a resume, speed 2, a pitch set while playing, and a player let go of as stuck.
-  Two pin the player's clock, which a tap before the player's effects held: it moves after a play, and runs on as a tap joins.
+  Two pin the player's clock, which a tap before the player's effects held: it moves after a play, and runs on once a tap set while playing has joined.
   They run on GitHub too; none can catch a wrong pitch (FU47).
 - Taps let go with their items: `testAFileNamedAgainLetsGoOfTheTapOfTheItemItTookOff`, `testAStopLetsGoOfTheTaps`, and `testAPlayerLetGoOfAsStuckEndsItsTapsRendering`.
   The half where items go after the queue moves on has no test, nor has the `AUDIO_PITCH_FAULTS` line being written (`testAnyOneFaultCountIsAFaultForTheLog` pins the decision and the words).
-- A ninth, `testAPitchFirstSetJustAfterAPlayReachesTheFile`, guards B63's case in 29 plays, each with the next file queued.
-  It sets a first pitch at once and every 10 ms from 0.08 to 0.28 s after a play, then aims seven mixes at joins every 10 ms from 0.19 to 0.25 s, by the plays' own time from a set to its join.
+- Two guard B63's case.
+  `testAFirstPitchSetWhileAFilePlaysHoldsThePlayerUntilItsTapJoins` has the tap join half a second late, and sees the player at rate 0 from the set to the join, then running, with the tap called.
+  `testAPitchFirstSetJustAfterAPlayReachesTheFile` plays 29 times, each with the next file queued: it sets a first pitch at once and every 10 ms from 0.08 to 0.28 s after a play, then aims seven mixes at joins every 10 ms from 0.19 to 0.25 s, by the plays' own time from a set to its join.
   Each failure gives its set time, when the mix joined, and whether the tap went uncalled or the clock stalled, and the log gets when each mix joined.
   The test of a pitch set while playing sets it only once the player's clock moves, past that window.
 - `testTheTapTellsAJumpInTheItemsTimeFromAudioThatFollowsOn` follows `AudioPitchTapTimeline` call by call: a jump, a call covering none of the item's time, and a call with no start or duration.
