@@ -80,19 +80,25 @@ package struct NetworkPathReport: Equatable, Sendable {
     package var isSatisfied: Bool
     package var isExpensive: Bool
     package var isConstrained: Bool
+    /// Whether the path goes over cellular data, which a hotspot's Wi-Fi,
+    /// expensive too, does not: the iPhone says so when a download it may
+    /// not make on cellular can only wait (FR53, phase F3).
+    package var usesCellular: Bool
 
     /// The report of an `NWPath`.
     package init(_ path: NWPath) {
         isSatisfied = path.status != .unsatisfied
         isExpensive = path.isExpensive
         isConstrained = path.isConstrained
+        usesCellular = path.usesInterfaceType(.cellular)
     }
 
     /// A report with the given answers.
-    package init(isSatisfied: Bool, isExpensive: Bool = false, isConstrained: Bool = false) {
+    package init(isSatisfied: Bool, isExpensive: Bool = false, isConstrained: Bool = false, usesCellular: Bool = false) {
         self.isSatisfied = isSatisfied
         self.isExpensive = isExpensive
         self.isConstrained = isConstrained
+        self.usesCellular = usesCellular
     }
 
     /// Whether a download nobody asked for may start: a satisfied path that is neither expensive nor constrained (FR43, section 16).

@@ -81,6 +81,7 @@ A feed sentence that names the device says "this iPhone" on the iPhone and "this
   The manager also keeps its list of downloads asked for current (`listPlace`), since iOS ends the app without a word.
 - `FeedBackgroundEvents` keeps the handler of `handleEventsForBackgroundURLSession` and calls it on the main actor once `urlSessionDidFinishEvents` came and nothing is being imported, or after 20 seconds (a guess).
 - Each new request sets `allowsCellularAccess` from `PhoneDefaults.downloadsFeedsOnCellular`; a task made from resume data keeps its first request's choice.
+  The system holds such a download until Wi-Fi, so `PhoneFeedAnnouncements.waitsForWiFi(title:)` is said as the listener's own begins on a cellular path (`NetworkPathReport.usesCellular`).
   A download nobody asked for is refused before it is handed over on an expensive or constrained path (`NetworkReachability.latestPath`), since the system would hold it rather than fail it, and the manager's queue with it.
 - Nothing here has run on an iPhone or against a real session: the tests drive `FeedBackgroundTransfers` over a stand-in session, and the delegate itself has no test.
 

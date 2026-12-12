@@ -49,7 +49,8 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
 - An episode's download goes on with the screen locked or another app in front: iOS carries it, and wakes TextMouth to add the episode to its feed's folder.
   The few episodes next in line download at the same time, and each is added in its turn.
 - Closing TextMouth from the app switcher stops every download; the next time you open TextMouth they start again, from where they stopped when the server allows.
-- An episode uses cellular data only with Download on cellular on, in Settings; otherwise it waits for Wi-Fi, and its row says "Downloading" meanwhile, with no word that it waits.
+- An episode uses cellular data only with Download on cellular on, in Settings; otherwise it waits for Wi-Fi.
+  VoiceOver says so as the download begins, as in "A map you can touch waits for Wi-Fi: Download on cellular is off in Settings."; its row says "Downloading" meanwhile.
   The episodes TextMouth downloads by itself wait for a network without data limits, as on the Mac, and say so.
 - An article's page is fetched while TextMouth is open, as before.
 - A Feed Downloads card at the top of the Library says how many are done and which is under way, with Cancel Feed Downloads after it.

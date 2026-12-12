@@ -555601,6 +555601,162 @@
         }
       }
     },
+    "phoneFeed.waitsForWiFi" : {
+      "comment" : "What VoiceOver says on an iPhone when an episode's download begins while the iPhone is on cellular (mobile) data and the \"Download on cellular\" switch is off. The first %@ is the episode's title; the second is the switch's name, \"Download on cellular\". \"Settings\" is TextMouth's own Settings screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ ينتظر شبكة Wi-Fi: خيار «%2$@» متوقف في الإعدادات."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ Wi-Fi-এর জন্য অপেক্ষা করছে: সেটিংসে “%2$@” বন্ধ আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ wartet auf WLAN: „%2$@“ ist in den Einstellungen ausgeschaltet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ waits for Wi-Fi: %@ is off in Settings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ espera a tener Wi-Fi: «%2$@» está desactivado en Ajustes."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ منتظر Wi-Fi است: «%2$@» در تنظیمات خاموش است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ attend le Wi-Fi : « %2$@ » est désactivé dans les Réglages."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ ממתין ל-Wi-Fi: האפשרות ״%2$@״ כבויה בהגדרות."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ Wi-Fi की प्रतीक्षा में है: सेटिंग में “%2$@” बंद है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ menunggu Wi-Fi: “%2$@” mati di Pengaturan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ attende il Wi-Fi: “%2$@” è disattivato nelle Impostazioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ は Wi-Fi を待っています。設定で「%2$@」がオフになっています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@이(가) Wi-Fi를 기다리고 있습니다. 설정에서 ‘%2$@’이(가) 꺼져 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ wacht op wifi: ‘%2$@’ staat uit in Instellingen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ czeka na Wi-Fi: opcja „%2$@” jest wyłączona w Ustawieniach."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ aguarda o Wi-Fi: “%2$@” está desativado nos Ajustes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ ждёт Wi-Fi: параметр «%2$@» выключен в Настройках."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ väntar på Wi-Fi: ”%2$@” är avstängt i Inställningar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ กำลังรอ Wi-Fi: “%2$@” ปิดอยู่ในการตั้งค่า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ Wi-Fi’ı bekliyor: Ayarlar’da “%2$@” kapalı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ чекає на Wi-Fi: параметр «%2$@» вимкнено в Налаштуваннях."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ Wi-Fi کا انتظار کر رہی ہے: ترتیبات میں “%2$@” بند ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ đang chờ Wi-Fi: “%2$@” đang tắt trong Cài đặt."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@正在等待 Wi-Fi：“%2$@”已在设置中关闭。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@正在等待 Wi-Fi：「%2$@」已在設定中關閉。"
+          }
+        }
+      }
+    },
     "phoneGoToField.jumpLabel.page" : {
       "comment" : "VoiceOver label of the Jump button under the Page field of the iPhone's Go To sheet.",
       "extractionState" : "manual",

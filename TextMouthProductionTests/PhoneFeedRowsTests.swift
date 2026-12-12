@@ -309,6 +309,50 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertEqual(rows.sections.first?.rows.first?.commands.map(\.title).contains("Mark Unplayed"), true)
     }
 
+    // MARK: - A Download That Waits for Wi-Fi (FR53, phase F3)
+
+    /// On cellular data with Download on cellular off, the system holds an episode's download until Wi-Fi, and its row
+    /// says only "Downloading": so the listener's own download says as it begins that it waits, and why. Off cellular
+    /// data, or in the background, it says nothing more than it did.
+    func testADownloadHeldOffCellularSaysItWaitsForWiFi() async throws {
+        let world = try FeedTestWorld(self, label: "PhoneFeedRowsWiFi")
+        // The episode's file waits at a gate, so its download is still under way while the test asks.
+        let gate = WorkGate()
+        gate.arm()
+        addTeardownBlock { gate.release() }
+        var held = FeedMediaFixtures.file(try FeedMediaFixtures.silentAAC(), mimeType: "audio/mp4")
+        held.answerGate = gate
+        world.server.serve("/audio/1.m4a", held)
+        let feed = try await subscribe(world, title: "The Tactile Atlas", path: "/atlas.xml", items: [
+            FeedXML.Item(
+                guid: "ep-1", title: "First map", published: world.day(1),
+                enclosure: world.server.url("/audio/1.m4a").absoluteString, enclosureType: "audio/mp4"
+            ),
+        ])
+        let started = FeedEvent.downloadStarted(feedID: feed.id, itemID: "guid:ep-1")
+
+        world.center.download("guid:ep-1", of: feed.id)
+        await waitFor("the file's request reaches the server") { gate.wasReached }
+
+        XCTAssertEqual(
+            PhoneFeedAnnouncements.words(for: started, in: world.center, opening: [], isHeldOffCellular: true),
+            "First map waits for Wi-Fi: Download on cellular is off in Settings."
+        )
+        XCTAssertNil(PhoneFeedAnnouncements.words(for: started, in: world.center, opening: []), "said off cellular data")
+        XCTAssertNil(
+            PhoneFeedAnnouncements.words(for: started, in: world.center, opening: [], isInBackground: true, isHeldOffCellular: true),
+            "said in the background"
+        )
+        XCTAssertNil(
+            PhoneFeedAnnouncements.words(
+                for: .downloadStarted(feedID: feed.id, itemID: "guid:other"), in: world.center, opening: [], isHeldOffCellular: true
+            ),
+            "said of an item whose download is not the one under way"
+        )
+        gate.release()
+        _ = try await downloadedBook(world, feed: feed, item: "guid:ep-1")
+    }
+
     // MARK: - How a Download Ends
 
     /// A download the listener asked for says how it ended in its row's own words; one Open asked for, whose end is the
@@ -345,6 +389,15 @@ final class PhoneFeedRowsTests: XCTestCase {
                 "\(silent) was spoken in the background"
             )
         }
+        // On cellular data with Download on cellular off, nothing is said of a download that is not the listener's own
+        // download under way (FR53, phase F3): here none runs at all.
+        XCTAssertNil(PhoneFeedAnnouncements.words(
+            for: .downloadStarted(feedID: feed.id, itemID: "guid:ep-1"), in: world.center, opening: [], isHeldOffCellular: true
+        ))
+        XCTAssertEqual(
+            PhoneFeedAnnouncements.waitsForWiFi(title: "First map"),
+            "First map waits for Wi-Fi: Download on cellular is off in Settings."
+        )
         // A change of "List and download" is said as it takes effect, as the note under the choice promises (FR53, phase F2).
         XCTAssertEqual(
             PhoneFeedAnnouncements.words(for: .itemPolicyApplied(global: true, feedIDs: []), in: world.center, opening: []),
