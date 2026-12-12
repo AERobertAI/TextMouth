@@ -100,16 +100,14 @@ How books are added is in [Adding books](adding-books.md).
 - That covers a file of no bytes, a file of only white space or only a byte-order mark, an HTML file or a web archive of only markup, a document of only empty paragraphs, an SSML file of only markup, and a braille file of only blank lines or one that translates to nothing but white space.
   So no silent, empty book is added.
 - A Markdown file that is only a heading still imports.
-- An .xml file of no bytes or only white space is refused the same way, but at the step "Checking its format", as in "Could not import “empty.xml”.
-  Checking its format failed: This file has no text to read."
+- An .xml file of no bytes or only white space is refused the same way, but at the step "Checking its format".
 - Open Book…, Finder, and the files inside a ZIP are checked.
   New from Text… and the rebuilding of a book already in the library are not.
 
 ### A disk without room
 <!-- id: disk-without-room; keys: free space, disk full, ENOSPC, reserve 1 GB, APFS clone, folder of tracks; src: TextMouth/Services/ImportFailure.swift, TextMouth/Archives/ArchiveBudget.swift, TextMouth/Services/FileImportService.swift -->
 
-- A disk without room for the book is reported as "There isn’t enough free space on the disk.", as in "Could not import “Middlemarch.epub”.
-  Copying it into the library failed: There isn’t enough free space on the disk."
+- A disk without room for the book is reported as "There isn’t enough free space on the disk.", at a step such as "Copying it into the library".
 - The words never name the hidden package the import was building.
 - A folder of tracks or a playlist is checked before the first track is copied: TextMouth adds up the tracks' sizes and refuses the import unless the disk would keep its reserve of 1 GB free (the one the archives use) once they were copied, with the same sentence and nothing written.
   A track on the same APFS disk as the library counts as nothing, since the copy shares its bytes with the original, so a big folder on the library's own disk is not refused for room its copy will not take.
@@ -131,23 +129,15 @@ How books are added is in [Adding books](adding-books.md).
 ### A book package that is too large
 <!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: B65, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
 
-- An EPUB, an eBraille book, or a book kept unpacked in a folder, which TextMouth packs to know its checksum, is refused before any of it is read when its package holds too much.
-  Each refusal names no format and ends with what to do:
-  - "The book holds more than 20,000 files, which is more than TextMouth reads from one book.
-    Get a fresh copy of the book, then import it again."
-  - "The book is more than 2 GB once unpacked, which is more than TextMouth reads from one book.
-    Get a fresh copy of the book, then import it again."
-- The limits are many times what real books hold: the largest of 769 EPUBs measured holds 2,204 files and unpacks to 103 MB, so only a damaged or deliberately made book reaches either.
-- Each file in such a package may unpack only to the size its ZIP records for it.
-  One that holds more is refused as damaged, naming the file, as in "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: it holds more than the 10 bytes the archive records for it.
+- An EPUB, an eBraille book, or a book kept unpacked in a folder, which TextMouth packs to know its checksum, is refused before any of it is read when its package holds too much; a DAISY or BARD book in a ZIP has no such check, and each file it reads is held to its own limit.
+  Each refusal names no format and ends "Get a fresh copy of the book, then import it again.":
+  - "The book holds more than 20,000 files, which is more than TextMouth reads from one book."
+  - "The book is more than 2 GB once unpacked, which is more than TextMouth reads from one book."
+- Only a damaged or deliberately made book reaches either limit: the largest of 769 EPUBs measured holds 2,204 files and unpacks to 103 MB.
+- Each file in such a package may unpack only to the size its ZIP records; one that holds more is refused as damaged, as in "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: it holds more than the 10 bytes the archive records for it.
   Get a fresh copy of the book, then import it again."
-- A ZIP made to record a file as 2^63 bytes or more is refused when the file is read, not a crash (B61).
-  A DAISY, BARD braille, or eBraille book counts such a file as more than it reads, as in "This braille file holds more than 32 MB, the most TextMouth reads from one braille file."
-  A compressed file that records such a size is damaged: "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: its compressed data could not be decoded.
-  Get a fresh copy of the book, then import it again."
-- A DAISY or BARD braille book in a ZIP has no check of its whole package before it is read; each file it reads is still held to its own limit.
-- Left (B65): until TextMouth takes in version 0.9.21 of the ZIP reader it uses (ZIPFoundation), a ZIP made to record where a file begins as 2^63 bytes or more can still crash an import, inside that reader.
-  So can saving an EPUB's Book Information with "Also write to the library's copy of the EPUB file" checked, when the EPUB holds a file recorded as that large.
+- A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
+- Left (B65): until TextMouth takes in ZIPFoundation 0.9.21, a ZIP recording a file's start as 2^63 bytes or more can crash an import, as can a Book Information save with "Also write to the library's copy of the EPUB file" checked, for an EPUB holding a file recorded that large.
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
 
 ### Documents TextMouth's own readers can't read
@@ -179,10 +169,9 @@ How books are added is in [Adding books](adding-books.md).
 
 - On iOS, which runs no helper program, a Word document older than Word 6 is refused with "“Notes” is a Word 6 or Word 95 document, which TextMouth on iPhone can't read yet.
   Add it on your Mac, then send the book here."
-  The sentence misnames the version: Word 6 and Word 95 documents are read there, so only an older one is refused.
+  The sentence misnames the version: Word 6 and Word 95 documents have been read there since version 0.4.1.
 - The Mac reads such a document with Apple's textutil, a separate program iOS can't run, and TextMouth has no reader of its own for so old a layout.
 - Rich text, rich text with attachments, Word 6 to Word 2003 documents, OpenDocument text, and Word 2003 XML are read there, as on the Mac.
-- A Word 6 or Word 95 document has been read there since version 0.4.1.
 - A Word 6 or Word 95 document is told from a Word 97-2003 one by its own bytes.
 
 ### An OpenDocument text document's title and author
@@ -198,7 +187,7 @@ How books are added is in [Adding books](adding-books.md).
 - On the Mac, a Word document older than Word 6 that textutil was stopped on, for passing one of its limits (see [Where TextMouth keeps your library](helper-programs.md)), says why: "TextMouth stopped reading this document because it ran longer than 31 seconds."
 - The reason can instead be "it held more than 1024 MB of memory" or "it used more than 121 seconds of processor time".
 - The 31 seconds are the 30 allowed and one more for each million bytes of the document, rounded up, here for a small document, and the 121 are four times the time allowed.
-- Every other kind of document, Word 6 and Word 95 since version 0.4.1 among them, is read inside TextMouth, never by textutil, and is not stopped this way.
+- Every other kind of document, Word 6 and Word 95 among them, is read inside TextMouth, never by textutil, and is not stopped this way.
 
 ### Documents protected by a password
 <!-- id: documents-protected-password; keys: encrypted, password, locked PDF, Save a copy without the password, protected collection, FR65; src: TextMouth/Services/Import/CollectionArchive.swift, TextMouth/Parsers/TextutilSourceCheck.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Archives/EncryptedArchive.swift -->
@@ -236,19 +225,19 @@ How books are added is in [Adding books](adding-books.md).
 - The three sentences are:
   - A part with a tag of more than 1,024 attributes is damaged, as in "The file “word/document.xml” in this document is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely.
     Get a fresh copy of the document, then import it again."
-    - The container is "this document" for a Word document, "this EPUB book" for an EPUB, or "this DAISY book" for a DAISY book.
+    - The container is "this document" for a Word document and "this book" for an EPUB or a DAISY book.
     - An SSML file says "This SSML file is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely."
     - A tag's length is not limited, only its attributes.
   - A part of the ZIP archive that cannot be unpacked is damaged in the same words (0.4.3), with the reason that its data cannot be read: "The file “word/document.xml” in this document is damaged or incomplete: its compressed data could not be decoded.
     Get a fresh copy of the document, then import it again."
     - The reason is "its compressed data could not be decoded" for a compressed part, and "its data could not be read" for a stored one.
-    - A DAISY book says "in this DAISY book" and "Get a fresh copy of the book", and an EPUB says "in this EPUB book", with the same reasons.
+    - A DAISY book or an EPUB says "in this book" and "Get a fresh copy of the book", with the same reasons.
     - The ZIP library's own error goes to the debug log, in a line that begins DOCX_ZIP_ERROR, DAISY_ZIP_ERROR, or EPUB_ZIP_ERROR, with the part's name inside the archive and no path on this Mac.
     - A write that fails while a DAISY file is copied, such as a full disk, is not called damage.
       It is reported as the error it is.
   - A part that defines entities of its own in its document type declaration (an internal subset, in square brackets) is refused: "TextMouth can't safely read the file “word/document.xml” in this document, because it defines entities of its own.
     Open the document in the program that made it, save it again, then import it again."
-    - An EPUB or DAISY book says "this EPUB book" or "this DAISY book" and "Open the book in the program that made it".
+    - An EPUB or DAISY book says "this book" and "Open the book in the program that made it".
     - An SSML file says "TextMouth can't safely read this SSML file, because it defines entities of its own.
       Open it in a text editor, take the entity definitions out, save it, then import it again."
     - A document type that only names an external one, as DAISY and NCX files do, is read.
@@ -315,21 +304,19 @@ How books are added is in [Adding books](adding-books.md).
 ### XML files of no known kind
 <!-- id: xml-files-no-known-kind; keys: .xml, DTBook, Word 2003 XML, PEF, Checking its format; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/XMLDocumentSniffer.swift -->
 
-- An .xml file that is not a DTBook, Word 2003 XML, or a PEF braille file is refused before anything is copied, at the step "Checking its format", as in "Could not import “catalog.xml”.
-  Checking its format failed: This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads."
+- An .xml file that is not a DTBook, Word 2003 XML, or a PEF braille file is refused before anything is copied, at the step "Checking its format", with "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads."
 
 ### Kindle books that can't be read
 <!-- id: kindle-books-that-cant-be; keys: MOBI, AZW, AZW3, KF8, DRM, copy-protected, damaged; src: TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/MOBIParser.swift -->
 
-- A Kindle book that can't be read is refused with a sentence that says why, as in "Could not import “Ferry Notes.mobi”.
-  Reading its text failed: This Kindle book is copy-protected, and TextMouth can't read copy-protected books."
+- A Kindle book that can't be read is refused with a sentence that says why, as in "Reading its text failed: This Kindle book is copy-protected, and TextMouth can't read copy-protected books."
 - The sentences are:
   - For a copy-protected book: "This Kindle book is copy-protected, and TextMouth can't read copy-protected books."
     This is checked first, so no part of such a book's text is read.
     A file that holds both MOBI 6 and KF8 is checked in both halves.
   - For a book whose text is compressed in a way TextMouth does not know: "This Kindle book is compressed in a way TextMouth can't read yet."
   - For a book that stops short or contradicts itself, as one whose download broke off does.
-    "This Kindle book is damaged or incomplete: ", what is wrong, and "Get a fresh copy of the book, then import it again.", as in "This Kindle book is damaged or incomplete: its text records hold 4096 bytes of the 68150 it says the text has.
+    The sentence says what is wrong, as in "This Kindle book is damaged or incomplete: its text records hold 4096 bytes of the 68150 it says the text has.
     Get a fresh copy of the book, then import it again."
   - For a file named as a Kindle book that is not one: "This file is not a Kindle book that TextMouth can read."
   - For a book with no words in it: "This file has no text to read."
@@ -352,8 +339,7 @@ How books are added is in [Adding books](adding-books.md).
 ### Playlists that can't be imported
 <!-- id: playlists-that-cant-be-imported; keys: M3U refused, streaming playlist, HLS, web addresses, 4 MiB; src: TextMouth/Parsers/PlaylistImportWording.swift, TextMouth/Parsers/M3UPlaylist.swift -->
 
-- A playlist that can't be imported is refused at the step "Reading the file", as in "Could not import “radio.m3u8”.
-  Reading the file failed: It is a streaming playlist for web audio, which TextMouth does not import."
+- A playlist that can't be imported is refused at the step "Reading the file", as in "It is a streaming playlist for web audio, which TextMouth does not import."
 - The other reasons are:
   - "It lists only web addresses, and TextMouth imports only files on this Mac."
   - "It names no audio file in its own folder that TextMouth can import.", followed, when entries were skipped, by "It skipped 3 entries: " and the entries, named as the notice in [Adding books](adding-books.md) names them.
