@@ -278,6 +278,28 @@ enum FormattedTextFollowPolicy {
         return focusedBlock.lowerBound
     }
 
+    /// Whether the page marks the paragraph speech is in as the current one
+    /// (`aria-current="location"`), which VoiceOver names on that paragraph:
+    /// only while the book rests there, paused or stopped, and nothing will
+    /// play it on by itself (question 83's answer a, B58).
+    ///
+    /// The iPhone's VoiceOver says "Current location" by itself at each
+    /// change of the mark, wherever it is, so a mark that went with the
+    /// speech had it speak at every paragraph while the book played. So the
+    /// mark never changes while the book plays, and a person who pauses to
+    /// read finds it on the paragraph speech stopped in. A book Where Am I?
+    /// paused as it played counts as playing, since the announcement's end
+    /// plays it on: marked, it would have VoiceOver talk over the
+    /// announcement, and unmarked again a few seconds later.
+    ///
+    /// - Parameters:
+    ///   - isPaused: Whether the book is paused or stopped.
+    ///   - willPlayOn: Whether it will play on by itself: Where Am I? paused
+    ///     it as it played, and plays it again as the announcement ends.
+    static func marksSpokenBlock(isPaused: Bool, willPlayOn: Bool) -> Bool {
+        isPaused && !willPlayOn
+    }
+
     // MARK: - A Focus That Waits for Its Page
 
     /// Whether a focus asked for while a page loaded is still given once

@@ -7,10 +7,11 @@ import XCTest
 
 /// The formatted Book content's page and script in a hosted `WKWebView`
 /// (FR78), driven through the coordinator with made-up places: the page's
-/// contract (block texts, `aria-current` on one block, the highlights' text,
-/// no live region, no change to the document but `aria-current`'s), the
-/// follow rules as the page shows them, activation, and a map that does not
-/// fit. No reader is made, and nothing speaks.
+/// contract (block texts, `aria-current` on one block while the book rests
+/// and on none while it plays, the highlights' text, no live region, no
+/// change to the document but `aria-current`'s), the follow rules as the
+/// page shows them, activation, and a map that does not fit. No reader is
+/// made, and nothing speaks.
 @MainActor
 final class FormattedTextScriptTests: XCTestCase {
     private typealias Fixtures = FormattedTextFixtures
@@ -55,10 +56,12 @@ final class FormattedTextScriptTests: XCTestCase {
         XCTAssertEqual(state["blocks"] as? Int, written.blocks.count)
     }
 
-    /// As speech moves, the sentence and the word are painted where the
-    /// reading text has them, `aria-current` is on exactly one block, the
-    /// block being spoken, and the document changes in no other way: no
-    /// node, no other attribute, no live region.
+    /// As the place moves (the host's book is paused, as after Go To), the
+    /// sentence and the word are painted where the reading text has them,
+    /// `aria-current` is on exactly one block, the block that holds the
+    /// place, and the document changes in no other way: no node, no other
+    /// attribute, no live region. While the book plays no block has it (The
+    /// Paragraph Marked as Current, below).
     func testSpeechMovesTheHighlightsAndAriaCurrentAndNothingElse() async throws {
         let sample = Fixtures.sample(longParagraph: true)
         let text = sample.chapter.text
@@ -100,6 +103,106 @@ final class FormattedTextScriptTests: XCTestCase {
         XCTAssertEqual(last["otherChanges"] as? Int, 0, "speech changed the document beyond aria-current")
         XCTAssertGreaterThanOrEqual(last["currentChanges"] as? Int ?? 0, steps.count)
         XCTAssertEqual(last["live"] as? Int, 0)
+    }
+
+    // MARK: - The Paragraph Marked as Current
+
+    /// The page's state once its observer has had a turn to count the last
+    /// change.
+    private func settledState(of host: FormattedTextHost) async throws -> [String: Any] {
+        try await Task.sleep(nanoseconds: 100_000_000)
+        return await host.coordinator.scriptState()
+    }
+
+    /// Question 83's answer a (B58). While the book plays, the highlights go
+    /// with the speech and no block is marked, so `aria-current` never
+    /// changes and the iPhone's VoiceOver has no "Current location" to say.
+    /// The pause marks the block speech stopped in, though the reader's
+    /// refresh at the pause brings the same place; another refresh changes
+    /// nothing; Play takes the mark away; and a place moved to while the
+    /// book is paused, as by Go To, takes the mark with it.
+    func testTheSpokenParagraphIsMarkedOnlyWhileTheBookRests() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        host.isPaused = false
+        guard await host.load(place(sample.mark("p1").lowerBound)) else { return }
+        let paints = (await host.coordinator.scriptState())["paints"] as? Bool ?? false
+
+        // Playing: speech goes through four more paragraphs, each painted and none marked.
+        for name in ["rtl", "afterPicture", "body", "last"] {
+            host.coordinator.show(place(sample.mark(name).lowerBound))
+            let state = await host.coordinator.scriptState()
+            XCTAssertEqual(state["currentBlocks"] as? [String], [], "a block was marked while the book played, at \(name)")
+            if paints {
+                XCTAssertFalse(first("sentence", of: state).isEmpty, "the sentence was not painted while the book played, at \(name)")
+                XCTAssertFalse(first("word", of: state).isEmpty, "the word was not painted while the book played, at \(name)")
+            }
+        }
+        let played = try await settledState(of: host)
+        XCTAssertEqual(played["currentChanges"] as? Int, 0, "aria-current changed while the book played")
+        XCTAssertEqual(played["otherChanges"] as? Int, 0)
+
+        // Paused: the reader's refresh at the pause brings the place speech stopped at.
+        host.isPaused = true
+        host.coordinator.show(place(sample.mark("last").lowerBound))
+        let paused = try await settledState(of: host)
+        XCTAssertEqual(paused["currentBlocks"] as? [String], ["b8"], "the pause did not mark the paragraph speech stopped in")
+        XCTAssertEqual(paused["currentChanges"] as? Int, 1)
+        host.coordinator.show(place(sample.mark("last").lowerBound))
+        let refreshed = try await settledState(of: host)
+        XCTAssertEqual(refreshed["currentChanges"] as? Int, 1, "a refresh of the paused book changed the mark")
+
+        // Played again: the mark goes, and the highlights go on.
+        host.isPaused = false
+        host.coordinator.show(place(sample.mark("second").lowerBound))
+        let playingAgain = try await settledState(of: host)
+        XCTAssertEqual(playingAgain["currentBlocks"] as? [String], [], "the mark stayed as the book played again")
+        XCTAssertEqual(playingAgain["currentChanges"] as? Int, 2)
+        if paints {
+            XCTAssertEqual(first("sentence", of: playingAgain), "Second sentence here.")
+        }
+
+        // Paused there, then moved to the chapter's heading: the mark goes with the place.
+        host.isPaused = true
+        host.coordinator.show(place(sample.mark("second").lowerBound))
+        host.coordinator.show(place(sample.mark("h1").lowerBound))
+        let moved = try await settledState(of: host)
+        XCTAssertEqual(moved["currentBlocks"] as? [String], ["b0"])
+        XCTAssertEqual(moved["otherChanges"] as? Int, 0, "the mark changed the document beyond aria-current")
+        XCTAssertEqual(moved["live"] as? Int, 0)
+    }
+
+    /// A book Where Am I? paused as it played plays on as the announcement
+    /// ends, so its paragraph is left unmarked, and VoiceOver does not talk
+    /// over the announcement. Play / Pause pressed during it leaves the book
+    /// paused for good with no new place from the reader: `restingChanged()`,
+    /// which the reader's Where Am I? state calls, marks the paragraph then,
+    /// and asked again with nothing changed, changes nothing.
+    func testABookWhereAmIPausedIsMarkedOnlyOnceItIsLeftPaused() async throws {
+        let sample = Fixtures.sample()
+        let host = FormattedTextHost(chapters: [sample.chapter])
+        defer { host.takeDown() }
+        host.isPaused = false
+        let stop = place(sample.mark("body").lowerBound)
+        guard await host.load(stop) else { return }
+
+        // The announcement begins and pauses the book; the reader's refresh at the pause brings its place.
+        host.isPaused = true
+        host.willPlayOn = true
+        host.coordinator.restingChanged()
+        host.coordinator.show(stop)
+        let held = await host.coordinator.scriptState()
+        XCTAssertEqual(held["currentBlocks"] as? [String], [], "marked while Where Am I? holds the book it paused")
+
+        // Play / Pause ends the announcement, and the book stays paused.
+        host.willPlayOn = false
+        host.coordinator.restingChanged()
+        let left = await host.coordinator.scriptState()
+        XCTAssertEqual(left["currentBlocks"] as? [String], ["b7"], "the book left paused was not marked")
+        host.coordinator.restingChanged()
+        let askedAgain = try await settledState(of: host)
+        XCTAssertEqual(askedAgain["currentChanges"] as? Int, 1, "asked again, the page changed")
     }
 
     // MARK: - Holding Still

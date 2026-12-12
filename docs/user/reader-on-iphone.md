@@ -150,10 +150,15 @@ Limits today (FU46):
 - Not tried on a phone: the question's words as VoiceOver speaks them, and where VoiceOver lands after Cancel.
 
 ## Following the speech, and a long chapter's parts
-<!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: B58, FR78 -->
+<!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FR78 -->
 
 In the formatted text, three settings under Reading in Settings decide how it follows the speech (see Settings for the reader, below).
 By default the text holds still while VoiceOver is in it, and nothing but the highlight follows the speech.
+
+While the book is paused or stopped, the formatted text marks the paragraph where the speech stopped as the current location; while it plays, no paragraph is marked.
+So when you pause, VoiceOver says "Current location" once by itself, wherever it is, and it says nothing of the kind while the book plays.
+It does not say it when you reach that paragraph.
+Where Am I? on a playing book adds no mark, since the book plays on as the announcement ends.
 
 - With Move VoiceOver to the spoken paragraph on, the text does not hold still for the speech: it scrolls, or loads the chapter or part the speech has reached, and VoiceOver goes with it to each new paragraph.
   Your own scroll still holds it for 5 seconds.
@@ -172,9 +177,8 @@ The text then holds still, as it does for your own scroll, while VoiceOver is in
 A chapter just over the limit can end in a short last part.
 
 Today's limits:
-- On the iPhone's VoiceOver, the formatted text says "Current location" by itself each time the speech reaches another paragraph, about every 6 seconds, wherever VoiceOver is.
-  It was heard in a test in the simulator, not yet on a phone.
-  It comes from the mark that tells VoiceOver which paragraph is spoken (B58); its fix awaits your choice.
+- The "Current location" at a pause was heard in a test in the simulator, not yet on a phone.
+  Moving the book to another paragraph while it is paused, with a skip or Go To, moves the mark too, and whether VoiceOver says it again then has not been heard.
 - Tried only in the simulator, with Xcode's VoiceOver service, which cannot press a paragraph or a part button or make the two-finger double tap, so these are still to be checked by hand on a phone:
   - a double tap on a paragraph playing from it;
   - a two-finger double tap from inside the text with Play from VoiceOver's place on;

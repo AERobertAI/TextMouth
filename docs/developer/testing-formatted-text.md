@@ -54,6 +54,20 @@ The classes of the area `formatted` that phase 2 added or grew:
 - `ReaderBookContentTests.testPlayFromVoiceOversPlaceGoesThroughTheReader` runs on GitHub only, since it makes a real reader; it catches the play, so the reader never speaks.
   `PhoneSessionTests` checks that with no formatted text on screen the two-finger double tap plays or pauses as before.
 
+## Tests of the paragraph marked as current
+<!-- id: formatted-text-tests-current-mark; keys: B58, aria-current, marksSpokenBlock, restingChanged, currentBlocks, hostFormattedReader, run loop, B22; src: TextMouthProductionTests/FormattedTextFollowTests.swift, TextMouthProductionTests/FormattedTextScriptTests.swift, TextMouthProductionTests/FormattedTextHostSupport.swift, TextMouthProductionTests/ReaderBookContentTests.swift, TextMouthProductionTests/RunLoopWaiting.swift -->
+
+The page marks the spoken paragraph only while the book rests ([Following the speech](../architecture/formatted-text.md#following-the-speech)), and five Mac tests hold that at each layer:
+
+- `FormattedTextFollowTests.testTheSpokenParagraphIsMarkedOnlyWhileTheBookRests`: the rule, `marksSpokenBlock(isPaused:willPlayOn:)`.
+  The file stays out of the iPhone's unit bundle, since it calls `playStart(`, which that bundle's no-sound check refuses; the iPhone runs the same rule, and its VoiceOver tests hear it ([the pause test](testing-voiceover.md#the-formatted-text-tests)).
+- `FormattedTextScriptTests`, with a stand-in reader: no paragraph marked while the book plays, the one speech stopped in marked at a pause and kept through another refresh, and the mark gone at Play and moved with a place moved while paused.
+  A book Where Am I? holds is left unmarked until `restingChanged()` finds it left paused.
+- `ReaderBookContentTests`, with a real reader, on GitHub only (B53): Where Am I?'s flags set by hand reach the mark, and so do the reader's own pause and play, with speech marked as under way and as paused on the speech service, without its synthesizer, so nothing is heard.
+- `currentBlocks(becoming:within:)` (`FormattedTextHostSupport.swift`) asks the page every 20 ms until the marked blocks are the ones wanted, for at most 10 seconds scaled for the machine.
+- An async test never waits on the run loop: its body runs as a job of the main actor, where a run-loop wait never lets the main queue run, and the page's readiness comes through it.
+  So `hostFormattedReader()` waits with `eventually(timeout:)`, which sleeps between looks ([the waits](testing.md#tests-in-spanish)).
+
 ## Tests of the book's structure
 <!-- id: formatted-text-tests-structure; keys: FormattedMarkdownWriterTests, FormattedTextFixtures, assertInvariant, blockTexts, FR78 phase 3, FORMATTED_WALK_MISMATCH; src: TextMouthProductionTests/FormattedMarkdownWriterTests.swift, TextMouthProductionTests/FormattedTextTestSupport.swift, TextMouthProductionTests/FormattedChapterWriterTests.swift, TextMouthProductionTests/LogContentPolicyTests.swift, Scripts/test/areas.conf -->
 

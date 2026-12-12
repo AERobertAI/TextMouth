@@ -224,6 +224,95 @@ final class ReaderBookContentTests: XCTestCase {
         XCTAssertFalse(reader.isPlaybackUnderWay, "the reader itself played")
     }
 
+    // MARK: - The Paragraph Marked as Current (B58)
+
+    /// A reader of the two-chapter book with its text shown as formatted
+    /// text, hosted off screen, once its page is ready: the window, which
+    /// the caller takes down, and the page's coordinator, nil when the page
+    /// never became ready within 20 seconds (scaled for the machine).
+    ///
+    /// An async test's body runs as a job of the main actor, where a
+    /// run-loop wait, as the synchronous tests above have, never lets the
+    /// main queue run (B22), and the page's readiness comes through it: on
+    /// GitHub such a wait ran out (run 48932039809). This one sleeps between
+    /// looks, laying the view out at each as `settle` does.
+    private func hostFormattedReader() async -> (reader: ReaderViewModel, window: NSWindow, coordinator: FormattedTextCoordinator?) {
+        let settings = makeSettings()
+        settings.bookContentMode = .formatted
+        let reader = makeReader(format: .txt, settings: settings)
+        let hosted = hostOffscreen(ReaderBookContent(viewModel: reader).frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
+        let ready = await eventually(timeout: TestMachine.allowed(20)) {
+            hosted.hostingView.layoutSubtreeIfNeeded()
+            return reader.formattedText?.isReady == true
+        }
+        return (reader, hosted.window, ready ? reader.formattedText : nil)
+    }
+
+    /// The reader's own pause and play reach the paragraph marked as the
+    /// current one (B58), by the refresh the reader sends at each change of
+    /// its play state, the one news of a pause a paused book's page gets: a
+    /// stopped book has its paragraph marked; playing, none; paused, the
+    /// paragraph again; played again, none; stopped, the paragraph again.
+    /// Speech is marked as under way, and as paused, on the speech service
+    /// without the synthesizer, as `ReaderRefreshTests` marks it, so
+    /// nothing is heard.
+    func testTheReadersPauseAndPlayMarkAndUnmarkTheParagraph() async throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        let hosted = await hostFormattedReader()
+        defer { takeDown(hosted.window) }
+        let reader = hosted.reader
+        let coordinator = try XCTUnwrap(hosted.coordinator, "the formatted text never became ready")
+        // Whatever the test leaves, the reader shows nothing playing.
+        defer {
+            reader.speechService.isSpeaking = false
+            reader.speechService.isPaused = false
+        }
+
+        let steps: [(isSpeaking: Bool, isPaused: Bool, marked: [String], state: String)] = [
+            (false, false, ["b0"], "stopped"),
+            (true, false, [], "playing"),
+            (true, true, ["b0"], "paused"),
+            (true, false, [], "played again"),
+            (false, false, ["b0"], "stopped again"),
+        ]
+        for step in steps {
+            reader.speechService.isSpeaking = step.isSpeaking
+            reader.speechService.isPaused = step.isPaused
+            XCTAssertEqual(reader.isPlaybackUnderWay, step.isSpeaking && !step.isPaused, "the stand-in for \(step.state) speech")
+            let marked = await coordinator.currentBlocks(becoming: step.marked)
+            XCTAssertEqual(marked, step.marked, "the paragraph marked as the current one while the book is \(step.state)")
+        }
+    }
+
+    /// The reader's own state reaches the paragraph marked as the current
+    /// one (B58): a book at rest has its paragraph marked; Where Am I?
+    /// holding a book it paused as it played takes the mark away, though
+    /// the reader sends no new place; and the announcement ending with the
+    /// book left paused, as Play / Pause leaves it, puts the mark back. The
+    /// reader never plays: Where Am I?'s state is set by hand.
+    func testWhereAmIsHoldOfThePausedBookReachesTheMark() async throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        let hosted = await hostFormattedReader()
+        defer { takeDown(hosted.window) }
+        let reader = hosted.reader
+        let coordinator = try XCTUnwrap(hosted.coordinator, "the formatted text never became ready")
+
+        var marked = await coordinator.currentBlocks(becoming: ["b0"])
+        XCTAssertEqual(marked, ["b0"], "a book at rest has no paragraph marked")
+        // Where Am I? paused the book as it played: the book counts as playing.
+        reader.wasPlayingBeforeWhereAmI = true
+        reader.isWhereAmISpeaking = true
+        marked = await coordinator.currentBlocks(becoming: [])
+        XCTAssertEqual(marked, [], "the paragraph stayed marked while Where Am I? held the book it paused")
+        // The announcement ends, and the book is left paused, as Play / Pause
+        // leaves it (`endWhereAmIWithoutResuming()`).
+        reader.wasPlayingBeforeWhereAmI = false
+        reader.isWhereAmISpeaking = false
+        marked = await coordinator.currentBlocks(becoming: ["b0"])
+        XCTAssertEqual(marked, ["b0"], "the book left paused by Where Am I? was not marked")
+        XCTAssertFalse(reader.isPlaybackUnderWay, "the reader itself played")
+    }
+
     /// An audiobook shows the plain text area whatever the choice, and the
     /// command leaves the choice alone and says the text is plain.
     func testAnAudiobookStaysPlainAndTheCommandSaysSo() throws {
