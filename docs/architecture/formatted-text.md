@@ -147,7 +147,9 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   So the page marks the paragraph only while the book rests: paused or stopped, and not held by Where Am I?, whose end plays it on (`FormattedTextFollowPolicy.marksSpokenBlock`, question 83's answer a).
   VoiceOver then says it once at a pause and nothing while the book plays; a place moved to another paragraph while the book rests moves the mark too, which no run has listened to.
   The coordinator hands the rule to `textmouth.show` as `mark`, and the script changes the attribute only when the block marked changes.
-  A pause and a play reach a paused book's page by the refresh the reader sends at each change of its play state, and Where Am I?'s hold by `restingChanged()`, a main-queue turn after each write of `isWhereAmISpeaking`.
+  A paused book's reader sends no refresh of its place, so a pause or a play reaches the page by the refresh the reader sends at each change of its play state.
+  Where Am I?'s hold reaches it by `restingChanged()`, a main-queue turn after each write of `isWhereAmISpeaking`.
+  The hold's other flags are plain properties, so a hold that ends with no such write, as when the speech refuses the resume (`WHERE_AM_I_RESUME_REJECTED`), leaves the paragraph unmarked until the reader's next refresh.
   The Mac's VoiceOver is not heard, and keeping the mark or removing it is the user's choice (question 83).
 - `FormattedTextFollowPolicy` holds the formatted text's rules on both apps.
   `SpokenSentencePolicy`, outside `TextMouth/Phone/`, holds the four shared with the iPhone's plain text: `highlightFollows`, `isTouchScrolling`, `touchQuietInterval` (5 seconds after a person's own scroll), and `spokenSentence`.
