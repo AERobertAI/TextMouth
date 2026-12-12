@@ -117,6 +117,39 @@ final class FormattedTextLockdownTests: XCTestCase {
         XCTAssertEqual(setup?["ok"] as? Bool, true)
     }
 
+    /// Each layer under the policy holds alone. A page given to the view
+    /// itself, with no response and so no policy, asks another scheme for
+    /// nothing, where the same page in a view without the content rules
+    /// asks it for its picture and its style sheet; and its own script
+    /// never runs, since the view runs none. Every page TextMouth serves
+    /// also has its policy, which blocks the same loads and scripts first,
+    /// so this is the one test that fails when the rules let a load
+    /// through or the view runs a page's script.
+    func testWithoutItsPolicyAPageStillAsksNothingAndRunsNothing() async throws {
+        let other = FormattedTextPage.otherScheme
+        let html = "<!DOCTYPE html><html><head><title>Before</title></head><body><p>Words</p>"
+            + "<img src=\"\(other)://elsewhere/picture.png\">"
+            + "<link rel=\"stylesheet\" href=\"\(other)://elsewhere/style.css\">"
+            + "<script>document.title = 'RAN';</script></body></html>"
+        let rules = await FormattedTextLockdown.ruleList.value
+        XCTAssertNotNil(rules, "WebKit did not compile the content rules")
+        var requests: [Int] = []
+        for list in [rules, nil] {
+            let page = FormattedTextPage(rules: list)
+            defer { page.takeDown() }
+            let loaded = await page.loadWithoutPolicy(html)
+            XCTAssertTrue(loaded, "WebKit did not load the page in this test host")
+            guard loaded else { return }
+            // Time for anything the page would ask for.
+            try await Task.sleep(nanoseconds: 500_000_000)
+            requests.append(page.otherRequests)
+            let title = await page.script("return document.title") as? String
+            XCTAssertEqual(title, "Before", "the page's own script ran")
+        }
+        XCTAssertEqual(requests.first, 0, "the content rules let the page ask another scheme")
+        XCTAssertGreaterThan(requests.last ?? 0, 0, "the page asked nothing even without the rules: the test sees no load")
+    }
+
     // MARK: - The Scheme Handler
 
     /// What a scheme task was told, in order.
