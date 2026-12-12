@@ -120,8 +120,8 @@ final class AppleConvertedContainerTests: XCTestCase {
     func testTheMacsSniffNeverNamesOneOfThem() throws {
         for entry in Self.samples {
             let sample = try requireFile(entry.sample)
-            let found = FFmpegContainer.of(fileAt: sample)
-            XCTAssertEqual(found, entry.container == .ogg ? .ogg : nil, entry.sample)
+            let wanted: FFmpegContainer? = entry.container == .ogg ? .ogg : nil
+            XCTAssertEqual(FFmpegContainer.of(fileAt: sample), wanted, entry.sample)
             XCTAssertFalse(FFmpegAudioConverter.converts(sample), entry.sample)
         }
         XCTAssertEqual(FFmpegContainer.allCases.filter(\.isAppleConverted), appleConverted)
