@@ -86,6 +86,8 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertEqual(targets?.markers["c"]?.label, "3")
         XCTAssertEqual(targets?.sourceLabels["c"], nil)
         XCTAssertEqual(targets?.pageBreaksArePages, false)
+        // A page file none of whose pages lands anywhere lists no page, so page-break elements stay pages.
+        XCTAssertEqual(KindlePageFile(bytes: bytes)?.pageTargets(anchorIDs: [nil, nil, nil, nil]).pageBreaksArePages, true)
     }
 
     func testSixteenBitEntriesRead() {
@@ -240,6 +242,13 @@ final class KindlePageFileTests: XCTestCase {
         // A MOBI 6 book's page file beside a KF8 book leaves the book's own page break its page.
         let mobi6 = try write(book: fixture.data(), named: "Quay.azw3", pageFile: Self.pageFile(pageMap: "(1,a,10)", positions: positions))
         XCTAssertEqual(try MOBIParser.prepareBook(url: mobi6).chapters.first?.chapter.pages.map(\.label), ["99"])
+        // So does a KF8 page file none of whose pages lands in the book: one made for another
+        // edition (every place past the end), and one whose entries are all padding (no pages).
+        for pageFile in [Self.pageFile(format: "MOBI_8", pageMap: "(1,a,10)", positions: [1_000_000]),
+                         Self.pageFile(format: "MOBI_8", pageMap: "(3,a,1)", positions: [0, 0])] {
+            let elsewhere = try write(book: fixture.data(), named: "Quay.azw3", pageFile: pageFile)
+            XCTAssertEqual(try MOBIParser.prepareBook(url: elsewhere).chapters.first?.chapter.pages.map(\.label), ["99"])
+        }
     }
 
     // MARK: - Importing

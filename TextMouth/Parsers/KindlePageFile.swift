@@ -185,6 +185,10 @@ package struct KindlePageFile: Equatable, Sendable {
     /// at the anchor id `anchorIDs` gives it (one for each page, in order; nil for a page that
     /// lands in no document). The first page at an anchor names it. The page file is the book's
     /// page list, so the book's own page-break elements are not pages, as with an EPUB's list.
+    /// A page file none of whose pages lands in the book (one with no pages, or one made for
+    /// another edition, whose places are past its end) lists none of this book's pages, so the
+    /// book reads as it does without one: its page-break elements stay pages, as an EPUB's do
+    /// when its page list is empty.
     package func pageTargets(anchorIDs: [String?]) -> HTMLPageTargets {
         var markers: [String: MarkdownPageMarker] = [:]
         var sourceLabels: [String: String] = [:]
@@ -193,6 +197,7 @@ package struct KindlePageFile: Equatable, Sendable {
             markers[id] = MarkdownPageMarker(label: page.label, ordinal: index + 1)
             if !page.label.isEmpty { sourceLabels[id] = page.label }
         }
+        guard !markers.isEmpty else { return HTMLPageTargets() }
         return HTMLPageTargets(markers: markers, sourceLabels: sourceLabels, pageBreaksArePages: false)
     }
 
