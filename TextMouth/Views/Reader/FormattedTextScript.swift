@@ -87,6 +87,8 @@ enum FormattedTextScript {
     /// - A picture is never wider than the view.
     /// - With the book's style off (`usesBookStyle` false), the page is set
     ///   as TextMouth's own page is: the system's font and colors.
+    /// - With the book's style on, the iPhone's text size is the root's
+    ///   (`bookTextSize`).
     static func ownStyleSheet(usesBookStyle: Bool) -> String {
         let plain = """
         :root{color-scheme:light dark}\
@@ -105,8 +107,23 @@ enum FormattedTextScript {
         [data-tm-shown]{display:revert!important;visibility:visible!important;opacity:1!important}\
         [data-tm-outside]{display:none!important}
         """ // l10n: no (a style sheet)
-        return shared + (usesBookStyle ? "" : plain) + highlightRules
+        return shared + (usesBookStyle ? bookTextSize : plain) + highlightRules
     }
+
+    /// The text size of a book's own document in the book's style. On the
+    /// iPhone the root's font is the system's body text, whose size is the
+    /// iPhone's text size (Dynamic Type), as the body's is in TextMouth's
+    /// own page, so the book's sizes in `em`, `rem`, or percent follow it;
+    /// without it the book keeps the web's fixed size whatever the iPhone's
+    /// text size. `:where` gives the rule no weight, so a font the book sets
+    /// on its root stands, and the family goes back to the one the root has
+    /// without the rule. The Mac's system text keeps one size, and the Mac
+    /// adds nothing.
+    #if os(iOS)
+    static let bookTextSize = ":where(html){font:-apple-system-body;font-family:initial}" // l10n: no (a style sheet)
+    #else
+    static let bookTextSize = ""
+    #endif
 
     /// The id of the style element that keeps a book's own document out of
     /// sight until its words are lined up (`waitSource`).

@@ -347,7 +347,8 @@ final class FormattedTextAlignmentTests: XCTestCase {
     /// TextMouth's style sheet for a book's own document always shows what
     /// is spoken, hides what is outside the chapter and what takes typing
     /// or plays, and paints the two highlights; the plain look is added
-    /// only with the book's style off.
+    /// only with the book's style off, and on the iPhone the book's style
+    /// takes the iPhone's text size.
     func testTheOwnStyleSheet() {
         let styled = FormattedTextScript.ownStyleSheet(usesBookStyle: true)
         let plain = FormattedTextScript.ownStyleSheet(usesBookStyle: false)
@@ -369,6 +370,16 @@ final class FormattedTextAlignmentTests: XCTestCase {
         XCTAssertFalse(setsColorScheme(styled))
         XCTAssertTrue(setsColorScheme(plain))
         XCTAssertTrue(plain.contains("color-scheme:light dark"))
+        // On the iPhone the book's style takes the iPhone's text size at its
+        // root, by a rule of no weight against the book's own; the plain look
+        // sets the body's font itself, and the Mac adds nothing.
+        #if os(iOS)
+        XCTAssertTrue(styled.contains(":where(html){font:-apple-system-body;font-family:initial}"))
+        #else
+        XCTAssertFalse(styled.contains("-apple-system-body"), "the Mac's book page keeps the web's own text size")
+        #endif
+        XCTAssertFalse(plain.contains(":where(html)"))
+        XCTAssertTrue(plain.contains("body{margin:0;padding:16px;font:-apple-system-body;line-height:1.5}"))
         // The page TextMouth writes keeps its highlights too.
         XCTAssertTrue(FormattedTextScript.styleSheet.contains("::highlight(tm-sentence)"))
         XCTAssertTrue(FormattedTextScript.styleSheet.hasSuffix(FormattedTextScript.highlightRules))
