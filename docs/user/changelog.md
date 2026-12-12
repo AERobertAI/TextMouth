@@ -4,6 +4,66 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.8 (December 12, 2026)
+
+### Formatted text: a book's own pages
+- For an EPUB, an HTML book, a DAISY 2.02 book, or a web archive, formatted text shows each chapter as the book's own page when its words match the chapter's: its pictures, tables, math, and footnote links, in the publisher's fonts, colors, and layout.
+  What is read aloud, and the highlight, stay as they were.
+- A picture is named by its description, or "Picture" when the book gives none. A footnote's link says "Footnote 3".
+- A link to another place in the book moves the text and VoiceOver there and leaves the speech where it was. Go Back, whose toolbar button VoiceOver calls "Return to previous reading position", brings you back to the link.
+- A new setting, Use the book's style, is on by default. Unchecked, the pages keep their pictures and tables in the system's font and colors.
+- TextMouth's own page still shows for a chapter whose words don't match the book's page closely enough, a chapter with no words such as a cover, a chapter over about 200,000 characters, and a page over 2 MB, missing, or only in iCloud.
+- In a book whose chapters share one page, such as an HTML book, a web archive of several chapters, or a DAISY 2.02 book, a link to a place in another chapter, such as a footnote at the end of the book, does nothing.
+- On the iPhone too, since both apps share the page code: Use the book's style is a switch under Reading in Settings, and the book's text follows the iPhone's text size.
+- See [A book's own pages in formatted text](reader-windows.md#a-books-own-pages-in-formatted-text) for the Mac and [the same on the iPhone](reader-on-iphone.md#a-books-own-pages-in-formatted-text).
+  The setting is in [Formatted text: following the speech](settings.md#formatted-text-following-the-speech).
+
+### Talking books' chapter names on the iPhone
+- The iPhone names a talking book's placeholder chapters, such as "Section 3", from the start of their audio as the book is imported, as the Mac does. Its import card says "naming its chapters from the audio: 12 of 40 chapters".
+- It needs the speech model for the book's language, which a new Transcription section in the iPhone's Settings, after Pictures, downloads: choose the language in Transcription language, then press Download.
+  A progress bar shows the download, Cancel Download stops it, and the download goes on when you leave Settings.
+- An import plays nothing aloud and downloads nothing, so a book whose language's model isn't on the phone keeps its own chapter names.
+- When you leave TextMouth during the naming, because the phone locks or another app comes forward, the naming stops and the book is imported with its own chapter names.
+  When the import ends, VoiceOver says that the naming stopped when TextMouth left the screen, which you may not hear, since TextMouth is usually still away by then.
+- This is the iPhone's half of the Mac's naming from 0.6.7, and both apps now share the naming code. 0.6.7's line that the iPhone doesn't name chapters yet is no longer true.
+- See [Naming chapters at import](transcribing.md#naming-chapters-at-import) and [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings).
+  See also [What VoiceOver hears](import-progress-and-errors.md#what-voiceover-hears) and [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip).
+
+### Kindle page numbers
+- A Kindle book imported with its .apnx file, the file that holds its printed page numbers, has those pages, and Go to Page uses them. A .mobi, .prc, .azw, or .azw3 book can have one. A KF8 book's own page breaks then stop counting as pages.
+- The .apnx file must have the book's name with its extension changed, as Harbour.apnx beside Harbour.azw3. TextMouth keeps it with the book, so Redo Text Extraction keeps the pages.
+- On the Mac, choose the book alone: TextMouth finds the .apnx file beside it. If the book is in Downloads, Documents, or Desktop, macOS may ask once whether TextMouth may open files there, and without that the book has no pages.
+- An .apnx file chosen without its book is refused: "Unsupported file format: .apnx". A damaged one, or one whose pages all fall outside the book, is passed over, and the book reads as it did.
+- On the iPhone, choose the book and its .apnx file together in Files. An iPhone app reaches only the files it is given, so a book chosen alone can't find its page file. The case of the letters in the page file's name doesn't matter there: harbour.APNX chosen with Harbour.azw3 works.
+- See [A Kindle book chosen with its .apnx file](adding-books.md#a-kindle-book-chosen-with-its-apnx-file) and [Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books).
+
+### A CAF audio book's chapters
+- A book whose audio is a CAF file lists the file's markers as its chapters, as a WAVE or AIFF book does. The audio editor's Save in place of a CAF book no longer warns that TextMouth doesn't read chapter markers back from CAF files.
+- A CAF file with more than 10,000 markers lists its first 10,000.
+- On the iPhone too, since both apps share the marker reading and the audio editor's Save.
+- See [Saving and exporting](editing-audio.md#saving-and-exporting).
+
+### What the iPhone does, page by page
+- Seven pages now open with a section, On the iPhone, that says what the iPhone has of the page's subject, what it lacks, and why.
+  They are Book Information; Editing a book's text; Feed, episode, and article commands; Downloading feed episodes and articles; Listening on, feed settings, and transcripts; The Library window; and Transcribing an audiobook.
+- Other pages say in a line or two where the iPhone differs.
+- This changes the documentation only, which both apps share.
+- See [On the iPhone](book-information.md#on-the-iphone) in Book Information, and the same section of each page named above.
+
+### Fixes
+- While formatted text follows the speech, VoiceOver no longer says "Current location" at each paragraph, about every 6 seconds. It says it once when you pause the book, and nothing while the book plays.
+- On the iPhone too, since both apps share the page that marks the paragraph being spoken.
+  See [Following the speech, and a long chapter's parts](reader-on-iphone.md#following-the-speech-and-a-long-chapters-parts).
+- An audiobook's time left counts at the speed it will play at, its own or else Default audio speed, as in "40 minutes left" for an hour of audio at 1.5 times; before, it counted at 1 times.
+  The Library's rows, the Continue button, the summary line, and Speak Info all say it, in the Library and in a reader.
+- On the iPhone too: the Library's rows, its Continue row, and its summary count the same way, and a change to Default audio speed shows in them when you go back to the Library. See [Audiobooks](settings.md#audiobooks).
+- A sync folder whose files stay busy too long is now said to be busy, not "not downloaded": "Files in the sync folder stayed busy too long, so TextMouth stopped waiting for them." The Sync status says it, as does Set Up or Join, and a book's download from the folder.
+- On the iPhone too, since both apps share the sync code. See [The status line](syncing-your-library.md#the-status-line).
+- A ZIP that records one of its files as 2^63 bytes or more is refused, as past a limit or as damaged, and no longer crashes TextMouth.
+  Two cases still can: a ZIP that records a file's start that far into the archive, and, on the Mac, Book Information's save with "Also write to the library's copy of the EPUB file" checked, for a crafted EPUB.
+  Both wait for an update of TextMouth's ZIP library.
+- On the iPhone too, since both apps share the ZIP readers. See [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
+
 ## 0.6.7 (December 10, 2026)
 
 ### Formatted text: a book's structure
