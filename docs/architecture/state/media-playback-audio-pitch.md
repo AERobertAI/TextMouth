@@ -51,12 +51,12 @@ Only the tail's fix can be tested on GitHub.
 Not checked: a route change such as an AirPods switch (read as restarting the unit, which skips up to 93 ms and adds 93 ms of silence), and AirPlay (read as rendering on the Mac, so the tap runs).
 
 ## How it is tested
-<!-- id: audio-pitch-tests; keys: AudioPitchTapTests, AudioPitchPlaybackTests, offline render, AVAssetReaderAudioMixOutput, runner-skips.conf, GitHub runner, silent files, iPhone unit tests; status: incomplete; issues: FU47; src: TextMouthProductionTests/AudioPitchTapTests.swift, TextMouthProductionTests/AudioPitchPlaybackTests.swift, Scripts/agents/runner-skips.conf, TextMouthProductionTests/BookGlobalDefaultsTests.swift, TextMouthProductionTests/ToneWriting.swift, TextMouth/Services/AudioPitchTap.swift -->
+<!-- id: audio-pitch-tests; keys: AudioPitchTapTests, AudioPitchPlaybackTests, offline render, AVAssetReaderAudioMixOutput, runner-skips.conf, GitHub runner, silent files, iPhone unit tests; status: incomplete; issues: FU47; src: TextMouthProductionTests/AudioPitchTapTests.swift, TextMouthProductionTests/AudioPitchPlaybackTests.swift, Scripts/agents/runner-skips.conf, TextMouthProductionTests/BookGlobalDefaultsTests.swift, TextMouthProductionTests/ToneWriting.swift, TextMouthProductionTests/AudioPitchTapReading.swift, TextMouth/Services/AudioPitchTap.swift -->
 
 - `AudioPitchTapTests` measure the pitch offline, through an `AVAssetReaderAudioMixOutput` with the player's own mix: a 440 Hz tone comes out at 880 Hz at 2, 220 at 0.5, 660 at 1.5, and 550 at 1.25, with its length kept and every frame rendered once.
   The files are at 44.1 kHz: mono and stereo WAVE, and the AAC `RecordingEncoder` writes.
   A seek resets the unit once.
-  The iPhone's unit tests share the file, which may therefore name no audio framework: `ToneWriting` writes the tones, and the read is the tap's own `samples(readingFileAt:sampleRate:ranges:framesRead:)`, which only a Debug build holds.
+  The iPhone's unit tests share the file, which may therefore name no audio framework: `ToneWriting` writes the tones, and the read is the tests' own `samples(readingFileAt:sampleRate:ranges:framesRead:)` in `AudioPitchTapReading.swift`, which the no-sound check lets name the asset reader (FU49).
   The iPhone may unprepare the tap only after a read has returned, so both tests that read the counts the unprepare publishes, the rendering's and the seek's, wait for it.
   They pass on GitHub, on the Mac and the iPhone.
 - Eight `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, a play held until the tap joins, the next file, a seek, a pause and a resume, speed 2, a pitch set while playing, and a player let go of as stuck.
