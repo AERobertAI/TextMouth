@@ -175,6 +175,7 @@ A filter given no value for an option it needs is refused, with the filter and t
 A width that makes no usable filter at its frequency is refused too, as in "The equalizer filter's width can't be “5000”: give a narrower width, since this one makes no usable filter at 3000 Hz.".
 With ffmpeg installed (Homebrew's, MacPorts', or one on PATH), Use ffmpeg for filters, in the Audio Editing group and on by default, runs every filter ffmpeg has; the switch's help names where TextMouth found ffmpeg, and without one, a line says that it isn't installed.
 The converter inside TextMouth has no filters, so the switch never involves it.
+The iPhone has no such switch and runs TextMouth's own filters only, since iOS lets an app start no other program.
 The switch covers filters only: importing WMA, Matroska, and the other formats only ffmpeg reads uses the converter inside TextMouth whatever it says (see [What TextMouth reads](reads-audiobooks.md)).
 Twelve premade presets, such as Remove Rumble, Audiobook Loudness, and Shorten Long Pauses, can be edited, reordered, removed, added to, and reset, in Filter Presets… (below), and work with or without ffmpeg.
 
@@ -210,6 +211,7 @@ Export writes the edits as they stand, saved or not, to a new file in any of tho
 Settings: "Preview filters before applying" and "Play half a second after each move", in the Audio Editing group of Storage settings, are on by default, and config.json keeps them as audioEditorPreviewsFilters and audioEditorPlaysAfterMoves.
 Filter Presets…, in the same group, lists the presets, to edit, add, reorder, delete, or reset them, each command a button of the preset's row and, when it can act, one of the row's VoiceOver actions and context menu items.
 The presets are saved in the library in use: a preset saved while the library is being moved is saved again in the moved library, even if the list was closed meanwhile, and a list left open through a move writes to the moved library afterwards.
+The iPhone's Settings has neither switch nor Filter Presets… yet.
 
 ## Tracks and the manifest
 <!-- id: audio-editor-tracks; keys: manifest order, renamed track, Ogg to m4a; src: TextMouth/Services/AudioEditing/AudioEditBookRender.swift -->
