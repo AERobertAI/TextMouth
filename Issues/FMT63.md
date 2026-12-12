@@ -51,3 +51,7 @@ D4 on feature/daisy-names-iphone: the iPhone names a talking book's placeholder 
 Apple's iOS 27.2 SDK and WWDC25 session 277 say nothing of the recognizer in an app in the background, so the naming stops as the app leaves the screen (ChapterNamingStop, following PhoneLifeCycle): the book keeps its own names, and VoiceOver hears "Naming the chapters stopped when TextMouth left the screen. The book keeps its own chapter names." (24 languages).
 Tests: ChapterNamingStepTests (new) and D2's ChapterNamingProgressTests and ChapterNameRulesTests run in the iPhone's unit bundle too; DAISYChapterNamingTests stays the Mac's (its audio is written with AVFoundation).
 A naming's time on a phone is not measured yet: the train's iPhone run writes whether GitHub's simulator has a recognizer to time (CHAPTER_NAMING_PROBE); a person can time the step on a phone with the English model installed.
+
+### 2026-12-12, orchestrator, 1 line
+
+D4 merged db21dd876 on December 12: the iPhone names a talking book's placeholder chapter names at import through the Mac's ChapterNaming, from a speech model already on the phone (none downloaded), and stops when TextMouth leaves the screen, the book keeping its own names. Nothing on the iPhone can download a model yet: FU54, which holds 0.6.8. fmt63d4check made the recognizer swappable in tests and covered the stop after the last chapter. FU52 (saying a stopped naming on return) waits on question 23. FMT63 stays open for D3 (redo and undo of names, with fmt63d2check's follow-ups).
