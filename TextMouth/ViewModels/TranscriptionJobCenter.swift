@@ -295,9 +295,8 @@ final class TranscriptionJobCenter: ObservableObject {
         let passed = TranscriptionWording.milestones.filter {
             progress.percentDone >= $0 && !announcedMilestones.contains($0)
         }
-        if let highest = passed.max() {
-            announcedMilestones.formUnion(passed)
-        }
+        // Passed quarters are noted whether or not they are said, so turning the saying on later says no old one.
+        announcedMilestones.formUnion(passed)
         if announcesMilestones, let highest = passed.max() {
             VoiceOverAnnouncer.announce(
                 TranscriptionWording.milestone(bookTitle: job.bookTitle, percent: highest),

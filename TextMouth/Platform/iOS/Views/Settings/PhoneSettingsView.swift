@@ -230,6 +230,8 @@ struct PhoneSettingsView: View {
         case .transcription:
             // Its own view, as Sync is: the language list, the model's state, and the download are its own, and so is the focus they return.
             PhoneTranscriptionSettingsSection(settings: settings)
+            // The Mac's switch, after the language and its model: off until the person turns it on (DR27).
+            switchRow(.offerTranscriptionAfterImport, isOn: noted(offersTranscriptionAfterImport))
         case .removalBehavior:
             switchRow(.confirmBeforeRemoving, isOn: confirmsBeforeRemoving)
         case .statistics:
@@ -652,6 +654,15 @@ struct PhoneSettingsView: View {
                 set(isOn, TextMouthRuntime.current.preferences)
                 noteChange()
             }
+        )
+    }
+
+    /// "Offer to transcribe after importing an audiobook", through the settings model's own value, which the
+    /// imports read and config.json follows (DR27).
+    private var offersTranscriptionAfterImport: Binding<Bool> {
+        Binding(
+            get: { settings.offerTranscriptionAfterImport },
+            set: { settings.offerTranscriptionAfterImport = $0 }
         )
     }
 

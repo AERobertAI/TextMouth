@@ -431,6 +431,11 @@ struct PhoneSettingsSwitch: Sendable {
         )
     }
 
+    /// Under Transcription: whether an import offers to transcribe the audiobook it added (the Mac's own words, DR27).
+    static var offerTranscriptionAfterImport: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(title: TranscriptionWording.offerTitle, hint: TranscriptionWording.offerHint)
+    }
+
     /// Under Braille: whether a new braille book's code is guessed (the Mac's own words, FR32).
     static var guessBrailleTable: PhoneSettingsSwitch {
         PhoneSettingsSwitch(

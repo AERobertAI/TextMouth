@@ -68,7 +68,7 @@ struct PhoneTranscribeSheet: View {
             PhoneSheetButton(title: TranscriptionWording.okTitle) { model.close() }
         case .ready:
             PhoneSheetButton(title: TranscriptionWording.cancelTitle, hint: TranscriptionWording.cancelHint) { model.close() }
-            PhoneSheetButton(title: model.transcribeTitle, hint: model.transcribeHint, isEnabled: model.canTranscribe) {
+            PhoneSheetButton(title: model.transcribeTitle, hint: transcribeHint, isEnabled: model.canTranscribe) {
                 cancelPressed = false
                 model.transcribe()
                 // The progress takes the place of the lines, and VoiceOver's focus follows the button just pressed there.
@@ -81,6 +81,12 @@ struct PhoneTranscribeSheet: View {
         case .failed:
             PhoneSheetButton(title: TranscriptionWording.closeTitle) { model.close() }
         }
+    }
+
+    /// What Transcribe does: the Mac's words for transcribing again, which name no device, and the iPhone's own for a
+    /// first transcription, where the Mac's name the Mac.
+    private var transcribeHint: String {
+        model.hasTranscript ? model.transcribeHint : PhoneTranscriptionWording.transcribeHint
     }
 
     // MARK: - The Lines
@@ -142,7 +148,8 @@ struct PhoneTranscribeSheet: View {
                 // The progress takes the place of the button just pressed, and VoiceOver's focus follows it there.
                 PhoneListFocus.focus(Target.downloadProgress, state: $focus)
             }
-            .accessibilityHint(TranscriptionWording.downloadHint)
+            // The iPhone's words, as Settings' own Download says them: the Mac's name macOS and the Mac.
+            .accessibilityHint(PhoneSettingsWording.speechModelDownloadHint)
         } else if let downloadLine = model.downloadLine {
             downloadProgress(downloadLine)
             PhoneActionButton(title: TranscriptionWording.cancelDownloadTitle) {
