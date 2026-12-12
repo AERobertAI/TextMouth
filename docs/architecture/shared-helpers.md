@@ -286,7 +286,7 @@ OnDiskMemory.remember(_:for:) is for bytes just read, or known to be what the fi
 The caller must encode the same content to the same bytes, with sorted keys and a fixed row order, and confine the value to the queue it reads and writes on, since it does no locking of its own.
 
 ## MachineLocalPaths
-<!-- id: machinelocalpaths; keys: not synced, iCloud, local folder, working copy; src: TextMouth/Base/MachineLocalPaths.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/AudioEditing/AudioEditCaches.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/RecordingTake.swift -->
+<!-- id: machinelocalpaths; keys: not synced, iCloud, local folder, working copy; src: TextMouth/Base/MachineLocalPaths.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/AudioEditing/AudioEditCaches.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/RecordingTake.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift -->
 
 MachineLocalPaths (Base/MachineLocalPaths.swift): this Mac's own folders, which never sync:
 - its Logs folder;
@@ -300,6 +300,7 @@ MachineLocalPaths (Base/MachineLocalPaths.swift): this Mac's own folders, which 
   - the feeds' fetch details and resume data;
   - the braille tables unpacked from the pack at first use (MachineLocalPaths.brailleTables, a folder for each liblouis version);
   - audio editing's scratch folders (AudioEditScratch, in Services/AudioEditing/AudioEditComposition.swift);
+  - each EPUB's chapter-to-document map for the formatted text (FormattedDocumentMapCache, in Services/FormattedText/FormattedBookSource.swift, under MachineLocalPaths.formattedDocumentMaps);
   - and the audio editor's clips (AudioEditCaches.clipsRoot, in Services/AudioEditing/AudioEditCaches.swift).
 
 ## NetworkReachability
