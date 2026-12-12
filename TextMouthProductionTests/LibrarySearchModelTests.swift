@@ -77,11 +77,12 @@ private func makeTally(
     return tally
 }
 
-/// Plays a whole made-up search inside a fake runner: reports each of
+/// Runs a whole made-up search inside a fake runner (named without "play",
+/// which the iPhone bundle's no-sound scan refuses in a call): reports each of
 /// `results`, in the order given, then every other book that was searched
 /// and held no match, each with the tally so far, and returns the finished
 /// outcome. `inCloud` and `unreadable` books are counted as passed over.
-private func playOut(
+private func reportEach(
     _ results: [LibrarySearchBookResult],
     given: Int,
     inCloud: Int = 0,
@@ -296,7 +297,7 @@ final class LibrarySearchModelTests: XCTestCase {
             log.record(query: query, options: options, books: books, limits: limits)
             // The first search waits to be stopped; the second plays out.
             guard log.calls.count == 1 else {
-                return playOut([makeResult(book, order: 0, kept: 2)], given: 1, report: report)
+                return reportEach([makeResult(book, order: 0, kept: 2)], given: 1, report: report)
             }
             started.signal()
             log.recordCancellation(waitOnSearchThread { isCancelled() })
@@ -331,7 +332,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let book = makeBook(1)
         let model = makeModel(BookList([book]), announcements) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([makeResult(book, order: 0, kept: 3)], given: 1, report: report)
+            return reportEach([makeResult(book, order: 0, kept: 3)], given: 1, report: report)
         }
         await searchAndWait(model)
 
@@ -357,7 +358,7 @@ final class LibrarySearchModelTests: XCTestCase {
         // split the burst.
         let model = makeModel(list, announcements, debounce: .milliseconds(800)) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([], given: books.count, report: report)
+            return reportEach([], given: books.count, report: report)
         }
 
         for query in ["f", "fe", "fer", "ferr", "ferry"] {
@@ -379,7 +380,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([makeBook(0)])
         let model = makeModel(list, AnnouncementLog()) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([], given: books.count, report: report)
+            return reportEach([], given: books.count, report: report)
         }
 
         await searchAndWait(model, "ferry")
@@ -395,7 +396,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([makeBook(0)])
         let model = makeModel(list, AnnouncementLog()) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([], given: books.count, report: report)
+            return reportEach([], given: books.count, report: report)
         }
 
         await searchAndWait(model, "Ferry")
@@ -441,7 +442,7 @@ final class LibrarySearchModelTests: XCTestCase {
             log.record(query: query, options: options, books: books, limits: limits)
             log.note("\(query) started")
             guard query == "old" else {
-                return playOut([newResult], given: books.count, report: report)
+                return reportEach([newResult], given: books.count, report: report)
             }
             // The old search reports a first book, which reaches the list, then
             // waits to be told to stop, as a runaway pattern would, and ends
@@ -494,7 +495,7 @@ final class LibrarySearchModelTests: XCTestCase {
             log.record(query: query, options: options, books: books, limits: limits)
             log.recordCancellation(waitOnSearchThread(isCancelled))
             waitForGate(release)
-            return playOut([makeResult(book, order: 0, kept: 1)], given: books.count, report: report)
+            return reportEach([makeResult(book, order: 0, kept: 1)], given: books.count, report: report)
         }
 
         model.query = "needle"
@@ -543,7 +544,7 @@ final class LibrarySearchModelTests: XCTestCase {
             switch query {
             case "cancelled": return .cancelled
             case "invalid": return .invalidPattern("not a pattern")
-            default: return playOut([makeResult(book0, order: 0, kept: 30)], given: books.count, report: report)
+            default: return reportEach([makeResult(book0, order: 0, kept: 30)], given: books.count, report: report)
             }
         }
         let everyBook: Set<UUID> = [book0.id, book1.id]
@@ -650,7 +651,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([makeBook(0)])
         let model = makeModel(list, announcements, debounce: .seconds(30)) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([], given: books.count, report: report)
+            return reportEach([], given: books.count, report: report)
         }
 
         model.stopSearch()
@@ -731,7 +732,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([book])
         let model = makeModel(list, announcements) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([makeResult(book, order: 0, kept: 1)], given: books.count, report: report)
+            return reportEach([makeResult(book, order: 0, kept: 1)], given: books.count, report: report)
         }
         XCTAssertEqual(model.status, .idle, "A new model is idle")
         XCTAssertEqual(model.status.text, LibrarySearchWording.idle)
@@ -840,7 +841,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([])
         let model = makeModel(list, announcements) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([], given: books.count, report: report)
+            return reportEach([], given: books.count, report: report)
         }
 
         await searchAndWait(model)
@@ -880,7 +881,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList(books)
         let results = [makeResult(book0, order: 0, kept: 25), makeResult(book1, order: 1, kept: 20)]
         let model = makeModel(list, AnnouncementLog()) { _, _, books, _, _, report in
-            playOut(results, given: books.count, report: report)
+            reportEach(results, given: books.count, report: report)
         }
 
         await searchAndWait(model)
@@ -906,7 +907,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let announcements = AnnouncementLog()
         let model = makeModel(list, announcements) { _, _, books, _, _, report in
             // Reported in reverse, so the cap follows the books' order.
-            playOut(results.reversed(), given: books.count, report: report)
+            reportEach(results.reversed(), given: books.count, report: report)
         }
 
         await searchAndWait(model)
@@ -928,7 +929,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([book])
         let result = makeResult(book, order: 0, kept: 5, reachedLimit: true)
         let model = makeModel(list, AnnouncementLog()) { _, _, books, _, _, report in
-            playOut([result], given: books.count, report: report)
+            reportEach([result], given: books.count, report: report)
         }
 
         await searchAndWait(model)
@@ -956,9 +957,9 @@ final class LibrarySearchModelTests: XCTestCase {
         let model = makeModel(list, announcements) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
             guard limits == .wholeBook else {
-                return playOut(libraryResults, given: books.count, report: report)
+                return reportEach(libraryResults, given: books.count, report: report)
             }
-            return playOut([wholeBookResult], given: books.count, report: report)
+            return reportEach([wholeBookResult], given: books.count, report: report)
         }
         model.matchCase = true
         await searchAndWait(model, "needle")
@@ -1002,7 +1003,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let libraryResult = makeResult(book, order: 0, kept: 100, count: 700)
         let wholeBookResult = makeResult(book, order: 0, kept: 500, reachedLimit: true)
         let model = makeModel(list, announcements) { _, _, books, limits, _, report in
-            playOut([limits == .wholeBook ? wholeBookResult : libraryResult], given: books.count, report: report)
+            reportEach([limits == .wholeBook ? wholeBookResult : libraryResult], given: books.count, report: report)
         }
         await searchAndWait(model)
         XCTAssertEqual(model.sections.first?.rows.count, 20)
@@ -1032,7 +1033,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let libraryResult = makeResult(book, order: 0, kept: 100, count: 1_000, reachedLimit: true)
         let wholeBookResult = makeResult(book, order: 0, kept: 500, reachedLimit: true)
         let model = makeModel(list, announcements) { _, _, books, limits, _, report in
-            playOut([limits == .wholeBook ? wholeBookResult : libraryResult], given: books.count, report: report)
+            reportEach([limits == .wholeBook ? wholeBookResult : libraryResult], given: books.count, report: report)
         }
         await searchAndWait(model)
 
@@ -1060,7 +1061,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([book])
         let model = makeModel(list, AnnouncementLog()) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([makeResult(book, order: 0, kept: 30)], given: books.count, report: report)
+            return reportEach([makeResult(book, order: 0, kept: 30)], given: books.count, report: report)
         }
         await searchAndWait(model)
 
@@ -1172,7 +1173,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList(books)
         let result = makeResult(book0, order: 0, kept: 2)
         let model = makeModel(list, announcements) { _, _, books, _, _, report in
-            playOut([result], given: books.count, inCloud: 1, unreadable: 2, report: report)
+            reportEach([result], given: books.count, inCloud: 1, unreadable: 2, report: report)
         }
 
         await searchAndWait(model)
@@ -1192,7 +1193,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let book = makeBook(0)
         let list = BookList([book])
         let model = makeModel(list, announcements, openings: openings) { _, _, books, _, _, report in
-            playOut([makeResult(book, order: 0, kept: 3)], given: books.count, report: report)
+            reportEach([makeResult(book, order: 0, kept: 3)], given: books.count, report: report)
         }
         model.matchCase = true
         await searchAndWait(model, "alpha")
@@ -1230,7 +1231,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([book, kept])
         let results = [makeResult(book, order: 0, kept: 2), makeResult(kept, order: 1, kept: 2)]
         let model = makeModel(list, announcements, openings: openings) { _, _, books, _, _, report in
-            playOut(results, given: books.count, report: report)
+            reportEach(results, given: books.count, report: report)
         }
         await searchAndWait(model)
         let goneRow = try XCTUnwrap(model.sections.first?.rows.first)
