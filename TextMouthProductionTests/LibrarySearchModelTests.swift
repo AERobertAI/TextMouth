@@ -346,6 +346,51 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertEqual(announcements.messages, ["3 matches in 1 book"])
     }
 
+    /// Closing stops a Show All under way too: the book's matches are not
+    /// listed and nothing is said, even when its search found them just as
+    /// it was told to stop; the Show All row stays, and opening again runs
+    /// nothing (DR01's check: a Show All went on after the iPhone's Back,
+    /// and said its count over the Library).
+    func testClosingTheScreenStopsAShowAllUnderWay() async throws {
+        let log = RunLog()
+        let announcements = AnnouncementLog()
+        let book = makeBook(0)
+        let started = DispatchSemaphore(value: 0)
+        let model = makeModel(BookList([book]), announcements) { query, options, books, limits, isCancelled, report in
+            log.record(query: query, options: options, books: books, limits: limits)
+            guard limits == .wholeBook else {
+                return reportEach([makeResult(book, order: 0, kept: 30)], given: books.count, report: report)
+            }
+            // Show All's search waits to be stopped, then reports every
+            // match all the same, as one that ended as it was stopped would.
+            started.signal()
+            log.recordCancellation(waitOnSearchThread(timeout: 2) { isCancelled() })
+            return reportEach([makeResult(book, order: 0, kept: 30)], given: books.count, report: report)
+        }
+        await searchAndWait(model)
+        XCTAssertEqual(model.sections.first?.more, .showAll)
+        let saidBefore = announcements.messages
+
+        model.showAllMatches(in: book.id)
+        let showAll = try XCTUnwrap(model.showAllTask, "Show All did not start")
+        let didStart = await eventually { started.wait(timeout: .now()) == .success }
+        XCTAssertTrue(didStart, "Show All's search never started")
+        model.screenClosed()
+        await showAll.value
+
+        XCTAssertEqual(log.cancellations, [true], "closing did not stop Show All's search")
+        XCTAssertNil(model.showAllTask)
+        XCTAssertFalse(model.searchWasCutOff, "a Show All was taken for a search to run again")
+        XCTAssertEqual(model.sections.first?.rows.count, 20, "a stopped Show All listed its book's matches")
+        XCTAssertEqual(model.sections.first?.more, .showAll, "the Show All row went")
+        XCTAssertEqual(announcements.messages, saidBefore, "a Show All spoke after its screen closed")
+
+        model.screenOpened()
+        XCTAssertNil(model.searchTask, "opening again ran a search")
+        XCTAssertNil(model.showAllTask, "opening again ran Show All again")
+        XCTAssertEqual(log.queries, ["needle", "needle"], "a search ran after the screen closed")
+    }
+
     // MARK: Debounce
 
     /// Steady typing runs one search, for the final text, and announces it

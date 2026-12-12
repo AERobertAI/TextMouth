@@ -337,14 +337,22 @@ final class LibrarySearchModel: ObservableObject {
 
     // MARK: Starting and Stopping
 
-    /// Stops any pending or running search without publishing anything more.
+    /// Stops any pending or running search, and any Show All, without
+    /// publishing anything more.
     func cancelSearch() {
         searchTask?.cancel()
         searchTask = nil
-        showAllTask?.cancel()
-        showAllTask = nil
+        stopShowAll()
         running = nil
         generation += 1
+    }
+
+    /// Stops the Show All under way, if any: it lists and says nothing
+    /// (`finishShowAll`), and its book's Show All row stays, to be pressed
+    /// again.
+    private func stopShowAll() {
+        showAllTask?.cancel()
+        showAllTask = nil
     }
 
     /// Stops the search under way at once, as its Stop button does, keeping
@@ -385,11 +393,15 @@ final class LibrarySearchModel: ObservableObject {
     /// another: a search under way, or waiting for typing to pause, stops, so
     /// nothing is announced from a screen that is gone, and runs again when
     /// it shows next (`screenOpened(preparation:)`); the query, its options,
-    /// and the results stay. The preparation goes back to the background.
+    /// and the results stay. A Show All under way stops too, and is not run
+    /// again: its row stays for the listener to press (DR01's check). The
+    /// preparation goes back to the background.
     func screenClosed(preparation: LibrarySearchPreparation = .shared) {
         if searchTask != nil {
             cancelSearch()
             searchWasCutOff = true
+        } else {
+            stopShowAll()
         }
         preparation.searchWindowClosed()
     }
@@ -635,7 +647,7 @@ final class LibrarySearchModel: ObservableObject {
         let options = foundOptions
         let runner = runner
         let queue = queue
-        showAllTask?.cancel()
+        stopShowAll()
         let flag = LibrarySearchCancellation()
         showAllTask = Task { [weak self] in
             let outcome: (LibrarySearchOutcome, LibrarySearchBookResult?) = await withTaskCancellationHandler {
@@ -656,16 +668,18 @@ final class LibrarySearchModel: ObservableObject {
     }
 
     /// Lists the book's matches a Show All search found, when the search
-    /// they belong to is still current.
+    /// they belong to is still current and the Show All was not stopped
+    /// (`stopShowAll()`): one stopped just as its search found every match
+    /// lists and says nothing. Called from the Show All's own task.
     private func finishShowAll(
         of group: LibrarySearchGroup,
         outcome: LibrarySearchOutcome,
         result: LibrarySearchBookResult?,
         generation: Int
     ) {
-        guard generation == self.generation, case .finished = outcome,
-              let index = groups.firstIndex(where: { $0.id == group.id }) else { return }
+        guard !Task.isCancelled, generation == self.generation else { return }
         showAllTask = nil
+        guard case .finished = outcome, let index = groups.firstIndex(where: { $0.id == group.id }) else { return }
         var updated = groups[index]
         if let result {
             updated.matches = result.matches
