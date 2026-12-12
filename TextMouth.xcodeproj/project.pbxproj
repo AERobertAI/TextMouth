@@ -189,6 +189,7 @@
 		0B21F27EDCDB38051B127FDE /* LibraryViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0E9AC1689CAC30509BDBD9A /* LibraryViewModel.swift */; };
 		0B24CA02B96A71CD67817574 /* StorageGenerationWorkTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 645A0F3B6CCA3B3D85FA9413 /* StorageGenerationWorkTests.swift */; };
 		0B26C10873D97D47A628F383 /* StorageOperationOutcomeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95339B9F5504AE36E04F4691 /* StorageOperationOutcomeTests.swift */; };
+		0B37435C5728A3F550C596F7 /* EBrailleMacTableRefusalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 236D624E7DC65AB3780EFEED /* EBrailleMacTableRefusalTests.swift */; };
 		0B40893692D93E1A76D3A82F /* AudioFormatExtensions+Sniffing.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F336F5A2AEBA285B8F63D57 /* AudioFormatExtensions+Sniffing.swift */; };
 		0B436411225ECA5E18ADB273 /* PhoneSyncSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 146CC07E77677F723E83D5A5 /* PhoneSyncSettingsTests.swift */; };
 		0B4538CA9B64450D54511D60 /* ODPDeckReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13E9B808FB393F10C7F5B69C /* ODPDeckReader.swift */; };
@@ -5497,6 +5498,7 @@
 		2345314B9D337C08AC01ADB7 /* DOCXParser+Styles.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "DOCXParser+Styles.swift"; sourceTree = "<group>"; };
 		23473E489E2EED5EC9026221 /* PlatformTypes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlatformTypes.swift; sourceTree = "<group>"; };
 		236B6AE69ACBC97E3B64021D /* ConfigSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConfigSyncTests.swift; sourceTree = "<group>"; };
+		236D624E7DC65AB3780EFEED /* EBrailleMacTableRefusalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EBrailleMacTableRefusalTests.swift; sourceTree = "<group>"; };
 		237B864C5F87C6B7DAC6E310 /* InterfaceLanguagePicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InterfaceLanguagePicker.swift; sourceTree = "<group>"; };
 		23854EE45A32406115E3F04E /* PhoneReaderView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneReaderView.swift; sourceTree = "<group>"; };
 		2393DD08EFC2B329F1428563 /* WordMLReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WordMLReaderTests.swift; sourceTree = "<group>"; };
@@ -9754,6 +9756,7 @@
 				A523F6984E97540D38D57A5D /* BrailleBatchLimitsTests.swift */,
 				EEE7FBA347D8D8016E2E58CF /* BrailleLibraryTests.swift */,
 				1F079361B918656A01F316F6 /* BundledLicenseIOSTests.swift */,
+				236D624E7DC65AB3780EFEED /* EBrailleMacTableRefusalTests.swift */,
 				5D663F25AB34E43BDD962370 /* FFmpegInAppTests.swift */,
 				D51C9C52A801CE504E4BCF6B /* InterfaceTextOverridesIOSTests.swift */,
 				34B0442FD52D68E570EB0145 /* IOSRuntimeTests.swift */,
@@ -12758,6 +12761,7 @@
 				0C0FC1402F30CC9F7A9BCF81 /* DocumentByteLimitTests.swift in Sources */,
 				5F19C961BBD327C48AC85DB2 /* EBrailleFixtures.swift in Sources */,
 				9D2A8ED6B488CAAEDA4AF5AA /* EBrailleImportTests.swift in Sources */,
+				0B37435C5728A3F550C596F7 /* EBrailleMacTableRefusalTests.swift in Sources */,
 				32140AA029968FE15C2AED09 /* EBraillePackageTests.swift in Sources */,
 				273B521BF63C658B0C264672 /* EBrailleReaderTests.swift in Sources */,
 				31E661B7154BD7ED7D07C1C8 /* EBrailleTableChoiceTests.swift in Sources */,
