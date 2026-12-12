@@ -37,6 +37,47 @@ enum PhoneImportCopyPlan {
         }
     }
 
+    /// The name each of the items named `names` is copied under. An item keeps its own name (a
+    /// book's title comes from it), except the first page file picked with a Kindle book
+    /// (`folderSharing(forItemsNamed:)`): the book's import looks for its page file under the
+    /// book's own name with the extension `apnx` or `APNX` only, and the iPhone's disk tells case
+    /// apart, so `harbour.APNX` picked with `Harbour.azw3` is copied as `Harbour.apnx` (FU53).
+    /// Any further page file keeps its own name, which the import never reads, but never one a
+    /// file of the same folder already has (compared without regard to case, as a disk that
+    /// ignores it would): it gets a number before its extension, so no copy overwrites another
+    /// or fails.
+    static func copyNames(forItemsNamed names: [String]) -> [String] {
+        let sharing = folderSharing(forItemsNamed: names)
+        // The lowercase names taken in each folder, by the index of the item that owns the folder.
+        var taken: [Int: Set<String>] = [:]
+        // The folders whose book already has its page file.
+        var pagedFolders: Set<Int> = []
+        return names.enumerated().map { index, name in
+            let folder = sharing[index]
+            var candidate = name
+            // An item in a folder that is not its own is a page file picked with its book.
+            if folder != index, pagedFolders.insert(folder).inserted {
+                let book = URL(fileURLWithPath: names[folder]).deletingPathExtension().lastPathComponent
+                candidate = book + "." + KindlePageFile.fileExtension
+            }
+            candidate = unused(candidate, amongLowercased: taken[folder] ?? [])
+            taken[folder, default: []].insert(candidate.lowercased())
+            return candidate
+        }
+    }
+
+    /// `name`, or `name` with " 2", " 3" ... before its extension, whichever is the first whose
+    /// lowercase form is not in `taken`.
+    private static func unused(_ name: String, amongLowercased taken: Set<String>) -> String {
+        guard taken.contains(name.lowercased()) else { return name }
+        let url = URL(fileURLWithPath: name)
+        let stem = url.deletingPathExtension().lastPathComponent
+        let ending = url.pathExtension.isEmpty ? "" : "." + url.pathExtension
+        var number = 2
+        while taken.contains("\(stem) \(number)\(ending)".lowercased()) { number += 1 }
+        return "\(stem) \(number)\(ending)"
+    }
+
     /// `tmp/PhoneImport` in the temporary directory `temporary`.
     static func scratchRoot(in temporary: URL) -> URL {
         temporary.appendingPathComponent(scratchFolderName, isDirectory: true)
@@ -44,7 +85,7 @@ enum PhoneImportCopyPlan {
 
     /// The scratch folder of one item: `tmp/PhoneImport/<id>`, a folder of
     /// its own, so two items with one name never meet. The copy inside keeps
-    /// the item's own name, since the book's title comes from it.
+    /// the item's own name, since the book's title comes from it (but see `copyNames(forItemsNamed:)`).
     static func scratchFolder(in temporary: URL, id: UUID) -> URL {
         scratchRoot(in: temporary).appendingPathComponent(id.uuidString, isDirectory: true)
     }
@@ -234,15 +275,16 @@ struct PhoneImportCopyItem: Equatable, Sendable {
 
     /// Copies this item's files, read at `grantedURLs` (each file's URL as
     /// its coordinated read granted it, in `files`' order), into `folder`,
-    /// keeping their names and the folder's shape. Stops between files once
+    /// keeping their names and the folder's shape, or naming a file item's
+    /// copy `copyName` (`PhoneImportCopyPlan.copyNames(forItemsNamed:)`). Stops between files once
     /// `cancellation` is cancelled.
     /// - Returns: The copy of the item: the file, or the folder.
     /// - Throws: `ImportCancelled` once cancelled; the file system's error
     ///   for a file that can't be copied.
-    func copy(readingFrom grantedURLs: [URL], into folder: URL, cancellation: ImportCancellation) throws -> URL {
+    func copy(readingFrom grantedURLs: [URL], into folder: URL, named copyName: String? = nil, cancellation: ImportCancellation) throws -> URL {
         let manager = FileManager.default
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        let itemCopy = folder.appendingPathComponent(name, isDirectory: isFolder)
+        let itemCopy = folder.appendingPathComponent(isFolder ? name : (copyName ?? name), isDirectory: isFolder)
         if isFolder {
             try manager.createDirectory(at: itemCopy, withIntermediateDirectories: true)
         }
@@ -339,6 +381,8 @@ final class PhoneImportCopyRun {
     private var items: [PhoneImportCopyItem] = []
     /// The scratch folder of each item, once planned (`PhoneImportCopyPlan.folderSharing(forItemsNamed:)`).
     private var folders: [URL] = []
+    /// The name each item's copy is given, once planned (`PhoneImportCopyPlan.copyNames(forItemsNamed:)`).
+    private var copyNames: [String] = []
     /// The scopes started, to stop at the end.
     private var scopedURLs: [URL] = []
     /// Called once, as the run ends.
@@ -431,6 +475,7 @@ final class PhoneImportCopyRun {
         items = planned
         // A folder for each item, but one shared by a book and the page file picked with it.
         let sharing = PhoneImportCopyPlan.folderSharing(forItemsNamed: planned.map(\.name))
+        copyNames = PhoneImportCopyPlan.copyNames(forItemsNamed: planned.map(\.name))
         let ids = planned.indices.map { _ in UUID() }
         folders = sharing.map { PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: ids[$0]) }
         if let failure {
@@ -457,6 +502,7 @@ final class PhoneImportCopyRun {
         statusChanged(Status(name: PhoneImportWording.displayName(ofFileNamed: item.name), isDownloading: item.needsDownload))
         let intents = item.files.map { NSFileAccessIntent.readingIntent(with: $0.source, options: []) }
         let folder = index < folders.count ? folders[index] : PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: UUID())
+        let copyName = index < copyNames.count ? copyNames[index] : item.name
         let coordinator = NSFileCoordinator(filePresenter: nil)
         self.coordinator = coordinator
         startStallWatch(for: item)
@@ -471,7 +517,7 @@ final class PhoneImportCopyRun {
                 // Access is granted: the download, if any, is done.
                 DispatchQueue.main.async { run?.stopStallWatch() }
                 do {
-                    result = .success(try item.copy(readingFrom: intents.map(\.url), into: folder, cancellation: cancellation))
+                    result = .success(try item.copy(readingFrom: intents.map(\.url), into: folder, named: copyName, cancellation: cancellation))
                 } catch {
                     result = .failure(error)
                 }

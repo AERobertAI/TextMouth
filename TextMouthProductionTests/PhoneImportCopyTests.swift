@@ -33,6 +33,44 @@ final class PhoneImportCopyTests: XCTestCase {
         )
     }
 
+    /// A page file picked with its book is copied as the book's name with `.apnx`, whatever the
+    /// case of its own name and extension, so the book's import finds it (FU53).
+    func testAPageFileIsCopiedUnderItsBooksName() {
+        XCTAssertEqual(
+            PhoneImportCopyPlan.copyNames(forItemsNamed: ["harbour.APNX", "Harbour.azw3"]),
+            ["Harbour.apnx", "Harbour.azw3"])
+        XCTAssertEqual(
+            PhoneImportCopyPlan.copyNames(forItemsNamed: ["Harbour.mobi", "Harbour.Apnx", "Notes.txt"]),
+            ["Harbour.mobi", "Harbour.apnx", "Notes.txt"])
+    }
+
+    /// A page file picked without its book, or with a book of another name, keeps its name.
+    func testAPageFileWithoutItsBookKeepsItsName() {
+        XCTAssertEqual(
+            PhoneImportCopyPlan.copyNames(forItemsNamed: ["Other.APNX", "Harbour.azw3"]),
+            ["Other.APNX", "Harbour.azw3"])
+    }
+
+    /// Of two page files picked for one book the first takes the book's name; the other keeps its
+    /// own, or a numbered one when its own would meet the first's in the folder, so neither
+    /// overwrites the other or fails the copy.
+    func testTwoPageFilesForOneBook() {
+        XCTAssertEqual(
+            PhoneImportCopyPlan.copyNames(forItemsNamed: ["Harbour.apnx", "harbour.APNX", "Harbour.azw3"]),
+            ["Harbour.apnx", "harbour 2.APNX", "Harbour.azw3"])
+        XCTAssertEqual(
+            PhoneImportCopyPlan.copyNames(forItemsNamed: ["Harbour.azw3", "harbour.Apnx", "Notes.apnx", "HARBOUR.apnx"]),
+            ["Harbour.azw3", "Harbour.apnx", "Notes.apnx", "HARBOUR 2.apnx"])
+    }
+
+    /// A book picked twice under one name: the page file goes with the first, and is named for it;
+    /// each book keeps its own name in its own folder.
+    func testABookPickedTwiceGivesItsPageFileToTheFirst() {
+        let names = ["Harbour.azw3", "Harbour.azw3", "harbour.APNX"]
+        XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: names), [0, 1, 0])
+        XCTAssertEqual(PhoneImportCopyPlan.copyNames(forItemsNamed: names), ["Harbour.azw3", "Harbour.azw3", "Harbour.apnx"])
+    }
+
     /// Room means twice the size free; an unknown amount is given the
     /// benefit of the doubt; the doubling never overflows.
     func testRoomIsTwiceTheSize() {
@@ -147,6 +185,32 @@ final class PhoneImportCopyTests: XCTestCase {
         XCTAssertEqual(statuses.compactMap { $0?.name }, ["Dune", "Radio Drama"])
         XCTAssertEqual(statuses.last.flatMap { $0 }, nil, "The card hears the run is over")
         XCTAssertTrue(FileManager.default.fileExists(atPath: file.path), "The original is never touched")
+    }
+
+    /// A page file picked as `harbour.APNX` with `Harbour.azw3` is copied beside the book as
+    /// `Harbour.apnx`, which the book's import finds (FU53); a second page file for the book is
+    /// copied too, and overwrites nothing.
+    func testARunCopiesAPageFileWhereItsBookFindsIt() throws {
+        let sandbox = try makeSandboxDirectory("PhoneImportRunPageFile")
+        let otherFolder = try makeSandboxDirectory("PhoneImportRunPageFileOther")
+        let book = sandbox.appendingPathComponent("Harbour.azw3")
+        let page = sandbox.appendingPathComponent("harbour.APNX")
+        let secondPage = otherFolder.appendingPathComponent("Harbour.apnx")
+        try Data("book".utf8).write(to: book)
+        try Data("first".utf8).write(to: page)
+        try Data("second".utf8).write(to: secondPage)
+        let temporary = sandbox.appendingPathComponent("tmp", isDirectory: true)
+        let run = PhoneImportCopyRun(sources: [book, page, secondPage], temporaryDirectory: temporary, availableBytes: { _ in .max })
+
+        let outcome = try XCTUnwrap(waitForOutcome(of: run))
+
+        guard case .copied(let copies) = outcome, copies.count == 3 else { return XCTFail("Not copied: \(outcome)") }
+        XCTAssertEqual(copies.map(\.lastPathComponent), ["Harbour.azw3", "Harbour.apnx", "Harbour 2.apnx"])
+        XCTAssertEqual(Set(copies.map { $0.deletingLastPathComponent() }).count, 1, "One folder holds the book and its page files")
+        XCTAssertEqual(try Data(contentsOf: copies[1]), Data("first".utf8))
+        XCTAssertEqual(try Data(contentsOf: copies[2]), Data("second".utf8))
+        // The book's import looks beside the book for its page file, as this does.
+        XCTAssertEqual(KindlePageFile.companion(of: copies[0])?.lastPathComponent, "Harbour.apnx")
     }
 
     /// Without room for twice the size, nothing is copied.
