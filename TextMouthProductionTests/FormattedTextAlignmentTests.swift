@@ -15,7 +15,7 @@ final class FormattedTextAlignmentTests: XCTestCase {
     private typealias Source = FormattedBookSource
 
     /// A page of text nodes, each with its block.
-    private func page(_ nodes: [(String, Int)]) -> Alignment.Page {
+    private func makePage(_ nodes: [(String, Int)]) -> Alignment.Page {
         Alignment.Page(texts: nodes.map(\.0), blocks: nodes.map(\.1))
     }
 
@@ -50,7 +50,7 @@ final class FormattedTextAlignmentTests: XCTestCase {
     /// and the page's text is counted with one unit between two blocks.
     func testADocumentsWordsLineUpWithTheReadingText() {
         let chapter = "Chapter One\n\nFirst word here.\n\nSecond paragraph."
-        let page = page([("Chapter One", 0), ("First ", 1), ("word", 1), (" here.", 1), ("Second paragraph.", 2)])
+        let page = makePage([("Chapter One", 0), ("First ", 1), ("word", 1), (" here.", 1), ("Second paragraph.", 2)])
         let result = Alignment.align(chapter: chapter, page: page)
 
         XCTAssertEqual(
@@ -76,7 +76,7 @@ final class FormattedTextAlignmentTests: XCTestCase {
     /// never runs into the first of the next.
     func testAWordSplitInsideABlockIsOneWordAndBlocksStayApart() {
         let chapter = "The cat sat.\n\nend start"
-        let page = page([("T", 0), ("he cat sat.", 0), ("end", 1), ("start", 2)])
+        let page = makePage([("T", 0), ("he cat sat.", 0), ("end", 1), ("start", 2)])
         let result = Alignment.align(chapter: chapter, page: page)
 
         XCTAssertEqual(
@@ -91,7 +91,7 @@ final class FormattedTextAlignmentTests: XCTestCase {
     /// words of the document the reading text leaves out are passed over.
     func testWordsOnOneSideOnlyLineUpWithNothing() {
         let chapter = "Before the picture. A drawing of a harbour at dusk. After the picture."
-        let page = page([("Before the picture.", 0), ("Skipped navigation words", 1), ("After the picture.", 2)])
+        let page = makePage([("Before the picture.", 0), ("Skipped navigation words", 1), ("After the picture.", 2)])
         let result = Alignment.align(chapter: chapter, page: page)
 
         XCTAssertEqual(result.chapterWordCount, 13)
@@ -111,7 +111,7 @@ final class FormattedTextAlignmentTests: XCTestCase {
     func testBlocksNeverOverlap() {
         let chapter = "alpha beta gamma delta epsilon"
         // Block 0 holds "alpha" and "epsilon"; block 1, inside it, the rest.
-        let page = page([("alpha ", 0), ("beta gamma delta", 1), (" epsilon", 0)])
+        let page = makePage([("alpha ", 0), ("beta gamma delta", 1), (" epsilon", 0)])
         let result = Alignment.align(chapter: chapter, page: page)
 
         XCTAssertEqual(result.alignedWordCount, 5)
@@ -127,7 +127,7 @@ final class FormattedTextAlignmentTests: XCTestCase {
     /// poorly and is not shown as the document; a nearly whole one is.
     func testAPoorAlignmentIsRefusedAndAGoodOneKept() {
         let words = (1...100).map { word("word", $0) }
-        let document = page([(words.joined(separator: " "), 0)])
+        let document = makePage([(words.joined(separator: " "), 0)])
 
         let edited = (1...100).map { word("other", $0) }.joined(separator: " ")
         let poor = Alignment.align(chapter: edited, page: document)
@@ -153,7 +153,7 @@ final class FormattedTextAlignmentTests: XCTestCase {
         let chapter = (1...20).map { word("inside", $0) }.joined(separator: " ")
         let before = (1...200).map { word("before", $0) }.joined(separator: " ")
         let after = (1...200).map { word("after", $0) }.joined(separator: " ")
-        let shared = Alignment.align(chapter: chapter, page: page([(before, 0), (chapter, 1), (after, 2)]))
+        let shared = Alignment.align(chapter: chapter, page: makePage([(before, 0), (chapter, 1), (after, 2)]))
         XCTAssertEqual(shared.spanWordCount, 20)
         XCTAssertEqual(shared.pageWordCount, 420)
         XCTAssertTrue(shared.isGood)
@@ -162,7 +162,7 @@ final class FormattedTextAlignmentTests: XCTestCase {
         let padded = (1...20)
             .map { [word("inside", $0), word("padx", $0), word("pady", $0), word("padz", $0)].joined(separator: " ") }
             .joined(separator: " ")
-        let diluted = Alignment.align(chapter: chapter, page: page([(padded, 0)]))
+        let diluted = Alignment.align(chapter: chapter, page: makePage([(padded, 0)]))
         XCTAssertEqual(diluted.alignedWordCount, 20)
         XCTAssertLessThan(diluted.spanScore, Alignment.spanFloor)
         XCTAssertFalse(diluted.isGood)
@@ -173,8 +173,8 @@ final class FormattedTextAlignmentTests: XCTestCase {
     func testDegenerateInputsLineUpWithNothing() {
         XCTAssertFalse(Alignment.align(chapter: "some words", page: Alignment.Page(texts: ["some"], blocks: [])).isGood)
         XCTAssertFalse(Alignment.align(chapter: "some words", page: Alignment.Page(texts: [], blocks: [])).isGood)
-        XCTAssertFalse(Alignment.align(chapter: "", page: page([("some words", 0)])).isGood)
-        let symbols = Alignment.align(chapter: "… — !", page: page([("… — !", 0)]))
+        XCTAssertFalse(Alignment.align(chapter: "", page: makePage([("some words", 0)])).isGood)
+        let symbols = Alignment.align(chapter: "… — !", page: makePage([("… — !", 0)]))
         XCTAssertEqual(symbols.chapterWordCount, 0)
         XCTAssertFalse(symbols.isGood)
     }
@@ -183,7 +183,7 @@ final class FormattedTextAlignmentTests: XCTestCase {
     /// emoji before a word moves it by two.
     func testOffsetsCountUTF16Units() {
         let chapter = "\u{1F600} smile now"
-        let page = page([("\u{1F600} smile", 0), ("now", 1)])
+        let page = makePage([("\u{1F600} smile", 0), ("now", 1)])
         let result = Alignment.align(chapter: chapter, page: page)
         XCTAssertEqual(Array(result.words.prefix(8)), [3, 5, 3, 5, 9, 3, 9, 3])
         XCTAssertEqual(result.pageLength, 8 + 1 + 3)
