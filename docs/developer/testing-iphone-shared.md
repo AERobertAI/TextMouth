@@ -29,6 +29,9 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   The variable is read in Debug builds alone (`#if DEBUG`), as `TEXTMOUTH_UI_TEST` is.
 - **The FFmpeg classes** (the helper's protocol and hostile-file ones too), `InProcessEngineTests`, and `RunningClockTests` are shared, so each shows that the iPhone makes the Mac's streams, books, and sentences.
 - **The interface text:** `InterfaceTextShippedPackTests` is shared, so GitHub checks that the iPhone app's pack gives the catalog's text and that the app ships no table of Apple's ([what the apps ship](localization.md#what-the-apps-ship)).
+- **Search Library:** `LibrarySearchModelTests` and `PhoneLibrarySearchTests` are shared, with the engine's, the prefilter's, the specials', and the text store's classes, so GitHub shows that the iPhone's screen lists what the Mac's window lists.
+  `PhoneLibrarySearchMemoryTests` is the iPhone's own: it measures a search of 150 generated books on GitHub's simulator and logs `PHONE_LIBRARY_SEARCH_PEAK` lines.
+  `LibrarySearchJumpTests` and `LibrarySearchPreparerTests` stay on the Mac: they stand on `IntegrationWorld` and the Mac's run-loop helpers.
 - **The own readers:** `OwnAudioImportTests` and `OwnAudioSampleSupport` are shared, and name no audio framework, which the iPhone bundle forbids.
   The reads that need one (`AVAudioFile`, afinfo) are in `OwnAudioConvertedFileSupport.swift`, Mac-only, so the iPhone checks a converted file's length with `AudioMediaProbe`, within 1 ms of its frames over its rate; the Mac also checks its codec, depth, and samples.
   `OwnAudioMemoryWatchTests` script the floor.

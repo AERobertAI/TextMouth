@@ -43,6 +43,7 @@ Library search requests (libsearch): the move to a match that Search Library ope
   A request carries the book, the match's chapter, UTF-16 offset in it and in the book, the matched text, and the query and TextSearchOptions that found it.
   ReaderViewModel.libraryJumpRequests holds the store the reader reads (the shared one unless a test gives its own).
 - Who may write it: LibrarySearchModel.open(_:), which makes the request and then posts .openBookWindow, so the router opens the book's reader window, or brings its open one forward, and refuses while the library moves.
+  On the iPhone the model's opener is PhoneLibrarySearchOpener, which makes the request, opens the book in the session, and pushes the reader's screen (see Search Library on the iPhone, below).
   A book the library refuses to open drops its requests (ReaderOpenRefusal.dropRequests, with the reading list's and the autoplay's), so opening the book another way within 30 seconds never jumps to an old match.
 - How others observe it: ReaderViewModel.claimLibrarySearchJump() (ReaderViewModel+LibrarySearch.swift) claims the request once the book has loaded, as its load ends for a new window, or at once for a reader open already (requestsMade).
   A closed reader claims nothing and a loading one leaves it waiting.
@@ -53,10 +54,32 @@ Library search requests (libsearch): the move to a match that Search Library ope
   Only when the text changed since the search (Edit Text, a rebuild) does the reader search the whole book off the main actor (searchWholeBook, up to libraryJumpMatchLimit, 100,000 matches, cancellable: a later claim, closing, or another book stops it).
   It then moves to the match nearest the old place (LibrarySearchJumpPlace.nearest, the earlier of two equal), or says the match is gone.
   The move goes through navigatePreservingReturnPosition, as Search in Book's pick does, so Go Back returns to where the reader was (for a book that was not open, to its saved reading position), and honours Auto-play on navigate.
-  What VoiceOver hears (LibrarySearchWording.movedToMatch(location:), movedToMatchFoundAgain, matchGone) is said through afterReaderComesForward, once the reader's window is in front, VoiceOverAnnouncer.afterSheetDelay (0.6 s) after the move.
+  What VoiceOver hears (LibrarySearchWording.movedToMatch(location:), movedToMatchFoundAgain, matchGone) is said through afterReaderComesForward, once the reader's window is in front, ReaderViewModel.libraryJumpWordsDelay after the move (VoiceOverAnnouncer.afterSheetDelay, 0.6 s, on the Mac).
   It waits because an open reader claims the request inside the request, before the Search Library window brings it forward, and words said at once came while the window changed.
   They are not said once the reader has closed, has claimed a later request, or, for a move, once Go Back has undone it.
 - Tests: LibrarySearchJumpTests, in the reader-text area of Scripts/test/areas.conf.
+
+### Search Library on the iPhone
+<!-- id: phone-search-library-screen; keys: PhoneLibrarySearchView, PhoneLibrarySearchOpener, librarySearch route, screenOpened, focus, rotors; src: TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift, TextMouth/Phone/PhoneLibrarySearch.swift, TextMouth/Phone/PhoneRoute.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Views/LibrarySearch/LibrarySearchRotors.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift -->
+
+- `PhoneLibraryView`'s navigation bar holds the Search Library button, which pushes `PhoneRoute.librarySearch`; `PhoneRootView` shows `PhoneLibrarySearchView` over `PhoneAppModel.librarySearch`.
+  - The bottom bar was not used: its four buttons are all that fit at the largest text sizes.
+- The model is the Mac's `LibrarySearchModel`, one for the process, made by `PhoneLibrarySearch.makeModel(for:)`.
+  The phone gives it three things: the one-second typing pause, `PhoneAnnouncer.say` for the status, and `PhoneLibrarySearchOpener`.
+- Shared with the Mac's window, not copied:
+  - `LibrarySearchRotors` and `LibrarySearchRotorEntry` (Books and Matches);
+  - `LibrarySearchSection.showAllRowID`;
+  - `LibrarySearchModel.screenOpened(preparation:)` and `screenClosed(preparation:)`, which stop a search as the screen goes and run it again as it shows.
+    The view calls them from `onAppear` and `onDisappear`, so a book pushed over the screen stops the search too.
+- `PhoneLibrarySearchOpener.open(_:query:options:)` makes the `LibrarySearchJumpRequest`, opens the book in the session, counts it as opened (`PhoneSession.noteBookEngaged()`), and shows the reader.
+  - A book the session refuses has its request discarded.
+  - The book counts as opened so that Back to the results does not close it as one opened by mistake.
+- Focus is a `String?`: a control's name (`PhoneLibrarySearchElement`) or a row's ID, which the rotors and the scroller use too.
+  `PhoneLibrarySearchRows` decides the row; the view moves focus in four cases only, each after the listener's own step (the view's comment lists them).
+- The reader says a jump's words `ReaderViewModel.libraryJumpWordsDelay` after its claim: 0.6 seconds on the Mac, and on iOS 0.3 seconds after `PhoneFocusPolicy.layoutChangedDelay`, at low priority, so they follow VoiceOver's reading of the reader's screen.
+  The 0.3 seconds is a guess until a phone is checked by hand.
+- `LibrarySearchPreparation` runs on iOS only while the screen shows (`onlyWhileSearchShows`), and a search's preparing budget there is 16 MB (see [Search Library's search texts](text-caches-rereads-edits.md)).
+- Tests: `PhoneLibrarySearchTests` and `LibrarySearchModelTests` (both bundles), `PhoneAppModelTests`, `PhoneRouteTests`, `LibrarySearchPreparationTests`, `PhoneLibrarySearchMemoryTests` (iPhone, GitHub only), and `LibrarySearchUITests`.
 
 ## What follows a finished book
 <!-- id: what-follows-finished-book; keys: end of book, Continue to Next Book, next episode, EndOfBookBehavior, succession, predownload, FeedCenter; src: TextMouth/Models/EndOfBookRule.swift, TextMouth/Models/EndOfBookWording.swift, TextMouth/Models/ListNeighbors.swift, TextMouth/ViewModels/ReaderViewModel+GoingOn.swift, TextMouth/ViewModels/ReaderViewModel+EpisodeDownload.swift, TextMouth/ViewModels/ReaderViewModel+Predownload.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+ReadingList.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Succession.swift, TextMouth/ViewModels/LibraryViewModel+SortAndOrder.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Models/ReadingList.swift, TextMouth/Models/ListeningOptions.swift -->
