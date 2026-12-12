@@ -1409,9 +1409,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// iPhone's does in the background. The view is left blank, and each
     /// paint's call would fail and be logged, so the page is loaded again:
     /// now, or, while the app may not load, once it is active. A page whose
-    /// process ends again before its reload is ready cannot be shown; an end
-    /// in the background is the system's doing, never the page's, so it
-    /// only puts the reload off.
+    /// process ends again before its reload is ready cannot be shown, but a
+    /// book's own document gives way to TextMouth's lighter page of the
+    /// chapter first (`refuseOwnPage(why:)`, which keeps the reload's mark);
+    /// an end in the background is the system's doing, never the page's,
+    /// so it only puts the reload off.
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         guard shown != nil else { return }
         DiagnosticLog.event(.playback, "FORMATTED_LOAD_FAILED: the page's web content process ended")
@@ -1421,7 +1423,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             return
         }
         guard !reloadAwaitsReady else {
-            cannotShow()
+            if ownPage != nil {
+                refuseOwnPage(why: "process") // l10n: no (a log line's word)
+            } else {
+                cannotShow()
+            }
             return
         }
         reloadShownPage()

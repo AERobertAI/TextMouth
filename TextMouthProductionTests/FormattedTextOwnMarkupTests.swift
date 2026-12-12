@@ -420,6 +420,42 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertEqual(host.settled, [true])
     }
 
+    /// A document whose web content process ends, and ends again while its
+    /// reload is on its way, gives way to TextMouth's own page of the
+    /// chapter, which shows, rather than leave the chapter unshown.
+    func testADocumentWhoseProcessEndsAgainGivesWayToTextMouthsPage() async throws {
+        let shown = try makeShown()
+        let host = shown.host
+        defer { host.takeDown() }
+        // Each load of the document asks for the style setting just before
+        // it reaches WebKit: the second (the reload) ends its process again
+        // as soon as it is on its way.
+        var documentLoads = 0
+        host.coordinator.reader?.ownMarkup = FormattedTextCoordinator.OwnMarkup(
+            files: shown.files,
+            chapterCount: { 2 },
+            usesBookStyle: {
+                documentLoads += 1
+                if documentLoads == 2 {
+                    Task { @MainActor in host.coordinator.webViewWebContentProcessDidTerminate(host.coordinator.webView) }
+                }
+                return true
+            }
+        )
+        guard await host.load(place(0)) else { return }
+        XCTAssertNotNil(host.coordinator.ownPage)
+
+        host.coordinator.webViewWebContentProcessDidTerminate(host.coordinator.webView)
+        let settled = await host.wait { host.settled.count == 2 }
+        XCTAssertTrue(settled, "the chapter did not settle after its document's process ended twice")
+        XCTAssertEqual(documentLoads, 2, "the document was loaded again after its process ended twice")
+        XCTAssertEqual(host.settled, [true, true])
+        XCTAssertNil(host.coordinator.problem)
+        XCTAssertNil(host.coordinator.ownPage)
+        XCTAssertTrue(host.coordinator.isReady)
+        XCTAssertFalse(host.coordinator.chapter?.html.isEmpty ?? true, "TextMouth's own page was not written")
+    }
+
     /// A chapter whose document the book does not hold is shown as
     /// TextMouth writes it, with no problem said.
     func testAMissingDocumentIsShownAsTextMouthWritesIt() async throws {
