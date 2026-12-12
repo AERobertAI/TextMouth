@@ -118,6 +118,8 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
             host.coordinator.ownPage,
             FormattedTextCoordinator.OwnPage(path: "OEBPS/ch1.xhtml", isShared: false, usesBookStyle: true)
         )
+        // The iPhone's view paints the page's own background behind it.
+        XCTAssertTrue(host.coordinator.showsBookColors, "a page in the book's own style is not shown in its colors")
         let alignment = try XCTUnwrap(host.coordinator.alignment)
         XCTAssertTrue(
             alignment.isGood,
@@ -254,6 +256,7 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         guard await host.load(place(0)) else { return }
 
         XCTAssertEqual(host.coordinator.ownPage?.usesBookStyle, false)
+        XCTAssertFalse(host.coordinator.showsBookColors, "a page without the book's style is shown in its colors")
         let plain = await host.script("""
         return {
           leadColor: getComputedStyle(document.querySelector('.lead')).color,
@@ -274,6 +277,7 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         let loaded = await host.wait { host.settled.count == 2 }
         XCTAssertTrue(loaded, "the page did not load again with the book's style")
         XCTAssertEqual(host.coordinator.ownPage?.usesBookStyle, true)
+        XCTAssertTrue(host.coordinator.showsBookColors)
         let color = await answer(host, "return getComputedStyle(document.querySelector('.lead')).color")
         XCTAssertEqual(color, "rgb(1, 2, 3)")
     }
@@ -427,6 +431,9 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
 
         XCTAssertEqual(host.settled, [true])
         XCTAssertNil(host.coordinator.ownPage)
+        // The document came in first; TextMouth's page, in its place, takes
+        // the box's colors again.
+        XCTAssertFalse(host.coordinator.showsBookColors)
         XCTAssertTrue(host.coordinator.isReady)
         XCTAssertNil(host.coordinator.problem)
         XCTAssertFalse(host.coordinator.chapter?.html.isEmpty ?? true)

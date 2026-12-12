@@ -266,6 +266,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// for a page TextMouth wrote.
     private(set) var ownPage: OwnPage?
 
+    /// Whether the page in the view is a book's own document in the book's
+    /// own style, set as each page comes in. Its colors are the book's, and
+    /// a book that names none has dark text, in Dark Mode too (WebKit's
+    /// light scheme), so it needs the page's own background behind it: the
+    /// iPhone's view, which lets the box behind it show through every other
+    /// page, is opaque for it (`PhoneFormattedTextView`), as the Mac's
+    /// always is.
+    @Published private(set) var showsBookColors = false
+
     /// Where the pictures and style sheets of the web archive shown were
     /// saved from, which its page's script asks the book for by number;
     /// nil for any other book.
@@ -1369,8 +1378,12 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
-        // The latest load's document is in: the page stays on it.
-        if isLatest(navigation) { awaitsLoad = false }
+        guard isLatest(navigation) else { return }
+        // The latest load's document is in: the page stays on it, and the
+        // view shows its colors from now (`showsBookColors`).
+        awaitsLoad = false
+        let showsBookColors = ownPage?.usesBookStyle == true
+        if showsBookColors != self.showsBookColors { self.showsBookColors = showsBookColors }
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
