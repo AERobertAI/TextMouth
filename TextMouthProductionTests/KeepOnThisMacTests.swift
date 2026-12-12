@@ -446,15 +446,15 @@ final class KeepOnThisMacTests: XCTestCase {
         let books = [cloudTestBook(), cloudTestBook("Emma"), cloudTestBook("Dracula")]
 
         XCTAssertEqual(
-            TimeRemainingBar(books: books, wpm: 200, booksInCloud: 1, booksKept: 2).summaryAccessibilityLabel,
+            TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal, booksInCloud: 1, booksKept: 2).summaryAccessibilityLabel,
             "3 books. 3 books have not been opened yet. 1 book is in the cloud. 2 books are kept on this Mac"
         )
         XCTAssertEqual(
-            TimeRemainingBar(books: books, wpm: 200, booksKept: 1).summaryAccessibilityLabel,
+            TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal, booksKept: 1).summaryAccessibilityLabel,
             "3 books. 3 books have not been opened yet. 1 book is kept on this Mac"
         )
         XCTAssertEqual(
-            TimeRemainingBar(books: books, wpm: 200, booksInCloud: 2).summaryAccessibilityLabel,
+            TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal, booksInCloud: 2).summaryAccessibilityLabel,
             "3 books. 3 books have not been opened yet. 2 books are in the cloud"
         )
         XCTAssertEqual(TimeRemainingBar.keptCountText(1), "1 book kept on this Mac")

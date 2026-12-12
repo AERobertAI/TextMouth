@@ -42,10 +42,12 @@ enum PhoneLibraryFixture {
     static let phoneRemoval = RemovalPreferences(confirmsFirst: true, movesToTrash: false)
 
     /// The rows of `model` at `location`, with the open book told by
-    /// `listening`, and `reach` the book in reach.
+    /// `listening`, and `reach` the book in reach. `defaultAudioSpeed` reads
+    /// the speed an audiobook with none of its own plays at, at each build.
     static func rows(
         of model: LibraryViewModel,
         at location: LibraryLocation = LibraryLocation(category: .folders, folderPath: ""),
+        defaultAudioSpeed: @escaping @MainActor () -> Double = { AudioSpeed.normal },
         listening: CurrentValueSubject<PhoneLibraryListening, Never> = CurrentValueSubject(.nothingOpen),
         reach: @escaping @MainActor () -> Book? = { nil }
     ) -> PhoneLibraryRows {
@@ -53,6 +55,7 @@ enum PhoneLibraryFixture {
             library: model,
             location: location,
             wordsPerMinute: { 200 },
+            defaultAudioSpeed: defaultAudioSpeed,
             removalPreferences: { phoneRemoval },
             bookInReach: reach,
             listening: listening.eraseToAnyPublisher()
@@ -370,7 +373,7 @@ final class PhoneLibraryRowsTests: XCTestCase {
         let books = [PhoneLibraryFixture.book("Almanac", percent: 50), PhoneLibraryFixture.book("Bestiary", opened: false)]
         let rows = PhoneLibraryFixture.rows(of: PhoneLibraryFixture.model(books: books))
 
-        let mac = TimeRemainingBar(books: books, wpm: 200)
+        let mac = TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal)
         XCTAssertEqual(rows.summary, mac.summaryAccessibilityLabel)
         XCTAssertTrue(rows.summary?.hasPrefix("2 books. ") == true, rows.summary ?? "nil")
     }
@@ -386,7 +389,7 @@ final class PhoneLibraryRowsTests: XCTestCase {
         let rows = PhoneLibraryFixture.rows(of: model, listening: listening, reach: { model.bookByID(book.id) })
 
         let resting = try XCTUnwrap(rows.continueRow)
-        XCTAssertEqual(resting.label, LibraryView.continueAccessibilityLabel(for: book, wpm: 200))
+        XCTAssertEqual(resting.label, LibraryView.continueAccessibilityLabel(for: book, wpm: 200, defaultAudioSpeed: AudioSpeed.normal))
         XCTAssertEqual(resting.visibleTitle, "Continue: Emma")
         XCTAssertFalse(resting.isPlaying)
 

@@ -263,7 +263,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
         let date = FeedWording.itemDate(published)
         func label() throws -> String {
             let item = try XCTUnwrap(world.center.store.record(of: feed.id)?.item(itemID))
-            return FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200).label
+            return FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal).label
         }
 
         XCTAssertEqual(try label(), "How tides are measured, Not Downloaded, New, \(date), 28 minutes, 3 seconds")
@@ -520,9 +520,9 @@ final class FeedUILibraryRowsTests: XCTestCase {
             counts: "3 episodes, 1 new",
             check: FeedWording.Check(visible: "Not checked yet", spoken: "not checked yet", failed: false)
         )
-        let bar = TimeRemainingBar(books: [], wpm: 200, feedSummary: summary)
+        let bar = TimeRemainingBar(books: [], wpm: 200, defaultAudioSpeed: AudioSpeed.normal, feedSummary: summary)
         XCTAssertEqual(bar.summaryAccessibilityLabel, "3 episodes, 1 new. Not checked yet")
-        let plain = TimeRemainingBar(books: [], wpm: 200)
+        let plain = TimeRemainingBar(books: [], wpm: 200, defaultAudioSpeed: AudioSpeed.normal)
         XCTAssertEqual(plain.summaryAccessibilityLabel, "0 books")
     }
 
@@ -553,7 +553,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
         let summary = world.center.folderSummary(of: feed.id, now: now)
         XCTAssertEqual(summary.counts, row.countsText)
         XCTAssertEqual(summary.check, row.check)
-        let bar = TimeRemainingBar(books: [], wpm: 200, feedSummary: summary)
+        let bar = TimeRemainingBar(books: [], wpm: 200, defaultAudioSpeed: AudioSpeed.normal, feedSummary: summary)
         XCTAssertEqual(bar.summaryAccessibilityLabel, "10 of 12 episodes listed, 1 downloaded, 9 unplayed. \(row.check.visible)")
 
         // The heading, over every entry listed, and over a search's.

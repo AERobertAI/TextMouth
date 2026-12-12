@@ -42,14 +42,14 @@ final class FeedItemUIRowsTests: XCTestCase {
         let date = FeedWording.itemDate(world.day(-2))
         func row() throws -> FeedItemRowContent {
             let item = try XCTUnwrap(world.center.store.record(of: feed.id)?.item(itemID))
-            return FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200)
+            return FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
         }
 
         let unplayed = try row()
         XCTAssertEqual(unplayed.label, "Ep. 368, Not Downloaded, 50 percent, 16 minutes remaining, 2 bookmarks, \(date), 32 minutes")
         XCTAssertEqual(unplayed.kept?.shownParts, ["50%", "16:00 left", "2 bookmarks"])
         XCTAssertEqual(FeedWording.itemRowHint(unplayed.state, keptPlace: unplayed.kept?.hasPlace ?? false), "Downloads it again, then opens it where you left off")
-        let listing = FeedFolderListing.make(feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [], search: "", wordsPerMinute: 200)
+        let listing = FeedFolderListing.make(feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [], search: "", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
         XCTAssertEqual(listing.entries, [.item(unplayed)], "the feed's folder lists another row")
 
         world.center.store.updateItem(itemID, of: feed.id) { $0.state = .waiting(FeedDownloadWait.network.reason) }
@@ -102,11 +102,11 @@ final class FeedItemUIRowsTests: XCTestCase {
         let date = FeedWording.itemDate(world.day(-2))
 
         XCTAssertEqual(
-            FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200).label,
+            FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal).label,
             "Harbour lights, Not Downloaded, 50 percent, 2 minutes, 30 seconds remaining, \(date)"
         )
         XCTAssertEqual(
-            FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 100).label,
+            FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 100, defaultAudioSpeed: AudioSpeed.normal).label,
             "Harbour lights, Not Downloaded, 50 percent, 5 minutes remaining, \(date)"
         )
     }
@@ -129,7 +129,7 @@ final class FeedItemUIRowsTests: XCTestCase {
         world.library.library.feedShelf.put(kept)
         let item = try XCTUnwrap(world.center.store.record(of: feed.id)?.item(itemID))
 
-        let row = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200)
+        let row = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
 
         XCTAssertNil(row.kept?.remaining)
         XCTAssertEqual(row.kept?.shownParts, [EndOfBookWording.finishedProgress])
@@ -167,7 +167,7 @@ final class FeedItemUIRowsTests: XCTestCase {
             $0.downloadOrigin = .window
         }
         let item = try XCTUnwrap(world.center.store.record(of: feed.id)?.item(itemID))
-        let content = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200)
+        let content = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
         let actions = FeedItemAction.actions(for: content)
         XCTAssertEqual(actions.map(\.title), [
             "Open", "Download", "Cancel Download", "Mark Played", "Show Description…", "Delete Episode…",
@@ -287,7 +287,7 @@ final class FeedItemUIRowsTests: XCTestCase {
             "Deleted the download of “Episode 1”. Its place and bookmarks are kept for when you download it again."
         )
         let item = try XCTUnwrap(world.center.store.record(of: feed.id)?.item("guid:ep-1"))
-        XCTAssertEqual(FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200).kept?.bookmarkCount, 1)
+        XCTAssertEqual(FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal).kept?.bookmarkCount, 1)
 
         try deleteDownload("guid:ep-2")
         XCTAssertEqual(heard.last, "Deleted the download of “Episode 2”. It can be downloaded again.")

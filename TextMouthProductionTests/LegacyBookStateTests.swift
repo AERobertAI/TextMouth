@@ -247,7 +247,7 @@ final class LegacyBookStateTests: XCTestCase {
     /// Remaining-time estimates should use the book-specific WPM override.
     func testEstimatedTimeRemainingUsesLocalWPM() {
         let book = makeBook(localWPM: 300, totalWordCount: 1_000, totalCharacterCount: 5_000)
-        let estimate = book.estimatedTimeRemaining(wpm: 200)
+        let estimate = book.estimatedTimeRemaining(wpm: 200, defaultAudioSpeed: AudioSpeed.normal)
         XCTAssertNotNil(estimate)
         XCTAssertEqual(estimate ?? 0, 200, accuracy: 0.001)
     }
@@ -450,7 +450,7 @@ final class LegacyBookStateTests: XCTestCase {
             XCTAssertNil(book.localPitch, fields)
             XCTAssertEqual(book.title, "Saved", fields)
             // The estimate falls back to the global speed: 1,000 words at 200 WPM.
-            XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200) ?? -1, 300, accuracy: 0.001, fields)
+            XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200, defaultAudioSpeed: AudioSpeed.normal) ?? -1, 300, accuracy: 0.001, fields)
         }
     }
 

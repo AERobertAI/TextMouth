@@ -12,22 +12,22 @@ final class PhoneRowWordingTests: XCTestCase {
     func testTheContinueRowsWords() {
         let book = PhoneLibraryFixture.book("Emma", percent: 50)
 
-        let label = PhoneRowWording.continueLabel(for: book, wordsPerMinute: 200)
-        XCTAssertEqual(label, LibraryView.continueAccessibilityLabel(for: book, wpm: 200))
+        let label = PhoneRowWording.continueLabel(for: book, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
+        XCTAssertEqual(label, LibraryView.continueAccessibilityLabel(for: book, wpm: 200, defaultAudioSpeed: AudioSpeed.normal))
         XCTAssertTrue(label.hasPrefix("Continue listening to Emma, "), label)
         XCTAssertTrue(label.hasSuffix(" remaining"), label)
         XCTAssertEqual(PhoneRowWording.nowPlayingLabel(title: "Emma"), "Now Playing: Emma")
         XCTAssertEqual(PhoneRowWording.continueHint, "Opens the last book you were reading")
         XCTAssertEqual(PhoneRowWording.continueVisibleTitle(for: book), "Continue: Emma")
-        XCTAssertEqual(PhoneRowWording.continueTimeText(for: book, wordsPerMinute: 200), LibraryView.continueTimeText(for: book, wpm: 200))
+        XCTAssertEqual(PhoneRowWording.continueTimeText(for: book, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal), LibraryView.continueTimeText(for: book, wpm: 200, defaultAudioSpeed: AudioSpeed.normal))
     }
 
     /// A finished book's row has no time left to say.
     func testAFinishedBookHasNoTimeLeft() {
         let book = PhoneLibraryFixture.book("Emma", percent: 100)
 
-        XCTAssertEqual(PhoneRowWording.continueLabel(for: book, wordsPerMinute: 200), "Continue listening to Emma")
-        XCTAssertNil(PhoneRowWording.continueTimeText(for: book, wordsPerMinute: 200))
+        XCTAssertEqual(PhoneRowWording.continueLabel(for: book, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal), "Continue listening to Emma")
+        XCTAssertNil(PhoneRowWording.continueTimeText(for: book, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal))
     }
 
     // MARK: - Searching

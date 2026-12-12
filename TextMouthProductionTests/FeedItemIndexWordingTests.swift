@@ -44,17 +44,17 @@ final class FeedItemIndexWordingTests: FeedItemIndexTestCase {
     func testTheSummaryBarSaysWhatItShows() {
         let books = (1...3).map { Book(title: "Book \($0)", format: .txt, filePath: "/\($0).txt", md5Hash: "\($0)") }
 
-        let withFeeds = TimeRemainingBar(books: books, wpm: 200, feedCount: 2)
+        let withFeeds = TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal, feedCount: 2)
         XCTAssertEqual(withFeeds.countText, "3 books, 2 feeds")
         XCTAssertTrue(withFeeds.summaryAccessibilityLabel.hasPrefix("3 books, 2 feeds. "), withFeeds.summaryAccessibilityLabel)
 
-        XCTAssertEqual(TimeRemainingBar(books: books, wpm: 200, feedCount: 1).countText, "3 books, 1 feed")
-        XCTAssertEqual(TimeRemainingBar(books: books, wpm: 200).countText, "3 books")
-        XCTAssertEqual(TimeRemainingBar(books: [], wpm: 200, feedCount: 2).summaryAccessibilityLabel, "2 feeds")
+        XCTAssertEqual(TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal, feedCount: 1).countText, "3 books, 1 feed")
+        XCTAssertEqual(TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal).countText, "3 books")
+        XCTAssertEqual(TimeRemainingBar(books: [], wpm: 200, defaultAudioSpeed: AudioSpeed.normal, feedCount: 2).summaryAccessibilityLabel, "2 feeds")
 
         let check = FeedWording.Check(visible: "Checked today", spoken: "checked today", failed: false)
         let summary = FeedWording.FolderSummary(counts: "10 episodes, 1 downloaded", check: check)
-        XCTAssertEqual(TimeRemainingBar(books: books, wpm: 200, feedSummary: summary).countText, "10 episodes, 1 downloaded")
+        XCTAssertEqual(TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal, feedSummary: summary).countText, "10 episodes, 1 downloaded")
     }
 
     // MARK: - Folders

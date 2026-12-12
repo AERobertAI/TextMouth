@@ -26,12 +26,12 @@ final class FinishedBookWordingTests: XCTestCase {
         XCTAssertEqual(BookRow.progressText(for: finished)?.visible, "Finished")
         XCTAssertEqual(BookRow.progressText(for: finished)?.spoken, "Finished")
         XCTAssertEqual(BookRow.spokenProgress(for: finished, besideDownloadPercentage: true), "Finished")
-        XCTAssertNil(BookRow.timeRemaining(for: finished, wpm: 200), "A finished book's row says its time left")
+        XCTAssertNil(BookRow.timeRemaining(for: finished, wpm: 200, defaultAudioSpeed: AudioSpeed.normal), "A finished book's row says its time left")
         XCTAssertEqual(BookRow(book: finished, wpm: 200).rowAccessibilityLabel, "Dune, by Frank Herbert, Finished, EPUB")
 
         for (place, percent) in [(Self.total - 7, "100"), (Self.total * 2 / 5, "40")] {
             let reading = Self.book(at: place)
-            let remaining = try XCTUnwrap(BookRow.timeRemaining(for: reading, wpm: 200), "No time left at \(percent) percent")
+            let remaining = try XCTUnwrap(BookRow.timeRemaining(for: reading, wpm: 200, defaultAudioSpeed: AudioSpeed.normal), "No time left at \(percent) percent")
             XCTAssertEqual(BookRow.progressText(for: reading)?.visible, "\(percent)%")
             XCTAssertEqual(
                 BookRow(book: reading, wpm: 200).rowAccessibilityLabel,
@@ -124,8 +124,8 @@ final class FinishedBookWordingTests: XCTestCase {
     /// left" and "0 seconds remaining". The book's title and nothing else.
     func testTheContinueButtonSaysNoTimeForAFinishedBook() {
         let finished = Self.book(at: Self.total)
-        XCTAssertNil(LibraryView.continueTimeText(for: finished, wpm: 200), "A finished book's button shows its time left")
-        let label = LibraryView.continueAccessibilityLabel(for: finished, wpm: 200)
+        XCTAssertNil(LibraryView.continueTimeText(for: finished, wpm: 200, defaultAudioSpeed: AudioSpeed.normal), "A finished book's button shows its time left")
+        let label = LibraryView.continueAccessibilityLabel(for: finished, wpm: 200, defaultAudioSpeed: AudioSpeed.normal)
         XCTAssertEqual(label, "Continue listening to Dune")
         XCTAssertFalse(label.contains("remaining"), "A finished book's button speaks its time left")
     }
@@ -136,17 +136,17 @@ final class FinishedBookWordingTests: XCTestCase {
     func testTheContinueButtonSpeaksTheTimeLeftAsTheRowDoes() throws {
         let reading = Self.book(at: Self.total * 2 / 5)
         for wpm in [150.0, 200, 300] {
-            let remaining = try XCTUnwrap(BookRow.timeRemaining(for: reading, wpm: wpm), "No time left at \(wpm) wpm")
+            let remaining = try XCTUnwrap(BookRow.timeRemaining(for: reading, wpm: wpm, defaultAudioSpeed: AudioSpeed.normal), "No time left at \(wpm) wpm")
             let words = BookRow.remainingText(remaining)
-            XCTAssertEqual(LibraryView.continueTimeText(for: reading, wpm: wpm), words.visible)
+            XCTAssertEqual(LibraryView.continueTimeText(for: reading, wpm: wpm, defaultAudioSpeed: AudioSpeed.normal), words.visible)
             XCTAssertEqual(
-                LibraryView.continueAccessibilityLabel(for: reading, wpm: wpm),
+                LibraryView.continueAccessibilityLabel(for: reading, wpm: wpm, defaultAudioSpeed: AudioSpeed.normal),
                 "Continue listening to Dune, \(words.spoken)"
             )
         }
         // The pinned words themselves: 1,200 words left at 200 a minute.
-        XCTAssertEqual(LibraryView.continueTimeText(for: reading, wpm: 200), "6:00 left")
-        XCTAssertEqual(LibraryView.continueAccessibilityLabel(for: reading, wpm: 200), "Continue listening to Dune, 6 minutes remaining")
+        XCTAssertEqual(LibraryView.continueTimeText(for: reading, wpm: 200, defaultAudioSpeed: AudioSpeed.normal), "6:00 left")
+        XCTAssertEqual(LibraryView.continueAccessibilityLabel(for: reading, wpm: 200, defaultAudioSpeed: AudioSpeed.normal), "Continue listening to Dune, 6 minutes remaining")
     }
 
     // MARK: - Fixtures

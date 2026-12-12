@@ -458,7 +458,7 @@ final class LibraryInfoSpeakerTests: XCTestCase {
         let kept = KeptBooks(file: nil)
         kept.keep([book.id])
         func facts(_ book: Book, cloud: BookCloudStates, full: Bool) -> BookInfoFacts {
-            BookInfoFacts(book, library: library, wordsPerMinute: 200, cloudStates: cloud, keptBooks: kept, measuresFileSize: full)
+            BookInfoFacts(book, library: library, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal, cloudStates: cloud, keptBooks: kept, measuresFileSize: full)
         }
 
         // On this Mac: no cloud note, and kept says nothing.
@@ -469,7 +469,7 @@ final class LibraryInfoSpeakerTests: XCTestCase {
             format: "Plain Text",
             folderPath: "Classics",
             progress: "25 percent",
-            timeRemaining: book.estimatedTimeRemaining(wpm: 200),
+            timeRemaining: book.estimatedTimeRemaining(wpm: 200, defaultAudioSpeed: AudioSpeed.normal),
             isUnopened: false,
             dateAdded: added,
             lastOpened: book.lastOpened,
@@ -486,7 +486,7 @@ final class LibraryInfoSpeakerTests: XCTestCase {
         library.livePositions.update(ReadingPosition(chapterIndex: 0, characterOffset: 100_000), of: book)
         let live = facts(book, cloud: local, full: false)
         XCTAssertEqual(live.progress, "50 percent")
-        XCTAssertEqual(live.timeRemaining, library.livePositions.applied(to: book).estimatedTimeRemaining(wpm: 200))
+        XCTAssertEqual(live.timeRemaining, library.livePositions.applied(to: book).estimatedTimeRemaining(wpm: 200, defaultAudioSpeed: AudioSpeed.normal))
 
         // In a cloud library: the note, the kept note, and no measured size
         // for a book in the cloud, which must never be downloaded for it.
@@ -578,13 +578,13 @@ final class LibraryInfoSpeakerTests: XCTestCase {
         let cloud = BookCloudStates()
         let kept = KeptBooks(file: nil)
         func subject(_ row: LibraryInfoRow) -> LibraryInfoSubject {
-            LibraryInfoSubject(row, library: world.library, feedFolders: feedFolders, wordsPerMinute: 200, cloudStates: cloud, keptBooks: kept, measuresFileSize: false, now: now)
+            LibraryInfoSubject(row, library: world.library, feedFolders: feedFolders, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal, cloudStates: cloud, keptBooks: kept, measuresFileSize: false, now: now)
         }
 
         // The folder: its tree's books, feeds, its own subfolders, and the
         // time left: two books of 300 seconds opened a sixth of the way
         // through, and the unopened one, measured, whole.
-        let folder = FolderInfoFacts(world.bookFolder, library: world.library, feedFolders: feedFolders, wordsPerMinute: 200)
+        let folder = FolderInfoFacts(world.bookFolder, library: world.library, feedFolders: feedFolders, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
         XCTAssertEqual(folder.name, world.bookFolder.name)
         XCTAssertEqual(folder.bookCount, 3)
         XCTAssertEqual(folder.unopenedCount, 1)
@@ -592,7 +592,7 @@ final class LibraryInfoSpeakerTests: XCTestCase {
         XCTAssertEqual(folder.subfolderCount, 2)
         XCTAssertEqual(folder.timeRemaining ?? 0, 800, accuracy: 0.001)
         XCTAssertEqual(subject(.folder(world.bookFolder)), .folder(folder))
-        let empty = FolderInfoFacts(BookFolder(name: "Empty"), library: world.library, feedFolders: feedFolders, wordsPerMinute: 200)
+        let empty = FolderInfoFacts(BookFolder(name: "Empty"), library: world.library, feedFolders: feedFolders, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
         XCTAssertEqual(empty, FolderInfoFacts(name: "Empty", bookCount: 0, unopenedCount: 0, feedCount: 0, subfolderCount: 0, timeRemaining: nil))
 
         // The feed's folder is its feed, as its row in the Feeds section is.
@@ -635,7 +635,7 @@ final class LibraryInfoSpeakerTests: XCTestCase {
         let feed = try await subscribe(world, title: "The Tactile Atlas", path: "/atlas.xml", into: world.bookFolder.fullPath)
         let record = try XCTUnwrap(world.center.store.record(of: feed.id))
         let entry = try XCTUnwrap(record.item("guid:ep-1"), "the feed lists no episode")
-        let item = FeedItemRowContent(entry, of: record.feed, in: world.center, wordsPerMinute: 200)
+        let item = FeedItemRowContent(entry, of: record.feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
         XCTAssertEqual(item.state, .notDownloaded)
         let first = Book(title: "First", format: .txt, filePath: "/nonexistent/first.txt", md5Hash: "first")
         let second = Book(title: "Second", format: .txt, filePath: "/nonexistent/second.txt", md5Hash: "second")
