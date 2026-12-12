@@ -83,9 +83,11 @@ struct PhoneLibrarySearchView: View {
         .navigationBarTitleDisplayMode(.inline)
         // Leaving, by Back or for a book, stops the search.
         .onDisappear { model.screenClosed() }
-        // A control that went from under VoiceOver as the search ended.
+        // A control that went from under VoiceOver as the search ended, or
+        // the listener's own move off a Show All row they pressed.
         .onChange(of: focus) { old, new in
             if new == nil { focusLeft(old) }
+            forgetShowAllIfMovedOff(old)
         }
         // Show All's matches, once they are listed.
         .onChange(of: sections.filter(\.group.showsAll).map(\.id)) { _, _ in
@@ -262,9 +264,20 @@ struct PhoneLibrarySearchView: View {
         requestFocus(PhoneLibrarySearchElement.status)
     }
 
+    /// VoiceOver's focus left `element`: when that was the Show All row the
+    /// listener pressed, still showing while its book is searched, they
+    /// moved on, and the matches it lists will not pull focus back
+    /// (`PhoneLibrarySearchRows.movedOffShowAll`).
+    private func forgetShowAllIfMovedOff(_ element: String?) {
+        guard let asked = showAllAsked,
+              PhoneLibrarySearchRows.movedOffShowAll(of: asked.bookID, leaving: element, in: model.sections) else { return }
+        showAllAsked = nil
+    }
+
     /// Once the book whose Show All was pressed lists all its matches, the
     /// Show All row is gone: focus goes to the first match it added
-    /// (`PhoneLibrarySearchRows.rowAfterShowAll`).
+    /// (`PhoneLibrarySearchRows.rowAfterShowAll`), unless the listener
+    /// moved off the row meanwhile (`forgetShowAllIfMovedOff(_:)`).
     private func showAllListed(in sections: [LibrarySearchSection]) {
         guard let asked = showAllAsked,
               let section = sections.first(where: { $0.id == asked.bookID && $0.group.showsAll }) else { return }

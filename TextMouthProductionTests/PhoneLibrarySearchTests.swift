@@ -413,35 +413,42 @@ final class PhoneLibrarySearchTests: XCTestCase {
         XCTAssertEqual(LibrarySearchRotorEntry.books(in: sections).map(\.id), sections.compactMap { $0.rows.first?.id })
     }
 
-    /// A book with more matches than the list shows ends with Show All,
-    /// which focus can go to; once Show All has listed the rest, focus goes
-    /// to the first match it added, or the last match when it added none.
-    func testShowAllsRowAndWhereFocusGoesAfterIt() throws {
+    /// A book of twenty-five matches, each with its own offset so each has
+    /// its own ID, as a search found it: its group, and its rows, the first
+    /// of its matches, as many as asked.
+    private func longBook() -> (group: LibrarySearchGroup, rows: (Int) -> [LibrarySearchMatchRow]) {
         let book = LibrarySearchBook(
             id: UUID(), title: "Long Book", author: "",
             contentURL: URL(fileURLWithPath: "/nonexistent/PhoneLibrarySearchTests/content.md"), packageURL: nil, isAudiobook: false
         )
-        // Twenty-five matches, each with its own offset, so each has its own ID.
         let matches = (0..<25).map { index in
             BookSearchResult(
                 chapterIndex: 0, characterOffset: index * 10, matchedText: "ferry",
                 contextSnippet: "the ferry number \(index)", globalOffset: index * 10
             )
         }
-        var group = LibrarySearchGroup(LibrarySearchBookResult(
+        let group = LibrarySearchGroup(LibrarySearchBookResult(
             book: book, order: 0, matchCount: 25, countReachedLimit: false, matches: matches
         ))
-        let rows = { (count: Int) in
+        return (group, { count in
             matches.prefix(count).enumerated().map { LibrarySearchMatchRow(book: book, match: $1, ordinal: $0) }
-        }
-        let cut = LibrarySearchSection(group: group, rows: rows(20), more: .showAll)
+        })
+    }
+
+    /// A book with more matches than the list shows ends with Show All,
+    /// which focus can go to; once Show All has listed the rest, focus goes
+    /// to the first match it added, or the last match when it added none.
+    func testShowAllsRowAndWhereFocusGoesAfterIt() throws {
+        let fixture = longBook()
+        var group = fixture.group
+        let cut = LibrarySearchSection(group: group, rows: fixture.rows(20), more: .showAll)
         XCTAssertEqual(cut.moreLabel, "Show all 25 matches in Long Book")
         XCTAssertEqual(PhoneLibrarySearchRows.ids(in: [cut]).last, cut.showAllRowID)
         XCTAssertEqual(PhoneLibrarySearchRows.ids(in: [cut]).count, 21)
         XCTAssertEqual(LibrarySearchRotorEntry.books(in: [cut]).map(\.id), cut.rows.prefix(1).map(\.id))
 
         group.showsAll = true
-        let whole = LibrarySearchSection(group: group, rows: rows(25), more: .nothing)
+        let whole = LibrarySearchSection(group: group, rows: fixture.rows(25), more: .nothing)
         XCTAssertEqual(whole.rows.count, 25)
         XCTAssertEqual(PhoneLibrarySearchRows.rowAfterShowAll(in: whole, shownBefore: 20), whole.rows.dropFirst(20).first?.id)
         XCTAssertEqual(PhoneLibrarySearchRows.rowAfterShowAll(in: whole, shownBefore: 25), whole.rows.last?.id, "nothing added: the last match")
@@ -450,5 +457,36 @@ final class PhoneLibrarySearchTests: XCTestCase {
         XCTAssertNil(PhoneLibrarySearchRows.rowAfterShowAll(in: empty, shownBefore: 20))
         // A book that lists no match is reached by its Show All row.
         XCTAssertEqual(LibrarySearchRotorEntry.books(in: [empty]).map(\.id), [empty.showAllRowID])
+    }
+
+    /// The listener moved off the Show All row they pressed while its book
+    /// was searched, to a match, a control, or a heading or Back, which the
+    /// screen does not name: the matches Show All lists then draw no focus
+    /// (DR01's check: they pulled it back from wherever the listener went).
+    /// Focus leaving another element, or the row going from under focus
+    /// once the matches are listed, is no such move.
+    func testMovingOffShowAllWhileItSearchesLeavesFocusWhereTheListenerWent() {
+        let fixture = longBook()
+        let bookID = fixture.group.id
+        let cut = LibrarySearchSection(group: fixture.group, rows: fixture.rows(20), more: .showAll)
+        XCTAssertTrue(PhoneLibrarySearchRows.movedOffShowAll(of: bookID, leaving: cut.showAllRowID, in: [cut]))
+        let others: [String?] = [cut.rows.first?.id, PhoneLibrarySearchElement.field, PhoneLibrarySearchElement.status, nil]
+        for other in others {
+            XCTAssertFalse(
+                PhoneLibrarySearchRows.movedOffShowAll(of: bookID, leaving: other, in: [cut]),
+                "focus left \(other ?? "none of the screen's elements"), not the Show All row"
+            )
+        }
+        XCTAssertFalse(
+            PhoneLibrarySearchRows.movedOffShowAll(of: UUID(), leaving: cut.showAllRowID, in: [cut]), "a book the list does not hold"
+        )
+
+        var group = fixture.group
+        group.showsAll = true
+        let whole = LibrarySearchSection(group: group, rows: fixture.rows(25), more: .nothing)
+        XCTAssertFalse(
+            PhoneLibrarySearchRows.movedOffShowAll(of: bookID, leaving: cut.showAllRowID, in: [whole]),
+            "the row went from under focus once its matches were listed"
+        )
     }
 }

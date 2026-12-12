@@ -77,6 +77,19 @@ enum PhoneLibrarySearchRows {
         guard !rows.isEmpty else { return nil }
         return rows[min(max(0, shownBefore), rows.count - 1)].id
     }
+
+    /// Whether VoiceOver's focus leaving `element` means the listener moved
+    /// off the Show All row of the book `bookID` while that row still shows
+    /// in `sections`, wherever they went: a match, a control, or a heading
+    /// or Back, which the screen does not name. A step of theirs: the
+    /// matches Show All then lists draw no focus, which stays where they
+    /// went (DR01's check). The row going from under focus once its matches
+    /// are listed is no such step: by then the book no longer offers Show
+    /// All.
+    static func movedOffShowAll(of bookID: UUID, leaving element: String?, in sections: [LibrarySearchSection]) -> Bool {
+        guard let section = sections.first(where: { $0.id == bookID }) else { return false }
+        return section.more == .showAll && element == section.showAllRowID
+    }
 }
 
 /// Opens a result of the iPhone's Search Library: the book, in the reader's
