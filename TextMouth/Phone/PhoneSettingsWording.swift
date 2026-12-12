@@ -106,8 +106,8 @@ enum PhoneSettingsWording {
     }
     /// What the switch does.
     static var downloadOnCellularHint: String {
-        // Translators: Hint of the Download on cellular switch in iPhone Settings. Off, an episode's download waits until the iPhone is on Wi-Fi.
-        InterfaceText.line("phoneSettings.downloadOnCellularHint", "Episodes you ask for download on cellular data. While this is off, they wait for Wi-Fi.")
+        // Translators: Hint of the Download on cellular switch in iPhone Settings. On, a podcast episode the listener asks for may download over cellular (mobile) data. Off, its download waits until the iPhone is on Wi-Fi. Episodes TextMouth downloads automatically wait for Wi-Fi either way.
+        InterfaceText.line("phoneSettings.downloadOnCellularHint", "Lets an episode you ask for download over cellular data. While this is off, it waits for Wi-Fi, as the episodes TextMouth downloads by itself always do.")
     }
 
     // MARK: Statistics and About

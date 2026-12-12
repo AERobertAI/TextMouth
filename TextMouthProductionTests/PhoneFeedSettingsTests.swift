@@ -102,7 +102,8 @@ final class PhoneFeedSettingsTests: XCTestCase {
             (.neverDeletePlayedDownloads, "Never delete played downloads", "Played downloads are kept until you delete them"),
             (
                 .downloadFeedsOnCellular, "Download on cellular",
-                "Episodes you ask for download on cellular data. While this is off, they wait for Wi-Fi."
+                "Lets an episode you ask for download over cellular data. While this is off, it waits for Wi-Fi, "
+                    + "as the episodes TextMouth downloads by itself always do."
             ),
         ]
         for entry in expected {
