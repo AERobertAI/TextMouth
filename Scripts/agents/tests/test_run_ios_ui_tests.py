@@ -1136,6 +1136,23 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
             self.assertTrue(real.is_file(), f"{name} is named in the allowance but is not in the tree")
             self.assertEqual(uitests.ios_ui_tests.sound_in_files([real]), {}, name)
 
+    # The pitch tests' reader (FU49), the one file the file-reading allowance names.
+    PITCH_READER = ROOT / "TextMouthProductionTests" / "AudioPitchTapReading.swift"
+
+    def test_the_pitch_tests_reader_may_name_its_reading_names_and_only_under_its_own_name(self):
+        """Question 105's answer b: the reader decodes into memory in the tests, so the app holds no test-only read, and
+        the allowance is the reader's file's alone; the pitch tests' own file still names no audio framework."""
+        text = self.PITCH_READER.read_text(encoding="utf-8")
+        self.assertIn("AVAssetReaderAudioMixOutput", text, "the reader is not where this test looks")
+        self.assertEqual(uitests.ios_ui_tests.sound_in_source(text, self.PITCH_READER.name), "")
+        self.assertEqual(uitests.ios_ui_tests.sound_in_source(text, "AudioPitchTapTests.swift"), "AVFoundation")
+        self.assertEqual(uitests.ios_ui_tests.allowed_names("AudioPitchTapTests.swift"), None)
+        tests = ROOT / "TextMouthProductionTests" / "AudioPitchTapTests.swift"
+        self.assertEqual(uitests.ios_ui_tests.sound_in_files([tests]), {})
+        self.assertIn(self.PITCH_READER, uitests.ios_ui_tests.unit_source_files(ROOT), "the iPhone's bundle compiles it")
+        self.assertNotIn("readingFileAt", (ROOT / "TextMouth" / "Services" / "AudioPitchTap.swift").read_text(encoding="utf-8"),
+                         "the test-only read is back in the app")
+
     # The speech-writing allowance's names, and a file it covers.
     SPEECH_WRITE_NAMES = uitests.ios_ui_tests.SPEECH_WRITING.names
     SPEECH_WRITE_FILE = sorted(uitests.ios_ui_tests.SPEECH_WRITING.files)[0]
@@ -1148,6 +1165,17 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
     def with_call(self, call):
         """SPEECH_WRITE with the line `call` added to its test."""
         return self.SPEECH_WRITE.replace("        synthesizer.stopSpeaking", f"        {call}\n        synthesizer.stopSpeaking")
+
+    def allowed_files(self):
+        """Each file an allowance names, as (its name, its text in the tree, which passes the check as it is)."""
+        files = {path.name: path for path in uitests.ios_ui_tests.unit_source_files(ROOT)}
+        return [(name, files[name].read_text(encoding="utf-8")) for allowance in uitests.ios_ui_tests.ALLOWANCES
+                for name in sorted(allowance.files)]
+
+    @staticmethod
+    def with_function(text, call):
+        """`text` with a function added at its end that makes `call`."""
+        return text + f"\nfunc addedByTheTest() throws {{\n    {call}\n}}\n"
 
     def test_each_allowance_lists_exactly_the_audio_names_its_files_use(self):
         """TL60: an allowance names what its files may use. Its list is what they use today, so a name they start to use
@@ -1214,11 +1242,12 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
     def test_the_seven_ways_to_sound_tl60_found_are_refused_in_every_file_even_when_listed(self):
         """TL60: each of the seven, and its siblings, fails a file no allowance names, a file each allowance names, and
         a file whose allowance lists the very name: NEVER_PATTERN reads every allowed file, whatever its list says."""
+        allowed = self.allowed_files()
         for call, refused in self.TL60_SEVEN + self.SIBLINGS:
             self.assertEqual(self.sound(f"func testA() {{ {call} }}\n"), refused, call)
-            for allowance in uitests.ios_ui_tests.ALLOWANCES:
-                for name in sorted(allowance.files):
-                    self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), name), refused, f"{call} in {name}")
+            for name, text in allowed:
+                self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_function(text, call), name), refused,
+                                 f"{call} in {name}")
             with self.allowing(self.SPEECH_WRITE_NAMES | {refused}):
                 self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), self.SPEECH_WRITE_FILE), refused,
                                  f"{call}, listed")
@@ -1230,8 +1259,9 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
         self.assertEqual(self.sound(f"func testA() {{ {call} }}\n"), "MusicDevice")
         self.assertEqual(self.sound("import AudioToolbox.MusicDevice\n"), "AudioToolbox")
         self.assertEqual(self.sound("let unit: MusicDeviceComponent = sampler\n"), "MusicDevice")
-        for name in sorted(uitests.ios_ui_tests.SPEECH_WRITE_FILES):
-            self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), name), "MusicDeviceMIDIEvent", name)
+        for name, text in self.allowed_files():
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_function(text, call), name), "MusicDeviceMIDIEvent",
+                             name)
 
     def test_a_player_engine_session_recorder_or_service_stays_refused_in_an_allowed_file_even_when_listed(self):
         """The rest of NEVER_PATTERN holds whatever an allowance lists: a list can let a file read or write, never play,

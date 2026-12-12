@@ -1566,6 +1566,7 @@ targets:
       # Mac test files the iPhone's unit tests share by path (one file serves both bundles; see docs/developer/testing.md).
       - TextMouthProductionTests/ArchiveBudgetTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
+      - TextMouthProductionTests/AudioPitchTapReading.swift
       - TextMouthProductionTests/AudioPitchTapTests.swift
       - TextMouthProductionTests/AudioSeekAndObserverTests.swift
       - TextMouthProductionTests/AudioZIPClassificationTests.swift

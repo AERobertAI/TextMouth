@@ -136,8 +136,19 @@ SPEECH_WRITING = Allowance(
 )
 # The files that write with the system's voices (voice_classes, and run-ios-ui-tests.py, read them).
 SPEECH_WRITE_FILES = SPEECH_WRITING.files
+# The file-reading allowance, question 105's answer b (FU49), under the same rule of the user's (November 28-29, 2026:
+# decoding audio into memory without playing it is fine): the pitch tests' reader decodes a file the tests wrote, through a
+# pitch tap's audio mix, into memory with an `AVAssetReaderAudioMixOutput`, and plays nothing. It may name AVFoundation,
+# the asset, its reader and its output, the linear PCM settings' keys and format (the 12 reading names), and the tap it
+# reads through; nothing that could play what it read.
+FILE_READING = Allowance(
+    files=frozenset({"AudioPitchTapReading.swift"}),
+    names=frozenset({"AVFoundation", "AVURLAsset", "AVAssetReader", "AVAssetReaderAudioMixOutput", "AVFormatIDKey",
+                     "kAudioFormatLinearPCM", "AVLinearPCMBitDepthKey", "AVLinearPCMIsFloatKey", "AVLinearPCMIsNonInterleaved",
+                     "AVLinearPCMIsBigEndianKey", "AVSampleRateKey", "AVNumberOfChannelsKey", "AudioPitchTap"}),
+)
 # Every allowance. A file is in one at most.
-ALLOWANCES = (SPEECH_WRITING,)
+ALLOWANCES = (SPEECH_WRITING, FILE_READING)
 
 # A word of Swift code (a name, or a keyword).
 _WORD = re.compile(r"\b[A-Za-z_]\w*")

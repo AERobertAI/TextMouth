@@ -9,8 +9,10 @@ import XCTest
 /// The iPhone's unit bundle shares this file (FU49), so it names no audio
 /// framework: the tones are WAVE files written by hand (`ToneWriting`), the
 /// compressed audio is the AAC the app's own recorder writes
-/// (`RecordingEncoder`), and the read is the tap's own, in a Debug build
-/// (`AudioPitchTap.samples(readingFileAt:sampleRate:ranges:framesRead:)`).
+/// (`RecordingEncoder`), and the read is the tests' own
+/// (`AudioPitchTap.samples(readingFileAt:sampleRate:ranges:framesRead:)`, in
+/// AudioPitchTapReading.swift, the one file the iPhone's no-sound check lets
+/// name the reading names).
 @MainActor
 final class AudioPitchTapTests: XCTestCase {
     /// The tones' sample rate, at which the unit holds back 4,096 frames.
@@ -305,20 +307,15 @@ final class AudioPitchTapTests: XCTestCase {
     /// through `tap`'s audio mix: the whole file, or each of `ranges`, in
     /// frames, in turn, as a player seeking from one to the next, a piece
     /// for each. `framesRead` hears the count of the piece's frames read so
-    /// far as they arrive. The tap's own read does it, which only a Debug
-    /// build holds, so a Release build of the tests (`make
-    /// release-goldens`) skips the test here.
+    /// far as they arrive. The tests' reader does it
+    /// (AudioPitchTapReading.swift).
     private static func read(
         _ url: URL,
         through tap: AudioPitchTap,
         ranges: [Range<Int>] = [],
         framesRead: ((Int) -> Void)? = nil
     ) async throws -> [[Float]] {
-        #if DEBUG
-        return try await tap.samples(readingFileAt: url, sampleRate: sampleRate, ranges: ranges, framesRead: framesRead)
-        #else
-        throw XCTSkip("The pitch tap reads a file without a sound only in a Debug build.")
-        #endif
+        try await tap.samples(readingFileAt: url, sampleRate: sampleRate, ranges: ranges, framesRead: framesRead)
     }
 }
 
