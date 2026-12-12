@@ -149,6 +149,73 @@ class TrainAndSuiteReadingTests(unittest.TestCase):
         self.assertEqual(self.train.retried_tests(output), ["RETRIED CountWordingTests.testFlaky passed on try 2 of 3"])
 
 
+class CutLinesAndIterationRunsTests(unittest.TestCase):
+    """TL66: a cut result line hides no try, and a deliberate iteration run is no retry. The excerpts are made here,
+    in the form of train 1212-0856's log (a failed try whose line lost its start to a log splice)."""
+
+    PREFIX = "Test Case '-[TextMouthProductionTests.PitchTests testPitch]'"
+
+    def started(self, number, of=3):
+        return f"{self.PREFIX} started (Iteration {number} of {of}).\n"
+
+    def result(self, word):
+        return f"{self.PREFIX} {word} (0.5 seconds).\n"
+
+    # The failed result as the splice left it: only the end of the line survives, and app log lines surround it.
+    SPLICED = ("2026-12-12 14:23:25.9+0000 TextMouth[1:2] [] noise\n"
+               "itchTests testPitch]' failed (23.342 seconds).\n")
+
+    def test_a_spliced_failure_line_does_not_hide_the_retry(self):
+        log = self.started(1) + self.SPLICED + self.started(2) + self.result("passed")
+        found = test_tries.outcomes(log)["PitchTests.testPitch"]
+        self.assertEqual((found.result, found.tries, found.unread, found.results), ("passed", 2, 1, ("failed", "passed")))
+        self.assertEqual([test_tries.retried_line(o) for o in test_tries.retried(test_tries.outcomes(log))],
+                         ["RETRIED PitchTests.testPitch passed on try 2 of 3 (1 failed try's result line unreadable, counted as failed)"])
+        lines = summary_of(log + "\t Executed 2 tests, with 1 failure (0 unexpected) in 1.0 (1.0) seconds\n")
+        self.assertTrue(any(line.startswith("RETRIED PitchTests.testPitch") for line in lines))
+
+    def test_a_retry_seen_only_through_started_lines_counts_each_unread_try(self):
+        # Tries 1 and 2 have no readable result; try 3 passed.
+        log = self.started(1) + self.started(2) + self.started(3) + self.result("passed")
+        found = test_tries.outcomes(log)["PitchTests.testPitch"]
+        self.assertEqual((found.result, found.tries, found.unread), ("passed", 3, 2))
+
+    def test_a_last_try_with_no_result_is_not_invented(self):
+        # A crash on the only try: the host restarts and the test has no result, as before.
+        self.assertEqual(test_tries.outcomes(self.started(1)), {})
+
+    def test_every_try_passing_in_an_iteration_run_is_no_retry(self):
+        log = "".join(self.started(n, 4) + self.result("passed") for n in range(1, 5))
+        found = test_tries.outcomes(log)
+        self.assertTrue(test_tries.is_iteration_run(found))
+        self.assertEqual(test_tries.retried(found), [])
+        self.assertEqual(test_tries.counts(found), (4, 0, 0))
+        lines = summary_of(log + "\t Executed 4 tests, with 0 failures (0 unexpected) in 1.0 (1.0) seconds\n")
+        self.assertFalse(any(line.startswith("RETRIED") for line in lines))
+        self.assertIn("ITERATIONS 1 tests ran up to 4 times each (4 tries, 0 failed); not retries", lines)
+        self.assertEqual(lines[0], "Executed 4 tests, with 0 tests skipped and 0 failures (0 unexpected) in 1.0 (1.0) seconds")
+
+    def test_a_failed_iteration_fails_the_test_though_a_later_one_passed(self):
+        log = (self.started(1, 3) + self.result("passed") + self.started(2, 3) + self.result("failed")
+               + self.started(3, 3) + self.result("passed"))
+        found = test_tries.outcomes(log)
+        self.assertEqual(found["PitchTests.testPitch"].result, "failed")
+        self.assertEqual(test_tries.counts(found), (3, 0, 1))
+        self.assertIn("FAILED PitchTests.testPitch", summary_of(log + "\t Executed 3 tests, with 1 failure (0 unexpected) in 1.0 (1.0) seconds\n"))
+
+    def test_the_merged_shards_count_every_iteration(self):
+        log = (self.started(1, 3) + self.result("passed") + self.started(2, 3) + self.result("failed")
+               + self.started(3, 3) + self.result("passed"))
+        self.assertEqual(merge_shards.case_counts(log), (3, 0, 1))
+
+    def test_plain_pass_and_plain_fail_are_unchanged(self):
+        passed = test_tries.outcomes(self.started(1) + self.result("passed"))["PitchTests.testPitch"]
+        self.assertEqual((passed.result, passed.tries, passed.unread, passed.iterated), ("passed", 1, 0, False))
+        failed = test_tries.outcomes("".join(self.started(n) + self.result("failed") for n in (1, 2, 3)))
+        self.assertEqual((failed["PitchTests.testPitch"].result, failed["PitchTests.testPitch"].tries), ("failed", 3))
+        self.assertIsNone(test_tries.iterated_line(failed))
+
+
 class MergedShardsTests(unittest.TestCase):
     """merge_shards.py joins shards that retried."""
 

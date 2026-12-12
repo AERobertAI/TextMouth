@@ -32,6 +32,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ios_ui_tests  # noqa: E402
 import mac_size  # noqa: E402
+import test_tries  # noqa: E402
 import merge_ios_shards  # noqa: E402
 
 EXECUTED = re.compile(r"Executed (\d+) tests?, with (?:(\d+) tests? skipped and )?(\d+) failures?"
@@ -68,7 +69,12 @@ def case_counts(log):
     only the last launch (a shard that restarted 29 times said it ran 539 tests when its log held 562 results,
     and another said 967 of 2,882), and every retry of a test counts again there. Each test counts once, by its
     name, with its last result, read once the app's log lines that can split a result are cut out (APP_LOG_LINE)."""
-    results = dict(TEST_CASE.findall(APP_LOG_LINE.sub("", log)))
+    cleaned = APP_LOG_LINE.sub("", log)
+    # A deliberate iteration run (-test-iterations N, no retry) counts every try, so a failed iteration is a failure.
+    found = test_tries.outcomes(cleaned)
+    if test_tries.is_iteration_run(found):
+        return test_tries.counts(found)
+    results = dict(TEST_CASE.findall(cleaned))
     if not results:
         return None
     outcomes = list(results.values())
