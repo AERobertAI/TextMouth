@@ -25,10 +25,10 @@ The unit shifts the audio as it plays, at the player's speed, by the cents `Audi
 - The hold is there because a mix that joins a running player can leave its tap out: Apple's AudioQueue.h sets up a processing tap only on a stopped queue ("paused is not sufficient"), so AVFoundation stops and starts the player's audio again for it.
   A mix that joined 0.2 to 0.5 s after a play left the tap out of the file's start, and at 0.2 s out of all of it in 3 of 11 plays, the file playing at its own pitch (B62's harness on the Mac's own output).
   A first pitch set just after a play did the same on GitHub's runner before its hold (B63): in 4 of 13 train runs of B63's guard a tap was prepared and never called, 3 of them its play with the pitch set at once (the mix joining 0.021 to 0.038 s after the play).
-  In 3 of the 4 the player's clock stood still too, until the watchdog's alert; in the other the file played on at its own pitch.
+  In 3 of the 4 the player's clock stood still too, through the test's 3 s wait; in the other the file played on at its own pitch.
   A probe of that play on the runner, with the hold switched off, met it in 97 of 1,080 plays, each with the next file queued and its mix joining within 0.083 s of the play: 65 of 228 set at once, 32 of 114 set 0.02 or 0.04 s after, none of 738 set 0.06 to 0.30 s after.
   With no file queued it met it in none of 1,080, and with the hold in none of 1,080 (run 49016912905).
-  A clock that stood still never moved in 2 more seconds, and moved within 1.5 s of a pause and a play, or of a seek, in 64 of 64, which points to the restart of the player's audio for a joining tap as what was lost.
+  A clock that stood still never moved in 2 more seconds, and ran on within 1.5 s of a pause and a play 0.05 s apart in 64 of 64, each tap prepared again and called by the probe's end, which points to the restart of the player's audio for a joining tap as what was lost.
 - The unit is set up in prepare for the audio's format, and every buffer is allocated there and freed in unprepare.
   Process runs on AVFoundation's real-time audio thread and touches only raw memory: no allocation, no lock, no Swift object, no actor.
   A new pitch reaches the unit as a parameter, which an audio unit lets another thread change while it renders.
