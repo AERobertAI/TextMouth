@@ -602,22 +602,42 @@ enum FormattedTextScript {
         }
 
         // A document that other chapters were read from too shows only
-        // this chapter's part: a block wholly before the first word that
-        // lined up, or wholly after the last, is not shown.
+        // this chapter's part: from its first word that lined up to its
+        // last, and what has no words between it and the other chapters'
+        // (a picture between two chapters shows with both). Everything at
+        // or before the other chapters' last text before the part, or at
+        // or after their first text after it, is not shown: blocks,
+        // pictures, and rules alike. An element around a block of the part
+        // is never hidden, only what in it is the other chapters'.
         if (trims && wordCount > 0) {
           const first = lastAtOrBefore(starts, words[2]);
           const last = lastAtOrBefore(starts, words[4 * (wordCount - 1) + 2]);
-          const inside = new Set();
+          const ownBlocks = new Set();
+          const around = new Set();
           for (let index = first; index <= last; index++) {
-            for (let element = blockElements[keptBlock[index]]; element && !inside.has(element); element = element.parentElement) {
-              inside.add(element);
+            const block = blockElements[keptBlock[index]];
+            ownBlocks.add(block);
+            for (let element = block; element && !around.has(element); element = element.parentElement) {
+              around.add(element);
             }
           }
-          for (let index = 0; index < kept.length; index++) {
-            if (index >= first && index <= last) { continue; }
-            const element = blockElements[keptBlock[index]];
-            if (!inside.has(element)) { element.setAttribute('data-tm-outside', ''); }
-          }
+          const before = first > 0 ? kept[first - 1] : null;
+          const after = last + 1 < kept.length ? kept[last + 1] : null;
+          const isOthers = (element) =>
+            (before !== null && (before.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING) !== 0)
+            || (after !== null && ((after.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
+              || element.contains(after)));
+          const hideOthers = (parent) => {
+            for (const element of parent.children) {
+              if (ownBlocks.has(element)) { continue; }
+              if (around.has(element)) {
+                hideOthers(element);
+              } else if (isOthers(element)) {
+                element.setAttribute('data-tm-outside', '');
+              }
+            }
+          };
+          hideOthers(document.body || document.documentElement);
         }
 
         // The document's changes are counted from here.

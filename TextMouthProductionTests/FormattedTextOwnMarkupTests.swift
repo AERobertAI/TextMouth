@@ -545,17 +545,21 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
     }
 
     /// A DAISY 2.02 book kept as a folder whose one content document holds
-    /// all three chapters, which share nearly every word: the last chapter
-    /// lines up with its own part of the document alone, the page shows
-    /// only that part, and speech is painted there.
+    /// all three chapters, which share nearly every word, and a picture
+    /// each: the middle chapter lines up with its own part of the document
+    /// alone, the page shows only that part, its picture with it, and
+    /// speech is painted there.
     func testAChapterOfASharedDocumentShowsItsOwnPartAlone() async throws {
         let paragraph = "The tide came in and the boats rose with it, as they did every evening."
+        let picture = "data:image/png;base64,\(Fixtures.dot.base64EncodedString())"
         let names = ["one", "two", "three"]
-        let parts = names.map { "<h1>Part \($0)</h1><p>\(paragraph)</p><p>\(paragraph)</p>" }
+        let parts = names.map {
+            "<h1>Part \($0)</h1><img alt=\"The quay\" src=\"\(picture)\"/><p>\(paragraph)</p><p>\(paragraph)</p>"
+        }
         let chapters = names.map { Chapter(title: "Part \($0)", text: "Part \($0)\n\n\(paragraph)\n\n\(paragraph)") }
         let host = try makeFolderBook(content: "<html><body>\(parts.joined())</body></html>", chapters: chapters)
         defer { host.takeDown() }
-        guard await host.load(place(0, chapter: 2)) else { return }
+        guard await host.load(place(0, chapter: 1)) else { return }
 
         XCTAssertEqual(
             host.coordinator.ownPage,
@@ -565,18 +569,18 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertTrue(alignment.isGood, "\(alignment.spanWordCount) words in the span of \(alignment.chapterWordCount)")
         XCTAssertEqual(alignment.spanWordCount, alignment.chapterWordCount, "the stretch reached other chapters")
         let visible = await answer(host, """
-        return Array.from(document.querySelectorAll('h1, p'))
+        return Array.from(document.querySelectorAll('h1, img, p'))
           .map((element) => getComputedStyle(element).display === 'none' ? '-' : element.localName).join(' ');
         """)
-        XCTAssertEqual(visible, "- - - - - - h1 p p", "the page shows more than the chapter's part")
+        XCTAssertEqual(visible, "- - - - h1 img p p - - - -", "the page shows more or less than the chapter's part")
 
         // The first "boats" of the chapter is in its first paragraph, the
-        // document's eighth block.
-        host.coordinator.show(place(offset(of: "boats", in: chapters[2].text), chapter: 2))
+        // document's fifth block.
+        host.coordinator.show(place(offset(of: "boats", in: chapters[1].text), chapter: 1))
         let current = await answer(host, """
         const blocks = Array.from(document.querySelectorAll('h1, p'));
         return Array.from(document.querySelectorAll('[aria-current]')).map((e) => blocks.indexOf(e)).join(',');
         """)
-        XCTAssertEqual(current, "7")
+        XCTAssertEqual(current, "4")
     }
 }
