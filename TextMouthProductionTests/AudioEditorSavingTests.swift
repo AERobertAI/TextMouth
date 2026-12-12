@@ -95,7 +95,7 @@ final class AudioEditorSavingTests: XCTestCase {
         let samples = try AudioTestFixtures.floatSamples(of: harness.fixture.book.bookFileURL)
         XCTAssertEqual(samples.count, 20_000)
         XCTAssertEqual(samples[checked: 15_999].map(AudioTestFixtures.rampSample), .some(.frame(.book, 15_999)))
-        XCTAssertEqual(AudioTestFixtures.peak(samples.suffix(4_000)), 0.25, accuracy: 0.01, "the recording")
+        XCTAssertEqual(ToneMeasurement.peak(samples.suffix(4_000)), 0.25, accuracy: 0.01, "the recording")
     }
 
     /// A save the library refuses, as it refuses one for a book open in a
