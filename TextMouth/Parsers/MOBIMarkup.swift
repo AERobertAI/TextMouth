@@ -108,9 +108,10 @@ package enum MOBIMarkup {
     /// Where the tag that starts at `start` ends: just after its `>`, or
     /// `limit` when it has none.
     private static func tagEnd(in text: [UInt8], from start: Int, limit: Int) -> Int {
-        // A comment ends at "-->", not at the first ">".
-        if hasPrefix("<!--", in: text, at: start, limit: limit) {
-            var position = start + 4
+        // A comment ends at "-->", not at the first ">". The opening is
+        // compared case-sensitively, byte for byte, with no array made.
+        if start + commentOpen.count <= limit, text[start..<(start + commentOpen.count)].elementsEqual(commentOpen) {
+            var position = start + commentOpen.count
             while position + 2 < limit {
                 if text[position] == UInt8(ascii: "-"), text[position + 1] == UInt8(ascii: "-"),
                    text[position + 2] == UInt8(ascii: ">") {
@@ -330,6 +331,8 @@ package enum MOBIMarkup {
     }
 
     private static let altEquals = Array("alt=".utf8)
+    /// The opening of a comment, `<!--`, which ends at `-->` and not at the first `>`.
+    private static let commentOpen = Array("<!--".utf8)
     private static let headName = Array("head".utf8)
 
     /// Whether `byte` ends an attribute value that is not quoted, or the tag.
@@ -357,13 +360,6 @@ package enum MOBIMarkup {
         guard endsName else { return true }
         let after = position + word.count
         return after >= end || isSpace(text[after]) || text[after] == UInt8(ascii: "/") || text[after] == UInt8(ascii: ">")
-    }
-
-    /// Whether the ASCII `prefix` is in `text` at `position`, case-sensitively.
-    private static func hasPrefix(_ prefix: String, in text: [UInt8], at position: Int, limit: Int) -> Bool {
-        let bytes = Array(prefix.utf8)
-        guard position + bytes.count <= limit else { return false }
-        return Array(text[position..<(position + bytes.count)]) == bytes
     }
 
     private static func lowercase(_ byte: UInt8) -> UInt8 {
