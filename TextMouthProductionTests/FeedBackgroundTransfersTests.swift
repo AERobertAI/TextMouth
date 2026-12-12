@@ -1,0 +1,863 @@
+import os
+import XCTest
+@testable import TextMouth
+@testable import TextMouthFeeds
+
+/// The iPhone's episode downloads that go on while the app is suspended
+/// (FR53, phase F3), without the system's session: which session downloads,
+/// how a task names its item, what becomes of a finished file, the system's
+/// completion handler, and the transport itself over a stand-in session whose
+/// tasks the test ends as the system would. Nothing here makes a URL session,
+/// reaches the network, or waits a guessed time: each wait is for a state the
+/// transport reaches, with a limit.
+@MainActor
+final class FeedBackgroundTransfersTests: XCTestCase {
+
+    // MARK: - Stand-ins
+
+    /// A task of the stand-in session, which notes what is done to it.
+    private final class FakeTask: FeedTransferTask {
+        /// What was done to the task.
+        private struct State {
+            var description: String?
+            var isResumed = false
+            var isCancelled = false
+        }
+
+        let transferIdentifier: Int
+        /// The request the task was made for, or nil for one made from resume data.
+        let request: URLRequest?
+        /// The resume data the task was made from, if any.
+        let resumeData: Data?
+        private let state = OSAllocatedUnfairLock(initialState: State())
+
+        init(identifier: Int, request: URLRequest? = nil, resumeData: Data? = nil, description: String? = nil) {
+            transferIdentifier = identifier
+            self.request = request
+            self.resumeData = resumeData
+            state.withLock { $0.description = description }
+        }
+
+        var transferDescription: String? {
+            get { state.withLock { $0.description } }
+            set { state.withLock { $0.description = newValue } }
+        }
+
+        var isResumed: Bool { state.withLock { $0.isResumed } }
+        var isCancelled: Bool { state.withLock { $0.isCancelled } }
+
+        func resume() { state.withLock { $0.isResumed = true } }
+        func cancel() { state.withLock { $0.isCancelled = true } }
+    }
+
+    /// A stand-in for the background session: it makes tasks that go
+    /// nowhere, and lists those an earlier run of the app left.
+    private final class FakeSession: FeedTransferSession {
+        /// The tasks an earlier run left, and those made since.
+        private struct State {
+            var left: [FakeTask]
+            var made: [FakeTask] = []
+            var nextIdentifier = 100
+        }
+
+        private let state: OSAllocatedUnfairLock<State>
+
+        init(left: [FakeTask] = []) {
+            state = OSAllocatedUnfairLock(initialState: State(left: left))
+        }
+
+        /// The tasks made since the session began, in order.
+        var made: [FakeTask] { state.withLock { $0.made } }
+
+        func makeTask(for request: URLRequest) -> any FeedTransferTask {
+            make(request: request, resumeData: nil)
+        }
+
+        func makeTask(resumingFrom resumeData: Data) -> any FeedTransferTask {
+            make(request: nil, resumeData: resumeData)
+        }
+
+        func tasks() async -> [any FeedTransferTask] {
+            state.withLock { $0.left }
+        }
+
+        private func make(request: URLRequest?, resumeData: Data?) -> FakeTask {
+            state.withLock { state in
+                let task = FakeTask(identifier: state.nextIdentifier, request: request, resumeData: resumeData)
+                state.nextIdentifier += 1
+                state.made.append(task)
+                return task
+            }
+        }
+    }
+
+    /// What a test's closures were told, kept on the main actor where they run.
+    @MainActor
+    private final class Notes {
+        /// The names the transport told the manager to ask for again.
+        var adopted: [FeedTransferName] = []
+        /// Whether Download on cellular is on.
+        var allowsCellular = false
+        /// Whether this device is online, and the path the system last reported.
+        let network = NetworkNotes()
+    }
+
+    /// A value a test's main-actor closures read and change.
+    @MainActor
+    private final class Box<Value> {
+        var value: Value
+        init(_ value: Value) { self.value = value }
+    }
+
+    /// The network's answers, read from any thread.
+    private final class NetworkNotes: Sendable {
+        private let state = OSAllocatedUnfairLock(initialState: (isOnline: true, path: NetworkPathReport?.none))
+
+        var isOnline: Bool {
+            get { state.withLock { $0.isOnline } }
+            set { state.withLock { $0.isOnline = newValue } }
+        }
+
+        var path: NetworkPathReport? {
+            get { state.withLock { $0.path } }
+            set { state.withLock { $0.path = newValue } }
+        }
+    }
+
+    /// A transport over a stand-in session, in folders of the test's own.
+    private struct World {
+        let transfers: FeedBackgroundTransfers
+        let session: FakeSession
+        let notes: Notes
+        let arrivedFolder: URL
+        let resumeFolder: URL
+        let holdingFolder: URL
+    }
+
+    private let feedID = UUID()
+
+    /// A world whose session lists `left` as an earlier run's tasks, running
+    /// `aheadLimit` transfers at once at most. `activating` begins it and
+    /// waits until the earlier run's transfers are found.
+    private func makeWorld(left: [FakeTask] = [], aheadLimit: Int = 4, activating: Bool = true) async throws -> World {
+        let sandbox = try makeSandboxDirectory("FeedBackgroundTransfers")
+        let notes = Notes()
+        let network = notes.network
+        let session = FakeSession(left: left)
+        let arrivedFolder = sandbox.appendingPathComponent("Feed Arrivals", isDirectory: true)
+        let resumeFolder = sandbox.appendingPathComponent("Resume Data", isDirectory: true)
+        let transfers = FeedBackgroundTransfers(environment: FeedBackgroundTransfers.Environment(
+            network: .stubbed(
+                protocolClasses: [],
+                reachability: NetworkReachability(isOnline: { network.isOnline }, latestPath: { network.path })
+            ),
+            arrivedFolder: arrivedFolder,
+            resumeFolder: resumeFolder,
+            allowsCellular: { notes.allowsCellular },
+            aheadLimit: aheadLimit,
+            makeSession: { _ in session }
+        ))
+        let world = World(
+            transfers: transfers,
+            session: session,
+            notes: notes,
+            arrivedFolder: arrivedFolder,
+            resumeFolder: resumeFolder,
+            holdingFolder: sandbox.appendingPathComponent("Feed Downloads", isDirectory: true)
+        )
+        if activating {
+            transfers.activate { notes.adopted += $0 }
+            await until("the earlier run's transfers are found") { transfers.isReady }
+        }
+        return world
+    }
+
+    /// The name of the episode `item`, asked for by `origin`.
+    private func name(_ item: String, origin: FeedDownloadOrigin = .listener) -> FeedTransferName {
+        FeedTransferName(feedID: feedID, itemID: "guid:\(item)", origin: origin)
+    }
+
+    /// The ticket of the episode `item`, at an address of its own.
+    private func ticket(_ item: String, origin: FeedDownloadOrigin = .listener) throws -> FeedTransferTicket {
+        FeedTransferTicket(name: name(item, origin: origin), url: try XCTUnwrap(URL(string: "https://show.example/audio/\(item).mp3")))
+    }
+
+    /// Waits, letting the main actor run, until `condition` holds, failing
+    /// the test after ten seconds.
+    private func until(_ what: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async {
+        let deadline = Date().addingTimeInterval(10)
+        while !condition() {
+            guard Date() < deadline else {
+                XCTFail("timed out waiting until \(what)", file: file, line: line)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    /// A file of `text` as the system leaves a finished download, in a
+    /// temporary place of the test's own.
+    private func systemFile(_ text: String = "episode") throws -> URL {
+        let file = try makeSandboxDirectory("FeedBackgroundSystemFile").appendingPathComponent("CFNetworkDownload_test.tmp")
+        try Data(text.utf8).write(to: file)
+        return file
+    }
+
+    /// A successful answer for a file first asked for at `original`.
+    private func answer(original: String = "https://show.example/audio/1.mp3", final: String? = nil, status: Int = 200) -> FeedTransferAnswer {
+        FeedTransferAnswer(
+            status: status,
+            mimeType: "audio/mpeg",
+            originalURL: URL(string: original),
+            finalURL: URL(string: final ?? original),
+            retryAfter: nil
+        )
+    }
+
+    /// The file of the episode `item`, received into `world`'s folder of
+    /// arrived downloads as the session's delegate receives one for `task`.
+    private func arrive(_ item: String, task: Int, in world: World, origin: FeedDownloadOrigin = .listener) throws -> FeedArrivedFile {
+        try FeedTransferArrivals.receive(
+            try systemFile(item),
+            name: name(item, origin: origin),
+            taskIdentifier: task,
+            answer: answer(),
+            into: world.arrivedFolder
+        ).get()
+    }
+
+    /// The download of `ticket` to a file in `world`'s holding folder, begun
+    /// in a task of its own, with where the file is to go.
+    private func beginDownload(
+        _ ticket: FeedTransferTicket,
+        in world: World,
+        resumingFrom resumeData: Data? = nil
+    ) -> (work: Task<FeedDownloadedFile, Error>, destination: URL) {
+        let destination = world.holdingFolder.appendingPathComponent("\(UUID().uuidString).download")
+        let transfers = world.transfers
+        let work = Task { @MainActor in
+            try await transfers.download(ticket, resumingFrom: resumeData, to: destination) { _, _ in }
+        }
+        return (work, destination)
+    }
+
+    /// Ends downloads a test left waiting, so none outlives its test: each
+    /// is cancelled, and its end, a cancellation, awaited.
+    private func end(_ downloads: (work: Task<FeedDownloadedFile, Error>, destination: URL)...) async {
+        for download in downloads {
+            download.work.cancel()
+            _ = try? await download.work.value
+        }
+    }
+
+    // MARK: - Which Session Downloads
+
+    /// Only the iPhone's own app downloads through the background session: a
+    /// process hosting tests keeps the network's session and its stub
+    /// protocol, an interface test's app its stand-in server, and the Mac
+    /// its own path.
+    func testOnlyTheIPhonesOwnAppUsesTheBackgroundSession() {
+        typealias Choice = FeedEpisodeTransportChoice
+        XCTAssertEqual(Choice.choice(isPhone: true, isHostedTest: false, isInterfaceTest: false), .backgroundSession)
+        XCTAssertEqual(Choice.choice(isPhone: true, isHostedTest: true, isInterfaceTest: false), .networkSession)
+        XCTAssertEqual(Choice.choice(isPhone: true, isHostedTest: false, isInterfaceTest: true), .networkSession)
+        XCTAssertEqual(Choice.choice(isPhone: false, isHostedTest: false, isInterfaceTest: false), .networkSession)
+        XCTAssertEqual(Choice.choice(isPhone: false, isHostedTest: true, isInterfaceTest: false), .networkSession)
+    }
+
+    /// This process hosts tests, so the app's own choice is the network's
+    /// session, whose requests the app's network refuses, and the app has no
+    /// background transport at all: no test can start a real transfer.
+    func testTheAppInATestKeepsTheNetworksSession() {
+        XCTAssertEqual(FeedEpisodeTransportChoice.app, .networkSession)
+        XCTAssertNil(FeedBackgroundTransfers.app)
+        XCTAssertNil(FeedCenter.shared.environment.transfers)
+    }
+
+    /// The background session is one, under an identifier of the iPhone
+    /// app's own, wakes the app for its events, starts a download now rather
+    /// than at the system's discretion, and keeps no cache and no cookie, as
+    /// the feed network's own sessions keep none. No session is made here.
+    func testTheBackgroundSessionsConfiguration() {
+        let configuration = FeedBackgroundSession.configuration(identifier: FeedBackgroundSession.identifier)
+        XCTAssertEqual(FeedBackgroundSession.identifier, "com.textmouth.TextMouth.iOS.feeds.downloads")
+        XCTAssertEqual(configuration.identifier, FeedBackgroundSession.identifier)
+        XCTAssertTrue(configuration.sessionSendsLaunchEvents)
+        XCTAssertFalse(configuration.isDiscretionary)
+        XCTAssertNil(configuration.urlCache)
+        XCTAssertEqual(configuration.requestCachePolicy, .reloadIgnoringLocalCacheData)
+        XCTAssertEqual(configuration.httpCookieAcceptPolicy, .never)
+        XCTAssertFalse(configuration.httpShouldSetCookies)
+        XCTAssertEqual(configuration.timeoutIntervalForResource, 7 * 86_400)
+    }
+
+    // MARK: - Naming a Task by Its Item
+
+    /// A task's description holds its item and who asked, and reads back as
+    /// the same name, whatever characters the item's identity holds.
+    func testANameSurvivesItsTaskDescription() throws {
+        let original = FeedTransferName(feedID: feedID, itemID: "guid:https://show.example/?p=12&x=\"é\"", origin: .window)
+        let read = try XCTUnwrap(FeedTransferName(taskDescription: original.taskDescription))
+        XCTAssertEqual(read, original)
+        XCTAssertEqual(read.key, FeedTransferKey(feedID: feedID, itemID: original.itemID))
+        XCTAssertEqual(original.taskDescription, original.taskDescription, "the same name must always be the same text")
+    }
+
+    /// A description that holds no name of this app's names nothing.
+    func testADescriptionThatHoldsNoNameNamesNothing() {
+        XCTAssertNil(FeedTransferName(taskDescription: nil))
+        XCTAssertNil(FeedTransferName(taskDescription: ""))
+        XCTAssertNil(FeedTransferName(taskDescription: "Episode 212"))
+        XCTAssertNil(FeedTransferName(taskDescription: "{\"feedID\":\"not a feed\"}"))
+    }
+
+    /// An item's resume data is where the download manager has always kept
+    /// it, so the transport and the manager read the same file.
+    func testResumeDataIsWhereTheManagerKeepsIt() {
+        let key = FeedTransferKey(feedID: feedID, itemID: "guid:ep-1")
+        let folder = URL(fileURLWithPath: "/Users/reader/Library/Caches/Feeds/Resume Data", isDirectory: true)
+        let file = FeedDownloadManager.resumeDataFile(for: key, in: folder)
+        XCTAssertEqual(file.deletingLastPathComponent().path, folder.path)
+        XCTAssertTrue(file.lastPathComponent.hasPrefix(feedID.uuidString + "-"), "Delete Feed… finds a feed's resume data by this prefix")
+        XCTAssertTrue(file.lastPathComponent.hasSuffix(".resume"))
+        XCTAssertEqual(file.lastPathComponent.count, feedID.uuidString.count + 1 + 32 + ".resume".count)
+    }
+
+    // MARK: - A Finished File
+
+    /// A finished file is moved into the folder of arrived downloads, with a
+    /// note of whose it is, and is found again by a later run of the app.
+    func testAFinishedFileIsKeptAndFoundAgain() throws {
+        let folder = try makeSandboxDirectory("FeedArrivals").appendingPathComponent("Feed Arrivals", isDirectory: true)
+        let location = try systemFile("the episode's bytes")
+
+        let arrived = try FeedTransferArrivals.receive(
+            location, name: name("1", origin: .window), taskIdentifier: 7, answer: answer(final: "https://cdn.example/1.mp3"), into: folder
+        ).get()
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: location.path), "the system's file was copied, not moved")
+        XCTAssertEqual(try String(contentsOf: arrived.file, encoding: .utf8), "the episode's bytes")
+        XCTAssertEqual(arrived.file.deletingLastPathComponent().path, folder.path)
+        XCTAssertEqual(arrived.mimeType, "audio/mpeg")
+        XCTAssertEqual(FeedTransferArrivals.parked(in: folder), [arrived])
+        XCTAssertEqual(FeedTransferArrivals.parked(in: folder).first?.name.origin, .window, "who asked was not kept")
+    }
+
+    /// The server's error is no episode: its body is left to the system, and
+    /// the failure is the one a download in the app's own session reports.
+    func testAnErrorAnswerBringsNoFile() throws {
+        let folder = try makeSandboxDirectory("FeedArrivalsError")
+        let location = try systemFile("<html>Not Found</html>")
+
+        let outcome = FeedTransferArrivals.receive(location, name: name("1"), taskIdentifier: 1, answer: answer(status: 404), into: folder)
+
+        XCTAssertEqual(outcome, .failure(.notFound))
+        XCTAssertEqual(FeedTransferArrivals.parked(in: folder), [])
+        XCTAssertEqual(FeedTransferArrivals.refusal(of: answer(status: 403)), .forbidden(host: "show.example"))
+        XCTAssertNil(FeedTransferArrivals.refusal(of: answer(status: 206)))
+    }
+
+    /// A background session follows every redirect without asking, so the
+    /// redirect check is made on the final address: a file a server on the
+    /// internet redirected to an address on the listener's own network is
+    /// dropped, with the sentence a refused redirect has always had. A
+    /// redirect between internet servers, and one from the listener's own
+    /// network, are kept.
+    func testAFileRedirectedIntoTheListenersNetworkIsDropped() throws {
+        let folder = try makeSandboxDirectory("FeedArrivalsRedirect")
+        let refused = answer(original: "https://show.example/audio/1.mp3", final: "http://192.168.1.1/audio/1.mp3")
+
+        let outcome = FeedTransferArrivals.receive(try systemFile(), name: name("1"), taskIdentifier: 1, answer: refused, into: folder)
+
+        XCTAssertEqual(
+            outcome,
+            .failure(.connectionFailed(host: "show.example", reason: FeedFetchError.redirectedToLocalNetworkReason))
+        )
+        XCTAssertEqual(FeedTransferArrivals.parked(in: folder), [])
+        XCTAssertNil(FeedTransferArrivals.refusal(of: answer(original: "https://show.example/a.mp3", final: "https://cdn.example/a.mp3")))
+        XCTAssertNil(FeedTransferArrivals.refusal(of: answer(original: "http://192.168.1.20/a.mp3", final: "http://192.168.1.21/a.mp3")))
+    }
+
+    /// What nothing would ever take is removed as the folder is read: a
+    /// file without its note, and a note without its file.
+    func testStraysInTheFolderOfArrivedDownloadsAreRemoved() throws {
+        let folder = try makeSandboxDirectory("FeedArrivalsStrays")
+        let kept = try FeedTransferArrivals.receive(try systemFile(), name: name("1"), taskIdentifier: 1, answer: answer(), into: folder).get()
+        try Data("x".utf8).write(to: folder.appendingPathComponent("orphan-9.arrived"))
+        try Data("{}".utf8).write(to: folder.appendingPathComponent("noteless-9.arrived.json"))
+
+        XCTAssertEqual(FeedTransferArrivals.parked(in: folder), [kept])
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 2, "the file and its note")
+    }
+
+    // MARK: - The System's Completion Handler
+
+    /// The handler is called once the session said every event was
+    /// delivered, and never before.
+    func testTheHandlerIsCalledAfterTheEventsAreDelivered() {
+        let events = FeedBackgroundEvents(wait: { _ in await Self.forever() })
+        var calls = 0
+        events.hold { calls += 1 }
+        XCTAssertTrue(events.isHolding)
+        events.reconsider()
+        XCTAssertEqual(calls, 0, "the handler was called before the events were delivered")
+
+        events.sessionFinishedEvents()
+        XCTAssertEqual(calls, 1)
+        XCTAssertFalse(events.isHolding)
+
+        events.sessionFinishedEvents()
+        events.reconsider()
+        XCTAssertEqual(calls, 1, "the handler was called twice")
+    }
+
+    /// While an arrived file is still being imported, the handler waits,
+    /// and is called as the import ends.
+    func testTheHandlerWaitsForAnImport() {
+        let events = FeedBackgroundEvents(wait: { _ in await Self.forever() })
+        let isImporting = Box(true)
+        var calls = 0
+        events.isBusy = { isImporting.value }
+        events.hold { calls += 1 }
+
+        events.sessionFinishedEvents()
+        XCTAssertEqual(calls, 0, "the app said it was done while a file was being imported")
+
+        isImporting.value = false
+        events.reconsider()
+        XCTAssertEqual(calls, 1)
+    }
+
+    /// The handler is never kept past the limit: the system allows the app
+    /// only seconds, and an import cut off goes on when the app next runs.
+    func testTheHandlerIsCalledAtTheLimit() async {
+        let gate = AsyncStream<Void>.makeStream()
+        let events = FeedBackgroundEvents(limit: .seconds(20), wait: { limit in
+            XCTAssertEqual(limit, .seconds(20))
+            for await _ in gate.stream {}
+        })
+        events.isBusy = { true }
+        let called = expectation(description: "the handler is called at the limit")
+        events.hold { called.fulfill() }
+        events.sessionFinishedEvents()
+        XCTAssertTrue(events.isHolding)
+
+        gate.continuation.finish()
+        await fulfillment(of: [called], timeout: 10)
+        XCTAssertFalse(events.isHolding)
+    }
+
+    /// Events delivered while no handler is kept, as when the app ran all
+    /// along, are not remembered: a handler given later waits for its own.
+    func testEventsWithNoHandlerAreNotRemembered() {
+        let events = FeedBackgroundEvents(wait: { _ in await Self.forever() })
+        events.sessionFinishedEvents()
+        var calls = 0
+        events.hold { calls += 1 }
+        events.reconsider()
+        XCTAssertEqual(calls, 0, "an earlier wake's events ended a later wake")
+    }
+
+    /// A handler still kept when the system gives another is called first,
+    /// and the limit of the first never calls the second.
+    func testANewHandlerCallsTheOneBeforeIt() async {
+        let first = AsyncStream<Void>.makeStream()
+        let waits = Box(0)
+        let events = FeedBackgroundEvents(wait: { _ in
+            waits.value += 1
+            if waits.value == 1 {
+                for await _ in first.stream {}
+            } else {
+                await Self.forever()
+            }
+        })
+        var calls: [String] = []
+        events.hold { calls.append("first") }
+        await until("the first limit is being waited for") { waits.value == 1 }
+        events.hold { calls.append("second") }
+        XCTAssertEqual(calls, ["first"])
+
+        first.continuation.finish()
+        await until("the second limit is being waited for") { waits.value == 2 }
+        for _ in 0..<20 { await Task.yield() }
+        XCTAssertEqual(calls, ["first"], "the first handler's limit called the second")
+        XCTAssertTrue(events.isHolding)
+    }
+
+    /// A wait that outlasts any test, ended when its task is cancelled or
+    /// its test's process ends: for a limit a test never lets pass.
+    private static func forever() async {
+        try? await Task.sleep(for: .seconds(3_600))
+    }
+
+    // MARK: - One Download
+
+    /// A download starts one task, named by its item, for the episode's
+    /// address, asking for no cellular data until Settings allows it; its
+    /// file is moved to where the manager wants it, and the download
+    /// returns it with what the server said.
+    func testADownloadStartsATaskNamedByItsItemAndReturnsItsFile() async throws {
+        let world = try await makeWorld()
+        let ticket = try ticket("1")
+
+        let download = beginDownload(ticket, in: world)
+        await until("the download waits for its task") { world.transfers.awaitedKeys == [ticket.key] }
+
+        let task = try XCTUnwrap(world.session.made.first)
+        XCTAssertEqual(world.session.made.count, 1)
+        XCTAssertEqual(FeedTransferName(taskDescription: task.transferDescription), ticket.name)
+        XCTAssertTrue(task.isResumed)
+        XCTAssertEqual(task.request?.url, ticket.url)
+        XCTAssertEqual(task.request?.allowsCellularAccess, false, "an episode asked for cellular data with Download on cellular off")
+        XCTAssertEqual(task.request?.allowsExpensiveNetworkAccess, true, "the listener's own download")
+        XCTAssertEqual(task.request?.value(forHTTPHeaderField: "User-Agent"), FeedNetwork.makeUserAgent())
+
+        let arrived = try arrive("1", task: task.transferIdentifier, in: world)
+        world.transfers.taskEnded(FeedTransferEnd(taskIdentifier: task.transferIdentifier, name: ticket.name, result: .arrived(arrived)))
+        let file = try await download.work.value
+
+        XCTAssertEqual(file.file, download.destination)
+        XCTAssertEqual(try String(contentsOf: download.destination, encoding: .utf8), "1")
+        XCTAssertEqual(file.mimeType, "audio/mpeg")
+        XCTAssertEqual(file.finalURL, URL(string: "https://show.example/audio/1.mp3"))
+        XCTAssertEqual(FeedTransferArrivals.parked(in: world.arrivedFolder), [], "the file stayed among the arrived downloads")
+        XCTAssertEqual(world.transfers.runningKeys, [])
+        XCTAssertEqual(world.notes.adopted, [], "the manager was told to ask for a download it was awaiting")
+    }
+
+    /// The Download on cellular switch sets each new request's
+    /// `allowsCellularAccess`, read as the download begins.
+    func testDownloadOnCellularSetsEachNewRequest() async throws {
+        let world = try await makeWorld()
+
+        world.notes.allowsCellular = true
+        let allowed = beginDownload(try ticket("1"), in: world)
+        await until("the first task is made") { world.session.made.count == 1 }
+        world.notes.allowsCellular = false
+        let held = beginDownload(try ticket("2"), in: world)
+        await until("the second task is made") { world.session.made.count == 2 }
+
+        XCTAssertEqual(world.session.made.map { $0.request?.allowsCellularAccess }, [true, false])
+        await end(allowed, held)
+    }
+
+    /// A download nobody asked for never uses a network with data limits:
+    /// its request says so, and on such a network it is not handed to the
+    /// system at all, which would hold it rather than refuse it; it fails at
+    /// once as waiting for a network, as it does in the app's own session.
+    func testTheRulesDownloadIsNotStartedOnANetworkWithDataLimits() async throws {
+        let world = try await makeWorld()
+        let rules = try ticket("1", origin: .window)
+
+        world.notes.network.path = NetworkPathReport(isSatisfied: true, isExpensive: true)
+        do {
+            _ = try await world.transfers.download(rules, resumingFrom: nil, to: world.holdingFolder.appendingPathComponent("a")) { _, _ in }
+            XCTFail("the rule's download was handed to the system on an expensive network")
+        } catch {
+            XCTAssertEqual((error as? FeedTransferFailure)?.error, .constrainedNetwork)
+        }
+        XCTAssertEqual(world.session.made.count, 0)
+
+        // The listener's own download is started there: the system holds it
+        // until a network it may use, by the cellular switch.
+        let listeners = beginDownload(try ticket("2"), in: world)
+        await until("the listener's task is made") { world.session.made.count == 1 }
+
+        world.notes.network.path = NetworkPathReport(isSatisfied: true)
+        let rulesOwn = beginDownload(rules, in: world)
+        await until("the rule's task is made") { world.session.made.count == 2 }
+        XCTAssertEqual(world.session.made.last?.request?.allowsExpensiveNetworkAccess, false)
+        XCTAssertEqual(world.session.made.last?.request?.allowsConstrainedNetworkAccess, false)
+        await end(listeners, rulesOwn)
+    }
+
+    /// Offline, a download fails at once, keeping what it could go on from.
+    func testOfflineADownloadFailsAtOnce() async throws {
+        let world = try await makeWorld()
+        world.notes.network.isOnline = false
+        let resumeData = Data("resume".utf8)
+        do {
+            _ = try await world.transfers.download(try ticket("1"), resumingFrom: resumeData, to: world.holdingFolder.appendingPathComponent("a")) { _, _ in }
+            XCTFail("a download started offline")
+        } catch {
+            let failure = error as? FeedTransferFailure
+            XCTAssertEqual(failure?.error, .offline)
+            XCTAssertEqual(failure?.resumeData, resumeData)
+        }
+        XCTAssertEqual(world.session.made.count, 0)
+    }
+
+    /// A download that fails says why, with the resume data to go on from,
+    /// and the next download of the item goes on from it.
+    func testAFailedDownloadPassesOnItsResumeData() async throws {
+        let world = try await makeWorld()
+        let ticket = try ticket("1")
+        let resumeData = Data("where it stopped".utf8)
+
+        let download = beginDownload(ticket, in: world)
+        await until("the download waits") { world.transfers.awaitedKeys == [ticket.key] }
+        let task = try XCTUnwrap(world.session.made.first)
+        world.transfers.taskEnded(FeedTransferEnd(
+            taskIdentifier: task.transferIdentifier,
+            name: ticket.name,
+            result: .failed(.timedOut(host: "show.example"), resumeData: resumeData, endedBySystem: false)
+        ))
+        do {
+            _ = try await download.work.value
+            XCTFail("the download returned a file")
+        } catch {
+            let failure = error as? FeedTransferFailure
+            XCTAssertEqual(failure?.error, .timedOut(host: "show.example"))
+            XCTAssertEqual(failure?.resumeData, resumeData)
+        }
+
+        let again = beginDownload(ticket, in: world, resumingFrom: resumeData)
+        await until("the second task is made") { world.session.made.count == 2 }
+        XCTAssertEqual(world.session.made.last?.resumeData, resumeData)
+        XCTAssertEqual(FeedTransferName(taskDescription: world.session.made.last?.transferDescription), ticket.name)
+        await end(again)
+    }
+
+    /// Cancelling the download stops its task, which makes the system forget
+    /// what it downloaded, and ends the download as cancelled with nothing to
+    /// go on from. The cancelled task's own end, which follows, is nobody's:
+    /// nothing is kept, and the manager is told nothing.
+    func testCancellingADownloadStopsItsTask() async throws {
+        let world = try await makeWorld()
+        let ticket = try ticket("1")
+        let download = beginDownload(ticket, in: world)
+        await until("the download waits") { world.transfers.awaitedKeys == [ticket.key] }
+        let task = try XCTUnwrap(world.session.made.first)
+
+        download.work.cancel()
+        do {
+            _ = try await download.work.value
+            XCTFail("a cancelled download returned a file")
+        } catch {
+            let failure = error as? FeedTransferFailure
+            XCTAssertEqual(failure?.error, .cancelled)
+            XCTAssertNil(failure?.resumeData)
+        }
+        XCTAssertTrue(task.isCancelled)
+        XCTAssertEqual(world.transfers.runningKeys, [])
+
+        world.transfers.taskEnded(FeedTransferEnd(
+            taskIdentifier: task.transferIdentifier,
+            name: ticket.name,
+            result: .failed(.cancelled, resumeData: nil, endedBySystem: false)
+        ))
+        XCTAssertEqual(world.notes.adopted, [])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: FeedDownloadManager.resumeDataFile(for: ticket.key, in: world.resumeFolder).path))
+    }
+
+    /// A download cancelled before it is asked for starts no task.
+    func testADownloadCancelledBeforeItBeginsStartsNoTask() async throws {
+        let world = try await makeWorld()
+        let ticket = try ticket("1")
+        let transfers = world.transfers
+        let destination = world.holdingFolder.appendingPathComponent("a")
+        let work = Task { @MainActor in
+            withUnsafeCurrentTask { $0?.cancel() }
+            return try await transfers.download(ticket, resumingFrom: nil, to: destination) { _, _ in }
+        }
+        do {
+            _ = try await work.value
+            XCTFail("a cancelled download returned a file")
+        } catch {
+            XCTAssertEqual((error as? FeedTransferFailure)?.error, .cancelled)
+        }
+        XCTAssertEqual(world.session.made.count, 0)
+    }
+
+    // MARK: - Ahead of the Manager
+
+    /// The files of the episodes waiting in the manager's queue are started
+    /// early, a few at once, so they travel together while the app is
+    /// suspended; a file that arrives before the manager reaches its item
+    /// is kept, and handed over without a second task.
+    func testTheQueuesFilesAreStartedAheadAndHandedOver() async throws {
+        let world = try await makeWorld(aheadLimit: 2)
+        let tickets = try ["1", "2", "3"].map { try ticket($0) }
+
+        world.transfers.keep(tickets)
+        XCTAssertEqual(world.session.made.count, 2, "more transfers were started at once than the limit")
+        XCTAssertEqual(world.session.made.map { FeedTransferName(taskDescription: $0.transferDescription) }, [tickets[0].name, tickets[1].name])
+
+        // The second file arrives first, while the manager awaits the first.
+        let second = world.session.made[1]
+        let arrived = try arrive("2", task: second.transferIdentifier, in: world)
+        world.transfers.taskEnded(FeedTransferEnd(taskIdentifier: second.transferIdentifier, name: tickets[1].name, result: .arrived(arrived)))
+        XCTAssertEqual(world.transfers.arrivedKeys, [tickets[1].key])
+        XCTAssertEqual(world.notes.adopted, [], "the manager was told of a file it already wants")
+        XCTAssertEqual(world.session.made.count, 3, "the third file was not started as a transfer ended")
+
+        let file = try await world.transfers.download(tickets[1], resumingFrom: nil, to: world.holdingFolder.appendingPathComponent("b")) { _, _ in }
+        XCTAssertEqual(try String(contentsOf: file.file, encoding: .utf8), "2")
+        XCTAssertEqual(world.session.made.count, 3, "a file that had arrived was downloaded again")
+        world.transfers.keep([])
+    }
+
+    /// What the manager no longer wants is stopped and forgotten: a task
+    /// under way is cancelled, and an arrived file removed, as Cancel means.
+    func testWhatIsNoLongerWantedIsStoppedAndForgotten() async throws {
+        let world = try await makeWorld()
+        let tickets = try ["1", "2"].map { try ticket($0) }
+        world.transfers.keep(tickets)
+        let second = world.session.made[1]
+        let arrived = try arrive("2", task: second.transferIdentifier, in: world)
+        world.transfers.taskEnded(FeedTransferEnd(taskIdentifier: second.transferIdentifier, name: tickets[1].name, result: .arrived(arrived)))
+
+        world.transfers.keep([])
+
+        XCTAssertTrue(world.session.made[0].isCancelled)
+        XCTAssertEqual(world.transfers.runningKeys, [])
+        XCTAssertEqual(world.transfers.arrivedKeys, [])
+        XCTAssertEqual(FeedTransferArrivals.parked(in: world.arrivedFolder), [])
+    }
+
+    /// A transfer started ahead that fails is not started again by itself:
+    /// the manager hears why when it reaches the item and asks itself.
+    func testATransferThatFailedAheadIsNotStartedAgainByItself() async throws {
+        let world = try await makeWorld()
+        let ticket = try ticket("1")
+        world.transfers.keep([ticket])
+        let task = world.session.made[0]
+
+        world.transfers.taskEnded(FeedTransferEnd(
+            taskIdentifier: task.transferIdentifier,
+            name: ticket.name,
+            result: .failed(.notFound, resumeData: nil, endedBySystem: false)
+        ))
+        world.transfers.keep([ticket])
+        XCTAssertEqual(world.session.made.count, 1, "a failed transfer was started again and again")
+
+        let managers = beginDownload(ticket, in: world)
+        await until("the manager's own download starts a task") { world.session.made.count == 2 }
+        await end(managers)
+    }
+
+    // MARK: - After a Launch
+
+    /// A task still running from before the launch is found by its name:
+    /// the manager is told to ask for its item again, and its download then
+    /// joins the task, starting no second one.
+    func testATaskFromBeforeTheLaunchIsFoundAndJoined() async throws {
+        let before = FakeTask(identifier: 3, description: name("1", origin: .window).taskDescription)
+        let stranger = FakeTask(identifier: 4, description: "not this app's")
+        let world = try await makeWorld(left: [before, stranger], activating: false)
+        let ticket = try ticket("1", origin: .window)
+        let transfers = world.transfers
+        // The manager asks again for what it is told of, as it does in the app.
+        transfers.activate { names in
+            world.notes.adopted += names
+            transfers.keep([ticket])
+        }
+        await until("the earlier run's transfers are found") { transfers.isReady }
+
+        XCTAssertEqual(world.notes.adopted, [ticket.name])
+        XCTAssertTrue(stranger.isCancelled, "a task without a name of this app's was left running")
+        XCTAssertFalse(before.isCancelled)
+        XCTAssertEqual(transfers.runningKeys, [ticket.key])
+
+        let download = beginDownload(ticket, in: world)
+        await until("the download waits for the earlier task") { transfers.awaitedKeys == [ticket.key] }
+        XCTAssertEqual(world.session.made.count, 0, "a second task was started for an item whose task was still running")
+
+        let arrived = try arrive("1", task: 3, in: world, origin: .window)
+        transfers.taskEnded(FeedTransferEnd(taskIdentifier: 3, name: ticket.name, result: .arrived(arrived)))
+        let file = try await download.work.value
+        XCTAssertEqual(file.file, download.destination)
+    }
+
+    /// A task from before the launch that the manager does not ask for
+    /// again, as when its item is gone, is stopped.
+    func testATaskNobodyAsksForAgainIsStopped() async throws {
+        let before = FakeTask(identifier: 3, description: name("gone").taskDescription)
+        let world = try await makeWorld(left: [before])
+        XCTAssertEqual(world.notes.adopted, [name("gone")])
+        XCTAssertTrue(before.isCancelled)
+        XCTAssertEqual(world.transfers.runningKeys, [])
+    }
+
+    /// A file that arrived while the app was ended by the system, received
+    /// by a run that then ended too, is found in the folder at the next
+    /// launch: the manager is told, and its download gets the file at once.
+    func testAFileFromBeforeTheLaunchIsHandedOver() async throws {
+        let world = try await makeWorld(activating: false)
+        let ticket = try ticket("1")
+        let left = try arrive("1", task: 9, in: world)
+        let transfers = world.transfers
+        transfers.activate { names in
+            world.notes.adopted += names
+            transfers.keep([ticket])
+        }
+        await until("the earlier run's transfers are found") { transfers.isReady }
+
+        XCTAssertEqual(world.notes.adopted, [ticket.name])
+        XCTAssertEqual(transfers.arrivedKeys, [ticket.key])
+        let file = try await transfers.download(ticket, resumingFrom: nil, to: world.holdingFolder.appendingPathComponent("c")) { _, _ in }
+        XCTAssertEqual(try String(contentsOf: file.file, encoding: .utf8), "1")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: left.file.path))
+        XCTAssertEqual(world.session.made.count, 0)
+    }
+
+    /// The system ends every transfer when the person closes the app from
+    /// the app switcher, and says so at the next launch, with what each had
+    /// downloaded. That resume data is kept where the manager reads it, and
+    /// the manager is told to ask for the item again, so the download goes
+    /// on from where it was stopped.
+    func testATransferTheSystemEndedIsAskedForAgainWithItsResumeData() async throws {
+        let world = try await makeWorld()
+        let name = name("1")
+        let resumeData = Data("what the system kept".utf8)
+
+        world.transfers.taskEnded(FeedTransferEnd(
+            taskIdentifier: 3,
+            name: name,
+            result: .failed(.cancelled, resumeData: resumeData, endedBySystem: true)
+        ))
+
+        XCTAssertEqual(world.notes.adopted, [name])
+        let file = FeedDownloadManager.resumeDataFile(for: name.key, in: world.resumeFolder)
+        XCTAssertEqual(try Data(contentsOf: file), resumeData)
+    }
+
+    /// An end told before the earlier run's tasks are listed is kept for
+    /// that moment, and then handled as any other.
+    func testAnEndToldBeforeTheTasksAreListedIsNotLost() async throws {
+        let world = try await makeWorld(activating: false)
+        let name = name("1")
+        let transfers = world.transfers
+        transfers.activate { world.notes.adopted += $0 }
+        XCTAssertFalse(transfers.isReady)
+        let arrived = try arrive("1", task: 5, in: world)
+        transfers.taskEnded(FeedTransferEnd(taskIdentifier: 5, name: name, result: .arrived(arrived)))
+        XCTAssertEqual(world.notes.adopted, [], "the manager was told before the tasks were listed")
+
+        await until("the earlier run's transfers are found") { transfers.isReady }
+        XCTAssertEqual(world.notes.adopted, [name])
+    }
+
+    // MARK: - The Completion Handler and the Transport
+
+    /// The system's handler waits while a file that arrived is still being
+    /// imported, and is called once the manager says it has finished with it.
+    func testTheHandlerIsCalledOnceAnArrivedFileIsSettled() async throws {
+        let world = try await makeWorld()
+        let ticket = try ticket("1")
+        var calls = 0
+        world.transfers.events.hold { calls += 1 }
+        let download = beginDownload(ticket, in: world)
+        await until("the download waits") { world.transfers.awaitedKeys == [ticket.key] }
+        let task = try XCTUnwrap(world.session.made.first)
+        let arrived = try arrive("1", task: task.transferIdentifier, in: world)
+        world.transfers.taskEnded(FeedTransferEnd(taskIdentifier: task.transferIdentifier, name: ticket.name, result: .arrived(arrived)))
+        _ = try await download.work.value
+
+        world.transfers.events.sessionFinishedEvents()
+        XCTAssertEqual(calls, 0, "the app said it was done before the file was imported")
+
+        world.transfers.settled(ticket.key)
+        XCTAssertEqual(calls, 1)
+    }
+}

@@ -361,6 +361,10 @@ final class LogContentPolicyTests: XCTestCase {
         // directory, or its emptied library folder.
         "FEED_DELETED", "FEED_DELETE_PUT_OFF", "FEED_DELETE_STOPPED", "FEED_DELETE_REFUSED",
         "FEED_DELETE_FOLDER_LEFT", "FEED_DELETE_FOLDER_KEPT",
+        // The iPhone's feeds in the background (FR53, phases F2 and F3): the system giving the app time to
+        // refresh, or refusing the task's handler; and the downloads from before a launch asked for again,
+        // by their count alone.
+        "FEED_BACKGROUND_REFRESH", "FEED_TRANSFERS_FOUND",
         // The logs themselves (the user's decision of October 3): lines changing place between the
         // data directory's Logs folder and this Mac's, and a log started over because it could not
         // be renamed to its older generation.

@@ -1638,6 +1638,7 @@ targets:
       - TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerTests.swift
       - TextMouthProductionTests/ExtractionReportTests.swift
+      - TextMouthProductionTests/FeedBackgroundTransfersTests.swift
       - TextMouthProductionTests/FFmpegHelperHostileFileTests.swift
       - TextMouthProductionTests/FFmpegHelperProtocolTests.swift
       - TextMouthProductionTests/FFmpegHelperStreamTests.swift
