@@ -14,6 +14,7 @@ The rest of reading a book has pages of its own:
 <!-- id: reader-window-each-book; keys: one window per book, several books open, BookReaderWindowView, open book; src: TextMouth/Views/Reader/BookReaderWindowView.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
 
 Each book opens in its own window, and several can be open at once.
+On the iPhone, one book is open at a time, on its one reader screen (see [The reader on the iPhone](reader-on-iphone.md)).
 
 ## Book content
 <!-- id: reader-book-content; keys: text area, scroll area, braille display, maxDisplayChars, 20000 characters; src: TextMouth/Views/Reader/ReaderView.swift, TextMouth/ViewModels/ReaderViewModel.swift; status: incomplete; issues: DR09 -->
@@ -286,6 +287,7 @@ VoiceOver reads the row, and the Search Results rotor lists it, as "a drowned ha
 
 Search Library, in the Edit menu's Find submenu (Option-Command-F), searches every book at once and opens a match in its reader, at those words, saying "Moved to the match, Chapter 3." once the window is in front.
 Go Back (below) returns to where the reader was before (see [Search Library](search-library.md)).
+The iPhone has no Search Library yet.
 
 ## Choosing a transcript result
 <!-- id: reader-choosing-transcript-result; keys: audio search result, sentence start, Moved to, Auto-play on navigate; src: TextMouth/Views/Reader/BookSearchView.swift, TextMouth/ViewModels/BookSearchModel.swift -->

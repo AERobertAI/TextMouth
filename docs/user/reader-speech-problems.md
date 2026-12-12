@@ -133,6 +133,8 @@ If TextMouth's memory grows past 3 GB while a book plays, which only a fault in 
 TextMouth reads its own memory every 5 seconds while a book plays, and every 30 seconds when nothing does, or every 5 once it holds 1 GB or more.
 Past 6 GB, whether or not anything is playing and whatever the cause, it saves your place and quits, so a runaway can't exhaust the Mac's memory.
 The limit is 6 GB on every Mac, however much memory the Mac has.
+The iPhone neither quits nor shows the alert below, since iOS gives an app no way to quit itself and ends one that holds too much memory on its own.
+Instead, while audio plays, a book is stopped once less than about 150 MB is left to TextMouth, each reader saying why in the Mac's words, and every place is saved.
 
 ## The alert after a memory quit
 <!-- id: reader-alert-after-memory-quit; keys: TextMouth Quit to Protect Your Mac, launch alert, memory quit, quit notice; src: TextMouth/Services/PlaybackMemoryGuard.swift -->
@@ -145,9 +147,10 @@ If nothing was playing, it says so: "TextMouth quit on DATE AND TIME: its memory
 Your place was saved."
 
 ## Sound effects
-<!-- id: reader-sound-effects; keys: sound effect, pause sound, sounds setting, SoundEffectService; src: TextMouth/Services/SoundEffectService.swift -->
+<!-- id: reader-sound-effects; keys: sound effect, pause sound, sounds setting, SoundEffectService, iPhone; src: TextMouth/Services/SoundEffectService.swift; status: incomplete; issues: B49 -->
 
 Sound effects never hold up the window: a sound the system can't start is skipped.
+The iPhone has no Sounds settings, and TextMouth looks for its sounds only where macOS keeps them, so an iPhone most likely plays none.
 
 ## Audio being converted from Ogg
 <!-- id: reader-audio-being-converted-from-ogg; keys: Ogg Vorbis, AAC conversion, Play refused, converted, OggConversion; src: TextMouth/ViewModels/ReaderViewModel+OggConversion.swift, TextMouth/ViewModels/LibraryViewModel+OggConversion.swift, TextMouth/ViewModels/OggConversionProgress.swift -->

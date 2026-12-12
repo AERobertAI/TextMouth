@@ -1,7 +1,9 @@
 # Settings: the Shortcuts tab
-<!-- id: settings-shortcuts-tab; keys: keyboard shortcuts, hotkeys, key bindings, Settings window; src: TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/KeyboardShortcut.swift -->
+<!-- id: settings-shortcuts-tab; keys: keyboard shortcuts, hotkeys, key bindings, Settings window; src: TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/KeyboardShortcut.swift; status: incomplete; issues: FR92 -->
 
 Part of [TextMouth's documentation](../../README.md).
+
+The iPhone has no Shortcuts settings and no keyboard shortcuts yet, except the audio editor's keys on a hardware keyboard (see [Editing audio](editing-audio.md#on-the-iphone)); the rest are not built for it yet.
 
 ## Shortcuts tab: changing keys
 <!-- id: shortcuts-tab-changing-keys; keys: keyboardShortcuts, customKeyboardBindings, hotkeys, reserved keys, macOS menu keys, one press; src: TextMouth/Views/Settings/KeyboardShortcutsSettingsView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/ShortcutEdits.swift, TextMouth/Services/KeyboardShortcutManager.swift -->
