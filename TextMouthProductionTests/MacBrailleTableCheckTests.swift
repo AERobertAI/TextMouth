@@ -313,12 +313,20 @@ final class MacBrailleTableCheckTests: XCTestCase {
         [start, start + 0.01, start + 1, start + 1 + print, start + 2, start + 2 + back]
     }
 
-    /// How many lines of the debug log say the check of `table` timed it
-    /// again after `timings` timings whose fastest runs took `times` (Q59).
-    private func timedAgainLines(of table: String, after timings: Int, times: String) -> Int {
-        let line = "BRAILLE_MAC_TABLE_TIMED_AGAIN: \(table): too slow after \(timings) of \(MacBrailleTableCheck.speedTimings) "
-            + "timings, its fastest runs \(times); timing it again"
-        return debugLogLines(containing: line).count
+    /// What the debug log says, after the table's stored value, each time a
+    /// check of `table` times it again while `body` runs (Q59). Only lines
+    /// written meanwhile count, so a log rotated meanwhile loses none.
+    private func timedAgainLines(of table: String, during body: () throws -> Void) rethrows -> [String] {
+        let tag = "BRAILLE_MAC_TABLE_TIMED_AGAIN: \(table): "
+        return try logLines(in: .debug, writtenDuring: body).compactMap { line in
+            line.range(of: tag).map { String(line[$0.upperBound...]) }
+        }
+    }
+
+    /// The words of a timed-again line after `timings` timings whose fastest
+    /// runs took `times`.
+    private func timedAgain(after timings: Int, _ times: String) -> String {
+        "too slow after \(timings) of \(MacBrailleTableCheck.speedTimings) timings, its fastest runs \(times); timing it again"
     }
 
     /// A table slower than the ceiling is refused, and not kept for the
@@ -330,9 +338,6 @@ final class MacBrailleTableCheckTests: XCTestCase {
     func testATableTooSlowIsRefusedAndMeasuredAgain() throws {
         let table = try anyOfferedMacTable()
         try TextMouthPaths.ensureDirectoryStructure()
-        let slowTimes = "load 10 ms, print 20 ms, read back 1000 ms"
-        let laterTimings = 1..<MacBrailleTableCheck.speedTimings
-        let loggedBefore = laterTimings.map { timedAgainLines(of: table, after: $0, times: slowTimes) }
         // Two checks, each of `speedTimings` slow timings.
         let checks = 2
         let timings = (0..<checks * MacBrailleTableCheck.speedTimings).flatMap { index in
@@ -343,21 +348,21 @@ final class MacBrailleTableCheckTests: XCTestCase {
         var tool = echoing("\u{2801}", modes: modes)
         tool.clock = RunningClock(countingWhole: { times.withLock { $0.isEmpty ? 0 : $0.removeFirst() } })
         let verdicts = MacBrailleTableCheck.Verdicts()
-        try MacBrailleTableCheck.$verdicts.withValue(verdicts) {
-            try BrailleTranslator.$tool.withValue(tool) {
-                XCTAssertEqual(try MacBrailleTableCheck.check(table, workingIn: work), .refused(.tooSlow))
-                XCTAssertThrowsError(try MacBrailleTableCheck.requireUsable(table, workingIn: work))
+        let logged = try timedAgainLines(of: table) {
+            try MacBrailleTableCheck.$verdicts.withValue(verdicts) {
+                try BrailleTranslator.$tool.withValue(tool) {
+                    XCTAssertEqual(try MacBrailleTableCheck.check(table, workingIn: work), .refused(.tooSlow))
+                    XCTAssertThrowsError(try MacBrailleTableCheck.requireUsable(table, workingIn: work))
+                }
             }
         }
         XCTAssertNil(verdicts.verdict(for: table), "a table found too slow was kept for the session")
         let oneTiming = ["check", "forward", "back"]
         XCTAssertEqual(modes.withLock { $0 }, Array(repeating: oneTiming, count: checks * MacBrailleTableCheck.speedTimings).flatMap { $0 })
         XCTAssertEqual(times.withLock { $0 }, [], "a run did not read the scripted clock as it started and as it ended")
-        XCTAssertEqual(
-            laterTimings.map { timedAgainLines(of: table, after: $0, times: slowTimes) },
-            loggedBefore.map { $0 + checks },
-            "each check did not log each timing it made again"
-        )
+        // Each check logs each timing it makes again, before making it.
+        let eachCheck = (1..<MacBrailleTableCheck.speedTimings).map { timedAgain(after: $0, "load 10 ms, print 20 ms, read back 1000 ms") }
+        XCTAssertEqual(logged, Array(repeating: eachCheck, count: checks).flatMap { $0 })
         assertWorkFolderEmpty()
     }
 
@@ -373,21 +378,21 @@ final class MacBrailleTableCheckTests: XCTestCase {
     func testAStallInOneTimingNeverRefusesAFastTable() throws {
         let table = try anyOfferedMacTable()
         try TextMouthPaths.ensureDirectoryStructure()
-        let stalledTimes = "load 10 ms, print 1000 ms, read back 20 ms"
-        let loggedBefore = timedAgainLines(of: table, after: 1, times: stalledTimes)
         let times = OSAllocatedUnfairLock(
             initialState: timingReadings(from: 0, print: 1, back: 0.02) + timingReadings(from: 10, print: 0.02, back: 1)
         )
         let modes = OSAllocatedUnfairLock<[String]>(initialState: [])
         var tool = echoing("\u{2801}", modes: modes)
         tool.clock = RunningClock(countingWhole: { times.withLock { $0.isEmpty ? 0 : $0.removeFirst() } })
-        try isolated(tool: tool) {
-            let verdict = try MacBrailleTableCheck.check(table, workingIn: work)
-            XCTAssertTrue(verdict.isUsable, "\(verdict)")
+        let logged = try timedAgainLines(of: table) {
+            try isolated(tool: tool) {
+                let verdict = try MacBrailleTableCheck.check(table, workingIn: work)
+                XCTAssertTrue(verdict.isUsable, "\(verdict)")
+            }
         }
         XCTAssertEqual(modes.withLock { $0 }, ["check", "forward", "back", "check", "forward", "back"])
         XCTAssertEqual(times.withLock { $0 }, [], "a run did not read the scripted clock as it started and as it ended")
-        XCTAssertEqual(timedAgainLines(of: table, after: 1, times: stalledTimes), loggedBefore + 1, "the stalled timing was not logged")
+        XCTAssertEqual(logged, [timedAgain(after: 1, "load 10 ms, print 1000 ms, read back 20 ms")], "the stalled timing was not logged")
         assertWorkFolderEmpty()
     }
 
