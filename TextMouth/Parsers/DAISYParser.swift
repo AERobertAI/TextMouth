@@ -234,7 +234,12 @@ package class ArchiveFileProvider: DAISYFileProvider {
     /// The size the archive records for the file at `path` (its entry found
     /// as `readFile(at:)` finds it), or nil for a path it has none for.
     package func byteCount(of path: String) -> Int64? {
-        index.file(at: path).map { Int64($0.uncompressedSize) }
+        // A ZIP64 entry may declare a size of 2^63 bytes or more, which an
+        // Int64 cannot hold and `Int64(_:)` traps on. It is counted as the
+        // most an Int64 holds, which no limit allows, so the reader that asks
+        // refuses the book (and a read of the entry is refused as past its
+        // limit, `ArchiveEntryReader`) instead of crashing.
+        index.file(at: path).map { Int64(clamping: $0.uncompressedSize) }
     }
 
     /// How many bytes of an entry `copyFile(at:to:)` gathers before writing.

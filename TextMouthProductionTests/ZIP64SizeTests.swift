@@ -1,0 +1,86 @@
+import XCTest
+import ZIPFoundation
+@testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthParsers
+
+/// The sizes a crafted ZIP64 archive declares (B61): an entry may say it holds
+/// 2^63 bytes or more, which an `Int64` cannot count, and a package's entries
+/// may say so many together that their sum passes what 64 bits hold. The
+/// readers that ask an archive for its sizes (the DAISY provider, and with it
+/// the BARD braille and eBraille readers) must refuse such a book, never trap.
+///
+/// A test whose code under test would trap if it were broken (a conversion or
+/// a sum of sizes that overflows) calls `TestMachine.skipUnlessGitHubRunner`
+/// first, so it runs only on GitHub, where a trap is a failed run; the rest
+/// run everywhere. Each archive is made in the temporary folder and holds ten
+/// bytes of invented data: only its recorded sizes are huge.
+final class ZIP64SizeTests: XCTestCase {
+
+    /// The path of the one file the archives hold.
+    private let member = "Harbor/notice.xhtml"
+    /// A second file, for the tests of sums.
+    private let other = "Harbor/second.xhtml"
+
+    // MARK: - Helpers
+
+    /// A provider of an archive holding `member` and `other`, ten bytes each,
+    /// whose central directory declares the ZIP64 sizes `declaring` gives
+    /// (path → size) for the files it names.
+    private func archiveProvider(declaring sizes: [String: UInt64]) throws -> ArchiveFileProvider {
+        let zip = try makeTemporaryZip(
+            prefix: "ZIP64SizeTests",
+            orderedEntries: [member, other].map { TestZIPEntry($0, Data(count: 10)) }
+        )
+        addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
+        try setRecordedZIP64Sizes(sizes, in: zip)
+        return ArchiveFileProvider(archive: try Archive(url: zip, accessMode: .read))
+    }
+
+    // MARK: - The Size of One Entry
+
+    /// A size of 2^63 bytes or more, which an `Int64` cannot hold, is counted
+    /// as the most an `Int64` holds, which no limit allows; it never traps
+    /// (`Int64(_:)` did). A size an `Int64` holds is exact.
+    func testASizeBeyondWhatAnInt64HoldsIsCountedAsItsMostAndNeverTraps() throws {
+        try TestMachine.skipUnlessGitHubRunner("A conversion that traps on 2^63 would end the host")
+        for declared: UInt64 in [1 << 63, (1 << 63) + 12_345, .max] {
+            let provider = try archiveProvider(declaring: [member: declared])
+            XCTAssertEqual(provider.byteCount(of: member), Int64.max, "a size of \(declared)")
+            XCTAssertEqual(provider.byteCount(of: other), 10, "the file beside it")
+        }
+        let largest = try archiveProvider(declaring: [member: UInt64(Int64.max)])
+        XCTAssertEqual(largest.byteCount(of: member), Int64.max, "the most an Int64 holds is held exactly")
+    }
+
+    /// A ZIP64 size an `Int64` holds is read as it was written, so a book
+    /// whose sizes are large and honest is still counted right.
+    func testAZIP64SizeThatAnInt64HoldsIsCountedExactly() throws {
+        let provider = try archiveProvider(declaring: [member: 1 << 62, other: 5_000_000_000])
+        XCTAssertEqual(provider.byteCount(of: member), 1 << 62)
+        XCTAssertEqual(provider.byteCount(of: other), 5_000_000_000)
+    }
+
+    /// A file declaring more than an `Int64` holds is refused when it is read
+    /// or copied, in the sentence a damaged file gets: named, with the limit it
+    /// passes, and nothing is left behind by the copy.
+    func testAFileDeclaringMoreThanAnInt64HoldsIsRefusedAsDamaged() throws {
+        let provider = try archiveProvider(declaring: [member: 1 << 63])
+        let reason = ArchiveEntryOverflow.pastLimit(path: member, limit: ArchiveEntryLimits.standard.text).reason
+
+        XCTAssertThrowsError(try provider.readFile(at: member)) { error in
+            guard case let .malformedXML(file, why)? = error as? DAISYParserError else {
+                return XCTFail("Expected a damaged file, got \(error)")
+            }
+            XCTAssertEqual(file, member)
+            XCTAssertEqual(why, reason)
+        }
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("ZIP64SizeTests-\(UUID().uuidString).xhtml")
+        defer { try? FileManager.default.removeItem(at: copy) }
+        XCTAssertThrowsError(try provider.copyFile(at: member, to: copy)) { error in
+            XCTAssertEqual(error.localizedDescription, ArchiveEntryOverflow.pastLimit(path: member, limit: ArchiveEntryLimits.standard.text).errorDescription)
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "the refused copy left a file")
+        XCTAssertEqual(try provider.readFile(at: other), Data(count: 10), "the file beside it still reads")
+    }
+}
