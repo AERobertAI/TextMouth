@@ -607,6 +607,8 @@ extension LibraryViewModel {
         let cancellation = request.batch
         let progress = importProgress
         let queue = importOperationQueue
+        // Read here, on the main actor, for the import queue.
+        let chapterNames = self.chapterNames
         enqueueImport { [weak self] in
             guard let self = self else { return }
             // A ZIP import cancelled while it waited never starts, and says
@@ -650,7 +652,7 @@ extension LibraryViewModel {
                         }
                     },
                     isCancelled: cancellation.check,
-                    chapterNames: FileImportService.systemChapterNames
+                    chapterNames: chapterNames
                 )
                 DispatchQueue.main.sync {
                     switch imported {

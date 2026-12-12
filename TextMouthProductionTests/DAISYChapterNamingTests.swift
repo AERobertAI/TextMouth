@@ -225,6 +225,36 @@ final class DAISYChapterNamingTests: XCTestCase {
         XCTAssertEqual(sections.map(\.title), Self.titles)
     }
 
+    // MARK: - The Library's Import
+
+    /// The library's own import of an archive names the chapters with the
+    /// library's recognizer (`LibraryViewModel.chapterNames`). It is the
+    /// import the iPhone's Add to Library and a file another app sends reach
+    /// (`PhoneImportCopier` calls `importFiles(urls:toFolder:)`), as the
+    /// Mac's Import does, in code both apps share: an import that stopped
+    /// handing the naming step its recognizer fails here for both (D4).
+    @MainActor
+    func testTheLibrarysArchiveImportNamesTheChapters() throws {
+        useAfterImportingBehavior(.keepOriginal)
+        let names = ScriptedChapterNames(script: Self.script)
+        let archive = try makeTalkingBook(titles: Self.titles, language: "en")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library()
+        library.chapterNames = names
+
+        library.importFiles(urls: [archive], toFolder: folderPath)
+
+        XCTAssertTrue(
+            eventually(within: 60) { !library.library.books.isEmpty || library.showError },
+            "the import never finished"
+        )
+        XCTAssertFalse(library.showError, library.errorMessage ?? "")
+        let book = try XCTUnwrap(library.library.books.first)
+        let sections = try XCTUnwrap(AudioManifest.read(inAudioFolder: book.bookFileURL)?.manifest.segments)
+        XCTAssertEqual(sections.map(\.title), ["Ferry schedules", "The Winter Fleet", "Salt pans", "Chapter 4"])
+        XCTAssertEqual(names.heard.entries.first, "installed en", "the import never asked the library's recognizer")
+    }
+
     // MARK: - Cancel
 
     /// A recognizer that does not answer within its time limit stops the

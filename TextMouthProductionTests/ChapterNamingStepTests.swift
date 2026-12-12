@@ -35,6 +35,12 @@ final class ChapterNamingStepTests: XCTestCase {
     /// The report of the same book's naming stopped as the app left the
     /// screen: nothing is named.
     private static let leftTheScreen = ChapterNamingReport(named: 0, heard: 3, stopped: .leftTheScreen)
+    /// The stretch of the last chapter heard, the fourth.
+    private static let lastChapter = "a.wav@18"
+    /// What the stand-in is asked when every generic chapter is heard.
+    private static let everyChapterHeard = [
+        "installed en", "hear a.wav 0.0 3.0 en", "hear a.wav 12.0 3.0 en", "hear a.wav 18.0 3.0 en"
+    ]
 
     // MARK: - Naming
 
@@ -51,9 +57,7 @@ final class ChapterNamingStepTests: XCTestCase {
         XCTAssertEqual(report, Self.named)
         XCTAssertEqual(manifest.segments?.map(\.title), ["Ferry schedules", "The Winter Fleet", "Salt pans", "Chapter 4"])
         XCTAssertEqual(manifest.segments?.map(\.bookTitle), ["Track 01", nil, "Track 03", nil])
-        XCTAssertEqual(names.heard.entries, [
-            "installed en", "hear a.wav 0.0 3.0 en", "hear a.wav 12.0 3.0 en", "hear a.wav 18.0 3.0 en"
-        ])
+        XCTAssertEqual(names.heard.entries, Self.everyChapterHeard)
         XCTAssertEqual(steps.steps, (0...3).map { ImportStep.namingChapters(done: $0, of: 3) })
     }
 
@@ -177,6 +181,70 @@ final class ChapterNamingStepTests: XCTestCase {
         XCTAssertLessThan(ContinuousClock.now - started, .seconds(10), "the naming waited for the chapter's answer")
         XCTAssertEqual(report, ChapterNamingReport(named: 0, heard: 3, stopped: .cancelled))
         XCTAssertEqual(manifest.segments?.map(\.title), ChapterNamingFixtures.titles)
+    }
+
+    // MARK: - A Stop After the Last Chapter
+
+    /// The app leaving the screen as the last chapter is heard, when every
+    /// name has been heard, still keeps every name the book gave: the names
+    /// are written only after the step's last check.
+    func testLeavingTheScreenAsTheLastChapterIsHeardKeepsTheBooksOwnNames() throws {
+        let names = ScriptedChapterNames(script: ChapterNamingFixtures.script) { key in
+            if key == Self.lastChapter { ChapterNamingStop.appLeftTheScreen() }
+        }
+
+        let (report, manifest) = try nameChapters(by: names)
+
+        XCTAssertEqual(report, Self.leftTheScreen)
+        XCTAssertEqual(manifest.segments?.map(\.title), ChapterNamingFixtures.titles, "the names heard were kept")
+        XCTAssertEqual(manifest.segments?.map(\.bookTitle), [nil, nil, nil, nil])
+        XCTAssertEqual(names.heard.entries, Self.everyChapterHeard)
+    }
+
+    /// The app leaving the screen as the step says every chapter was heard
+    /// keeps the book's own names too.
+    func testLeavingTheScreenAsTheStepEndsKeepsTheBooksOwnNames() throws {
+        let names = ScriptedChapterNames(script: ChapterNamingFixtures.script)
+        let leaveAtTheEnd: ImportStepObserver = { step, _ in
+            if step == .namingChapters(done: 3, of: 3) { ChapterNamingStop.appLeftTheScreen() }
+        }
+
+        let (report, manifest) = try nameChapters(by: names, observer: leaveAtTheEnd)
+
+        XCTAssertEqual(report, Self.leftTheScreen)
+        XCTAssertEqual(manifest.segments?.map(\.title), ChapterNamingFixtures.titles, "the names heard were kept")
+        XCTAssertEqual(names.heard.entries, Self.everyChapterHeard)
+    }
+
+    /// The reader's Cancel as the last chapter is heard keeps the book's own
+    /// names, and the report says the naming was cancelled.
+    func testCancelAsTheLastChapterIsHeardKeepsTheBooksOwnNames() throws {
+        let cancellation = ImportCancellation()
+        let names = ScriptedChapterNames(script: ChapterNamingFixtures.script) { key in
+            if key == Self.lastChapter { cancellation.cancel() }
+        }
+
+        let (report, manifest) = try ImportCancellation.$current.withValue(cancellation) {
+            try nameChapters(by: names)
+        }
+
+        XCTAssertEqual(report, ChapterNamingReport(named: 0, heard: 3, stopped: .cancelled))
+        XCTAssertEqual(manifest.segments?.map(\.title), ChapterNamingFixtures.titles, "the names heard were kept")
+        XCTAssertEqual(names.heard.entries, Self.everyChapterHeard)
+    }
+
+    // MARK: - The Library's Import
+
+    /// The library's import of an archive, which the iPhone's Add to Library
+    /// and a file another app sends reach as the Mac's Import does, hears
+    /// with the system's recognizer on both (D4): an iPhone that named
+    /// nothing again fails here. That the import hands this recognizer to
+    /// the naming step is the Mac's
+    /// `DAISYChapterNamingTests.testTheLibrarysArchiveImportNamesTheChapters`,
+    /// on code both apps share.
+    func testTheLibrarysArchiveImportHearsWithTheSystemsRecognizer() {
+        XCTAssertTrue(FileImportService.systemChapterNames is SystemChapterNameTranscriber)
+        XCTAssertTrue(LibraryViewModel(initializeServices: false).chapterNames is SystemChapterNameTranscriber)
     }
 
     // MARK: - The iPhone's Life Cycle
