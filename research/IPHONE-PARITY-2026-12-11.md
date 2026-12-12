@@ -36,8 +36,9 @@ Each gap is one entry below, numbered for the list at the end.
 3. **Word documents older than Word 6** (compound files).
    Mac: Apple's textutil, a separate program (`TextutilDocumentReader`).
    iPhone: refused (`PhoneImportRefusal.wordSixOrNinetyFive`).
-   Platform: iOS starts no program (the iOS SDK has no `NSTask.h`; the macOS one marks it `API_UNAVAILABLE(ios, watchos, tvos)`), and the old layout has no published format for a reader of TextMouth's own.
-   Issue: DR36.
+   Platform: iOS starts no program (the iOS SDK has no `NSTask.h`; the macOS one marks it `API_UNAVAILABLE(ios, watchos, tvos)`).
+   TextMouth has no reader of its own for the old layout; that its format was never published is this audit's reading, which no source here confirms.
+   Issue: DR36, and B64 for the sentence's wrong version.
    Its sentence is wrong: it says "is a Word 6 or Word 95 document", but Word 6 and 95 are read on both apps (`WordDocumentReader.readsWord6AndWord95`), so only an older file reaches it.
 4. **Word 97-2003 export** (.doc).
    Mac: Apple's `.docFormat` writer (`WordDocExportWriter`).
@@ -111,8 +112,8 @@ Everything else these versions added is on both apps; the iPhone's own items (0.
 17. **Edit Interface Text…** (0.5.10, your own words for the interface).
     Mac: opens interface_text.json in your text editor and uses your lines.
     iPhone: Export Interface Text… only; it reads interface_text.json from its own data folder, which the Files app doesn't show and no sync code names, so no line of your own reaches it.
-    Not built yet: the Mac's round trip through another app has no iOS equal, so the iPhone needs an editor or an import of the file.
-    Issue: none.
+    Not built yet: the Mac opens the file in another app through `NSWorkspace` (`InterfaceTextEditing`), which is AppKit's, so the iPhone needs an editor or an import of the file.
+    Issue: FR84.
 18. **Import Rules… and Export Rules…** (0.5.0, pronunciation lexicons), with the Text tab's rules and repeated symbols.
     iPhone: Settings has no Text section, so no rule can be added, changed, imported, or exported; a .pls lexicon added as a book is refused as "not a playlist", without the Mac's advice to import it.
     Not built yet (the spec's "later features").
@@ -120,7 +121,7 @@ Everything else these versions added is on both apps; the iPhone's own items (0.
 19. **Edit Manifest…** (0.5.6's manifest edits).
     iPhone: none (`BookManifestEditor+iOS` starts no session).
     Not built yet, as 17.
-    Issue: none.
+    Issue: FR84.
 20. **The audio editor's ffmpeg filters** (0.5.2).
     Mac: with an installed ffmpeg, every filter it has.
     iPhone: TextMouth's own ten filters and the twelve presets, as a Mac without ffmpeg.
@@ -146,58 +147,59 @@ Everything else these versions added is on both apps; the iPhone's own items (0.
 24. **Edit Text… and Edit Text With…**
     iPhone: none (`BookTextEditor+iOS`).
     Not built yet: the Mac opens the text in another app with `NSWorkspace`, which is AppKit's, so the iPhone needs an editor of its own.
-    Issue: none.
+    Issue: FR84.
 25. **New from Text…**
     iPhone: not in Add to Library.
     Not built yet (the spec: "The New from Text view is a start").
-    Issue: none.
+    Issue: FR85.
 26. **Speak Info and Speak Full Info.**
     iPhone: none; Where Am I? gives the reader's place.
     Not built yet (the spec's "deferred").
-    Issue: none.
+    Issue: FR86.
 27. **Edit Mode,** acting on many books at once.
     iPhone: one row at a time.
     Not built yet.
-    Issue: none.
+    Issue: FR87.
 28. **The Folder Settings sheet** (a folder's listening options).
     iPhone: none.
     Not built yet.
-    Issue: none (FR23 is the Mac's own scope work).
+    Issue: FR87 (FR23 is the Mac's own scope work).
 29. **The Reading List's options,** such as Remove books when finished.
-    iPhone: none; the defaults act.
+    iPhone: none; a book opened from the Reading List is read as any book (`PhoneLibraryView.openBook` makes no `ReadingListOpenRequests` request, as the Mac's `LibraryView` does), so the list's choices never act, nor their defaults.
     Not built yet.
-    Issue: none.
+    Issue: FR88.
 30. **Next in Folder, Previous in Folder, Next in Reading List, and Previous in Reading List.**
     iPhone: none, though End of Book's Continue to Next Book works.
     Not built yet (the spec: "two more buttons in the reader").
-    Issue: none.
+    Issue: FR88.
 31. **Go Forward** in a Library window, which returns to the folder Go Back left (`FolderNavigationHistory`).
     iPhone: a folder's screen goes back to its parent, as with VoiceOver's escape gesture, and nothing goes forward again.
     Not built yet.
-    Issue: none.
+    Issue: FR87.
 32. **Views of your own and leading articles** (the Library tab).
     iPhone: chooses among the views, edits none, and lists titles as written.
     Not built yet.
-    Issue: none.
+    Issue: FR87.
 33. **Text Encoding in Book Information.**
     iPhone: none.
     Not built yet.
-    Issue: none.
+    Issue: FR89.
 34. **Saving details into the EPUB file** ("Also write to the library's copy of the EPUB file").
     iPhone: saves them to the library only.
     Not built yet: the Mac rewrites the package with Foundation's `XMLDocument`, whose `NSXMLDocument.h` the iOS SDK lacks (it has `NSXMLParser.h`), so the iPhone needs a writer of TextMouth's own.
-    Issue: none.
+    Issue: FR90.
 35. **Find Duplicate Books, Redo Text Extraction, and Compare Libraries** (the Storage tab).
     iPhone: none.
     Not built yet.
-    Issue: none.
+    Issue: FR91.
 36. **Keyboard shortcuts:** the Shortcuts tab, a reader's single-key shortcuts, a Library window's letter navigation, and Go to View 1 to 9.
     iPhone: none, except the audio editor's keys on a hardware keyboard.
     Not built yet, the spec's choice ("Keys on a Bluetooth keyboard are deferred").
-    Issue: none.
+    Issue: FR92.
 37. **Sound effects** (Enable Sound Effects, a sound for each playback action, and resetting them to the defaults).
     iPhone: none.
-    Platform: they are macOS's files in `/System/Library/Sounds`, which iOS has not (B49: `SoundEffectService` looks only there); sounds of TextMouth's own wait on question 5 of `humanQuestions/2026-11-07.md`, unanswered.
+    Platform: they are macOS's files in `/System/Library/Sounds` (B49: `SoundEffectService` looks only there), and "an iOS app's interactions with the file system are limited to the directories inside the app's sandbox directory" (File System Basics).
+    Sounds of TextMouth's own wait on question 5 of `humanQuestions/2026-11-07.md`, unanswered.
     Issue: B49.
 38. **Where the library lives:** choosing a folder, moving the library, and a library kept in a cloud folder with Keep on This Mac.
     iPhone: the library is in the app's container (`TextMouthPaths.defaultRoot`), hidden from the Files app; sync shares it.
@@ -217,7 +219,8 @@ Everything else these versions added is on both apps; the iPhone's own items (0.
     Issue: none.
 42. **Mac windows:** a window for each book, Open the next book in, Show Export in the reader toolbar, and a sleep timer for each window.
     iPhone: one reader screen.
-    Platform: the iPhone app declares one scene at a time (`TextMouth/Platform/iOS/Info.plist`); Apple's scene key does not itself restrict an iPhone.
+    Platform: the Human Interface Guidelines' Windows page says of windows: "Not supported in iOS, tvOS, or watchOS."
+    The app also sets `UIApplicationSupportsMultipleScenes` to false (`TextMouth/Platform/iOS/Info.plist`), and "If you set the value to false, UIKit never creates more than one scene for your app."
     Issue: none.
 43. **The memory guard's quit and its alert.**
     Mac: past 6 GB it saves your place and quits, and says so at the next launch.
@@ -239,15 +242,15 @@ Everything else these versions added is on both apps; the iPhone's own items (0.
     iPhone: unverified; the copy step puts each picked item in a scratch folder of its own (`PhoneImportCopy`), so the files a playlist names would be missing, as in 6.
     Import Folder… or a ZIP carries them.
     Not built yet, if confirmed: copying a playlist with the files picked beside it.
-    Issue: none.
+    Issue: Q61.
 47. **The Audio Editing settings:** "Preview filters before applying", "Play half a second after each move", and Filter Presets…, which edits, adds, reorders, and resets the presets.
     iPhone: none of the three; `AudioFilterPresetsView` opens only from the Mac's Storage settings.
     Not built yet.
-    Issue: none.
-48. **Convert transcript to and Convert headings to** in the Export sheet: a transcript as WebVTT, SubRip, or another form, and an audiobook's headings as a CUE sheet or Audacity labels.
-    iPhone: neither row; its Convert to choices are Markdown, HTML, RTF, EPUB, BRF, and PEF (`docs/user/exporting-on-iphone.md`).
-    Not built yet: the writers are shared code (`TimedTextWriters`, `ChapterListWriters`).
-    Issue: none; FR31, the iPhone's export, does not name them.
+    Issue: FR93.
+48. **Library Statistics** (the Storage tab): the counts of books, feeds, folders, and books kept in packages.
+    iPhone: none; its Statistics section is the Mac's Stats tab, listening time, streak, and books finished (`PhoneSettingsView.statisticsRow`).
+    Not built yet.
+    Issue: none yet; added by the check of December 11, which found no issue for it.
 
 ## Not gaps
 
@@ -263,7 +266,8 @@ Everything else these versions added is on both apps; the iPhone's own items (0.
   - Formatted Text, eBraille, pitch, Import Folder…, an export's "Share or save" choice, and an audiobook's default speed;
   - Add from URL… and Reload from Web, sync, Describe Pictures…, and passwords;
   - slides, sheets, and iWork; RAR, 7z, and tar; the formats FFmpeg and TextMouth's own readers read;
-  - recording and the editor, export, braille in many languages, and the interface language.
+  - recording and the editor, export, braille in many languages, and the interface language;
+  - Convert transcript to and Convert headings to in the Export sheet, once listed here as gap 48: `PhoneExportOffer.kinds` is every kind, and the sheet shows a kind's row whenever `BookExportModel.conversionChoices` has choices for it.
 
 ## The 0.6.x changelog items that leave the iPhone unsaid
 
@@ -299,7 +303,9 @@ Each item below says nothing of the iPhone; the sentence after it is what it cou
   And: "An app is generally prohibited from accessing or creating files outside its container directories."
 - Providing access to directories (UIKit): "When the user selects a directory in the document picker, the system gives your app permission to access that directory and all of its contents."
 - QA1561, "How do I programmatically quit my iOS application?": "There is no API provided for gracefully terminating an iOS application."
-- UIApplicationSupportsMultipleScenes: "A Boolean value indicating whether the app supports two or more scenes simultaneously."; the page names iOS, iPadOS, Mac Catalyst, and visionOS and restricts none, so 42 rests on the app's own one-scene manifest.
+- Human Interface Guidelines, Windows, under platform considerations: "Not supported in iOS, tvOS, or watchOS."
+- UIApplicationSupportsMultipleScenes: "A Boolean value indicating whether the app supports two or more scenes simultaneously."
+  And: "If you set the value to false, UIKit never creates more than one scene for your app."
 
 ## Not built yet: what holds a release, in the order I recommend
 
@@ -311,19 +317,19 @@ Each estimate is mine, in lines of Swift with tests and the 24 languages' lines,
 4. FR53 F2 and F3, feeds in the background, and the Feeds settings (13, 14): about 1,000, the plan's two phases.
 5. FR53 F4, OPML, Feed Info's options, Move to Library… (12, 14, 15): about 500.
 6. DR27, Transcribe Audio and the transcript commands (11): about 900, then Clean Up about 300.
-7. FR33 and Text Encoding in Book Info (10, 33): about 350.
-8. The listening flow: Next and Previous in Folder and Reading List, the Reading List's options, and FU08 (16, 29, 30): about 400.
-9. Speak Info and Speak Full Info (26): about 150.
+7. FR33 and FR89, Text Encoding in Book Info (10, 33): about 350.
+8. FR88, the listening flow: Next and Previous in Folder and Reading List, the Reading List's options, and FU08 (16, 29, 30): about 400.
+9. FR86, Speak Info and Speak Full Info (26): about 150.
 10. DR32, the Text tab's rules and lexicons (18): about 700.
-11. New from Text… (25): about 250.
-12. Edit Text, Edit Manifest, and Edit Interface Text… in the app (17, 19, 24): about 1,400, the editor shared by the three.
-13. The Library: Folder Settings, Edit Mode, views of your own, leading articles, and Go Forward (27, 28, 31, 32): about 1,250.
-14. Storage's tools (35): about 650.
-15. Saving details into the EPUB file (34): about 400, an XML writer that keeps the package as it was.
-16. Keyboard shortcuts on a hardware keyboard (36): about 1,000, unless question 5 below takes it off this list.
-17. Playlists and CUE sheets chosen with their files (46): about 150, once a phone shows the gap.
-18. The Audio Editing settings (47): about 200.
-19. Convert transcript to and Convert headings to on the iPhone (48): about 150.
+11. FR85, New from Text… (25): about 250.
+12. FR84, Edit Text, Edit Manifest, and Edit Interface Text… in the app (17, 19, 24): about 1,400, the editor shared by the three.
+13. FR87, the Library: Folder Settings, Edit Mode, views of your own, leading articles, and Go Forward (27, 28, 31, 32): about 1,250.
+14. FR91, Storage's tools (35): about 650.
+15. FR90, saving details into the EPUB file (34): about 400, an XML writer that keeps the package as it was.
+16. FR92, keyboard shortcuts on a hardware keyboard (36): about 1,000, unless question 5 below takes it off this list.
+17. Q61, playlists and CUE sheets chosen with their files (46): about 150, once a phone shows the gap.
+18. FR93, the Audio Editing settings (47): about 200.
+19. Library Statistics (48): about 100, the checker's guess; no issue yet.
 
 ## Questions for the user
 
@@ -341,5 +347,5 @@ Each answer makes a "spec's choice" the user's decision or puts it on the list a
    Recommended: yes, since VoiceOver's gestures and the Actions rotor reach every command the iPhone has.
 6. Sounds on the iPhone: none, or short ones of TextMouth's own (37; question 5 of November 7)?
    Recommended: none for now, with B49 fixed so the iPhone never looks for the Mac's sound files.
-7. Word documents older than Word 6 stay the Mac's, since their layout is unpublished (3)?
+7. Word documents older than Word 6 stay the Mac's, read by its textutil (3)?
    Recommended: yes.
