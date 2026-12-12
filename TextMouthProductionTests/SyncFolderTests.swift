@@ -239,6 +239,18 @@ final class SyncFolderTests: XCTestCase {
         XCTAssertEqual(result.cursors.merged["dev-b"] ?? 0, 0)
     }
 
+    /// A change file held busy past its read's limit is noted as busy, so the status says so and not that changes haven't
+    /// downloaded (B54); like a file not here, it holds the cursor until a later read.
+    func testABusyReadIsNotedAsBusy() async throws {
+        let (folder, drive) = try makeFolder()
+        try put(changeFile(device: "dev-b", seq: 1), in: folder)
+        drive.setBusy(SyncNames.changeFile(seq: 1, kind: .changes))
+        let result = try await reader(folder).read(after: SyncCursors())
+        XCTAssertTrue(result.sawBusy)
+        XCTAssertFalse(result.sawOffline)
+        XCTAssertEqual(result.cursors.merged["dev-b"] ?? 0, 0)
+    }
+
     /// A device read for the first time starts at its newest snapshot.
     func testAFirstReadStartsAtTheNewestSnapshot() async throws {
         let (folder, _) = try makeFolder()

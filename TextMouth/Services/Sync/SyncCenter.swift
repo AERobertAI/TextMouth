@@ -727,11 +727,13 @@ struct SyncCenterEnvironment {
     }
 
     /// The problem of an exchange, in the order the status line speaks them: an upload refused, no
-    /// network, a later TextMouth's files, files not arrived.
+    /// network, a later TextMouth's files, files held busy, files not arrived.
     private func problem(of result: SyncExchangeResult) -> SyncProblem? {
         if let upload = result.uploadProblem { return upload }
         if result.read.sawOffline { return .offline }
         if result.read.laterVersionFrom != nil { return .laterVersion }
+        // A file held busy is said as busy, never as one that hasn't downloaded (B54).
+        if result.read.sawBusy { return .folderBusy }
         return result.read.notArrived.first.map { SyncProblem.notDownloaded(device: $0) }
     }
 

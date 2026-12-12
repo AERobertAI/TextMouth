@@ -27,6 +27,9 @@ struct SyncReadResult: Equatable, Sendable {
     var ranOutOfTime = false
     /// Whether a read of a file not downloaded was refused at once for want of a network.
     var sawOffline = false
+    /// Whether a read of a file waited past its limit for the file's coordination (`SyncProblem.folderBusy`, B54): the
+    /// file is not read yet, like one not arrived, but the status says it was busy.
+    var sawBusy = false
 }
 
 /// Reads the change files other devices wrote, one `seq` after another from
@@ -158,7 +161,7 @@ struct SyncReader: Sendable {
     }
 
     /// A change file read through core's reader, which knows a half file from a later TextMouth's. A
-    /// read refused at once for want of a network is noted in `result`.
+    /// read refused at once for want of a network, or held busy past its limit, is noted in `result`.
     private func readFile(_ directory: URL, _ item: Listed?, expecting seq: Int, into result: inout SyncReadResult) async -> FileRead {
         guard let item else { return .notHere }
         let url = directory.appendingPathComponent(item.name)
@@ -167,6 +170,9 @@ struct SyncReader: Sendable {
             data = try await folder.access.read(url, within: limits.perFile)
         } catch SyncProblem.offline {
             result.sawOffline = true
+            return .notHere
+        } catch SyncProblem.folderBusy {
+            result.sawBusy = true
             return .notHere
         } catch {
             return .notHere
