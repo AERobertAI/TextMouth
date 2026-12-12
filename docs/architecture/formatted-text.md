@@ -4,8 +4,9 @@
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 The formatted Book content (FR78) shows a text book's chapter as a page in a locked-down web view (WebKit's WKWebView), in Book content's place on both apps: a Mac reader window and the iPhone's reader.
 It is a view of the reading text, which speech reads, so it never changes what is spoken.
-The design is `research/RENDERED-VIEW-2026-12-06.md` and the plan `research/RENDERED-VIEW-BUILD-2026-12-07.md`; phases 0 to 4 are built.
+The design is `research/RENDERED-VIEW-2026-12-06.md` and the plan `research/RENDERED-VIEW-BUILD-2026-12-07.md`; phases 0 to 5 are built.
 Phase 4's web links, and the feed sheets' text shown the same way, are in [Web links and a text of its own](formatted-text-links.md).
+Phase 5's chapters shown as the book's own document, with its pictures and style, are in [A book's own document](formatted-text-own.md); this page describes TextMouth's own page of a chapter.
 What the person sees is in [Reader windows](../user/reader-windows.md#formatted-text-and-show-text-as) and [The reader on the iPhone](../user/reader-on-iphone.md#show-text-as), and the settings and parts of phase 2 are in [Settings](../user/settings.md#formatted-text-following-the-speech).
 
 ## The choice of text
@@ -68,7 +69,8 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - Not shown:
   - a horizontal rule, a dividing line between scenes, since it holds no text and the walk has no element for it (question 84, built as not shown);
   - raw HTML, which the reading text leaves out too;
-  - a link that is no web link, which is its text until phase 5 (`case .link` of `FormattedMarkdownWriter.Body.begin`; the web links are in [Web links](formatted-text-links.md#web-links)).
+  - a link that is no web link, which is its text (`case .link` of `FormattedMarkdownWriter.Body.begin`; the web links are in [Web links](formatted-text-links.md#web-links)).
+    A book's own document keeps its links within the book ([Links within the book](formatted-text-links.md#links-within-the-book)).
 - A page break before a block stands before it at the top of the document, and at the start of the block's own element inside a list, a quotation, or a table, which may hold nothing between their parts.
 - A window that cuts a table loses its header row, since the map forbids words outside the window (FU45).
   A paragraph that a heading names is a heading only when the window shows it whole.
@@ -117,6 +119,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 
 - The page is served from memory by `FormattedTextSchemeHandler` under `textmouth-page:`, at one address.
   No file URL and no network address is ever loaded.
+  A book's own document and its files are served from the book, by a path that cannot leave it, under a policy of their own ([The second policy](formatted-text-own.md#the-second-policy-and-the-scripts-part)).
 - The content rules block every load, then let that scheme through (`ignore-previous-rules`).
   They are compiled once for the app's life, before any page loads (`FormattedTextLockdown.ruleList`).
 - The page's own policy allows nothing but its inline style.
@@ -160,7 +163,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   The size is an estimate from the design's probe; phase 0's measurements on GitHub (`FORMATTED_MEASURE`) loaded 1,000,000 units in about 170 ms with 49 MB in the web process, and 3,400,000 in about 520 ms with 131 MB.
   VoiceOver's speed on a page that large is unmeasured, so the window stays at 200,000.
 - If the script finds a block whose text is not as long as the map says, the coordinator logs `FORMATTED_MAP_MISMATCH`: the highlights stop rather than paint the wrong words, and the view says "Formatted text can't follow the speech in this chapter."
-- Planned (FR78): a setting for how much of the book the page shows, and phase 5: the book's own style and markup, and its links within the book.
+- Planned (FR78): a setting for how much of the book the page shows.
 
 ## The three settings and Play from VoiceOver's place
 <!-- id: formatted-text-following-settings; keys: Following, movesVoiceOverPreference, carriedKey, playStart, movesVoiceOver, playFromVoiceOverPlace, performMagicTap, highlightsEachWord; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Services/ConfigService.swift, TextMouth/Phone/PhoneSession.swift, TextMouthProductionTests/FormattedTextFollowingTests.swift -->
@@ -207,8 +210,10 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - The coordinator keeps one page: `shown` (chapter and window), the document, and whether its map held (`isReady`).
   A load that a later load replaced is cancelled and reports nothing (`isLatest`), and `dropPage()` also cancels the structure read it was waiting on (see Reading the structure).
   While that read is under way the coordinator holds no document, and is not ready.
-- A load that fails is a bug, since the page comes from memory: it logs `FORMATTED_LOAD_FAILED` and the view says "Formatted text can't be shown."
+- A load of TextMouth's page that fails is a bug, since the page comes from memory: it logs `FORMATTED_LOAD_FAILED` and the view says "Formatted text can't be shown."
+  A book's own document that fails to load gives way to TextMouth's page of the chapter ([Loading a chapter's own document](formatted-text-own.md#loading-a-chapters-own-document)).
 - When the page's web process ends (WebKit ends one that takes too much memory, and the iPhone's system ends one in the background), the coordinator loads the page again, and the view says it can't be shown only if the reloaded page's process ends again before it is ready.
+  A book's own document gives way to TextMouth's lighter page of the chapter first.
   An end in the background only puts the reload off until the app is active, since it is the system's doing, never the page's.
 - A script call that fails logs `FORMATTED_SCRIPT_FAILED`.
 - The platform's view owns the line shown under the web view, and the coordinator publishes it as `problem` (`cannotFollow` or `cannotShow`).
