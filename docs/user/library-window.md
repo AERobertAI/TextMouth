@@ -4,10 +4,10 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift; status: incomplete; issues: DR01 -->
+<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift; status: incomplete; issues: DR01, FR87, FR88 -->
 
 - The iPhone's Library lists folders and books by the view you choose, and each row's commands are on VoiceOver's Actions rotor and in its context menu, one row at a time.
-- Not built for the iPhone yet: Edit Mode, the Folder Settings sheet, the Reading List's options above the list, and [Search Library](search-library.md).
+- Not built for the iPhone yet: Edit Mode, the Folder Settings sheet, the Reading List's options above the list, Go Forward, and [Search Library](search-library.md).
 
 ## Choosing a view
 <!-- id: choosing-view; keys: View pop-up, Library view, view picker, categories, categoryPickerLabel; src: TextMouth/Models/LibraryViewPickerWording.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift, TextMouth/Views/Library/LibraryView.swift -->

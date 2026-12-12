@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## The tabs
-<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift; status: incomplete; issues: DR32, FR53 -->
+<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift; status: incomplete; issues: DR32, FR53, FR87, FR91, FR92, FR93 -->
 
 Settings has these tabs.
 
@@ -14,7 +14,7 @@ A slider is labelled by its setting alone, as "Speed" or "Bluetooth disconnect d
 
 On the iPhone, Settings is one list of sections, each under a heading: Voice, Navigation, Rewind on Resume, Punctuation Pauses, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Removal Behavior, Statistics, Interface Language, About, and Sync.
 It has no Shortcuts, Text, Sounds, Library, or Feeds settings, and of the Storage tab's groups it has only Removal Behavior and Sync.
-The Mac's sounds are files of macOS itself, which an iPhone doesn't have; the other missing settings are not built for the iPhone yet, as each tab's section or page says.
+The Mac's sounds are files of macOS itself, outside the folders an iPhone app works in (see [Sound effects](reader-speech-problems.md#sound-effects)); the other missing settings are not built for the iPhone yet, as each tab's section or page says.
 
 Four tabs have pages of their own, and this page holds the rest:
 

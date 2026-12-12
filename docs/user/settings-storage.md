@@ -1,10 +1,11 @@
 # Settings: the Storage tab
-<!-- id: settings-storage-tab; keys: Storage settings, data directory, library folder, disk space, maintenance; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
+<!-- id: settings-storage-tab; keys: Storage settings, data directory, library folder, disk space, maintenance; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift; status: incomplete; issues: FR91, FR93 -->
 
 Part of [TextMouth's documentation](../../README.md).
 
-Of this tab, the iPhone's Settings has only Removal Behavior and Sync.
-Its library stays in the app's own folder, which the Files app doesn't show, and it moves nothing to a Trash, since an iPhone has none you can open; the tab's other groups are not built for it yet.
+Of this tab, the iPhone's Settings has Sync, and Removal Behavior with only "Confirm before removing a book"; Share Logs…, in its About section, stands for the Logs group (see [Library logs](library-logs.md#choosing-where-the-logs-go)).
+Its library stays in the app's own folder, which the Files app doesn't show, and a book it deletes is deleted for good, with no "Move to Trash instead of deleting".
+Storage Directory, Import Behavior, Library Statistics, Library Maintenance, and Audio Editing are not built for it yet.
 
 ## Storage Directory
 <!-- id: storage-directory; keys: data directory, library location, dataDirectoryPath, Status, newer version of TextMouth, library.json, feed index; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
