@@ -147,10 +147,13 @@ package struct KindlePageFile: Equatable, Sendable {
     /// Copies the page file beside the Kindle book `source` to beside `book`, the book's copy in
     /// its package, under `book`'s name with the extension `apnx`, so every later read of the
     /// copy finds it (DR13). Only a page file that reads is kept; one that does not, or a copy
-    /// that fails, is left, and the book imports the same without its pages.
+    /// that fails, is left, and the book imports the same without its pages. A page file that
+    /// is a symbolic link is kept as the file it points to, as the book's own file is staged: a
+    /// link kept in the package would point out of it, to a place that may change or vanish.
     package static func keepCompanion(of source: URL, besideCopy book: URL) {
         guard let file = companion(of: source), beside(source) != nil else { return }
-        try? FileManager.default.copyItem(at: file, to: book.deletingPathExtension().appendingPathExtension(fileExtension))
+        try? FileManager.default.copyItem(
+            at: file.resolvingSymlinksInPath(), to: book.deletingPathExtension().appendingPathExtension(fileExtension))
     }
 
     /// `urls`, the items chosen to import, without the page files among them that a Kindle book

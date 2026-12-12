@@ -269,6 +269,22 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertNil(KindlePageFile.companion(of: copy))
     }
 
+    /// A page file that is a link is kept as the file it points to, never as a link out of the package.
+    func testAPageFileThatIsALinkIsKeptAsTheFileItPointsTo() throws {
+        let elsewhere = try makeSandboxDirectory("KindleElsewhere").appendingPathComponent("pages.apnx")
+        try Data(Self.pageFile(pageMap: "(1,a,1)", positions: [10])).write(to: elsewhere)
+        let source = try writeMOBI([1], named: "Quay.azw3")
+        try FileManager.default.createSymbolicLink(
+            at: source.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension), withDestinationURL: elsewhere)
+        let copy = try makeSandboxDirectory("KindleCopy").appendingPathComponent("Quay.azw3")
+        KindlePageFile.keepCompanion(of: source, besideCopy: copy)
+        let kept = copy.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension)
+        // The kept item's own type: attributesOfItem(atPath:) does not follow a link.
+        let type = try FileManager.default.attributesOfItem(atPath: kept.path)[.type] as? FileAttributeType
+        XCTAssertEqual(type, .typeRegular)
+        XCTAssertEqual(KindlePageFile.beside(copy)?.pages.map(\.position), [10])
+    }
+
     func testAPageFileChosenWithItsBookIsNoBookOfItsOwn() throws {
         let book = try write(book: [1], named: "Harbour.azw3", pageFile: [2])
         let pageFile = book.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension)
