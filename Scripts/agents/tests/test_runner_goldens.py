@@ -62,6 +62,62 @@ class FramingTests(unittest.TestCase):
         self.assertEqual(goldens.parse_blocks(first + second), {"second.golden": b"two\n"})
 
 
+class RefusalTests(unittest.TestCase):
+    """A refused block is named, with its reason, and a set with a golden missing is never written."""
+
+    def test_each_refusal_names_its_golden_and_says_why(self):
+        lines = goldens.frame("a.golden", SAMPLE)
+        digest = hashlib.sha256(SAMPLE).hexdigest()
+        cases = {
+            "checksum": ([lines[0].replace(digest, "0" * 64)] + lines[1:], "its checksum does not match"),
+            "length": ([lines[0].replace(f" {len(SAMPLE)}", f" {len(SAMPLE) + 1}")] + lines[1:], "holds"),
+            "not base64": (lines[:2] + ["GOLDENS-DATA !!!!"] + lines[2:], "not base64"),
+            "no end": (lines[:-1], "cut off"),
+        }
+        for label, (broken, reason) in cases.items():
+            with self.subTest(label=label):
+                found, refused = goldens.read_blocks(broken)
+                self.assertEqual(found, {})
+                self.assertEqual([name for name, _ in refused], ["a.golden"])
+                self.assertIn(reason, refused[0][1])
+
+    def test_a_malformed_begin_line_is_refused_and_takes_no_data_lines_of_the_block_before(self):
+        # The first block's end line is missing, so the malformed begin line that follows closes it as refused too.
+        first = goldens.frame("first.golden", SAMPLE)[:-1]
+        found, refused = goldens.read_blocks(first + ["GOLDENS-BEGIN broken"] + goldens.frame("second.golden", b"two\n")[1:])
+        self.assertEqual(found, {})
+        self.assertEqual([name for name, _ in refused], ["first.golden", "?"])
+
+    def test_a_golden_that_a_retry_made_whole_is_no_loss(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder, "run.log")
+            log.write_text("\n".join(goldens.frame("a.golden", SAMPLE)[:-1] + goldens.frame("a.golden", SAMPLE)) + "\n")
+            self.assertEqual(goldens.extract(log, Path(folder, "back")), ["a.golden"])
+
+    def test_a_log_with_a_block_refused_writes_nothing_and_the_command_names_it(self):
+        with tempfile.TemporaryDirectory() as folder:
+            log = Path(folder, "run.log")
+            lines = goldens.frame("good.golden", b"fine\n") + goldens.frame("bad.golden", SAMPLE)[:-1]
+            log.write_text("\n".join(lines) + "\n")
+            back = Path(folder, "back")
+            with self.assertRaises(ValueError) as caught:
+                goldens.extract(log, back)
+            self.assertIn("bad.golden", str(caught.exception))
+            self.assertIn("nothing written", str(caught.exception))
+            self.assertNotIn("good.golden", str(caught.exception))
+            # Nothing is written, not even the folder, and the command exits 1 with the message on its error stream.
+            self.assertFalse(back.exists())
+            self.assertEqual(goldens.main(["extract", str(log), str(back)]), 1)
+            self.assertFalse(back.exists())
+
+    def test_a_log_that_cannot_be_read_is_refused_with_a_message_not_a_traceback(self):
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(ValueError) as caught:
+                goldens.extract(Path(folder, "missing.log"), Path(folder, "back"))
+            self.assertIn("cannot read the log", str(caught.exception))
+            self.assertEqual(goldens.main(["extract", str(Path(folder, "missing.log")), str(Path(folder, "back"))]), 1)
+
+
 class FilesTests(unittest.TestCase):
     """emit carries every golden of a checkout into a log, and extract writes them into a folder."""
 
