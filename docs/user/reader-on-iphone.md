@@ -165,7 +165,7 @@ The words read aloud and the highlight are as in plain text.
 
 Limits today (FR78):
 - Nothing here has been tried on an iPhone or heard with VoiceOver: the tests of a book's own page run on the Mac.
-- In a DAISY book whose chapters share one page, a link to a place in another chapter does nothing.
+- In a book whose chapters share one page, such as an HTML book, a web archive of several chapters, or a DAISY 2.02 book, a link to a place in another chapter does nothing.
 
 ## Following the speech, and a long chapter's parts
 <!-- id: iphone-formatted-text-following; keys: Move VoiceOver to the spoken paragraph, Play from VoiceOver's place, two-finger double tap, magic tap, Previous part, Next part, Current location, B58; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/FormattedText/FormattedChapterWriter.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FR78 -->

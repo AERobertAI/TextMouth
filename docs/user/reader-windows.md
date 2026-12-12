@@ -172,7 +172,7 @@ TextMouth's own page of the chapter shows instead, with nothing said, when:
 A DAISY 3 book, a braille book, and every other format show TextMouth's own page, as before.
 
 Limits today (FR78):
-- In a DAISY book whose chapters share one page, a link to a place in another chapter, such as a footnote at the end of the book, does nothing.
+- In a book whose chapters share one page, such as an HTML book, a web archive of several chapters, or a DAISY 2.02 book, a link to a place in another chapter, such as a footnote at the end of the book, does nothing.
 - The first time an EPUB is shown this way, TextMouth reads the whole book to pair its chapters with its pages, as an import does, and keeps the pairing in the Caches folder (see [Folders of this Mac's own](this-macs-folders.md#formatted-documents-cache)).
 - VoiceOver has not been heard in a book's own page.
 
