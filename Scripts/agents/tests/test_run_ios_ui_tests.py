@@ -1153,6 +1153,51 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
         self.assertNotIn("readingFileAt", (ROOT / "TextMouth" / "Services" / "AudioPitchTap.swift").read_text(encoding="utf-8"),
                          "the test-only read is back in the app")
 
+    # What a test that plays, records, or speaks would add to the pitch tests' reader, and what the check names for each.
+    LOUD_IN_THE_READER = (
+        ("let player = try AVAudioPlayer(contentsOf: url)\n    player.play()", "AVAudioPlayer"),
+        ("let engine = AVAudioEngine()\n    try engine.start()", "AVAudioEngine"),
+        ("AudioQueueStart(queue, nil)", "AudioQueueStart"),
+        ("let item = AVPlayerItem(asset: AVURLAsset(url: url))\n    AVPlayer(playerItem: item).play()", "AVPlayer"),
+        ("AudioServicesPlaySystemSound(1104)", "AudioServicesPlaySystemSound"),
+        ("let sampler = AVAudioUnitSampler()", "AVAudioUnitSampler"),
+        ("_ = AudioPlaybackService()", "AudioPlaybackService"),
+        ("let recorder = try AVAudioRecorder(url: url, settings: [:])\n    recorder.record()", "AVAudioRecorder"),
+        ("AudioQueueNewInput(&format, callback, nil, nil, nil, 0, &queue)", "AudioQueueNewInput"),
+        ("let capture = AVCaptureSession()\n    capture.startRunning()", "AVCaptureSession"),
+        ("try AVAudioSession.sharedInstance().setCategory(.playAndRecord)", "AVAudioSession"),
+        ("AVSpeechSynthesizer().speak(AVSpeechUtterance(string: \"Ready.\"))", "AVSpeechSynthesizer"),
+    )
+
+    def test_the_check_refuses_a_test_that_plays_records_or_speaks_in_the_pitch_tests_reader(self):
+        """FU49's proof: the reading allowance lets its file decode into memory and nothing more. Each way to play,
+        record, or speak, added to the real reader, fails the check, by NEVER_PATTERN or as an audio name the allowance
+        does not list; the reader as it is passes, so each refusal is its call's."""
+        text = self.PITCH_READER.read_text(encoding="utf-8")
+        self.assertEqual(uitests.ios_ui_tests.sound_in_source(text, self.PITCH_READER.name), "")
+        for call, refused in self.LOUD_IN_THE_READER:
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_function(text, call), self.PITCH_READER.name),
+                             refused, call)
+
+    def test_a_loud_copy_of_the_reader_fails_the_bundles_check_end_to_end(self):
+        """The same proof through the check's own path: a scratch tree whose iPhone target lists a copy of the reader
+        that also plays fails `sound_in_files` over the bundle's files, as the check of the real tree would."""
+        with tempfile.TemporaryDirectory() as scratch:
+            root = Path(scratch)
+            (root / "TextMouthiOSTests").mkdir()
+            (root / "TextMouthiOSTests" / "Own.swift").write_text("final class OwnTests: XCTestCase {}\n")
+            shared = root / "TextMouthProductionTests"
+            shared.mkdir()
+            reader = shared / self.PITCH_READER.name
+            reader.write_text(self.PITCH_READER.read_text(encoding="utf-8"))
+            (root / "project.yml").write_text(
+                "targets:\n  TextMouthiOSTests:\n    sources:\n      - TextMouthiOSTests\n"
+                f"      - TextMouthProductionTests/{self.PITCH_READER.name}\n")
+            files = uitests.ios_ui_tests.unit_source_files(root)
+            self.assertEqual(uitests.ios_ui_tests.sound_in_files(files), {}, "the reader as it is passes")
+            reader.write_text(self.with_function(reader.read_text(), "let engine = AVAudioEngine()\n    try engine.start()"))
+            self.assertEqual(uitests.ios_ui_tests.sound_in_files(files), {self.PITCH_READER.name: "AVAudioEngine"})
+
     # The speech-writing allowance's names, and a file it covers.
     SPEECH_WRITE_NAMES = uitests.ios_ui_tests.SPEECH_WRITING.names
     SPEECH_WRITE_FILE = sorted(uitests.ios_ui_tests.SPEECH_WRITING.files)[0]
