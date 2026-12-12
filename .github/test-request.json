@@ -1,0 +1,48 @@
+{
+  "areas": [
+    "all"
+  ],
+  "classes": [],
+  "full": false,
+  "shards": 4,
+  "train": "1212-0726",
+  "requests": [
+    {
+      "agent": "merge-fu40",
+      "branch": "tests/fu40-ebraille-iphone",
+      "head": "5e7cb6fd1c71fc35f2fe26dfac4966ee470602d9"
+    },
+    {
+      "agent": "merge-fu49b",
+      "branch": "tests/fu49-allowance-check",
+      "head": "9042e2c6ecdeb9a2d063c65d922e670c82737168"
+    },
+    {
+      "agent": "merge-b58",
+      "branch": "fix/b58-current-location-check",
+      "head": "7bbea0acb5d5c0b735783df5989d40a6e0b1897f"
+    },
+    {
+      "agent": "merge-goldens",
+      "branch": "test/goldens-macos27-check",
+      "head": "f03c5c8f2742e69ceb98dbf8218188d97336a52c"
+    },
+    {
+      "agent": "merge-flakes",
+      "branch": "test/flakes-dec11-check",
+      "head": "9f68043f44ec5322d19acd330fba869f647505e9"
+    },
+    {
+      "agent": "merge-b54",
+      "branch": "fix/b54-copy-not-downloaded-check",
+      "head": "6a1a21d2257a4c4d79c889d5ca70f1c89b50f2c5"
+    },
+    {
+      "agent": "merge-fu33",
+      "branch": "fix/fu33-time-left-speed-check",
+      "head": "29bb5d4c0e5a6c476ca24e6f53aea93d406a6255"
+    }
+  ],
+  "ios_size": true,
+  "mac_size": true
+}
