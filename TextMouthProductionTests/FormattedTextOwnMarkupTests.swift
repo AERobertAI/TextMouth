@@ -47,8 +47,10 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         keptMap: [String]? = nil
     ) throws -> Shown {
         let epub = try Fixtures.makeEPUB(in: makeSandboxDirectory("OwnMarkup"))
-        var chapters = try EPUBParser.prepareBook(url: epub).chapters.map(\.chapter)
-        XCTAssertEqual(chapters.count, 2, "the fixture EPUB reads as two chapters")
+        let read = try EPUBParser.prepareBook(url: epub).chapters.map(\.chapter)
+        // A fixture that lost a chapter fails here, before a `change` of
+        // the first chapter would trap on an empty list.
+        var chapters = try XCTUnwrap(read.count == 2 ? read : nil, "the fixture EPUB reads as two chapters")
         change?(&chapters)
         let source = FormattedBookSource(kind: .epub, fileURL: epub)
         let cache = FormattedDocumentMapCache(folder: try makeSandboxDirectory("OwnMarkupMaps"))
