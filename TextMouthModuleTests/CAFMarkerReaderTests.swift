@@ -1,0 +1,322 @@
+import XCTest
+@testable import TextMouthParsers
+
+/// A CAF file's markers and length, read from its own bytes
+/// (`CAFMarkerReader`, DR29), and the chapters they make a book
+/// (`FileChapterReaders.bookChapters(ofCAF:leadingTitle:)`). Every file is
+/// built here, chunk by chunk, from Apple's CAF specification, and written
+/// to a sandbox folder: no Core Audio API runs, no sound plays, and the
+/// tests need nothing of the Mac's, so the iPhone's unit bundle runs them too.
+final class CAFMarkerReaderTests: XCTestCase {
+    // MARK: - Building a CAF file
+
+    /// A CAF file's bytes, built chunk by chunk, every number big-endian.
+    private enum CAF {
+        /// `value`'s bytes, most significant first.
+        static func big<Value: FixedWidthInteger>(_ value: Value) -> [UInt8] {
+            (0..<(Value.bitWidth / 8)).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
+        }
+
+        /// A chunk: its four-letter type, its size (`size` when a test
+        /// says a wrong one), then `body`.
+        static func chunk(_ type: String, _ body: [UInt8], size: Int64? = nil) -> [UInt8] {
+            Array(type.utf8) + big(size ?? Int64(body.count)) + body
+        }
+
+        /// The file header: "caff", a version, and no flags.
+        static func header(version: UInt16 = 1) -> [UInt8] {
+            Array("caff".utf8) + big(version) + big(UInt16(0))
+        }
+
+        /// A `desc` chunk of 16-bit mono PCM unless told otherwise.
+        static func description(rate: Double = 8_000, bytesPerPacket: UInt32 = 2, framesPerPacket: UInt32 = 1) -> [UInt8] {
+            chunk("desc", big(rate.bitPattern) + Array("lpcm".utf8) + big(UInt32(2))
+                + big(bytesPerPacket) + big(framesPerPacket) + big(UInt32(1)) + big(UInt32(16)))
+        }
+
+        /// A `data` chunk holding `bytes` bytes of silence after its edit
+        /// count; `size` gives a size of its own (-1 for "to the file's end").
+        static func data(bytes: Int, size: Int64? = nil) -> [UInt8] {
+            chunk("data", big(UInt32(0)) + [UInt8](repeating: 0, count: bytes), size: size)
+        }
+
+        /// A `mark` chunk of generic markers at `frames`, the first with ID 1,
+        /// saying `count` markers when a test wants it wrong.
+        static func marks(_ frames: [Double], count: UInt32? = nil) -> [UInt8] {
+            var body = big(UInt32(0)) + big(count ?? UInt32(frames.count))
+            for (index, frame) in frames.enumerated() {
+                // Type, frame, ID, an empty SMPTE time (8 bytes), and channel.
+                body += big(UInt32(0)) + big(frame.bitPattern) + big(UInt32(index + 1)) + [UInt8](repeating: 0, count: 8) + big(UInt32(0))
+            }
+            return chunk("mark", body)
+        }
+
+        /// A `strg` chunk of `strings` (an ID and its text), laid out as the
+        /// specification has it: the count, a table of IDs and offsets, then
+        /// the zero-ended UTF-8 strings.
+        static func strings(_ strings: [(id: UInt32, text: String)]) -> [UInt8] {
+            var table = big(UInt32(strings.count))
+            var text: [UInt8] = []
+            for entry in strings {
+                table += big(entry.id) + big(Int64(text.count))
+                text += Array(entry.text.utf8) + [0]
+            }
+            return chunk("strg", table + text)
+        }
+
+        /// A `pakt` chunk giving `validFrames`, with no packet descriptions.
+        static func packets(validFrames: Int64) -> [UInt8] {
+            chunk("pakt", big(Int64(0)) + big(validFrames) + big(Int32(0)) + big(Int32(0)))
+        }
+
+        /// A whole file: the header, then `chunks`.
+        static func file(_ chunks: [UInt8]...) -> [UInt8] {
+            header() + Array(chunks.joined())
+        }
+    }
+
+    /// Writes `bytes` to a new file named `name` in a sandbox folder and
+    /// gives its address.
+    private func write(_ bytes: [UInt8], named name: String = "book.caf") throws -> URL {
+        let url = try makeSandboxDirectory("caf-markers").appendingPathComponent(name)
+        try Data(bytes).write(to: url)
+        return url
+    }
+
+    /// Two seconds of 16-bit mono audio at 8,000 frames a second.
+    private let twoSeconds = 32_000
+
+    // MARK: - Reading Markers
+
+    /// The markers come back in their order with their names, at their
+    /// frames, and the file's rate and length: the strings chunk may follow
+    /// the markers or come first, the audio sitting between.
+    func testMarkersAreReadWithTheirNames() throws {
+        let strings = CAF.strings([(1, "Opening"), (2, "Middle, part 2"), (3, "Zażółć — é")])
+        let marks = CAF.marks([0, 4_000, 10_000])
+        for (order, bytes) in [
+            "strings first": CAF.file(CAF.description(), strings, marks, CAF.data(bytes: twoSeconds)),
+            "marks first": CAF.file(CAF.description(), marks, CAF.data(bytes: twoSeconds), strings),
+        ] {
+            let read = try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)), order)
+
+            XCTAssertEqual(read.sampleRate, 8_000, order)
+            XCTAssertEqual(read.frames, 16_000, order)
+            XCTAssertEqual(read.duration, 2, order)
+            XCTAssertEqual(read.markers, [
+                AudioMarkerList.Marker(name: "Opening", frame: 0),
+                AudioMarkerList.Marker(name: "Middle, part 2", frame: 4_000),
+                AudioMarkerList.Marker(name: "Zażółć — é", frame: 10_000),
+            ], order)
+        }
+    }
+
+    /// A marker's string is the one with its ID, wherever it sits in the
+    /// table: the first of a repeated ID wins, a marker with no string, or
+    /// one whose offset is outside the chunk, has an empty name, and a string
+    /// with no end takes the chunk's end.
+    func testStringsAreFoundByTheirIDs() throws {
+        // Hand-made, so the table can lie: IDs 3, 2, 2 (repeated), and 9 with
+        // an offset past the end; marker 1 has none, and marker 2's string
+        // is the first of the two.
+        let table: [UInt8] = CAF.big(UInt32(4))
+            + CAF.big(UInt32(3)) + CAF.big(Int64(0))
+            + CAF.big(UInt32(2)) + CAF.big(Int64(4))
+            + CAF.big(UInt32(2)) + CAF.big(Int64(0))
+            + CAF.big(UInt32(9)) + CAF.big(Int64(500))
+        let text = Array("End".utf8) + [0] + Array("Second".utf8) // the last has no zero byte
+        let bytes = CAF.file(
+            CAF.description(), CAF.chunk("strg", table + text), CAF.marks([0, 100, 200, 300]), CAF.data(bytes: 400)
+        )
+
+        let read = try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)))
+
+        XCTAssertEqual(read.markers.map(\.name), ["", "Second", "End", ""])
+    }
+
+    /// A file with no strings chunk, or one too large to read, has markers
+    /// that are unnamed, and a file with no mark chunk has none, its rate and
+    /// length read all the same.
+    func testMissingStringsAndMarkersLeaveThemEmpty() throws {
+        let unnamed = try XCTUnwrap(CAFMarkerReader.read(at: write(
+            CAF.file(CAF.description(), CAF.marks([0, 2_000]), CAF.data(bytes: 8_000))
+        )))
+        XCTAssertEqual(unnamed.markers.map(\.name), ["", ""])
+        XCTAssertEqual(unnamed.markers.map(\.frame), [0, 2_000])
+
+        let none = try XCTUnwrap(CAFMarkerReader.read(at: write(CAF.file(CAF.description(), CAF.data(bytes: 8_000)))))
+        XCTAssertEqual(none.markers, [])
+        XCTAssertEqual(none.sampleRate, 8_000)
+        XCTAssertEqual(none.frames, 4_000)
+
+        let empty = try XCTUnwrap(CAFMarkerReader.read(at: write(
+            CAF.file(CAF.description(), CAF.marks([]), CAF.data(bytes: 8_000))
+        )))
+        XCTAssertEqual(empty.markers, [])
+    }
+
+    /// A place that isn't a finite number of frames from the start is left
+    /// out, and the others kept.
+    func testMarkersAtNoPlaceAreLeftOut() throws {
+        let bytes = CAF.file(
+            CAF.description(), CAF.marks([.nan, 100, -5, .infinity, 200]), CAF.data(bytes: 1_000)
+        )
+
+        let read = try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)))
+
+        XCTAssertEqual(read.markers.map(\.frame), [100, 200])
+    }
+
+    // MARK: - The Length
+
+    /// Audio of a size that varies has its length in the packet table, and
+    /// audio of a fixed size in its data chunk, which may say it runs to
+    /// the file's end.
+    func testTheLengthComesFromThePacketTableOrTheDataChunk() throws {
+        // 1024 frames to a packet, a size that varies: the table's count of valid frames.
+        let packetised = CAF.file(
+            CAF.description(rate: 44_100, bytesPerPacket: 0, framesPerPacket: 1_024),
+            CAF.packets(validFrames: 44_100), CAF.data(bytes: 500)
+        )
+        let table = try XCTUnwrap(CAFMarkerReader.read(at: write(packetised)))
+        XCTAssertEqual(table.frames, 44_100)
+        XCTAssertEqual(table.duration, 1, accuracy: 1e-9)
+
+        // The same file with no table: the length can't be known.
+        let noTable = try XCTUnwrap(CAFMarkerReader.read(at: write(CAF.file(
+            CAF.description(rate: 44_100, bytesPerPacket: 0, framesPerPacket: 1_024), CAF.data(bytes: 500)
+        ))))
+        XCTAssertNil(noTable.frames)
+        XCTAssertEqual(noTable.duration, 0)
+
+        // A last data chunk of size -1 runs to the file's end: 4 bytes of edit count, then 1,000 of audio.
+        let toTheEnd = try XCTUnwrap(CAFMarkerReader.read(at: write(
+            CAF.file(CAF.description(), CAF.marks([0]), CAF.data(bytes: 1_000, size: -1))
+        )))
+        XCTAssertEqual(toTheEnd.frames, 500)
+        XCTAssertEqual(toTheEnd.markers.count, 1)
+    }
+
+    // MARK: - Damage
+
+    /// A mark chunk that says more markers than its bytes hold, or is
+    /// shorter than its header, or longer than any file's, damages the file:
+    /// it reads as nothing, and no marker is made of what is there.
+    func testADamagedMarkChunkReadsAsNothing() throws {
+        let strings = CAF.strings([(1, "Opening")])
+        let cases: [String: [UInt8]] = [
+            "more markers than bytes": CAF.file(CAF.description(), strings, CAF.marks([0, 100], count: 3), CAF.data(bytes: 400)),
+            "a count past any size": CAF.file(CAF.description(), strings, CAF.marks([0], count: .max), CAF.data(bytes: 400)),
+            "shorter than its header": CAF.file(CAF.description(), CAF.chunk("mark", [0, 0, 0]), CAF.data(bytes: 400)),
+            "past the size limit": CAF.file(CAF.description(), CAF.marks([Double](repeating: 1, count: 10_001)), CAF.data(bytes: 400)),
+        ]
+        for (name, bytes) in cases {
+            XCTAssertNil(CAFMarkerReader.read(at: try write(bytes)), name)
+            XCTAssertEqual(AudioMarkerList.chapters(at: try write(bytes)), [], name)
+        }
+    }
+
+    /// The most markers a mark chunk may hold are read whole.
+    func testTheMostMarkersAreRead() throws {
+        let frames = (0..<AudioMarkerList.maximumMarkers).map { Double($0) }
+
+        let read = try XCTUnwrap(CAFMarkerReader.read(at: write(CAF.file(CAF.description(), CAF.marks(frames), CAF.data(bytes: 400)))))
+
+        XCTAssertEqual(read.markers.map(\.frame), frames)
+    }
+
+    /// A chunk that runs past the file's end, a negative size on any chunk
+    /// but a last data chunk's -1, a file that isn't a version 1 CAF, and a
+    /// description without a rate all read as nothing.
+    func testAFileThatCannotBeWalkedReadsAsNothing() throws {
+        let cases: [String: [UInt8]] = [
+            "a chunk past the end": CAF.file(CAF.description(), CAF.marks([0], count: 1), CAF.data(bytes: 100, size: 5_000)),
+            "a mark chunk past the end": CAF.file(CAF.description(), CAF.chunk("mark", CAF.big(UInt32(0)), size: 9_000)),
+            "a negative size on a mark chunk": CAF.file(CAF.description(), CAF.chunk("mark", [0, 0, 0, 0, 0, 0, 0, 0], size: -1)),
+            "any other negative size": CAF.file(CAF.description(), CAF.chunk("free", [0, 0], size: -7)),
+            "a size too large for a number": CAF.file(CAF.description(), CAF.chunk("free", [0], size: .max)),
+            "another version": CAF.header(version: 2) + CAF.description() + CAF.data(bytes: 100),
+            "no description": CAF.file(CAF.marks([0]), CAF.data(bytes: 100)),
+            "a zero rate": CAF.file(CAF.description(rate: 0), CAF.data(bytes: 100)),
+            "a rate that is no number": CAF.file(CAF.description(rate: .nan), CAF.data(bytes: 100)),
+            "a short description": CAF.file(CAF.chunk("desc", [0, 0, 0, 0])),
+            "not a CAF": Array("RIFF....WAVEfmt ".utf8),
+            "only a header": CAF.header(),
+            "nothing": [],
+        ]
+        for (name, bytes) in cases {
+            XCTAssertNil(CAFMarkerReader.read(at: try write(bytes)), name)
+        }
+        XCTAssertNil(CAFMarkerReader.read(at: try makeSandboxDirectory("caf-markers").appendingPathComponent("absent.caf")))
+    }
+
+    /// A file cut off anywhere, in its header, its table, its names, or its
+    /// markers, reads as something or as nothing and never traps: the walk
+    /// is bounded by the file's own length.
+    func testAFileCutOffAnywhereNeverTraps() throws {
+        let whole = CAF.file(
+            CAF.description(), CAF.strings([(1, "Opening"), (2, "End")]), CAF.marks([0, 4_000]), CAF.packets(validFrames: 100), CAF.data(bytes: 40)
+        )
+        let url = try write(whole)
+        for length in 0...whole.count {
+            try Data(whole.prefix(length)).write(to: url)
+            // Only that it returns: a cut at a chunk's end is a shorter file.
+            let read = CAFMarkerReader.read(at: url)
+            if length == whole.count { XCTAssertEqual(read?.markers.map(\.name), ["Opening", "End"]) }
+        }
+    }
+
+    // MARK: - Chapters
+
+    /// A CAF's markers are its chapters: each lasting until the next, the
+    /// last to the end of the audio, as a WAVE or AIFF file's are. The sound
+    /// before the first marker, when it isn't at the start, is a chapter
+    /// titled as the book is.
+    func testTheMarkersAreTheBooksChapters() async throws {
+        let bytes = CAF.file(
+            CAF.description(), CAF.strings([(1, "Crossing"), (2, "Return")]), CAF.marks([4_000, 12_000]), CAF.data(bytes: twoSeconds)
+        )
+
+        let listed = try await FileChapterReaders.bookChapters(ofCAF: write(bytes)) { "The Book" }
+        let chapters = try XCTUnwrap(listed)
+
+        XCTAssertEqual(chapters.map(\.title), ["The Book", "Crossing", "Return"])
+        XCTAssertEqual(chapters.map(\.startTime), [0, 0.5, 1.5])
+        XCTAssertEqual(chapters.map(\.duration), [0.5, 1, 0.5])
+    }
+
+    /// A file whose markers make one chapter, or none, or are damaged, has
+    /// no chapters, so the book keeps its title; the title is asked only
+    /// when there are markers; a file of another extension is not asked.
+    func testOneChapterOrNoneAndOtherFiles() async throws {
+        let one = CAF.file(CAF.description(), CAF.strings([(1, "Only")]), CAF.marks([0]), CAF.data(bytes: twoSeconds))
+        let oneChapters = try await FileChapterReaders.bookChapters(ofCAF: write(one)) { "The Book" }
+        XCTAssertEqual(oneChapters?.count, 0)
+
+        let none = CAF.file(CAF.description(), CAF.data(bytes: twoSeconds))
+        let damaged = CAF.file(CAF.description(), CAF.marks([0, 100], count: 9), CAF.data(bytes: twoSeconds))
+        for (name, bytes) in ["none": none, "damaged": damaged] {
+            let chapters = try await FileChapterReaders.bookChapters(ofCAF: write(bytes)) {
+                XCTFail("\(name): there are no markers, so no title is asked")
+                return ""
+            }
+            XCTAssertEqual(chapters?.count, 0, name)
+        }
+
+        let wave = try write(CAF.file(CAF.description(), CAF.marks([0, 100]), CAF.data(bytes: 400)), named: "book.wav")
+        let other = await FileChapterReaders.bookChapters(ofCAF: wave) { "" }
+        XCTAssertNil(other)
+    }
+
+    /// A file of a length that can't be known makes no chapters: the last
+    /// one's end would be a guess.
+    func testAnUnknownLengthMakesNoChapters() async throws {
+        let bytes = CAF.file(
+            CAF.description(bytesPerPacket: 0, framesPerPacket: 1_024), CAF.marks([0, 100]), CAF.data(bytes: 400)
+        )
+
+        let chapters = try await FileChapterReaders.bookChapters(ofCAF: write(bytes)) { "The Book" }
+
+        XCTAssertEqual(chapters?.count, 0)
+    }
+}

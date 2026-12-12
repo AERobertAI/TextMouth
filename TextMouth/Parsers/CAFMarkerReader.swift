@@ -1,0 +1,224 @@
+import Foundation
+
+/// Reads a Core Audio Format (CAF) file's markers and length from its own
+/// bytes (DR29), following Apple's CAF specification (`CAFFile.h`): the
+/// `mark` chunk's markers, each named by the `strg` chunk's string of the
+/// same ID, the sample rate from the `desc` chunk, and the length in frames
+/// from the `pakt` chunk, or from the `data` chunk's size for audio of a
+/// fixed packet size.
+///
+/// No Apple audio API is used: the chunks are walked by their headers on a
+/// `FileHandle`, never reading the audio, so a CAF from outside, which the
+/// import converts and no decoder of the app may open
+/// (`AudioFormatExtensions.isNeverDecodedInApp`), is read as safely as
+/// TextMouth's own. The chunks are bounded by the file's own length before
+/// they are read, the chunks looked at are capped, and a damaged file, or
+/// one whose `mark` chunk is damaged, is read as nothing at all: nothing
+/// here may trap or loop without a bound.
+package enum CAFMarkerReader {
+    /// What a CAF file's own chunks say of its audio and its markers.
+    package struct Contents: Equatable, Sendable {
+        /// The audio's sample rate, from the `desc` chunk.
+        package let sampleRate: Double
+        /// The audio's length in sample frames; nil when the chunks don't
+        /// say (a packet size that varies, with no packet table).
+        package let frames: Double?
+        /// The markers, in the chunk's order, each named by its string
+        /// (empty without one); none without a `mark` chunk.
+        package let markers: [AudioMarkerList.Marker]
+
+        /// The audio's length in seconds, or 0 when it isn't known (a length
+        /// `NeroChapterReader.bookChapters(from:fileDuration:)` makes no
+        /// chapters of).
+        package var duration: TimeInterval {
+            frames.map { $0 / sampleRate } ?? 0
+        }
+    }
+
+    // MARK: - Limits
+
+    /// The most chunks walked in one file.
+    package static let maxChunks = 10_000
+    /// The bytes of one marker in the `mark` chunk: its type (4), frame
+    /// position (8), ID (4), SMPTE time (8), and channel (4).
+    private static let markerLength = 28
+    /// The bytes of the `mark` chunk before its markers: the SMPTE time
+    /// type (4) and the number of markers (4).
+    private static let markChunkHeaderLength = 8
+    /// The largest `mark` chunk read: the most markers read from one file
+    /// (`AudioMarkerList.maximumMarkers`) and its header. A larger one is a
+    /// damaged file's.
+    package static let maxMarkChunkLength = markChunkHeaderLength + AudioMarkerList.maximumMarkers * markerLength
+    /// The largest `strg` chunk read; a larger one is passed over, and its
+    /// markers keep no names.
+    private static let maxStringsChunkLength = 4_194_304
+    /// The bytes of one entry in the `strg` chunk's table: a string's ID (4)
+    /// and its offset (8).
+    private static let stringEntryLength = 12
+    /// The bytes of the `desc` chunk (CAFAudioDescription) and of the
+    /// `pakt` chunk's header (CAFPacketTableHeader).
+    private static let descriptionLength = 32
+    private static let packetTableHeaderLength = 24
+    /// The bytes of the `data` chunk's edit count, before the audio.
+    private static let editCountLength: UInt64 = 4
+
+    /// The chunk types read, as the big-endian number their four letters make.
+    private enum ChunkType {
+        static let description = fourCharacterCode("desc")
+        static let data = fourCharacterCode("data")
+        static let markers = fourCharacterCode("mark")
+        static let strings = fourCharacterCode("strg")
+        static let packetTable = fourCharacterCode("pakt")
+        static let file = fourCharacterCode("caff")
+    }
+
+    // MARK: - Reading a file
+
+    /// Whether `url`'s extension (in any case) names a CAF file.
+    package static func mayHold(_ url: URL) -> Bool {
+        url.pathExtension.lowercased() == "caf"
+    }
+
+    /// The contents of the CAF file at `url`; nil when it is not a CAF file
+    /// of version 1, its chunks cannot be walked (one runs past the file's
+    /// end, or its size is negative but for a last `data` chunk's -1), it has
+    /// no usable `desc` chunk, or its `mark` chunk is damaged.
+    package static func read(at url: URL) -> Contents? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let fileEnd = try? handle.seekToEnd(),
+              let header = bytes(handle: handle, at: 0, count: 8),
+              BigEndianBytes.uint32(header, at: 0) == ChunkType.file, BigEndianBytes.uint16(header, at: 4) == 1 else { return nil }
+
+        var sampleRate: Double?
+        var bytesPerPacket: UInt32 = 0
+        var framesPerPacket: UInt32 = 0
+        var validFrames: Int64?
+        var audioBytes: UInt64?
+        var markChunk: [UInt8]?
+        var stringsChunk: [UInt8]?
+        var position: UInt64 = 8
+        for _ in 0..<maxChunks {
+            // A header that doesn't fit in what remains ends the walk.
+            guard fileEnd - position >= 12, let chunkHeader = bytes(handle: handle, at: position, count: 12) else { break }
+            let type = BigEndianBytes.uint32(chunkHeader, at: 0)
+            let size = Int64(bitPattern: BigEndianBytes.uint64(chunkHeader, at: 4))
+            let body = position + 12
+            // A negative size means the audio runs to the file's end, and
+            // only the last `data` chunk may say so (-1); any other is damage.
+            let length: UInt64
+            if size < 0 {
+                guard type == ChunkType.data, size == -1 else { return nil }
+                length = fileEnd - body
+            } else {
+                length = UInt64(size)
+            }
+            guard length <= fileEnd - body else { return nil }
+
+            switch type {
+            case ChunkType.description:
+                guard length >= UInt64(descriptionLength),
+                      let chunk = bytes(handle: handle, at: body, count: descriptionLength) else { return nil }
+                let rate = Double(bitPattern: BigEndianBytes.uint64(chunk, at: 0))
+                guard rate.isFinite, rate > 0 else { return nil }
+                sampleRate = rate
+                bytesPerPacket = BigEndianBytes.uint32(chunk, at: 16)
+                framesPerPacket = BigEndianBytes.uint32(chunk, at: 20)
+            case ChunkType.packetTable:
+                if length >= UInt64(packetTableHeaderLength),
+                   let chunk = bytes(handle: handle, at: body, count: packetTableHeaderLength) {
+                    validFrames = Int64(bitPattern: BigEndianBytes.uint64(chunk, at: 8))
+                }
+            case ChunkType.data:
+                audioBytes = length >= editCountLength ? length - editCountLength : 0
+            case ChunkType.markers:
+                guard length <= UInt64(maxMarkChunkLength),
+                      let chunk = bytes(handle: handle, at: body, count: Int(length)) else { return nil }
+                markChunk = chunk
+            case ChunkType.strings where length <= UInt64(maxStringsChunkLength):
+                stringsChunk = bytes(handle: handle, at: body, count: Int(length))
+            default:
+                break
+            }
+            position = body + length
+            // A `data` chunk of size -1 is the file's last.
+            if size < 0 { break }
+        }
+        guard let sampleRate else { return nil }
+
+        var markers: [AudioMarkerList.Marker] = []
+        if let markChunk {
+            guard let read = self.markers(inMarkChunk: markChunk, named: stringsChunk.map(names(inStringsChunk:)) ?? [:]) else { return nil }
+            markers = read
+        }
+        // The packet table's count of valid frames is the length of audio of
+        // a size that varies; of a fixed size, the data chunk's bytes give it.
+        var frames: Double?
+        if let validFrames, validFrames >= 0 {
+            frames = Double(validFrames)
+        } else if let audioBytes, bytesPerPacket > 0, framesPerPacket > 0 {
+            frames = Double(audioBytes / UInt64(bytesPerPacket)) * Double(framesPerPacket)
+        }
+        return Contents(sampleRate: sampleRate, frames: frames, markers: markers)
+    }
+
+    // MARK: - Reading the chunks
+
+    /// The markers a `mark` chunk's bytes list, in their order, each named by
+    /// `names`' string of its ID (empty without one); nil when the chunk is
+    /// damaged: shorter than its header, or its count of markers more than
+    /// its bytes hold. A marker whose place is not a finite number of frames
+    /// from the start is left out. The chunk is no longer than
+    /// `maxMarkChunkLength` (`read(at:)` refuses a longer one), so the
+    /// markers are no more than `AudioMarkerList.maximumMarkers`.
+    private static func markers(inMarkChunk chunk: [UInt8], named names: [UInt32: String]) -> [AudioMarkerList.Marker]? {
+        guard chunk.count >= markChunkHeaderLength else { return nil }
+        let count = Int(BigEndianBytes.uint32(chunk, at: 4))
+        guard count <= (chunk.count - markChunkHeaderLength) / markerLength else { return nil }
+        var markers: [AudioMarkerList.Marker] = []
+        for index in 0..<count {
+            let start = markChunkHeaderLength + index * markerLength
+            let frame = Double(bitPattern: BigEndianBytes.uint64(chunk, at: start + 4))
+            guard frame.isFinite, frame >= 0 else { continue }
+            markers.append(AudioMarkerList.Marker(name: names[BigEndianBytes.uint32(chunk, at: start + 12)] ?? "", frame: frame))
+        }
+        return markers
+    }
+
+    /// The strings a `strg` chunk's bytes hold, by their IDs: a count, a
+    /// table of each string's ID and its offset from the end of the table,
+    /// then the strings, each ended by a zero byte (UTF-8). A string whose
+    /// offset lies outside the chunk is left out, one with no end takes the
+    /// chunk's end, and the first of a repeated ID is the one kept. A chunk
+    /// whose count is more than its bytes hold has no strings.
+    private static func names(inStringsChunk chunk: [UInt8]) -> [UInt32: String] {
+        guard chunk.count >= 4 else { return [:] }
+        let count = Int(BigEndianBytes.uint32(chunk, at: 0))
+        guard count <= (chunk.count - 4) / stringEntryLength else { return [:] }
+        let textStart = 4 + count * stringEntryLength
+        var names: [UInt32: String] = [:]
+        for index in 0..<count {
+            let entry = 4 + index * stringEntryLength
+            let id = BigEndianBytes.uint32(chunk, at: entry)
+            let offset = Int64(bitPattern: BigEndianBytes.uint64(chunk, at: entry + 4))
+            guard names[id] == nil, offset >= 0, offset < Int64(chunk.count - textStart) else { continue }
+            let text = chunk[(textStart + Int(offset))...]
+            names[id] = String(decoding: text.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        return names
+    }
+
+    // MARK: - Bytes
+
+    /// A four-letter chunk type as the big-endian number its bytes make.
+    private static func fourCharacterCode(_ code: String) -> UInt32 {
+        code.utf8.reduce(0) { $0 << 8 | UInt32($1) }
+    }
+
+    /// Exactly `count` bytes at `offset`, or nil when the file gives fewer.
+    private static func bytes(handle: FileHandle, at offset: UInt64, count: Int) -> [UInt8]? {
+        guard count >= 0, (try? handle.seek(toOffset: offset)) != nil,
+              let data = try? handle.read(upToCount: count), data.count == count else { return nil }
+        return [UInt8](data)
+    }
+}

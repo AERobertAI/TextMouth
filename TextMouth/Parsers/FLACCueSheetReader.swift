@@ -187,7 +187,7 @@ package enum FLACCueSheetReader {
         var starts: [TrackStart] = []
         for _ in 0..<count {
             guard block.count - position >= trackLength else { break }
-            let offset = bigEndian64(block, at: position)
+            let offset = BigEndianBytes.uint64(block, at: position)
             let number = Int(block[position + 8])
             let isAudio = block[position + 21] & 0x80 == 0
             let points = Int(block[position + 35])
@@ -196,7 +196,7 @@ package enum FLACCueSheetReader {
             var indexOne: UInt64?
             for point in 0..<points {
                 let start = position + point * indexPointLength
-                if block[start + 8] == 1, indexOne == nil { indexOne = bigEndian64(block, at: start) }
+                if block[start + 8] == 1, indexOne == nil { indexOne = BigEndianBytes.uint64(block, at: start) }
             }
             position += points * indexPointLength
             // The lead-out (170 on a CD, 255 otherwise) ends the disc.
@@ -243,11 +243,6 @@ package enum FLACCueSheetReader {
         guard count >= 0, (try? handle.seek(toOffset: offset)) != nil,
               let data = try? handle.read(upToCount: count), data.count == count else { return nil }
         return [UInt8](data)
-    }
-
-    /// The 64-bit big-endian value at `offset`; the caller has checked the bounds.
-    private static func bigEndian64(_ bytes: [UInt8], at offset: Int) -> UInt64 {
-        bytes[offset..<(offset + 8)].reduce(0) { $0 << 8 | UInt64($1) }
     }
 
     /// The 32-bit little-endian value at `offset`; the caller has checked the bounds.

@@ -79,7 +79,7 @@ package enum NeroChapterReader {
             // A header must fit in what remains of the parent.
             guard parent.upperBound - position >= plainHeaderLength,
                   let header = readBytes(handle: handle, at: position, count: Int(plainHeaderLength)) else { return nil }
-            var size = UInt64(bigEndian32(header, at: 0))
+            var size = UInt64(BigEndianBytes.uint32(header, at: 0))
             let boxType = String(decoding: header[4..<8], as: UTF8.self)
             var headerLength = plainHeaderLength
 
@@ -87,7 +87,7 @@ package enum NeroChapterReader {
                 // A 64-bit size follows the type.
                 guard parent.upperBound - position >= largeHeaderLength,
                       let large = readBytes(handle: handle, at: position + plainHeaderLength, count: 8) else { return nil }
-                size = bigEndian64(large, at: 0)
+                size = BigEndianBytes.uint64(large, at: 0)
                 headerLength = largeHeaderLength
             } else if size == 0 {
                 // The box runs to the end of its parent.
@@ -130,7 +130,7 @@ package enum NeroChapterReader {
         for _ in 0..<count {
             // A start and a title length must fit before the title is read.
             guard payload.count - position >= 9 else { break }
-            let start = bigEndian64(payload, at: position)
+            let start = BigEndianBytes.uint64(payload, at: position)
             let titleLength = Int(payload[position + 8])
             position += 9
             guard payload.count - position >= titleLength else { break }
@@ -189,17 +189,5 @@ package enum NeroChapterReader {
                     startTime: start,
                     duration: max(0, next - start))
         }
-    }
-
-    // MARK: - Big-endian helpers
-
-    /// The 32-bit big-endian value at `offset`; the caller has checked the bounds.
-    private static func bigEndian32(_ bytes: [UInt8], at offset: Int) -> UInt32 {
-        bytes[offset..<(offset + 4)].reduce(0) { $0 << 8 | UInt32($1) }
-    }
-
-    /// The 64-bit big-endian value at `offset`; the caller has checked the bounds.
-    private static func bigEndian64(_ bytes: [UInt8], at offset: Int) -> UInt64 {
-        bytes[offset..<(offset + 8)].reduce(0) { $0 << 8 | UInt64($1) }
     }
 }
