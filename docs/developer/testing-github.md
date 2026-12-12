@@ -148,7 +148,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   A virtual device installed from Homebrew did no better than the restart alone.
   Tests that decode audio hung once: the spindump of one (run 42856695469) shows `AudioMediaProbe.decodesSamples` in `-[AVAssetReaderTrackOutput copyNextSampleBuffer]`.
   With the job as it is now, `AVAssetReader` decodes in 0.06 to 0.15 s (a probe, request key `audio_probe`), so the hang has not been seen again, and 87 audio tests left the skip list.
-  With every skip off, the 24 audio classes ran 598 tests in 183 s, and only 2 `AudioEngineBehaviorTests` failed, since AudioQueue cannot start; their offline renders no longer start it, since the engine builds its graph only at the first play, so they run there now (Tests left out, below).
+  With every skip off, the 24 audio classes ran 598 tests in 183 s, and only 2 `AudioEngineBehaviorTests` failed, since AudioQueue cannot start; their offline renders no longer start it (the engine builds its graph at the first play), so they run there now (Tests left out, below).
   The app still holds one thread for a hung read (see The audio-decoding hang under Rules the runner's failures led to).
 - **A blocked call in the concurrency pool starves the app.**
   Swift's pool has one thread for each core, and the runner has 3 or 4.
@@ -165,7 +165,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   `audio_probe` asks whether audio decodes (`runner_audio_probe.py`), `ax_probe` whether a process can be an accessibility client (`runner_ax_probe.py`), and `parallel_workers` (2 or 3) runs the tests in clones of the test host.
   `voiceover_probe` asks whether VoiceOver starts, moves, and speaks in a test ([VoiceOver tests on GitHub](testing-voiceover.md)).
   `update_goldens` (with `no_skips`, as one shard) records `DocumentGoldenTests`' goldens on the runner and prints them into `run.log`, from which `runner_goldens.py extract` takes them ([Recording new goldens](testing-goldens.md)).
-  It records and does not answer a question, and writes only into the runner's checkout.
+  It records, answers no question, and writes only into the runner's checkout.
   Parallel hosts ran 22 classes (553 tests) in 224 s against about 406 s in one, but their log is in Swift's "Test case 'X.y()' passed on 'My Mac (pid)'" form, which the readers of the train, the merge, and `run-area.py` do not count ("Executed 0 tests"), so they are not used.
 - **The 2-minute limit.**
   `-test-timeouts-enabled` fails a test that passes its allowance; xcodebuild rounds the allowance up to a whole minute (its logs say "exceeded execution time allowance of 2 minutes"), so the runner sets 120 seconds, and then restarts the test host and goes on.
@@ -176,12 +176,12 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 <!-- id: tests-left-out; keys: runner-skips.conf, skip list, no_skips, Not run on GitHub, virtual machine; src: Scripts/agents/runner-skips.conf, Scripts/agents/runner_skips.py, Scripts/agents/run-on-runner.py, Scripts/agents/tests/test_run_on_runner.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/test/run-area.py -->
 
 - **Tests left out.**
-  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 26 entries, each a test or, for one, a class.
+  `Scripts/agents/runner-skips.conf` lists what the runner does not run: 24 entries, each a test or, for one, a class.
   Each is `Class.testName  # reason`, or `Class  # reason` for a whole class, and each reason says why the test cannot work on the runner and that it still runs on this Mac.
   The audio tests are no longer among them (see Audio under What differs from this Mac).
   `AudioEngineBehaviorTests`' two offline render tests of a refused chunk, `testARefusedRenderIsReportedAtOnce` and `testARenderHandsTheSynthesizerTheTextGuarded`, run there.
   They skip themselves, as `testARefusedRenderIsRenderedAgainStrictlyGuarded` does, since the runner's voice renders the raw chunk.
-  This Mac's voice renders it too on macOS 27, so all three skip here as well; the engine's side of their checks (each refusal logged, the retry strictly guarded) runs on the runner and this Mac alike with a scripted refusal, in `SpeechWriteTraceTests.testARefusedRenderIsWrittenAgainOnAFreshWriter`.
+  This Mac's voice does too on macOS 27, so all three skip here as well; a scripted refusal checks the engine's side (each refusal logged, the retry strictly guarded) on both, in `SpeechWriteTraceTests.testARefusedRenderIsWrittenAgainOnAFreshWriter`.
   The families that stay out:
   - 15 tests of Vision's text recognition, which fails with no error on the runner's macOS 27.0.1 and reads correctly on 27.2.1;
   - `OggAfconvertTests` and `OggAudioConverterTests` (1 each): they pass Ogg to Apple's decoders, which once locked up a Mac, so no run is allowed to exercise them;
