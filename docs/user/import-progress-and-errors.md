@@ -129,7 +129,7 @@ How books are added is in [Adding books](adding-books.md).
 - The iPhone gives a WAVE or AIFF file this sentence, and a CAF file there still says "Converting this kind of file isn't available on iPhone yet."
 
 ### A book package that is too large
-<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: B61, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
+<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: B65, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
 
 - An EPUB, an eBraille book, or a book kept unpacked in a folder, which TextMouth packs to know its checksum, is refused before any of it is read when its package holds too much.
   Each refusal names no format and ends with what to do:
@@ -145,9 +145,9 @@ How books are added is in [Adding books](adding-books.md).
   A DAISY, BARD braille, or eBraille book counts such a file as more than it reads, as in "This braille file holds more than 32 MB, the most TextMouth reads from one braille file."
   A compressed file that records such a size is damaged: "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: its compressed data could not be decoded.
   Get a fresh copy of the book, then import it again."
-- Left (B61): a DAISY or BARD braille book in a ZIP has no check of its whole package.
-  Until TextMouth takes in version 0.9.21 of the ZIP reader it uses (ZIPFoundation), a ZIP made to record where a file begins as 2^63 bytes or more can still crash an import, inside that reader.
-  So can saving the details (Book Info) of an EPUB that holds a file recorded as that large.
+- A DAISY or BARD braille book in a ZIP has no check of its whole package before it is read; each file it reads is still held to its own limit.
+- Left (B65): until TextMouth takes in version 0.9.21 of the ZIP reader it uses (ZIPFoundation), a ZIP made to record where a file begins as 2^63 bytes or more can still crash an import, inside that reader.
+  So can saving an EPUB's Book Information with "Also write to the library's copy of the EPUB file" checked, when the EPUB holds a file recorded as that large.
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
 
 ### Documents TextMouth's own readers can't read
