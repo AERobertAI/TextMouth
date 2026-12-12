@@ -13,18 +13,19 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - A link to another place in the book moves the text and VoiceOver there and leaves the speech where it was. Go Back, whose toolbar button VoiceOver calls "Return to previous reading position", brings you back to the link.
 - A new setting, Use the book's style, is on by default. Unchecked, the pages keep their pictures and tables in the system's font and colors.
 - TextMouth's own page still shows for a chapter whose words don't match the book's page closely enough, a chapter with no words such as a cover, a chapter over about 200,000 characters, and a page over 2 MB, missing, or only in iCloud.
-- In a DAISY book whose chapters share one page, a link to a place in another chapter does nothing.
+- In a book whose chapters share one page, such as an HTML book, a web archive of several chapters, or a DAISY 2.02 book, a link to a place in another chapter, such as a footnote at the end of the book, does nothing.
 - On the iPhone too, since both apps share the page code: Use the book's style is a switch under Reading in Settings, and the book's text follows the iPhone's text size.
 - See [A book's own pages in formatted text](reader-windows.md#a-books-own-pages-in-formatted-text) for the Mac and [the same on the iPhone](reader-on-iphone.md#a-books-own-pages-in-formatted-text).
   The setting is in [Formatted text: following the speech](settings.md#formatted-text-following-the-speech).
 
 ### Talking books' chapter names on the iPhone
 - The iPhone names a talking book's placeholder chapters, such as "Section 3", from the start of their audio as the book is imported, as the Mac does. Its import card says "naming its chapters from the audio: 12 of 40 chapters".
-- It plays nothing aloud and downloads nothing, and the iPhone has no way to download a speech model, so it names a book only when the model for the book's language is already on the phone.
+- It needs the speech model for the book's language, which a new Transcription section in the iPhone's Settings, after Pictures, downloads: choose the language in Transcription language, then press Download. A progress bar shows the download, Cancel Download stops it, and the download goes on when you leave Settings.
+- An import plays nothing aloud and downloads nothing, so a book whose language's model isn't on the phone keeps its own chapter names.
 - When you leave TextMouth during the naming, because the phone locks or another app comes forward, the naming stops and the book is imported with its own chapter names.
   When the import ends, VoiceOver says that the naming stopped when TextMouth left the screen, which you may not hear, since TextMouth is usually still away by then.
 - This is the iPhone's half of the Mac's naming from 0.6.7, and both apps now share the naming code. 0.6.7's line that the iPhone doesn't name chapters yet is no longer true.
-- See [Naming chapters at import](transcribing.md#naming-chapters-at-import), [What VoiceOver hears](import-progress-and-errors.md#what-voiceover-hears), and [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip).
+- See [Naming chapters at import](transcribing.md#naming-chapters-at-import), [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings), [What VoiceOver hears](import-progress-and-errors.md#what-voiceover-hears), and [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip).
 
 ### Kindle page numbers
 - A Kindle book imported with its .apnx file, the file that holds its printed page numbers, has those pages, and Go to Page uses them. A .mobi, .prc, .azw, or .azw3 book can have one. A KF8 book's own page breaks then stop counting as pages.
