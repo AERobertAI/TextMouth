@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -7,8 +8,9 @@ import XCTest
 /// speed (FR71, `SettingsViewModel.defaultAudioSpeed`), so a default of 1.5
 /// gives two thirds of the length. A text book keeps its speech-rate
 /// estimate. Every surface that says a time left follows: the Library's rows,
-/// its Continue button, its summary bar, and Speak Info. Words are checked
-/// with the helpers the surfaces use, so the tests follow the wording.
+/// its Continue button, its summary bar, and Speak Info; and a change of the
+/// default is published, so the Library window draws them again. Words are
+/// checked with the helpers the surfaces use, so the tests follow the wording.
 @MainActor
 final class AudiobookTimeLeftSpeedTests: XCTestCase {
 
@@ -196,5 +198,29 @@ final class AudiobookTimeLeftSpeedTests: XCTestCase {
             folder, library: library, feedFolders: feedFolders, wordsPerMinute: 200, defaultAudioSpeed: 1.5
         )
         XCTAssertEqual(folderFacts.timeRemaining, 2_400)
+    }
+
+    // MARK: - The Library Window's Redraw
+
+    /// A change of the default audiobook speed is published by the settings
+    /// model at once, as a change of the speech rate is. The Mac's Library
+    /// window observes that model, so it draws its rows, its Continue button,
+    /// and its summary bar again at the new speed instead of keeping the old
+    /// total (FU33). The value is an `@AppStorage` behind a computed property
+    /// whose `didSet` only posts `speechSettingsChanged`, which the Library
+    /// does not hear: the publish is the storage's own, and this pins it.
+    func testAChangeOfTheDefaultSpeedIsPublishedToTheLibraryWindow() throws {
+        let settings = try makeIsolatedSettings("fu33-default-speed-publish")
+        var published = 0
+        let subscription = settings.objectWillChange.sink { _ in published += 1 }
+        defer { subscription.cancel() }
+
+        settings.defaultAudioSpeed = 1.5
+
+        XCTAssertGreaterThan(
+            published, 0,
+            "The default audiobook speed changed without the settings model publishing it, so the Library would keep its old times"
+        )
+        XCTAssertEqual(settings.defaultAudioSpeed, 1.5)
     }
 }
