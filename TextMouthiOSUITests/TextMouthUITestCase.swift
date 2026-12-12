@@ -297,31 +297,47 @@ class TextMouthUITestCase: XCTestCase {
     /// second apart. A list lays its rows out lazily and a swipe's momentum carries it on after the swipe returns, so an
     /// audit made at once can read rows still being laid out or scrolled (the clipped-text finding of train 1123-0905, on a
     /// label whose frame was the same, whole, in every other run). Waits by that condition and for at most `Self.patience`,
-    /// then fails with the screen's tree.
-    func waitUntilStill(_ app: XCUIApplication) throws {
+    /// then fails with the screen's tree. Returns the frames last read, the still screen's when it stopped.
+    @discardableResult
+    func waitUntilStill(_ app: XCUIApplication) throws -> [String] {
         let deadline = Date().addingTimeInterval(Self.patience)
         var previous = try frames(of: app)
         while Date() < deadline {
             Thread.sleep(forTimeInterval: 0.5)
             let current = try frames(of: app)
-            if current == previous { return }
+            if current == previous { return current }
             previous = current
         }
         XCTFail("The screen never stopped moving:\n\(app.debugDescription)")
+        return previous
     }
 
     /// Scrolls the list on screen to its end and back to its start, waiting for it to be still after each swipe, so that
-    /// every row has been made and laid out once before anything is audited. Each direction stops when a swipe moves nothing,
-    /// at most twenty swipes.
+    /// every row has been made and laid out once before anything is audited (`swipeThroughTheList`).
     func scrollThroughTheList(of app: XCUIApplication) throws {
-        for goingDown in [true, false] {
-            for _ in 0..<20 {
-                let before = try frames(of: app)
-                if goingDown { app.swipeUp() } else { app.swipeDown() }
-                try waitUntilStill(app)
-                if try frames(of: app) == before { break }
-            }
+        for towardTheEnd in [true, false] {
+            try swipeThroughTheList(of: app, towardTheEnd: towardTheEnd)
         }
+    }
+
+    /// Swipes the list on screen toward its end (or its start), waiting for the screen to be still after each swipe, until
+    /// `isDone` says so or a swipe moves nothing, which is the list's end, and at most twenty swipes; returns how many it
+    /// made. A row the list makes lazily waits at a depth that grows with every row above it and with the text size, and
+    /// a swipe's momentum carries the list a little farther or shorter from run to run, so no fixed count of swipes
+    /// reaches a row for good: ten stopped one row short of the sleep timer switch at the largest text once the Default
+    /// audio speed and pitch rows sat above it (Q62, train 1211-2340), and reached it in the train before.
+    @discardableResult
+    func swipeThroughTheList(of app: XCUIApplication, towardTheEnd: Bool, until isDone: () -> Bool = { false }) throws -> Int {
+        var still = try frames(of: app)
+        var swipes = 0
+        while swipes < 20, !isDone() {
+            if towardTheEnd { app.swipeUp() } else { app.swipeDown() }
+            swipes += 1
+            let moved = try waitUntilStill(app)
+            if moved == still { break }
+            still = moved
+        }
+        return swipes
     }
 
     /// Scrolls the list on screen until the run of rows from `first` through `last` shows whole, so that one snapshot

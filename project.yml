@@ -1491,6 +1491,7 @@ targets:
       - TextMouthProductionTests/FormatSampleFiles.swift
       - TextMouthProductionTests/RunLoopWaiting.swift
       - TextMouthProductionTests/AudioTestFixtures.swift
+      - TextMouthProductionTests/ToneWriting.swift
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/DeepMarkdown.swift
       - TextMouthProductionTests/MOBIFixture.swift
@@ -1565,6 +1566,8 @@ targets:
       # Mac test files the iPhone's unit tests share by path (one file serves both bundles; see docs/developer/testing.md).
       - TextMouthProductionTests/ArchiveBudgetTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
+      - TextMouthProductionTests/AudioPitchTapReading.swift
+      - TextMouthProductionTests/AudioPitchTapTests.swift
       - TextMouthProductionTests/AudioSeekAndObserverTests.swift
       - TextMouthProductionTests/AudioZIPClassificationTests.swift
       - TextMouthProductionTests/BardBrailleTests.swift
@@ -1592,12 +1595,16 @@ targets:
       - TextMouthProductionTests/BrailleTablePrintOnlyTests.swift
       - TextMouthProductionTests/BrailleTranslatorTests.swift
       - TextMouthModuleTests/CAFMarkerReaderTests.swift
+      - TextMouthProductionTests/ChapterNameRulesTests.swift
+      - TextMouthProductionTests/ChapterNamingStepTests.swift
+      - TextMouthProductionTests/ChapterNamingTestSupport.swift
       - TextMouthProductionTests/CloudStorageContractTests.swift
       - TextMouthProductionTests/CloudTestDoubles.swift
       - TextMouthProductionTests/CollectionTestSupport.swift
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/CountWordingTests.swift
       - TextMouthModuleTests/DelimitedTextReaderTests.swift
+      - TextMouthProductionTests/DAISYPackageFixtures.swift
       - TextMouthModuleTests/DOCXEmphasisTests.swift
       - TextMouthModuleTests/DOCXHiddenTextTests.swift
       - TextMouthProductionTests/DOCXMalformedXMLTests.swift
@@ -1613,6 +1620,11 @@ targets:
       - TextMouthProductionTests/DataDirectoryServicesTests.swift
       - TextMouthProductionTests/DeepMarkdown.swift
       - TextMouthModuleTests/DocumentByteLimitTests.swift
+      - TextMouthProductionTests/EBrailleFixtures.swift
+      - TextMouthProductionTests/EBrailleImportTests.swift
+      - TextMouthProductionTests/EBraillePackageTests.swift
+      - TextMouthProductionTests/EBrailleReaderTests.swift
+      - TextMouthProductionTests/EBrailleTableChoiceTests.swift
       - TextMouthProductionTests/EPUBExportRoundTripTests.swift
       - TextMouthProductionTests/EPUBExportWriterNavigationTests.swift
       - TextMouthProductionTests/EPUBExportWriterTests.swift
@@ -1780,6 +1792,7 @@ targets:
       - TextMouthProductionTests/PlaybackFuzzOperations.swift
       - TextMouthProductionTests/PlaybackFuzzOperationsTests.swift
       - TextMouthProductionTests/PreferenceStoreTests.swift
+      - TextMouthProductionTests/PublicationFolderFixtures.swift
       - TextMouthProductionTests/RTFExportWriterTests.swift
       - TextMouthProductionTests/ReadingStatsDayAttributionTests.swift
       - TextMouthProductionTests/ReadingTextCacheTests.swift
@@ -1834,6 +1847,7 @@ targets:
       - TextMouthProductionTests/SyncTwoDeviceTests.swift
       - TextMouthProductionTests/SyncWordingTests.swift
       - TextMouthProductionTests/TMBNameTests.swift
+      - TextMouthProductionTests/TestClockSupport.swift
       - TextMouthProductionTests/TestDataFiles.swift
       - TextMouthProductionTests/TimedWorkSupport.swift
       - TextMouthProductionTests/TextAnchorFineWordsTests.swift
@@ -1851,6 +1865,8 @@ targets:
       - TextMouthModuleTests/TimedTextModelTests.swift
       - TextMouthProductionTests/TitleTypingTests.swift
       - TextMouthProductionTests/ToneMeasurement.swift
+      - TextMouthProductionTests/ToneWriting.swift
+      - TextMouthProductionTests/TranscriptTestSupport.swift
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
       - TextMouthProductionTests/WordDocumentComparisonTests.swift

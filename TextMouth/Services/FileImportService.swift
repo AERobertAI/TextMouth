@@ -3023,7 +3023,8 @@ enum FileImportService {
     ///   FMT58): the messages and the book's source name it.
     /// - Parameter chapterNames: what hears the audio of the chapters the
     ///   book names only with numbers, to name them (FMT63, `ChapterNaming`);
-    ///   nil, as in every import but the Mac's own, names none.
+    ///   nil, as in every import but the library's own of an archive, names
+    ///   none.
     static func importDAISYAudioZipWithReport(
         from zipURL: URL,
         standingInFor original: URL?,

@@ -510,15 +510,20 @@ enum ImportProgressWording {
 
     /// What VoiceOver hears as an import ends that named a talking book's
     /// chapters from its audio (FMT63): "Named 15 of 17 chapters from the
-    /// audio.", or, when the reader cancelled the naming, that the book
-    /// keeps its own names.
+    /// audio.", or, when the reader cancelled the naming, or the iPhone app
+    /// left the screen during it (D4), that the book keeps its own names.
     static func chapterNaming(_ report: ChapterNamingReport) -> String {
-        guard !report.wasCancelled else {
+        switch report.stopped {
+        case .cancelled:
             // Translators: VoiceOver announcement as an import ends after the reader cancelled the naming of a talking book's chapters from its audio: the book was imported with the chapter names its own book gives.
             return InterfaceText.line("importProgress.chapterNamingCancelled", "Naming the chapters was cancelled. The book keeps its own chapter names.")
+        case .leftTheScreen:
+            // Translators: VoiceOver announcement on the iPhone as an import ends whose naming of a talking book's chapters from its audio stopped because TextMouth left the screen (the phone was locked, or another app was opened): the book was imported with the chapter names its own book gives.
+            return InterfaceText.line("importProgress.chapterNamingLeftTheScreen", "Naming the chapters stopped when TextMouth left the screen. The book keeps its own chapter names.")
+        case nil:
+            // Translators: VoiceOver announcement as an import ends that named a talking book's chapters from its audio. %1$@ is how many chapters were given a name heard in the audio, with digit grouping, and %2$lld how many chapters were tried; "chapters" agrees with the second number.
+            return InterfaceText.line("importProgress.chaptersNamed", "Named \(report.named.interfaceFormatted()) of \(number: report.heard) chapters from the audio.")
         }
-        // Translators: VoiceOver announcement as an import ends that named a talking book's chapters from its audio. %1$@ is how many chapters were given a name heard in the audio, with digit grouping, and %2$lld how many chapters were tried; "chapters" agrees with the second number.
-        return InterfaceText.line("importProgress.chaptersNamed", "Named \(report.named.interfaceFormatted()) of \(number: report.heard) chapters from the audio.")
     }
 
     /// Announced as an import that ran long fails; the library's alert says

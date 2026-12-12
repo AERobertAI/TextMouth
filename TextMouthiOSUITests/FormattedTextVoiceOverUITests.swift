@@ -5,9 +5,11 @@ import XCTest
 /// (nothing moves VoiceOver unasked), and that with Move VoiceOver to the spoken paragraph on it goes with the speech while
 /// it is in the text and is left alone once it is on a control.
 ///
-/// While the book plays, VoiceOver says "Current location" each time the page moves `aria-current="location"` to the
-/// paragraph speech has come to, wherever VoiceOver is (`currentLocationWords`). Those words name no element, so where
-/// they hide VoiceOver's place, the tests read it by moving VoiceOver back and forward again (`wordsWhereVoiceOverIs`).
+/// The page marks the paragraph the book rests in with `aria-current="location"` only while the book is paused (B58,
+/// question 83's answer a). It once moved the mark with the speech, and VoiceOver said "Current location" at each move,
+/// wherever it was (`currentLocationWords`): the tests that play fail by name on those words, and the pause test writes
+/// what VoiceOver says as the book pauses and for the paragraph it rests in. The words name no element, so where they
+/// hide VoiceOver's place, the tests read it by moving VoiceOver back and forward again (`wordsWhereVoiceOverIs`).
 ///
 /// **They turn VoiceOver on**, so they follow the probe's rule to the letter (`VoiceOverProbeUITests`): each skips unless
 /// the probe's variable is 1, which only a run sent by hand with the probe's request key sets, on a GitHub runner; each
@@ -16,10 +18,10 @@ import XCTest
 /// the development Mac runs them.
 ///
 /// Every call is written as it returns, on a line that begins `VOPROBE` and the test's place (`formatted-hold`,
-/// `formatted-follow`, `formatted-structure`, `formatted-links`; `VoiceOverProbeRecord`), so the job's log keeps what
-/// VoiceOver said even where a test fails or never ends. The service moves VoiceOver and reads its words, and has no call
-/// for a double tap or the two-finger double tap, so Play from VoiceOver's place and a paragraph's activation stay hand
-/// checks; the links test tries the element's own `doubleTap()` instead.
+/// `formatted-follow`, `formatted-pause`, `formatted-structure`, `formatted-links`; `VoiceOverProbeRecord`), so the job's
+/// log keeps what VoiceOver said even where a test fails or never ends. The service moves VoiceOver and reads its words,
+/// and has no call for a double tap or the two-finger double tap, so Play from VoiceOver's place and a paragraph's
+/// activation stay hand checks; the links and pause tests try the element's own `doubleTap()` instead.
 final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
     /// The first word of each paragraph of the book, which no other paragraph holds: how a test tells which paragraph
     /// VoiceOver is on from its words.
@@ -49,10 +51,20 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
     /// test watches.
     static let heldMark = "Keel"
 
-    /// What VoiceOver says by itself, wherever it is, each time the page moves `aria-current="location"` to the paragraph
-    /// speech has come to: about once a paragraph, in the run sent by hand on Dec 8. They are no element's words, so they
-    /// never tell where VoiceOver is.
+    /// What VoiceOver says by itself, wherever it is, when the page moves `aria-current="location"`: once a paragraph
+    /// while the book played, in the run sent by hand on Dec 8, when the page moved it with the speech (B58). It marks a
+    /// paragraph only while the book rests now, so a book that plays must never make VoiceOver say them. They are no
+    /// element's words, so they never tell where VoiceOver is.
     static let currentLocationWords = "Current location"
+
+    /// The lines of `record`, from line `start` on, in which VoiceOver said "Current location" (`currentLocationWords`),
+    /// alone or among other words.
+    @available(iOS 27.0, *)
+    private func currentLocationLines(in record: VoiceOverProbeRecord, from start: Int = 0) -> [String] {
+        record.lines.dropFirst(start).filter { line in
+            line.contains(" spoke \"") && line.localizedCaseInsensitiveContains(Self.currentLocationWords)
+        }
+    }
 
     /// Why a test stops when VoiceOver cannot be turned on: thrown, so the test fails with the record's lines.
     struct VoiceOverDidNotStart: Error, CustomStringConvertible {
@@ -71,17 +83,20 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         return marks.firstIndex { words.contains($0) }
     }
 
-    /// Opens the book in the reader with its text shown as formatted text, presses Play, and turns VoiceOver on; returns
-    /// the app and VoiceOver's service. Play is pressed first, since with VoiceOver on a tap moves VoiceOver's focus.
-    /// Skips unless the probe's variable and the runner's leave to sound are both there, and when VoiceOver is on already.
+    /// Opens the book `title`, a plain text file of `text`, in the reader with its text shown as formatted text, presses
+    /// Play, and turns VoiceOver on; returns the app and VoiceOver's service. Play is pressed first, since with VoiceOver
+    /// on a tap moves VoiceOver's focus. Skips unless the probe's variable and the runner's leave to sound are both there,
+    /// and when VoiceOver is on already.
     @available(iOS 27.0, *)
     private func playTheFormattedBookUnderVoiceOver(
+        title: String = FormattedTextVoiceOverUITests.title,
+        text: String = FormattedTextVoiceOverUITests.text,
         arguments: [String] = [],
         record: VoiceOverProbeRecord
     ) throws -> (app: XCUIApplication, service: XCUIVoiceOverService) {
         let service = XCUIDevice.shared.voiceOverService
         try XCTSkipIf(service.isEnabled, VoiceOverProbeUITests.alreadyOnReason)
-        let book = try writeFileToSend(named: "\(Self.title).txt", data: Data(Self.text.utf8))
+        let book = try writeFileToSend(named: "\(title).txt", data: Data(text.utf8))
         let app = try launchIntoTheReader(sendingBookAt: book, arguments: arguments)
         let button = try showTextAsButton(in: app)
         try press(button, expecting: "Formatted text", in: app)
@@ -97,18 +112,21 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         return (app, service)
     }
 
-    /// Moves VoiceOver forward, at most `limit` times, until `wanted` holds for its words where it is; returns those words,
-    /// or nil when it never got there. A move answered by "Current location" alone is read again by moving
-    /// (`wordsWhereVoiceOverIs`), since those words hide where the move went.
+    /// Moves VoiceOver forward, or back with `backward`, at most `limit` times, until `wanted` holds for its words where it
+    /// is; returns those words, or nil when it never got there. A move answered by "Current location" alone is read again
+    /// by moving (`wordsWhereVoiceOverIs`), since those words hide where the move went.
     @available(iOS 27.0, *)
-    private func moveForward(
+    private func move(
         _ service: XCUIVoiceOverService,
         record: VoiceOverProbeRecord,
         limit: Int,
+        backward: Bool = false,
         until wanted: (String) -> Bool
     ) -> String? {
-        for move in 1...max(1, limit) {
-            var words = record.speech("moveForward \(move)") { try service.moveForward() }
+        for step in 1...max(1, limit) {
+            var words = backward
+                ? record.speech("moveBackward \(step)", { try service.moveBackward() })
+                : record.speech("moveForward \(step)", { try service.moveForward() })
             if words == Self.currentLocationWords {
                 words = wordsWhereVoiceOverIs(service, record: record)
             }
@@ -120,9 +138,9 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
     }
 
     /// VoiceOver's words for the element it is on now, read by a move back and a move forward again: `currentSpeech`
-    /// gives only the last thing VoiceOver said, which while the book plays may be "Current location"
-    /// (`currentLocationWords`). Read twice at most, since VoiceOver says that about once a paragraph and the two moves
-    /// take about a second. Nil when no other words came back.
+    /// gives only the last thing VoiceOver said, which may be "Current location" (`currentLocationWords`) as the page
+    /// marks a paragraph. Read twice at most, since VoiceOver said that once a paragraph at most, while the page moved the
+    /// mark with the speech, and the two moves take about a second. Nil when no other words came back.
     @available(iOS 27.0, *)
     private func wordsWhereVoiceOverIs(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord) -> String? {
         for attempt in 1...2 {
@@ -138,8 +156,8 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
     /// Nothing moves VoiceOver unasked (the user's rule, Q19): put on a paragraph of the formatted text while the book
     /// plays, with the settings as they start (Move VoiceOver to the spoken paragraph off), VoiceOver is still on it ten
     /// seconds later, as speech and its highlight have moved through other paragraphs: a move back and forward again lands
-    /// on it. Each paragraph's words are its text. Last, VoiceOver said nothing meanwhile, which fails by name while the
-    /// page's moves of `aria-current` make it say "Current location" (`currentLocationWords`).
+    /// on it. Each paragraph's words are its text. Last, VoiceOver said nothing meanwhile, and never "Current location"
+    /// (`currentLocationWords`), which it said at each paragraph while the page moved `aria-current` with the speech (B58).
     func testVoiceOverStaysOnItsParagraphWhileTheBookPlays() throws {
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] == "1", VoiceOverProbeUITests.skipReason
@@ -151,7 +169,7 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
 
         // Back, the title, then the text's paragraphs in order, up to the one to hold.
         let reached = try XCTUnwrap(
-            moveForward(service, record: record, limit: held + 8) { Self.paragraph(in: $0) == held },
+            move(service, record: record, limit: held + 8) { Self.paragraph(in: $0) == held },
             "VoiceOver never reached the paragraph that begins \(Self.heldMark):\n" + record.lines.joined(separator: "\n")
         )
         XCTAssertTrue(
@@ -175,6 +193,7 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
                 ? "VoiceOver, still on its paragraph, said \"Current location\" unasked as the page moved aria-current"
                 : "VoiceOver said something new while the book played"
         )
+        XCTAssertEqual(currentLocationLines(in: record), [], "VoiceOver said \"Current location\" while the book played")
     }
 
     /// With Move VoiceOver to the spoken paragraph on, VoiceOver, once it is in the text, goes with the speech to a later
@@ -193,14 +212,14 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
 
         // Into the text: its first paragraph, behind the speech by now.
         let enteredWords = try XCTUnwrap(
-            moveForward(service, record: record, limit: 8) { Self.paragraph(in: $0) != nil },
+            move(service, record: record, limit: 8) { Self.paragraph(in: $0) != nil },
             "VoiceOver never reached a paragraph of the text:\n" + record.lines.joined(separator: "\n")
         )
         let entered = try XCTUnwrap(Self.paragraph(in: enteredWords))
         record.note("VoiceOver entered the text on paragraph \(entered + 1)")
 
-        // Watched, never moved: the paragraphs VoiceOver is on as the book plays. "Current location" names none, so it
-        // is passed over.
+        // Watched, never moved: the paragraphs VoiceOver is on as the book plays. "Current location", which the book
+        // playing must not make VoiceOver say (checked last), names none, so it is passed over here.
         var seen = [entered]
         let watchEnd = Date().addingTimeInterval(Self.followSeconds)
         while Date() < watchEnd {
@@ -224,7 +243,7 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
             words = wordsWhereVoiceOverIs(service, record: record)
         }
         if words?.hasPrefix(control) != true {
-            words = moveForward(service, record: record, limit: Self.marks.count + 6) { $0.hasPrefix(control) }
+            words = move(service, record: record, limit: Self.marks.count + 6) { $0.hasPrefix(control) }
         }
         _ = try XCTUnwrap(words, "VoiceOver never reached \(control):\n" + record.lines.joined(separator: "\n"))
 
@@ -235,6 +254,135 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
             after?.hasPrefix(control) == true,
             "VoiceOver was brought back into the text after it had left: it is on \(after ?? "nothing"), not \(control)"
         )
+        XCTAssertEqual(currentLocationLines(in: record), [], "VoiceOver said \"Current location\" while the book played")
+    }
+
+    // MARK: - The Paragraph Marked at a Pause (B58)
+
+    /// The pause test's book, its file's name without the extension.
+    static let pauseTitle = "VoiceOver Pause Sample"
+
+    /// The pause test's book: a short paragraph for each mark, so that VoiceOver's words for a paragraph, which the
+    /// service cuts at 64 characters, keep room for what VoiceOver says after its text, such as that it is the current
+    /// location.
+    static let pauseText = marks.enumerated()
+        .map { "\($1) is paragraph \($0 + 1)." }
+        .joined(separator: "\n\n") + "\n"
+
+    /// How long the pause test lets the book play on after VoiceOver is on, before it pauses it. Turning VoiceOver on
+    /// takes seconds of its own, so speech is past the first paragraphs by then.
+    static let playBeforePauseSeconds: TimeInterval = 1
+
+    /// How long the pause test listens, after each press, for what VoiceOver says by itself, and how often it asks.
+    static let listenSeconds: TimeInterval = 3
+    static let listenInterval: TimeInterval = 0.5
+
+    /// Why the pause test stops when a press under VoiceOver changed nothing: thrown, so the test fails with the record's
+    /// lines.
+    struct PressDidNotTake: Error, CustomStringConvertible {
+        /// The label of the control pressed.
+        let label: String
+        /// The record's lines so far.
+        let lines: [String]
+
+        var description: String {
+            "\(label) was pressed under VoiceOver and nothing changed:\n" + lines.joined(separator: "\n")
+        }
+    }
+
+    /// Presses the reader's Play / Pause control, labelled `label`, as a VoiceOver user does: a tap, which with VoiceOver
+    /// on moves VoiceOver to the control, then a double tap, which presses what VoiceOver is on; waits for the control to
+    /// read `next`. A tap that pressed the control by itself is written, and no double tap follows it, which would press
+    /// the control again. Throws `PressDidNotTake` when the control never reads `next`.
+    @available(iOS 27.0, *)
+    private func pressUnderVoiceOver(
+        _ label: String,
+        becoming next: String,
+        in app: XCUIApplication,
+        service: XCUIVoiceOverService,
+        record: VoiceOverProbeRecord
+    ) throws {
+        let control = app.buttons[label]
+        record.action("tap \(label)") { control.tap() }
+        record.speech("currentSpeech after the tap on \(label)") { try service.currentSpeech() }
+        if app.buttons[next].waitForExistence(timeout: 1) {
+            record.note("the tap on \(label) pressed it by itself")
+            return
+        }
+        record.action("doubleTap \(label)") { control.doubleTap() }
+        guard app.buttons[next].waitForExistence(timeout: 10) else {
+            throw PressDidNotTake(label: label, lines: record.lines)
+        }
+    }
+
+    /// What VoiceOver says by itself for `listenSeconds` after `what`, asked every `listenInterval`: each answer, in
+    /// order. `currentSpeech` gives the last thing VoiceOver said, so an answer may repeat the one before it.
+    @available(iOS 27.0, *)
+    private func listen(_ service: XCUIVoiceOverService, record: VoiceOverProbeRecord, after what: String) -> [String] {
+        var heard: [String] = []
+        let end = Date().addingTimeInterval(Self.listenSeconds)
+        while Date() < end {
+            RunLoop.current.run(until: Date().addingTimeInterval(Self.listenInterval))
+            if let words = record.speech("currentSpeech after \(what)", { try service.currentSpeech() }) {
+                heard.append(words)
+            }
+        }
+        return heard
+    }
+
+    /// Question 83's answer a on the iPhone (B58): while the book is paused its paragraph is marked as the current
+    /// location, and while it plays none is. The test plays a book of short paragraphs, presses Pause as a VoiceOver user
+    /// does (`pressUnderVoiceOver`), and writes what VoiceOver says by itself as the book rests, then its words for each
+    /// paragraph as it walks back through the text to the first, so a run shows how the mark sounds. It asserts that
+    /// VoiceOver heard the mark, by itself or on a paragraph, and on one paragraph at most. Then it presses Play, writes
+    /// what VoiceOver says as the mark goes, and asserts that VoiceOver, left on the Play / Pause control as a person who
+    /// listens leaves it, says nothing more for ten seconds of playing, and no "Current location" from the press on: not
+    /// as the mark goes, and not at each paragraph.
+    func testThePausedBooksParagraphIsMarkedAndThePlayingBooksIsNot() throws {
+        try XCTSkipUnless(
+            ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] == "1", VoiceOverProbeUITests.skipReason
+        )
+        guard #available(iOS 27.0, *) else { throw VoiceOverProbeUITests.needsIOS27() }
+        let record = VoiceOverProbeRecord(place: "formatted-pause", budget: VoiceOverProbeUITests.budget)
+        let (app, service) = try playTheFormattedBookUnderVoiceOver(title: Self.pauseTitle, text: Self.pauseText, record: record)
+        let lines = { record.lines.joined(separator: "\n") }
+
+        // Paused as a VoiceOver user pauses: what VoiceOver says by itself as the book comes to rest.
+        RunLoop.current.run(until: Date().addingTimeInterval(Self.playBeforePauseSeconds))
+        try pressUnderVoiceOver("Pause", becoming: "Play", in: app, service: service, record: record)
+        let heardAtPause = listen(service, record: record, after: "Pause")
+
+        // Back through the text to its first paragraph, each paragraph's words kept.
+        var paragraphWords: [Int: String] = [:]
+        let first = move(service, record: record, limit: Self.marks.count + 12, backward: true) { words in
+            guard let paragraph = Self.paragraph(in: words) else { return false }
+            paragraphWords[paragraph] = words
+            return paragraph == 0
+        }
+        XCTAssertNotNil(first, "VoiceOver never walked back to the first paragraph:\n\(lines())")
+        let readAsCurrent = paragraphWords
+            .filter { $0.value.localizedCaseInsensitiveContains(Self.currentLocationWords) }
+            .keys.sorted()
+        record.note("paragraphs read as the current location: \(readAsCurrent.map { String($0 + 1) })")
+        XCTAssertTrue(
+            !readAsCurrent.isEmpty || heardAtPause.contains { $0.localizedCaseInsensitiveContains(Self.currentLocationWords) },
+            "VoiceOver never heard the paused book's paragraph marked as the current location:\n\(lines())"
+        )
+        XCTAssertLessThanOrEqual(readAsCurrent.count, 1, "VoiceOver read more than one paragraph as the current location")
+
+        // Played again: what VoiceOver says as the mark goes, then nothing, while it stays on the control. The lines from
+        // the press on are the ones checked for "Current location", so the mark's going counts too: the book plays from it.
+        let playing = record.lines.count
+        try pressUnderVoiceOver("Play", becoming: "Pause", in: app, service: service, record: record)
+        _ = listen(service, record: record, after: "Play")
+        let control = try XCTUnwrap(
+            wordsWhereVoiceOverIs(service, record: record), "VoiceOver's place after Play could not be read:\n\(lines())"
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(Self.holdSeconds))
+        XCTAssertTrue(app.buttons["Pause"].exists, "The book stopped playing, so its playing was not tested:\n\(app.debugDescription)")
+        let heard = record.speech("currentSpeech after \(Int(Self.holdSeconds)) s of playing again") { try service.currentSpeech() }
+        XCTAssertEqual(heard, control, "VoiceOver said something by itself while the book played on after its pause")
+        XCTAssertEqual(currentLocationLines(in: record, from: playing), [], "VoiceOver said \"Current location\" while the book played")
     }
 
     // MARK: - The Book's Structure (FR78's Phase 3)
@@ -316,7 +464,7 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
 
         // Every move's words, from the reader's top through the text, until the book's last paragraph.
         var heard: [String] = []
-        let end = moveForward(service, record: record, limit: Self.structureMoves) { words in
+        let end = move(service, record: record, limit: Self.structureMoves) { words in
             heard.append(words)
             return words.contains(Self.structureEnd)
         }
@@ -383,7 +531,7 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         let lines = { record.lines.joined(separator: "\n") }
 
         // To the link, every move's words written.
-        let onLink = moveForward(service, record: record, limit: Self.linkMoves) { $0.contains(Self.linkWords) }
+        let onLink = move(service, record: record, limit: Self.linkMoves) { $0.contains(Self.linkWords) }
         guard onLink != nil else {
             XCTFail("VoiceOver never reached the link:\n\(lines())")
             return

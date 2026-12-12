@@ -37,7 +37,7 @@ final class LibraryFeedListCountTests: XCTestCase {
     /// episodes", and VoiceOver hears the same words first.
     @MainActor
     func testTheSummaryBarSaysWhatItShows() {
-        let bar = TimeRemainingBar(books: Self.rows(books: 2, episodes: 5, articles: 0), wpm: 200)
+        let bar = TimeRemainingBar(books: Self.rows(books: 2, episodes: 5, articles: 0), wpm: 200, defaultAudioSpeed: AudioSpeed.normal)
 
         XCTAssertEqual(bar.countText, "2 books, 5 episodes")
         XCTAssertTrue(bar.summaryAccessibilityLabel.hasPrefix("2 books, 5 episodes"), bar.summaryAccessibilityLabel)

@@ -278,13 +278,13 @@ enum TextPipelineFixtures {
     /// TestData's recorded books with their files: every one of
     /// `testDataBookNames`, and those of `optionalTestDataBookNames` that
     /// this checkout holds or, from a linked worktree, the main checkout
-    /// holds (`testDataArchiveIfPresent(_:)`).
+    /// holds (`dataArchiveIfPresent(_:)`).
     /// - Throws: `TestError.fileNotFound` when one of `testDataBookNames`
     ///   is missing.
     static func testDataBooks() throws -> [(name: String, url: URL)] {
         let required = try testDataBookNames.map { (name: $0, url: try requireFile($0)) }
         let optional = optionalTestDataBookNames.compactMap { name -> (name: String, url: URL)? in
-            testDataArchiveIfPresent(name).map { (name, $0) }
+            dataArchiveIfPresent(name).map { (name, $0) }
         }
         return required + optional
     }

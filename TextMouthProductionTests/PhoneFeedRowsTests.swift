@@ -183,7 +183,7 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertEqual(row.kind, .feedItem)
         XCTAssertEqual(row.title, "Second map")
         let item = try XCTUnwrap(world.center.store.record(of: feed.id)?.item("guid:ep-2"))
-        let content = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200)
+        let content = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
         XCTAssertEqual(row.label, content.label)
         XCTAssertTrue(row.label.hasPrefix("Second map, Not Downloaded"), row.label)
         XCTAssertEqual(row.hint, "Downloads it, then opens it")

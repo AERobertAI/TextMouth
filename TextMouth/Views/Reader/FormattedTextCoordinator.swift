@@ -7,7 +7,8 @@ import TextMouthParsers
 
 /// Runs the formatted Book content (FR78): it owns the locked-down web view,
 /// writes and loads the chapter speech is in, and follows the reader's place
-/// with two highlights and `aria-current`, by the rules of
+/// with two highlights, marking the paragraph the book rests in with
+/// `aria-current` while it is paused (B58), by the rules of
 /// `FormattedTextFollowPolicy`. Both apps use it; each platform's view only
 /// hosts `webView` and tells the coordinator where keyboard focus is.
 ///
@@ -33,8 +34,15 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         /// The book's chapter `index`, or nil when it has none there.
         var chapter: (_ index: Int) -> Chapter?
         /// Whether the book is paused or stopped: only then does activating
-        /// a paragraph play from it.
+        /// a paragraph play from it, and is the paragraph speech is in
+        /// marked as the current one, unless the book will play on by itself
+        /// (`willPlayOn`).
         var isPaused: () -> Bool
+        /// Whether the book, though paused, will play on by itself: Where Am
+        /// I? paused it as it played, and plays it again as the announcement
+        /// ends. Its paragraph is then left unmarked, as while it plays
+        /// (`FormattedTextFollowPolicy.marksSpokenBlock`).
+        var willPlayOn: () -> Bool = { false }
         /// Moves the book to a place, keeping the old one for Go Back, and
         /// plays from it.
         var play: (_ place: ReaderSpokenPlace) -> Void
@@ -228,6 +236,11 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     /// The person's choices the page was last painted by; a change of them
     /// paints it again (`settingsChanged()`).
     private var paintedFollowing: FormattedTextFollowPolicy.Following?
+
+    /// Whether the page was last asked to mark the paragraph speech is in
+    /// as the current one (`marksSpokenBlock(of:)`); a change of it, as the
+    /// book pauses or plays, paints the page again at the same place.
+    private var paintedMark: Bool?
 
     /// A block of the page for focus to go to.
     private enum FocusTarget {
@@ -501,6 +514,7 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
     private func follow() {
         guard let place, let reader, let chapter = reader.chapter(place.chapterIndex) else { return }
         let following = reader.following()
+        let marks = marksSpokenBlock(of: reader)
         let focusIsInView = focusIsInView()
         // The view goes with VoiceOver only as speech itself moves: a
         // refresh that brings the same place again (a paused book's) leaves
@@ -523,36 +537,57 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             paint(
                 FormattedTextFollowPolicy.ranges(in: chapter.text, at: place.offset, cached: painted, block: block),
                 following: following,
+                marks: marks,
                 scrolls: scrolls
             )
             moveVoiceOver(to: spokenBlock, following: following, focusIsInView: focusIsInView)
         case .clear:
-            paint(.none, following: following, scrolls: false)
+            paint(.none, following: following, marks: marks, scrolls: false)
             moveVoiceOver(to: nil, following: following, focusIsInView: focusIsInView)
         }
     }
 
     /// Sends `ranges` to the page, the word left out when the person has
-    /// only the sentence highlighted, unless they are the ones it has. A
-    /// page with a problem is never ready. `painted` keeps the ranges as
-    /// they were found, the word with them, since the sentence's cache reads
-    /// them.
+    /// only the sentence highlighted, with the sentence's paragraph marked
+    /// as the current one when `marks` is true, unless the page has all of
+    /// them already. A page with a problem is never ready. `painted` keeps
+    /// the ranges as they were found, the word with them, since the
+    /// sentence's cache reads them.
     private func paint(
         _ ranges: FormattedTextFollowPolicy.Ranges,
         following: FormattedTextFollowPolicy.Following,
+        marks: Bool,
         scrolls: Bool
     ) {
-        guard isReady, ranges != painted || following != paintedFollowing else { return }
+        guard isReady, ranges != painted || following != paintedFollowing || marks != paintedMark else { return }
         painted = ranges
         paintedFollowing = following
+        paintedMark = marks
         let shown = ranges.painted(highlightingEachWord: following.highlightsEachWord)
         let scrolls = scrolls || scrollsOnNextPaint
         scrollsOnNextPaint = false
-        call("return textmouth.show(s0, s1, w0, w1, scroll)", [ // l10n: no (script)
+        call("return textmouth.show(s0, s1, w0, w1, scroll, mark)", [ // l10n: no (script)
             "s0": shown.sentence.lowerBound, "s1": shown.sentence.upperBound,
             "w0": shown.word.lowerBound, "w1": shown.word.upperBound,
-            "scroll": scrolls,
+            "scroll": scrolls, "mark": marks,
         ])
+    }
+
+    /// Whether the page marks the paragraph speech is in as the current
+    /// one, by the rule both apps share: only while the book rests
+    /// (`FormattedTextFollowPolicy.marksSpokenBlock`, B58).
+    private func marksSpokenBlock(of reader: Reader) -> Bool {
+        FormattedTextFollowPolicy.marksSpokenBlock(isPaused: reader.isPaused(), willPlayOn: reader.willPlayOn())
+    }
+
+    /// Where Am I? began or ended, which may change whether the book rests
+    /// with no refresh of the reader's place, since a paused book's reader
+    /// sends none: Play / Pause, pressed during the announcement, leaves the
+    /// book it paused paused for good. The page is painted again when that
+    /// changes whether the paragraph speech is in is marked.
+    func restingChanged() {
+        guard let reader, marksSpokenBlock(of: reader) != paintedMark else { return }
+        follow()
     }
 
     /// Move VoiceOver to the spoken paragraph: moves VoiceOver, which is in
@@ -1030,9 +1065,10 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
 
 extension FormattedTextCoordinator {
     /// Follows `viewModel`: shows its place now and at each refresh of it,
-    /// loads again when its text is replaced, and plays from an activated
-    /// paragraph through it, or through `play` when one is given (the
-    /// iPhone's Listen from Here, which counts the book as engaged).
+    /// which a pause and a play send too, marking its paragraph while the
+    /// book rests; loads again when its text is replaced; and plays from an
+    /// activated paragraph through it, or through `play` when one is given
+    /// (the iPhone's Listen from Here, which counts the book as engaged).
     func follow(_ viewModel: ReaderViewModel, play: ((ReaderSpokenPlace) -> Void)? = nil) {
         reader = Reader(
             chapter: { [weak viewModel] index in
@@ -1040,6 +1076,10 @@ extension FormattedTextCoordinator {
                 return chapters[index]
             },
             isPaused: { [weak viewModel] in viewModel.map { !$0.isPlaybackUnderWay } ?? false },
+            // A book Where Am I? paused as it played counts as playing, as
+            // the system's media commands count it: the announcement's end
+            // plays it on.
+            willPlayOn: { [weak viewModel] in viewModel?.whereAmIWillPlayBook ?? false },
             play: play ?? { [weak viewModel] place in
                 guard let viewModel, viewModel.navigatePreservingReturnPosition(
                     chapterIndex: place.chapterIndex, characterOffset: place.offset
@@ -1071,6 +1111,15 @@ extension FormattedTextCoordinator {
             // turn, when the reader holds the new text.
             viewModel.$content.dropFirst().sink { [weak self] _ in
                 DispatchQueue.main.async { self?.contentChanged() }
+            },
+            // Where Am I? began or ended, which may change whether the book
+            // rests with no refresh of its place. Each end writes the flag,
+            // even an end already written: Play / Pause in the end sound's
+            // moment takes the resume it owes and writes it again. Published
+            // before the change, and the end settles the book's pause just
+            // after: act on the main queue's next turn.
+            viewModel.$isWhereAmISpeaking.dropFirst().sink { [weak self] _ in
+                DispatchQueue.main.async { self?.restingChanged() }
             },
         ]
         viewModel.formattedText = self

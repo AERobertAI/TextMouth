@@ -321,7 +321,7 @@ final class PlaybackSettingsAuditTests: XCTestCase {
         defer { reader.close() }
 
         XCTAssertEqual(reader.audioSpeed, 1.25)
-        let libraryEstimate = try XCTUnwrap(reader.book.estimatedTimeRemaining(wpm: 200))
+        let libraryEstimate = try XCTUnwrap(reader.book.estimatedTimeRemaining(wpm: 200, defaultAudioSpeed: AudioSpeed.normal))
         XCTAssertEqual(reader.totalEstimatedTime, libraryEstimate)
     }
 

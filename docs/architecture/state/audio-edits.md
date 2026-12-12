@@ -175,7 +175,8 @@ The editor window (FR04): one audio file of a book, open for editing.
 - Owner: AudioEditorModel, on the main actor, one for each window, over one AudioEditSession, which it changes only through the session.
   It holds the cursor and the selection.
   It holds the markers (AudioEditMarker), which follow the sound through edits and undo (AudioEditorTimeMap), come back from the file's edit list as the window opens.
-  They are kept there after every change (AudioEditSession.keepMarkers: written off the main thread one at a time, a newer request taking the place of one waiting, and a save waiting first for those asked before it), Revert to Original deleting them.
+  They are kept there after every change (AudioEditSession.keepMarkers: written off the main thread one at a time, a newer request taking the place of one waiting), Revert to Original deleting them.
+  A save waits for every marker asked before it, those waiting behind a write under way included, and only then marks itself under way, which holds later requests until it ends: marked first, it would hold back those waiting too, and the list could lack a marker dropped just before Save.
   It holds the audio a Cut or Copy keeps for Paste (AudioEditorClip: up to ten minutes, rendered losslessly by AudioEditSession.renderStretch(_:to:) into the window's own folder in this Mac's Audio Editor Clips, which AudioEditCaches.newClipFolder() names).
   It is kept in the package as a take once pasted.
   It holds the punch-in under way (AudioEditorPunchIn).

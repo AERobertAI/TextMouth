@@ -163,18 +163,18 @@ final class LeadingArticlesDisplayTests: XCTestCase {
         ])
         let item = try XCTUnwrap(world.center.listedItems(of: feed.id).first)
 
-        let shown = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, articles: .ignoredWhenTypingAndSorting)
+        let shown = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal, articles: .ignoredWhenTypingAndSorting)
         XCTAssertEqual(shown.title, "The One About Tides")
         XCTAssertEqual(shown.rowTitle, "One About Tides, The")
         XCTAssertTrue(shown.label.hasPrefix("One About Tides, The, "), shown.label)
-        let written = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200)
+        let written = FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
         XCTAssertEqual(written.rowTitle, "The One About Tides")
         XCTAssertTrue(written.label.hasPrefix("The One About Tides, "), written.label)
 
         func found(_ search: String, _ articles: LeadingArticles) -> Int {
             FeedFolderListing.make(
                 feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [],
-                search: search, wordsPerMinute: 200, articles: articles
+                search: search, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal, articles: articles
             ).entries.count
         }
         XCTAssertEqual(found("one about tides, the", .ignoredWhenTypingAndSorting), 1)

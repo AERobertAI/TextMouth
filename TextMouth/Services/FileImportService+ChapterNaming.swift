@@ -7,15 +7,11 @@ import TextMouthParsers
 extension FileImportService {
 
     /// What hears a talking book's audio to name its chapters while it is
-    /// imported: the Mac's recognizer. The iPhone names none, whatever it
-    /// imports, until naming is timed there (FMT63, D4): its imports keep the
-    /// names their books give.
-    static var systemChapterNames: (any ChapterNameTranscriber)? {
-        #if os(macOS)
+    /// imported: the system's recognizer, on the Mac and on the iPhone alike
+    /// (D4). Where the device has no recognizer, or no model for the book's
+    /// language, it names nothing and the import log says why.
+    static var systemChapterNames: any ChapterNameTranscriber {
         SystemChapterNameTranscriber()
-        #else
-        nil
-        #endif
     }
 
     /// Names the chapters of the talking book `conversion` made, as the
@@ -27,8 +23,9 @@ extension FileImportService {
     /// or no installed model for its language, all of which return nil.
     ///
     /// The reader's Cancel (`ImportCancellation`) during the step stops the
-    /// naming alone: the manifest keeps the book's own names, the book goes on
-    /// to be imported, and the report says it was cancelled.
+    /// naming alone, and so does the iPhone app's leaving the screen
+    /// (`ChapterNamingStop`): the manifest keeps the book's own names, the
+    /// book goes on to be imported, and the report says what stopped it.
     /// - Parameters:
     ///   - run: the import under way, which the step is begun on.
     ///   - package: the staged package, which the step works on.
@@ -41,16 +38,19 @@ extension FileImportService {
         in package: URL
     ) throws -> ChapterNamingReport? {
         guard let transcriber else { return nil }
-        let report = try ChapterNaming.name(
-            &conversion.manifest,
-            language: conversion.language,
-            audioDirectory: audioDirectory,
-            by: transcriber,
-            isCancelled: { ImportCancellation.current?.isCancelled ?? false },
-            progress: { done, total in try run.begin(.namingChapters(done: done, of: total), in: package) }
-        )
+        let stop = ChapterNamingStop()
+        let report = try stop.watching(ImportCancellation.current) {
+            try ChapterNaming.name(
+                &conversion.manifest,
+                language: conversion.language,
+                audioDirectory: audioDirectory,
+                by: transcriber,
+                stoppedBy: stop,
+                progress: { done, total in try run.begin(.namingChapters(done: done, of: total), in: package) }
+            )
+        }
         if let report {
-            DiagnosticLog.event(.import, "CHAPTER_NAMING: named \(report.named) of \(report.heard) cancelled=\(report.wasCancelled)") // l10n: no (debug log)
+            DiagnosticLog.event(.import, "CHAPTER_NAMING: named \(report.named) of \(report.heard) stopped=\(report.stopped.map { "\($0)" } ?? "no")") // l10n: no (debug log)
         }
         return report
     }

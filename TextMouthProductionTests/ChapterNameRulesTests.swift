@@ -220,6 +220,11 @@ final class ChapterNameRulesTests: XCTestCase {
 
     // MARK: - The Language of a Talking Book
 
+    // The Mac's alone: its books are built by DAISYMultiClipSectionTests,
+    // whose audio is written with AVFoundation (`AudioTestFixtures`), which
+    // the iPhone's unit bundle does not compile. Every other test here runs
+    // on both (FMT63, D4).
+    #if os(macOS)
     /// A DAISY 2.02 book's NCC and a DAISY 3 book's OPF give the converter
     /// the language of the audio, as the book writes it, and a book that
     /// writes none gives none.
@@ -249,6 +254,14 @@ final class ChapterNameRulesTests: XCTestCase {
         XCTAssertEqual(conversion.language, "nl-BE")
         XCTAssertEqual(conversion.manifest.segments?.map(\.title), ["Intro"])
     }
+
+    /// A new, empty folder for converted audio, removed when the test ends.
+    private func makeAudioFolder() throws -> URL {
+        let folder = try AudioTestFixtures.makeTemporaryDirectory()
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+    #endif
 
     // MARK: - The Book's Own Name in manifest.json
 
@@ -285,13 +298,6 @@ final class ChapterNameRulesTests: XCTestCase {
     }
 
     // MARK: - Fixtures
-
-    /// A new, empty folder for converted audio, removed when the test ends.
-    private func makeAudioFolder() throws -> URL {
-        let folder = try AudioTestFixtures.makeTemporaryDirectory()
-        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
-        return folder
-    }
 
     /// The name `texts`, said one sentence after another, give a chapter in
     /// a book of `language`.

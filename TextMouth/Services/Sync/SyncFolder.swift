@@ -62,7 +62,8 @@ struct SyncFolder: Sendable {
             data = try await access.read(storeURL, within: limit)
         } catch let problem as SyncProblem {
             if case .notDownloaded = problem { throw problem }
-            if problem == .offline { throw problem }
+            // A file held busy is no answer about the folder, so it is never called not a sync folder.
+            if problem == .offline || problem == .folderBusy { throw problem }
             throw SyncProblem.notASyncFolder
         } catch {
             throw SyncProblem.notASyncFolder
@@ -96,10 +97,10 @@ struct SyncFolder: Sendable {
             do {
                 return try await readStore(within: interval)
             } catch let problem as SyncProblem {
-                // Only a file that hasn't arrived is waited for; anything else is the answer.
+                // Only a file that hasn't arrived, or was held busy, is waited for; anything else is the answer.
                 let arriving: Bool
                 switch problem {
-                case .notASyncFolder, .notDownloaded: arriving = true
+                case .notASyncFolder, .notDownloaded, .folderBusy: arriving = true
                 default: arriving = false
                 }
                 if !arriving || waited >= timeout { throw problem }

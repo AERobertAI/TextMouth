@@ -340909,6 +340909,162 @@
         }
       }
     },
+    "importProgress.chapterNamingLeftTheScreen" : {
+      "comment" : "VoiceOver announcement on the iPhone as an import ends whose naming of a talking book's chapters from its audio stopped because TextMouth left the screen (the phone was locked, or another app was opened): the book was imported with the chapter names its own book gives.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "توقفت تسمية الفصول عندما غادر TextMouth الشاشة. يحتفظ الكتاب بأسماء فصوله الخاصة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth স্ক্রিন থেকে সরে যাওয়ায় অধ্যায়ের নাম দেওয়া থেমে গেছে। বইটি নিজের অধ্যায়ের নামই রাখছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Benennen der Kapitel wurde beendet, als TextMouth den Bildschirm verließ. Das Buch behält seine eigenen Kapitelnamen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naming the chapters stopped when TextMouth left the screen. The book keeps its own chapter names."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La asignación de nombres a los capítulos se detuvo cuando TextMouth salió de la pantalla. El libro conserva sus propios nombres de capítulo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "با خارج شدن TextMouth از صفحهٔ نمایش، نام‌گذاری فصل‌ها متوقف شد. کتاب نام‌های فصل خودش را نگه می‌دارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’attribution des noms de chapitres s’est arrêtée quand TextMouth a quitté l’écran. Le livre garde ses propres noms de chapitres."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מתן השמות לפרקים נעצר כש-TextMouth יצא מהמסך. הספר שומר על שמות הפרקים שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth के स्क्रीन से हटने पर अध्यायों के नाम रखना रुक गया। पुस्तक अपने ही अध्याय-नाम रखती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pemberian nama bab berhenti saat TextMouth meninggalkan layar. Buku tetap memakai nama babnya sendiri."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’assegnazione dei nomi ai capitoli si è interrotta quando TextMouth ha lasciato lo schermo. Il libro mantiene i nomi dei capitoli che aveva."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth が画面に表示されなくなったため、章の名前付けを中止しました。ブックは元の章名のままです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 화면을 벗어나 챕터 이름 짓기가 중단되었습니다. 책은 원래의 챕터 이름을 유지합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het benoemen van de hoofdstukken is gestopt toen TextMouth van het scherm verdween. Het boek houdt zijn eigen hoofdstuknamen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nadawanie nazw rozdziałom zostało przerwane, gdy TextMouth zniknął z ekranu. Książka zachowuje własne nazwy rozdziałów."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A nomeação dos capítulos parou quando o TextMouth saiu da tela. O livro mantém os próprios nomes de capítulo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Присвоение названий главам прервано, когда TextMouth ушёл с экрана. В книге остаются её собственные названия глав."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Namngivningen av kapitlen stoppades när TextMouth lämnade skärmen. Boken behåller sina egna kapitelnamn."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การตั้งชื่อบทหยุดลงเมื่อ TextMouth ออกจากหน้าจอ หนังสือใช้ชื่อบทเดิมของตัวเอง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ekrandan ayrıldığında bölümleri adlandırma durdu. Kitap kendi bölüm adlarını koruyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Надання назв розділам зупинено, коли TextMouth зник з екрана. Книга зберігає власні назви розділів."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کے اسکرین سے ہٹنے پر ابواب کے نام رکھنا رک گیا۔ کتاب اپنے ہی ابواب کے نام رکھتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Việc đặt tên chương đã dừng khi TextMouth rời khỏi màn hình. Sách giữ nguyên tên chương của nó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 离开屏幕时，章节命名已停止。这本书保留其自带的章节名称。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 離開螢幕時，章節命名已停止。這本書保留其原有的章節名稱。"
+          }
+        }
+      }
+    },
     "importProgress.chaptersNamed" : {
       "comment" : "VoiceOver announcement as an import ends that named a talking book's chapters from its audio. %1$@ is how many chapters were given a name heard in the audio, with digit grouping, and %2$lld how many chapters were tried; \"chapters\" agrees with the second number.",
       "extractionState" : "manual",
@@ -763017,6 +763173,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "這裡已有名為 TextMouth Sync 的檔案夾。若要使用，請選擇「加入同步檔案夾」。"
+          }
+        }
+      }
+    },
+    "sync.folderBusy" : {
+      "comment" : "Why a sync, or a book's download from the sync folder, stopped: a file in the sync folder in iCloud Drive stayed in use (by the system, iCloud Drive, or another app) for too long. Said in the Sync status and the download view.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ظلت ملفات في مجلد المزامنة مشغولة لوقت طويل جدًا، لذا توقف TextMouth عن انتظارها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সিঙ্ক ফোল্ডারের ফাইলগুলো অনেকক্ষণ ব্যস্ত ছিল, তাই TextMouth সেগুলোর জন্য অপেক্ষা করা বন্ধ করেছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dateien im Synchronisierungsordner waren zu lange belegt, daher hat TextMouth aufgehört, auf sie zu warten."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Files in the sync folder stayed busy too long, so TextMouth stopped waiting for them."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Los archivos de la carpeta de sincronización estuvieron ocupados demasiado tiempo, así que TextMouth dejó de esperarlos."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل‌های پوشهٔ همگام‌سازی بیش از حد مشغول ماندند، برای همین TextMouth دیگر منتظر آن‌ها نماند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Des fichiers du dossier de synchronisation sont restés occupés trop longtemps, TextMouth a donc cessé de les attendre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קבצים בתיקיית הסנכרון נשארו תפוסים זמן רב מדי, ולכן TextMouth הפסיק לחכות להם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सिंक फ़ोल्डर की फ़ाइलें बहुत देर तक व्यस्त रहीं, इसलिए TextMouth ने उनकी प्रतीक्षा करना बंद कर दिया।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File di folder sinkronisasi sibuk terlalu lama, jadi TextMouth berhenti menunggunya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "I file della cartella di sincronizzazione sono rimasti occupati troppo a lungo, quindi TextMouth ha smesso di aspettarli."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同期フォルダのファイルが長時間使用中だったため、TextMouth は待つのをやめました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "동기화 폴더의 파일이 너무 오래 사용 중이어서 TextMouth가 기다리기를 멈췄습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bestanden in de synchronisatiemap bleven te lang bezet, dus TextMouth is gestopt met erop te wachten."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pliki w folderze synchronizacji były zbyt długo zajęte, więc TextMouth przestał na nie czekać."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Os arquivos da pasta de sincronização ficaram ocupados por tempo demais, então o TextMouth parou de esperar por eles."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файлы в папке синхронизации слишком долго были заняты, поэтому TextMouth перестал их ждать."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Filer i synkroniseringsmappen var upptagna för länge, så TextMouth slutade vänta på dem."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์ในโฟลเดอร์ซิงค์ไม่ว่างนานเกินไป TextMouth จึงหยุดรอไฟล์เหล่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eşzamanlama klasöründeki dosyalar çok uzun süre meşgul kaldı, bu yüzden TextMouth onları beklemeyi bıraktı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файли в папці синхронізації надто довго були зайняті, тож TextMouth перестав на них чекати."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سنک فولڈر کی فائلیں بہت دیر تک مصروف رہیں، اس لیے TextMouth نے ان کا انتظار کرنا چھوڑ دیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Các tệp trong thư mục đồng bộ bận quá lâu, nên TextMouth đã ngừng chờ chúng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步文件夹中的文件被占用太久，因此 TextMouth 停止了等待。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "同步檔案夾中的檔案被佔用太久，因此 TextMouth 停止了等待。"
           }
         }
       }

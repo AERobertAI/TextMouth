@@ -398,7 +398,7 @@ final class ImportProgressTests: XCTestCase {
             library.importProgress.showBook("Harbour Talks.zip")
             library.importProgress.cancel()
             var done = ImportedBook(book: imported)
-            done.chapterNaming = ChapterNamingReport(named: 0, heard: 3, wasCancelled: true)
+            done.chapterNaming = ChapterNamingReport(named: 0, heard: 3, stopped: .cancelled)
             // The original is a folder's, which no import deletes.
             done.isFromFolder = true
             return recordingAnnouncements {
