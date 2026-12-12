@@ -34,6 +34,7 @@ extension ReaderViewModel {
             library: libraryViewModel,
             feedFolders: .shared,
             wordsPerMinute: settingsViewModel.wordsPerMinute,
+            defaultAudioSpeed: settingsViewModel.defaultAudioSpeed,
             cloudStates: .shared,
             keptBooks: .shared,
             // Only the full summary says the file's size, so only it

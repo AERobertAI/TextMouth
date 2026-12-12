@@ -70,8 +70,8 @@ enum PhoneRowWording {
     /// What VoiceOver says for the Continue row while `book` isn't playing:
     /// the Mac's "Continue listening to Emma, 16 minutes remaining", or
     /// "Continue listening to Emma" for a book with no time left to say.
-    static func continueLabel(for book: Book, wordsPerMinute: Double) -> String {
-        LibraryView.continueAccessibilityLabel(for: book, wpm: wordsPerMinute)
+    static func continueLabel(for book: Book, wordsPerMinute: Double, defaultAudioSpeed: Double) -> String {
+        LibraryView.continueAccessibilityLabel(for: book, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed)
     }
 
     /// What VoiceOver says for the Continue row while the book titled `title`
@@ -91,8 +91,8 @@ enum PhoneRowWording {
 
     /// The time left the Continue row shows beside its title, the Mac's
     /// "16:00 left", or nil when the book has none to show.
-    static func continueTimeText(for book: Book, wordsPerMinute: Double) -> String? {
-        LibraryView.continueTimeText(for: book, wpm: wordsPerMinute)
+    static func continueTimeText(for book: Book, wordsPerMinute: Double, defaultAudioSpeed: Double) -> String? {
+        LibraryView.continueTimeText(for: book, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed)
     }
 
     /// The Continue row's hint, the Mac's.

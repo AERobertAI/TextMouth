@@ -117,6 +117,7 @@ extension LibraryInfoSubject {
         library: LibraryViewModel,
         feedFolders: LibraryFeedFolders,
         wordsPerMinute: Double,
+        defaultAudioSpeed: Double,
         cloudStates: BookCloudStates,
         keptBooks: KeptBooks,
         measuresFileSize: Bool,
@@ -128,6 +129,7 @@ extension LibraryInfoSubject {
                 book,
                 library: library,
                 wordsPerMinute: wordsPerMinute,
+                defaultAudioSpeed: defaultAudioSpeed,
                 cloudStates: cloudStates,
                 keptBooks: keptBooks,
                 measuresFileSize: measuresFileSize
@@ -137,7 +139,10 @@ extension LibraryInfoSubject {
                let feed = FeedInfoFacts.of(feedID: feedID, center: feedFolders.center, now: now) {
                 self = .feed(feed)
             } else {
-                self = .folder(FolderInfoFacts(folder, library: library, feedFolders: feedFolders, wordsPerMinute: wordsPerMinute))
+                self = .folder(FolderInfoFacts(
+                    folder, library: library, feedFolders: feedFolders,
+                    wordsPerMinute: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed
+                ))
             }
         case .feed(let row):
             self = .feed(FeedInfoFacts.of(feedID: row.id, center: feedFolders.center, now: now) ?? FeedInfoFacts(row))
@@ -172,6 +177,7 @@ extension BookInfoFacts {
         _ book: Book,
         library: LibraryViewModel,
         wordsPerMinute: Double,
+        defaultAudioSpeed: Double,
         cloudStates: BookCloudStates,
         keptBooks: KeptBooks,
         measuresFileSize: Bool
@@ -184,7 +190,7 @@ extension BookInfoFacts {
             format: book.format.displayName,
             folderPath: book.folderPath,
             progress: BookRow.spokenProgress(for: shown, besideDownloadPercentage: false),
-            timeRemaining: BookRow.timeRemaining(for: shown, wpm: wordsPerMinute),
+            timeRemaining: BookRow.timeRemaining(for: shown, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed),
             isUnopened: book.isUnopened,
             dateAdded: book.dateAdded,
             lastOpened: book.lastOpened,
@@ -219,16 +225,17 @@ extension BookInfoFacts {
 extension FolderInfoFacts {
     /// The facts of `folder`: its books in it and every folder below it,
     /// as its row counts them, with the unopened ones among them and the
-    /// time left in all of them at `wordsPerMinute` from their readers'
+    /// time left in all of them at `wordsPerMinute` (and `defaultAudioSpeed`
+    /// for an audiobook with no speed of its own, FU33) from their readers'
     /// live positions, as the summary bar sums it; the feeds whose folders
     /// are inside it, as the Feeds section lists them there; and its own
     /// subfolders.
     @MainActor
-    init(_ folder: BookFolder, library: LibraryViewModel, feedFolders: LibraryFeedFolders, wordsPerMinute: Double) {
+    init(_ folder: BookFolder, library: LibraryViewModel, feedFolders: LibraryFeedFolders, wordsPerMinute: Double, defaultAudioSpeed: Double) {
         let path = folder.fullPath
         let books = library.library.booksInFolderTree(path)
         // The time left, added up as the summary bar adds it up.
-        let timeLeft = TimeRemainingTally.sum(of: books, wpm: wordsPerMinute, livePositions: library.livePositions)
+        let timeLeft = TimeRemainingTally.sum(of: books, wpm: wordsPerMinute, defaultAudioSpeed: defaultAudioSpeed, livePositions: library.livePositions)
         self.init(
             name: folder.name,
             bookCount: books.count,

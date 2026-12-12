@@ -57,13 +57,17 @@ final class LiveReadingPositions: ObservableObject {
         entries[book.id]?.applied(to: book) ?? book
     }
 
-    /// The time left in `book` at `wpm`, from its reader's live position
-    /// while that is newer than the library's: what
-    /// `applied(to:).estimatedTimeRemaining(wpm:)` says, without copying the
-    /// book for each of the many that have no live position.
-    func estimatedTimeRemaining(of book: Book, wpm: Double) -> TimeInterval? {
-        guard liveBookIDs.contains(book.id) else { return book.estimatedTimeRemaining(wpm: wpm) }
-        return applied(to: book).estimatedTimeRemaining(wpm: wpm)
+    /// The time left in `book` at `wpm`, or at `defaultAudioSpeed` for an
+    /// audiobook with no speed of its own (FU33), from its reader's live
+    /// position while that is newer than the library's: what
+    /// `applied(to:).estimatedTimeRemaining(wpm:defaultAudioSpeed:)` says,
+    /// without copying the book for each of the many that have no live
+    /// position.
+    func estimatedTimeRemaining(of book: Book, wpm: Double, defaultAudioSpeed: Double) -> TimeInterval? {
+        guard liveBookIDs.contains(book.id) else {
+            return book.estimatedTimeRemaining(wpm: wpm, defaultAudioSpeed: defaultAudioSpeed)
+        }
+        return applied(to: book).estimatedTimeRemaining(wpm: wpm, defaultAudioSpeed: defaultAudioSpeed)
     }
 
     /// Records `position` as where a reader of `book` is now, unless the
