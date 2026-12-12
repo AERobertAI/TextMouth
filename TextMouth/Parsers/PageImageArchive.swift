@@ -66,8 +66,9 @@ package struct PageImageArchive: PageImageBook {
     ///   `.tooManyPictures` when it holds more pictures than TextMouth reads
     ///   in one book, `.noPictures` when it holds none,
     ///   `EncryptedArchiveError` when an entry is protected by a password,
-    ///   and `RARError` or `SevenZipError` for a comic kept in a RAR or 7z
-    ///   archive that cannot be read.
+    ///   `RARError` or `SevenZipError` for a comic kept in a RAR or 7z
+    ///   archive that cannot be read, and `ImportCancelled` when the import
+    ///   running this is cancelled while the archive's entries are listed.
     package init(url: URL, maximumPages: Int = PageImageWording.maximumPages) throws {
         // A password-protected archive is refused in words that say so (B27).
         try UnlockedSources.refuseIfLocked(at: url)
@@ -137,8 +138,12 @@ package struct PageImageArchive: PageImageBook {
     /// over. A hostile archive can list millions of entries, so the pictures
     /// are counted against `maximumPages` as they are listed, before any is
     /// sorted, and only the best description so far is kept.
+    /// The listing ends when the import is cancelled (FU48): the pictures
+    /// are capped, but the other entries a hostile archive lists are not, and
+    /// each is looked at.
     /// - Throws: `PageImageError.tooManyPictures` at the first picture past
-    ///   `maximumPages`.
+    ///   `maximumPages`, and `ImportCancelled` once the import running the
+    ///   listing is cancelled.
     private static func contents(of archive: Archive, maximumPages: Int) throws -> (pictures: [Entry], comicInfo: Entry?) {
         let inNaturalOrder: (Entry, Entry) -> Bool = {
             $0.path.localizedStandardCompare($1.path) == .orderedAscending
@@ -146,7 +151,13 @@ package struct PageImageArchive: PageImageBook {
         let depth = { (entry: Entry) in entry.path.split(separator: "/").count }
         var pictures: [Entry] = []
         var description: Entry?
-        for entry in archive where entry.type == .file {
+        var listed = 0
+        for entry in archive {
+            // Cancel is heard every so many entries: a look takes a lock, and
+            // an entry takes a few microseconds.
+            listed += 1
+            if listed % entriesBetweenCancellationChecks == 0 { try ImportCancellation.throwIfCancelled() }
+            guard entry.type == .file else { continue }
             let parts = entry.path.split(separator: "/")
             guard let name = parts.last, !parts.contains(where: { $0.hasPrefix(".") || $0 == "__MACOSX" }) else {
                 continue
@@ -164,6 +175,10 @@ package struct PageImageArchive: PageImageBook {
         pictures.sortStably(by: inNaturalOrder)
         return (pictures, description)
     }
+
+    /// How many entries are listed between two looks at whether the import
+    /// was cancelled.
+    private static let entriesBetweenCancellationChecks = 1_024
 
     /// What `entry`, a ComicInfo.xml, says, or nil when it is too large or
     /// cannot be read: it is only a description, so a book never fails for
