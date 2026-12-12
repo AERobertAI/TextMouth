@@ -1,6 +1,7 @@
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// A Kindle book's page file (`.apnx`, DR13), made in each test as the format's public
@@ -304,6 +305,21 @@ final class KindlePageFileTests: XCTestCase {
         let notes = try writeMOBI([3], named: "Notes.txt")
         XCTAssertEqual(KindlePageFile.droppingPageFilesChosenWithTheirBooks([pageFile, book, alone, notes]), [book, alone, notes])
         XCTAssertEqual(KindlePageFile.droppingPageFilesChosenWithTheirBooks([book, notes]), [book, notes])
+    }
+
+    /// A page file its book finds by a spelling that matches the chosen file's name only when the
+    /// two are case-folded (a capital sigma for a final one), as a disk that ignores case finds
+    /// it, is no book of its own either: the book keeps it, so refusing it as well would be
+    /// wrong. The lookup's answer is given, so no disk decides.
+    func testAPageFileFoundUnderAFoldedSpellingIsNoBookOfItsOwn() {
+        let book = URL(fileURLWithPath: "/Users/reader/Books/Οδος.azw3")
+        let chosen = URL(fileURLWithPath: "/Users/reader/Books/ΟΔΟΣ.APNX")
+        // A disk that ignores case answers the spelling looked for (CompanionFiles.file(beside:withExtension:)).
+        let found = book.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension)
+        let kept = CompanionFiles.droppingCompanionsChosenWithTheirFiles(
+            [book, chosen], isCompanion: { $0.pathExtension.lowercased() == KindlePageFile.fileExtension },
+            companionOf: { $0 == book ? found : nil })
+        XCTAssertEqual(kept, [book])
     }
 
     func testThePageFileIsOfferedInTheFilePickers() {
