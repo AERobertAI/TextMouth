@@ -33,11 +33,13 @@ final class PhoneLibrarySearchTests: XCTestCase {
     ]
 
     /// What the model was heard to say, in order.
+    @MainActor
     private final class Said {
         var words: [String] = []
     }
 
     /// What an opener was asked to do, in order.
+    @MainActor
     private final class Asked {
         /// The books it was asked to open.
         var opened: [UUID] = []
@@ -110,8 +112,8 @@ final class PhoneLibrarySearchTests: XCTestCase {
 
     /// The reader's text of the `index`th book, as a reader that opened it
     /// would search it: the same parse of the same content.md.
-    private func readerCorpus(ofBook index: Int) -> BookSearchCorpus {
-        let book = Self.books[index]
+    private func readerCorpus(ofBook index: Int) throws -> BookSearchCorpus {
+        let book = try XCTUnwrap(Self.books.dropFirst(index).first, "the fixture has no book \(index)")
         let content = MarkdownCacheService.parseMultiChapterMarkdown(book.markdown, bookTitle: book.title, bookAuthor: book.author)
         return BookSearchCorpus(
             chapterTexts: content.chapters.map(\.text),
@@ -310,22 +312,24 @@ final class PhoneLibrarySearchTests: XCTestCase {
         await search(world, for: "ferry")
         // The second book's only match, and the first book's last, in a later chapter.
         let rows = world.model.sections.flatMap(\.rows)
-        let last = try XCTUnwrap(rows.first { $0.book.id == world.books[0].id && $0.ordinal == 2 }, "no third match in the first book")
+        let book = try XCTUnwrap(world.books.first)
+        let last = try XCTUnwrap(rows.first { $0.book.id == book.id && $0.ordinal == 2 }, "no third match in the first book")
         XCTAssertEqual(last.match.chapterIndex, 1, "the fixture's last match is not in the second chapter")
 
         world.model.open(last)
 
-        XCTAssertEqual(world.asked.opened, [world.books[0].id])
+        XCTAssertEqual(world.asked.opened, [book.id])
         XCTAssertEqual(world.asked.shownReader, 1)
-        let request = try XCTUnwrap(world.requests.consume(for: world.books[0].id), "no request waits for the book's reader")
+        let request = try XCTUnwrap(world.requests.consume(for: book.id), "no request waits for the book's reader")
         XCTAssertEqual(request.query, "ferry")
         XCTAssertEqual(request.options, TextSearchOptions())
         XCTAssertEqual(request.chapterIndex, last.match.chapterIndex)
         XCTAssertEqual(request.characterOffset, last.match.characterOffset)
         XCTAssertEqual(request.matchedText, "ferry")
 
+        let corpus = try readerCorpus(ofBook: 0)
         let place = try XCTUnwrap(
-            LibrarySearchJumpPlace.atPlace(for: request, in: readerCorpus(ofBook: 0)),
+            LibrarySearchJumpPlace.atPlace(for: request, in: corpus),
             "the reader's text does not hold the match at the place the result names"
         )
         XCTAssertEqual(place.chapterIndex, 1)
@@ -385,7 +389,7 @@ final class PhoneLibrarySearchTests: XCTestCase {
         XCTAssertEqual(Set(controls).count, controls.count, "Two controls share a name")
         XCTAssertTrue(Set(controls).isDisjoint(with: rows), "A control shares a row's ID")
         XCTAssertEqual(
-            controls.filter(PhoneLibrarySearchElement.goesWhenTheSearchEnds),
+            controls.filter { PhoneLibrarySearchElement.goesWhenTheSearchEnds($0) },
             [PhoneLibrarySearchElement.progress, PhoneLibrarySearchElement.stop]
         )
         XCTAssertFalse(PhoneLibrarySearchElement.goesWhenTheSearchEnds(nil))
@@ -434,13 +438,14 @@ final class PhoneLibrarySearchTests: XCTestCase {
         XCTAssertEqual(cut.moreLabel, "Show all 25 matches in Long Book")
         XCTAssertEqual(PhoneLibrarySearchRows.ids(in: [cut]).last, cut.showAllRowID)
         XCTAssertEqual(PhoneLibrarySearchRows.ids(in: [cut]).count, 21)
-        XCTAssertEqual(LibrarySearchRotorEntry.books(in: [cut]).map(\.id), [cut.rows[0].id])
+        XCTAssertEqual(LibrarySearchRotorEntry.books(in: [cut]).map(\.id), cut.rows.prefix(1).map(\.id))
 
         group.showsAll = true
         let whole = LibrarySearchSection(group: group, rows: rows(25), more: .nothing)
-        XCTAssertEqual(PhoneLibrarySearchRows.rowAfterShowAll(in: whole, shownBefore: 20), whole.rows[20].id)
-        XCTAssertEqual(PhoneLibrarySearchRows.rowAfterShowAll(in: whole, shownBefore: 25), whole.rows[24].id, "nothing added: the last match")
-        XCTAssertEqual(PhoneLibrarySearchRows.rowAfterShowAll(in: whole, shownBefore: -3), whole.rows[0].id)
+        XCTAssertEqual(whole.rows.count, 25)
+        XCTAssertEqual(PhoneLibrarySearchRows.rowAfterShowAll(in: whole, shownBefore: 20), whole.rows.dropFirst(20).first?.id)
+        XCTAssertEqual(PhoneLibrarySearchRows.rowAfterShowAll(in: whole, shownBefore: 25), whole.rows.last?.id, "nothing added: the last match")
+        XCTAssertEqual(PhoneLibrarySearchRows.rowAfterShowAll(in: whole, shownBefore: -3), whole.rows.first?.id)
         let empty = LibrarySearchSection(group: group, rows: [], more: .showAll)
         XCTAssertNil(PhoneLibrarySearchRows.rowAfterShowAll(in: empty, shownBefore: 20))
         // A book that lists no match is reached by its Show All row.

@@ -66,7 +66,7 @@ final class PhoneLibrarySearchMemoryTests: XCTestCase {
         var lines: [String] = []
 
         // Nothing is prepared: the search parses every book and keeps its text.
-        let first = try measure("preparing", query: "window", options: TextSearchOptions(), in: library, lines: &lines)
+        let first = try measureSearch("preparing", query: "window", options: TextSearchOptions(), in: library, lines: &lines)
         XCTAssertEqual(first.tally.booksPrepared, bookCount, "The first search did not prepare every book")
         XCTAssertEqual(first.tally.booksSearched, bookCount)
         XCTAssertEqual(first.tally.booksWithMatches, bookCount, "Every generated book holds the word")
@@ -76,15 +76,15 @@ final class PhoneLibrarySearchMemoryTests: XCTestCase {
         )
 
         // The same search from the store, then the Mac's other options.
-        let again = try measure("prepared", query: "window", options: TextSearchOptions(), in: library, lines: &lines)
+        let again = try measureSearch("prepared", query: "window", options: TextSearchOptions(), in: library, lines: &lines)
         XCTAssertEqual(again.tally.booksPrepared, 0, "A second search prepared books again")
         XCTAssertEqual(again.tally.matches, first.tally.matches, "The store's texts found other matches than the parse")
-        let matchCase = try measure(
+        let matchCase = try measureSearch(
             "match-case", query: "Window", options: TextSearchOptions(matchCase: true, isRegularExpression: false), in: library, lines: &lines
         )
         XCTAssertLessThan(matchCase.tally.matches, first.tally.matches, "Match Case kept every match")
         XCTAssertGreaterThan(matchCase.tally.matches, 0, "Match Case found no capital Window")
-        let regex = try measure(
+        let regex = try measureSearch(
             "regex", query: "wind(ow|lass)", options: TextSearchOptions(matchCase: false, isRegularExpression: true), in: library, lines: &lines
         )
         XCTAssertGreaterThanOrEqual(regex.tally.matches, first.tally.matches)
@@ -107,11 +107,11 @@ final class PhoneLibrarySearchMemoryTests: XCTestCase {
 
     /// Searches `library` for `query` with the app's limits, through the
     /// engine, and writes the search's line to the log and to `lines`.
-    private func measure(
+    private func measureSearch(
         _ name: String,
         query: String,
         options: TextSearchOptions,
-        in library: Library,
+        in library: GeneratedLibrary,
         lines: inout [String]
     ) throws -> Measured {
         // What the fixture and earlier searches left free goes back to the
@@ -143,7 +143,7 @@ final class PhoneLibrarySearchMemoryTests: XCTestCase {
 
     /// The generated library: its books, the store their search texts are
     /// kept in, and how much text was written.
-    private struct Library {
+    private struct GeneratedLibrary {
         let books: [LibrarySearchBook]
         let store: LibrarySearchTextStore
         let textBytes: Int
@@ -152,7 +152,7 @@ final class PhoneLibrarySearchMemoryTests: XCTestCase {
     /// Writes `bookCount` books as packages in a sandbox folder, the last of
     /// them the large one, each a content.md of chapters of generated prose,
     /// with an empty store beside them.
-    private func makeLibrary() throws -> Library {
+    private func makeLibrary() throws -> GeneratedLibrary {
         let folder = try makeSandboxDirectory("PhoneLibrarySearchMemory")
         var books: [LibrarySearchBook] = []
         var textBytes = 0
@@ -168,7 +168,7 @@ final class PhoneLibrarySearchMemoryTests: XCTestCase {
                 id: UUID(), title: "Generated Book \(index)", author: "Test", contentURL: content, packageURL: package, isAudiobook: false
             ))
         }
-        return Library(
+        return GeneratedLibrary(
             books: books,
             store: LibrarySearchTextStore(folder: folder.appendingPathComponent("Store", isDirectory: true)),
             textBytes: textBytes
