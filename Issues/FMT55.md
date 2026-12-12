@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: iphone
-assignee:
+assignee: fmt55
 created: 2026-11-17
-updated: 2026-11-17
+updated: 2026-12-12
 found-by: phoneffmpeg
-branch:
+branch: feature/fmt55-iphone-convert
 merged:
 reason:
 related: FMT54
