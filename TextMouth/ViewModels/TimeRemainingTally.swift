@@ -17,10 +17,9 @@ import Foundation
 ///
 /// What is kept is good for the same array of books and the same speeds (the
 /// speech rate, and the speed an audiobook without one of its own plays at,
-/// FU33). The
-/// array is told by its storage, which the tally holds on to so that it is
-/// never another array's: a library change makes a list anew, with new
-/// storage, and the next addition is made afresh.
+/// FU33). The array is told by its storage, which the tally holds on to so
+/// that it is never another array's: a library change makes a list anew,
+/// with new storage, and the next addition is made afresh.
 @MainActor
 final class TimeRemainingTally {
 
