@@ -45,7 +45,7 @@ The page marks a paragraph only while the book rests, since a mark that went wit
   With the settings as they start, VoiceOver is put on a paragraph far enough on that speech does not reach it, the book plays for 10 seconds, and VoiceOver is still on it and has said nothing new.
   Each paragraph's words are its text.
 - `testThePausedBooksParagraphIsMarkedAndThePlayingBooksIsNot` (the pause test): the book is twenty one-line paragraphs, each begun by its mark.
-  After a second of play the test presses Pause as a VoiceOver user does, a tap and then, unless the tap pressed it, a double tap, waiting for the button's new name (`pressUnderVoiceOver`), and listens 3 seconds to what VoiceOver says by itself.
+  With the book playing, a second after VoiceOver is on, the test presses Pause as a VoiceOver user does, a tap and then, unless the tap pressed it, a double tap, waiting for the button's new name (`pressUnderVoiceOver`), and listens 3 seconds to what VoiceOver says by itself.
   It walks VoiceOver back to the first paragraph, and asserts that VoiceOver heard the mark, by itself or on a paragraph, and read at most one paragraph as the current location.
   It then presses Play and asserts that from the press on VoiceOver says no "Current location", and nothing at all in 10 seconds on the Play / Pause button.
   Run 48932039809 (iPhone 17, iOS 27.2) passed: VoiceOver said "Current location" once by itself within half a second of Pause, on the button, on none of the 20 paragraphs, and nothing as the mark went at Play.
