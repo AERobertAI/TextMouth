@@ -326,7 +326,15 @@ final class FormattedTextAlignmentTests: XCTestCase {
             XCTAssertTrue(sheet.contains("::highlight(tm-word)"))
             XCTAssertFalse(sheet.contains("url("), "the style sheet loads nothing")
         }
-        XCTAssertFalse(styled.contains("color-scheme"))
+        // Only the plain look sets the `color-scheme` property, giving the
+        // page the system's colors; with the book's style the book's colors
+        // stand. The highlight rules' `prefers-color-scheme` query, in both
+        // sheets, sets nothing, so it is left out of the search.
+        let setsColorScheme = { (sheet: String) in
+            sheet.replacingOccurrences(of: "prefers-color-scheme", with: "").contains("color-scheme")
+        }
+        XCTAssertFalse(setsColorScheme(styled))
+        XCTAssertTrue(setsColorScheme(plain))
         XCTAssertTrue(plain.contains("color-scheme:light dark"))
         // The page TextMouth writes keeps its highlights too.
         XCTAssertTrue(FormattedTextScript.styleSheet.contains("::highlight(tm-sentence)"))
