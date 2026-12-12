@@ -4,6 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 Part of version 0.4.2.
+The iPhone's Export sheet has no Convert transcript to row yet (see [Exporting on the iPhone](exporting-on-iphone.md)).
 
 ## The Convert transcript to pop-up
 <!-- id: export-convert-transcript-pop-up; keys: Convert transcript to, Transcript checkbox; src: TextMouth/Models/BookExportWording+App.swift, TextMouth/Views/Export/BookExportSheet.swift -->
