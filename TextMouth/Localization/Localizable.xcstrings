@@ -569629,6 +569629,630 @@
         }
       }
     },
+    "phoneSettings.speechModelDownloadHint" : {
+      "comment" : "VoiceOver hint of the button in iPhone Settings that downloads a language's speech model. iOS is Apple's system name; keep it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ينزّل نموذج الكلام من Apple، ويحتفظ به iOS ويشاركه. لا يُنزَّل شيء آخر، ولا يغادر صوت الكتاب هذا الـ iPhone أبدًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apple থেকে স্পিচ মডেল ডাউনলোড করে, যা iOS রাখে ও শেয়ার করে। আর কিছু ডাউনলোড হয় না, এবং বইয়ের অডিও কখনো এই iPhone ছেড়ে যায় না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lädt das Sprachmodell von Apple herunter, das iOS verwaltet und gemeinsam nutzt. Es wird nichts anderes geladen, und das Audio des Buchs verlässt dieses iPhone nie."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads the speech model from Apple, kept and shared by iOS. Nothing else is downloaded, and the book's audio never leaves this iPhone."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Descarga de Apple el modelo de voz, que iOS conserva y comparte. No se descarga nada más, y el audio del libro nunca sale de este iPhone."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مدل گفتار را از Apple بارگیری می‌کند که iOS آن را نگه می‌دارد و به اشتراک می‌گذارد. چیز دیگری بارگیری نمی‌شود و صدای کتاب هرگز از این iPhone بیرون نمی‌رود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Télécharge le modèle vocal depuis Apple, conservé et partagé par iOS. Rien d’autre n’est téléchargé, et l’audio du livre ne quitte jamais cet iPhone."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מוריד את מודל הדיבור מ-Apple, שנשמר ומשותף על ידי iOS. לא מתבצעת שום הורדה אחרת, והשמע של הספר לעולם לא עוזב את ה-iPhone הזה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apple से स्पीच मॉडल डाउनलोड करता है, जिसे iOS रखता और साझा करता है। और कुछ भी डाउनलोड नहीं होता, और पुस्तक का ऑडियो इस iPhone से बाहर कभी नहीं जाता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengunduh model ucapan dari Apple, yang disimpan dan dibagikan oleh iOS. Tidak ada hal lain yang diunduh, dan audio buku tidak pernah meninggalkan iPhone ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scarica il modello vocale da Apple, conservato e condiviso da iOS. Non viene scaricato altro e l’audio del libro non lascia mai questo iPhone."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apple の音声モデルをダウンロードします。モデルは iOS が保管して共有します。それ以外はダウンロードされず、ブックのオーディオがこの iPhone の外に出ることはありません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apple 서버에서 음성 모델을 다운로드하며, iOS가 보관하고 공유합니다. 그 밖의 항목은 다운로드하지 않으며, 책의 오디오는 이 iPhone 밖으로 나가지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Downloadt het spraakmodel van Apple, dat door iOS wordt bewaard en gedeeld. Er wordt niets anders gedownload en de audio van het boek verlaat deze iPhone nooit."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pobiera model mowy od Apple, przechowywany i udostępniany przez iOS. Nic więcej nie jest pobierane, a dźwięk książki nigdy nie opuszcza tego iPhone’a."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Baixa da Apple o modelo de fala, que é guardado e compartilhado pelo iOS. Nada mais é baixado, e o áudio do livro nunca sai deste iPhone."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Загружает модель распознавания речи от Apple, которую хранит и совместно использует iOS. Больше ничего не загружается, а аудио книги никогда не покидает этот iPhone."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hämtar talmodellen från Apple, som sparas och delas av iOS. Inget annat hämtas, och bokens ljud lämnar aldrig den här iPhone."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ดาวน์โหลดโมเดลเสียงพูดจาก Apple ซึ่ง iOS เก็บไว้และแชร์ ไม่มีการดาวน์โหลดอย่างอื่น และเสียงของหนังสือไม่เคยออกจาก iPhone เครื่องนี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konuşma modelini Apple'dan indirir; model iOS tarafından saklanır ve paylaşılır. Başka hiçbir şey indirilmez ve kitabın sesi bu iPhone'dan asla çıkmaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Завантажує мовну модель від Apple, яку зберігає та спільно використовує iOS. Більше нічого не завантажується, а аудіо книги ніколи не залишає цей iPhone."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسپیچ ماڈل Apple سے ڈاؤن لوڈ کرتا ہے، جسے iOS رکھتا اور شیئر کرتا ہے۔ اس کے سوا کچھ ڈاؤن لوڈ نہیں ہوتا، اور کتاب کا آڈیو اس iPhone سے باہر نہیں جاتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tải về mô hình giọng nói từ Apple, do iOS lưu giữ và dùng chung. Không có gì khác được tải về, và âm thanh của sách không bao giờ rời khỏi iPhone này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "从 Apple 下载语音模型，由 iOS 保存并共享。不会下载其他任何内容，图书的音频也绝不会离开这部 iPhone。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "從 Apple 下載語音模型，由 iOS 保存並共用。不會下載其他任何內容，書籍的音訊也不會離開這部 iPhone。"
+          }
+        }
+      }
+    },
+    "phoneSettings.speechModelDownloaded" : {
+      "comment" : "What VoiceOver hears in iPhone Settings when a language's speech model has finished downloading. %@ is the language's name, such as \"English\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تم تنزيل نموذج %@."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ মডেল ডাউনলোড হয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Sprachmodell für %@ ist heruntergeladen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The %@ model is downloaded."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El modelo de %@ está descargado."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مدل %@ بارگیری شد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le modèle %@ est téléchargé."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מודל %@ הורד."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ मॉडल डाउनलोड हो गया है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Model %@ telah diunduh."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il modello %@ è stato scaricato."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@のモデルをダウンロードしました。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 모델을 다운로드했습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het %@-model is gedownload."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Model %@ został pobrany."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O modelo de %@ foi baixado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Модель «%@» загружена."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Modellen för %@ har hämtats."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ดาวน์โหลดโมเดล %@ แล้ว"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ modeli indirildi."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Модель (%@) завантажено."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ماڈل ڈاؤن لوڈ ہو گیا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đã tải về mô hình %@."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 模型已下载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@模型已下載。"
+          }
+        }
+      }
+    },
+    "phoneSettings.speechModelFooter" : {
+      "comment" : "The caption at the end of the Transcription section in iPhone Settings. A talking book is an audiobook whose chapters are numbered placeholders such as \"Section 3\"; Download is the name of a button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يسمّي TextMouth الفصول المرقّمة في الكتاب الناطق من صوتها، باستخدام نموذج الكلام للغة الكتاب. لا يُنزَّل شيء إلا بعد الضغط على «تنزيل»."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth টকিং বুকের নম্বর দেওয়া অধ্যায়গুলোর নাম বইয়ের ভাষার স্পিচ মডেল দিয়ে সেগুলোর অডিও থেকে দেয়। “ডাউনলোড” চাপার আগে কিছুই ডাউনলোড হয় না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth benennt die nummerierten Kapitel eines Hörbuchs anhand ihres Audios mit dem Sprachmodell für die Sprache des Buchs. Es wird nichts heruntergeladen, bis Sie „Herunterladen“ drücken."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language. Nothing downloads until you press Download."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth da nombre a los capítulos numerados de un libro hablado a partir de su audio, con el modelo de voz del idioma del libro. No se descarga nada hasta que pulses Descargar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth فصل‌های شماره‌دار کتاب گویا را از روی صدایشان و با مدل گفتار زبان کتاب نام‌گذاری می‌کند. تا «بارگیری» را نزنید چیزی بارگیری نمی‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nomme les chapitres numérotés d’un livre audio à partir de leur audio, avec le modèle vocal de la langue du livre. Rien ne se télécharge tant que vous n’appuyez pas sur Télécharger."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth נותן שמות לפרקים הממוספרים של ספר מדובר לפי השמע שלהם, באמצעות מודל הדיבור של שפת הספר. שום דבר לא יורד עד שלוחצים על “הורד”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth टॉकिंग बुक के क्रमांकित अध्यायों के नाम उनके ऑडियो से, पुस्तक की भाषा के स्पीच मॉडल की मदद से रखता है। “डाउनलोड करें” दबाने तक कुछ भी डाउनलोड नहीं होता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth memberi nama bab bernomor pada buku audio dari audionya, dengan model ucapan untuk bahasa buku itu. Tidak ada yang diunduh sampai Anda menekan Unduh."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth assegna un nome ai capitoli numerati di un audiolibro a partire dal loro audio, con il modello vocale della lingua del libro. Non viene scaricato nulla finché non premi Scarica."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth は、トーキングブックの番号付きの章に、そのオーディオから、ブックの言語の音声モデルを使って名前を付けます。「ダウンロード」を押すまで、何もダウンロードされません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth는 책의 언어에 맞는 음성 모델로 오디오북의 번호가 매겨진 챕터에 오디오를 바탕으로 이름을 붙입니다. 다운로드를 누르기 전에는 아무것도 다운로드하지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth geeft de genummerde hoofdstukken van een luisterboek een naam op basis van hun audio, met het spraakmodel voor de taal van het boek. Er wordt niets gedownload voordat je op Download drukt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nadaje nazwy ponumerowanym rozdziałom książki mówionej na podstawie ich dźwięku, za pomocą modelu mowy dla języka książki. Nic nie jest pobierane, dopóki nie naciśniesz Pobierz."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth dá nome aos capítulos numerados de um audiolivro a partir do áudio deles, com o modelo de fala do idioma do livro. Nada é baixado até você tocar em Baixar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth называет пронумерованные главы аудиокниги по их звуку с помощью модели распознавания речи для языка книги. Ничего не загружается, пока вы не нажмёте «Загрузить»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth namnger de numrerade kapitlen i en ljudbok utifrån deras ljud, med talmodellen för bokens språk. Inget hämtas förrän du trycker på Hämta."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ตั้งชื่อบทที่มีหมายเลขของหนังสือเสียงจากเสียงของบทนั้น โดยใช้โมเดลเสียงพูดของภาษาในหนังสือ จะไม่มีการดาวน์โหลดใด ๆ จนกว่าคุณจะกด ดาวน์โหลด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth, bir sesli kitabın numaralı bölümlerini sesinden, kitabın diline ait konuşma modeliyle adlandırır. İndir’e basana kadar hiçbir şey indirilmez."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth називає пронумеровані розділи аудіокниги за їхнім звуком, використовуючи мовну модель для мови книги. Нічого не завантажується, доки ви не натиснете «Завантажити»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ٹاکنگ بک کے نمبر والے ابواب کے نام ان کے آڈیو سے، کتاب کی زبان کے اسپیچ ماڈل کی مدد سے رکھتا ہے۔ “ڈاؤن لوڈ کریں” دبانے تک کچھ ڈاؤن لوڈ نہیں ہوتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth đặt tên cho các chương được đánh số của sách nói từ âm thanh của chúng, bằng mô hình giọng nói của ngôn ngữ sách. Sẽ không có gì được tải về cho đến khi bạn nhấn Tải về."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 会根据有声书中带编号的章节的音频，用该书语言的语音模型为这些章节命名。在你按下“下载”之前，不会下载任何内容。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 會依據有聲書中有編號章節的音訊，使用該書語言的語音模型為這些章節命名。在你按下「下載」之前，不會下載任何內容。"
+          }
+        }
+      }
+    },
+    "phoneSettings.speechModelUnavailable" : {
+      "comment" : "Line of the Transcription section in iPhone Settings when this iPhone cannot run the speech model that names a talking book's chapters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يستطيع هذا الـ iPhone تشغيل نموذج الكلام الذي يستخدمه التفريغ."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ট্রান্সক্রিপশন যে স্পিচ মডেল ব্যবহার করে, এই iPhone তা চালাতে পারে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieses iPhone kann das Sprachmodell, das die Transkription verwendet, nicht ausführen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This iPhone can't run the speech model that transcription uses."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este iPhone no puede ejecutar el modelo de voz que usa la transcripción."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این iPhone نمی‌تواند مدل گفتاری را اجرا کند که رونویسی از آن استفاده می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cet iPhone ne peut pas exécuter le modèle vocal que la transcription utilise."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ה-iPhone הזה אינו יכול להריץ את מודל הדיבור שהתמלול משתמש בו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह iPhone उस स्पीच मॉडल को नहीं चला सकता जिसका ट्रांसक्रिप्शन उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone ini tidak dapat menjalankan model ucapan yang dipakai transkripsi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo iPhone non può eseguire il modello vocale usato dalla trascrizione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この iPhone では、文字起こしに使う音声モデルを実行できません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 iPhone에서는 대본 만들기에 사용하는 음성 모델을 실행할 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze iPhone kan het spraakmodel dat de transcribering gebruikt niet uitvoeren."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten iPhone nie może uruchomić modelu mowy używanego do transkrybowania."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este iPhone não consegue executar o modelo de fala usado na transcrição."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Этот iPhone не может запустить модель распознавания речи, которую использует расшифровка."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här iPhone kan inte köra talmodellen som transkriberingen använder."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone เครื่องนี้เรียกใช้โมเดลเสียงพูดที่การถอดเสียงใช้ไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu iPhone, yazıya dökmenin kullandığı konuşma modelini çalıştıramıyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цей iPhone не може запустити мовну модель, яку використовує транскрибування."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ iPhone وہ اسپیچ ماڈل نہیں چلا سکتا جو ٹرانسکرپشن استعمال کرتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone này không thể chạy mô hình giọng nói mà việc chép lời dùng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "这部 iPhone 无法运行转录所用的语音模型。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這部 iPhone 無法執行語音轉文字所使用的語音模型。"
+          }
+        }
+      }
+    },
     "phoneSettings.statisticsSection" : {
       "comment" : "Heading of the iPhone Settings section that holds the row for Reading Statistics.",
       "extractionState" : "manual",
@@ -569937,6 +570561,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "文字書的導覽單位"
+          }
+        }
+      }
+    },
+    "phoneSettings.transcriptionLanguageHint" : {
+      "comment" : "Hint of the Transcription language row in iPhone Settings, which opens the list of languages. \"needs download\" is the status word a language shows when its speech model is not on this iPhone; Download is the name of a button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يحدّد لغة نموذج الكلام. اللغة التي يحمل نموذجها الوصف “يحتاج إلى تنزيل” لا تُنزَّل إلا عند الضغط على «تنزيل»."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "স্পিচ মডেলের ভাষা ঠিক করে। “ডাউনলোড দরকার” চিহ্নিত ভাষা শুধু আপনি “ডাউনলোড” চাপলেই ডাউনলোড হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Legt die Sprache des Sprachmodells fest. Eine als „Download nötig“ markierte Sprache wird erst heruntergeladen, wenn Sie „Herunterladen“ drücken."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sets the language of the speech model. A language marked needs download downloads only when you press Download."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Define el idioma del modelo de voz. Si un idioma indica que necesita descarga, solo se descarga cuando pulsas Descargar."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "زبان مدل گفتار را تنظیم می‌کند. زبانی که با «نیازمند بارگیری» مشخص شده است فقط وقتی «بارگیری» را بزنید بارگیری می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Définit la langue du modèle vocal. Une langue marquée « téléchargement requis » ne se télécharge que lorsque vous appuyez sur Télécharger."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובע את שפת מודל הדיבור. שפה המסומנת “נדרשת הורדה” יורדת רק כשלוחצים על “הורד”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "स्पीच मॉडल की भाषा सेट करता है। जिस भाषा पर “डाउनलोड आवश्यक” लिखा हो, वह केवल तब डाउनलोड होती है जब आप “डाउनलोड करें” दबाते हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengatur bahasa model ucapan. Bahasa yang ditandai “perlu diunduh” baru diunduh saat Anda menekan Unduh."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Imposta la lingua del modello vocale. Una lingua contrassegnata come “da scaricare” si scarica solo quando premi Scarica."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "音声モデルの言語を設定します。「ダウンロードが必要」と表示された言語は、「ダウンロード」を押したときにだけダウンロードされます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "음성 모델의 언어를 설정합니다. 다운로드 필요로 표시된 언어는 다운로드를 누를 때만 다운로드됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Stelt de taal van het spraakmodel in. Een taal met de status download nodig wordt pas gedownload als je op Download drukt."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ustawia język modelu mowy. Język oznaczony jako „wymaga pobrania” jest pobierany dopiero po naciśnięciu Pobierz."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Define o idioma do modelo de fala. Um idioma marcado como “precisa ser baixado” só é baixado quando você toca em Baixar."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Задаёт язык модели распознавания речи. Язык со статусом «нужна загрузка» загружается, только когда вы нажмёте «Загрузить»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Anger språket för talmodellen. Ett språk som är märkt ”behöver hämtas” hämtas först när du trycker på Hämta."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ตั้งภาษาของโมเดลเสียงพูด ภาษาที่ระบุว่า “ต้องดาวน์โหลด” จะดาวน์โหลดก็ต่อเมื่อคุณกด ดาวน์โหลด"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Konuşma modelinin dilini ayarlar. İndirme gerekli olarak işaretli bir dil yalnızca İndir’e bastığınızda indirilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Задає мову мовної моделі. Мова з позначкою «потрібне завантаження» завантажується лише після натискання «Завантажити»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسپیچ ماڈل کی زبان منتخب کرتا ہے۔ جس زبان پر “ڈاؤن لوڈ درکار ہے” لکھا ہو وہ صرف تب ڈاؤن لوڈ ہوتی ہے جب آپ “ڈاؤن لوڈ کریں” دباتے ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đặt ngôn ngữ của mô hình giọng nói. Ngôn ngữ có ghi chú “cần tải về” chỉ được tải về khi bạn nhấn Tải về."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "设置语音模型的语言。标有“需要下载”的语言只有在你按下“下载”后才会下载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "設定語音模型的語言。標示為「需要下載」的語言，只有在你按下「下載」後才會下載。"
           }
         }
       }

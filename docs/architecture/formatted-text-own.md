@@ -30,7 +30,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   An HTML book's charset is its record's.
 
 ## Each chapter's document
-<!-- id: formatted-text-own-map; keys: FormattedDocumentMapCache, Formatted Documents, document(forChapter:of:), chapterIndex(forDocument:of:), cache key, DAISY pairing, first look; src: TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift; status: incomplete; issues: FR78 -->
+<!-- id: formatted-text-own-map; keys: FormattedDocumentMapCache, Formatted Documents, document(forChapter:of:), chapterIndex(forDocument:of:), cache key, DAISY pairing, first look; src: TextMouth/Services/FormattedText/FormattedBookSource.swift, TextMouth/Base/MachineLocalPaths.swift, TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift; status: incomplete; issues: FU55 -->
 
 `FormattedBookFiles.document(forChapter:of:)` gives a chapter's document, for a book the reader holds as that many chapters; the map is found once and kept by the actor.
 - An EPUB: its reading order's documents, as the import reads them (`EPUBParser.prepareBook`), since only that read tells which documents held no text and made no chapter.
@@ -72,7 +72,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#a-books-ow
   The iPhone's view, see-through for TextMouth's pages so the box behind shows, is opaque for such a page, so WebKit paints the page's own background; the Mac's view is always opaque.
 
 ## Lining the words up
-<!-- id: formatted-text-own-alignment; keys: FormattedTextAlignment, chapterFloor, spanFloor, isGood, chapterScore, spanScore, FineWords, PatienceDiff; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedBookSourceTests.swift; status: incomplete; issues: FR78 -->
+<!-- id: formatted-text-own-alignment; keys: FormattedTextAlignment, chapterFloor, spanFloor, isGood, chapterScore, spanScore, FineWords, PatienceDiff; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedBookSourceTests.swift; status: incomplete; issues: FU55 -->
 
 - `prepare` collects each text node of the body that holds a letter or a digit, outside `script`, `style`, `noscript`, `template`, `title`, `desc`, and MathML's annotations, with its block: the nearest element around it not laid out inline.
 - `FormattedTextAlignment.pageText(of:)` joins the nodes with a line feed between nodes of different blocks, which the script counts the same way; a word that a document splits between two elements of one block, as a raised first letter, stays one word.
@@ -98,7 +98,7 @@ The book's style never hides a word that is read aloud.
 - An element the book hides from assistive technology alone (`aria-hidden`) is left as it is: its words are painted, and VoiceOver does not read them.
 
 ## Documents several chapters share
-<!-- id: formatted-text-own-shared; keys: isShared, trims, data-tm-outside, align(chapter:of:page:), readings(of:shown:), hideOthers, shared document; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift; status: incomplete; issues: FR78 -->
+<!-- id: formatted-text-own-shared; keys: isShared, trims, data-tm-outside, align(chapter:of:page:), readings(of:shown:), hideOthers, shared document; src: TextMouth/Services/FormattedText/FormattedTextAlignment.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift; status: incomplete; issues: FU55 -->
 
 A DAISY 2.02 book with one content document, and an HTML book or a web archive held as several chapters, have one document for every chapter (`Document.isShared`).
 - Every chapter's words line up with the document at once, end to end, and the shown chapter's result is kept (`align(chapter:of:page:)`, with each chapter's text from `readings(of:shown:)`).
