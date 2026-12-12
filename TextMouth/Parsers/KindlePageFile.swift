@@ -1,0 +1,237 @@
+import Foundation
+import TextMouthBase
+
+/// A Kindle book's printed page numbers, from the `.apnx` file the Kindle keeps beside the book
+/// (DR13): where in the book's text each page of the printed edition begins, and the page's label
+/// ("iv", "12").
+///
+/// Read from two public descriptions of the format, and from no other reader's code:
+/// - the MobileRead wiki's "APNX" page: the page positions are four-byte big-endian numbers in
+///   increasing order, each the place a new page begins; the page map is a list of
+///   `(entry, scheme, values)` tuples, the scheme `a` (arabic) or `r` (roman) with the first
+///   page's number, or `c` with the pages' names separated by `|`; and the same page's table of
+///   kindlegen's PAGE record, which gives the page header's fields (a 1, the page map's length,
+///   the number of entries, and the bits of each entry, 32 or 16) and says the positions count
+///   bytes of the assembled text;
+/// - the "APNX" page of docs.fileformat.com: the file starts with the mark 0x00010001, then where
+///   the page header starts and the length of the content header, a JSON object.
+///
+/// The layout, every number big-endian:
+/// - at 0, the mark; at 4, where the page header starts; at 8, the content header's length; at
+///   12, the content header, whose `format` says which text the positions count bytes of
+///   (`MOBI_8`, a KF8 book's joined markup; `MOBI_7`, or none, a MOBI 6 book's text);
+/// - the page header: a two-byte 1, the length of its JSON, the number of entries, the bits of
+///   each entry, then its JSON, whose `pageMap` labels the entries, then the entries. Entries the
+///   map labels nothing (those before its first tuple, which hold 0) are no pages.
+///
+/// Every offset and count is held to the file's length, and a file that breaks any rule gives no
+/// pages, never a trap: the pages are a help, and the book reads the same without them.
+package struct KindlePageFile: Equatable, Sendable {
+
+    /// Which text of a Kindle book the positions count bytes of.
+    package enum Text: Equatable, Sendable {
+        /// The decompressed text of a MOBI 6 book (or of a hybrid's MOBI 6 half), as `filepos` counts.
+        case mobi6
+        /// The markup of a KF8 book (or of a hybrid's KF8 half) with every document's fragments
+        /// put back into its skeleton.
+        case kf8
+    }
+
+    /// One printed page.
+    package struct Page: Equatable, Sendable {
+        /// The byte of the text (`Text`) the page begins at.
+        package var position: Int
+        /// The page's label as the page map gives it; empty for a page the map names no label for,
+        /// which then takes its number among the pages (`MarkdownPageMarker`).
+        package var label: String
+    }
+
+    /// Which text the pages' positions count bytes of.
+    package var text: Text
+    /// The pages, in the file's order, which is the order of their positions.
+    package var pages: [Page]
+
+    /// The extension of a page file.
+    package static let fileExtension = "apnx" // l10n: no (a file extension)
+
+    /// The most bytes of a page file that are read: 4 MB. A file of 65,535 four-byte entries
+    /// (the most its two-byte count can name) and its two headers takes well under one.
+    package static let maximumFileBytes = 4 * 1024 * 1024
+
+    /// The mark the file starts with, 0x00010001.
+    private static let formatMark = 0x0001_0001
+
+    /// Where the content header starts: after the mark, the page header's place, and the content
+    /// header's length, four bytes each.
+    private static let contentHeaderStart = 12
+
+    /// The bytes of the page header before its JSON: four two-byte numbers.
+    private static let pageHeaderFixedLength = 8
+
+    // MARK: Reading
+
+    /// Reads the page file in `bytes`; nil for one that breaks any rule of the format: a wrong
+    /// mark, an offset or a length outside the file, a header that is not a JSON object, a text
+    /// it names that is not a Kindle book's, an entry width other than 16 or 32 bits, positions
+    /// that go backwards, or a page map that does not read.
+    package init?(bytes: [UInt8]) {
+        guard bytes.count <= Self.maximumFileBytes,
+              Self.number(in: bytes, at: 0, width: 4) == Self.formatMark,
+              let pageHeaderStart = Self.number(in: bytes, at: 4, width: 4),
+              let contentLength = Self.number(in: bytes, at: 8, width: 4),
+              let content = Self.slice(of: bytes, at: Self.contentHeaderStart, count: contentLength),
+              let text = Self.text(namedBy: content),
+              let mapLength = Self.number(in: bytes, at: pageHeaderStart + 2, width: 2),
+              let entryCount = Self.number(in: bytes, at: pageHeaderStart + 4, width: 2),
+              let entryBits = Self.number(in: bytes, at: pageHeaderStart + 6, width: 2),
+              entryBits == 16 || entryBits == 32,
+              let header = Self.slice(of: bytes, at: pageHeaderStart + Self.pageHeaderFixedLength, count: mapLength),
+              let map = Self.jsonObject(header)?["pageMap"] as? String, // l10n: no (a key of the file format)
+              let labels = Self.labels(fromPageMap: map, entryCount: entryCount)
+        else { return nil }
+        let width = entryBits / 8
+        let entriesStart = pageHeaderStart + Self.pageHeaderFixedLength + mapLength
+        guard Self.slice(of: bytes, at: entriesStart, count: entryCount * width) != nil else { return nil }
+        var pages: [Page] = []
+        var previous = 0
+        for entry in 0..<entryCount {
+            // In range: the slice above holds every entry.
+            guard let position = Self.number(in: bytes, at: entriesStart + entry * width, width: width) else { return nil }
+            // The positions go up the file, page by page; one that goes back is a damaged file.
+            guard position >= previous else { return nil }
+            previous = position
+            if let label = labels[entry] { pages.append(Page(position: position, label: label)) }
+        }
+        self.text = text
+        self.pages = pages
+    }
+
+    /// The pages of the page file beside the Kindle book at `book` (`companion(of:)`), or nil
+    /// when there is none, it cannot be read, or it breaks a rule of the format. Never throws: a
+    /// book reads the same without its pages.
+    package static func beside(_ book: URL) -> KindlePageFile? {
+        guard let file = companion(of: book),
+              let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
+              size > 0, size <= maximumFileBytes,
+              let data = try? Data(contentsOf: file) else { return nil }
+        return KindlePageFile(bytes: [UInt8](data))
+    }
+
+    /// The page file beside the book at `book`: the regular file in its folder with its name and
+    /// the extension `apnx` (or `APNX`, as a disk that tells case apart may hold it), on this
+    /// device and not only in the cloud; nil when there is none. Found by the names alone; a
+    /// symbolic link is followed to what it points to.
+    package static func companion(of book: URL) -> URL? {
+        guard book.pathExtension.lowercased() != fileExtension else { return nil }
+        let stem = book.deletingPathExtension()
+        for ending in [fileExtension, fileExtension.uppercased()] {
+            let beside = stem.appendingPathExtension(ending)
+            var isFolder: ObjCBool = false
+            if FileManager.default.fileExists(atPath: beside.path, isDirectory: &isFolder), !isFolder.boolValue,
+               !DatalessFiles.isDataless(beside) {
+                return beside
+            }
+        }
+        return nil
+    }
+
+    // MARK: Pages in the Reading Text
+
+    /// The pages as the targets the converter writes page markers at (`HTMLPageTargets`), each
+    /// at the anchor id `anchorIDs` gives it (one for each page, in order; nil for a page that
+    /// lands in no document). The first page at an anchor names it. The page file is the book's
+    /// page list, so the book's own page-break elements are not pages, as with an EPUB's list.
+    package func pageTargets(anchorIDs: [String?]) -> HTMLPageTargets {
+        var markers: [String: MarkdownPageMarker] = [:]
+        var sourceLabels: [String: String] = [:]
+        for (index, (page, id)) in zip(pages, anchorIDs).enumerated() {
+            guard let id, markers[id] == nil else { continue }
+            markers[id] = MarkdownPageMarker(label: page.label, ordinal: index + 1)
+            if !page.label.isEmpty { sourceLabels[id] = page.label }
+        }
+        return HTMLPageTargets(markers: markers, sourceLabels: sourceLabels, pageBreaksArePages: false)
+    }
+
+    // MARK: The Page Map
+
+    /// The label of each of the `entryCount` entries, by its index from 0, from the page map
+    /// `map`, such as "(1,r,1),(7,a,1),(20,c,A-1|A-2)": each tuple labels the entries from its
+    /// own (counted from 1) to the one before the next tuple's. An entry before the first tuple
+    /// is labeled nil, no page; an entry of a `c` tuple past its names is labeled "". Nil for a
+    /// map that does not read: a tuple that is not three values, an entry number that does not
+    /// go up, an unknown scheme, or a start that is not a number.
+    static func labels(fromPageMap map: String, entryCount: Int) -> [String?]? {
+        var tuples: [(entry: Int, scheme: Substring, values: Substring)] = []
+        var rest = Substring(map)
+        while let open = rest.firstIndex(of: "(") { // l10n: no (the page map's syntax)
+            guard let close = rest[open...].firstIndex(of: ")") else { return nil } // l10n: no (the page map's syntax)
+            let fields = rest[rest.index(after: open)..<close]
+                .split(separator: ",", maxSplits: 2, omittingEmptySubsequences: false) // l10n: no (the page map's syntax)
+            guard fields.count == 3, let entry = Int(fields[0].trimmingCharacters(in: .whitespaces)), entry >= 1,
+                  entry > (tuples.last?.entry ?? 0) else { return nil }
+            tuples.append((entry, fields[1], fields[2]))
+            rest = rest[rest.index(after: close)...]
+        }
+        var labels = [String?](repeating: nil, count: entryCount)
+        for (index, tuple) in tuples.enumerated() {
+            let first = tuple.entry - 1
+            let end = min(index + 1 < tuples.count ? tuples[index + 1].entry - 1 : entryCount, entryCount)
+            guard first < end else { continue }
+            let scheme = tuple.scheme.trimmingCharacters(in: .whitespaces)
+            switch scheme {
+            case "a", "r": // l10n: no (the page map's schemes: arabic and roman)
+                guard let start = Int(tuple.values.trimmingCharacters(in: .whitespaces)) else { return nil }
+                let isRoman = scheme == "r" // l10n: no (the page map's roman scheme)
+                for entry in first..<end {
+                    let number = start + (entry - first)
+                    // A printed book numbers its front matter in small roman numerals; a number
+                    // roman numerals do not write is written in figures.
+                    let roman = isRoman ? MarkdownPageMarker.romanNumeral(number)?.lowercased() : nil
+                    labels[entry] = roman ?? String(number)
+                }
+            case "c": // l10n: no (the page map's scheme of named pages)
+                let names = tuple.values.split(separator: "|", omittingEmptySubsequences: false) // l10n: no (the page map's name separator)
+                for entry in first..<end {
+                    let place = entry - first
+                    labels[entry] = place < names.count ? String(names[place]) : ""
+                }
+            default:
+                return nil
+            }
+        }
+        return labels
+    }
+
+    // MARK: Fields
+
+    /// Which text the content header `content` says the positions count bytes of: a KF8 book's
+    /// for the format `MOBI_8`, a MOBI 6 book's for `MOBI_7` or no format; nil for a header
+    /// that is not a JSON object, or that names another format.
+    private static func text(namedBy content: ArraySlice<UInt8>) -> Text? {
+        guard let header = jsonObject(content) else { return nil }
+        switch header["format"] as? String { // l10n: no (a key of the file format)
+        case nil, "MOBI_7": return .mobi6 // l10n: no (a value of the file format)
+        case "MOBI_8": return .kf8 // l10n: no (a value of the file format)
+        default: return nil
+        }
+    }
+
+    /// The JSON object `bytes` hold, or nil when they hold anything else.
+    private static func jsonObject(_ bytes: ArraySlice<UInt8>) -> [String: Any]? {
+        (try? JSONSerialization.jsonObject(with: Data(bytes))) as? [String: Any]
+    }
+
+    /// The `count` bytes of `bytes` from `start`, or nil when any of them lies outside it. No
+    /// sum of the file's values is made before both are checked against its length, so none
+    /// can overflow.
+    private static func slice(of bytes: [UInt8], at start: Int, count: Int) -> ArraySlice<UInt8>? {
+        guard start >= 0, count >= 0, start <= bytes.count, count <= bytes.count - start else { return nil }
+        return bytes[start..<(start + count)]
+    }
+
+    /// The big-endian number of `width` bytes at `start` in `bytes`, or nil when it reaches past the end.
+    private static func number(in bytes: [UInt8], at start: Int, width: Int) -> Int? {
+        guard let field = slice(of: bytes, at: start, count: width) else { return nil }
+        return field.reduce(0) { $0 << 8 | Int($1) }
+    }
+}

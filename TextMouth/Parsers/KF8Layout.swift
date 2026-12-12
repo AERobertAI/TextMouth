@@ -250,6 +250,13 @@ package struct KF8Layout {
     ///   part built so far, or a join that costs more than
     ///   `maximumJoiningSteps`.
     package func markup(of part: Part, in text: [UInt8], anchors: [Anchor]) throws -> [UInt8] {
+        Self.bytes(of: try pieces(of: part), in: text, anchors: anchors)
+    }
+
+    /// The ranges of the text that make the part `part`, in the order its markup reads them once
+    /// its fragments are put back (see `markup(of:in:anchors:)`, which writes their bytes).
+    /// - Throws: as `markup(of:in:anchors:)` does.
+    private func pieces(of part: Part) throws -> [Range<Int>] {
         // The pieces in order, and the length they make together.
         var pieces: [Range<Int>] = [part.skeleton]
         var length = part.skeleton.count
@@ -290,7 +297,44 @@ package struct KF8Layout {
             pieces.replaceSubrange(index...index, with: replacement)
             length += fragment.range.count
         }
-        return Self.bytes(of: pieces, in: text, anchors: anchors)
+        return pieces
+    }
+
+    /// The byte of the text that each of `positions` lands on once its part is joined, nil for
+    /// one that lies in no part. A position counts bytes of the book's markup with every part's
+    /// fragments put back (as a page file's do, `KindlePageFile.Text.kf8`): a part's joined
+    /// markup starts where its skeleton does, since a fragment's place counts from there, and is
+    /// as long as its skeleton and fragments together.
+    /// - Throws: as `markup(of:in:anchors:)` does, for a part that holds a position.
+    package func textPositions(ofJoined positions: [Int]) throws -> [Int?] {
+        var found = [Int?](repeating: nil, count: positions.count)
+        // The positions in ascending order, each with its index in `positions`.
+        let ascending = positions.enumerated().sortedStably { $0.element < $1.element }
+        for part in parts {
+            let start = part.skeleton.lowerBound
+            let end = start + part.skeleton.count + part.fragments.reduce(0) { $0 + $1.range.count }
+            // The first position in the part, found by halving.
+            var low = 0
+            var high = ascending.count
+            while low < high {
+                let middle = (low + high) / 2
+                if ascending[middle].element < start { low = middle + 1 } else { high = middle }
+            }
+            guard low < ascending.count, ascending[low].element < end else { continue }
+            // One walk over the part's pieces places every position in it, in order.
+            var pieceStart = 0
+            var remaining = try pieces(of: part)[...]
+            for (index, position) in ascending[low...] {
+                guard position < end else { break }
+                let place = position - start
+                while let piece = remaining.first, pieceStart + piece.count <= place {
+                    pieceStart += piece.count
+                    remaining = remaining.dropFirst()
+                }
+                if let piece = remaining.first { found[index] = piece.lowerBound + (place - pieceStart) }
+            }
+        }
+        return found
     }
 
     /// The bytes of `pieces` of `text` in order, with an anchor written

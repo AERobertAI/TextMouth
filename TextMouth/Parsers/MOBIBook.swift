@@ -42,8 +42,9 @@ package struct MOBIBook {
         /// their anchor; the converter writes each as a heading annotation.
         package var headingTargets: [String: MarkdownHeadingAnnotation]
         /// The pages the book's own page list begins at elements of the
-        /// HTML, by the element's id; none for a MOBI book, which has no
-        /// print pages, and for a KFX book that has no page list.
+        /// HTML, by the element's id: a KFX book's page list, or the page
+        /// file beside a MOBI book (`KindlePageFile`, DR13); none for a book
+        /// without either.
         package var pages = HTMLPageTargets()
         /// Whether a chapter that nothing titles takes the book's own title
         /// (a KFX book's only such chapter is its first, or the whole of a
@@ -95,9 +96,10 @@ package struct MOBIBook {
 
     package var metadata: Metadata
     package var sections: [Section]
-    /// Whether the book's print pages (the page-break elements of its
-    /// markup) are written: for a KF8 book, whose documents keep them as an
-    /// EPUB's do; a MOBI 6 book has none.
+    /// Whether the book's print pages are written: for a KF8 book, whose
+    /// documents keep them as an EPUB's do (or whose page file names them),
+    /// and for a MOBI 6 book whose page file names any; a MOBI 6 book has
+    /// none of its own.
     package private(set) var includesPages = false
 
     // MARK: Opening
@@ -108,25 +110,33 @@ package struct MOBIBook {
     ///   - checkCancellation: Asked between the documents of a KF8 book; the
     ///     read stops when it throws. By default it hears the import running
     ///     on this thread being cancelled.
-    /// - Throws: see `init(data:hybrid:checkCancellation:)`.
+    ///   - printPages: The pages of the book's page file (DR13); they are
+    ///     the book's pages when they count bytes of the half read
+    ///     (`KindlePageFile.text`), and are passed over otherwise.
+    /// - Throws: see `init(data:hybrid:checkCancellation:printPages:)`.
     package init(
         bytes: [UInt8], hybrid: HybridChoice = MOBIBook.hybridChoice,
-        checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
+        checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() },
+        printPages: KindlePageFile? = nil
     ) throws {
-        try self.init(data: Data(bytes), hybrid: hybrid, checkCancellation: checkCancellation)
+        try self.init(data: Data(bytes), hybrid: hybrid, checkCancellation: checkCancellation, printPages: printPages)
     }
 
     /// Reads the book in `data`, which may be a file mapped into memory, so that a book of
     /// pictures costs no memory of its size.
-    /// - Parameters: as for `init(bytes:hybrid:checkCancellation:)`.
+    /// - Parameters: as for `init(bytes:hybrid:checkCancellation:printPages:)`.
     /// - Throws: `MOBIError` for a file that is not a readable Kindle book
     ///   (see the type's comment for the refusals), `DocumentTooLargeError`
     ///   for a text past `DocumentByteLimit`, `FileImportError.noTextToRead`
     ///   for a book without text, and what `checkCancellation` throws.
     package init(
         data: Data, hybrid: HybridChoice = MOBIBook.hybridChoice,
-        checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
+        checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() },
+        printPages: KindlePageFile? = nil
     ) throws {
+        // The page file's pages count bytes of one half's text: a KF8 book's, or a MOBI 6 book's.
+        let kf8Pages = printPages?.text == .kf8 ? printPages : nil
+        let mobi6Pages = printPages?.text == .mobi6 ? printPages : nil
         let database = try MOBIPalmDatabase(data: data)
         let headers = try MOBIHeaders(
             record0: try database.record(0, "Record 0"),
@@ -144,7 +154,7 @@ package struct MOBIBook {
             do {
                 self = try Self.kf8Book(
                     database: second.database, headers: second.headers, firstHeaders: headers,
-                    checkCancellation: checkCancellation)
+                    checkCancellation: checkCancellation, printPages: kf8Pages)
                 return
             } catch MOBIError.copyProtected {
                 throw MOBIError.copyProtected
@@ -159,7 +169,8 @@ package struct MOBIBook {
         }
         if headers.version >= 8 {
             self = try Self.kf8Book(
-                database: database, headers: headers, firstHeaders: nil, checkCancellation: checkCancellation)
+                database: database, headers: headers, firstHeaders: nil, checkCancellation: checkCancellation,
+                printPages: kf8Pages)
             return
         }
 
@@ -167,7 +178,8 @@ package struct MOBIBook {
         let text = try MOBIText.bytes(of: database, headers: headers)
         // A plain PalmDOC book is plain text, unless the text is HTML.
         if headers.hasMOBIHeader || MOBIMarkup.looksLikeHTML(text) {
-            sections = try Self.sections(of: text, headers: headers, database: database)
+            sections = try Self.sections(of: text, headers: headers, database: database, printPages: mobi6Pages)
+            includesPages = sections.contains { !$0.pages.markers.isEmpty }
         } else {
             sections = [Self.plainSection(of: text)]
         }
@@ -178,7 +190,7 @@ package struct MOBIBook {
     /// where the KF8 half does not.
     private static func kf8Book(
         database: MOBIPalmDatabase, headers: MOBIHeaders, firstHeaders: MOBIHeaders?,
-        checkCancellation: () throws -> Void
+        checkCancellation: () throws -> Void, printPages: KindlePageFile?
     ) throws -> MOBIBook {
         // The KF8 half names the book; where it names nothing, the MOBI 6 half does.
         let metadata = Self.metadata(of: [headers] + (firstHeaders.map { [$0] } ?? []), database: database)
@@ -188,7 +200,7 @@ package struct MOBIBook {
             metadata: metadata,
             sections: try KF8Book.sections(
                 of: text, headers: headers, database: database, bookTitle: metadata.title,
-                checkCancellation: checkCancellation),
+                checkCancellation: checkCancellation, printPages: printPages),
             includesPages: true
         )
     }
@@ -298,9 +310,15 @@ package struct MOBIBook {
     /// a section for each top-level entry, from its offset to the next, and
     /// the deeper entries become headings inside them; without one, a
     /// section for each `<mbp:pagebreak>`. A page break is a layout break,
-    /// not a print page, so it is a chapter boundary at most.
-    private static func sections(of text: [UInt8], headers: MOBIHeaders, database: MOBIPalmDatabase) throws -> [Section] {
+    /// not a print page, so it is a chapter boundary at most; the print
+    /// pages are those of the book's page file, `printPages` (DR13), each
+    /// at an anchor at its position, or at the body's start for one before it.
+    private static func sections(
+        of text: [UInt8], headers: MOBIHeaders, database: MOBIPalmDatabase, printPages: KindlePageFile?
+    ) throws -> [Section] {
         let scan = MOBIMarkup.scan(text)
+        // Where each printed page begins: a page in the head, which is never read, begins with the body.
+        let pageOffsets = printPages?.pages.map { max($0.position, scan.bodyStart) } ?? []
 
         // The contents, when the book has one. An entry past the end of the
         // text names nothing, so it is passed over.
@@ -314,9 +332,13 @@ package struct MOBIBook {
         }
 
         // Every place the book names gets an anchor: the places its links
-        // name and the places its contents name.
-        let offsets = scan.fileposTargets.union(entries.map(\.offset)).sortedStably()
+        // name, the places its contents name, and where its printed pages begin.
+        let offsets = scan.fileposTargets.union(entries.map(\.offset)).union(pageOffsets).sortedStably()
         let anchors = MOBIMarkup.anchors(for: offsets, in: text)
+        // A page past the end of the text begins nowhere, and is no page.
+        let pages = printPages?.pageTargets(anchorIDs: pageOffsets.map {
+            $0 < text.count ? MOBIMarkup.anchorID(forOffset: $0) : nil
+        }) ?? HTMLPageTargets()
 
         // Where each section starts, with its title when the contents gives one.
         // The head of the book (its metadata and guide) is not read, so no section begins before the body.
@@ -348,7 +370,8 @@ package struct MOBIBook {
                 title: start.title,
                 // Without the soft hyphens a publisher put inside words (see `ParserUtilities.removingSoftHyphens`).
                 html: ParserUtilities.removingSoftHyphens(MOBIText.decode(bytes, encoding: headers.encoding)),
-                headingTargets: headingTargets
+                headingTargets: headingTargets,
+                pages: pages
             ))
         }
         return sections

@@ -1670,6 +1670,7 @@ targets:
       - TextMouthModuleTests/KFXPrivateBooksTests.swift
       - TextMouthProductionTests/KFXTestBook.swift
       - TextMouthProductionTests/KFXWalkTests.swift
+      - TextMouthProductionTests/KindlePageFileTests.swift
       - TextMouthProductionTests/LanguagePackTests.swift
       - TextMouthProductionTests/LaunchSeamsTests.swift
       - TextMouthProductionTests/LeadingArticlesSortTests.swift

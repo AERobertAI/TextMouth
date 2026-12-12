@@ -61,6 +61,10 @@ package enum KF8Book {
     ///   - checkCancellation: Asked before each document is joined; throws
     ///     to stop the read. A test passes its own to prove the read stops
     ///     partway.
+    ///   - printPages: The pages of the book's page file (DR13), whose
+    ///     positions count bytes of the joined markup; each is a page at
+    ///     the place its position lands on, and the book's page-break
+    ///     elements are then not pages. Nil reads the book as before.
     /// - Throws: `MOBIError.damaged` for a book whose tables or markup do not
     ///   read (see `KF8Layout`), `FileImportError.noTextToRead` for one
     ///   whose documents hold no words, and `ImportCancelled` when the
@@ -69,10 +73,13 @@ package enum KF8Book {
     ///   read without it.
     package static func sections(
         of text: [UInt8], headers: MOBIHeaders, database: MOBIPalmDatabase, bookTitle: String,
-        checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
+        checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() },
+        printPages: KindlePageFile? = nil
     ) throws -> [MOBIBook.Section] {
         let layout = try KF8Layout(database: database, headers: headers, textLength: text.count)
         let contents = readContents(of: layout, headers: headers, database: database)
+        // The byte of the text each printed page begins at, once its document is joined.
+        let pagePlaces = try printPages.map { try layout.textPositions(ofJoined: $0.pages.map(\.position)) } ?? []
 
         // A document that a contents entry names as a whole takes the
         // entry's label as its title; the first such entry names it.
@@ -85,6 +92,7 @@ package enum KF8Book {
                 places.insert(destination.position)
             }
         }
+        places.formUnion(pagePlaces.compactMap { $0 })
         // The entries that name a place inside a document are headings
         // there. Each place gets one anchor, and an anchor is named for the
         // place it is written at: all the places inside one tag (which an
@@ -104,6 +112,10 @@ package enum KF8Book {
         let anchors = Set(positionOfPlace.values).sortedStably().map {
             KF8Layout.Anchor(position: $0, id: MOBIMarkup.anchorID(forOffset: $0))
         }
+        // Each printed page at the anchor of its place; without a page file, the page-break elements are the pages.
+        let pages = printPages?.pageTargets(anchorIDs: pagePlaces.map { place in
+            place.flatMap { positionOfPlace[$0] }.map(MOBIMarkup.anchorID(forOffset:))
+        }) ?? HTMLPageTargets()
         // The last document may be a contents page a converter added (see `isGeneratedContents`).
         let contentsPageCandidate = generatedContentsCandidate(of: layout, headers: headers, database: database)
             .flatMap { titles[$0] == nil ? $0 : nil }
@@ -178,6 +190,7 @@ package enum KF8Book {
                 title: titles[index] ?? displayTitle(of: rawTitle, differentFrom: bookTitle),
                 html: ParserUtilities.removingSoftHyphens(MOBIText.decode(markup, encoding: headers.encoding)),
                 headingTargets: headingTargets,
+                pages: pages,
                 stripsDuplicateNavigation: true,
                 documentNumber: index + 1,
                 continuesPrevious: continues,

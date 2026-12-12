@@ -1,0 +1,216 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthParsers
+
+/// A Kindle book's page file (`.apnx`, DR13), made in each test as the format's public
+/// descriptions lay it out (see `KindlePageFile`): the file read on its own, every way a damaged
+/// one gives no pages and never a trap, and a MOBI 6 and a KF8 book read with one beside them.
+/// No Mac-only API, so the iPhone's unit bundle runs it too.
+final class KindlePageFileTests: XCTestCase {
+
+    // MARK: - Helpers
+
+    /// A page file of `positions` labeled by `pageMap`, naming `format` as the text the positions
+    /// count bytes of (none when nil), with entries of `bits` bits.
+    static func pageFile(format: String? = "MOBI_7", pageMap: String, positions: [Int], bits: Int = 32) -> [UInt8] {
+        var content = #"{"contentGuid":"4c1e","asin":"B0TESTBOOK","cdeType":"EBOK","fileRevisionId":"1""#
+        if let format { content += #","format":"\#(format)""# }
+        content += "}"
+        let contentBytes = Array(content.utf8)
+        let header = Array(#"{"asin":"0000000000","pageMap":"\#(pageMap)"}"#.utf8)
+        var bytes: [UInt8] = [0, 1, 0, 1]
+        bytes += bigEndian(12 + contentBytes.count, width: 4) + bigEndian(contentBytes.count, width: 4) + contentBytes
+        bytes += bigEndian(1, width: 2) + bigEndian(header.count, width: 2) + bigEndian(positions.count, width: 2)
+        bytes += bigEndian(bits, width: 2) + header
+        for position in positions { bytes += bigEndian(position, width: bits / 8) }
+        return bytes
+    }
+
+    /// `value` as `width` big-endian bytes.
+    private static func bigEndian(_ value: Int, width: Int) -> [UInt8] {
+        (0..<width).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
+    }
+
+    /// The labels of the pages the page file in `bytes` names, or nil when it does not read.
+    private func labels(_ bytes: [UInt8]) -> [String]? {
+        KindlePageFile(bytes: bytes)?.pages.map(\.label)
+    }
+
+    /// The byte offset of `needle` in `html`'s UTF-8.
+    private func offset(of needle: String, in html: String) throws -> Int {
+        let range = try XCTUnwrap(html.range(of: needle), needle)
+        return html.utf8.distance(from: html.startIndex, to: range.lowerBound)
+    }
+
+    /// `book` written into a folder of its own as `name`, with `pageFile` beside it under the
+    /// book's name and the extension `pageExtension`.
+    private func write(book: [UInt8], named name: String, pageFile: [UInt8]?, pageExtension: String = "apnx") throws -> URL {
+        let url = try writeMOBI(book, named: name)
+        if let pageFile {
+            try Data(pageFile).write(to: url.deletingPathExtension().appendingPathExtension(pageExtension))
+        }
+        return url
+    }
+
+    /// The words of `chapter` from the place where its page `index` begins.
+    private func words(from index: Int, of chapter: Chapter) -> String {
+        guard index < chapter.pages.count else { return "" }
+        return String(chapter.text.dropFirst(chapter.pages[index].characterOffset))
+    }
+
+    // MARK: - The File
+
+    func testTheLabelsFollowThePageMapAndEntriesBeforeItAreNoPages() {
+        // Two entries of padding (0), four roman pages, then arabic from 1.
+        let bytes = Self.pageFile(pageMap: "(3,r,1),(7,a,1)", positions: [0, 0, 10, 20, 30, 40, 50, 60])
+        XCTAssertEqual(labels(bytes), ["i", "ii", "iii", "iv", "1", "2"])
+        XCTAssertEqual(KindlePageFile(bytes: bytes)?.pages.map(\.position), [10, 20, 30, 40, 50, 60])
+    }
+
+    func testNamedPagesTakeTheirNamesAndAPagePastTheNamesHasNone() {
+        let bytes = Self.pageFile(pageMap: "(1,c,A-1|A-2),(4,a,7)", positions: [5, 6, 7, 8])
+        XCTAssertEqual(labels(bytes), ["A-1", "A-2", "", "7"])
+        // A page with no label of its own takes its number among the pages.
+        let targets = KindlePageFile(bytes: bytes)?.pageTargets(anchorIDs: ["a", "b", "c", "d"])
+        XCTAssertEqual(targets?.markers["c"]?.label, "3")
+        XCTAssertEqual(targets?.sourceLabels["c"], nil)
+        XCTAssertEqual(targets?.pageBreaksArePages, false)
+    }
+
+    func testSixteenBitEntriesRead() {
+        XCTAssertEqual(KindlePageFile(bytes: Self.pageFile(pageMap: "(1,a,1)", positions: [5, 600], bits: 16))?.pages.map(\.position), [5, 600])
+    }
+
+    func testTheFormatSaysWhichTextThePositionsCount() {
+        XCTAssertEqual(KindlePageFile(bytes: Self.pageFile(format: nil, pageMap: "(1,a,1)", positions: [1]))?.text, .mobi6)
+        XCTAssertEqual(KindlePageFile(bytes: Self.pageFile(format: "MOBI_7", pageMap: "(1,a,1)", positions: [1]))?.text, .mobi6)
+        XCTAssertEqual(KindlePageFile(bytes: Self.pageFile(format: "MOBI_8", pageMap: "(1,a,1)", positions: [1]))?.text, .kf8)
+        // A text this reader does not know gives no pages, rather than pages in the wrong places.
+        XCTAssertNil(KindlePageFile(bytes: Self.pageFile(format: "KFX", pageMap: "(1,a,1)", positions: [1])))
+    }
+
+    func testEveryCutOfAPageFileGivesNoPages() {
+        let bytes = Self.pageFile(pageMap: "(1,a,1)", positions: [10, 20, 30])
+        XCTAssertEqual(labels(bytes), ["1", "2", "3"])
+        for length in 0..<bytes.count {
+            XCTAssertNil(KindlePageFile(bytes: Array(bytes.prefix(length))), "cut at \(length)")
+        }
+    }
+
+    func testEveryChangedByteGivesPagesInsideTheFileOrNoneAndNeverATrap() {
+        let bytes = Self.pageFile(format: "MOBI_8", pageMap: "(1,r,1),(3,a,1)", positions: [10, 20, 30, 40], bits: 32)
+        for index in bytes.indices {
+            for flip: UInt8 in [0xFF, 0x80, 0x01] {
+                var changed = bytes
+                changed[index] ^= flip
+                // Any answer will do, so long as it is a page list the file holds.
+                if let file = KindlePageFile(bytes: changed) {
+                    XCTAssertLessThanOrEqual(file.pages.count, 4, "byte \(index)")
+                }
+            }
+        }
+    }
+
+    func testEachRuleOfTheFormatBrokenGivesNoPages() {
+        let good = Self.pageFile(pageMap: "(1,a,1)", positions: [10, 20])
+        XCTAssertNotNil(KindlePageFile(bytes: good))
+        // A wrong mark, and a page header placed past the end of the file.
+        var mark = good
+        mark[1] = 2
+        XCTAssertNil(KindlePageFile(bytes: mark))
+        var farHeader = good
+        farHeader.replaceSubrange(4..<8, with: [0xFF, 0xFF, 0xFF, 0xF0])
+        XCTAssertNil(KindlePageFile(bytes: farHeader))
+        var longContent = good
+        longContent.replaceSubrange(8..<12, with: [0x7F, 0xFF, 0xFF, 0xFF])
+        XCTAssertNil(KindlePageFile(bytes: longContent))
+        // An entry width other than 16 or 32 bits, and positions that go back.
+        XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: "(1,a,1)", positions: [10, 20], bits: 24)))
+        XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: "(1,a,1)", positions: [20, 10])))
+        // Page maps that do not read.
+        for map in ["(0,a,1)", "(2,a,1),(1,a,1)", "(1,x,1)", "(1,a,one)", "(1,a)", "(1,a,1"] {
+            XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: map, positions: [10, 20])), map)
+        }
+        // A content header that is not a JSON object.
+        var notJSON = good
+        notJSON[12] = UInt8(ascii: "[")
+        XCTAssertNil(KindlePageFile(bytes: notJSON))
+    }
+
+    func testThePageFileBesideABookIsFoundByItsNameInEitherCase() throws {
+        let book = try write(book: [1], named: "Harbour.azw3", pageFile: [2], pageExtension: "APNX")
+        XCTAssertEqual(KindlePageFile.companion(of: book)?.lastPathComponent, "Harbour.APNX")
+        // A page file is not its own companion, and a folder of the name is no page file.
+        XCTAssertNil(KindlePageFile.companion(of: book.deletingPathExtension().appendingPathExtension("APNX")))
+        let other = try writeMOBI([1], named: "Quay.mobi")
+        try FileManager.default.createDirectory(
+            at: other.deletingPathExtension().appendingPathExtension("apnx"), withIntermediateDirectories: false)
+        XCTAssertNil(KindlePageFile.companion(of: other))
+    }
+
+    // MARK: - Books Read With Their Page File
+
+    /// A MOBI 6 book of front matter and a chapter.
+    private func harbourBook() -> MOBIFixture {
+        var fixture = MOBIFixture()
+        fixture.html = "<html><head><title>Harbour</title></head><body><p>Front matter words.</p>"
+            + "<p>The first chapter starts.</p><p>It goes on here.</p></body></html>"
+        return fixture
+    }
+
+    func testAMOBIBookWithItsPageFileHasItsPrintedPagesAtTheirWords() throws {
+        let fixture = harbourBook()
+        let html = fixture.html
+        // Two entries of padding, a page in the head (it begins with the body), one in a paragraph.
+        let positions = [0, 0, try offset(of: "<title>", in: html), try offset(of: "<p>The first", in: html),
+                         try offset(of: "goes on", in: html)]
+        let url = try write(book: fixture.data(), named: "Harbour.mobi",
+                            pageFile: Self.pageFile(pageMap: "(3,r,1),(4,a,1)", positions: positions))
+        let book = try MOBIParser.prepareBook(url: url)
+        let chapter = try XCTUnwrap(book.chapters.first?.chapter)
+        XCTAssertEqual(chapter.pages.map(\.label), ["i", "1", "2"])
+        XCTAssertTrue(words(from: 0, of: chapter).hasPrefix("Front matter words."), words(from: 0, of: chapter))
+        XCTAssertTrue(words(from: 1, of: chapter).hasPrefix("The first chapter starts."), words(from: 1, of: chapter))
+        XCTAssertTrue(words(from: 2, of: chapter).hasPrefix("goes on here."), words(from: 2, of: chapter))
+        // The pages add no words.
+        let alone = try MOBIParser.prepareBook(url: writeMOBI(fixture.data(), named: "Harbour.mobi"))
+        XCTAssertEqual(chapter.text, alone.chapters.first?.chapter.text)
+        // Pages are written only when they are asked for.
+        XCTAssertTrue(try MOBIParser.prepareBook(url: url, includesPages: false).chapters.allSatisfy { $0.chapter.pages.isEmpty })
+    }
+
+    func testAPageFileThatDoesNotFitTheBookLeavesItAsItReadsAlone() throws {
+        let fixture = harbourBook()
+        let alone = try MOBIParser.prepareBook(url: writeMOBI(fixture.data(), named: "Harbour.mobi"))
+        XCTAssertTrue(alone.chapters.allSatisfy { $0.chapter.pages.isEmpty })
+        let damaged = Array(Self.pageFile(pageMap: "(1,a,1)", positions: [100, 200]).dropLast())
+        // A KF8 book's page file beside a MOBI 6 book counts bytes of a text the book does not have.
+        let otherText = Self.pageFile(format: "MOBI_8", pageMap: "(1,a,1)", positions: [100, 200])
+        let pastTheEnd = Self.pageFile(pageMap: "(1,a,1)", positions: [1_000_000])
+        for pageFile in [damaged, otherText, pastTheEnd] {
+            let book = try MOBIParser.prepareBook(url: write(book: fixture.data(), named: "Harbour.mobi", pageFile: pageFile))
+            XCTAssertEqual(book.chapters.map(\.markdown), alone.chapters.map(\.markdown))
+        }
+    }
+
+    func testAKF8BookWithItsPageFileHasItsPagesWhereItsJoinedMarkupPutsThem() throws {
+        // Two paragraphs cut out as fragments, so the text's order is not the reading order; a
+        // page-break element of the book's own, which the page file's pages replace.
+        let body = "<p>One of three.<span type=\"pagebreak\" title=\"99\"></span></p><p>Two of three.</p><p>Three of three.</p>"
+        let fixture = KF8Fixture(body: body, cutting: ["<p>Two of three.</p>", "<p>Three of three.</p>"])
+        // The first document starts the markup, so its joined places are its own offsets.
+        let html = fixture.documents[0].html
+        let positions = [try offset(of: "<p>One", in: html), try offset(of: "<p>Two", in: html),
+                         try offset(of: "of three.</p></body>", in: html)]
+        let url = try write(book: fixture.data(), named: "Quay.azw3",
+                            pageFile: Self.pageFile(format: "MOBI_8", pageMap: "(1,a,10)", positions: positions))
+        let chapter = try XCTUnwrap(MOBIParser.prepareBook(url: url).chapters.first?.chapter)
+        XCTAssertEqual(chapter.pages.map(\.label), ["10", "11", "12"])
+        XCTAssertTrue(words(from: 0, of: chapter).hasPrefix("One of three."), words(from: 0, of: chapter))
+        XCTAssertTrue(words(from: 1, of: chapter).hasPrefix("Two of three."), words(from: 1, of: chapter))
+        XCTAssertTrue(words(from: 2, of: chapter).hasPrefix("of three."), words(from: 2, of: chapter))
+        // A MOBI 6 book's page file beside a KF8 book leaves the book's own page break its page.
+        let mobi6 = try write(book: fixture.data(), named: "Quay.azw3", pageFile: Self.pageFile(pageMap: "(1,a,10)", positions: positions))
+        XCTAssertEqual(try MOBIParser.prepareBook(url: mobi6).chapters.first?.chapter.pages.map(\.label), ["99"])
+    }
+}
