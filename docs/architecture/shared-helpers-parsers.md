@@ -157,6 +157,9 @@ KFXParser and MOBIParser.preparedBook (Parsers/KFXParser.swift, Parsers/MOBIPars
 KF8Book and the guard (Parsers/KF8Book.swift, Parsers/KF8Layout.swift): a KF8 book's sections reach SwiftSoup only through HTMLToMarkdownConverter.convert, which calls MarkupGuard.parse, so the guard settles the nesting, declaration, and size inputs of a KF8 part as it does a MOBI 6 section's.
 KF8Book and KF8Layout call no SwiftSoup parse of their own, which the policy test that holds each parse to the big stack needs.
 KF8 also ends in MOBIParser.preparedBook, where a section that continues the chapter before it (Section.continuesPrevious) is joined to it.
+The ASCII words KF8Book looks for in a document's bytes (kindle:pos:, kindle:flow:, <svg, calibre_pb_, </p, <title, </title, href, src, type, and id) are static byte arrays made once, which attribute(_:in:tag:) and find(_:in:from:) take as bytes (R30).
+MOBIMarkup compares a comment's opening, <!--, with a static commentOpen, byte for byte.
+An SVG flow's source is found by "svg" anywhere after its number, in any letter case, by a byte search: find(_:in:from:)'s rule that a name ends after the word would refuse "svg+xml".
 
 ## ByteSearch and String.forEachCharacter
 <!-- id: bytesearch-foreachcharacter; keys: memchr, containsUTF8Byte, containsByte, splitAtLineFeeds, white space count, import speed-up, Character stepping; src: TextMouth/Parsers/ByteSearch.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthProductionTests/ByteSearchTests.swift, TextMouthModuleTests/ImportSpeedUpPinTests.swift -->

@@ -203,6 +203,13 @@ Of more than 40 real books checked when these were chosen, none decoded to less 
 
 Every other MOBI test reads books that `MOBIFixture` builds in code, with PalmDOC or HUFF/CDIC compression, an NCX index, and damaged copies of each.
 
+## Kindle page file tests
+<!-- id: kindle-page-file-tests; keys: APNX, .apnx, KindlePageFile, page map, DR13, damaged copies; src: TextMouthProductionTests/KindlePageFileTests.swift, TextMouthProductionTests/PhoneImportCopyTests.swift -->
+
+`KindlePageFileTests` (both bundles, the `readers` area) build each .apnx file in the test.
+Every cut-short copy and changed byte gives no pages or pages inside the file, never a trap; a MOBI 6 book and a KF8 book with fragments find each page at its words; a damaged, mismatched, or misplaced file leaves the book as it reads alone; a link to a pipe is refused at once.
+`PhoneImportCopyTests` checks that a page file picked with its book shares the book's scratch folder.
+
 ## Pictures, playlists, lexicons, and refusal advice
 <!-- id: tests-pictures-playlists-lexicons; keys: PageImageReaderTests, PageImageArchiveTests, PLSAndXSPFPlaylistTests, PronunciationLexiconTests, RefusedFormatAdviceTests, scripted recognizer; src: TextMouthProductionTests/PageImageReaderTests.swift, TextMouthProductionTests/PageImageArchiveTests.swift, TextMouthModuleTests/PageImageDecoderTests.swift, TextMouthProductionTests/PageImageImportTests.swift, TextMouthProductionTests/PageImageProgressTests.swift, TextMouthProductionTests/PageImageTextTests.swift, TextMouthProductionTests/PageImageWordingTests.swift, TextMouthProductionTests/PageImageScriptedRecognizer.swift, TextMouthProductionTests/PageImageTestFixtures.swift, TextMouthProductionTests/PLSAndXSPFPlaylistTests.swift, TextMouthProductionTests/PronunciationLexiconTests.swift, TextMouthProductionTests/RefusedFormatAdviceTests.swift -->
 

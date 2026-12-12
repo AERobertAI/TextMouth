@@ -10,10 +10,11 @@ import TextMouthBase
 /// become the chapters and, below them, headings kept as annotations
 /// (`MarkdownHeadingAnnotation`) that add no words to what is read aloud.
 ///
-/// A MOBI 6 book has no print pages (an APNX file beside it would hold them,
-/// which is a later item), so none are written. A KF8 book (FMT48) is made of
-/// the XHTML documents of an EPUB, and a page-break element in them is a page
-/// as it is in the EPUB (`KF8Book`). An `.azw` file that holds a KFX book is
+/// A MOBI 6 book has no print pages of its own; the Kindle keeps a book's
+/// page numbers in an .apnx file beside it, and a book read with one
+/// (`KindlePageFile`, DR13) has its pages, in either kind of book. A KF8 book
+/// (FMT48) is made of the XHTML documents of an EPUB, and without a page file
+/// a page-break element in them is a page as it is in the EPUB (`KF8Book`). An `.azw` file that holds a KFX book is
 /// read by `KFXParser` from here, with no pages: the same book named `.kfx`
 /// has them (`KFXSetTests` pins this).
 package enum MOBIParser {
@@ -50,9 +51,10 @@ package enum MOBIParser {
     /// - Parameters:
     ///   - fallbackTitle: The title for a book that names none; its file's
     ///     name when nil.
-    ///   - includesPages: Whether the print pages a KF8 book's page-break
-    ///     elements name are written; a MOBI 6 book has none, and a KFX book
-    ///     is read by `KFXParser`.
+    ///   - includesPages: Whether the print pages are written: those of the
+    ///     page file beside the book (`KindlePageFile.beside(_:)`), else
+    ///     those a KF8 book's page-break elements name; a MOBI 6 book without
+    ///     a page file has none, and a KFX book is read by `KFXParser`.
     ///   - hybrid: Which half of a hybrid file is read; the KF8 half by default. The upgrade of
     ///     a library's books asks for the MOBI 6 half to find the text an older TextMouth stored.
     /// - Throws: `MOBIError` for a file that is not a Kindle book TextMouth
@@ -75,7 +77,8 @@ package enum MOBIParser {
                 includesPages: false, near: url
             )
         }
-        let book = try MOBIBook(data: file, hybrid: hybrid)
+        // The page file is read only for a book whose pages are written.
+        let book = try MOBIBook(data: file, hybrid: hybrid, printPages: includesPages ? KindlePageFile.beside(url) : nil)
         return try preparedBook(
             sections: book.sections, metadata: book.metadata,
             fallbackTitle: fallbackTitle ?? url.deletingPathExtension().lastPathComponent,

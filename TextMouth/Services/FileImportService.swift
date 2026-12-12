@@ -1564,6 +1564,8 @@ enum FileImportService {
                 try FileManager.default.copyItem(
                     at: companion, to: directory.appendingPathComponent(companion.lastPathComponent))
             }
+            // A Kindle book's page file (DR13) is kept beside it, for every later read to find.
+            if format == .mobi { KindlePageFile.keepCompanion(of: source, besideCopy: stagedFile) }
             return stagedFile
         }
         logShortfalls(of: package)
@@ -3445,6 +3447,9 @@ enum FileImportService {
         // Kindle books (FMT42, FMT48): .mobi, .prc, .azw, and .azw3, for which macOS
         // declares no type; the app imports one in Info.plist.
         types.append(UTType(importedAs: "com.textmouth.mobi", conformingTo: .data))
+        // A Kindle book's page file (DR13), chosen with its book, which keeps it; the
+        // iPhone's picker offers only the types named here.
+        types.append(UTType(importedAs: "com.textmouth.apnx", conformingTo: .data))
         // Kindle KFX books (FMT52): .kfx, .kfx-zip, .azw8, and .kpf, the same.
         types.append(UTType(importedAs: "com.textmouth.kfx", conformingTo: .data))
         // Braille files (FMT20): BRF and BRL, which macOS declares no type

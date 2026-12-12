@@ -60,20 +60,12 @@ enum TranscriptPairing: Sendable, Equatable {
     /// kept. It looks at the file system, a few times for each audio file
     /// chosen, and only when a transcript file is among `urls`.
     static func droppingTranscriptsChosenWithTheirAudio(_ urls: [URL]) -> [URL] {
-        let isTranscript = urls.map { TimedTextFormat.cueFileFormat(forExtension: $0.pathExtension) != nil }
-        guard isTranscript.contains(true) else { return urls }
-        // The files the chosen audio files find, as lowercase paths: a disk
-        // that ignores case may store a name in another case than the
-        // lookup spells it.
-        let found = Set(
-            zip(urls, isTranscript)
-                .filter { url, isTranscript in !isTranscript && BookFormat.detect(from: url) == .audio }
-                .compactMap { url, _ in TranscriptPairing.besideFile(url).foundFile(forTrack: url.lastPathComponent) }
-                .map { $0.url.standardizedFileURL.path.lowercased() }
-        )
-        return zip(urls, isTranscript)
-            .filter { url, isTranscript in !(isTranscript && found.contains(url.standardizedFileURL.path.lowercased())) }
-            .map(\.0)
+        CompanionFiles.droppingCompanionsChosenWithTheirFiles(
+            urls, isCompanion: { TimedTextFormat.cueFileFormat(forExtension: $0.pathExtension) != nil },
+            companionOf: { url in
+                guard BookFormat.detect(from: url) == .audio else { return nil }
+                return TranscriptPairing.besideFile(url).foundFile(forTrack: url.lastPathComponent)?.url
+            })
     }
 
     // MARK: Finding a Track's Transcript File

@@ -61,6 +61,10 @@ package enum KF8Book {
     ///   - checkCancellation: Asked before each document is joined; throws
     ///     to stop the read. A test passes its own to prove the read stops
     ///     partway.
+    ///   - printPages: The pages of the book's page file (DR13), whose
+    ///     positions count bytes of the joined markup; each is a page at
+    ///     the place its position lands on, and the book's page-break
+    ///     elements are then not pages. Nil reads the book as before.
     /// - Throws: `MOBIError.damaged` for a book whose tables or markup do not
     ///   read (see `KF8Layout`), `FileImportError.noTextToRead` for one
     ///   whose documents hold no words, and `ImportCancelled` when the
@@ -69,10 +73,13 @@ package enum KF8Book {
     ///   read without it.
     package static func sections(
         of text: [UInt8], headers: MOBIHeaders, database: MOBIPalmDatabase, bookTitle: String,
-        checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() }
+        checkCancellation: () throws -> Void = { try ImportCancellation.throwIfCancelled() },
+        printPages: KindlePageFile? = nil
     ) throws -> [MOBIBook.Section] {
         let layout = try KF8Layout(database: database, headers: headers, textLength: text.count)
         let contents = readContents(of: layout, headers: headers, database: database)
+        // The byte of the text each printed page begins at, once its document is joined.
+        let pagePlaces = try printPages.map { try layout.textPositions(ofJoined: $0.pages.map(\.position)) } ?? []
 
         // A document that a contents entry names as a whole takes the
         // entry's label as its title; the first such entry names it.
@@ -85,6 +92,7 @@ package enum KF8Book {
                 places.insert(destination.position)
             }
         }
+        places.formUnion(pagePlaces.compactMap { $0 })
         // The entries that name a place inside a document are headings
         // there. Each place gets one anchor, and an anchor is named for the
         // place it is written at: all the places inside one tag (which an
@@ -104,6 +112,10 @@ package enum KF8Book {
         let anchors = Set(positionOfPlace.values).sortedStably().map {
             KF8Layout.Anchor(position: $0, id: MOBIMarkup.anchorID(forOffset: $0))
         }
+        // Each printed page at the anchor of its place; without a page file, the page-break elements are the pages.
+        let pages = printPages?.pageTargets(anchorIDs: pagePlaces.map { place in
+            place.flatMap { positionOfPlace[$0] }.map(MOBIMarkup.anchorID(forOffset:))
+        }) ?? HTMLPageTargets()
         // The last document may be a contents page a converter added (see `isGeneratedContents`).
         let contentsPageCandidate = generatedContentsCandidate(of: layout, headers: headers, database: database)
             .flatMap { titles[$0] == nil ? $0 : nil }
@@ -178,6 +190,7 @@ package enum KF8Book {
                 title: titles[index] ?? displayTitle(of: rawTitle, differentFrom: bookTitle),
                 html: ParserUtilities.removingSoftHyphens(MOBIText.decode(markup, encoding: headers.encoding)),
                 headingTargets: headingTargets,
+                pages: pages,
                 stripsDuplicateNavigation: true,
                 documentNumber: index + 1,
                 continuesPrevious: continues,
@@ -318,8 +331,8 @@ package enum KF8Book {
             case "/script", "/style": skipping = false
             case "a":
                 // An anchor with no href names a place and is no link.
-                guard let href = attribute("href", in: markup, tag: tag) else { return }
-                if markup[href.value].starts(with: Array("kindle:pos:".utf8)) {
+                guard let href = attribute(hrefName, in: markup, tag: tag) else { return }
+                if markup[href.value].starts(with: kindlePositionPrefix) {
                     inLink = true
                     linkBytes = []
                 } else {
@@ -377,11 +390,28 @@ package enum KF8Book {
     /// The longest attribute value looked at.
     private static let maximumAttributeBytes = 2_048
 
+    // MARK: Words Looked For
+
+    // The ASCII words the reader looks for in a document's bytes, each made once rather than at
+    // every tag (R30). Names are in lower case, as `attribute(_:in:tag:)` and `find(_:in:from:)` compare them.
+    private static let kindlePositionPrefix = Array("kindle:pos:".utf8) // l10n: no (a link scheme of the format)
+    private static let kindleFlowPrefix = Array("kindle:flow:".utf8) // l10n: no (a link scheme of the format)
+    private static let svgOpening = Array("<svg".utf8) // l10n: no (markup)
+    private static let svgName = Array("svg".utf8) // l10n: no (markup)
+    private static let calibrePageBreakPrefix = Array("calibre_pb_".utf8) // l10n: no (calibre's id prefix)
+    private static let paragraphClosing = Array("</p".utf8) // l10n: no (markup)
+    private static let titleOpening = Array("<title".utf8) // l10n: no (markup)
+    private static let titleClosing = Array("</title".utf8) // l10n: no (markup)
+    private static let hrefName = Array("href".utf8) // l10n: no (markup)
+    private static let srcName = Array("src".utf8) // l10n: no (markup)
+    private static let typeName = Array("type".utf8) // l10n: no (markup)
+    private static let idName = Array("id".utf8) // l10n: no (markup)
+    private static let epubPrefix = Array("epub:".utf8) // l10n: no (markup)
+
     /// The attribute `name` (lower case) of the tag at `tag`, whose name
     /// must follow a white space byte; nil when it has none. The value is
     /// taken up to its closing quote, or up to a space or the tag's end when it is not quoted.
-    private static func attribute(_ name: String, in markup: [UInt8], tag: Range<Int>) -> Attribute? {
-        let wanted = Array(name.utf8)
+    private static func attribute(_ wanted: [UInt8], in markup: [UInt8], tag: Range<Int>) -> Attribute? {
         var position = tag.lowerBound + 1
         while position + wanted.count < tag.upperBound {
             let before = markup[position - 1]
@@ -445,15 +475,15 @@ package enum KF8Book {
             // Start tags only.
             guard tag.count > 2, lower(markup[tag.lowerBound + 1]) >= UInt8(ascii: "a"),
                   lower(markup[tag.lowerBound + 1]) <= UInt8(ascii: "z") else { return }
-            if let src = attribute("src", in: markup, tag: tag),
+            if let src = attribute(srcName, in: markup, tag: tag),
                let svg = svgFlow(named: markup[src.value], layout: layout, text: text, inlinedFlows: &inlinedFlows) {
                 edits.append((range: tag, replacement: svg))
                 return
             }
-            if let type = attribute("type", in: markup, tag: tag) {
+            if let type = attribute(typeName, in: markup, tag: tag) {
                 let tokens = String(decoding: markup[type.value], as: UTF8.self).lowercased().split(whereSeparator: \.isWhitespace)
                 if tokens.contains(where: { navigationTypes.contains(String($0)) }) {
-                    edits.append((range: type.name..<type.name, replacement: Array("epub:".utf8)))
+                    edits.append((range: type.name..<type.name, replacement: epubPrefix))
                 }
             }
         }
@@ -475,7 +505,7 @@ package enum KF8Book {
     private static func svgFlow(
         named source: ArraySlice<UInt8>, layout: KF8Layout, text: [UInt8], inlinedFlows: inout Set<Int>
     ) -> [UInt8]? {
-        let prefix = Array("kindle:flow:".utf8)
+        let prefix = kindleFlowPrefix
         guard source.starts(with: prefix) else { return nil }
         // The flow's number is base 32, up to the "?".
         var number = 0
@@ -486,13 +516,15 @@ package enum KF8Book {
             digits += 1
             cursor += 1
         }
-        guard digits > 0, String(decoding: source[cursor...], as: UTF8.self).lowercased().contains("svg"),
+        // "svg" anywhere after the number, in any case, as in "?mime=image/svg+xml": a byte search,
+        // not `find(_:in:from:)`, whose name-end rule would refuse "svg+xml".
+        guard digits > 0, containsInAnyCase(svgName, in: source[cursor...]),
               number >= 1, number < layout.flows.count, !inlinedFlows.contains(number) else { return nil }
         let flow = layout.flows[number]
         guard flow.count <= maximumInlinedFlowBytes else { return nil }
         // The flow begins with an XML declaration, perhaps a doctype and comments, then the <svg>.
         let head = flow.lowerBound..<min(flow.upperBound, flow.lowerBound + 4_096)
-        let marker = Array("<svg".utf8)
+        let marker = svgOpening
         var start = head.lowerBound
         while start + marker.count < head.upperBound,
               !(text[start] == UInt8(ascii: "<") && text[start..<(start + marker.count)].elementsEqual(marker, by: { lower($0) == $1 })
@@ -556,7 +588,7 @@ package enum KF8Book {
     private static func documentOpening(of markup: [UInt8]) -> (hasHeading: Bool, hasSplitMarker: Bool) {
         let start = bodyStart(of: markup)
         let marked = markup[start..<min(markup.count, start + 600)].indices.contains { index in
-            markup[index] == UInt8(ascii: "c") && markup[index...].starts(with: Array("calibre_pb_".utf8))
+            markup[index] == UInt8(ascii: "c") && markup[index...].starts(with: calibrePageBreakPrefix)
         }
         return (openingHeadingBounds(of: markup, within: 4_096).found, marked)
     }
@@ -622,7 +654,7 @@ package enum KF8Book {
             cursor = max(cursor, tag.upperBound)
             guard let name = tagName(markup, tag), name != "a", name != "/a" else { return }
             decided = true
-            guard Container.names.contains(name), let id = attribute("id", in: markup, tag: tag) else { return }
+            guard Container.names.contains(name), let id = attribute(idName, in: markup, tag: tag) else { return }
             found = Container(name: name, id: String(decoding: markup[id.value], as: UTF8.self))
         }
         return found
@@ -649,7 +681,7 @@ package enum KF8Book {
     /// with a space inside a `</p>`, with only tags after.
     private static func endsMidParagraph(_ markup: [UInt8]) -> Bool {
         let tailStart = max(0, markup.count - 600)
-        let closing = Array("</p".utf8)
+        let closing = paragraphClosing
         guard let end = (tailStart..<markup.count).last(where: { index in
             markup[index] == UInt8(ascii: "<") && markup[index...].prefix(closing.count).elementsEqual(closing, by: { lower($0) == $1 })
         }), end > tailStart else { return false }
@@ -679,9 +711,9 @@ package enum KF8Book {
     /// has none or none that holds a letter or digit.
     private static func rawDocumentTitle(in skeleton: ArraySlice<UInt8>, encoding: Int) -> String? {
         let head = skeleton.prefix(titleSearchLength)
-        guard let open = find("<title", in: head, from: head.startIndex),
+        guard let open = find(titleOpening, in: head, from: head.startIndex),
               let openEnd = head[open...].firstIndex(of: UInt8(ascii: ">")),
-              let close = find("</title", in: head, from: openEnd) else { return nil }
+              let close = find(titleClosing, in: head, from: openEnd) else { return nil }
         let raw = MOBIText.decode(Array(head[(openEnd + 1)..<close]), encoding: encoding)
         let title = readableLabel(raw)
         return title.contains(where: { $0.isLetter || $0.isNumber }) ? title : nil
@@ -696,11 +728,18 @@ package enum KF8Book {
         return title
     }
 
+    /// Whether the ASCII `word` (in lower case) is anywhere in `bytes`, in any letter case.
+    private static func containsInAnyCase(_ word: [UInt8], in bytes: ArraySlice<UInt8>) -> Bool {
+        guard bytes.count >= word.count else { return false }
+        return (bytes.startIndex...(bytes.endIndex - word.count)).contains { start in
+            bytes[start..<(start + word.count)].elementsEqual(word, by: { lower($0) == $1 })
+        }
+    }
+
     /// The index of the first place in `bytes` at or after `start` where the
-    /// ASCII `word` is spelled in any letter case and a name ends right after it
+    /// ASCII `wanted` (in lower case) is spelled in any letter case and a name ends right after it
     /// (a white space, `/`, or `>`), or nil.
-    private static func find(_ word: String, in bytes: ArraySlice<UInt8>, from start: Int) -> Int? {
-        let wanted = Array(word.utf8)
+    private static func find(_ wanted: [UInt8], in bytes: ArraySlice<UInt8>, from start: Int) -> Int? {
         guard bytes.count >= wanted.count else { return nil }
         var position = start
         while position + wanted.count <= bytes.endIndex {
