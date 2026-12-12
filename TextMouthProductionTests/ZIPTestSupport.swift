@@ -166,18 +166,21 @@ private func zipDataOffset(of member: String, in bytes: [UInt8]) -> Int? {
     return nil
 }
 
-/// Makes the ZIP archive at `url` declare a ZIP64 size for each member of
-/// `sizes` (its path inside the archive → the uncompressed size to declare),
-/// as a crafted archive does: in the member's central directory header, both
-/// size fields are 0xFFFFFFFF and the real figures follow in a ZIP64 extra
-/// field (the uncompressed size, then the compressed size, 8 bytes each),
-/// with the version needed to extract raised to 45, which marks the entry
-/// as ZIP64. The data and the local headers are left alone, so the archive
-/// lies about its sizes. Sizes of 2^63 and more are what an `Int64` cannot
-/// hold, which a reader that converts one without care traps on.
+/// Makes the ZIP archive at `url` declare ZIP64 sizes for its members, as a
+/// crafted archive does: `sizes` gives the uncompressed size to declare for
+/// each member it names (by its path inside the archive), and `compressed`
+/// the compressed size; a member named in only one of them keeps its real
+/// other size. In the member's central directory header, both size fields
+/// are 0xFFFFFFFF and the figures follow in a ZIP64 extra field (the
+/// uncompressed size, then the compressed size, 8 bytes each), with the
+/// version needed to extract raised to 45, which marks the entry as ZIP64.
+/// The data and the local headers are left alone, so the archive lies about
+/// its sizes. Sizes of 2^63 and more are what an `Int64` cannot hold, which
+/// a reader that converts one without care traps on.
 /// - Throws: when the archive is not one `makeTemporaryZip` writes (no
 ///   comment, its central directory just before its end record).
-func setRecordedZIP64Sizes(_ sizes: [String: UInt64], in url: URL) throws {
+func setRecordedZIP64Sizes(_ sizes: [String: UInt64], compressed: [String: UInt64] = [:], in url: URL) throws {
+    let named = Set(sizes.keys).union(compressed.keys)
     let bytes = [UInt8](try Data(contentsOf: url))
     /// An error that names what in the archive is not as the helper needs it.
     func unexpected(_ what: String) -> Error {
@@ -204,12 +207,14 @@ func setRecordedZIP64Sizes(_ sizes: [String: UInt64], in url: URL) throws {
         let nameLength = word16(position + 28), extraLength = word16(position + 30), commentLength = word16(position + 32)
         var header = Array(bytes[position..<position + 46 + nameLength + extraLength + commentLength])
         let name = String(decoding: header[46..<46 + nameLength], as: UTF8.self)
-        if let size = sizes[name] {
-            let compressed = UInt64(word32(position + 20))
+        if named.contains(name) {
+            // The sizes to declare: those asked for, the real ones otherwise.
+            let size = sizes[name] ?? UInt64(word32(position + 24))
+            let compressedSize = compressed[name] ?? UInt64(word32(position + 20))
             header[6] = 45 // the version needed to extract: ZIP64
             for field in [20, 24] { header.replaceSubrange(field..<field + 4, with: [0xFF, 0xFF, 0xFF, 0xFF]) }
             // The ZIP64 field: id 1, 16 bytes of data, after the extra fields there are.
-            let zip64: [UInt8] = [0x01, 0x00, 0x10, 0x00] + littleEndian(size) + littleEndian(compressed)
+            let zip64: [UInt8] = [0x01, 0x00, 0x10, 0x00] + littleEndian(size) + littleEndian(compressedSize)
             header.replaceSubrange(30..<32, with: [UInt8(truncatingIfNeeded: extraLength + zip64.count), UInt8(truncatingIfNeeded: (extraLength + zip64.count) >> 8)])
             header.insert(contentsOf: zip64, at: 46 + nameLength + extraLength)
             raised += 1
@@ -217,7 +222,7 @@ func setRecordedZIP64Sizes(_ sizes: [String: UInt64], in url: URL) throws {
         directory += header
         position += 46 + nameLength + extraLength + commentLength
     }
-    guard raised == sizes.count else { throw unexpected("not every member named has a central directory header") }
+    guard raised == named.count else { throw unexpected("not every member named has a central directory header") }
 
     // The end record's size of the directory grows with the headers.
     var endRecord = Array(bytes[end...])

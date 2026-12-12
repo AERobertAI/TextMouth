@@ -8,7 +8,9 @@ import ZIPFoundation
 /// 2^63 bytes or more, which an `Int64` cannot count, and a package's entries
 /// may say so many together that their sum passes what 64 bits hold. The
 /// readers that ask an archive for its sizes (the DAISY provider, and with it
-/// the BARD braille and eBraille readers) must refuse such a book, never trap.
+/// the BARD braille and eBraille readers) must refuse such a book, never trap;
+/// so must the reads ZIPFoundation 0.9.20 would trap on (`ArchiveEntryReader`,
+/// `KFXPackage`), and the password-protected ZIP reader's map of its entries.
 ///
 /// A test whose code under test would trap if it were broken (a conversion or
 /// a sum of sizes that overflows) calls `TestMachine.skipUnlessGitHubRunner`
@@ -24,17 +26,73 @@ final class ZIP64SizeTests: XCTestCase {
 
     // MARK: - Helpers
 
-    /// A provider of an archive holding `member` and `other`, ten bytes each,
-    /// whose central directory declares the ZIP64 sizes `declaring` gives
-    /// (path → size) for the files it names.
-    private func archiveProvider(declaring sizes: [String: UInt64]) throws -> ArchiveFileProvider {
+    /// An archive of `entries` (by default `member` and `other`, ten bytes
+    /// each), stored or compressed by `method`, whose central directory
+    /// declares the ZIP64 sizes `sizes` (uncompressed) and `compressed` give
+    /// (path → size) for the files they name. It is removed after the test.
+    private func craftedArchive(
+        of entries: [TestZIPEntry]? = nil,
+        declaring sizes: [String: UInt64] = [:],
+        compressed: [String: UInt64] = [:],
+        method: CompressionMethod = .none
+    ) throws -> URL {
         let zip = try makeTemporaryZip(
             prefix: "ZIP64SizeTests",
-            orderedEntries: [member, other].map { TestZIPEntry($0, Data(count: 10)) }
+            orderedEntries: entries ?? [member, other].map { TestZIPEntry($0, Data(count: 10)) },
+            compressionMethod: method
         )
         addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
-        try setRecordedZIP64Sizes(sizes, in: zip)
+        try setRecordedZIP64Sizes(sizes, compressed: compressed, in: zip)
+        return zip
+    }
+
+    /// A provider of an archive holding `member` and `other`, ten bytes each,
+    /// stored or compressed by `method`, whose central directory declares the
+    /// ZIP64 sizes `sizes` and `compressed` give for the files they name.
+    private func archiveProvider(
+        declaring sizes: [String: UInt64],
+        compressed: [String: UInt64] = [:],
+        method: CompressionMethod = .none
+    ) throws -> ArchiveFileProvider {
+        let zip = try craftedArchive(declaring: sizes, compressed: compressed, method: method)
         return ArchiveFileProvider(archive: try Archive(url: zip, accessMode: .read))
+    }
+
+    /// A temporary path for a copy, removed after the test.
+    private func copyDestination() -> URL {
+        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("ZIP64SizeTests-\(UUID().uuidString).xhtml")
+        addTeardownBlock { try? FileManager.default.removeItem(at: copy) }
+        return copy
+    }
+
+    /// Checks that reading and copying `member` from `provider` are both
+    /// refused as a damaged file for `reason`, in the sentence a damaged file
+    /// of a book gets, that the refused copy leaves nothing behind, and that
+    /// `other`, the file beside it, still reads.
+    private func assertMemberRefusedAsDamaged(
+        in provider: ArchiveFileProvider,
+        for reason: String,
+        _ label: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        XCTAssertThrowsError(try provider.readFile(at: member), label, file: file, line: line) { error in
+            guard case let .malformedXML(path, why)? = error as? DAISYParserError else {
+                return XCTFail("Expected a damaged file, got \(error) (\(label))", file: file, line: line)
+            }
+            XCTAssertEqual(path, member, label, file: file, line: line)
+            XCTAssertEqual(why, reason, label, file: file, line: line)
+        }
+        let copy = copyDestination()
+        XCTAssertThrowsError(try provider.copyFile(at: member, to: copy), label, file: file, line: line) { error in
+            // The sentence of a damaged file of a book, as a read of it gives.
+            XCTAssertEqual(
+                error.localizedDescription, DAISYParserError.malformedXML(file: member, reason: reason).localizedDescription,
+                label, file: file, line: line
+            )
+        }
+        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "the refused copy left a file (\(label))", file: file, line: line)
+        XCTAssertEqual(try provider.readFile(at: other), Data(count: 10), "the file beside it still reads (\(label))", file: file, line: line)
     }
 
     /// A provider that knows only the sizes it is given, as a folder or an
@@ -77,22 +135,41 @@ final class ZIP64SizeTests: XCTestCase {
     func testAFileDeclaringMoreThanAnInt64HoldsIsRefusedAsDamaged() throws {
         let provider = try archiveProvider(declaring: [member: 1 << 63])
         let reason = ArchiveEntryOverflow.pastLimit(path: member, limit: ArchiveEntryLimits.standard.text).reason
+        assertMemberRefusedAsDamaged(in: provider, for: reason, "an uncompressed size of 2^63")
+    }
 
-        XCTAssertThrowsError(try provider.readFile(at: member)) { error in
-            guard case let .malformedXML(file, why)? = error as? DAISYParserError else {
-                return XCTFail("Expected a damaged file, got \(error)")
-            }
-            XCTAssertEqual(file, member)
-            XCTAssertEqual(why, reason)
+    // MARK: - Sizes ZIPFoundation Cannot Read
+
+    /// A compressed file whose archive records a compressed size of 2^63 or
+    /// more, and its true size uncompressed, passes every limit, which count
+    /// the uncompressed size; ZIPFoundation 0.9.20 traps on such a file when
+    /// it reads it (`Int64(size)` behind a guard that never refuses). It is
+    /// refused before the read, in the sentence a damaged file gets
+    /// (`Entry.recordsSizePastInt64`), and the file beside it still reads.
+    func testACompressedSizeBeyondWhatAnInt64HoldsIsRefusedAsDamagedNeverTrapped() throws {
+        try TestMachine.skipUnlessGitHubRunner("ZIPFoundation's read of such a size would trap the host")
+        for declared: UInt64 in [1 << 63, .max] {
+            let provider = try archiveProvider(declaring: [:], compressed: [member: declared], method: .deflate)
+            assertMemberRefusedAsDamaged(
+                in: provider, for: "its compressed data could not be decoded", "a compressed size of \(declared)"
+            )
         }
-        let copy = FileManager.default.temporaryDirectory.appendingPathComponent("ZIP64SizeTests-\(UUID().uuidString).xhtml")
-        defer { try? FileManager.default.removeItem(at: copy) }
-        XCTAssertThrowsError(try provider.copyFile(at: member, to: copy)) { error in
-            // The sentence of a damaged file of a book, as a read of it gives.
-            XCTAssertEqual(error.localizedDescription, DAISYParserError.malformedXML(file: member, reason: reason).localizedDescription)
-        }
-        XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "the refused copy left a file")
-        XCTAssertEqual(try provider.readFile(at: other), Data(count: 10), "the file beside it still reads")
+    }
+
+    /// A Kindle set's member that records a compressed size of 2^63 or more
+    /// is not looked into, as a member that does not inflate is not: the
+    /// set's kind and its containers are read without a trap, and the member
+    /// counts as no container. The same member with its true sizes is one.
+    func testAKindleSetMemberRecordingACompressedSizeBeyondAnInt64IsNotLookedInto() throws {
+        try TestMachine.skipUnlessGitHubRunner("ZIPFoundation's read of such a size would trap the host")
+        // A version 1 container's signature, then invented bytes.
+        let container = [TestZIPEntry("book.kfx", Data(KFXSignature.containerMagic + [1, 0, 0, 0, 0, 0, 0, 0]))]
+        let honest = try craftedArchive(of: container, method: .deflate)
+        XCTAssertEqual(try KFXPackage.kind(ofArchiveAt: honest), .containers, "the member with its true sizes is a container")
+
+        let crafted = try craftedArchive(of: container, compressed: ["book.kfx": 1 << 63], method: .deflate)
+        XCTAssertEqual(try KFXPackage.kind(ofArchiveAt: crafted), .other)
+        XCTAssertEqual(try KFXPackage.containers(inArchiveAt: crafted).count, 0)
     }
 
     // MARK: - The Decryptor's Map of Its Entries
