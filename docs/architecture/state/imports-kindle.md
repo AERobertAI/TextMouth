@@ -202,7 +202,9 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
 - Import: FileImportService.stageContent keeps a page file that reads beside a MOBI book's copy in its package (KindlePageFile.keepCompanion, a link copied as its target), so Redo Text Extraction keeps the pages; MOBIParser reads it only when pages are written.
 - A page file chosen with its book is dropped from the list of items to import (CompanionFiles.droppingCompanionsChosenWithTheirFiles, shared with the transcript pairing); one chosen alone is refused as an unsupported format.
 - The Mac looks beside a book chosen alone, which may make macOS ask once for Downloads, Documents, or Desktop; an import TextMouth makes itself reads from its own folders.
-- The iPhone's copier puts a page file picked with its book in the book's scratch folder (PhoneImportCopyPlan.folderSharing) and copies it as the book's name with .apnx (PhoneImportCopyPlan.copyNames, FU53), since the book's import looks only for that exact spelling or .APNX and the iPhone's disk tells case apart; a second page file for the book keeps its own name, numbered if it would meet the first (no copy overwrites or fails); a book picked alone can't reach its page file, since the picker grants only the files picked.
+- The iPhone's copier puts a page file picked with its book in the book's scratch folder (PhoneImportCopyPlan.folderSharing); a book picked alone can't reach its page file, since the picker grants only the files picked.
+  - It copies the first page file of a book as the book's name with .apnx (PhoneImportCopyPlan.copyNames, FU53), since the book's import looks only for that spelling or .APNX and the iPhone's disk tells case apart.
+  - A further page file for the book keeps its own name, numbered if it would meet an earlier copy's (case ignored), so no copy overwrites another or fails the import.
 - PageReaderVersions is not raised: no package held a page file before DR13, so a re-read of an existing book changes nothing.
 
 ### Names, limits, and files
