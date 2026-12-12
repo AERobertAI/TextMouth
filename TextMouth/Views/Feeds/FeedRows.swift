@@ -184,6 +184,9 @@ struct FeedFolderSections<BookRowView: View>: View {
     /// article's time left after the place kept for it (FR11), as a book
     /// row does.
     let wordsPerMinute: Double
+    /// The speed an audio item with none of its own plays at, at which its
+    /// row estimates its time left (FU33).
+    let defaultAudioSpeed: Double
     /// How the item rows show titles (the Leading articles setting), as the
     /// book rows beside them do.
     var articles: LeadingArticles = .partOfTitle
@@ -202,6 +205,7 @@ struct FeedFolderSections<BookRowView: View>: View {
             folderBooks: folderBooks,
             search: search,
             wordsPerMinute: wordsPerMinute,
+            defaultAudioSpeed: defaultAudioSpeed,
             articles: articles
         )
         Section {
