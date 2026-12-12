@@ -1332,6 +1332,30 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
         loud = self.SPEECH_WRITE.replace("import AVFoundation\n", "import AVFoundation\nimport Speech\n")
         self.assertEqual(uitests.ios_ui_tests.sound_in_source(loud, name), "import Speech")
 
+    # Calls that Swift reads with no parenthesis right after the name (fu49bcheck: `swiftc -typecheck` accepts each form),
+    # as a test would write them, and what the check names for each.
+    SPACED_AND_TRAILING_CALLS = (
+        ("synthesizer.speak (utterance)", ".speak ("),
+        ("_ = service.play ()", ".play ("),
+        ("player.play\t()", ".play\t("),
+        ("_ = service.resume ()", "resume ("),
+        ("_ = service.playClips (chain, fromChapterTime: 0)", "playClips ("),
+        ("engine.play { notStarted += 1 }", ".play {"),
+        ("XCTAssertTrue(engine.resume { notResumed += 1 })", ".resume {"),
+    )
+
+    def test_a_call_with_spaces_before_its_parentheses_or_a_trailing_closure_counts_in_every_file(self):
+        """fu49bcheck's finding: the calls were read only with a parenthesis right after the name, so a speech writer's
+        allowance let `synthesizer.speak (utterance)` and `engine.play { }` (the Mac's engine tests' own form) speak aloud,
+        and any file could play `AudioPlaybackService` with `service.play ()`. Each now fails a file no allowance names and
+        a speech writer alike; a bare name before a brace is a condition, not a call, and a declaration stays one."""
+        for call, found in self.SPACED_AND_TRAILING_CALLS:
+            self.assertEqual(self.sound(f"func testA() {{\n    {call}\n}}\n"), found, call)
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), self.SPEECH_WRITE_FILE), found, call)
+        for quiet in ("if let speaking {", "if timer.plays {", "while model.isPlaying {", "func play (x: Int) {}",
+                      "DispatchQueue.main.async { continuation.resume () }"):
+            self.assertEqual(self.sound(f"func testA() {{\n    {quiet} }}\n}}\n"), "", quiet)
+
 
 class SettingUpTheSimulatorTests(unittest.TestCase):
     """ready_simulator with a stand-in for simctl: what it asks of the tool, in order, and what it does when a step fails."""

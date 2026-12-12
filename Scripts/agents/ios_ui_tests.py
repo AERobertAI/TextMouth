@@ -82,6 +82,10 @@ TEST_METHOD = re.compile(r"^[ \t]*" + _BEFORE + r"func\s+(test[A-Za-z0-9_]*)\s*\
 #     its models, and its audio engine's graph;
 # - calls that start sound, which no file may make either: `togglePlay()`, `playOrResume()`, `playSelection()`, `playAudioChapter()`,
 #   `startPunchIn()` and `.play(at:)` (any arguments), and any call beginning with play or speak, and `resume(` (a Swift continuation's is not one; `resumeIndexWrites(` is a library helper).
+#   Swift reads two more forms as calls, so they count too (fu49bcheck, December 12, 2026): spaces or tabs before the
+#   parentheses (`synthesizer.speak (utterance)`), and `.play`, `.speak`, or `.resume` with a trailing closure and no
+#   parentheses at all (`engine.play { notStarted += 1 }`, as the Mac's engine tests call AudioEngineService). A bare name
+#   before a brace is not read, since `if let speaking {` and `if timer.plays {` are conditions.
 #   A call on a `…Wording` type (`PhoneReaderWording.playHint(movingBy:)`) only returns the text a control says, so it is
 #   not one either; the same name called on anything else still counts.
 #   Nor is a method's own declaration (`func play(contentsOf url: URL, volume: Float) {}`, the sound effects player that
@@ -93,10 +97,13 @@ TEST_METHOD = re.compile(r"^[ \t]*" + _BEFORE + r"func\s+(test[A-Za-z0-9_]*)\s*\
 # (Scripts/ios/typecheck.py) both read these patterns, through `sound_in_source`.
 # What may not come just before a call's name: `func` and one space, which make it the method's declaration (above).
 _NOT_A_DECLARATION = r"(?<!\bfunc\s)"
+# What opens a call's arguments after its name: the parentheses, after any spaces or tabs on the name's line.
+_ARGUMENTS = r"[ \t]*\("
 _SOUND_CALLS = (
     r"Recorder|RecordingService|togglePlay|playOrResume|playSelection|playAudioChapter|startPunchIn|startRecording|"
-    r"\.(?:play|speak)\(|(?<!Wording\.)" + _NOT_A_DECLARATION + r"\b(?:play|speak)\w*\(|"
-    r"(?<!continuation\.)" + _NOT_A_DECLARATION + r"\bresume\("
+    r"\.(?:play|speak)" + _ARGUMENTS + r"|\.(?:play|speak|resume)[ \t]*\{|"
+    r"(?<!Wording\.)" + _NOT_A_DECLARATION + r"\b(?:play|speak)\w*" + _ARGUMENTS + r"|"
+    r"(?<!continuation\.)" + _NOT_A_DECLARATION + r"\bresume" + _ARGUMENTS
 )
 # The frameworks, and the app's render engine. They come first in SOUND_PATTERN, so that a name both groups hold is reported
 # by its framework (`AVAudio` for AVAudioPlayer).
