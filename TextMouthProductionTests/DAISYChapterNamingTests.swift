@@ -1,4 +1,3 @@
-import os
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -13,6 +12,12 @@ import XCTest
 /// No speech model is loaded, nothing is played, and no microphone is
 /// opened: a scripted stand-in gives the words and times a recognizer would
 /// (`ScriptedChapterNames`), and the audio is silence in a WAVE file.
+///
+/// The Mac's alone: each book's audio is written with AVFoundation
+/// (`AudioTestFixtures`), which the iPhone's unit bundle does not compile.
+/// Both platforms run the import's naming step itself, on a manifest in
+/// memory (`ChapterNamingStepTests`), and what the import says of it
+/// (`ChapterNamingProgressTests`).
 final class DAISYChapterNamingTests: XCTestCase {
 
     /// The hosted test root's library index, put back after each test.
@@ -33,17 +38,11 @@ final class DAISYChapterNamingTests: XCTestCase {
         }
     }
 
-    /// The four chapters most tests use: two numbered ones, a named one, and
-    /// a numbered one whose audio says no more than its number.
-    private static let titles = ["Track 01", "The Winter Fleet", "Track 03", "Chapter 4"]
+    /// The four chapters most tests use (`ChapterNamingFixtures.titles`).
+    private static let titles = ChapterNamingFixtures.titles
 
-    /// What the stand-in hears at the start of the first, third, and fourth
-    /// chapters: two names, and a number said as words.
-    private static let script: [String: [TranscriptSentence]] = [
-        "a.wav@0": [TranscriptFixtures.sentence("Ferry schedules.", from: 0, to: 1500)],
-        "a.wav@12": [TranscriptFixtures.sentence("Salt pans.", from: 0, to: 1200)],
-        "a.wav@18": [TranscriptFixtures.sentence("Chapter four.", from: 0, to: 1200)]
-    ]
+    /// What the stand-in hears in them (`ChapterNamingFixtures.script`).
+    private static let script = ChapterNamingFixtures.script
 
     // MARK: - Naming
 
@@ -372,197 +371,5 @@ final class DAISYChapterNamingTests: XCTestCase {
         ])
         addTeardownBlock { try? FileManager.default.removeItem(at: archive) }
         return archive
-    }
-}
-
-// MARK: - Progress and Announcements
-
-/// What the import overlay says while the chapters of a talking book are
-/// named from its audio, and what VoiceOver hears as the import ends
-/// (FMT63).
-@MainActor
-final class ChapterNamingProgressTests: XCTestCase {
-
-    /// The overlay says the step as it says a conversion's, with the chapters
-    /// heard of the total; one chapter needs no count. A failure names the
-    /// step in the same words.
-    func testTheStepCountsTheChapters() {
-        XCTAssertEqual(
-            ImportProgressWording.book("Harbor Soundings.zip", step: .namingChapters(done: 12, of: 40)),
-            "“Harbor Soundings.zip”, naming its chapters from the audio: 12 of 40 chapters"
-        )
-        XCTAssertEqual(
-            ImportProgressWording.book("Harbor Soundings.zip", step: .namingChapters(done: 0, of: 2)),
-            "“Harbor Soundings.zip”, naming its chapters from the audio: 0 of 2 chapters"
-        )
-        XCTAssertEqual(
-            ImportProgressWording.book("Harbor Soundings.zip", step: .namingChapters(done: 0, of: 1)),
-            "“Harbor Soundings.zip”, naming its chapters from the audio"
-        )
-        XCTAssertEqual(ImportStep.namingChapters(done: 3, of: 9).activity, "Naming its chapters from the audio")
-        XCTAssertEqual(ImportStep.namingChapters(done: 3, of: 9).logPhrase, "naming its chapters from the audio")
-    }
-
-    /// VoiceOver hears one line as the import of a talking book whose
-    /// chapters were named ends: how many were named of how many were
-    /// heard, said after the book's end when the import ran long, and alone
-    /// when it did not, since nothing else would say it.
-    func testTheEndOfTheNamingIsAnnouncedOnce() {
-        let clock = CommandClock()
-        let progress = ImportProgress(now: { clock.now })
-
-        let recorder = recordingAnnouncements {
-            progress.showBook("Harbor Soundings.zip")
-            progress.end(.book, chapterNaming: ChapterNamingReport(named: 15, heard: 17, stopped: nil))
-
-            progress.showBook("Harbor Soundings.zip")
-            clock.advance(by: 12)
-            progress.end(.book, chapterNaming: ChapterNamingReport(named: 15, heard: 17, stopped: nil))
-
-            progress.showBook("Harbor Soundings.zip")
-            progress.end(.book, chapterNaming: ChapterNamingReport(named: 1, heard: 1, stopped: nil))
-
-            progress.showBook("Harbor Soundings.zip")
-            progress.end(.book, chapterNaming: ChapterNamingReport(named: 0, heard: 6, stopped: nil))
-
-            // An import that did not name chapters says what it always said.
-            progress.showBook("Harbor Soundings.zip")
-            progress.end(.book)
-        }
-
-        XCTAssertEqual(recorder.announcements.map(\.message), [
-            "Named 15 of 17 chapters from the audio.",
-            "Finished importing “Harbor Soundings.zip”. Named 15 of 17 chapters from the audio.",
-            "Named 1 of 1 chapter from the audio.",
-            "Named 0 of 6 chapters from the audio."
-        ])
-    }
-
-    /// Cancel pressed during the naming leaves the book imported, and says
-    /// so: VoiceOver hears that the naming was cancelled and the book keeps
-    /// its own names. After a Cancel that stopped nothing of the naming
-    /// the end stays quiet, as every import's end does after Cancel.
-    ///
-    /// Each Cancel comes at a step the book finishes past, the naming or
-    /// the saving of its record, so the overlay says "after this book": the
-    /// same ZIP at its first step would be stopped by Cancel at its
-    /// extraction, and the overlay would say "now" (B60).
-    func testACancelledNamingIsSaidAndAnyOtherCancelStaysQuiet() {
-        let clock = CommandClock()
-        let progress = ImportProgress(now: { clock.now })
-
-        let recorder = recordingAnnouncements {
-            progress.showBook("Harbor Soundings.zip", at: .namingChapters(done: 3, of: 17))
-            clock.advance(by: 30)
-            progress.cancel()
-            progress.end(.book, chapterNaming: ChapterNamingReport(named: 0, heard: 17, stopped: .cancelled))
-
-            progress.showBook("Harbor Soundings.zip", at: .namingChapters(done: 16, of: 17))
-            clock.advance(by: 30)
-            progress.cancel()
-            progress.end(.book, chapterNaming: ChapterNamingReport(named: 17, heard: 17, stopped: nil))
-
-            progress.showBook("Harbor Soundings.zip", at: .savingRecord)
-            clock.advance(by: 30)
-            progress.cancel()
-            progress.end(.book)
-        }
-
-        XCTAssertEqual(recorder.announcements.map(\.message), [
-            "Cancelling after this book...",
-            "Naming the chapters was cancelled. The book keeps its own chapter names.",
-            "Cancelling after this book...",
-            "Cancelling after this book..."
-        ])
-    }
-}
-
-// MARK: - Stand-ins
-
-/// What a stand-in transcriber was asked, in order, from whatever thread it
-/// was asked on.
-final class HeardLog: Sendable {
-    /// The lines so far, guarded by its lock.
-    private let lines = OSAllocatedUnfairLock(initialState: [String]())
-
-    /// Every line so far, in order.
-    var entries: [String] { lines.withLock { $0 } }
-
-    /// Adds one line.
-    func note(_ line: String) { lines.withLock { $0.append(line) } }
-}
-
-/// The steps an import began, in order.
-final class StepLog: Sendable {
-    /// The steps so far, guarded by its lock.
-    private let seen = OSAllocatedUnfairLock(initialState: [ImportStep]())
-
-    /// Every step so far, in order.
-    var steps: [ImportStep] { seen.withLock { $0 } }
-
-    /// An import's step observer that records each step it is told.
-    var observer: ImportStepObserver {
-        { step, _ in self.seen.withLock { $0.append(step) } }
-    }
-}
-
-/// A transcriber that hears nothing: it says what a script gives for each
-/// stretch it is asked to hear, by the file's name and the second the
-/// stretch starts at ("a.wav@12"), and records each question. It loads no
-/// speech model and opens no audio file.
-struct ScriptedChapterNames: ChapterNameTranscriber {
-    /// What is heard, by stretch.
-    var script: [String: [TranscriptSentence]]
-    /// The two-letter codes of the languages whose model is "installed".
-    var installedLanguages: Set<String> = ["en"]
-    /// The stretches it fails to hear.
-    var refused: Set<String> = []
-    /// The stretches it is stuck on: it answers each 20 seconds late,
-    /// whatever cancels it, as a recognizer that hangs would.
-    var stalled: Set<String> = []
-    /// How long the naming waits for an answer.
-    var timeLimit: Duration = AsyncBridge.audioTagsTimeLimit
-    /// Told each stretch it is asked to hear, as it hears it.
-    var whenHeard: @Sendable (String) -> Void = { _ in }
-    /// Every question, in order.
-    let heard = HeardLog()
-
-    init(
-        script: [String: [TranscriptSentence]],
-        installedLanguages: Set<String> = ["en"],
-        refused: Set<String> = [],
-        stalled: Set<String> = [],
-        whenHeard: @escaping @Sendable (String) -> Void = { _ in }
-    ) {
-        self.script = script
-        self.installedLanguages = installedLanguages
-        self.refused = refused
-        self.stalled = stalled
-        self.whenHeard = whenHeard
-    }
-
-    func installedLocale(forLanguage language: Locale) async -> Locale? {
-        heard.note("installed \(language.identifier(.bcp47))")
-        guard let code = language.language.languageCode?.identifier, installedLanguages.contains(code) else { return nil }
-        return language
-    }
-
-    func sentences(
-        inFileAt url: URL,
-        from start: TimeInterval,
-        lasting duration: TimeInterval,
-        locale: Locale
-    ) async throws -> [TranscriptSentence] {
-        let key = "\(url.lastPathComponent)@\(Int(start))"
-        heard.note("hear \(url.lastPathComponent) \(start) \(duration) \(locale.identifier(.bcp47))")
-        whenHeard(key)
-        if refused.contains(key) { throw TranscriptionError.recognitionFailed("the speech recognizer is busy") }
-        if stalled.contains(key) {
-            // A continuation that no cancellation resumes.
-            await withCheckedContinuation { continuation in
-                DispatchQueue.global().asyncAfter(deadline: .now() + 20) { continuation.resume() }
-            }
-        }
-        return script[key] ?? []
     }
 }

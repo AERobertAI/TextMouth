@@ -718,15 +718,3 @@ final class RevealLog {
     /// One list of files for each time Finder was asked.
     var files: [[URL]] = []
 }
-
-/// A clock the cloud commands read, which only the test moves.
-@MainActor
-final class CommandClock {
-    /// The time now, as the commands see it.
-    var now = Date(timeIntervalSince1970: 1_790_000_000)
-
-    /// Moves the time on by `seconds`.
-    func advance(by seconds: TimeInterval) {
-        now = now.addingTimeInterval(seconds)
-    }
-}
