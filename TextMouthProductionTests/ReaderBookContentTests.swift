@@ -237,10 +237,16 @@ final class ReaderBookContentTests: XCTestCase {
         let reader = makeReader(format: .txt, settings: settings)
         let hosted = hostOffscreen(ReaderBookContent(viewModel: reader).frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
         defer { takeDown(hosted.window) }
-        XCTAssertTrue(
-            wait(in: hosted.hostingView) { reader.formattedText?.isReady == true },
-            "the formatted text never became ready"
-        )
+        // An async test's body runs as a job of the main actor, where a
+        // run-loop wait, as the test above has, never lets the main queue run
+        // (B22), and the page's readiness comes through it: on GitHub that
+        // wait ran out (run 48932039809). This one sleeps between turns,
+        // laying the view out at each as `settle` does.
+        let ready = await eventually(timeout: TestMachine.allowed(20)) {
+            hosted.hostingView.layoutSubtreeIfNeeded()
+            return reader.formattedText?.isReady == true
+        }
+        XCTAssertTrue(ready, "the formatted text never became ready")
         let coordinator = try XCTUnwrap(reader.formattedText)
 
         var marked = await coordinator.currentBlocks(becoming: ["b0"])
