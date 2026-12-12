@@ -1,7 +1,9 @@
 # Folders of this Mac's own
-<!-- id: folders-this-mac-own; keys: local folders, Application Support, Caches, not synced; src: TextMouth/Services/TextMouthPaths.swift, TextMouth/Models/CloudStorageContract.swift -->
+<!-- id: folders-this-mac-own; keys: local folders, Application Support, Caches, not synced; src: TextMouth/Services/TextMouthPaths.swift, TextMouth/Models/CloudStorageContract.swift, TextMouth/Phone/PhoneImportCopy.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
+
+On the iPhone, the library and every folder TextMouth keeps are inside the app, hidden from the Files app, and a file you add is first copied to a scratch folder there, emptied at each launch and once no import runs and no question waits.
 
 TextMouth also keeps folders of this Mac's own, which never sync and keep working while the data directory isn't available:
 
