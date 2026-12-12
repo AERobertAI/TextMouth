@@ -348,7 +348,8 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
     func testABooksOwnDocumentLoadsNothingButTheBooksOwnFiles() async throws {
         let shown = try makeShown()
         defer { shown.host.takeDown() }
-        let rules = try XCTUnwrap(await FormattedTextLockdown.ruleList.value, "the content rules did not compile")
+        let compiled = await FormattedTextLockdown.ruleList.value
+        let rules = try XCTUnwrap(compiled, "the content rules did not compile")
         let page = FormattedTextPage(rules: rules)
         defer { page.takeDown() }
         page.handler.files = shown.files

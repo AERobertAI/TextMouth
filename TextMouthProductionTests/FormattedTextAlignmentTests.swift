@@ -251,21 +251,21 @@ final class FormattedTextAlignmentTests: XCTestCase {
     /// as XML does; an HTML book's page carries the encoding its record
     /// keeps; pictures, style sheets, and fonts go by their extensions.
     func testContentTypes() {
-        func type(_ path: String, _ text: String = "", kind: Source.Kind = .epub, charset: String? = nil) -> String {
+        func served(_ path: String, _ text: String = "", kind: Source.Kind = .epub, charset: String? = nil) -> String {
             Source.contentType(forPath: path, data: Data(text.utf8), kind: kind, charset: charset)
         }
-        XCTAssertEqual(type("a.xhtml"), "application/xhtml+xml")
-        XCTAssertEqual(type("a.html"), "application/xhtml+xml")
-        XCTAssertEqual(type("a.HTM", kind: .htmlFile), "text/html")
-        XCTAssertEqual(type("a.html", kind: .htmlFile, charset: "windows-1251"), "text/html; charset=windows-1251")
-        XCTAssertEqual(type("a.html", "\u{FEFF}\n<?xml version=\"1.0\"?><html/>", kind: .daisy), "application/xhtml+xml")
-        XCTAssertEqual(type("a.html", "<!DOCTYPE html><html>", kind: .daisy), "text/html")
-        XCTAssertEqual(type("css/book.CSS"), "text/css")
-        XCTAssertEqual(type("images/cover.jpeg"), "image/jpeg")
-        XCTAssertEqual(type("images/map.svg"), "image/svg+xml")
-        XCTAssertEqual(type("fonts/a.woff2"), "font/woff2")
-        XCTAssertEqual(type("META-INF/container.xml"), "application/octet-stream")
-        XCTAssertEqual(type("noextension"), "application/octet-stream")
+        XCTAssertEqual(served("a.xhtml"), "application/xhtml+xml")
+        XCTAssertEqual(served("a.html"), "application/xhtml+xml")
+        XCTAssertEqual(served("a.HTM", kind: .htmlFile), "text/html")
+        XCTAssertEqual(served("a.html", kind: .htmlFile, charset: "windows-1251"), "text/html; charset=windows-1251")
+        XCTAssertEqual(served("a.html", "\u{FEFF}\n<?xml version=\"1.0\"?><html/>", kind: .daisy), "application/xhtml+xml")
+        XCTAssertEqual(served("a.html", "<!DOCTYPE html><html>", kind: .daisy), "text/html")
+        XCTAssertEqual(served("css/book.CSS"), "text/css")
+        XCTAssertEqual(served("images/cover.jpeg"), "image/jpeg")
+        XCTAssertEqual(served("images/map.svg"), "image/svg+xml")
+        XCTAssertEqual(served("fonts/a.woff2"), "font/woff2")
+        XCTAssertEqual(served("META-INF/container.xml"), "application/octet-stream")
+        XCTAssertEqual(served("noextension"), "application/octet-stream")
     }
 
     // MARK: - The Lockdown
