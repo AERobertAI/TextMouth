@@ -350,12 +350,19 @@ final class FormattedBookSourceTests: XCTestCase {
     // MARK: - The Books of TestData
 
     /// The documents of the EPUB in `TestData/` line up with the reading
-    /// text of their chapters above the floor, every one. The other books
-    /// with documents of their own (the HTML book, the DAISY 2.02 books)
-    /// are lined up too and their scores printed, for whoever sets the
-    /// floors: `FORMATTED_OWN_FIXTURE` lines in the test log.
+    /// text of their chapters above the floor, every chapter with words.
+    /// A chapter without words (alice.epub's cover page, a picture alone)
+    /// has nothing to line up, so it never shows its own document: the
+    /// coordinator shows TextMouth's page, as for any chapter that lines up
+    /// poorly. The chapters without words must be that cover alone, and
+    /// every chapter of the EPUB must have its own document, so that none
+    /// is passed over unseen. The other books with documents of their own
+    /// (the HTML book, the DAISY 2.02 books) are lined up too and their
+    /// scores printed, for whoever sets the floors: `FORMATTED_OWN_FIXTURE`
+    /// lines in the test log.
     func testTestDataBooksLineUpWithTheirOwnDocuments() async throws {
         var epubChapters = 0
+        var wordless: [String] = []
         for fixture in try TextPipelineFixtures.testDataBooks() {
             let book = try TextPipelineFixtures.imported(fixture.url, for: self)
             guard let source = FormattedBookSource(book) else { continue }
@@ -368,13 +375,21 @@ final class FormattedBookSourceTests: XCTestCase {
             var slowest = 0.0
             for (index, chapter) in chapters.enumerated() {
                 guard let document = await files.document(forChapter: index, of: chapters.count),
-                      let resource = try? await files.resource(at: document.path) else { continue }
+                      let resource = try? await files.resource(at: document.path) else {
+                    XCTAssertNotEqual(book.format, .epub, "\(fixture.name) chapter \(index) has no document of its own")
+                    continue
+                }
                 let page = try Fixtures.page(ofHTML: String(decoding: resource.data, as: UTF8.self))
                 let began = Date()
                 let result = FormattedTextAlignment.align(chapter: chapter.text, page: page)
                 slowest = max(slowest, Date().timeIntervalSince(began))
-                lowest = min(lowest, result.chapterScore)
                 if result.isGood { shown += 1 }
+                // A chapter without words has no score: it is counted apart.
+                if result.chapterWordCount == 0 {
+                    if book.format == .epub { wordless.append("\(fixture.name) chapter \(index)") }
+                    continue
+                }
+                lowest = min(lowest, result.chapterScore)
                 if book.format == .epub {
                     epubChapters += 1
                     XCTAssertTrue(
@@ -390,5 +405,6 @@ final class FormattedBookSourceTests: XCTestCase {
             )
         }
         XCTAssertGreaterThan(epubChapters, 5, "TestData's EPUB was not read")
+        XCTAssertEqual(wordless, ["alice.epub chapter 0"], "the EPUB chapters without words were not its cover page alone")
     }
 }
