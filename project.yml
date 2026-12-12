@@ -1875,6 +1875,7 @@ targets:
       - TextMouthProductionTests/WordsInOrderSupport.swift
       - TextMouthProductionTests/XLSXReaderTests.swift
       - TextMouthProductionTests/XMLInputGuardTests.swift
+      - TextMouthProductionTests/ZIP64SizeTests.swift
       - TextMouthProductionTests/ZIPTestSupport.swift
       - TextMouthProductionTests/ZIPEncryptionTestSupport.swift
       # End of the shared Mac test files.

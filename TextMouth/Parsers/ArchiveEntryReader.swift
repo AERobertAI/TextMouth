@@ -149,6 +149,25 @@ extension Archive {
     }
 }
 
+// MARK: - Sizes ZIPFoundation Cannot Read
+
+extension Entry {
+    /// Whether a size the archive records for the entry is past what an
+    /// `Int64` holds, which only a crafted ZIP64 entry can be (B61).
+    /// ZIPFoundation 0.9.20 turns the recorded size into an `Int64` to read
+    /// an entry (`Archive.readCompressed`, `readUncompressed`), behind a
+    /// guard, `size <= .max`, that compares with `UInt64.max` and so never
+    /// refuses: such an entry would trap it. So no entry that answers true is
+    /// handed to `Archive.extract` (`ArchiveEntryReader`, `KFXPackage`).
+    /// An entry with a data descriptor can show other sizes here than the
+    /// ones its central directory gives ZIPFoundation; ZIPFoundation 0.9.21
+    /// guards those itself.
+    package var recordsSizePastInt64: Bool {
+        let largest = UInt64(Int64.max)
+        return compressedSize > largest || uncompressedSize > largest
+    }
+}
+
 // MARK: - Reading
 
 /// The one way TextMouth takes an entry's bytes out of a ZIP archive,
@@ -252,6 +271,11 @@ package enum ArchiveEntryReader {
 
     /// Streams `entry`'s bytes to `consume`, throwing `overflow` instead of
     /// passing on the chunk that takes the entry past `maximumBytes`.
+    /// - Throws: also `Archive.ArchiveError.invalidEntrySize`, before any
+    ///   byte is read, for an entry that records a size past what an `Int64`
+    ///   holds (`Entry.recordsSizePastInt64`): the error ZIPFoundation's own
+    ///   guard means to throw, which each caller meets as it meets any entry
+    ///   ZIPFoundation cannot read.
     private static func stream(
         _ entry: Entry,
         in archive: Archive,
@@ -259,6 +283,7 @@ package enum ArchiveEntryReader {
         overflow: ArchiveEntryOverflow,
         consume: (Data) throws -> Void
     ) throws -> CRC32 {
+        guard !entry.recordsSizePastInt64 else { throw Archive.ArchiveError.invalidEntrySize }
         var produced: Int64 = 0
         return try archive.extract(entry, skipCRC32: false) { chunk in
             produced += Int64(chunk.count)
