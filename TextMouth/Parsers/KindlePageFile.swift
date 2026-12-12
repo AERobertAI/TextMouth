@@ -113,11 +113,14 @@ package struct KindlePageFile: Equatable, Sendable {
     /// The pages of the page file beside the Kindle book at `book` (`companion(of:)`), or nil
     /// when there is none, it cannot be read, or it breaks a rule of the format. Never throws: a
     /// book reads the same without its pages.
+    ///
+    /// The file is read as the small files beside audio are (`SmallTextFile.data(at:byteLimit:)`):
+    /// only a regular file, or a link to one, is opened, and no more than `maximumFileBytes` and
+    /// one byte are read. A link's own size says nothing of what it points to, and a link to a
+    /// pipe or a device would otherwise be read forever.
     package static func beside(_ book: URL) -> KindlePageFile? {
         guard let file = companion(of: book),
-              let size = try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize,
-              size > 0, size <= maximumFileBytes,
-              let data = try? Data(contentsOf: file) else { return nil }
+              let data = (try? SmallTextFile.data(at: file, byteLimit: maximumFileBytes)) ?? nil else { return nil }
         return KindlePageFile(bytes: [UInt8](data))
     }
 

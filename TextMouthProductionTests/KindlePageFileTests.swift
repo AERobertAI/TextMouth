@@ -153,6 +153,29 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertNil(KindlePageFile.companion(of: other))
     }
 
+    /// A page file that is a link to a pipe is no page file, and the pipe is never opened: a plain
+    /// read of a pipe waits for a writer forever, and a link's own size says nothing of its target.
+    func testAPageFileThatIsALinkToAPipeIsRefusedAtOnce() throws {
+        let book = try writeMOBI([1], named: "Harbour.mobi")
+        let pipe = book.deletingLastPathComponent().appendingPathComponent("pipe")
+        XCTAssertEqual(mkfifo(pipe.path, 0o600), 0, "no pipe could be made")
+        try FileManager.default.createSymbolicLink(
+            at: book.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension), withDestinationURL: pipe)
+        // A safety valve: should the read ever open the pipe and wait for a writer, opening the
+        // pipe's other end after 3 seconds releases it, so this test fails on its time rather than
+        // hanging the suite. With no open waiting, the valve finds no reader and does nothing.
+        let path = pipe.path
+        let valve = DispatchWorkItem {
+            let writer = open(path, O_WRONLY | O_NONBLOCK)
+            if writer >= 0 { close(writer) }
+        }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 3, execute: valve)
+        addTeardownBlock { valve.cancel() }
+        let start = Date()
+        XCTAssertNil(KindlePageFile.beside(book))
+        XCTAssertLessThan(Date().timeIntervalSince(start), 2, "the pipe was opened and waited on")
+    }
+
     // MARK: - Books Read With Their Page File
 
     /// A MOBI 6 book of front matter and a chapter.
