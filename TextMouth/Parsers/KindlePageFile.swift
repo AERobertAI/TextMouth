@@ -9,12 +9,19 @@ import TextMouthBase
 /// - the MobileRead wiki's "APNX" page: the page positions are four-byte big-endian numbers in
 ///   increasing order, each the place a new page begins; the page map is a list of
 ///   `(entry, scheme, values)` tuples, the scheme `a` (arabic) or `r` (roman) with the first
-///   page's number, or `c` with the pages' names separated by `|`; and the same page's table of
-///   kindlegen's PAGE record, which gives the page header's fields (a 1, the page map's length,
-///   the number of entries, and the bits of each entry, 32 or 16) and says the positions count
-///   bytes of the assembled text;
+///   page's number, or `c` with the pages' names separated by `|`; its example's entries before
+///   the map's first tuple hold 0, as padding; and the same page's table of kindlegen's PAGE
+///   record, which gives the page header's fields (a 1, the page map's length, the number of
+///   entries, and the bits of each entry, 32 or 16) and says the positions are offsets "into
+///   assembled text";
 /// - the "APNX" page of docs.fileformat.com: the file starts with the mark 0x00010001, then where
-///   the page header starts and the length of the content header, a JSON object.
+///   the page header starts and the length of the content header, a JSON object; the positions
+///   are offsets in the book's raw HTML.
+///
+/// Neither page names the content header's `format`, which this reader takes to say which text
+/// the positions count bytes of: `MOBI_8` a KF8 book's assembled markup (its documents with
+/// their fragments put back, where a KF8 book's own fragment table counts its places too), and
+/// `MOBI_7`, or no `format`, a MOBI 6 book's text. No real page file has confirmed it yet.
 ///
 /// The layout, every number big-endian:
 /// - at 0, the mark; at 4, where the page header starts; at 8, the content header's length; at
