@@ -83,14 +83,16 @@ struct PhoneLibrarySearchView: View {
         .navigationBarTitleDisplayMode(.inline)
         // Leaving, by Back or for a book, stops the search.
         .onDisappear { model.screenClosed() }
-        // A control that went from under VoiceOver as the search ended, or
-        // the listener's own move off a Show All row they pressed. While
-        // focus is on Stop or the progress, the move to the status line
-        // reads how the search ended, which is then not announced as well.
+        // While focus is on Stop or the progress, which go as the search
+        // ends, the end is left to focus to say (`endLeftToFocus()`); and
+        // the listener's own move off a Show All row they pressed.
         .onChange(of: focus) { old, new in
             model.focusReadsTheEnd = PhoneLibrarySearchElement.goesWhenTheSearchEnds(new)
-            if new == nil { focusLeft(old) }
             forgetShowAllIfMovedOff(old)
+        }
+        // An end of a search the model left to focus to say.
+        .onChange(of: model.endsLeftToFocus) { _, _ in
+            endLeftToFocus()
         }
         // Show All's matches, once they are listed.
         .onChange(of: sections.filter(\.group.showsAll).map(\.id)) { _, _ in
@@ -125,7 +127,7 @@ struct PhoneLibrarySearchView: View {
             Text(model.status.text)
                 .phoneSecondaryText()
                 .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.status)
-                // Named for the scroller, so focus sent here (`focusLeft`)
+                // Named for the scroller, so focus sent here (`endLeftToFocus()`)
                 // finds the line when the list is scrolled down.
                 .id(PhoneLibrarySearchElement.status)
             Toggle(BookSearchWording.matchCaseLabel, isOn: $model.matchCase)
@@ -257,13 +259,13 @@ struct PhoneLibrarySearchView: View {
         }
     }
 
-    /// VoiceOver's focus left `element` for none of the screen's own. When
-    /// that was Stop or the progress bar and no search runs any more, the
-    /// element went from under the listener as the search ended, so focus
-    /// goes to the status line, which says how it ended; any other leaving
-    /// is the listener's own move, to Back or the title.
-    private func focusLeft(_ element: String?) {
-        guard PhoneLibrarySearchElement.goesWhenTheSearchEnds(element), !model.status.isSearching else { return }
+    /// A search ended, by Stop or of itself, with VoiceOver's focus on Stop
+    /// or the progress, which go from under the listener with it: focus goes
+    /// to the status line, which says how it ended, and which the model left
+    /// unannounced so the words are said once
+    /// (`LibrarySearchModel.focusReadsTheEnd`). Asked by the model as the
+    /// search ends, so the move never waits on the control's removal.
+    private func endLeftToFocus() {
         requestFocus(PhoneLibrarySearchElement.status)
     }
 

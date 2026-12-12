@@ -508,13 +508,14 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertEqual(announcements.messages, ["Stopped after 1 of 3 books: 2 matches in 1 book"])
     }
 
-    /// While the screen moves focus to the status line as a search ends,
-    /// which VoiceOver then reads (the iPhone's, with focus on Stop or the
-    /// progress), neither the end nor a stop is announced as well, so the
-    /// words are said once; the status line holds them all the same. Show
-    /// All's words, which no focus move reads, are still said, and once the
-    /// screen closes an end is announced again (DR01's check: the iPhone
-    /// said a stop twice, announced and then read on the status line).
+    /// While the screen's focus is on a control that goes as a search ends
+    /// (the iPhone's Stop or progress), neither the end nor a stop is
+    /// announced: each is left to the screen, which moves focus to the
+    /// status line, where VoiceOver reads it, so the words are said once;
+    /// the status line holds them all the same. Show All's words, which no
+    /// focus move reads, are still said, and once the screen closes an end
+    /// is announced again (DR01's check: the iPhone said a stop twice,
+    /// announced and then read on the status line).
     func testAnEndThatFocusReadsIsNotAnnouncedAsWell() async {
         let log = RunLog()
         let announcements = AnnouncementLog()
@@ -536,6 +537,7 @@ final class LibrarySearchModelTests: XCTestCase {
         await searchAndWait(model, "needle")
         XCTAssertFalse(model.status.isSearching)
         XCTAssertEqual(announcements.messages, [], "an end the focus move reads was announced as well")
+        XCTAssertEqual(model.endsLeftToFocus, 1, "the end was not left to the screen's focus")
 
         model.query = "thread"
         let didStart = await eventually { started.wait(timeout: .now()) == .success }
@@ -543,6 +545,7 @@ final class LibrarySearchModelTests: XCTestCase {
         model.stopSearch()
         XCTAssertTrue(model.status.text.hasPrefix("Stopped after 1 of 1 book:"), "Actual: \(model.status.text)")
         XCTAssertEqual(announcements.messages, [], "a stop the focus move reads was announced as well")
+        XCTAssertEqual(model.endsLeftToFocus, 2, "the stop was not left to the screen's focus")
         let wasStopped = await eventually { log.cancellations == [true] }
         XCTAssertTrue(wasStopped, "Stop did not stop the search: \(log.cancellations)")
 
@@ -555,6 +558,7 @@ final class LibrarySearchModelTests: XCTestCase {
         XCTAssertFalse(model.focusReadsTheEnd, "a closed screen still had focus to read the end")
         await searchAndWait(model, "needles")
         XCTAssertEqual(announcements.messages, [listed, model.status.text], "an end was not announced once the screen closed")
+        XCTAssertEqual(model.endsLeftToFocus, 2, "an announced end was left to focus as well")
     }
 
     // MARK: Debounce

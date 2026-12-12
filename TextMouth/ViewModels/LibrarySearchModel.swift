@@ -264,14 +264,20 @@ final class LibrarySearchModel: ObservableObject {
     /// when it opens (`screenClosed(preparation:)`).
     private(set) var searchWasCutOff = false
 
-    /// Whether the screen that shows the searches moves VoiceOver's focus to
-    /// the status line as the search under way ends, so that VoiceOver reads
-    /// how it ended there: the iPhone's screen does while focus is on Stop or
-    /// the progress, which go as the search ends (`PhoneLibrarySearchView`).
-    /// The end, or a stop, is then not announced as well, so its words are
-    /// said once (DR01's check). The Mac's window never sets it, and a
-    /// closing clears it (`screenClosed(preparation:)`).
+    /// Whether the screen that shows the searches has VoiceOver's focus on a
+    /// control that goes as the search under way ends: the iPhone's sets it
+    /// while focus is on Stop or the progress (`PhoneLibrarySearchView`).
+    /// The end, or a stop, is then not announced but left to the screen
+    /// (`endsLeftToFocus`), which moves focus to the status line, where
+    /// VoiceOver reads it, so its words are said once (DR01's check). The
+    /// Mac's window never sets it, and a closing clears it
+    /// (`screenClosed(preparation:)`).
     var focusReadsTheEnd = false
+
+    /// How many ends of a search were left to the screen's focus to say
+    /// (`focusReadsTheEnd`): at each, the screen moves VoiceOver's focus to
+    /// the status line, which says how the search ended.
+    @Published private(set) var endsLeftToFocus = 0
 
     /// Whether the search under way is one a closing cut off, run again
     /// over the rows it had listed by then (`screenOpened(preparation:)`):
@@ -394,11 +400,15 @@ final class LibrarySearchModel: ObservableObject {
         announceTheEnd()
     }
 
-    /// Says the status, how the search ended, unless the screen's focus
-    /// moves to the status line, which VoiceOver then reads
-    /// (`focusReadsTheEnd`).
+    /// Says the status, how the search ended, or, while the screen's focus
+    /// is on a control that goes with the search (`focusReadsTheEnd`),
+    /// leaves it to the screen to move focus to the status line, which
+    /// VoiceOver then reads (`endsLeftToFocus`).
     private func announceTheEnd() {
-        guard !focusReadsTheEnd else { return }
+        guard !focusReadsTheEnd else {
+            endsLeftToFocus += 1
+            return
+        }
         announce(status.text)
     }
 
