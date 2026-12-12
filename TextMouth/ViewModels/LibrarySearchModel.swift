@@ -80,6 +80,11 @@ struct LibrarySearchSection: Identifiable, Equatable, Sendable {
     /// What follows them.
     let more: More
 
+    /// The ID of the book's Show All row in the list, which no match's row
+    /// has: the Mac's list selects by it, and the Books rotor moves to it
+    /// for a book that lists no match.
+    var showAllRowID: String { "show-all:\(id.uuidString)" }
+
     /// The words of the row that follows the matches, in true numbers: Show
     /// All's, which says how many of the book's matches it lists ("Show the
     /// first 500 of 700 matches in …"), or the note once even Show All lists
@@ -255,6 +260,10 @@ final class LibrarySearchModel: ObservableObject {
     /// The running Show All search, if any. Tests await it.
     private(set) var showAllTask: Task<Void, Never>?
 
+    /// Whether the window or screen closing cut a search off, to run again
+    /// when it opens (`screenClosed(preparation:)`).
+    private(set) var searchWasCutOff = false
+
     /// The books a search reads, asked as each search starts.
     private let books: @MainActor () -> [LibrarySearchBook]
     /// Runs a search.
@@ -355,6 +364,34 @@ final class LibrarySearchModel: ObservableObject {
     /// after the library changed, or to try again.
     func searchAgain() {
         restartSearch()
+    }
+
+    // MARK: Showing and Leaving
+
+    /// The Mac's window, or the iPhone's screen, that shows the searches
+    /// opened: the background preparation of the library's texts is raised
+    /// while it shows, a search being likely soon, and starts over when none
+    /// is under way, to prepare what changed since; and a search that
+    /// leaving cut off runs again.
+    func screenOpened(preparation: LibrarySearchPreparation = .shared) {
+        preparation.searchWindowOpened()
+        if searchWasCutOff {
+            searchWasCutOff = false
+            searchAgain()
+        }
+    }
+
+    /// The window or screen that shows the searches closed, or went under
+    /// another: a search under way, or waiting for typing to pause, stops, so
+    /// nothing is announced from a screen that is gone, and runs again when
+    /// it shows next (`screenOpened(preparation:)`); the query, its options,
+    /// and the results stay. The preparation goes back to the background.
+    func screenClosed(preparation: LibrarySearchPreparation = .shared) {
+        if searchTask != nil {
+            cancelSearch()
+            searchWasCutOff = true
+        }
+        preparation.searchWindowClosed()
     }
 
     /// Start over for the current query: cancel whatever search is pending
