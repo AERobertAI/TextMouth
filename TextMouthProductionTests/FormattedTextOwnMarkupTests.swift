@@ -548,7 +548,9 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
     /// all three chapters, which share nearly every word, and a picture
     /// each: the middle chapter lines up with its own part of the document
     /// alone, the page shows only that part, its picture with it, and
-    /// speech is painted there.
+    /// speech is painted there. So it does whether the parts stand straight
+    /// in the body, as an HTML book's often do, or each in a section of its
+    /// own, parted by rules: a rule between two parts shows with both.
     func testAChapterOfASharedDocumentShowsItsOwnPartAlone() async throws {
         let paragraph = "The tide came in and the boats rose with it, as they did every evening."
         let picture = "data:image/png;base64,\(Fixtures.dot.base64EncodedString())"
@@ -557,30 +559,37 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
             "<h1>Part \($0)</h1><img alt=\"The quay\" src=\"\(picture)\"/><p>\(paragraph)</p><p>\(paragraph)</p>"
         }
         let chapters = names.map { Chapter(title: "Part \($0)", text: "Part \($0)\n\n\(paragraph)\n\n\(paragraph)") }
-        let host = try makeFolderBook(content: "<html><body>\(parts.joined())</body></html>", chapters: chapters)
-        defer { host.takeDown() }
-        guard await host.load(place(0, chapter: 1)) else { return }
+        let layouts = [
+            (parts.joined(), "- - - - h1 img p p - - - -"),
+            (parts.map { "<section>\($0)</section>" }.joined(separator: "<hr/>"), "- - - - hr h1 img p p hr - - - -"),
+        ]
+        for (body, expected) in layouts {
+            let host = try makeFolderBook(content: "<html><body>\(body)</body></html>", chapters: chapters)
+            defer { host.takeDown() }
+            guard await host.load(place(0, chapter: 1)) else { return }
 
-        XCTAssertEqual(
-            host.coordinator.ownPage,
-            FormattedTextCoordinator.OwnPage(path: "content.html", isShared: true, usesBookStyle: true)
-        )
-        let alignment = try XCTUnwrap(host.coordinator.alignment)
-        XCTAssertTrue(alignment.isGood, "\(alignment.spanWordCount) words in the span of \(alignment.chapterWordCount)")
-        XCTAssertEqual(alignment.spanWordCount, alignment.chapterWordCount, "the stretch reached other chapters")
-        let visible = await answer(host, """
-        return Array.from(document.querySelectorAll('h1, img, p'))
-          .map((element) => getComputedStyle(element).display === 'none' ? '-' : element.localName).join(' ');
-        """)
-        XCTAssertEqual(visible, "- - - - h1 img p p - - - -", "the page shows more or less than the chapter's part")
+            XCTAssertEqual(
+                host.coordinator.ownPage,
+                FormattedTextCoordinator.OwnPage(path: "content.html", isShared: true, usesBookStyle: true)
+            )
+            let alignment = try XCTUnwrap(host.coordinator.alignment)
+            XCTAssertTrue(alignment.isGood, "\(alignment.spanWordCount) words in the span of \(alignment.chapterWordCount)")
+            XCTAssertEqual(alignment.spanWordCount, alignment.chapterWordCount, "the stretch reached other chapters")
+            // An element inside a hidden section has no box of its own.
+            let visible = await answer(host, """
+            return Array.from(document.querySelectorAll('h1, img, p, hr'))
+              .map((element) => element.getClientRects().length === 0 ? '-' : element.localName).join(' ');
+            """)
+            XCTAssertEqual(visible, expected, "the page shows more or less than the chapter's part")
 
-        // The first "boats" of the chapter is in its first paragraph, the
-        // document's fifth block.
-        host.coordinator.show(place(offset(of: "boats", in: chapters[1].text), chapter: 1))
-        let current = await answer(host, """
-        const blocks = Array.from(document.querySelectorAll('h1, p'));
-        return Array.from(document.querySelectorAll('[aria-current]')).map((e) => blocks.indexOf(e)).join(',');
-        """)
-        XCTAssertEqual(current, "4")
+            // The first "boats" of the chapter is in its first paragraph, the
+            // document's fifth block.
+            host.coordinator.show(place(offset(of: "boats", in: chapters[1].text), chapter: 1))
+            let current = await answer(host, """
+            const blocks = Array.from(document.querySelectorAll('h1, p'));
+            return Array.from(document.querySelectorAll('[aria-current]')).map((e) => blocks.indexOf(e)).join(',');
+            """)
+            XCTAssertEqual(current, "4")
+        }
     }
 }

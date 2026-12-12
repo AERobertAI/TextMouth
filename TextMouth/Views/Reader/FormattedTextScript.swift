@@ -623,17 +623,30 @@ enum FormattedTextScript {
           }
           const before = first > 0 ? kept[first - 1] : null;
           const after = last + 1 < kept.length ? kept[last + 1] : null;
-          const isOthers = (element) =>
-            (before !== null && (before.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_PRECEDING) !== 0)
-            || (after !== null && ((after.compareDocumentPosition(element) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0
-              || element.contains(after)));
+          // The child of `parent` that is `node` or holds it; null when
+          // `node` is null or not inside `parent`.
+          const childHolding = (parent, node) => {
+            while (node && node.parentNode !== parent) { node = node.parentNode; }
+            return node;
+          };
+          // One pass over a parent's children, in order: up to and with the
+          // one that holds `before`, and from the one that holds `after` on,
+          // they are the other chapters'. (Asking each child where it stands
+          // against the two grew with the square of their count: 0.24 s for
+          // a body of 10,000 paragraphs and 1.1 s for 20,000, on a Mac.)
           const hideOthers = (parent) => {
-            for (const element of parent.children) {
-              if (ownBlocks.has(element)) { continue; }
-              if (around.has(element)) {
-                hideOthers(element);
-              } else if (isOthers(element)) {
-                element.setAttribute('data-tm-outside', '');
+            const beforeChild = childHolding(parent, before);
+            const afterChild = childHolding(parent, after);
+            let others = beforeChild !== null;
+            for (let node = parent.firstChild; node; node = node.nextSibling) {
+              const isOthers = others || node === afterChild;
+              if (node === beforeChild) { others = false; }
+              if (node === afterChild) { others = true; }
+              if (node.nodeType !== Node.ELEMENT_NODE || ownBlocks.has(node)) { continue; }
+              if (around.has(node)) {
+                hideOthers(node);
+              } else if (isOthers) {
+                node.setAttribute('data-tm-outside', '');
               }
             }
           };
