@@ -572,6 +572,13 @@ enum FormattedTextScript {
         // TextMouth's rule over the book's style: an element that holds a
         // word that is spoken is shown. Each element is looked at once,
         // from the outermost in, since showing one changes those inside.
+        // The attribute's rule can lose to an important rule of the book's
+        // that is more specific (an id's) or set on the element itself:
+        // then the element's own style, made important, has the last word.
+        const isHidden = (element) => {
+          const computed = getComputedStyle(element);
+          return computed.display === 'none' || computed.visibility !== 'visible' || computed.opacity === '0';
+        };
         const seen = new Set();
         let shown = 0;
         for (let index = 0; index < kept.length; index++) {
@@ -582,10 +589,14 @@ enum FormattedTextScript {
             chain.push(element);
           }
           for (let step = chain.length - 1; step >= 0; step--) {
-            const computed = getComputedStyle(chain[step]);
-            if (computed.display === 'none' || computed.visibility !== 'visible' || computed.opacity === '0') {
-              chain[step].setAttribute('data-tm-shown', '');
-              shown += 1;
+            const element = chain[step];
+            if (!isHidden(element)) { continue; }
+            element.setAttribute('data-tm-shown', '');
+            shown += 1;
+            if (isHidden(element)) {
+              element.style.setProperty('display', 'revert', 'important');
+              element.style.setProperty('visibility', 'visible', 'important');
+              element.style.setProperty('opacity', '1', 'important');
             }
           }
         }

@@ -213,6 +213,33 @@ final class FormattedTextOwnMarkupTests: XCTestCase {
         XCTAssertEqual(current, "gone")
     }
 
+    /// A paragraph the book hides with an important rule more specific
+    /// than TextMouth's (an id's), and one its own important style hides,
+    /// are shown all the same, since their words are spoken.
+    func testASpokenWordTheBooksImportantStyleHidesIsShown() async throws {
+        let text = "Before the notes.\n\nThe first hidden note.\n\nThe second hidden note."
+        let host = try makeFolderBook(
+            content: """
+            <html><head><style>#first{display:none!important}</style></head><body>
+            <p>Before the notes.</p><p id="first">The first hidden note.</p>
+            <p id="second" style="visibility:hidden!important">The second hidden note.</p>
+            </body></html>
+            """,
+            chapters: [Chapter(title: "Notes", text: text)]
+        )
+        defer { host.takeDown() }
+        guard await host.load(place(0)) else { return }
+        XCTAssertNotNil(host.coordinator.ownPage)
+
+        let styles = await answer(host, """
+        return ['first', 'second'].map((id) => {
+          const style = getComputedStyle(document.getElementById(id));
+          return style.display + ' ' + style.visibility;
+        }).join(', ');
+        """)
+        XCTAssertEqual(styles, "block visible, block visible")
+    }
+
     // MARK: - Use the Book's Style
 
     /// With Use the book's style off the document has none of the book's
