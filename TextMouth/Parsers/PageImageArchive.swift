@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthArchives
+import TextMouthBase
 import ZIPFoundation
 
 // MARK: - A Comic Book Archive
