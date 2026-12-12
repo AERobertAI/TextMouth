@@ -269,6 +269,7 @@ Pictures of pages and comic book archives (FMT34) are the formats BookFormat.pic
   EXIF orientation is applied.
   If a hang is ever seen, the fallback is to decode through sips under WatchedProcess.
 - PageImageArchive lists a CBZ's pictures in the natural order of their paths, reads each into memory when its turn comes (an entry of at most 64 MB, checked against the archive's checksum, nothing extracted), and caps the book at 2,000 pages.
+  Its listing asks whether the import was cancelled every 1,024 entries (FU48), so an archive of a great many files stops at Cancel within a moment.
   PageImageComicInfo reads ComicInfo.xml (at most 1 MB, through the guarded XML parser): title, or series and number, writer, pages whose Type list includes Deleted (the Type is a white-space list), cover page titles, and bookmarks.
 - The import is told the page count through ImportPageProgress.pagesRead(_:of:) after each page, which the overlay words "reading its text: 3 of 12 pages", and Cancel (ImportCancellation) stops before the next page.
   A page that can't be read leaves the others to be read, and the report names it (PageImageWording.pagesNotRead).
