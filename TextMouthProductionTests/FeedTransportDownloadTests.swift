@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthFeeds
 
 /// The download manager with a transport for its episodes' files (FR53, phase
