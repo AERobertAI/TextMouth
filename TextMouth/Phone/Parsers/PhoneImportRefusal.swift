@@ -1,16 +1,18 @@
 import Foundation
 
-/// Why the iPhone can't import a file yet, thrown on iOS where the Mac would
-/// start a helper program the phone doesn't have: Apple's audio converter,
-/// and textutil for a Word 6 or Word 95 document; and why it can't read a
-/// braille book that needs one of a Mac's own braille tables, which only
-/// that Mac has. (Braille, refused here until November 16, 2026, is
-/// translated in the app itself since DR34, with the tables TextMouth
-/// bundles; the formats only FFmpeg reads, refused here until November 17,
-/// are converted in the app itself since FMT54, with the FFmpeg TextMouth
-/// links; and True Audio, WavPack, and Monkey's Audio, refused here until
-/// November 18, are decoded in the app by TextMouth's own readers, as on
-/// the Mac.)
+/// Why the iPhone can't import a file, thrown on iOS where the Mac would
+/// start a helper program the phone doesn't have: textutil for a Word 6 or
+/// Word 95 document, and Apple's audio converter for sound in a codec
+/// TextMouth's FFmpeg does not decode; and why it can't read a braille book
+/// that needs one of a Mac's own braille tables, which only that Mac has.
+/// (Braille, refused here until November 16, 2026, is translated in the app
+/// itself since DR34, with the tables TextMouth bundles; the formats only
+/// FFmpeg reads, refused here until November 17, are converted in the app
+/// itself since FMT54, with the FFmpeg TextMouth links; True Audio, WavPack,
+/// and Monkey's Audio, refused here until November 18, are decoded in the
+/// app by TextMouth's own readers, as on the Mac; and the audio the Mac
+/// hands to Apple's converter, Ogg, AC-3, AMR, MP2, CAF, and the rest,
+/// refused here until December 12, is converted by that FFmpeg too, FMT55.)
 ///
 /// The shared import wraps it in an `ImportFailure`, as every failure is,
 /// and on iOS that failure's sentence is this refusal's, naming the file and
@@ -22,11 +24,13 @@ import Foundation
 /// sentences (`LocalizedError`) and the audio refusal ask the app's wording
 /// and converters, so they are the app's (`PhoneImportRefusal+App.swift`).
 package enum PhoneImportRefusal: Error, Equatable, Sendable {
-    /// Audio the import converts with Apple's converter on the Mac (Ogg,
-    /// Opus, AC-3, AMR, MP2, CAF, and the rest of
-    /// `ImportAudioConverter.convertedExtensions` but the formats only FFmpeg
-    /// reads and those of TextMouth's own readers), named as `kind`.
-    case convertedAudio(kind: String)
+    /// A file of a format the Mac hands to Apple's converter (CAF, AIFF-C,
+    /// 3GPP, and the rest of `FFmpegContainer.isAppleConverted`), named
+    /// `fileName`, whose sound is in a codec TextMouth's FFmpeg does not
+    /// decode (FMT55): CAF's "apac" and "dvi8" are two. Apple's converter
+    /// decodes them, in its own process on a Mac, and the phone runs Apple's
+    /// rarer decoders in no process of its own, so the Mac makes the book.
+    case undecodedSound(fileName: String)
     /// A Word 6 or Word 95 document, which TextMouth's own Word reader
     /// leaves to textutil.
     case wordSixOrNinetyFive
