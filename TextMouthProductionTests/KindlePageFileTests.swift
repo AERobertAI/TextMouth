@@ -165,8 +165,8 @@ final class KindlePageFileTests: XCTestCase {
         let fixture = harbourBook()
         let html = fixture.html
         // Two entries of padding, a page in the head (it begins with the body), one in a paragraph.
-        let positions = [0, 0, try offset(of: "<title>", in: html), try offset(of: "<p>The first", in: html),
-                         try offset(of: "goes on", in: html)]
+        let positions = try [0, 0, offset(of: "<title>", in: html), offset(of: "<p>The first", in: html),
+                             offset(of: "goes on", in: html)]
         let url = try write(book: fixture.data(), named: "Harbour.mobi",
                             pageFile: Self.pageFile(pageMap: "(3,r,1),(4,a,1)", positions: positions))
         let book = try MOBIParser.prepareBook(url: url)
@@ -203,8 +203,8 @@ final class KindlePageFileTests: XCTestCase {
         let fixture = KF8Fixture(body: body, cutting: ["<p>Two of three.</p>", "<p>Three of three.</p>"])
         // The first document starts the markup, so its joined places are its own offsets.
         let html = try XCTUnwrap(fixture.documents.first).html
-        let positions = [try offset(of: "<p>One", in: html), try offset(of: "<p>Two", in: html),
-                         try offset(of: "of three.</p></body>", in: html)]
+        let positions = try [offset(of: "<p>One", in: html), offset(of: "<p>Two", in: html),
+                             offset(of: "of three.</p></body>", in: html)]
         let url = try write(book: fixture.data(), named: "Quay.azw3",
                             pageFile: Self.pageFile(format: "MOBI_8", pageMap: "(1,a,10)", positions: positions))
         let chapter = try XCTUnwrap(MOBIParser.prepareBook(url: url).chapters.first?.chapter)
@@ -221,7 +221,7 @@ final class KindlePageFileTests: XCTestCase {
 
     func testABookImportedWithItsPageFileKeepsItInItsPackageAndHasItsPages() throws {
         let fixture = harbourBook()
-        let positions = [try offset(of: "<p>Front", in: fixture.html), try offset(of: "<p>The first", in: fixture.html)]
+        let positions = try [offset(of: "<p>Front", in: fixture.html), offset(of: "<p>The first", in: fixture.html)]
         let url = try write(book: fixture.data(), named: "Harbour.mobi",
                             pageFile: Self.pageFile(pageMap: "(1,a,1)", positions: positions))
         let book = try FileImportService.importFile(from: url)

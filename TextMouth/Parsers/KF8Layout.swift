@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// How a KF8 book (an .azw3, or the second half of a hybrid Kindle file)
 /// lays its markup out in the decompressed text, and the way to join it
@@ -250,7 +251,7 @@ package struct KF8Layout {
     ///   part built so far, or a join that costs more than
     ///   `maximumJoiningSteps`.
     package func markup(of part: Part, in text: [UInt8], anchors: [Anchor]) throws -> [UInt8] {
-        Self.bytes(of: try pieces(of: part), in: text, anchors: anchors)
+        try Self.bytes(of: pieces(of: part), in: text, anchors: anchors)
     }
 
     /// The ranges of the text that make the part `part`, in the order its markup reads them once
