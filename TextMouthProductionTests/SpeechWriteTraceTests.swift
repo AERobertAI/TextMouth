@@ -199,8 +199,8 @@ final class SpeechWriteTraceTests: XCTestCase {
     /// (`RENDER_RETRY_RENDERED`). These are the engine's side of the checks
     /// of `AudioEngineBehaviorTests`' real-voice refusal tests, which skip
     /// wherever their voice renders their chunk, as it does on macOS 27 on
-    /// GitHub's runner and the development Mac; here they run on every
-    /// machine.
+    /// GitHub's runner and the development Mac; here they run wherever the
+    /// Mac suite runs.
     func testARefusedRenderIsWrittenAgainOnAFreshWriter() throws {
         try TextMouthPaths.ensureDirectoryStructure()
         let whole = SpeechWriteTrace.fortySentencesOnMacOS27
