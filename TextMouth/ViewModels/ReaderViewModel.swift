@@ -435,6 +435,13 @@ final class ReaderViewModel: ObservableObject {
     /// Saved position before heading/bookmark navigation (for "go back to where I was").
     /// Accessed from Bookmarks extension.
     @Published var hasSavedPosition = false
+
+    /// Whether the latest jump was a link of the formatted text that moved
+    /// only the view (FR78's phase 5): Go Back then brings the view and
+    /// VoiceOver back to the link, and leaves speech where it is. The
+    /// formatted text sets it (`FormattedTextCoordinator.linkReturn`), and
+    /// any jump that moves speech clears it (`savePositionForReturn()`).
+    @Published var hasFormattedLinkReturn = false
     var savedChapterIndex: Int = 0
     var savedCharacterOffset: Int = 0
 

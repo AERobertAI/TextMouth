@@ -13,8 +13,9 @@ final class FormattedTextLockdownTests: XCTestCase {
 
     // MARK: - The Configuration
 
-    /// The page's scripts are off, nothing is kept, the script is added for
-    /// TextMouth's own world alone, and the page's scheme has the handler.
+    /// The page's scripts are off, nothing is kept, TextMouth's two scripts
+    /// are added for its own world alone, and the page's scheme has the
+    /// handler.
     func testTheConfigurationIsShut() throws {
         let handler = FormattedTextSchemeHandler()
         let configuration = FormattedTextLockdown.configuration(schemeHandler: handler, messageHandler: FormattedTextMessageRelay())
@@ -26,12 +27,14 @@ final class FormattedTextLockdownTests: XCTestCase {
         XCTAssertEqual(configuration.mediaTypesRequiringUserActionForPlayback, .all)
         XCTAssertTrue(configuration.urlSchemeHandler(forURLScheme: FormattedTextLockdown.scheme) === handler)
 
+        // The wait script first, as a document starts to load (it keeps a
+        // book's own document out of sight until its words line up: FR78's
+        // phase 5), then the script itself, as the document ends; both in
+        // the main frame alone.
         let scripts = configuration.userContentController.userScripts
-        XCTAssertEqual(scripts.count, 1)
-        let script = try XCTUnwrap(scripts.first)
-        XCTAssertEqual(script.source, FormattedTextScript.source)
-        XCTAssertEqual(script.injectionTime, .atDocumentEnd)
-        XCTAssertTrue(script.isForMainFrameOnly)
+        XCTAssertEqual(scripts.map(\.source), [FormattedTextScript.waitSource, FormattedTextScript.source])
+        XCTAssertEqual(scripts.map(\.injectionTime), [.atDocumentStart, .atDocumentEnd])
+        XCTAssertEqual(scripts.map(\.isForMainFrameOnly), [true, true])
         XCTAssertNotEqual(FormattedTextLockdown.world, WKContentWorld.page)
         XCTAssertNotEqual(FormattedTextLockdown.world, WKContentWorld.defaultClient)
     }
@@ -114,6 +117,39 @@ final class FormattedTextLockdownTests: XCTestCase {
         XCTAssertEqual(setup?["ok"] as? Bool, true)
     }
 
+    /// Each layer under the policy holds alone. A page given to the view
+    /// itself, with no response and so no policy, asks another scheme for
+    /// nothing, where the same page in a view without the content rules
+    /// asks it for its picture and its style sheet; and its own script
+    /// never runs, since the view runs none. Every page TextMouth serves
+    /// also has its policy, which blocks the same loads and scripts first,
+    /// so this is the one test that fails when the rules let a load
+    /// through or the view runs a page's script.
+    func testWithoutItsPolicyAPageStillAsksNothingAndRunsNothing() async throws {
+        let other = FormattedTextPage.otherScheme
+        let html = "<!DOCTYPE html><html><head><title>Before</title></head><body><p>Words</p>"
+            + "<img src=\"\(other)://elsewhere/picture.png\">"
+            + "<link rel=\"stylesheet\" href=\"\(other)://elsewhere/style.css\">"
+            + "<script>document.title = 'RAN';</script></body></html>"
+        let rules = await FormattedTextLockdown.ruleList.value
+        XCTAssertNotNil(rules, "WebKit did not compile the content rules")
+        var requests: [Int] = []
+        for list in [rules, nil] {
+            let page = FormattedTextPage(rules: list)
+            defer { page.takeDown() }
+            let loaded = await page.loadWithoutPolicy(html)
+            XCTAssertTrue(loaded, "WebKit did not load the page in this test host")
+            guard loaded else { return }
+            // Time for anything the page would ask for.
+            try await Task.sleep(nanoseconds: 500_000_000)
+            requests.append(page.otherRequests)
+            let title = await page.script("return document.title") as? String
+            XCTAssertEqual(title, "Before", "the page's own script ran")
+        }
+        XCTAssertEqual(requests.first, 0, "the content rules let the page ask another scheme")
+        XCTAssertGreaterThan(requests.last ?? 0, 0, "the page asked nothing even without the rules: the test sees no load")
+    }
+
     // MARK: - The Scheme Handler
 
     /// What a scheme task was told, in order.
@@ -124,27 +160,36 @@ final class FormattedTextLockdownTests: XCTestCase {
         /// The response and the bytes received.
         var response: URLResponse?
         var data = Data()
+        /// Told of each event as well, for a test that lets the task go and
+        /// must still know what it heard.
+        var onEvent: ((String) -> Void)?
 
         init(_ address: String) {
             request = URLRequest(url: URL(string: address) ?? URL(fileURLWithPath: "/"))
         }
 
+        /// Keeps `event` and tells `onEvent`.
+        private func record(_ event: String) {
+            events.append(event)
+            onEvent?(event)
+        }
+
         func didReceive(_ response: URLResponse) {
-            events.append("response")
+            record("response")
             self.response = response
         }
 
         func didReceive(_ data: Data) {
-            events.append("data")
+            record("data")
             self.data.append(data)
         }
 
         func didFinish() {
-            events.append("finish")
+            record("finish")
         }
 
         func didFailWithError(_ error: Error) {
-            events.append("fail")
+            record("fail")
         }
     }
 
@@ -195,5 +240,46 @@ final class FormattedTextLockdownTests: XCTestCase {
         handler.webView(webView, stop: answered)
         handler.answer(answered, at: url, with: Data())
         XCTAssertEqual(answered.events, ["response", "data", "finish"])
+    }
+
+    /// A file of a book's own document is read off the main actor (FR78's
+    /// phase 5), and WebKit may stop its task meanwhile. The stopped task
+    /// stays held by its read until the read ends, so no task WebKit starts
+    /// meanwhile can take its identity, which keys the tasks the handler
+    /// holds, and be answered with this file. It is never answered, and is
+    /// let go once the read ends; a task left running gets the file.
+    func testABooksFileReadHoldsItsStoppedTaskUntilTheReadEnds() async throws {
+        let epub = try FormattedOwnBookFixtures.makeEPUB(in: makeSandboxDirectory("HeldTask"))
+        let handler = FormattedTextSchemeHandler()
+        handler.files = FormattedBookFiles(
+            source: FormattedBookSource(kind: .epub, fileURL: epub),
+            maps: FormattedDocumentMapCache(folder: try makeSandboxDirectory("HeldTaskMaps"))
+        )
+        let webView = WKWebView(frame: .zero)
+        let address = "textmouth-page://book/own/OEBPS/css/book.css"
+
+        // Started and stopped before its read can run (the main actor is
+        // this test's until it waits), then let go by the test.
+        var heard: [String] = []
+        weak var stopped: RecordingTask?
+        do {
+            let task = RecordingTask(address)
+            task.onEvent = { heard.append($0) }
+            stopped = task
+            handler.webView(webView, start: task)
+            handler.webView(webView, stop: task)
+        }
+        XCTAssertNotNil(stopped, "the stopped task was let go while its read was on its way, so another task could take its identity")
+
+        let running = RecordingTask(address)
+        handler.webView(webView, start: running)
+        let end = Date().addingTimeInterval(TestMachine.allowed(10))
+        while (stopped != nil || running.events.isEmpty) && Date() < end {
+            try await Task.sleep(nanoseconds: 20_000_000)
+        }
+        XCTAssertNil(stopped, "the read never ended, or kept the stopped task after it")
+        XCTAssertEqual(heard, [], "the stopped task was answered")
+        XCTAssertEqual(running.events, ["response", "data", "finish"])
+        XCTAssertEqual(running.data, Data(FormattedOwnBookFixtures.styleSheet.utf8))
     }
 }
