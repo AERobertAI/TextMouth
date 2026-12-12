@@ -199,7 +199,7 @@ extension ReaderViewModel {
             guard case let .matches(matches, _)? = outcome,
                   let found = LibrarySearchJumpPlace.nearest(to: request, among: matches) else {
                 self.afterReaderComesForward { reader in
-                    reader.announceToVoiceOver(LibrarySearchWording.matchGone)
+                    reader.sayAfterLibraryJump(LibrarySearchWording.matchGone)
                 }
                 return
             }
@@ -264,23 +264,60 @@ extension ReaderViewModel {
             // returned there, the move is no longer where the reader is.
             guard reader.hasSavedPosition else { return }
             if found.isFoundAgain {
-                reader.announceToVoiceOver(LibrarySearchWording.movedToMatchFoundAgain)
+                reader.sayAfterLibraryJump(LibrarySearchWording.movedToMatchFoundAgain)
                 // The time, after the note, not over it.
                 if let transcriptWords {
-                    reader.announceToVoiceOverAfterCurrentSpeech(transcriptWords)
+                    reader.sayAfterLibraryJump(transcriptWords, afterCurrentSpeech: true)
                 }
             } else if let transcriptWords {
-                reader.announceToVoiceOver(transcriptWords)
+                reader.sayAfterLibraryJump(transcriptWords)
             } else {
-                reader.announceToVoiceOver(LibrarySearchWording.movedToMatch(location: found.locationTitle))
+                reader.sayAfterLibraryJump(LibrarySearchWording.movedToMatch(location: found.locationTitle))
             }
         }
     }
 
+    /// How long a library jump's words wait once the reader has claimed the
+    /// request, in seconds, for the reader to be in front.
+    ///
+    /// On the Mac it is the wait after a sheet closes
+    /// (`VoiceOverAnnouncer.afterSheetDelay`, REV11 F6). On the iPhone the
+    /// reader's screen is pushed over Search Library's, and as it arrives it
+    /// sends VoiceOver's focus to Play, at 0.35 seconds and, when that did
+    /// not land, again at 1.2 (`PhoneFocusPolicy`); words posted before the
+    /// second would be cut off by it, so they wait until just after. The 0.3
+    /// seconds past it is a guess, to be checked by hand on a phone (DR01).
+    nonisolated static var libraryJumpWordsDelay: TimeInterval {
+        #if os(iOS)
+        return PhoneFocusPolicy.layoutChangedDelay + 0.3
+        #else
+        return VoiceOverAnnouncer.afterSheetDelay
+        #endif
+    }
+
+    /// Says `message`, what a library jump did. On the Mac it is said over
+    /// whatever VoiceOver is saying, or after it when `afterCurrentSpeech`,
+    /// as a second sentence is. On the iPhone VoiceOver is reading the
+    /// reader's screen it has just landed on, so every sentence waits its
+    /// turn behind that (`announceToVoiceOverWhenQuiet(_:)`), in the order
+    /// posted.
+    private func sayAfterLibraryJump(_ message: String, afterCurrentSpeech: Bool = false) {
+        #if os(iOS)
+        announceToVoiceOverWhenQuiet(message)
+        #else
+        if afterCurrentSpeech {
+            announceToVoiceOverAfterCurrentSpeech(message)
+        } else {
+            announceToVoiceOver(message)
+        }
+        #endif
+    }
+
     /// Runs `announce` with this reader once its window is in front for a
-    /// Search Library request: a moment later
-    /// (`VoiceOverAnnouncer.afterSheetDelay`, REV11 F6's wait for VoiceOver
-    /// to settle after a sheet closes). The Search Library window asks for
+    /// Search Library request: a moment later (`libraryJumpWordsDelay`: on
+    /// the Mac REV11 F6's wait for VoiceOver to settle after a sheet closes,
+    /// on the iPhone until the reader's screen has settled VoiceOver's focus
+    /// on Play). The Search Library window asks for
     /// the move just before it brings the reader's window forward
     /// (`LibrarySearchModel.openInReader`), and a reader that opens with the
     /// request claims it as its window appears, so words said at once came
@@ -289,7 +326,7 @@ extension ReaderViewModel {
     /// words are the ones to say.
     private func afterReaderComesForward(_ announce: @escaping @MainActor (ReaderViewModel) -> Void) {
         let generation = libraryJumpGeneration
-        VoiceOverAnnouncer.afterSheetCloses { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.libraryJumpWordsDelay) { [weak self] in
             guard let self, !self.hasClosed, self.libraryJumpGeneration == generation else { return }
             announce(self)
         }
