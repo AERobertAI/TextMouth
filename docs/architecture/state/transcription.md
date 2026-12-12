@@ -96,7 +96,9 @@ The Transcribe Audio sheet, and each window's transcription dialogs.
   An offer accepted after an import opens the sheet too ([Import questions](imports.md)).
   TranscriptionRequest refuses several books, or a book that isn't an audiobook, with a sentence.
   A model downloads only when Download is pressed, through TranscriptionModelInstalling (SystemTranscriptionModelInstaller, the asset inventory's installation request on macOS 26), and closing the sheet stops a download.
-  The iPhone's Settings press the same installer from PhoneTranscriptionSettingsSection, through PhoneSpeechModelDownload (in TextMouth/Phone/, so the Mac's tests run it): it reads the chosen language's model state with TranscriptionAvailability.modelStatus, words it with TranscriptionWording, and keeps a download going when Settings is left; choosing another language stops it silently.
+  The iPhone's Settings press the same installer from PhoneTranscriptionSettingsSection, through PhoneSpeechModelDownload (in TextMouth/Phone/, so the Mac's tests run it).
+  It reads the chosen language's model state with TranscriptionAvailability.modelStatus and words it with TranscriptionWording.
+  A download goes on when Settings is left; choosing another language stops it silently.
   Its tests, PhoneSpeechModelDownloadTests, give it a scripted installer and a scripted system, so nothing downloads.
 
 ### How others observe the Transcribe Audio sheet
