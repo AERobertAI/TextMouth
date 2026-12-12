@@ -118,7 +118,7 @@ final class AudioEditCachesTests: XCTestCase {
         let samples = try AudioTestFixtures.floatSamples(of: destination)
         XCTAssertEqual(samples.count, 32_000)
         let unfiltered = Float(32_000 * AudioTestFixtures.rampStep)
-        XCTAssertEqual(AudioTestFixtures.peak(samples), unfiltered * 0.501, accuracy: unfiltered * 0.01, "the export holds the filtered sound")
+        XCTAssertEqual(ToneMeasurement.peak(samples), unfiltered * 0.501, accuracy: unfiltered * 0.01, "the export holds the filtered sound")
     }
 
     /// Two renders of one stretch at once, as a preview and the level

@@ -311,7 +311,7 @@ enum AudioTestFixtures {
     static func writeWAVHeaderWithoutSamples(to url: URL) throws {
         try createFolder(for: url)
         let oneSecondOfSamples = Int(sampleRate) * 2
-        try waveFile(format: pcmFormatChunk, declaredSampleBytes: oneSecondOfSamples, samples: Data())
+        try ToneWriting.waveFile(format: pcmFormatChunk, declaredSampleBytes: oneSecondOfSamples, samples: Data())
             .write(to: url)
     }
 
@@ -324,7 +324,7 @@ enum AudioTestFixtures {
     static func writeWAVWithUndecodableSamples(to url: URL) throws {
         try createFolder(for: url)
         let samples = scrambledBytes(count: 4_096)
-        try waveFile(format: adpcmFormatChunkWithoutCoefficients, declaredSampleBytes: samples.count, samples: samples)
+        try ToneWriting.waveFile(format: adpcmFormatChunkWithoutCoefficients, declaredSampleBytes: samples.count, samples: samples)
             .write(to: url)
     }
 
@@ -360,34 +360,19 @@ enum AudioTestFixtures {
         })
     }
 
-    /// The bytes of a WAVE file: a RIFF header, a "fmt " chunk holding
-    /// `format`, and a "data" chunk whose header declares
-    /// `declaredSampleBytes` bytes of samples and which holds `samples`
-    /// (fewer than declared, for a file that was cut off).
-    private static func waveFile(format: Data, declaredSampleBytes: Int, samples: Data) -> Data {
-        var file = Data("RIFF".utf8)
-        // The RIFF size counts every byte after it that the header declares:
-        // "WAVE", both chunk headers, and both chunks' declared contents.
-        appendLittleEndian(UInt32(4 + 8 + format.count + 8 + declaredSampleBytes), to: &file)
-        file.append(Data("WAVE".utf8))
-        file.append(Data("fmt ".utf8))
-        appendLittleEndian(UInt32(format.count), to: &file)
-        file.append(format)
-        file.append(Data("data".utf8))
-        appendLittleEndian(UInt32(declaredSampleBytes), to: &file)
-        file.append(samples)
-        return file
-    }
+    // The WAVE file's bytes are built by `ToneWriting.waveFile`, which the
+    // iPhone's unit tests share; these are the format chunks of the damaged
+    // files above.
 
     /// A "fmt " chunk describing 16-bit mono linear PCM at `sampleRate`.
     private static var pcmFormatChunk: Data {
         var chunk = Data()
-        appendLittleEndian(UInt16(1), to: &chunk)                  // format: linear PCM
-        appendLittleEndian(UInt16(1), to: &chunk)                  // one channel
-        appendLittleEndian(UInt32(sampleRate), to: &chunk)         // samples per second
-        appendLittleEndian(UInt32(sampleRate) * 2, to: &chunk)     // bytes per second
-        appendLittleEndian(UInt16(2), to: &chunk)                  // bytes per sample
-        appendLittleEndian(UInt16(16), to: &chunk)                 // bits per sample
+        ToneWriting.appendLittleEndian(UInt16(1), to: &chunk)                  // format: linear PCM
+        ToneWriting.appendLittleEndian(UInt16(1), to: &chunk)                  // one channel
+        ToneWriting.appendLittleEndian(UInt32(sampleRate), to: &chunk)         // samples per second
+        ToneWriting.appendLittleEndian(UInt32(sampleRate) * 2, to: &chunk)     // bytes per second
+        ToneWriting.appendLittleEndian(UInt16(2), to: &chunk)                  // bytes per sample
+        ToneWriting.appendLittleEndian(UInt16(16), to: &chunk)                 // bits per sample
         return chunk
     }
 
@@ -396,20 +381,14 @@ enum AudioTestFixtures {
     /// table belong: it declares no extra bytes at all.
     private static var adpcmFormatChunkWithoutCoefficients: Data {
         var chunk = Data()
-        appendLittleEndian(UInt16(2), to: &chunk)                  // format: Microsoft ADPCM
-        appendLittleEndian(UInt16(1), to: &chunk)                  // one channel
-        appendLittleEndian(UInt32(sampleRate), to: &chunk)         // samples per second
-        appendLittleEndian(UInt32(4_096), to: &chunk)              // bytes per second
-        appendLittleEndian(UInt16(256), to: &chunk)                // bytes per block
-        appendLittleEndian(UInt16(4), to: &chunk)                  // bits per sample
-        appendLittleEndian(UInt16(0), to: &chunk)                  // extra bytes: none
+        ToneWriting.appendLittleEndian(UInt16(2), to: &chunk)                  // format: Microsoft ADPCM
+        ToneWriting.appendLittleEndian(UInt16(1), to: &chunk)                  // one channel
+        ToneWriting.appendLittleEndian(UInt32(sampleRate), to: &chunk)         // samples per second
+        ToneWriting.appendLittleEndian(UInt32(4_096), to: &chunk)              // bytes per second
+        ToneWriting.appendLittleEndian(UInt16(256), to: &chunk)                // bytes per block
+        ToneWriting.appendLittleEndian(UInt16(4), to: &chunk)                  // bits per sample
+        ToneWriting.appendLittleEndian(UInt16(0), to: &chunk)                  // extra bytes: none
         return chunk
-    }
-
-    /// Append `value` to `data` in little-endian byte order, as WAVE headers
-    /// store integers on every host.
-    private static func appendLittleEndian<T: FixedWidthInteger>(_ value: T, to data: inout Data) {
-        withUnsafeBytes(of: value.littleEndian) { data.append(contentsOf: $0) }
     }
 
     /// Create the folder `url` goes in, and any missing folders above it.

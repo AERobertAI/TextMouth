@@ -731,14 +731,7 @@ final class FormattedMarkdownWriterTests: XCTestCase {
         // Speech in the table's last cell: that cell is the current block.
         let cell = try XCTUnwrap(written.blocks.lastIndex { $0.kind == .cell(isHeader: false) })
         host.coordinator.show(ReaderSpokenPlace(chapterIndex: 0, offset: written.blocks[cell].range.lowerBound))
-        // The paint's answer comes on a later turn of the page's, so the
-        // page is asked until it says so, for at most ten seconds.
-        var current: [String] = []
-        let limit = Date().addingTimeInterval(TestMachine.allowed(10))
-        while current != ["b\(cell)"], Date() < limit {
-            current = (await host.coordinator.scriptState())["currentBlocks"] as? [String] ?? []
-            if current != ["b\(cell)"] { try? await Task.sleep(nanoseconds: 20_000_000) }
-        }
+        let current = await host.coordinator.currentBlocks(becoming: ["b\(cell)"])
         XCTAssertEqual(current, ["b\(cell)"])
     }
 
