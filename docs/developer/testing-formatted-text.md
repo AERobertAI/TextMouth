@@ -135,7 +135,8 @@ Nothing here reads the user's library: every book is made by the test or is in `
   They hold a style sheet, a picture, a table, a footnote, a link to the other chapter, a web link, pictures that must never load, a script, and a picture whose error handler would run one.
   `page(ofHTML:)` collects a document's text and blocks with the HTML parser, as the page's script does in a web view, so a real book's alignment is tested without one.
 - `FormattedTextAlignmentTests` (16 tests, no web view, on both apps): the alignment and its scores, and a shared document's chapters lined up together.
-  It also holds the path rule against `..`, escaped dots, slashes, and backslashes, and other schemes and hosts; the content types; the second policy's text; the navigation rule for a document; TextMouth's style sheet for one; and the map cache's key, read fresh.
+  It also holds the path rule against `..`, escaped dots, slashes, and backslashes, and other schemes and hosts; the content types; the second policy's text; and the navigation rule for a document.
+  And TextMouth's style sheet for one, whose text size rule is the iPhone's alone, and the map cache's key, read fresh.
 - `FormattedBookSourceTests` (8 tests, no web view): each format's map and files, a folder that serves nothing outside it, the DAISY 2.02 pairing by name, a web archive's page and its plain-text case, and `TestData/`'s books lined up with their own documents.
   That last test prints a `FORMATTED_OWN_FIXTURE` line for each book with documents (chapters, chapters shown, lowest score, slowest alignment), for whoever sets the floors.
 - `FormattedTextOwnMarkupTests` (15 tests) hosts the EPUB, folder DAISY 2.02 books, and a shared document in a real web view:
