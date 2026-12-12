@@ -186,9 +186,8 @@ final class AudioEditorSavingTests: XCTestCase {
     /// A file written without the chapter markers it should hold says so,
     /// rather than "Exported" alone (FMT11): here a WAVE file exported under
     /// a name the marker list never opens, so its markers are refused. A
-    /// save in place of a CAF book still warns that the book won't list its
-    /// markers, which TextMouth never reads back from CAF, though an export
-    /// as CAF keeps them for other programs.
+    /// save in place of a CAF book says nothing of its markers: they are
+    /// read back as the book's chapters now (DR29).
     func testAFileWrittenWithoutItsMarkersSaysSo() async throws {
         let harness = try await openRamp(seconds: 4)
         let model = harness.model
@@ -204,15 +203,36 @@ final class AudioEditorSavingTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: destination.path), "the audio is written all the same")
         XCTAssertEqual(model.markersLeftOut(false, count: 1), "")
         XCTAssertEqual(model.chapterWarning(for: .pcmCAF), "")
-        XCTAssertEqual(model.chapterWarning(for: .pcmWAV, savingInPlace: true), "")
-        XCTAssertEqual(
-            model.chapterWarning(for: .pcmCAF, savingInPlace: true),
-            " TextMouth doesn't read chapter markers back from CAF files, so this book won't list its chapter marker once saved."
-        )
+        XCTAssertEqual(model.chapterWarning(for: .pcmWAV), "")
         XCTAssertEqual(
             AudioEditorWording.chapterMarkersNotWritten(3),
             "Its 3 chapter markers couldn't be written into the file, so it has none."
         )
+    }
+
+    /// A save in place of a CAF book says nothing of its chapter markers, as
+    /// a WAVE book's, since they read back as the book's chapters (DR29):
+    /// the saved file's markers are listed as its chapters, named, at their
+    /// times, whereas the warning that TextMouth doesn't read them back is
+    /// gone.
+    func testASaveInPlaceOfACAFBookListsItsMarkersAsChapters() async throws {
+        let harness = try await openRamp(seconds: 4, named: "Harbour Survey.caf")
+        let model = harness.model
+        model.perform(.editorGoToStart)
+        await model.insertChapter(titled: "Crossing")
+        model.move(to: 2.5)
+        await model.insertChapter(titled: "Return")
+
+        let saved = await model.save()
+
+        XCTAssertTrue(saved)
+        let sentences = harness.announcements.sentences
+        XCTAssertTrue(sentences.contains { $0.hasPrefix("Saving 4 seconds of audio as CAF") }, "\(sentences)")
+        XCTAssertFalse(sentences.contains { $0.contains("read chapter markers back") }, "\(sentences)")
+        let listed = await AudioPlaybackService.extractChapters(from: harness.fixture.book.bookFileURL)
+        XCTAssertEqual(listed.map(\.title), ["Crossing", "Return"])
+        XCTAssertEqual(listed.map(\.startTime), [0, 2.5])
+        XCTAssertEqual(listed.map(\.duration).reduce(0, +), 4, accuracy: 0.01)
     }
 
     // MARK: - Labels Beside an Export (FMT06)
