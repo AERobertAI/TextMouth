@@ -280,6 +280,12 @@ final class LibraryViewModel: ObservableObject {
     /// extraction's progress).
     let importProgress = ImportProgress()
     let importOperationQueue = SerialImportQueue()
+    /// What hears a talking book's audio to name its chapters as the library
+    /// imports an archive (FMT63): the system's recognizer, on the Mac and
+    /// the iPhone alike (D4), whose Add to Library and files from other apps
+    /// reach the same import (`importZipAsync`). Tests give a stand-in that
+    /// loads no speech model.
+    var chapterNames: any ChapterNameTranscriber = FileImportService.systemChapterNames
     /// Opens a book's reader window, as an import that was asked to open its
     /// book does once the book is in the library. The app posts
     /// `.openBookWindow`, which the window router hands to one window (TODO

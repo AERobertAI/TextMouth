@@ -36,7 +36,6 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
     - the Search Library window (`LibrarySearch/LibrarySearchWindowController` and `LibrarySearchWindowView`);
     - and QuitNotice, VoiceOverFocus, ReadOnlyTextArea, SilentKeyEquivalent, SwitchedWindowFocus, LogsInFinder, and `Reader/WindowAccessor`.
 - `TextMouth/Platform/iOS/` holds what only the iPhone's targets compile: the iPhone app's own code (its app and scene delegates, views, and services), IOSUnavailable, and a stand-in for each Mac-only type shared code still names, in folders that mirror the Mac's.
-  The iPhone's plain types, the ones that import no UIKit, are in the shared folder `TextMouth/Phone/` instead, so the Mac's tests reach them.
   A stand-in's file name ends `+iOS` and starts with the comment `// Phase 0 stand-in:`, which says what the Mac version does and what iOS does instead.
 
 ### The iOS Info.plist
@@ -219,7 +218,7 @@ The fixes are the sheet buttons ([PhoneSheetButton: where a sheet's buttons go](
 The Search in Book of branch `ios/search-1109` (see [Search in Book](platforms-phone-interface.md)) is merged into main with 0.4.4, with the focus requests and `PhoneSession.closeBook(id:)`.
 
 ### The frame
-<!-- id: iphone-frame; keys: UIApplicationDelegate, scene delegate, magic tap, @main, life cycle, two readers; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/TextMouthSceneDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Phone/PhoneLifeCycle.swift, TextMouth/Phone/ReaderPhoneHooks.swift -->
+<!-- id: iphone-frame; keys: UIApplicationDelegate, scene delegate, magic tap, @main, life cycle, two readers; src: TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouth/Platform/iOS/App/TextMouthSceneDelegate.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Phone/PhoneLifeCycle.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift, TextMouth/Phone/ReaderPhoneHooks.swift -->
 
 - The iPhone app runs on UIKit's life cycle, not SwiftUI's `App`.
   `TextMouthAppDelegate` is the `@main` type, and the app's one window is `MagicTapWindow`, a subclass that is the reliable home for the magic tap.
@@ -232,7 +231,7 @@ The Search in Book of branch `ios/search-1109` (see [Search in Book](platforms-p
 - `PhoneLifeCycle` is the one place where every slice joins the system's calls.
   The scene delegate only calls it, and each slice registers what it does there, so no slice edits the delegate.
 - The code is split by what it imports:
-  - `TextMouth/Phone/` holds the plain types: the session, the models, the policies, and the words.
+  - `TextMouth/Phone/` holds the plain types: the session, the models, the policies, the words, and joins such as `PhoneChapterNamingLifeCycle` that keep shared code free of iPhone types.
     They import no UIKit, both apps compile them, and the Mac's tests decide every case (the `phone` test area).
   - `TextMouth/Platform/iOS/` holds the UIKit and SwiftUI parts: the delegates, the views, and the services that touch the audio session and the screen.
 - A reader reaches the phone through `ReaderPhoneHooks`.

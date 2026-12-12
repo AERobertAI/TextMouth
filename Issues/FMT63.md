@@ -44,3 +44,10 @@ D2 merged a03df4600 on December 9: at a Mac import, a talking book's placeholder
 ### 2026-12-09, orchestrator, 1 line
 
 D2's docs merged 8f859d723 on December 9 (reads-audiobooks.md#a-daisy-audio-book-in-a-zip, transcribing.md#naming-chapters-at-import).
+
+### 2026-12-11, fmt63d4, 4 lines
+
+D4 on feature/daisy-names-iphone: the iPhone names a talking book's placeholder chapters at import as the Mac does (the same ChapterNaming, step, Cancel, and closing line), from a speech model already on the phone: an import downloads none, and without one it names nothing and logs CHAPTER_NAMING: skipped.
+Apple's iOS 27.2 SDK and WWDC25 session 277 say nothing of the recognizer in an app in the background, so the naming stops as the app leaves the screen (ChapterNamingStop, following PhoneLifeCycle): the book keeps its own names, and VoiceOver hears "Naming the chapters stopped when TextMouth left the screen. The book keeps its own chapter names." (24 languages).
+Tests: ChapterNamingStepTests (new) and D2's ChapterNamingProgressTests and ChapterNameRulesTests run in the iPhone's unit bundle too; DAISYChapterNamingTests stays the Mac's (its audio is written with AVFoundation).
+A naming's time on a phone is not measured yet: the train's iPhone run writes whether GitHub's simulator has a recognizer to time (CHAPTER_NAMING_PROBE); a person can time the step on a phone with the English model installed.

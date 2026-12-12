@@ -8,14 +8,15 @@ import TextMouthParsers
 
 /// What hears the first words of a stretch of a talking book's audio, to
 /// name a chapter the book names only with a number (`ChapterNaming`): the
-/// speech recognizer of this Mac (`SystemChapterNameTranscriber`), or a
-/// script in the tests, which give it words and times and never load a
+/// speech recognizer of the Mac or the iPhone (`SystemChapterNameTranscriber`),
+/// or a script in the tests, which give it words and times and never load a
 /// speech model.
 protocol ChapterNameTranscriber: Sendable {
-    /// The locale to hear `language` in, when this Mac already holds the
-    /// speech model for it, or nil when it does not (a system without the
-    /// recognizer, a language it does not hear, a model not yet downloaded).
-    /// Asking downloads and reserves nothing: an import never downloads.
+    /// The locale to hear `language` in, when the device already holds the
+    /// speech model for it, or nil when it does not (a system or a device
+    /// without the recognizer, a language it does not hear, a model not yet
+    /// downloaded). Asking downloads and reserves nothing: an import never
+    /// downloads.
     func installedLocale(forLanguage language: Locale) async -> Locale?
 
     /// The sentences spoken in the `duration` seconds of the audio file at
@@ -45,9 +46,24 @@ extension ChapterNameTranscriber {
     var timeLimit: Duration { AsyncBridge.audioTagsTimeLimit }
 }
 
-/// The recognizer of this Mac, which hears a chapter's name as SpeechAnalyzer
-/// hears a whole file, from the stretch of the audio alone: where macOS 26
-/// and its model for the language are there, and nothing otherwise.
+/// The recognizer of the Mac or the iPhone, which hears a chapter's name as
+/// SpeechAnalyzer hears a whole file, from the stretch of the audio alone:
+/// where macOS 26 or iOS 26 and the model for the language are there, and
+/// nothing otherwise.
+///
+/// What the iPhone offers (FMT63, D4), from the Speech framework's interface
+/// and documentation in Xcode 27.2's iOS 27.2 SDK and Apple's WWDC25 session
+/// 277: SpeechAnalyzer and SpeechTranscriber are the Mac's own, on iOS 26 and
+/// later; the model runs on the device, outside the app's memory, and
+/// `SpeechTranscriber.isAvailable` says whether the device's hardware can run
+/// it (Apple publishes no list of devices). Each language's model is a system
+/// asset, downloaded from Apple's servers through `AssetInventory`, kept and
+/// updated by the system, and shared between the apps of one device, so a
+/// model the system or another app already put on the phone is the one heard
+/// with: the iPhone has no Transcribe Audio (DR27) to download one. Apple says
+/// nothing about using the recognizer while the app is in the background, so
+/// the iPhone stops the naming as the app leaves the screen
+/// (`ChapterNamingStop`).
 struct SystemChapterNameTranscriber: ChapterNameTranscriber {
     func installedLocale(forLanguage language: Locale) async -> Locale? {
         guard case .installed(let supported) = await TranscriptionAvailability.modelStatus(for: language) else { return nil }

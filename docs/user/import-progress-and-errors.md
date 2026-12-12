@@ -21,7 +21,7 @@ How books are added is in [Adding books](adding-books.md).
 - A recording saved from the New Recording window is named by its title the same way, its line going quietly once the save ends, since its window says how the save ended.
 - The count's noun agrees with the total, as in "0 of 1 book processed", as it does in the overlay of a text cache update or of Redo Text Extraction, as in "0 of 1 book extracted".
 - A ZIP holding one audiobook also counts the items and bytes extracted while it extracts, as in "“Harbor Talks.zip”, extracting the archive: 12 of 30 items, 120 MB of 340 MB".
-- A DAISY talking book in a ZIP, on the Mac, shows a step while its placeholder chapter names are named from the audio, as in "naming its chapters from the audio: 12 of 40 chapters".
+- A DAISY talking book in a ZIP shows a step while its placeholder chapter names are named from the audio, as in "naming its chapters from the audio: 12 of 40 chapters", and the iPhone's import card shows the same line.
 
 ### Time and waiting imports
 <!-- id: time-waiting-imports; keys: time left, estimate, TimeLeftEstimate, more imports waiting, stuck book; src: TextMouth/Models/TimeLeftEstimate.swift, TextMouth/Models/ImportProgressWording.swift -->
@@ -32,12 +32,15 @@ How books are added is in [Adding books](adding-books.md).
 - Once a book has taken 10 seconds, the overlay says for how long, as in "1 minute, 5 seconds on this book", in steps of 5 seconds, so a stuck book shows as a time growing on one step.
 
 ### What VoiceOver hears
-<!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift -->
+<!-- id: what-voiceover-hears; keys: announcement, quarter, Finished importing, spoken progress; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift; status: incomplete; issues: FMT63 -->
 
 - For an import that runs 10 seconds or more, VoiceOver also hears, wherever you are, each quarter of a ZIP's books, as in "Importing “Library Export.zip”: 25 of 100 books processed, about 4 minutes left."
   And how it ended, as in "Finished importing “Library Export.zip”: 97 books imported, 2 skipped as duplicates, 1 failed."
 - A talking book named from its audio adds a line as its import ends, however short, as in "Named 15 of 17 chapters from the audio."
   After a Cancel that stopped the naming, it says that the naming was cancelled and the book keeps its own chapter names, which Cancel does not silence.
+- On the iPhone, a naming stopped because TextMouth left the screen adds, after "Finished importing" and the book's name, that the naming stopped when TextMouth left the screen and the book keeps its own chapter names.
+  A Cancel pressed after that silences it, as it silences any import's end.
+  The rest of the import usually ends while TextMouth is still off the screen, and whether VoiceOver speaks the line then has not been checked on a phone.
 
 ### The Nothing Imported alert
 <!-- id: nothing-imported-alert; keys: Already in Library, No books were found, archive holds, alert title; src: TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->

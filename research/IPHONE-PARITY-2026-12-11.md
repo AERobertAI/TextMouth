@@ -70,9 +70,9 @@ Each gap is one entry below, numbered for the list at the end.
    Issue: B21 (the missing word).
 9. **Talking books' chapter names from their audio** (0.6.7).
    Mac: a placeholder chapter is named from 3 to 10 seconds of its audio at import.
-   iPhone: names none (`systemChapterNames` is nil there).
-   Not built yet: SpeechTranscriber is `@available(anyAppleOS 26, *)` in the iOS SDK's `Speech.swiftinterface`.
-   Being built tonight by `fmt63d4`.
+   iPhone: the same, with a speech model already on the phone, since it downloads none; the naming stops when TextMouth leaves the screen, and the book keeps its own names.
+   Built by `fmt63d4` and checked by `fmt63d4check` on `feature/daisy-names-iphone-check` (D4), not yet merged.
+   Not timed on a phone: GitHub's simulator has no recognizer.
    Issue: FMT63.
 10. **Braille Code and Braille File Characters in Book Information,** which read a braille book again in another code.
     iPhone: neither; it reads with its Settings' choice.

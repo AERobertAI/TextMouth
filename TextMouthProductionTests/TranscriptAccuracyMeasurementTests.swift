@@ -86,7 +86,7 @@ final class TranscriptAccuracyMeasurementTests: XCTestCase {
     // MARK: - The Sources
 
     /// The DAISY fixtures this checkout keeps, or a linked worktree's main
-    /// checkout keeps (`testDataArchiveIfPresent(_:)`), each imported as
+    /// checkout keeps (`dataArchiveIfPresent(_:)`), each imported as
     /// the library imports an audio DAISY book, its files transcribed in
     /// the order the book plays them, and scored against the book's own
     /// text.
@@ -98,7 +98,7 @@ final class TranscriptAccuracyMeasurementTests: XCTestCase {
         var measured: [MeasuredSource] = []
         let world = try makeIntegrationWorld("Transcript Measurement")
         for fixture in fixtures {
-            guard let archive = testDataArchiveIfPresent(fixture.archive) else {
+            guard let archive = dataArchiveIfPresent(fixture.archive) else {
                 print("MEASUREMENT: \(fixture.archive) is not in this checkout's TestData; left out")
                 continue
             }
