@@ -171,8 +171,8 @@ Everything else these versions added is on both apps; the iPhone's own items (0.
     iPhone: none, though End of Book's Continue to Next Book works.
     Not built yet (the spec: "two more buttons in the reader").
     Issue: none.
-31. **Go Forward.**
-    iPhone: Return goes back to where the last jump began, and nothing goes forward again.
+31. **Go Forward** in a Library window, which returns to the folder Go Back left (`FolderNavigationHistory`).
+    iPhone: a folder's screen goes back to its parent, as with VoiceOver's escape gesture, and nothing goes forward again.
     Not built yet.
     Issue: none.
 32. **Views of your own and leading articles** (the Library tab).
@@ -285,12 +285,12 @@ Each estimate is mine, in lines of Swift with tests and the 24 languages' lines,
 5. FR53 F4, OPML, Feed Info's options, Move to Library… (12, 14, 15): about 500.
 6. DR27, Transcribe Audio and the transcript commands (11): about 900, then Clean Up about 300.
 7. FR33 and Text Encoding in Book Info (10, 33): about 350.
-8. The listening flow: Next and Previous in Folder and Reading List, the Reading List's options, FU08, Go Forward (16, 29, 30, 31): about 450.
+8. The listening flow: Next and Previous in Folder and Reading List, the Reading List's options, and FU08 (16, 29, 30): about 400.
 9. Speak Info and Speak Full Info (26): about 150.
 10. DR32, the Text tab's rules and lexicons (18): about 700.
 11. New from Text… (25): about 250.
 12. Edit Text, Edit Manifest, and Edit Interface Text… in the app (17, 19, 24): about 1,400, the editor shared by the three.
-13. The Library: Folder Settings, Edit Mode, views of your own, leading articles (27, 28, 32): about 1,200.
+13. The Library: Folder Settings, Edit Mode, views of your own, leading articles, and Go Forward (27, 28, 31, 32): about 1,250.
 14. Storage's tools (35): about 650.
 15. Saving details into the EPUB file (34): about 400, an XML writer that keeps the package as it was.
 16. Keyboard shortcuts on a hardware keyboard (36): about 1,000, unless question 5 below takes it off this list.
