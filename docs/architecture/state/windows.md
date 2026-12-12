@@ -124,7 +124,7 @@ The list a Library window shows.
 - Owner: LibraryView, which reads its list from the model once per draw ([Lists Library windows show](library-index.md)) and passes it down.
   Each row is a LibraryBookListRow, the unit SwiftUI compares: equal on everything it shows (LibraryBookListRow.==, which compares its book's live position object by identity), never on its actions (LibraryBookRowActions), which read the current state when they run.
   So one changed book redraws one row, and SwiftUI builds a row's context menu only when the row has something new to show.
-  A book resting at its end (Book.restsAtEnd, P07) says EndOfBookWording.finishedProgress, "Finished", on screen and to VoiceOver, in place of its percent, with no time left (BookRow.progressText(for:), spokenProgress(for:besideDownloadPercentage:), and timeRemaining(for:wpm:)).
+  A book resting at its end (Book.restsAtEnd, P07) says EndOfBookWording.finishedProgress, "Finished", on screen and to VoiceOver, in place of its percent, with no time left (BookRow's progressText, spokenProgress, and timeRemaining).
   And Speak Info's facts take the row's words (BookInfoFacts, from LibraryInfoRow.swift).
   Move Book Up and Move Down come from the order the list shows (LibraryManualMoves), a folder's manual order or the reading list's.
   LibraryManualMove names a row's Move Up and Move Down once, for its context menu items and its VoiceOver actions.

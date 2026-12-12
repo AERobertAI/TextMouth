@@ -186,7 +186,7 @@ The feed reader's interface in a Library window (FR03).
   An item In Library says "In Library" (FeedItemState.visibleNote), and its row's hint is "Opens its book in your library" (itemRowHint(_:keptPlace:)).
   FeedWording.sectionTitle(_:count:total:) heads an open feed's items, "Episodes (10 of 381 listed)", given FeedFolderListing.total, which is nil while a search narrows them: "Episodes (2)".
   An item's row content (FeedItemRowContent) carries the item's kept row as FeedKeptProgress (from feedItemRows(of:).kept, by item identity):
-  - its progress and time left in the book row's own words (BookRow.progressText, spokenProgress, remainingText, and timeRemaining(for:wpm:), which are nonisolated), so a kept item at its end says "Finished" alone, unless the item is played,
+  - its progress and time left in the book row's own words (BookRow.progressText, spokenProgress, remainingText, and timeRemaining(for:wpm:defaultAudioSpeed:), which are nonisolated), so a kept item at its end says "Finished" alone, unless the item is played,
   - and its bookmark count (CountWording.bookmarks).
   Its itemRowLabel adds FeedItemState.reason, a failure's or a wait's, and the kept parts, and itemRowHint(_:keptPlace:) gives the hint.
   FeedFolderSections and FeedFolderListing.make take SettingsViewModel.wordsPerMinute, at which book rows estimate an article's time left.
