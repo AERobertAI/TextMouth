@@ -33,6 +33,15 @@ final class KindlePageFileTests: XCTestCase {
         (0..<width).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
     }
 
+    /// `bytes` with `range` replaced by `replacement`; `bytes` unchanged when `range` reaches
+    /// past their end, which the test then finds, and never a trap.
+    private static func replacing(_ range: Range<Int>, in bytes: [UInt8], with replacement: [UInt8]) -> [UInt8] {
+        guard range.upperBound <= bytes.count else { return bytes }
+        var changed = bytes
+        changed.replaceSubrange(range, with: replacement)
+        return changed
+    }
+
     /// The labels of the pages the page file in `bytes` names, or nil when it does not read.
     private func labels(_ bytes: [UInt8]) -> [String]? {
         KindlePageFile(bytes: bytes)?.pages.map(\.label)
@@ -117,15 +126,9 @@ final class KindlePageFileTests: XCTestCase {
         let good = Self.pageFile(pageMap: "(1,a,1)", positions: [10, 20])
         XCTAssertNotNil(KindlePageFile(bytes: good))
         // A wrong mark, and a page header placed past the end of the file.
-        var mark = good
-        mark[1] = 2
-        XCTAssertNil(KindlePageFile(bytes: mark))
-        var farHeader = good
-        farHeader.replaceSubrange(4..<8, with: [0xFF, 0xFF, 0xFF, 0xF0])
-        XCTAssertNil(KindlePageFile(bytes: farHeader))
-        var longContent = good
-        longContent.replaceSubrange(8..<12, with: [0x7F, 0xFF, 0xFF, 0xFF])
-        XCTAssertNil(KindlePageFile(bytes: longContent))
+        XCTAssertNil(KindlePageFile(bytes: Self.replacing(1..<2, in: good, with: [2])))
+        XCTAssertNil(KindlePageFile(bytes: Self.replacing(4..<8, in: good, with: [0xFF, 0xFF, 0xFF, 0xF0])))
+        XCTAssertNil(KindlePageFile(bytes: Self.replacing(8..<12, in: good, with: [0x7F, 0xFF, 0xFF, 0xFF])))
         // An entry width other than 16 or 32 bits, and positions that go back.
         XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: "(1,a,1)", positions: [10, 20], bits: 24)))
         XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: "(1,a,1)", positions: [20, 10])))
@@ -134,9 +137,7 @@ final class KindlePageFileTests: XCTestCase {
             XCTAssertNil(KindlePageFile(bytes: Self.pageFile(pageMap: map, positions: [10, 20])), map)
         }
         // A content header that is not a JSON object.
-        var notJSON = good
-        notJSON[12] = UInt8(ascii: "[")
-        XCTAssertNil(KindlePageFile(bytes: notJSON))
+        XCTAssertNil(KindlePageFile(bytes: Self.replacing(12..<13, in: good, with: [UInt8(ascii: "[")])))
     }
 
     func testThePageFileBesideABookIsFoundByItsNameInEitherCase() throws {
@@ -201,7 +202,7 @@ final class KindlePageFileTests: XCTestCase {
         let body = "<p>One of three.<span type=\"pagebreak\" title=\"99\"></span></p><p>Two of three.</p><p>Three of three.</p>"
         let fixture = KF8Fixture(body: body, cutting: ["<p>Two of three.</p>", "<p>Three of three.</p>"])
         // The first document starts the markup, so its joined places are its own offsets.
-        let html = fixture.documents[0].html
+        let html = try XCTUnwrap(fixture.documents.first).html
         let positions = [try offset(of: "<p>One", in: html), try offset(of: "<p>Two", in: html),
                          try offset(of: "of three.</p></body>", in: html)]
         let url = try write(book: fixture.data(), named: "Quay.azw3",
