@@ -488,6 +488,9 @@ final class LogContentPolicyTests: XCTestCase {
         // A web link that a test's process was asked to open, and did not (FR78's phase 4): fixed words, never the
         // address.
         "FORMATTED_LINK_NOT_OPENED",
+        // How a chapter's own document lined up with its reading text (FR78's phase 5), or why the chapter is shown
+        // as TextMouth writes it: the chapter's number, counts of words, and one fixed word.
+        "FORMATTED_ALIGNMENT",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was

@@ -842,12 +842,6 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
         return own
     }
 
-    /// The tag of the line that says how a chapter's own document lined up
-    /// with its reading text, or why the chapter is shown as TextMouth
-    /// writes it. The line holds numbers and one fixed word, never the
-    /// book's words.
-    static let alignmentLogTag = "FORMATTED_ALIGNMENT" // l10n: no (a log tag)
-
     /// The loaded own document is readied and its words are lined up with
     /// the chapter's reading text, off the main actor; the page stays out
     /// of sight until then (`FormattedTextScript.waitSource`).
@@ -930,7 +924,8 @@ final class FormattedTextCoordinator: NSObject, ObservableObject, WKNavigationDe
             cannotShow()
             return
         }
-        DiagnosticLog.event(.playback, "\(Self.alignmentLogTag): chapter=\(shown.chapterIndex) generated=\(why)")
+        // Numbers and one fixed word, never the book's words.
+        DiagnosticLog.event(.playback, "FORMATTED_ALIGNMENT: chapter=\(shown.chapterIndex) generated=\(why)")
         ownRefused[shown.chapterIndex] = chapter.text
         // A page loaded again after its process ended keeps that mark.
         let awaitsReady = reloadAwaitsReady

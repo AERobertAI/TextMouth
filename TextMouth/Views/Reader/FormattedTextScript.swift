@@ -512,6 +512,11 @@ enum FormattedTextScript {
           if (block !== undefined) { blocks[block].nodes.push({node: kept[index], start: 0}); }
         }
 
+        // The page comes into sight: first, so that what the wait hid does
+        // not count as hidden by the book.
+        const wait = document.getElementById('tm-wait');
+        if (wait) { wait.remove(); }
+
         // TextMouth's rule over the book's style: an element that holds a
         // word that is spoken is shown. Each element is looked at once,
         // from the outermost in, since showing one changes those inside.
@@ -552,9 +557,7 @@ enum FormattedTextScript {
           }
         }
 
-        // The page comes into sight, and its changes are counted from here.
-        const wait = document.getElementById('tm-wait');
-        if (wait) { wait.remove(); }
+        // The document's changes are counted from here.
         observe();
         return {ok: true, blocks: blocks.length, paints: paints, shown: shown};
       }
