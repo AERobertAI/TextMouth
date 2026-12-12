@@ -554,13 +554,15 @@ write_fixtures() {
 }
 
 # begin_case <description>: starts a case in a fresh sandbox that holds a copy
-# of check.sh and the committed Package.resolved.
+# of check.sh, of the shared reader of Swift warnings it runs, and of the
+# committed Package.resolved.
 begin_case() {
   case_name=$1
   case_problems=""
   sandbox="$WORK/case-$(( passed + failed + 1 ))"
-  mkdir -p "$sandbox/Scripts" "$sandbox/$(dirname "$RESOLVED")"
+  mkdir -p "$sandbox/Scripts/agents" "$sandbox/$(dirname "$RESOLVED")"
   cp "$ROOT/Scripts/check.sh" "$sandbox/Scripts/check.sh"
+  cp "$ROOT/Scripts/agents/swift_warnings.py" "$sandbox/Scripts/agents/swift_warnings.py"
   mkdir -p "$sandbox/Scripts/ios"
   cp "$IOS_SIZE_STUB" "$sandbox/Scripts/ios/app-size.py"
   cp "$ROOT/$RESOLVED" "$sandbox/$RESOLVED"
@@ -570,7 +572,7 @@ begin_case() {
 
 # run_gate [--via-make] [NAME=value...] [-- arguments...]: runs the sandbox's
 # gate, or `make check` with --via-make, with the stubs first on PATH, none of
-# the caller's build-slot or simulation settings, and the given variables,
+# the caller's simulation or GitHub settings, and the given variables,
 # which override the defaults. Stores the report in $output and the exit
 # status in $status.
 # Copies the Makefile into the case's sandbox with the script its size settings
@@ -595,7 +597,6 @@ run_gate() {
     shift
   fi
   output=$(cd "$sandbox" && env \
-      -u TEXTMOUTH_BUILD_SLOT -u CLAUDE_CODE_SESSION_ID -u TEXTMOUTH_CLAUDE_TMP_ROOT \
       -u TEXTMOUTH_CHECK_SIMULATE_FAILURE -u TEXTMOUTH_CHECK_SIMULATE_RESOLVED -u GITHUB_ACTIONS \
       PATH="$STUBS:$PATH" STUB_LOG="$stub_log" STUB_RESOLVED="$RESOLVED" \
       STUB_BUILD_LOG="$FIXTURES/build-clean.log" STUB_TEST_OUTPUT="$FIXTURES/tests-pass.log" \
@@ -896,58 +897,23 @@ refusal_cases() {
   end_case
 }
 
-# build_slot_cases: how the gate chooses the build-slot wrapper.
-build_slot_cases() {
-  begin_case "TEXTMOUTH_BUILD_SLOT must name an executable file"
-  run_gate TEXTMOUTH_BUILD_SLOT="$WORK/no-such-slot.sh" -- --dry-run
-  expect_status 2
-  expect_report "TEXTMOUTH_BUILD_SLOT is not an executable file"
-  end_case
-
-  begin_case "TEXTMOUTH_BUILD_SLOT wraps every xcodebuild step but not generation"
-  run_gate TEXTMOUTH_BUILD_SLOT="$SLOT_STUB" -- --dry-run
-  expect_status 0
-  expect_report "build slot: $SLOT_STUB (from TEXTMOUTH_BUILD_SLOT)"
-  expect_report "would run: make generate"
-  expect_report "would run: make l10n-check"
-  expect_report "would run in a build slot: make resolve-packages"
-  expect_report "would run in a build slot: make build"
-  expect_report "would run in a build slot: make test"
-  end_case
-
-  begin_case "the slot in this Claude Code session's scratchpad is found"
-  run_gate CLAUDE_CODE_SESSION_ID="$SESSION" TEXTMOUTH_CLAUDE_TMP_ROOT="$CLAUDE_TMP" -- --dry-run
-  expect_status 0
-  expect_report "build slot: $SESSION_SLOT (this Claude Code session's scratchpad)"
-  expect_report "would run in a build slot: make build"
-  end_case
-
-  begin_case "another session's scratchpad slot is not used"
-  run_gate CLAUDE_CODE_SESSION_ID=another-session TEXTMOUTH_CLAUDE_TMP_ROOT="$CLAUDE_TMP" -- --dry-run
-  expect_status 0
-  expect_report "build slot: none, so builds run directly"
-  expect_report "would run: make build"
-  end_case
-
-  begin_case "an empty TEXTMOUTH_BUILD_SLOT turns the session's slot off"
-  run_gate TEXTMOUTH_BUILD_SLOT= CLAUDE_CODE_SESSION_ID="$SESSION" TEXTMOUTH_CLAUDE_TMP_ROOT="$CLAUDE_TMP" -- --dry-run
-  expect_status 0
-  expect_report "build slot: none (TEXTMOUTH_BUILD_SLOT is empty)"
-  expect_report "would run: make build"
-  end_case
-}
-
 # real_run_cases: the gate's own command handling, against the stubs.
 real_run_cases() {
-  begin_case "a passing run executes each step in order inside the build slot"
-  run_gate TEXTMOUTH_BUILD_SLOT="$SLOT_STUB"
+  # The gate takes no build slot (TL62). This run names every wrapper it could
+  # once be given: one in TEXTMOUTH_BUILD_SLOT, which TL62 removed, and one in
+  # a Claude Code session's scratchpad, which TL58 stopped reading. The stub
+  # wrapper records each command run through it, so a step run in a slot would
+  # add a "slot ..." line to the commands.
+  begin_case "make check runs each step in order, in no build slot, whatever wrapper the environment names"
+  copy_makefile
+  run_gate --via-make TEXTMOUTH_BUILD_SLOT="$SLOT_STUB" \
+    CLAUDE_CODE_SESSION_ID="$SESSION" TEXTMOUTH_CLAUDE_TMP_ROOT="$CLAUDE_TMP"
   expect_status 0
-  expect_commands "make generate" "make l10n-check" \
-    "slot make resolve-packages" "make resolve-packages" \
-    "slot make build SIGN_APP=:" "make build SIGN_APP=:" \
-    "slot $IOS_SIZE_RUN" "$IOS_SIZE_RECORD" \
-    "slot make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1" \
-    "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1"
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:" \
+    "$IOS_SIZE_RECORD" "make test TEST_DERIVED_DATA=build/DerivedData PERFORMANCE_STRICT=1"
+  expect_report "build slot: none, so builds run directly"
+  expect_report "running: make build SIGN_APP=:"
+  refute_report "in a build slot"
   expect_report "Executed 3 tests, with 1 test skipped and 0 failures"
   refute_report "Executed 2 tests"
   expect_report "no Swift warnings in build/xcodebuild-Release.log"
@@ -1391,6 +1357,38 @@ real_run_cases() {
   expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
   refute_report "left by an earlier build"
   expect_verdict "check: FAILED: step 3 of 4 (build the Release app): build/xcodebuild-Release.log is missing, so the build's Swift warnings are unknown"
+  end_case
+
+  begin_case "a Swift warning reader that fails fails the gate, never reading as a build with no warning"
+  # The sandbox's copy of the shared reader fails as a broken one would: it prints nothing and exits 1.
+  printf 'import sys\nsys.exit(1)\n' > "$sandbox/Scripts/agents/swift_warnings.py"
+  run_gate
+  expect_status 1
+  expect_commands "make generate" "make l10n-check" "make resolve-packages" "make build SIGN_APP=:"
+  refute_report "no Swift warnings in build/xcodebuild-Release.log"
+  expect_verdict "check: FAILED: step 3 of 4 (build the Release app): Scripts/agents/swift_warnings.py could not read build/xcodebuild-Release.log, so the build's Swift warnings are unknown"
+  end_case
+
+  begin_case "a Swift warning reader that fails on the test log fails step 4, never reading as a run with no warning"
+  # The sandbox's reader prints nothing and fails only when it reads the test log's Swift warnings, so the Release
+  # build passes step 3, and the runtime warnings, which step 4 reads first, read as none.
+  printf 'import sys\nsys.exit(1 if sys.argv[-1].endswith("test.log") and "--runtime" not in sys.argv else 0)\n' \
+    > "$sandbox/Scripts/agents/swift_warnings.py"
+  run_gate
+  expect_status 1
+  expect_report "no Swift warnings in build/xcodebuild-Release.log"
+  refute_report "no Swift warnings in build/check/test.log"
+  expect_verdict "check: FAILED: step 4 of 4 (run the hosted XCTest suite): Scripts/agents/swift_warnings.py could not read build/check/test.log, so the build's Swift warnings are unknown"
+  end_case
+
+  begin_case "a reader that fails on XCTest's runtime warnings fails step 4, never reading as a run with none"
+  # The sandbox's reader prints nothing and fails only when it reads the runtime warnings, as step 4 does first.
+  printf 'import sys\nsys.exit(1 if "--runtime" in sys.argv else 0)\n' > "$sandbox/Scripts/agents/swift_warnings.py"
+  run_gate
+  expect_status 1
+  expect_report "no Swift warnings in build/xcodebuild-Release.log"
+  refute_report "no Swift warnings in build/check/test.log"
+  expect_verdict "check: FAILED: step 4 of 4 (run the hosted XCTest suite): Scripts/agents/swift_warnings.py could not read XCTest's runtime warnings in build/check/test.log"
   end_case
 
   begin_case "a run removes earlier builds' compiled code before building and keeps the package checkouts"
@@ -1925,7 +1923,6 @@ main() {
   write_fixtures
   dry_run_cases
   refusal_cases
-  build_slot_cases
   real_run_cases
   makefile_cases
   install_cases

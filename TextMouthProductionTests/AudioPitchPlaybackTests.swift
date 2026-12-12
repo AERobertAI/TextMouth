@@ -199,7 +199,14 @@ final class AudioPitchPlaybackTests: XCTestCase {
         defer { playback.stop() }
         XCTAssertTrue(playback.load(url: try silentFile(named: "08.wav", lasting: 4)))
         XCTAssertTrue(playback.play())
-        spinMainRunLoop(for: 0.5)
+        // The pitch is set once the player's clock has moved, so the tap
+        // joins a player already under way however slow the machine: a
+        // fixed wait could end in a play's first moments (B63).
+        let player = try XCTUnwrap(playback._playerForTesting)
+        XCTAssertTrue(
+            eventually(within: 5) { CMTimeGetSeconds(player.currentTime()) > 0.1 },
+            "the player's clock never passed 0.1 s in 5 s of play: it stood at \(CMTimeGetSeconds(player.currentTime())) s"
+        )
         let item = try XCTUnwrap(playback._playerItemForTesting)
         XCTAssertNil(playback._pitchTapForTesting(of: item))
 
@@ -216,6 +223,146 @@ final class AudioPitchPlaybackTests: XCTestCase {
         let counts = finishedCounts(of: tap, stopping: playback)
         XCTAssertGreaterThan(counts.renderedFrames, 0, "\(counts)")
         assertNothingFailed(counts)
+    }
+
+    // MARK: - A First Pitch Set Just After a Play (B63)
+
+    /// A pitch first set away from 1 just after a play gives the playing
+    /// file a tap that joins a running player, which the hold of a play
+    /// cannot cover (`runAtPlaybackSpeed()`). In B62's harness on the Mac's
+    /// own output, a mix set 0.2 seconds after the file's track loaded left
+    /// its tap uncalled in 3 of 11 plays, the file playing at its own pitch;
+    /// set 0.3 or 0.5 seconds after, none. On GitHub's runner an uncalled
+    /// tap stalled a play with a file queued behind (B62, cause 3).
+    ///
+    /// So the race was met near 0.2 seconds, and each play here is one chance
+    /// to meet it: 29 plays, the pitch set at once and every 10 ms from 0.08
+    /// to 0.28 seconds after the play, then seven more aimed at mixes joining
+    /// every 10 ms from 0.19 to 0.25 seconds, where the harness's mix joined,
+    /// whatever the track's load takes on the machine. Each has the next file
+    /// queued, as the reader queues it at each Play of a multi-file book, and
+    /// each tap must be called with the player's clock running on (B63). On
+    /// GitHub's runner, on December 10, 2026, 154 such plays from 0 to 0.5
+    /// seconds all went well, the clock standing about 0.3 seconds as each
+    /// tap joined; the Mac's own output is where the harness met it. The log
+    /// gets a line of when each mix joined, to show which moments a run
+    /// covered.
+    func testAPitchFirstSetJustAfterAPlayReachesTheFile() throws {
+        let url = try silentFile(named: "16.wav", lasting: 3)
+        let next = try silentFile(named: "17.wav", lasting: 3)
+        var joins: [(set: TimeInterval, joined: TimeInterval)] = []
+        var plays = 0
+        var failedPlays = 0
+        /// Plays once, the first pitch set `setTime` seconds after the play,
+        /// and says whether to go on: three failed plays show the race, and
+        /// more would only add their 3-second waits, past the test's time
+        /// allowance on a broken build.
+        func goesOn(settingThePitchAfter setTime: TimeInterval) throws -> Bool {
+            let failuresBefore = testRun?.totalFailureCount ?? 0
+            plays += 1
+            if let join = try playWithAFirstPitchSet(after: setTime, of: url, followedBy: next) {
+                joins.append(join)
+            }
+            if (testRun?.totalFailureCount ?? 0) > failuresBefore {
+                failedPlays += 1
+            }
+            return failedPlays < 3
+        }
+
+        // At once, then every 10 ms from 0.08 to 0.28 seconds after the play.
+        for setTime in [0] + (8...28).map({ Double($0) / 100 }) {
+            guard try goesOn(settingThePitchAfter: setTime) else { break }
+        }
+        // Then seven aimed at joins every 10 ms from 0.19 to 0.25 seconds,
+        // each set that much earlier than its aim as the median mix above took
+        // from its set to its join: on GitHub's runner, on December 10, 2026,
+        // the mixes joined 0.04 to 0.07 seconds after the moments meant.
+        let joinDelays = joins.map { $0.joined - $0.set }.sorted()
+        let joinDelay = joinDelays.dropFirst(joinDelays.count / 2).first ?? 0
+        for aim in (19...25).map({ Double($0) / 100 }) where failedPlays < 3 {
+            guard try goesOn(settingThePitchAfter: max(aim - joinDelay, 0)) else { break }
+        }
+        let times = joins.map { $0.joined }.sorted().map { String(format: "%.3f", $0) }.joined(separator: " ")
+        let delay = String(format: "%.3f", joinDelay)
+        print("B63 guard: \(plays) plays, \(failedPlays) failed; a mix joined a median \(delay) s after its set; each mix joined this many seconds after its play: \(times)")
+    }
+
+    /// One play of B63's guard: a new service plays `url`, with `next` named
+    /// to follow, and the first pitch is set `setTime` seconds after the
+    /// play. Asserts that the tap joins its item's mix, is called, and that
+    /// the player's clock runs on after the tap's prepare; a failure says
+    /// which went wrong, at which set time, and when the mix joined, so a run
+    /// on the Mac can be read without another. Returns the seconds from the
+    /// play to the pitch's set and to the mix's join, or nil when the mix
+    /// never joined.
+    ///
+    /// A play that goes well ends once the clock has run 0.2 seconds past
+    /// where it stood at the tap's prepare: AVFoundation calls the tap ahead
+    /// of the audio it hands on, so by then the tap has been called. Only a
+    /// play that fails waits out the 3-second limit.
+    private func playWithAFirstPitchSet(
+        after setTime: TimeInterval,
+        of url: URL,
+        followedBy next: URL
+    ) throws -> (set: TimeInterval, joined: TimeInterval)? {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        XCTAssertTrue(playback.load(url: url))
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        let player = try XCTUnwrap(playback._playerForTesting)
+        /// The player's own clock, in seconds into the file.
+        func clock() -> TimeInterval { CMTimeGetSeconds(player.currentTime()) }
+
+        XCTAssertTrue(playback.play())
+        let played = ProcessInfo.processInfo.systemUptime
+        /// The seconds since the play, on the system's steady clock.
+        func sincePlay() -> TimeInterval { ProcessInfo.processInfo.systemUptime - played }
+        playback.setFileAfterCurrent(next)
+        let wait = setTime - sincePlay()
+        if wait > 0 {
+            spinMainRunLoop(for: wait)
+        }
+        let setAt = sincePlay()
+        let clockAtSet = clock()
+        playback.setPitch(1.5)
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+        let play = String(format: "B63: pitch set %.3f s after the play (meant for %.2f s)", setAt, setTime)
+
+        guard eventually(within: 2, { item.audioMix != nil }) else {
+            XCTFail("\(play): its tap never joined the item's mix in 2 s")
+            return nil
+        }
+        let joinedAt = sincePlay()
+        let joined = String(format: "its mix joined at %.3f s", joinedAt)
+
+        // The clock is read as the tap's prepare is first seen, and the play
+        // goes well once it has run 0.2 seconds past that.
+        var clockAtPrepare: TimeInterval?
+        let ranOn = eventually(within: 3) {
+            if clockAtPrepare == nil, tap.report.counts.prepares > 0 {
+                clockAtPrepare = clock()
+            }
+            return clockAtPrepare.map { clock() - $0 > 0.2 } ?? false
+        }
+        let clockAtEnd = clock()
+        let counts = finishedCounts(of: tap, stopping: playback)
+
+        // What happened, in words: the tap called or not, the clock run on or
+        // stalled. The file plays at its own pitch past an uncalled tap, as
+        // in B62's harness, and stalls behind one, as on GitHub's runner.
+        let tapStory = counts.renderedCalls > 0
+            ? "the tap was called \(counts.renderedCalls) times"
+            : counts.prepares > 0 ? "the tap was prepared but never called" : "the tap was never prepared or called"
+        let clockStory = clockAtPrepare.map { atPrepare in
+            ranOn
+                ? "the player's clock ran on after the tap's prepare"
+                : String(format: "the player's clock stalled: it moved %.3f s after the tap's prepare, in a wait of 3 s", clockAtEnd - atPrepare)
+        } ?? String(format: "the player's clock moved %.3f s from the set with no tap prepared", clockAtEnd - clockAtSet)
+        if counts.renderedCalls == 0 || !ranOn {
+            XCTFail("\(play), \(joined): \(tapStory), and \(clockStory); \(counts)")
+        }
+        assertNothingFailed(counts)
+        return (set: setAt, joined: joinedAt)
     }
 
     /// A change of pitch reaches every tap, the loaded file's and the

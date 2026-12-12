@@ -435,6 +435,40 @@ class RebuildTests(ThrowawayRepoTestCase):
                       (train.RESULTS / "agent-rival.md").read_text())
 
 
+class LocalTrainWarningsTests(ThrowawayRepoTestCase):
+    """A train on this Mac reads the Swift warnings in its run.log by make check's rule, as a remote train does, with
+    its worktree's root left off each path (TL56)."""
+
+    def setUp(self):
+        super().setUp()
+        self.train_dir = self.folder / "train-1"
+        self.train_dir.mkdir()
+        # The results go under the checkout, where short_path expects them, as RebuildTests' do.
+        for name, value in (("RESULTS", self.repo / "results"), ("post", lambda *args, **more: None)):
+            self.addCleanup(setattr, train, name, getattr(train, name))
+            setattr(train, name, value)
+
+    def test_a_warning_in_a_file_the_branch_changes_fails_the_train_and_is_listed_once_from_the_repositorys_top(self):
+        self.git("checkout", "-q", "-b", "ledger", "main")
+        head = self.commit("Ledger.swift", "struct Ledger {}")
+        self.git("checkout", "-q", "main")
+        warning = "Ledger.swift:3:9: warning: variable 'total' was never mutated; consider changing to 'let' constant"
+        runtime = ("<unknown>:0: warning: -[TextMouthProductionTests.LedgerTests testTotals] : Thread running at "
+                   "User-interactive quality-of-service class waiting on a lower QoS thread")
+        (self.train_dir / "run.log").write_text(f"{train.WORKTREE}/{warning}\n{runtime}\n{train.WORKTREE}/{warning}\n"
+                                                "** TEST SUCCEEDED **\n")
+        request = {"agent": "ledger", "branch": "ledger", "head": head, "classes": ["LedgerTests"], "areas": []}
+        with redirect_stdout(io.StringIO()):
+            train.report("1", "main", [request], {}, "Executed 3 tests, with 0 failures\nPASSED", self.train_dir)
+        summary = (self.train_dir / "summary.md").read_text()
+        self.assertIn("- Verdict: FAILED (Swift warnings)\n- Mac suite verdict: PASSED\n", summary)
+        self.assertIn("- Swift warnings in the build: 1 (make check allows none)\n", summary)
+        self.assertIn(f"\n## Swift warnings\n- {warning}\n", summary)
+        self.assertNotIn("Thread running", summary)
+        self.assertIn(f"- Swift warnings in files your branch changes: 1\n  - {warning}\n",
+                      (train.RESULTS / "ledger.md").read_text())
+
+
 class RebuildIsGivenTheRequestsTests(TrainTestCase):
     """command_run hands the retry the requests in the order they were queued."""
 

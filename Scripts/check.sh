@@ -61,7 +61,9 @@
 # "<unknown>:0: warning: -[Module.Class testMethod] : Thread running at
 # User-interactive quality-of-service class waiting on a lower QoS thread":
 # the Thread Performance Checker's and XCTest's other runtime issues. Step 4
-# reports how many there were, by test class, without failing on them.
+# reports how many there were, by test class, without failing on them. The
+# rule is Scripts/agents/swift_warnings.py's, which the build train and the
+# GitHub runner read their logs with too, so no reader can drift from it.
 #
 # Both builds start from scratch, because xcodebuild reports a file's
 # warnings only when it compiles that file. Before step 3 the gate removes
@@ -94,16 +96,16 @@
 #              (Scripts/agents/run-on-runner.py reads those from its request).
 #              A plain `make check` still runs all four steps.
 #
-# Build slots: during Claude Code agent sessions on the development Mac, a
-# wrapper script caps how many xcodebuild processes run at once. The resolve,
-# build, and test steps run inside that wrapper when there is one:
-#   TEXTMOUTH_BUILD_SLOT=<path>  use the wrapper at <path> (must be executable);
-#   TEXTMOUTH_BUILD_SLOT=        (set but empty) never use a wrapper;
-#   (unset)                      use build-slot.sh from the scratchpad of the
-#                                Claude Code session in CLAUDE_CODE_SESSION_ID,
-#                                looked up under TEXTMOUTH_CLAUDE_TMP_ROOT
-#                                (default /tmp/claude-<uid>), when it exists;
-#                                otherwise build directly, as on CI.
+# Build slots: the gate takes none, and runs every step directly. On the
+# development Mac its caller holds the heavy-work lock
+# (Scripts/agents/heavy_lock.py), which keeps the trains, the type-checks, and
+# the other heavy jobs off the Mac meanwhile. The board's build-slot wrapper
+# (.claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh) does not suit the
+# gate (TL62): it waits with no limit while Scripts/agents/hold-build-slots.sh
+# holds every slot, as it does whenever agents work; it takes back as hung a
+# slot held for over 40 minutes, about as long as step 4 takes; and with
+# BBS_AGENT set it prints board messages into each step's log, where a warning
+# quoted in step 4's would fail the gate.
 #
 # Output: one line per step on standard output, plus the most useful log lines
 # when a step fails; the last line is always the verdict, PASSED or FAILED.
@@ -181,13 +183,9 @@ readonly MAC_BRAILLE_PACK_LIMIT_BYTES=100000
 # iPhone app's limits) read them here.
 readonly APP_SIZE_WARNING_MB=30
 readonly APP_SIZE_LIMIT_MB=40
-# A line in which the Swift compiler reports a warning (see the header).
-readonly SWIFT_WARNING_PATTERN='^(.+\.swift:[0-9]+:[0-9]+|<unknown>:0): warning: '
-# A warning XCTest reports while a test runs (see the header): after
-# "warning: " it names the test, "-[Module.Class testMethod] : ". It may
-# begin "<unknown>:0:" as the compiler's own warnings do, so the Swift
-# warnings are found with this pattern's lines left out.
-readonly XCTEST_RUNTIME_WARNING_PATTERN=': warning: -\[[^] ]+ [^]]+\] : '
+# The one reader of a build log's Swift warnings and XCTest's runtime warnings
+# (see the header), shared with the build train and the GitHub runner (TL56).
+readonly SWIFT_WARNINGS_TOOL="Scripts/agents/swift_warnings.py"
 # How many warnings a step that fails on them names.
 readonly WARNINGS_NAMED=5
 
@@ -208,8 +206,6 @@ readonly JQ_PIN_DEFINITIONS='
 
 dry_run=0            # 1 when --dry-run was given
 without_tests=0      # 1 when --without-tests was given
-slot=""              # path of the build-slot wrapper, or empty to build directly
-slot_origin=""       # how the wrapper was or was not chosen, for the report
 simulate_failure=""  # step a dry run should fail, from TEXTMOUTH_CHECK_SIMULATE_FAILURE
 simulate_resolved="" # file a dry run treats as the resolution's Package.resolved
 step_number=0        # number of the step in progress, for failure reports
@@ -320,40 +316,6 @@ read_simulation_settings() {
   fi
 }
 
-# locate_build_slot: chooses the build-slot wrapper as the header describes,
-# setting slot and slot_origin.
-locate_build_slot() {
-  # An explicit setting wins: a path names the wrapper, an empty value
-  # turns wrappers off.
-  if [[ -n ${TEXTMOUTH_BUILD_SLOT+set} ]]; then
-    if [[ -z $TEXTMOUTH_BUILD_SLOT ]]; then
-      slot_origin="none (TEXTMOUTH_BUILD_SLOT is empty)"
-    elif [[ -f $TEXTMOUTH_BUILD_SLOT && -x $TEXTMOUTH_BUILD_SLOT ]]; then
-      slot=$(absolute_path "$TEXTMOUTH_BUILD_SLOT")
-      slot_origin="$slot (from TEXTMOUTH_BUILD_SLOT)"
-    else
-      setup_error "TEXTMOUTH_BUILD_SLOT is not an executable file: $TEXTMOUTH_BUILD_SLOT"
-    fi
-    return 0
-  fi
-
-  # Otherwise look in this Claude Code session's scratchpad, which lives at
-  # <tmp root>/<project folder>/<session id>/scratchpad. The wildcard stands
-  # for the project folder; the session id, a UUID, keeps another session's
-  # wrapper from ever matching.
-  local session=${CLAUDE_CODE_SESSION_ID:-} candidate
-  if [[ -n $session ]]; then
-    for candidate in "${TEXTMOUTH_CLAUDE_TMP_ROOT:-/tmp/claude-$(id -u)}"/*/"$session"/scratchpad/build-slot.sh; do
-      if [[ -f $candidate && -x $candidate ]]; then
-        slot=$candidate
-        slot_origin="$slot (this Claude Code session's scratchpad)"
-        return 0
-      fi
-    done
-  fi
-  slot_origin="none, so builds run directly"
-}
-
 # require_tools: confirms the tools the gate depends on are installed, with an
 # installation hint for each missing one. A dry run needs only jq.
 require_tools() {
@@ -422,21 +384,18 @@ begin_step() {
   say "step $step_number of $STEP_COUNT: $step_title"
 }
 
-# run_step <log name> <yes|no: use the build slot> <command...>: runs the
-# current step's command with all of its output in build/check/<log name>.log,
-# inside the build slot when asked and a wrapper exists, and returns the
-# command's exit status. A dry run prints the command instead, and fails only
-# when TEXTMOUTH_CHECK_SIMULATE_FAILURE names this step.
+# run_step <log name> <command...>: runs the current step's command directly,
+# in no build slot (see the header), with all of its output in
+# build/check/<log name>.log, and returns the command's exit status. A dry run
+# prints the command instead, and fails only when
+# TEXTMOUTH_CHECK_SIMULATE_FAILURE names this step.
 run_step() {
-  local name=$1 use_slot=$2
-  shift 2
-  local log="$LOG_DIR/$name.log" where=""
-  if [[ $use_slot == yes && -n $slot ]]; then
-    where=" in a build slot"
-  fi
+  local name=$1
+  shift
+  local log="$LOG_DIR/$name.log"
 
   if (( dry_run )); then
-    detail "would run$where: $*"
+    detail "would run: $*"
     if [[ $simulate_failure == "$name" ]]; then
       echo "error: simulated failure of the $name step (TEXTMOUTH_CHECK_SIMULATE_FAILURE=$name)" > "$log"
       return 1
@@ -444,10 +403,7 @@ run_step() {
     return 0
   fi
 
-  detail "running$where: $*"
-  if [[ -n $where ]]; then
-    set -- "$slot" "$@"
-  fi
+  detail "running: $*"
   "$@" > "$log" 2>&1
   local status=$?
   if (( status == 0 )); then
@@ -475,25 +431,23 @@ remove_earlier_builds() {
 # the build first reported it, with the repository root left off its path.
 # A Release build compiles every file once for each architecture, so the
 # same warning can appear twice. XCTest's runtime warnings are left out.
+# The rule is SWIFT_WARNINGS_TOOL's; its exit status is the tool's, so a
+# caller can tell a log with no warning from a log the tool could not read.
 swift_warnings() {
-  local line
-  grep -E "$SWIFT_WARNING_PATTERN" "$1" 2>/dev/null |
-    grep -v -E "$XCTEST_RUNTIME_WARNING_PATTERN" |
-    awk '!seen[$0]++' |
-    while IFS= read -r line; do
-      printf '%s\n' "${line#"$ROOT/"}"
-    done
+  python3 -I -B "$SWIFT_WARNINGS_TOOL" --root "$ROOT" "$1"
 }
 
 # report_xctest_runtime_warnings <log>: says how many warnings XCTest
 # reported while the tests in <log> ran, each counted once, and how many
 # came from each test class, most first. They are not Swift warnings, so
 # they never fail the gate; the report keeps them from passing unseen.
+# A log the reader cannot read fails the gate, as it would a step later.
 report_xctest_runtime_warnings() {
   local log=$1 warnings count
   (( dry_run )) && return 0
   [[ -f $log ]] || return 0
-  warnings=$(grep -E "$XCTEST_RUNTIME_WARNING_PATTERN" "$log" 2>/dev/null | awk '!seen[$0]++')
+  warnings=$(python3 -I -B "$SWIFT_WARNINGS_TOOL" --runtime "$log") ||
+    fail "step $step_number of $STEP_COUNT ($step_title): $SWIFT_WARNINGS_TOOL could not read XCTest's runtime warnings in $log"
   [[ -n $warnings ]] || return 0
   count=$(grep -c '' <<<"$warnings")
   detail "$(count_of "$count" "runtime warning") from XCTest in $log, which are not Swift warnings and do not fail the gate, by test class:"
@@ -504,7 +458,9 @@ report_xctest_runtime_warnings() {
 
 # require_no_swift_warnings <log>: says that the current step's build log
 # holds no Swift warning, or fails the gate with their number and the first
-# few of them. A missing log fails too, since its warnings cannot be known.
+# few of them. A missing log fails too, since its warnings cannot be known,
+# and so does a log the shared reader fails on: a broken reader that printed
+# nothing must never read as a build with no warning.
 require_no_swift_warnings() {
   local log=$1 warnings count
   if (( dry_run )); then
@@ -513,7 +469,8 @@ require_no_swift_warnings() {
   fi
   [[ -f $log ]] ||
     fail "step $step_number of $STEP_COUNT ($step_title): $log is missing, so the build's Swift warnings are unknown"
-  warnings=$(swift_warnings "$log")
+  warnings=$(swift_warnings "$log") ||
+    fail "step $step_number of $STEP_COUNT ($step_title): $SWIFT_WARNINGS_TOOL could not read $log, so the build's Swift warnings are unknown"
   if [[ -z $warnings ]]; then
     detail "no Swift warnings in $log"
     return 0
@@ -714,7 +671,7 @@ require_braille_pack() {
 # heavy-work lock, which a second wait for it would never get.
 require_ios_app_within_size_limit() {
   local status=0 headlines app_line
-  run_step ios-size yes python3 -I -B "$IOS_SIZE_TOOL" build --summary --check || status=$?
+  run_step ios-size python3 -I -B "$IOS_SIZE_TOOL" build --summary --check || status=$?
   if (( dry_run )); then
     if (( status != 0 )); then
       step_failed ios-size "$status"
@@ -894,7 +851,6 @@ report_performance() {
 main() {
   parse_arguments "$@"
   read_simulation_settings
-  locate_build_slot
   require_tools
   cd "$ROOT" || setup_error "cannot enter the repository root: $ROOT"
   mkdir -p "$LOG_DIR" || setup_error "cannot create $LOG_DIR"
@@ -905,7 +861,9 @@ main() {
   else
     say "TextMouth reproducibility gate"
   fi
-  say "build slot: $slot_origin"
+  # The gate takes no build slot (see the header). This line keeps the words a
+  # run without a slot printed before TL62, so a plain run's report is unchanged.
+  say "build slot: none, so builds run directly"
   say "step logs: $LOG_DIR"
 
   # Copy the committed pins before any tool can rewrite Package.resolved.
@@ -921,15 +879,15 @@ main() {
   fi
 
   begin_step 1 "regenerate the Xcode project from project.yml"
-  run_step generate no make generate || step_failed generate $?
+  run_step generate make generate || step_failed generate $?
   # The String Catalog's rules (FR34): every string of a shipped language translated, placeholders and plural forms
   # agreeing, a comment on every string, nothing stale. It reads the catalog and builds nothing, so it runs here, where
   # a failure costs seconds and not a Release build.
   step_title="$step_title, then check the String Catalog"
-  run_step l10n no make l10n-check || step_failed l10n $? "Run make l10n-check for the whole list; make l10n-status says what each language lacks."
+  run_step l10n make l10n-check || step_failed l10n $? "Run make l10n-check for the whole list; make l10n-status says what each language lacks."
 
   begin_step 2 "resolve Swift packages exactly as Package.resolved pins them"
-  run_step resolve yes make resolve-packages || step_failed resolve $? "$UPDATE_HINT"
+  run_step resolve make resolve-packages || step_failed resolve $? "$UPDATE_HINT"
   local resolution=$RESOLVED_FILE
   if [[ -n $simulate_resolved ]]; then
     resolution=$simulate_resolved
@@ -946,7 +904,7 @@ main() {
   # never installed (make install builds and signs its own), and an unattended
   # gate must never ask for the keychain: it once kept a password dialog on the
   # user's screen for hours, and then failed.
-  run_step build yes make build SIGN_APP=: || step_failed build $?
+  run_step build make build SIGN_APP=: || step_failed build $?
   # The sizes below are the profile's: a Mac's development build is light (no
   # link-time optimization), so it is larger than the app make install ships.
   detail "the size settings' profile: $(python3 -I -B Scripts/size_settings.py --which) (full on GitHub Actions and for make install and make release; light for a Mac's other builds)"
@@ -969,7 +927,7 @@ main() {
     say "the hosted XCTest suite is not run by this gate (--without-tests)"
   else
     begin_step 4 "run the hosted XCTest suite"
-    run_step test yes make test "TEST_DERIVED_DATA=$DERIVED_DATA" PERFORMANCE_STRICT=1 || step_failed test $?
+    run_step test make test "TEST_DERIVED_DATA=$DERIVED_DATA" PERFORMANCE_STRICT=1 || step_failed test $?
     report_tests
     report_performance
     report_xctest_runtime_warnings "$LOG_DIR/test.log"

@@ -5,11 +5,11 @@ kind: format
 status: open
 priority: P2
 platform: both
-assignee: fmt63d2check
+assignee: fmt63d4
 created: 2026-12-06
-updated: 2026-12-09
+updated: 2026-12-11
 found-by: orchestrator
-branch: feature/daisy-chapter-names-check
+branch: feature/daisy-names-iphone
 merged:
 reason:
 related: FR80

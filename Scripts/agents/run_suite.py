@@ -13,7 +13,8 @@ Run it with `python3 -I`, from the checkout to test, in the Bash tool's backgrou
 With `--remote COMMIT` (November 9, 2026) the suite runs on GitHub Actions instead: the tree
 of COMMIT, plus a request for the full suite, is pushed to the branch TestBuild, and the run
 of that commit is waited for (github_run.py). The run's log is written to LOG, and the Executed
-line and the exit status come from it exactly as for a local run. It loads this Mac with a push
+line and the exit status come from it exactly as for a local run, and the runner fails a run whose build
+shows a Swift warning, as make check does (the request's "no_warnings"). It loads this Mac with a push
 only, so it takes no heavy-work lock; it takes the build train's own lock instead, since only
 one run can be on TestBuild at a time (a newer push cancels the older run). Exit status 3 means
 it found a train on GitHub the whole time it waited, and 4 that the push or the run failed, not
@@ -218,12 +219,50 @@ def report_iphone_build(folder):
         print(f"run_suite:   and {len(per_file) - IOS_FILES_NAMED} more files, in {Path(folder) / 'ios-errors.txt'}", flush=True)
 
 
+def report_warnings(folder):
+    """Prints the Swift warnings in the remote run's log, each once, as a train's summary lists them (the train's own
+    reading, train_warnings): the count, then each warning with its path from the repository's top. The runner failed the
+    run for them (suite_request's "no_warnings"), though its Executed line may count no failure, so these lines say why.
+    Prints nothing for a log with none."""
+    warnings = _train.train_warnings(Path(folder))
+    if not warnings:
+        return
+    print(f"run_suite:{_train.warnings_line(warnings)[1:]}", flush=True)
+    for warning in warnings:
+        print(f"run_suite:   {warning}", flush=True)
+
+
+def suite_request(name, commit, ios_size=True):
+    """The request a remote full suite pushes with `commit`'s tree, for the agent `name` (see run_remote); `ios_size`
+    False leaves out the iPhone app's size."""
+    # The full suite is long, so it runs as the most shards there are. It names "all" as well as "full" so
+    # the runner can deal its classes out: the area "all" is every test of the scheme (11,854 counted in
+    # the sources, 11,853 run on the Mac on November 9, 2026), so the shards' classes add up to the suite.
+    # It also asks for the iPhone app's size (a device build, measured), since this is the release check, unless
+    # `ios_size` is False: a merge's gate, whose branches each measured the size on their last train. The size job
+    # makes that device build once (until TL44 every iPhone job made it, 14.6, 14.4, and 12.7 minutes in the three of
+    # run 45729639701). In a full suite the size job is a sixth macOS job, which waits for the first of the other five
+    # to end (plan_shards.py), so a gate without it ends sooner by what the size job runs past the others: not yet
+    # measured.
+    # It never asks for the Mac app's size ("mac_size"). The gate of every push of main (check.yml, make check)
+    # already builds the Mac app as it ships and holds it to the size limits; the Mac's build would add an
+    # estimated 20 to 35 minutes to that waiting sixth job and likely make it the run's last; and splitting the Mac
+    # executable by library is a diagnosis, which a train with --mac-size makes when the size needs one.
+    # It asks the runner to fail the run on any Swift warning in the build ("no_warnings", read by make check's rule
+    # in swift_warnings.py), since make check and every train refuse one (TL57). The build starts from the runner's
+    # cache, so it sees the warnings of the files it compiled: those changed since the build the cache holds (the
+    # day's first run whose build finished saved it, from whatever tree that run tested) and those that depend on
+    # them. check.yml's build from nothing, at each push of main, sees the rest.
+    return {"areas": ["all"], "classes": [], "full": True, "shards": shard.MAX_SHARDS, "ios_size": ios_size,
+            "no_warnings": True, "requests": [{"agent": name, "head": commit}]}
+
+
 def run_remote(name, log, commit, cwd=None, ios_size=True):
     """Runs the full suite on GitHub Actions for `commit`'s tree, writes the run's log
     to `log`, and returns the exit status: as a local run's, or 3 when a train held
     TestBuild throughout, or 4 when the push or the run failed and so says nothing
     about the tests. `cwd` is the checkout that holds `commit` (by default, the current folder).
-    `ios_size` False leaves out the iPhone app's size (see the request below)."""
+    `ios_size` False leaves out the iPhone app's size (see suite_request)."""
     if not take_train_lock():
         print(f"run_suite: {name} found a train on GitHub for {TRAIN_WAIT_SECONDS // 60} minutes", file=sys.stderr)
         return 3
@@ -231,21 +270,7 @@ def run_remote(name, log, commit, cwd=None, ios_size=True):
     # files, and a run that brings nothing back must not be judged by an earlier run's log.
     folder = fresh_folder(f"{log}.remote")
     try:
-        # The full suite is long, so it runs as the most shards there are. It names "all" as well as "full" so
-        # the runner can deal its classes out: the area "all" is every test of the scheme (11,854 counted in
-        # the sources, 11,853 run on the Mac on November 9, 2026), so the shards' classes add up to the suite.
-        # It also asks for the iPhone app's size (a device build, measured), since this is the release check, unless
-        # `ios_size` is False: a merge's gate, whose branches each measured the size on their last train. The size job
-        # makes that device build once (until TL44 every iPhone job made it, 14.6, 14.4, and 12.7 minutes in the three of
-        # run 45729639701). In a full suite the size job is a sixth macOS job, which waits for the first of the other five
-        # to end (plan_shards.py), so a gate without it ends sooner by what the size job runs past the others: not yet
-        # measured.
-        # It never asks for the Mac app's size ("mac_size"). The gate of every push of main (check.yml, make check)
-        # already builds the Mac app as it ships and holds it to the size limits; the Mac's build would add an
-        # estimated 20 to 35 minutes to that waiting sixth job and likely make it the run's last; and splitting the Mac
-        # executable by library is a diagnosis, which a train with --mac-size makes when the size needs one.
-        request = {"areas": ["all"], "classes": [], "full": True, "shards": shard.MAX_SHARDS, "ios_size": ios_size,
-                   "requests": [{"agent": name, "head": commit}]}
+        request = suite_request(name, commit, ios_size)
         try:
             result = github_run.run_remotely(cwd or os.getcwd(), commit, request, folder,
                                              f"Test build: full suite for {name}",
@@ -266,7 +291,9 @@ def run_remote(name, log, commit, cwd=None, ios_size=True):
     # The run's log is the suite's log, where a local run's would be.
     Path(log).parent.mkdir(parents=True, exist_ok=True)
     Path(log).write_bytes(downloaded.read_bytes())
-    return judge_log(log)
+    status = judge_log(log)
+    report_warnings(folder)
+    return status
 
 
 if __name__ == "__main__":

@@ -517,7 +517,7 @@ final class BookContentIndexTests: XCTestCase {
         )
 
         XCTAssertFalse(MarkdownCacheService.generateCache(for: book))
-        XCTAssertEqual(try String(contentsOf: cache), "# Last Good Cache")
+        XCTAssertEqual(try String(contentsOf: cache, encoding: .utf8), "# Last Good Cache")
         XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: book).allHeadings.first?.text, "Last Good Cache")
     }
 

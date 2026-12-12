@@ -244,7 +244,7 @@ The script, Scripts/set-version.sh:
   Its cases cover both bumps (carries such as 0.2.9 to 0.2.10, numbers beyond 64 bits, and a project.yml whose version cannot be read) and the Makefile's version targets.
 
 ## The make check gate
-<!-- id: make-check-gate; keys: check.sh, reproducible build, APP_SIZE_LIMIT_MB, APP_SIZE_WARNING_MB, SIGN_APP, check-selftest, --without-tests, dry run; src: Scripts/check.sh, Scripts/check-selftest.sh, Scripts/make-signing-identity.sh, Scripts/agents/run-on-runner.py, .github/workflows/check.yml, .github/workflows/tests.yml, project.yml, Makefile, Scripts/ios/app-size.py -->
+<!-- id: make-check-gate; keys: check.sh, reproducible build, APP_SIZE_LIMIT_MB, APP_SIZE_WARNING_MB, SIGN_APP, check-selftest, --without-tests, dry run; src: Scripts/check.sh, Scripts/check-selftest.sh, Scripts/make-signing-identity.sh, Scripts/agents/run-on-runner.py, Scripts/agents/swift_warnings.py, Scripts/test/testkit.py, .github/workflows/check.yml, .github/workflows/tests.yml, project.yml, Makefile, Scripts/ios/app-size.py -->
 
 **Reproducible builds and `make check`.**
 TextMouth locks its Swift package deliberately: `project.yml` requires an exact version of ZIPFoundation, the one package, and the committed `TextMouth.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` pins its exact revision.
@@ -257,6 +257,7 @@ Run `make check` before merging.
 
 A warning XCTest reports while a test runs names the test (`-[Module.Class testMethod] :`), such as the Thread Performance Checker's warning that a thread waits on one of lower priority.
 It is no Swift warning: the hosted step counts those warnings by test class and doesn't fail on them.
+The rule is one module's, `Scripts/agents/swift_warnings.py`, which the build train and the GitHub runner read their logs with too, and by which `Scripts/test/run-area.py` lists a run's warnings, failing nothing.
 
 It also reports the size of the Release app it built, build/TextMouth.app, the app `make install` copies, counted as Finder counts it (the sizes of its files, a megabyte being a million bytes), as in "build/TextMouth.app is 17.9 MB (17,888,466 bytes), within the 30 MB limit".
 It warns, without failing, above 30 MB and fails above 40 MB, limits set once, as APP_SIZE_WARNING_MB and APP_SIZE_LIMIT_MB in Scripts/check.sh, which `app-size.py` reads for the iPhone app too ([the gate's step](#the-iphone-app-in-the-gate)).
@@ -273,8 +274,7 @@ GitHub Actions runs the gate's checks in two sets of jobs side by side (`.github
 The `gate` job runs `make check CHECK_ARGS=--without-tests` (`Scripts/check.sh --without-tests`: steps 1 to 3, the project, the pins, and the Release build with its warnings and size).
 The `suite` job runs the hosted suite through `.github/workflows/tests.yml`, the shared jobs a push to `TestBuild` uses, dealt out among 4 parallel shards.
 It runs only for a push and for a pull request from this repository, not from a fork, because it starts 5 macOS jobs and GitHub runs 5 at once.
-It asks for a build from nothing (`"cold": true`, since xcodebuild prints a file's warnings only when it compiles that file) and no Swift warning in it (`"no_warnings": true`, which `run-on-runner.py` checks with the pattern of `check.sh`).
-`run-on-runner.py`'s version leaves out the `<unknown>:0: warning: -[Class test]` lines XCTest prints for a test's runtime issue, such as a priority inversion.
+It asks for a build from nothing (`"cold": true`, since xcodebuild prints a file's warnings only when it compiles that file) and no Swift warning in it (`"no_warnings": true`, which `run-on-runner.py` checks by the gate's rule).
 One machine could not finish the whole suite in the old job's 60-minute limit (run 42765562754 was cancelled at it); the shards finish it in about 20 minutes cold.
 
 ### The gate's self-test

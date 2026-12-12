@@ -63,7 +63,7 @@ Tests that act as a person does find what tests of the parts miss.
   The Mac's schemes do not run them.
   GitHub runs them, each in an `xcodebuild` run of its own (see [Tests on GitHub Actions](testing-github.md)), so this Mac needs no simulator to run them.
 - `TextMouthiOSTests` is a unit-test bundle hosted in the iPhone app.
-  It has about 125 tests of its own (`PhoneControlTextSizeTests` checks the editor's controls at every text size), and also compiles 189 of the Mac's test files, listed by path under its `sources` in `project.yml`, so that one file serves both bundles.
+  It has about 125 tests of its own (`PhoneControlTextSizeTests` checks the editor's controls at every text size), and also compiles the Mac test files listed by path under its `sources` in `project.yml` (count that list's `.swift` lines for their number), so that one file serves both bundles.
   Neither the Mac's nor the iPhone's tests play, speak, or record anything (`test_run_ios_ui_tests.py` reads every file the target compiles, its own folder and the shared files, and fails if one names an audio framework, a player, or a recorder), so they need no sound variable.
   Writing speech into memory or a file plays nothing, so a file named in `SPEECH_WRITE_FILES` is read with `SPEECH_WRITE_PATTERN`: speech and buffer types and `AudioEngineService` pass, a player, audio engine or node, audio session, `prepareGraph`, or `SpeechService` does not.
   The check reads names (`SOUND_PATTERN` in `Scripts/agents/ios_ui_tests.py`), so it does not see a call whose name starts with another word, such as `startSpeaking(` or `startPlayback(`.

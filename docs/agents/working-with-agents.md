@@ -66,10 +66,10 @@ When git cannot tell, the script goes ahead, and TEXTMOUTH_BBS_ALLOW_UNMERGED=1 
 `bbs.py protocol` prints the rules for an agent's brief: register on start, read the inbox before each build and commit, post each commit, and release claims when done.
 
 ## Build slots
-<!-- id: working-with-agents-build-slots; keys: build slot, TEXTMOUTH_BUILD_SLOT, make check, three builds at once; src: .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, Scripts/check.sh -->
+<!-- id: working-with-agents-build-slots; keys: build slot, make check, three builds at once; src: .claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh, Scripts/check.sh -->
 
 `.claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh` runs a build while holding one of three machine-wide build slots, so that at most three wrapped builds share the development Mac's memory at once, and shows the agent as building meanwhile.
-`make check` uses such a wrapper when the TEXTMOUTH_BUILD_SLOT variable names one.
+`make check` takes no slot and builds directly, under the heavy-work lock its caller holds.
 
 ## How an agent checks its code
 <!-- id: how-agent-checks-code; keys: typecheck-ios, typecheck-mac, typecheck-tests, mac-projection, heavy-work lock, train request; src: Makefile, Scripts/ios/mac-projection.py, Scripts/agents/heavy_lock.py, Scripts/agents/wait-for-result.py -->
@@ -154,10 +154,17 @@ To retry one failing test, request a train naming only its class or method (`--c
 The last train names every class and area the change touches.
 
 ### Read the whole result first
-<!-- id: read-whole-result-first; keys: result file, one round, fix every failure; src: -->
+<!-- id: read-whole-result-first; keys: result file, one round, fix every failure, verdict, Swift warnings, incremental build; src: Scripts/agents/build-train.py, Scripts/agents/swift_warnings.py -->
 
 **Reads the whole result before changing anything.**
 It fixes every failure in one round, reviews that round's diff, and asks once.
+The train's "Verdict" is PASSED only when every part passed.
+The parts are the Mac suite, whose own verdict is the "Mac suite verdict" line, the iPhone tests when the run was asked for them (below), and the Swift warnings.
+A train that ran nothing is NOT RUN, and one with no iPhone tests and no Swift warnings keeps the Mac suite's verdict, plain FAILED or PASSED.
+Otherwise a failing verdict names the parts that failed, as "FAILED (Mac suite and Swift warnings)", or "FAILED (Swift warnings unknown)" when the Mac suite passed but its run left no log to read.
+Any Swift warning in the Mac run's log fails the train, as it fails `make check`, by the same rule (`Scripts/agents/swift_warnings.py`): the summary lists each one, and the result those in the files your branch changes.
+The iPhone jobs' logs are not read, since `make check` reads the warnings of the Mac app's builds only.
+A train's build is incremental, so it sees only the warnings of the files it compiled; `make check` builds from nothing and sees them all.
 
 ### Where the train runs
 <!-- id: where-train-runs; keys: remote train, TestBuild, run.log, run-summary.txt, not run on GitHub, --soon; src: Scripts/agents/wait-for-result.py, Scripts/agents/build-train.py, Scripts/agents/github_run.py, Scripts/agents/runner-skips.conf -->
@@ -169,8 +176,7 @@ What differs is the result.
 Its file in `build/orchestrator/train/results/` carries a line "Run on GitHub" with the run's link, and the log is in the train's folder as `run.log` (the whole `xcodebuild` output) beside `run-summary.txt` (what `summarize` reads).
 The train does not run the iOS census on this Mac: the run builds the iPhone app and its UI tests for the iOS Simulator on GitHub instead.
 Your result lists "iOS errors in files your branch changes" from that build, with the errors themselves (a failed iPhone build is information; it does not change the train's verdict on the tests).
-The train's "Verdict" counts the iPhone tests too, when the run was asked for them: it is PASSED only when the Mac suite and the iPhone tests both passed, and otherwise it begins with FAILED and names the part, as "FAILED (iPhone tests)" or "FAILED (Mac suite and iPhone tests)".
-The Mac suite's own verdict has its own line, "Mac suite verdict", beside the Executed line.
+When the run was asked for the iPhone tests, they are a part of the train's verdict, as "FAILED (iPhone tests)" or "FAILED (Mac suite and iPhone tests)".
 The board post says "yours: 0 Mac failures, 1 iPhone failure, 0 compile errors" for a run with iPhone tests, counting the iPhone failures in the classes you asked for.
 A train leaves 5 minutes after the first waiting request, and a push waits for any run already on `TestBuild`, so a train's run is never cut off by another sender's.
 If the push or the run fails, the board says "the run on GitHub failed, so your request waits for the next train": the request is already back in the queue, so the agent does not ask again.

@@ -172,6 +172,56 @@ final class AudioPitchTapTests: XCTestCase {
         XCTAssertEqual(report.counts.prepares, 0, "never rendered")
     }
 
+    /// The tap tells a jump in the item's time from audio that follows on,
+    /// call by call (`AudioPitchTapTimeline`): a start over 5 ms from where
+    /// the call before ended is a jump; a call that covers none of the item's
+    /// time is passed over; and a call whose start or duration is not a
+    /// number leaves the next call uncompared. At speed 2, after the player's
+    /// effects, a call of 1,024 frames covers 2,048 frames of the item's time,
+    /// so a call whose duration is not a number, once taken to end where its
+    /// frames did, was taken to end 23 ms short of the call after it, a jump
+    /// that emptied the unit for nothing (FU51).
+    func testTheTapTellsAJumpInTheItemsTimeFromAudioThatFollowsOn() throws {
+        /// Notes a call from `start` frames into the item's time at 44.1 kHz,
+        /// covering `frames` of it, or with a duration that is not a number
+        /// when `frames` is nil, and asserts that it jumped to `target`
+        /// seconds, or followed on when `target` is nil, and reached
+        /// `reached` seconds.
+        func assertCall(
+            at start: Double,
+            covering frames: Double?,
+            jumpsTo target: Double?,
+            reaches reached: Double,
+            on timeline: inout AudioPitchTapTimeline,
+            line: UInt = #line
+        ) throws {
+            let note = timeline.note(start: start / 44_100, duration: frames.map { $0 / 44_100 })
+            let step = try XCTUnwrap(note, "the call told nothing", line: line)
+            XCTAssertEqual(step.jumpTarget == nil, target == nil, "jumped to \(String(describing: step.jumpTarget))", line: line)
+            XCTAssertEqual(step.jumpTarget ?? 0, target ?? 0, accuracy: 1e-9, line: line)
+            XCTAssertEqual(step.reached, reached / 44_100, accuracy: 1e-9, line: line)
+        }
+        var timeline = AudioPitchTapTimeline()
+
+        try assertCall(at: 0, covering: 1_024, jumpsTo: nil, reaches: 1_024, on: &timeline)
+        try assertCall(at: 1_024, covering: 1_024, jumpsTo: nil, reaches: 2_048, on: &timeline)
+        // A seek to 1 second.
+        try assertCall(at: 44_100, covering: 1_024, jumpsTo: 1, reaches: 45_124, on: &timeline)
+        // A pause's call covers none of the item's time and starts ahead of
+        // the audio: it is passed over, and the call after it follows on.
+        XCTAssertNil(timeline.note(start: 46_148 / 44_100, duration: 0))
+        try assertCall(at: 45_124, covering: 1_024, jumpsTo: nil, reaches: 46_148, on: &timeline)
+        // At speed 2: a call of 1,024 frames with no duration, then the call
+        // that follows on, 2,048 frames of the item's time later.
+        try assertCall(at: 46_148, covering: nil, jumpsTo: nil, reaches: 46_148, on: &timeline)
+        XCTAssertNil(timeline.expectedStart, "a call with no duration gave the next call an end to meet")
+        try assertCall(at: 48_196, covering: 2_048, jumpsTo: nil, reaches: 50_244, on: &timeline)
+        // A start that is not a number tells nothing, and the call after it
+        // is compared with nothing.
+        XCTAssertNil(timeline.note(start: nil, duration: nil))
+        try assertCall(at: 88_200, covering: 1_024, jumpsTo: nil, reaches: 89_224, on: &timeline)
+    }
+
     /// A tap's counts hold a fault for the log, which its finalize writes
     /// (AUDIO_PITCH_FAULTS), when any one of the four fault counts is above
     /// 0, and none after a clean rendering, whatever else it counted; the
