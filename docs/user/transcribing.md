@@ -7,6 +7,13 @@ Transcribing an audiobook needs macOS 26 or later.
 
 In a sentence quoted below, DATE stands for a day as the app writes it: the month's name, the day, and the year.
 
+## On the iPhone
+<!-- id: transcribing-on-iphone; keys: iPhone, iOS, not yet, Add to Library note, parity; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift; status: incomplete; issues: DR27 -->
+
+- The iPhone has none of this page's commands and settings yet: Transcribe Audio…, Retranscribe Audio…, Attach Transcript…, Clean Up Transcript (Experimental)…, Delete Transcript…, and the transcription settings.
+- Its Add to Library sheet ends by saying so: "Transcribing audio is only on the Mac for now."
+- iOS 26 has the speech recognizer the Mac uses, so this waits on the work, not on iOS.
+
 ## Transcribe Audio…
 <!-- id: transcribe-audio; keys: transcribe command, speech to text, Book menu, context menu; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/App/MenuCommands.swift -->
 

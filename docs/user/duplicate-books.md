@@ -9,6 +9,7 @@ How books are added is in [Adding books](adding-books.md).
 <!-- id: book-that-already-library; keys: Duplicate Book Found, Keep Both, Cancel, same content, hint; src: TextMouth/Models/ImportDecision.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift -->
 
 - When a book's content is already in the library, TextMouth asks whether to keep both, replace the existing book, or cancel.
+  The iPhone asks too, in a sheet of its own, and Replace Existing works there as below.
 - A feed's episode or article holding the same file doesn't count.
 - The question says which file matches which book, as in "“Moby-Dick.epub” matches “Moby-Dick”, already in your library.
   Replace the existing copy, or keep both as separate books?", and then, after a blank line, what Replace Existing keeps of the existing copy and where its files go:
@@ -198,6 +199,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
 <!-- id: offer-transcribe-after-importing; keys: Offer to transcribe, Playback tab, No Thanks, Not Now; src: TextMouth/ViewModels/TranscriptionOffers.swift, TextMouth/Models/TranscriptionWording.swift -->
 
 - With Offer to transcribe after importing an audiobook on, in the Playback tab of Settings, TextMouth asks after each audiobook it imports, on a Mac that can transcribe, whether to transcribe it, after that import's other questions (see [Transcribing an audiobook](transcribing.md)).
+- The iPhone never asks, since it can't transcribe yet.
 
 ## Questions about imports wait their turn
 <!-- id: questions-about-imports-wait-their; keys: queue of questions, ImportDecisionQueue, Return, Escape, Duplicate Book Found 2 of 5; src: TextMouth/Models/ImportDecisionQueue.swift, TextMouth/Models/ImportDecision.swift -->

@@ -88,6 +88,8 @@ TextMouth never downloads a log to add a line to it: one whose content is only i
 
 The Logs group in Storage settings chooses where they go: Log location offers Inside the data directory, the default, and In this Mac's Logs folder (~/Library/Logs/TextMouth).
 A change applies from the next line written; logs already written stay where they are.
+The iPhone has no Logs group, and no Finder: Share Logs…, in the About section of its Settings, "Shares recent logs as a text file.
+They hold no book text."
 The line under the picker names the folder in use, and why while the logs can't go where it asks, and Show Logs in Finder opens that folder, saying so, aloud too, when Finder can't.
 
 ## Logs while the library is missing
