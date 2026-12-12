@@ -78,7 +78,8 @@ final class ChapterNamingStop: Sendable {
     }
 
     /// The process's one screen: the iPhone's life cycle tells it of each
-    /// move (`follow(_:startsAway:)`), and the Mac never does, since a Mac
+    /// move (`PhoneChapterNamingLifeCycle`, in the phone's own folder, which
+    /// this shared file never reaches), and the Mac never does, since a Mac
     /// app goes on working behind other windows.
     private static let screen = OSAllocatedUnfairLock(initialState: Screen())
 
@@ -111,19 +112,6 @@ final class ChapterNamingStop: Sendable {
     /// The app came back to the screen: a naming begun from now on runs.
     static func appCameBackToTheScreen() {
         screen.withLock { $0.isAway = false }
-    }
-
-    /// Follows `lifeCycle`, the iPhone app's: its move to the background
-    /// stops the namings under way, and its return toward the foreground
-    /// lets the next one run. `startsAway` is whether the app was launched
-    /// in the background, with no screen yet, which its first return ends.
-    /// The inactive moments in between (Control Center, a call's banner)
-    /// leave the app on the screen, and the naming runs on through them.
-    @MainActor
-    static func follow(_ lifeCycle: PhoneLifeCycle, startsAway: Bool) {
-        if startsAway { appLeftTheScreen() }
-        lifeCycle.onDidEnterBackground { appLeftTheScreen() }
-        lifeCycle.onWillEnterForeground { appCameBackToTheScreen() }
     }
 }
 

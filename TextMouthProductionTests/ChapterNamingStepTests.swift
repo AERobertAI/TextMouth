@@ -181,13 +181,14 @@ final class ChapterNamingStepTests: XCTestCase {
 
     // MARK: - The iPhone's Life Cycle
 
-    /// The iPhone app's life cycle moves the screen (`ChapterNamingStop.follow`):
-    /// its move to the background stops the naming, and its return toward the
-    /// foreground lets the next one run. An app launched in the background
-    /// starts off the screen, until its first return.
+    /// The iPhone app's life cycle moves the screen
+    /// (`PhoneChapterNamingLifeCycle`): its move to the background stops the
+    /// naming, and its return toward the foreground lets the next one run.
+    /// An app launched in the background starts off the screen, until its
+    /// first return.
     func testTheIPhonesLifeCycleMovesTheScreen() throws {
         let lifeCycle = PhoneLifeCycle()
-        ChapterNamingStop.follow(lifeCycle, startsAway: false)
+        PhoneChapterNamingLifeCycle.install(on: lifeCycle, launchedInBackground: false)
         XCTAssertEqual(try namingReport(), Self.named)
 
         lifeCycle.sceneDidEnterBackground()
@@ -197,7 +198,7 @@ final class ChapterNamingStepTests: XCTestCase {
         XCTAssertEqual(try namingReport(), Self.named)
 
         let launchedAway = PhoneLifeCycle()
-        ChapterNamingStop.follow(launchedAway, startsAway: true)
+        PhoneChapterNamingLifeCycle.install(on: launchedAway, launchedInBackground: true)
         XCTAssertEqual(try namingReport(), Self.leftTheScreen)
 
         launchedAway.sceneWillEnterForeground()

@@ -107,7 +107,10 @@ final class PhoneImportCopier: ObservableObject {
         // A talking book's chapters are named from its audio only while the
         // app is on the screen (FMT63, D4): leaving it stops the naming, and
         // the book keeps its own names.
-        ChapterNamingStop.follow(model.lifeCycle, startsAway: UIApplication.shared.applicationState == .background)
+        PhoneChapterNamingLifeCycle.install(
+            on: model.lifeCycle,
+            launchedInBackground: UIApplication.shared.applicationState == .background
+        )
         // A batch's quarters are said only while no book plays.
         library.importProgress.isBookPlaying = { [weak session = model.session] in
             session?.isAnyBookPlaying == true
