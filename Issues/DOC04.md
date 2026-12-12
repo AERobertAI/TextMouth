@@ -5,11 +5,11 @@ kind: docs
 status: open
 priority: P2
 platform: both
-assignee: parity
+assignee: paritycheck
 created: 2026-11-27
 updated: 2026-12-11
 found-by: user
-branch: docs/iphone-parity
+branch: docs/iphone-parity-check
 merged:
 reason:
 related:
