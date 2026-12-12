@@ -313,9 +313,9 @@ final class MacBrailleTableCheckTests: XCTestCase {
         [start, start + 0.01, start + 1, start + 1 + print, start + 2, start + 2 + back]
     }
 
-    /// What the debug log says, after the table's stored value, each time a
-    /// check of `table` times it again while `body` runs (Q59). Only lines
-    /// written meanwhile count, so a log rotated meanwhile loses none.
+    /// The words after the table's ID in each line the debug log gains while
+    /// `body` runs saying a check of `table` timed it again (Q59). Lines of
+    /// earlier checks never count, whatever the log held before.
     private func timedAgainLines(of table: String, during body: () throws -> Void) rethrows -> [String] {
         let tag = "BRAILLE_MAC_TABLE_TIMED_AGAIN: \(table): "
         return try logLines(in: .debug, writtenDuring: body).compactMap { line in
