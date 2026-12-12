@@ -174,6 +174,14 @@ An ASCII byte followed by another ASCII byte, or by the end, is a whole Characte
 The word count of a book's text and the RTF heading census use it, and both give the count the Character split gives.
 `ByteSearchTests` and `ImportSpeedUpPinTests` compare each with the plain expression on random texts, and on the edge cases by name.
 
+## BigEndianBytes and FileHandle.exactBytes
+<!-- id: bigendianbytes-exactbytes; keys: big-endian, byte order, chunk walk, box walk, seek and read, hand-walked readers; src: TextMouth/Parsers/BigEndianBytes.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/FLACCueSheetReader.swift, TextMouth/Parsers/CAFMarkerReader.swift -->
+
+`FileHandle.exactBytes(at:count:)` (Parsers/BigEndianBytes.swift) reads exactly the bytes asked for at an offset, or gives nil, and `BigEndianBytes.uint16(_:at:)`, `uint32(_:at:)`, and `uint64(_:at:)` read a big-endian whole number out of them.
+The readers that walk a file's own boxes or chunks on a FileHandle share both: NeroChapterReader (MPEG-4 boxes), FLACCueSheetReader (FLAC metadata blocks), and CAFMarkerReader (CAF chunks).
+Each checks the bounds before it reads a number, since `BigEndianBytes`, like an array index, traps on an offset past the bytes.
+FLACCueSheetReader keeps its own `littleEndian32` for a VORBIS_COMMENT block, whose numbers are little-endian.
+
 ## PlainTextLines
 <!-- id: plaintextlines; keys: newlines, trimming, line split, plain text import, CharacterSet.newlines; src: TextMouth/Parsers/PlainTextLines.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthModuleTests/PlainTextLinesTests.swift -->
 

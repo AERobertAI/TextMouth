@@ -1594,6 +1594,7 @@ targets:
       - TextMouthProductionTests/BrailleTablePackTests.swift
       - TextMouthProductionTests/BrailleTablePrintOnlyTests.swift
       - TextMouthProductionTests/BrailleTranslatorTests.swift
+      - TextMouthModuleTests/CAFMarkerReaderTests.swift
       - TextMouthProductionTests/ChapterNameRulesTests.swift
       - TextMouthProductionTests/ChapterNamingStepTests.swift
       - TextMouthProductionTests/ChapterNamingTestSupport.swift

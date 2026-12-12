@@ -90,8 +90,10 @@ final class AudioMarkerListTests: XCTestCase {
     /// back with their names, at their times to the nearest frame; a WAVE's
     /// and an AIFF's are their chapters. An AIFF's last marker is read too,
     /// though Core Audio hands back a size 8 bytes short of the list it
-    /// fills (train 1115-1258 lost it). A CAF, which the import converts,
-    /// is never opened by the chapter reader, so it lists none there.
+    /// fills (train 1115-1258 lost it). A CAF's are read from its own bytes
+    /// (`CAFMarkerReader`, DR29), not by Core Audio, so the file Core Audio
+    /// wrote is read back by the by-hand reader, which also lists them as
+    /// the CAF book's chapters, though AVFoundation never opens a CAF there.
     func testMarkersWrittenReadBackInEveryFormat() async throws {
         let folder = try makeSandboxDirectory("markers-round-trip")
         let chapters: [(title: String, start: TimeInterval)] = [("Opening", 0), ("Middle, part 2", 0.5), ("End", 1.25)]
@@ -105,7 +107,8 @@ final class AudioMarkerListTests: XCTestCase {
             XCTAssertEqual(read.markers.map(\.name), chapters.map(\.title), name)
             XCTAssertEqual(read.markers.map(\.frame), chapters.map { ($0.start * read.sampleRate).rounded() }, name)
             let listed = await AudioPlaybackService.extractChapters(from: file)
-            XCTAssertEqual(listed.map(\.title), name.hasSuffix(".caf") ? [] : chapters.map(\.title), name)
+            XCTAssertEqual(listed.map(\.title), chapters.map(\.title), name)
+            XCTAssertEqual(listed.map(\.startTime), chapters.map(\.start), name)
         }
     }
 
@@ -139,6 +142,21 @@ final class AudioMarkerListTests: XCTestCase {
             FileChapterReaders.placedChapters([place("B", 30), place("A", 0)], lasting: 60, leadingTitle: "Album").map(\.title),
             ["A", "B"]
         )
+    }
+
+    /// A CAF file with no markers lists none: its rate is read, and its
+    /// book keeps its title as its one heading, as before DR29.
+    func testACAFWithoutMarkersHasNoChapters() async throws {
+        let folder = try makeSandboxDirectory("markers-caf-none")
+        let file = folder.appendingPathComponent("Ferry Log.caf")
+        try writeSilence(to: file)
+
+        let read = try XCTUnwrap(AudioMarkerList.read(at: file))
+        let chapters = await AudioPlaybackService.extractChapters(from: file)
+
+        XCTAssertEqual(read.markers, [])
+        XCTAssertEqual(read.sampleRate, 8_000)
+        XCTAssertEqual(chapters.map(\.title), [])
     }
 
     /// Names with letters outside ASCII, and typographic punctuation, read
@@ -182,6 +200,10 @@ final class AudioMarkerListTests: XCTestCase {
         let disguised = folder.appendingPathComponent("disguised.wav")
         try FileManager.default.copyItem(at: ogg, to: disguised)
         XCTAssertNil(AudioMarkerList.read(at: disguised))
+        // Nor is a CAF whose bytes are Ogg's: the by-hand reader finds no "caff".
+        let disguisedCAF = folder.appendingPathComponent("disguised.caf")
+        try FileManager.default.copyItem(at: ogg, to: disguisedCAF)
+        XCTAssertNil(AudioMarkerList.read(at: disguisedCAF))
         XCTAssertFalse(AudioMarkerList.mayHoldMarkers(URL(fileURLWithPath: "/a/b.mp3")))
         XCTAssertTrue(AudioMarkerList.mayHoldMarkers(URL(fileURLWithPath: "/a/B.AIF")))
 

@@ -34,21 +34,13 @@ extension AudioRenderFormat {
     /// Whether a file in this format keeps chapter markers: an MPEG-4
     /// file's chapter track, an MP3's ID3 chapter frames (`MP3Tag`), and a
     /// WAVE, AIFF, or CAF file's markers (FMT11, `AudioMarkerList`), which
-    /// the renderer writes once the audio is. Every format the editor writes
-    /// keeps them; the warning that a file leaves them out
-    /// (`AudioEditorWording.chaptersLeftOut`) stays for a format that would
-    /// not.
+    /// the renderer writes once the audio is, and a book of any such file
+    /// reads back as its chapters (`FileChapterReaders`, DR29 for a CAF).
+    /// Every format the editor writes keeps them; the warning that a file
+    /// leaves them out (`AudioEditorWording.chaptersLeftOut`) stays for a
+    /// format that would not.
     var holdsChapterMarkers: Bool {
         isMPEG4 || self == .mp3 || isPCM
-    }
-
-    /// Whether a book whose file is saved in this format keeps its chapter
-    /// markers as its chapters: as `holdsChapterMarkers`, except a CAF
-    /// file's markers, which a save writes but TextMouth never reads back as
-    /// a book's chapters (`FileChapterReaders` reads WAVE and AIFF markers
-    /// alone), so a save in place of a CAF book still warns.
-    var keepsBookChapters: Bool {
-        holdsChapterMarkers && self != .pcmCAF
     }
 }
 
@@ -103,7 +95,7 @@ extension AudioEditorModel {
         stopPlayingForEdit()
         let format = await readSaveFormat()
         let detail = AudioEditorWording.savingDetail(duration, format: format.map(AudioEditorWording.formatName))
-            + chapterWarning(for: format, savingInPlace: true)
+            + chapterWarning(for: format)
         let fileBefore = session.audioFile
         let markerCount = chapters.count
         progress = AudioEditorProgress(title: AudioEditorWording.savingTitle, detail: detail, fraction: 0)
@@ -139,18 +131,11 @@ extension AudioEditorModel {
     }
 
     /// The sentence, after a space, saying the chapter markers are left out
-    /// of a file in `format`, which has no place for them, or, `savingInPlace`
-    /// a CAF book, that the book will not read them back
-    /// (`AudioRenderFormat.keepsBookChapters`); empty when there are none,
-    /// or the file keeps them, or the format isn't known.
-    func chapterWarning(for format: AudioRenderFormat?, savingInPlace: Bool = false) -> String {
-        guard let format, !chapters.isEmpty else { return "" }
-        let name = AudioEditorWording.formatName(format)
-        if !format.holdsChapterMarkers {
-            return " " + AudioEditorWording.chaptersLeftOut(chapters.count, format: name)
-        }
-        guard savingInPlace, !format.keepsBookChapters else { return "" }
-        return " " + AudioEditorWording.chaptersNotReadBack(chapters.count, format: name)
+    /// of a file in `format`, which has no place for them; empty when there
+    /// are none, or the file keeps them, or the format isn't known.
+    func chapterWarning(for format: AudioRenderFormat?) -> String {
+        guard let format, !chapters.isEmpty, !format.holdsChapterMarkers else { return "" }
+        return " " + AudioEditorWording.chaptersLeftOut(chapters.count, format: AudioEditorWording.formatName(format))
     }
 
     /// The sentence, after a space, saying a file was written without its
