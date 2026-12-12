@@ -13,6 +13,7 @@ In a sentence quoted below, DATE stands for a day as the app writes it: the mont
 - The iPhone has none of this page's commands and settings yet: Transcribe Audio…, Retranscribe Audio…, Attach Transcript…, Clean Up Transcript (Experimental)…, Delete Transcript…, and the transcription settings.
 - Its Add to Library sheet ends by saying so: "Transcribing audio is only on the Mac for now."
 - iOS 26 has the speech recognizer the Mac uses, so this waits on the work, not on iOS.
+- Naming a talking book's chapters as it is imported does work on the iPhone (see Naming chapters at import, below).
 
 ## Transcribe Audio…
 <!-- id: transcribe-audio; keys: transcribe command, speech to text, Book menu, context menu; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/App/MenuCommands.swift -->
@@ -174,10 +175,12 @@ Offer to transcribe after importing an audiobook, off by default, asks after eac
 - and Not Now, which Escape presses, leaves the book as it is.
 
 ## Naming chapters at import
-<!-- id: transcribing-chapter-naming; keys: DAISY talking book, chapter names, import, installed model, FMT63, D2; src: TextMouth/Services/ChapterNaming.swift, TextMouth/Services/ChapterNameTranscriber.swift, TextMouth/Services/TranscriptionAvailability.swift -->
+<!-- id: transcribing-chapter-naming; keys: DAISY talking book, chapter names, import, installed model, iPhone, FMT63, D2, D4; src: TextMouth/Services/ChapterNaming.swift, TextMouth/Services/ChapterNameTranscriber.swift, TextMouth/Services/TranscriptionAvailability.swift -->
 
-- On the Mac, importing a DAISY talking book names its placeholder chapters, such as "Section 3", from the start of their audio, with the recognizer Transcribe Audio… uses (see [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip)).
-- It downloads nothing and plays nothing: it uses a model only when it is already installed for the book's language, as the Transcribe Audio sheet shows, and otherwise leaves the book's names, saying nothing.
+- Importing a DAISY talking book, on the Mac or the iPhone, names its placeholder chapters, such as "Section 3", from the start of their audio, with the recognizer Transcribe Audio… uses on the Mac (see [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip)).
+- It downloads nothing and plays nothing: it uses a model only when it is already installed for the book's language, and otherwise leaves the book's names, saying nothing.
+  On the Mac, the Transcribe Audio sheet shows whether it is.
+  The iPhone has no way to download one, so it names only with a model already on the phone.
 - It hears the language the book says it is in, not the Transcription language in Settings.
 - It makes no transcript: the book has none afterwards, and Transcribe Audio… still offers one.
 

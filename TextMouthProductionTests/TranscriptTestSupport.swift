@@ -143,11 +143,11 @@ extension XCTestCase {
 
     /// The TestData archive `name`, found in this checkout's TestData or,
     /// from a linked worktree, in the main checkout's
-    /// (`testDataArchiveIfPresent(_:)`). The test is skipped only when
+    /// (`dataArchiveIfPresent(_:)`). The test is skipped only when
     /// neither has it. The tests extract what they need into their own
     /// sandbox.
     func optionalTestDataArchive(_ name: String) throws -> URL {
-        guard let url = testDataArchiveIfPresent(name) else {
+        guard let url = dataArchiveIfPresent(name) else {
             throw XCTSkip("\(name) is not in this checkout's TestData")
         }
         return url
@@ -159,8 +159,10 @@ extension XCTestCase {
 /// The TestData archive `name`, from this checkout's TestData or, from a
 /// linked worktree, the main checkout's, which keeps the archives git
 /// ignores (the DAISY audio books, downloaded separately); nil when
-/// neither has it. The archive is only ever read.
-func testDataArchiveIfPresent(_ name: String) -> URL? {
+/// neither has it. The archive is only ever read. Its name does not begin
+/// with "test", which the iPhone's test counter would take for a test, as
+/// `dataFilePath` does not (DR34): this file is in the iPhone's bundle too.
+func dataArchiveIfPresent(_ name: String) -> URL? {
     let ownCopy = URL(fileURLWithPath: dataFilePath(name))
     let mainCheckoutCopy = mainCheckoutRoot(of: thisCheckoutRoot).map {
         $0.appendingPathComponent("TestData", isDirectory: true).appendingPathComponent(name)

@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Plan
 
@@ -18,6 +19,23 @@ enum PhoneImportCopyPlan {
     /// for the scratch copy, once for the library's own copy the shared
     /// import makes from it.
     static let roomFactor: Int64 = 2
+
+    /// Which scratch folder each of the items named `names` is copied into, as the index of the
+    /// item whose folder it shares: its own, except for a Kindle book's page file picked with its
+    /// book (`KindlePageFile.pairing(ofItemNamed:)`), which shares the first such book's, so the
+    /// book's import finds it beside the book and keeps it (DR13).
+    static func folderSharing(forItemsNamed names: [String]) -> [Int] {
+        let pairings = names.map(KindlePageFile.pairing(ofItemNamed:))
+        // The first book of each name.
+        var books: [String: Int] = [:]
+        for (index, pairing) in pairings.enumerated() {
+            if let pairing, !pairing.isPageFile, books[pairing.stem] == nil { books[pairing.stem] = index }
+        }
+        return pairings.enumerated().map { index, pairing in
+            guard let pairing, pairing.isPageFile else { return index }
+            return books[pairing.stem] ?? index
+        }
+    }
 
     /// `tmp/PhoneImport` in the temporary directory `temporary`.
     static func scratchRoot(in temporary: URL) -> URL {
@@ -319,6 +337,8 @@ final class PhoneImportCopyRun {
     private var copies: [URL] = []
     /// The items, once planned.
     private var items: [PhoneImportCopyItem] = []
+    /// The scratch folder of each item, once planned (`PhoneImportCopyPlan.folderSharing(forItemsNamed:)`).
+    private var folders: [URL] = []
     /// The scopes started, to stop at the end.
     private var scopedURLs: [URL] = []
     /// Called once, as the run ends.
@@ -409,6 +429,10 @@ final class PhoneImportCopyRun {
     private func planned(_ planned: [PhoneImportCopyItem], scoped: [URL], failure: Outcome?) {
         scopedURLs = scoped
         items = planned
+        // A folder for each item, but one shared by a book and the page file picked with it.
+        let sharing = PhoneImportCopyPlan.folderSharing(forItemsNamed: planned.map(\.name))
+        let ids = planned.indices.map { _ in UUID() }
+        folders = sharing.map { PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: ids[$0]) }
         if let failure {
             finish(failure)
         } else if endingReason != nil {
@@ -432,7 +456,7 @@ final class PhoneImportCopyRun {
         let item = items[index]
         statusChanged(Status(name: PhoneImportWording.displayName(ofFileNamed: item.name), isDownloading: item.needsDownload))
         let intents = item.files.map { NSFileAccessIntent.readingIntent(with: $0.source, options: []) }
-        let folder = PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: UUID())
+        let folder = index < folders.count ? folders[index] : PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: UUID())
         let coordinator = NSFileCoordinator(filePresenter: nil)
         self.coordinator = coordinator
         startStallWatch(for: item)

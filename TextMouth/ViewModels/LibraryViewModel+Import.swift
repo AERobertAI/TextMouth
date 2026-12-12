@@ -145,11 +145,13 @@ extension LibraryViewModel {
             return
         }
         // A WebVTT or SubRip file opened with its audio is attached to that
-        // audio's book as it is imported, not refused as a book.
+        // audio's book as it is imported, not refused as a book, and a page
+        // file opened with its Kindle book is kept in the book's package (DR13).
         // The volumes of a RAR archive opened together are one archive (FMT58).
         // A tar archive, plain or compressed, is one too (FMT61); a single
         // compressed file is imported as the book it holds.
-        for url in RARVolumeNames.droppingLaterVolumes(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls)) {
+        for url in RARVolumeNames.droppingLaterVolumes(
+            KindlePageFile.droppingPageFilesChosenWithTheirBooks(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls))) {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(from: url)
             } else if ArchiveInspection.isArchive(named: url.lastPathComponent) {
@@ -607,6 +609,8 @@ extension LibraryViewModel {
         let cancellation = request.batch
         let progress = importProgress
         let queue = importOperationQueue
+        // Read here, on the main actor, for the import queue.
+        let chapterNames = self.chapterNames
         enqueueImport { [weak self] in
             guard let self = self else { return }
             // A ZIP import cancelled while it waited never starts, and says
@@ -650,7 +654,7 @@ extension LibraryViewModel {
                         }
                     },
                     isCancelled: cancellation.check,
-                    chapterNames: FileImportService.systemChapterNames
+                    chapterNames: chapterNames
                 )
                 DispatchQueue.main.sync {
                     switch imported {
@@ -1049,9 +1053,11 @@ extension LibraryViewModel {
         // Only the first package opens a window; the others are imported.
         var hasOpenedPackage = false
         // A WebVTT or SubRip file chosen with its audio is attached to that
-        // audio's book as it is imported, not refused as a book.
+        // audio's book as it is imported, not refused as a book, and a page
+        // file chosen with its Kindle book is kept in the book's package (DR13).
         // The volumes of a RAR archive chosen together are one archive (FMT58).
-        for url in RARVolumeNames.droppingLaterVolumes(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls)) {
+        for url in RARVolumeNames.droppingLaterVolumes(
+            KindlePageFile.droppingPageFilesChosenWithTheirBooks(TranscriptPairing.droppingTranscriptsChosenWithTheirAudio(urls))) {
             if FileImportService.isBookPackage(url) {
                 openTMBPackage(
                     from: url,

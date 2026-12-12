@@ -22,15 +22,17 @@ With pages, which every written cache has, the output is as before, so no book i
 FeedTextConverter has no pages flag and stays as it is, since dropping page-break numbers would make a feed article read a page number's text ("One 12two").
 
 ## Naming a talking book's chapters at import
-<!-- id: daisy-chapter-naming-import; keys: FMT63, D2, talking book, chapter names, namingChapters, bookTitle, DAISYAudioConversion, Cancel; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+NCCParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouthProductionTests/DAISYChapterNamingTests.swift; status: incomplete; issues: FMT63 -->
+<!-- id: daisy-chapter-naming-import; keys: FMT63, D2, D4, talking book, iPhone, background, leaving the screen, Cancel; src: TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift, TextMouth/Services/FileImportService+Collections.swift, TextMouth/Services/ChapterNaming.swift, TextMouth/Parsers/DAISYParser+Audio.swift, TextMouth/Parsers/DAISYParser+NCCParser.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/ImportProgress.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Phone/PhoneChapterNamingLifeCycle.swift, TextMouth/Platform/iOS/Services/PhoneImportCopier.swift, TextMouthProductionTests/DAISYChapterNamingTests.swift, TextMouthProductionTests/ChapterNamingStepTests.swift; status: incomplete; issues: FMT63 -->
 
-A talking book's placeholder chapter names are named from its audio on the Mac (FMT63, D2).
+A talking book's placeholder chapter names are named from its audio on the Mac (FMT63, D2) and the iPhone (D4).
 
 - `DAISYAudioConverter.convert(from:version:toDirectory:)` returns a `DAISYAudioConversion`: the manifest and `language`, the first non-empty `dc:language` of the OPF or the NCC (`DAISY202NCCResult.language`), empty when the book gives none.
   `convertToAudioBook` still returns the manifest alone.
 - `importDAISYAudioZipWithReport(...chapterNames:)` runs, in order: the conversion; `ImportCancellation.throwIfCancelled()`; `nameChapters(of:audioDirectory:by:run:in:)`; the write of `manifest.json`; and `publishReadableBook`, wrapped in `finishingImport(afterNaming:)`.
   The check after the conversion is what makes Cancel stop the import there, where a DAISY ZIP's conversion used to ignore it.
-- Only the Mac passes a recognizer: `systemChapterNames` is a `SystemChapterNameTranscriber` on macOS and nil on the iPhone (D4), and `LibraryViewModel.importZipAsync` hands it to `importCollection(...chapterNames:)`, so a ZIP, and a RAR, 7z, or tar stand-in, of a DAISY book with audio is named.
+- Only the library's import of an archive passes a recognizer: `LibraryViewModel.importZipAsync` reads `LibraryViewModel.chapterNames` on the main actor and hands it to `importCollection(...chapterNames:)`.
+  So a ZIP, and a RAR, 7z, or tar stand-in, of a DAISY book with audio is named, with `systemChapterNames`, a `SystemChapterNameTranscriber` on both apps.
+  The iPhone's Add to Library and files from other apps reach that import through `PhoneImportCopier`; tests set `chapterNames` to a stand-in (`ScriptedChapterNames`).
   A DAISY folder is not imported as audio, so it is never named.
 - `ChapterNaming.name(...)` hears only the sections `ChapterNameRules.genericNames(in:language:)` calls generic that have a `nameClip` whose file is not `AudioFormatExtensions.isNeverDecodedInApp`.
   The import converts that audio after the naming (Ogg, MP2, AC-3, and the other converted formats, but not CAF), and asking the recognizer for it would only fail.
@@ -39,11 +41,18 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
   `heardName(from:language:)` takes the shortest run of the first sentences, at most `longestName` (12) words, that says more than a number, and drops a closing full stop.
 - The step is `ImportStep.namingChapters(done:of:)`, begun before each chapter and once more at the end; the overlay counts it through `ImportProgressWording.chapters(done:of:)`, which reuses `BookTextEditWording.chapters`.
 - The naming is all or nothing.
-  The names are written (`title` to `bookTitle`, the heard name to `title`) only after the last chapter, so Cancel at any chapter, which `isCancelled` reads before each, keeps the book's own names and returns a report with `wasCancelled`.
-  `finishingImport(afterNaming:)` then runs the rest of the import with `ImportCancellation.current` set to nil, so the book, and a conversion of its audio, finish; the books after it in the batch still read the Cancel.
-- Each wait for the recognizer uses `AsyncBridge.waitForResult(timeLimit: transcriber.timeLimit, cancelledBy:)`, 30 seconds (`ChapterNameTranscriber.timeLimit`), and `AsyncBridge.TimeLimitExceeded` ends the hearing and keeps the names already heard.
-  Another error leaves that chapter with the book's name.
-- The report (`ChapterNamingReport`, on `ImportedBook.chapterNaming`) reaches `ImportProgress.end(_:chapterNaming:)`, which joins `ImportProgressWording.chapterNaming(_:)` to the "Finished importing" line, and speaks it after Cancel only when Cancel stopped the naming.
+  The names are written (`title` to `bookTitle`, the heard name to `title`) only after the last chapter, and `ChapterNamingStop.reason` is read before each chapter and once after the last.
+  So a stop at any chapter keeps the book's own names and returns a report whose `stopped` says why: `.cancelled`, or `.leftTheScreen` on the iPhone.
+  After a Cancel (`wasCancelled`), `finishingImport(afterNaming:)` runs the rest of the import with `ImportCancellation.current` set to nil, so the book, and a conversion of its audio, finish; the books after it in the batch still read the Cancel.
+- `nameChapters` runs each naming in its own `ChapterNamingStop`, through `watching(_:_:)`, which registers it with the process's one screen and with the import's `ImportCancellation` (`whileRunning(_:then:)`).
+  A stop cancels the naming's own `cancellation`, which cuts short the wait for the chapter being heard, and the first reason given is the one kept.
+  On the iPhone, `PhoneChapterNamingLifeCycle`, which `PhoneImportCopier.install()` installs, calls `appLeftTheScreen()` as the app enters the background and `appCameBackToTheScreen()` as it returns, so a naming begun off the screen stops before it hears anything; the Mac never moves the screen.
+  It is in `TextMouth/Phone/` so that the shared naming names no iPhone type (`IOSBranchTests`).
+- Each wait for the recognizer uses `AsyncBridge.waitForResult(timeLimit: transcriber.timeLimit, cancelledBy: stop.cancellation)`, 30 seconds (`ChapterNameTranscriber.timeLimit`), and `AsyncBridge.TimeLimitExceeded` ends the hearing and keeps the names already heard, unless a stop came meanwhile.
+  A `CancellationError` with no stop given counts as a Cancel; another error leaves that chapter with the book's name.
+- The report (`ChapterNamingReport`, on `ImportedBook.chapterNaming`) reaches `ImportProgress.end(_:chapterNaming:)`, which joins `ImportProgressWording.chapterNaming(_:)` to the "Finished importing" line.
+  That line says the chapters named, the naming cancelled, or the naming stopped as the app left the screen, and Cancel silences it unless Cancel stopped the naming.
+  After a naming stopped by leaving the screen, the iPhone posts it as the rest of the import ends, usually with the app still in the background, and nothing holds it for the app's return.
 - Left (FMT63): no command names a book again, and `BookManifestEditing.renameTrack` leaves `nameClip.file` on the old file after a conversion, which D3 must mend.
   The book's language is not kept in `manifest.json`, a language written as a word ("English") gives no locale, and a book marked only "en" is heard in whichever English the system picks.
 - The overlay says "Cancelling now..." for a DAISY book, since it is told by the file's name that Cancel stops it (see [Imports](imports.md#import-progress)).

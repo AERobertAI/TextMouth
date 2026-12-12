@@ -263,20 +263,6 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// How many paragraphs of the note being read have begun.
     private var paragraphsOfNote = 0
 
-    /// How many elements have been read, to look at whether the import was
-    /// cancelled every so many of them.
-    private var elementsRead = 0
-
-    /// Whether the parse was stopped because the import was cancelled.
-    private var wasCancelled = false
-
-    /// How many elements are read between two looks at whether the import was
-    /// cancelled: a thousand, which costs nothing measurable. Elements of the
-    /// most attributes the guard lets through (1,024 each, 22,865 of them in
-    /// 62 MB) took 8.5 s to read, so 4,096 between looks left Cancel waiting
-    /// 1.5 s; a thousand leaves it under half a second.
-    private static let elementsBetweenCancellationChecks = 1_024
-
     /// The text of a run before a page start inside it.
     private struct RunPiece {
         /// The run's text before the page start.
@@ -297,6 +283,8 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
     /// paragraph of it is a heading, and only the notes `noteIDs` lists are
     /// read. `referenceStyles` are the character styles the body's references
     /// are written in.
+    /// - Throws: `ImportCancelled` when the import running it was cancelled
+    ///   during the first pass over the part, which finds the sections.
     package init(
         data: Data,
         file: String = DOCXParser.Part.document,
@@ -307,14 +295,14 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         readsNotes: Bool = false,
         noteIDs: Set<String>? = nil,
         referenceStyles: Set<String> = []
-    ) {
+    ) throws {
         self.readsNotes = readsNotes
         self.noteIDs = noteIDs
         self.referenceStyles = referenceStyles
         self.styles = styles
         self.listCounter = DOCXListCounter(numbering: numbering)
         self.relationships = relationships
-        self.pageTracker = includesPages
+        self.pageTracker = try includesPages
             ? DOCXPageTracker(sections: DOCXSections.read(from: data, file: file))
             : nil
         super.init(data: data, file: file)
@@ -354,12 +342,7 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         elementStack.append(localName)
 
         // Cancel is heard while a very large part is parsed
-        elementsRead += 1
-        if elementsRead % Self.elementsBetweenCancellationChecks == 0, ImportCancellation.current?.isCancelled == true {
-            wasCancelled = true
-            parser.abortParsing()
-            return
-        }
+        if stopIfCancelled(parser) { return }
 
         // A subtree that is not read is passed over whole, and the structure
         // that nests paragraphs or chooses between copies is settled before

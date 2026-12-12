@@ -66,7 +66,7 @@ package enum NeroChapterReader {
         // The payload is bounded before it is read.
         let length = range.upperBound - range.lowerBound
         guard length <= maxPayloadLength,
-              let bytes = readBytes(handle: handle, at: range.lowerBound, count: Int(length)) else { return [] }
+              let bytes = handle.exactBytes(at: range.lowerBound, count: Int(length)) else { return [] }
         return parse(chpl: bytes)
     }
 
@@ -78,16 +78,16 @@ package enum NeroChapterReader {
         for _ in 0..<maxBoxesPerLevel {
             // A header must fit in what remains of the parent.
             guard parent.upperBound - position >= plainHeaderLength,
-                  let header = readBytes(handle: handle, at: position, count: Int(plainHeaderLength)) else { return nil }
-            var size = UInt64(bigEndian32(header, at: 0))
+                  let header = handle.exactBytes(at: position, count: Int(plainHeaderLength)) else { return nil }
+            var size = UInt64(BigEndianBytes.uint32(header, at: 0))
             let boxType = String(decoding: header[4..<8], as: UTF8.self)
             var headerLength = plainHeaderLength
 
             if size == 1 {
                 // A 64-bit size follows the type.
                 guard parent.upperBound - position >= largeHeaderLength,
-                      let large = readBytes(handle: handle, at: position + plainHeaderLength, count: 8) else { return nil }
-                size = bigEndian64(large, at: 0)
+                      let large = handle.exactBytes(at: position + plainHeaderLength, count: 8) else { return nil }
+                size = BigEndianBytes.uint64(large, at: 0)
                 headerLength = largeHeaderLength
             } else if size == 0 {
                 // The box runs to the end of its parent.
@@ -101,13 +101,6 @@ package enum NeroChapterReader {
             if position >= parent.upperBound { return nil }
         }
         return nil
-    }
-
-    /// Exactly `count` bytes at `offset`, or nil when the file gives fewer.
-    private static func readBytes(handle: FileHandle, at offset: UInt64, count: Int) -> [UInt8]? {
-        guard count >= 0, (try? handle.seek(toOffset: offset)) != nil,
-              let data = try? handle.read(upToCount: count), data.count == count else { return nil }
-        return [UInt8](data)
     }
 
     // MARK: - Reading the payload
@@ -130,7 +123,7 @@ package enum NeroChapterReader {
         for _ in 0..<count {
             // A start and a title length must fit before the title is read.
             guard payload.count - position >= 9 else { break }
-            let start = bigEndian64(payload, at: position)
+            let start = BigEndianBytes.uint64(payload, at: position)
             let titleLength = Int(payload[position + 8])
             position += 9
             guard payload.count - position >= titleLength else { break }
@@ -189,17 +182,5 @@ package enum NeroChapterReader {
                     startTime: start,
                     duration: max(0, next - start))
         }
-    }
-
-    // MARK: - Big-endian helpers
-
-    /// The 32-bit big-endian value at `offset`; the caller has checked the bounds.
-    private static func bigEndian32(_ bytes: [UInt8], at offset: Int) -> UInt32 {
-        bytes[offset..<(offset + 4)].reduce(0) { $0 << 8 | UInt32($1) }
-    }
-
-    /// The 64-bit big-endian value at `offset`; the caller has checked the bounds.
-    private static func bigEndian64(_ bytes: [UInt8], at offset: Int) -> UInt64 {
-        bytes[offset..<(offset + 8)].reduce(0) { $0 << 8 | UInt64($1) }
     }
 }

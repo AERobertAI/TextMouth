@@ -64,7 +64,8 @@ Readers share ReadingStatsService.shared, TextSubstitutionService.shared, Reader
 The source folders:
 
 - The six libraries ([The libraries](libraries.md)), each a folder built as a static library for both apps, whose files are in no app target:
-  - Base: the interface-text engine (Base/InterfaceText), the diagnostic log, the process runtime (TextMouthRuntime), StoredPreference, and the small helpers below everything;
+  - Base: the interface-text engine (Base/InterfaceText), the diagnostic log, the process runtime (TextMouthRuntime), StoredPreference, and the small helpers below everything.
+    Among them is CompanionFiles, which finds the file beside another that completes it (a transcript beside its audio, a Kindle book's page file, a WavPack correction file) and drops such a file from the items chosen to import with it;
   - Archives: the decompressors and the archive limits;
   - Parsers: one reader per format, each turning a source file into DocumentContent (chapters, headings, and an index), plus shared readers for archives, packages, and text encodings;
   - Feeds, Search, and Export: the feed readers and network, the search engines, and the export writers that need no AppKit, SwiftUI, or braille translator.

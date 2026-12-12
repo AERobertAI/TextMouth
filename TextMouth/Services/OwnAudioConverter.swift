@@ -46,24 +46,16 @@ enum OwnAudioConverter {
 
     /// The companion of the file at `url`: the file beside it, of the same
     /// name, that completes it (a hybrid WavPack file's correction file,
-    /// `OwnAudioFormat.companionExtension`), found by the names alone; nil
-    /// when `url`'s extension is of no format that has one, when no such
-    /// file is there, and when it is only in the cloud. An import copies it
-    /// with its file, and it goes where its file goes once that is converted.
+    /// `OwnAudioFormat.companionExtension`), found by the names alone
+    /// (`CompanionFiles.file(beside:withExtension:)`); nil when `url`'s
+    /// extension is of no format that has one, when no such file is there,
+    /// and when it is only in the cloud. An import copies it with its file,
+    /// and it goes where its file goes once that is converted.
     static func companion(of url: URL) -> URL? {
         let ending = url.pathExtension.lowercased()
         guard let format = OwnAudioFormat.allCases.first(where: { $0.fileExtensions.contains(ending) }),
               let companionEnding = format.companionExtension else { return nil }
-        let stem = url.deletingPathExtension()
-        for candidate in [companionEnding, companionEnding.uppercased()] {
-            let beside = stem.appendingPathExtension(candidate)
-            var isFolder: ObjCBool = false
-            if FileManager.default.fileExists(atPath: beside.path, isDirectory: &isFolder), !isFolder.boolValue,
-               !DatalessFiles.isDataless(beside) {
-                return beside
-            }
-        }
-        return nil
+        return CompanionFiles.file(beside: url, withExtension: companionEnding)
     }
 
     /// The tags of the file at `url`, read by the own readers' tag reader;

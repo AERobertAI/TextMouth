@@ -165,3 +165,67 @@ private func zipDataOffset(of member: String, in bytes: [UInt8]) -> Int? {
     }
     return nil
 }
+
+/// Makes the ZIP archive at `url` declare ZIP64 sizes for its members, as a
+/// crafted archive does: `sizes` gives the uncompressed size to declare for
+/// each member it names (by its path inside the archive), and `compressed`
+/// the compressed size; a member named in only one of them keeps its real
+/// other size. In the member's central directory header, both size fields
+/// are 0xFFFFFFFF and the figures follow in a ZIP64 extra field (the
+/// uncompressed size, then the compressed size, 8 bytes each), with the
+/// version needed to extract raised to 45, which marks the entry as ZIP64.
+/// The data and the local headers are left alone, so the archive lies about
+/// its sizes. Sizes of 2^63 and more are what an `Int64` cannot hold, which
+/// a reader that converts one without care traps on.
+/// - Throws: when the archive is not one `makeTemporaryZip` writes (no
+///   comment, its central directory just before its end record).
+func setRecordedZIP64Sizes(_ sizes: [String: UInt64], compressed: [String: UInt64] = [:], in url: URL) throws {
+    let named = Set(sizes.keys).union(compressed.keys)
+    let bytes = [UInt8](try Data(contentsOf: url))
+    /// An error that names what in the archive is not as the helper needs it.
+    func unexpected(_ what: String) -> Error {
+        CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "\(what) in \(url.lastPathComponent)"])
+    }
+    /// The little-endian 16-bit and 32-bit numbers at `offset` in `bytes`.
+    func word16(_ offset: Int) -> Int { Int(bytes[offset]) | Int(bytes[offset + 1]) << 8 }
+    func word32(_ offset: Int) -> Int { word16(offset) | word16(offset + 2) << 16 }
+    /// The 8 bytes of `value`, least significant first.
+    func littleEndian(_ value: UInt64) -> [UInt8] { (0..<8).map { UInt8(truncatingIfNeeded: value >> (8 * UInt64($0))) } }
+
+    // The end record, 22 bytes with no comment, says where the directory is.
+    let end = bytes.count - 22
+    guard end >= 0, Array(bytes[end..<end + 4]) == [0x50, 0x4B, 0x05, 0x06] else { throw unexpected("no end record") }
+    let directoryStart = word32(end + 16)
+    guard directoryStart + word32(end + 12) == end else { throw unexpected("the central directory does not end at the end record") }
+
+    // Each central directory header is copied, the members named raised to ZIP64.
+    var directory: [UInt8] = []
+    var position = directoryStart
+    var raised = 0
+    while position < end {
+        guard Array(bytes[position..<position + 4]) == [0x50, 0x4B, 0x01, 0x02] else { throw unexpected("no central directory header") }
+        let nameLength = word16(position + 28), extraLength = word16(position + 30), commentLength = word16(position + 32)
+        var header = Array(bytes[position..<position + 46 + nameLength + extraLength + commentLength])
+        let name = String(decoding: header[46..<46 + nameLength], as: UTF8.self)
+        if named.contains(name) {
+            // The sizes to declare: those asked for, the real ones otherwise.
+            let size = sizes[name] ?? UInt64(word32(position + 24))
+            let compressedSize = compressed[name] ?? UInt64(word32(position + 20))
+            header[6] = 45 // the version needed to extract: ZIP64
+            for field in [20, 24] { header.replaceSubrange(field..<field + 4, with: [0xFF, 0xFF, 0xFF, 0xFF]) }
+            // The ZIP64 field: id 1, 16 bytes of data, after the extra fields there are.
+            let zip64: [UInt8] = [0x01, 0x00, 0x10, 0x00] + littleEndian(size) + littleEndian(compressedSize)
+            header.replaceSubrange(30..<32, with: [UInt8(truncatingIfNeeded: extraLength + zip64.count), UInt8(truncatingIfNeeded: (extraLength + zip64.count) >> 8)])
+            header.insert(contentsOf: zip64, at: 46 + nameLength + extraLength)
+            raised += 1
+        }
+        directory += header
+        position += 46 + nameLength + extraLength + commentLength
+    }
+    guard raised == named.count else { throw unexpected("not every member named has a central directory header") }
+
+    // The end record's size of the directory grows with the headers.
+    var endRecord = Array(bytes[end...])
+    endRecord.replaceSubrange(12..<16, with: (0..<4).map { UInt8(truncatingIfNeeded: directory.count >> (8 * $0)) })
+    try Data(Array(bytes[..<directoryStart]) + directory + endRecord).write(to: url)
+}

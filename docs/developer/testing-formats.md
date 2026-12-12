@@ -203,6 +203,13 @@ Of more than 40 real books checked when these were chosen, none decoded to less 
 
 Every other MOBI test reads books that `MOBIFixture` builds in code, with PalmDOC or HUFF/CDIC compression, an NCX index, and damaged copies of each.
 
+## Kindle page file tests
+<!-- id: kindle-page-file-tests; keys: APNX, .apnx, KindlePageFile, page map, DR13, damaged copies; src: TextMouthProductionTests/KindlePageFileTests.swift, TextMouthProductionTests/PhoneImportCopyTests.swift -->
+
+`KindlePageFileTests` (both bundles, the `readers` area) build each .apnx file in the test.
+Every cut-short copy and changed byte gives no pages or pages inside the file, never a trap; a MOBI 6 book and a KF8 book with fragments find each page at its words; a damaged, mismatched, or misplaced file leaves the book as it reads alone; a link to a pipe is refused at once.
+`PhoneImportCopyTests` checks that a page file picked with its book shares the book's scratch folder.
+
 ## Pictures, playlists, lexicons, and refusal advice
 <!-- id: tests-pictures-playlists-lexicons; keys: PageImageReaderTests, PageImageArchiveTests, PLSAndXSPFPlaylistTests, PronunciationLexiconTests, RefusedFormatAdviceTests, scripted recognizer; src: TextMouthProductionTests/PageImageReaderTests.swift, TextMouthProductionTests/PageImageArchiveTests.swift, TextMouthModuleTests/PageImageDecoderTests.swift, TextMouthProductionTests/PageImageImportTests.swift, TextMouthProductionTests/PageImageProgressTests.swift, TextMouthProductionTests/PageImageTextTests.swift, TextMouthProductionTests/PageImageWordingTests.swift, TextMouthProductionTests/PageImageScriptedRecognizer.swift, TextMouthProductionTests/PageImageTestFixtures.swift, TextMouthProductionTests/PLSAndXSPFPlaylistTests.swift, TextMouthProductionTests/PronunciationLexiconTests.swift, TextMouthProductionTests/RefusedFormatAdviceTests.swift -->
 
@@ -213,11 +220,13 @@ Every other MOBI test reads books that `MOBIFixture` builds in code, with PalmDO
 - PLSAndXSPFPlaylistTests read both formats and import them end to end; PronunciationLexiconTests cover the W3C sample, a round trip, XML escaping, an external entity left unresolved, and the 5,000-rule cap; RefusedFormatAdviceTests pin each sentence of the table and that both alerts use it.
 
 ## Cue sheets, markers, and label files
-<!-- id: tests-cue-sheets-markers-labels; keys: CueSheetTests, CueSheetArrangementTests, CueSheetImportTests, FLACCueSheetReaderTests, AudioMarkerListTests, OggChapterCommentTests, AudacityLabelsTests; src: TextMouthProductionTests/CueSheetTests.swift, TextMouthProductionTests/CueSheetArrangementTests.swift, TextMouthProductionTests/CueSheetImportTests.swift, TextMouthProductionTests/FLACCueSheetReaderTests.swift, TextMouthProductionTests/AudioMarkerListTests.swift, TextMouthProductionTests/OggChapterCommentTests.swift, TextMouthProductionTests/ChapterTrackWriterTests.swift, TextMouthProductionTests/AudacityLabelsTests.swift, TextMouthProductionTests/ChapterListExportTests.swift, TextMouthProductionTests/AudioEditorSavingTests.swift, TextMouthProductionTests/AudioFileInfoTests.swift -->
+<!-- id: tests-cue-sheets-markers-labels; keys: CueSheetTests, CueSheetArrangementTests, CueSheetImportTests, FLACCueSheetReaderTests, AudioMarkerListTests, OggChapterCommentTests, AudacityLabelsTests; src: TextMouthProductionTests/CueSheetTests.swift, TextMouthProductionTests/CueSheetArrangementTests.swift, TextMouthProductionTests/CueSheetImportTests.swift, TextMouthProductionTests/FLACCueSheetReaderTests.swift, TextMouthProductionTests/AudioMarkerListTests.swift, TextMouthProductionTests/OggChapterCommentTests.swift, TextMouthProductionTests/ChapterTrackWriterTests.swift, TextMouthProductionTests/AudacityLabelsTests.swift, TextMouthProductionTests/ChapterListExportTests.swift, TextMouthProductionTests/AudioEditorSavingTests.swift, TextMouthProductionTests/AudioFileInfoTests.swift, TextMouthModuleTests/CAFMarkerReaderTests.swift -->
 
 - CueSheetTests read the sheet text, CueSheetArrangementTests make the sections from folders (Finder's order, a sheet's places, a sheet past its audio, files outside the folder), and CueSheetImportTests import a sheet, a folder, and a ZIP end to end.
 - FLACCueSheetReaderTests read the CUESHEET block and an embedded sheet; AudioMarkerListTests read the Broadcast Wave sample's two cue points, write markers into WAVE, AIFF, and CAF files made in the test and read them back, and compare afinfo's list.
   AudioFileInfoTests list the markers of all 18 samples.
+- CAFMarkerReaderTests, module tests that also run on the iPhone, build CAF files byte by byte: names found by their IDs and cut to 1,024 bytes, the length from the pakt or data chunk, the first 10,000 markers, and the chapters made.
+  A damaged file reads as nothing, and a file cut off at every length never traps.
 - OggChapterCommentTests read CHAPTERnnn comments; ChapterTrackWriterTests write a chapter track and check the packets of the copy against the source's.
 - AudacityLabelsTests and ChapterListExportTests read and write label files and the exported chapter lists, and AudioEditorSavingTests and AudioEditorEndToEndTests check that a save and an export keep their chapter markers.
 - Not covered: other programs reading the markers written, cue sheets from the wild, and the labels checkbox with VoiceOver.

@@ -21,7 +21,8 @@ package enum FileChapterReaders {
     ///   points and labels, a Broadcast Wave file's among them, and an AIFF
     ///   file's MARK chunk), as places in the file (`placedChapters`), the
     ///   sound before the first titled `leadingTitle`, which is asked only
-    ///   then.
+    ///   then. A CAF file's markers are read by `bookChapters(ofCAF:leadingTitle:)`
+    ///   instead, which needs no asset to measure the file.
     ///
     /// Empty when such a file keeps no list, or its list makes one chapter;
     /// nil for a file of another kind, which keeps no list.
@@ -41,6 +42,34 @@ package enum FileChapterReaders {
         } else {
             return nil
         }
+        return await placedChapters(places, lasting: duration, leadingTitle: leadingTitle)
+    }
+
+    /// The chapters the CAF file at `url` marks (DR29), as a book's chapters,
+    /// made as `bookChapters(of:lasting:leadingTitle:)` makes a WAVE or AIFF
+    /// file's, with the file's length from its own chunks
+    /// (`CAFMarkerReader`), since AVFoundation never opens a CAF here (the
+    /// import converts one, and `AudioPlaybackService.metadataAsset(for:)`
+    /// gives no asset for it). Empty when the file keeps no markers, makes
+    /// one chapter, or is damaged; nil for a file that isn't named .caf.
+    package static func bookChapters(ofCAF url: URL, leadingTitle: () async -> String) async -> BookChapters? {
+        guard CAFMarkerReader.mayHold(url) else { return nil }
+        guard let caf = CAFMarkerReader.read(at: url) else { return [] }
+        return await placedChapters(
+            AudioMarkerList.chapters(of: caf.markers, sampleRate: caf.sampleRate),
+            lasting: caf.duration,
+            leadingTitle: leadingTitle
+        )
+    }
+
+    /// `places` as a book's chapters (`placedChapters(_:lasting:leadingTitle:)`)
+    /// when there are any, asking for the leading title only then; none
+    /// when there are none.
+    private static func placedChapters(
+        _ places: [NeroChapterReader.Chapter],
+        lasting duration: TimeInterval,
+        leadingTitle: () async -> String
+    ) async -> BookChapters {
         guard !places.isEmpty else { return [] }
         return placedChapters(places, lasting: duration, leadingTitle: await leadingTitle())
     }

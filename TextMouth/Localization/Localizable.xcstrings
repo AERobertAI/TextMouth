@@ -16021,510 +16021,6 @@
         }
       }
     },
-    "audioEditor.chaptersNotReadBack" : {
-      "comment" : "Said when a save writes the book's file in a format whose chapter markers TextMouth writes but never reads back as the book's chapters. %1$@ is the format's name, such as \"CAF\", and %2$lld the number of chapter markers.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "لا يقرأ TextMouth علامات الفصل مرة أخرى من ملفات %@، لذا لن يعرض هذا الكتاب بعد الحفظ: %lld علامات فصل."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "لا يقرأ TextMouth علامات الفصل مرة أخرى من ملفات %@، لذا لن يعرض هذا الكتاب بعد الحفظ: %lld علامة فصل."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "لا يقرأ TextMouth علامات الفصل مرة أخرى من ملفات %@، لذا لن يعرض هذا الكتاب بعد الحفظ: %lld علامة فصل."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "لا يقرأ TextMouth علامات الفصل مرة أخرى من ملفات %@، لذا لن يعرض هذا الكتاب بعد الحفظ: %lld علامة فصل."
-                }
-              },
-              "two" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "لا يقرأ TextMouth علامات الفصل مرة أخرى من ملفات %@، لذا لن يعرض هذا الكتاب بعد الحفظ: %lld علامتي فصل."
-                }
-              },
-              "zero" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "لا يقرأ TextMouth علامات الفصل مرة أخرى من ملفات %@، لذا لن يعرض هذا الكتاب بعد الحفظ: %lld علامات فصل."
-                }
-              }
-            }
-          }
-        },
-        "bn" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth %@ ফাইল থেকে অধ্যায় মার্কার আবার পড়ে না, তাই সংরক্ষণের পর এই বই এর %lldটি অধ্যায় মার্কার তালিকায় দেখাবে না।"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth %@ ফাইল থেকে অধ্যায় মার্কার আবার পড়ে না, তাই সংরক্ষণের পর এই বই এর %lldটি অধ্যায় মার্কার তালিকায় দেখাবে না।"
-                }
-              }
-            }
-          }
-        },
-        "de" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth liest Kapitelmarken aus %@-Dateien nicht wieder ein, daher listet dieses Buch seine Kapitelmarke nach dem Sichern nicht auf."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth liest Kapitelmarken aus %@-Dateien nicht wieder ein, daher listet dieses Buch seine %lld Kapitelmarken nach dem Sichern nicht auf."
-                }
-              }
-            }
-          }
-        },
-        "en" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "TextMouth doesn't read chapter markers back from %@ files, so this book won't list its chapter marker once saved."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "translated",
-                  "value" : "TextMouth doesn't read chapter markers back from %@ files, so this book won't list its %lld chapter markers once saved."
-                }
-              }
-            }
-          }
-        },
-        "es" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth no vuelve a leer las marcas de capítulo de los archivos %@, así que este libro no mostrará sus %lld de marcas de capítulo una vez guardado."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth no vuelve a leer las marcas de capítulo de los archivos %@, así que este libro no mostrará su marca de capítulo una vez guardado."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth no vuelve a leer las marcas de capítulo de los archivos %@, así que este libro no mostrará sus %lld marcas de capítulo una vez guardado."
-                }
-              }
-            }
-          }
-        },
-        "fa" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth علامت فصل را از فایل‌های %@ دوباره نمی‌خواند، پس این کتاب پس از ذخیره، %lld علامت فصل خود را فهرست نمی‌کند."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth علامت فصل را از فایل‌های %@ دوباره نمی‌خواند، پس این کتاب پس از ذخیره، %lld علامت فصل خود را فهرست نمی‌کند."
-                }
-              }
-            }
-          }
-        },
-        "fr" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth ne relit pas les marqueurs de chapitre des fichiers %1$@, donc ce livre n’indiquera pas ses %2$lld de marqueurs de chapitre une fois enregistré."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth ne relit pas les marqueurs de chapitre des fichiers %1$@, donc ce livre n’indiquera pas son marqueur de chapitre (%2$lld) une fois enregistré."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth ne relit pas les marqueurs de chapitre des fichiers %1$@, donc ce livre n’indiquera pas ses %2$lld marqueurs de chapitre une fois enregistré."
-                }
-              }
-            }
-          }
-        },
-        "he" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth אינו קורא בחזרה נקודות ציון של פרקים מקבצי %@, ולכן הספר הזה לא יציג את נקודת הציון של הפרק לאחר השמירה."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth אינו קורא בחזרה נקודות ציון של פרקים מקבצי %1$@, ולכן הספר הזה לא יציג את %2$lld נקודות הציון של הפרקים לאחר השמירה."
-                }
-              },
-              "two" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth אינו קורא בחזרה נקודות ציון של פרקים מקבצי %1$@, ולכן הספר הזה לא יציג את %2$lld נקודות הציון של הפרקים לאחר השמירה."
-                }
-              }
-            }
-          }
-        },
-        "hi" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth %@ फ़ाइलों से अध्याय मार्कर वापस नहीं पढ़ता, इसलिए सहेजने के बाद यह पुस्तक अपना %lld अध्याय मार्कर सूचीबद्ध नहीं करेगी।"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth %@ फ़ाइलों से अध्याय मार्कर वापस नहीं पढ़ता, इसलिए सहेजने के बाद यह पुस्तक अपने %lld अध्याय मार्कर सूचीबद्ध नहीं करेगी।"
-                }
-              }
-            }
-          }
-        },
-        "id" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth tidak membaca kembali penanda bab dari file %1$@, jadi buku ini tidak akan mencantumkan %2$lld penanda babnya setelah disimpan."
-                }
-              }
-            }
-          }
-        },
-        "it" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth non rilegge i marcatori di capitolo dai file %@, quindi dopo il salvataggio questo libro non elencherà i suoi %lld di marcatori di capitolo."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth non rilegge i marcatori di capitolo dai file %@, quindi dopo il salvataggio questo libro non elencherà il suo marcatore di capitolo."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth non rilegge i marcatori di capitolo dai file %@, quindi dopo il salvataggio questo libro non elencherà i suoi %lld marcatori di capitolo."
-                }
-              }
-            }
-          }
-        },
-        "ja" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth は%@ファイルからチャプタマーカーを読み戻さないため、保存後、このブックには%lld個のチャプタマーカーが一覧表示されません。"
-                }
-              }
-            }
-          }
-        },
-        "ko" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth는 %@ 파일에서 챕터 마커를 다시 읽지 않으므로, 저장하면 이 책에 챕터 마커 %lld개가 표시되지 않습니다."
-                }
-              }
-            }
-          }
-        },
-        "nl" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth leest hoofdstukmarkeringen niet terug uit %@-bestanden, dus dit boek toont zijn hoofdstukmarkering niet zodra het is bewaard."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth leest hoofdstukmarkeringen niet terug uit %@-bestanden, dus dit boek toont zijn %lld hoofdstukmarkeringen niet zodra het is bewaard."
-                }
-              }
-            }
-          }
-        },
-        "pl" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth nie odczytuje znaczników rozdziałów z plików %1$@, więc ta książka nie wyświetli %2$lld znaczników rozdziałów po zachowaniu."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth nie odczytuje znaczników rozdziałów z plików %1$@, więc ta książka nie wyświetli %2$lld znaczników rozdziałów po zachowaniu."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth nie odczytuje znaczników rozdziałów z plików %1$@, więc ta książka nie wyświetli swojego znacznika rozdziału po zachowaniu."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth nie odczytuje znaczników rozdziałów z plików %1$@, więc ta książka nie wyświetli %2$lld znaczników rozdziałów po zachowaniu."
-                }
-              }
-            }
-          }
-        },
-        "pt-BR" : {
-          "variations" : {
-            "plural" : {
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "O TextMouth não relê marcas de capítulo de arquivos %@, então este livro não listará as %lld de marcas de capítulo depois de salvo."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "O TextMouth não relê marcas de capítulo de arquivos %@, então este livro não listará %lld marca de capítulo depois de salvo."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "O TextMouth não relê marcas de capítulo de arquivos %@, então este livro não listará as %lld marcas de capítulo depois de salvo."
-                }
-              }
-            }
-          }
-        },
-        "ru" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth не считывает метки глав из файлов %1$@, поэтому после сохранения эта книга не будет показывать метки глав (%2$lld)."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth не считывает метки глав из файлов %1$@, поэтому после сохранения эта книга не будет показывать метки глав (%2$lld)."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth не считывает метки глав из файлов %1$@, поэтому после сохранения эта книга не будет показывать метки глав (%2$lld)."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth не считывает метки глав из файлов %1$@, поэтому после сохранения эта книга не будет показывать метки глав (%2$lld)."
-                }
-              }
-            }
-          }
-        },
-        "sv" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth läser inte tillbaka kapitelmärken från %@-filer, så den här boken listar inte sitt kapitelmärke när den har sparats."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth läser inte tillbaka kapitelmärken från %@-filer, så den här boken listar inte sina %lld kapitelmärken när den har sparats."
-                }
-              }
-            }
-          }
-        },
-        "th" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth ไม่อ่านเครื่องหมายบทกลับจากไฟล์ %@ หนังสือเล่มนี้จึงจะไม่แสดงเครื่องหมายบท %lld รายการหลังบันทึก"
-                }
-              }
-            }
-          }
-        },
-        "tr" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth %@ dosyalarındaki bölüm işaretlerini geri okumaz, bu yüzden bu kitap kaydedildikten sonra bölüm işaretini listelemez."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth %@ dosyalarındaki bölüm işaretlerini geri okumaz, bu yüzden bu kitap kaydedildikten sonra %lld bölüm işaretini listelemez."
-                }
-              }
-            }
-          }
-        },
-        "uk" : {
-          "variations" : {
-            "plural" : {
-              "few" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth не зчитує мітки розділів із файлів %@, тому ця книга не покаже %lld мітки розділів після збереження."
-                }
-              },
-              "many" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth не зчитує мітки розділів із файлів %@, тому ця книга не покаже %lld міток розділів після збереження."
-                }
-              },
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth не зчитує мітки розділів із файлів %@, тому ця книга не покаже %lld мітку розділу після збереження."
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth не зчитує мітки розділів із файлів %@, тому ця книга не покаже %lld мітки розділів після збереження."
-                }
-              }
-            }
-          }
-        },
-        "ur" : {
-          "variations" : {
-            "plural" : {
-              "one" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth %@ فائلوں سے باب مارکر واپس نہیں پڑھتا، اس لیے محفوظ ہونے کے بعد یہ کتاب اپنا باب مارکر درج نہیں کرے گی۔"
-                }
-              },
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth %@ فائلوں سے باب مارکر واپس نہیں پڑھتا، اس لیے محفوظ ہونے کے بعد یہ کتاب اپنے %lld باب مارکر درج نہیں کرے گی۔"
-                }
-              }
-            }
-          }
-        },
-        "vi" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth không đọc lại điểm đánh dấu chương từ các tệp %@, nên sách này sẽ không liệt kê %lld điểm đánh dấu chương sau khi lưu."
-                }
-              }
-            }
-          }
-        },
-        "zh-Hans" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth 不会从 %@ 文件读回章节标记，因此存储后此图书不会列出其 %lld 个章节标记。"
-                }
-              }
-            }
-          }
-        },
-        "zh-Hant" : {
-          "variations" : {
-            "plural" : {
-              "other" : {
-                "stringUnit" : {
-                  "state" : "machine_translated",
-                  "value" : "TextMouth 不會從 %@ 檔案讀回章節標記，因此儲存後，這本書不會列出它的 %lld 個章節標記。"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "audioEditor.chooseTrackExplanation" : {
       "comment" : "Explains the question about which track of a book to edit.",
       "extractionState" : "manual",
@@ -341409,6 +340905,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "已取消為章節命名。這本書保留其原有的章節名稱。"
+          }
+        }
+      }
+    },
+    "importProgress.chapterNamingLeftTheScreen" : {
+      "comment" : "VoiceOver announcement on the iPhone as an import ends whose naming of a talking book's chapters from its audio stopped because TextMouth left the screen (the phone was locked, or another app was opened): the book was imported with the chapter names its own book gives.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "توقفت تسمية الفصول عندما غادر TextMouth الشاشة. يحتفظ الكتاب بأسماء فصوله الخاصة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth স্ক্রিন থেকে সরে যাওয়ায় অধ্যায়ের নাম দেওয়া থেমে গেছে। বইটি নিজের অধ্যায়ের নামই রাখছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Benennen der Kapitel wurde beendet, als TextMouth den Bildschirm verließ. Das Buch behält seine eigenen Kapitelnamen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Naming the chapters stopped when TextMouth left the screen. The book keeps its own chapter names."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La asignación de nombres a los capítulos se detuvo cuando TextMouth salió de la pantalla. El libro conserva sus propios nombres de capítulo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "با خارج شدن TextMouth از صفحهٔ نمایش، نام‌گذاری فصل‌ها متوقف شد. کتاب نام‌های فصل خودش را نگه می‌دارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’attribution des noms de chapitres s’est arrêtée quand TextMouth a quitté l’écran. Le livre garde ses propres noms de chapitres."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מתן השמות לפרקים נעצר כש-TextMouth יצא מהמסך. הספר שומר על שמות הפרקים שלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth के स्क्रीन से हटने पर अध्यायों के नाम रखना रुक गया। पुस्तक अपने ही अध्याय-नाम रखती है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pemberian nama bab berhenti saat TextMouth meninggalkan layar. Buku tetap memakai nama babnya sendiri."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’assegnazione dei nomi ai capitoli si è interrotta quando TextMouth ha lasciato lo schermo. Il libro mantiene i nomi dei capitoli che aveva."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth が画面に表示されなくなったため、章の名前付けを中止しました。ブックは元の章名のままです。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 화면을 벗어나 챕터 이름 짓기가 중단되었습니다. 책은 원래의 챕터 이름을 유지합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het benoemen van de hoofdstukken is gestopt toen TextMouth van het scherm verdween. Het boek houdt zijn eigen hoofdstuknamen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nadawanie nazw rozdziałom zostało przerwane, gdy TextMouth zniknął z ekranu. Książka zachowuje własne nazwy rozdziałów."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A nomeação dos capítulos parou quando o TextMouth saiu da tela. O livro mantém os próprios nomes de capítulo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Присвоение названий главам прервано, когда TextMouth ушёл с экрана. В книге остаются её собственные названия глав."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Namngivningen av kapitlen stoppades när TextMouth lämnade skärmen. Boken behåller sina egna kapitelnamn."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "การตั้งชื่อบทหยุดลงเมื่อ TextMouth ออกจากหน้าจอ หนังสือใช้ชื่อบทเดิมของตัวเอง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ekrandan ayrıldığında bölümleri adlandırma durdu. Kitap kendi bölüm adlarını koruyor."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Надання назв розділам зупинено, коли TextMouth зник з екрана. Книга зберігає власні назви розділів."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کے اسکرین سے ہٹنے پر ابواب کے نام رکھنا رک گیا۔ کتاب اپنے ہی ابواب کے نام رکھتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Việc đặt tên chương đã dừng khi TextMouth rời khỏi màn hình. Sách giữ nguyên tên chương của nó."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 离开屏幕时，章节命名已停止。这本书保留其自带的章节名称。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 離開螢幕時，章節命名已停止。這本書保留其原有的章節名稱。"
           }
         }
       }

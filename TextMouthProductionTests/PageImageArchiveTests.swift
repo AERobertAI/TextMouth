@@ -2,6 +2,7 @@ import XCTest
 import ZIPFoundation
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Comic book archives (FMT34): the pictures of a ZIP named .cbz, in the
@@ -198,6 +199,29 @@ final class PageImageArchiveTests: XCTestCase {
         XCTAssertEqual(atTheLimit.pageCount, 4)
         XCTAssertEqual(atTheLimit.comicInfo?.title, "Top")
         XCTAssertEqual(PageImageWording.maximumPages, 2_000)
+    }
+
+    /// FU48: Cancel stops the listing of an archive's entries. A hostile
+    /// archive can hold any number of entries that are no pictures, which the
+    /// cap on pictures does not count, so the listing looks at whether the
+    /// import was cancelled every so many entries. Here the import is
+    /// cancelled before the archive of 2,100 notes and one picture is opened,
+    /// and nothing else in its reading looks, so the check is what stops it;
+    /// the same archive reads whole outside a cancelled import.
+    func testCancelStopsTheListingOfAnArchivesEntries() throws {
+        let page = try PageImageFixtures.plainPage()
+        let notes = (0..<2_100).map { TestZIPEntry("notes/\($0).txt", Data([0])) }
+        let url = try PageImageFixtures.comicArchive(notes + [TestZIPEntry("page1.png", page)], for: self)
+        XCTAssertEqual(try PageImageArchive(url: url).pageCount, 1, "outside an import")
+
+        let cancellation = ImportCancellation()
+        try ImportCancellation.$current.withValue(ImportCancellation()) {
+            XCTAssertEqual(try PageImageArchive(url: url).pageCount, 1, "an import that is not cancelled")
+        }
+        cancellation.cancel()
+        XCTAssertThrowsError(try ImportCancellation.$current.withValue(cancellation) { try PageImageArchive(url: url) }) { error in
+            XCTAssertEqual(error as? ImportCancelled, ImportCancelled())
+        }
     }
 
     // MARK: - Reading the Pages

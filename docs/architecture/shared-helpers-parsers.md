@@ -157,6 +157,9 @@ KFXParser and MOBIParser.preparedBook (Parsers/KFXParser.swift, Parsers/MOBIPars
 KF8Book and the guard (Parsers/KF8Book.swift, Parsers/KF8Layout.swift): a KF8 book's sections reach SwiftSoup only through HTMLToMarkdownConverter.convert, which calls MarkupGuard.parse, so the guard settles the nesting, declaration, and size inputs of a KF8 part as it does a MOBI 6 section's.
 KF8Book and KF8Layout call no SwiftSoup parse of their own, which the policy test that holds each parse to the big stack needs.
 KF8 also ends in MOBIParser.preparedBook, where a section that continues the chapter before it (Section.continuesPrevious) is joined to it.
+The ASCII words KF8Book looks for in a document's bytes (kindle:pos:, kindle:flow:, <svg, calibre_pb_, </p, <title, </title, href, src, type, and id) are static byte arrays made once, which attribute(_:in:tag:) and find(_:in:from:) take as bytes (R30).
+MOBIMarkup compares a comment's opening, <!--, with a static commentOpen, byte for byte.
+An SVG flow's source is found by "svg" anywhere after its number, in any letter case, by a byte search: find(_:in:from:)'s rule that a name ends after the word would refuse "svg+xml".
 
 ## ByteSearch and String.forEachCharacter
 <!-- id: bytesearch-foreachcharacter; keys: memchr, containsUTF8Byte, containsByte, splitAtLineFeeds, white space count, import speed-up, Character stepping; src: TextMouth/Parsers/ByteSearch.swift, TextMouth/Parsers/DocumentContent.swift, TextMouth/Parsers/TextFileDecoder.swift, TextMouth/Parsers/TextEncodingGuesser.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthProductionTests/ByteSearchTests.swift, TextMouthModuleTests/ImportSpeedUpPinTests.swift -->
@@ -170,6 +173,14 @@ Callers: the text decoders' ESC (0x1B) and carriage return (0x0D) tests, the pla
 An ASCII byte followed by another ASCII byte, or by the end, is a whole Character and is judged alone; CR LF is stepped as one; any other Character is read whole from its first byte.
 The word count of a book's text and the RTF heading census use it, and both give the count the Character split gives.
 `ByteSearchTests` and `ImportSpeedUpPinTests` compare each with the plain expression on random texts, and on the edge cases by name.
+
+## BigEndianBytes and FileHandle.exactBytes
+<!-- id: bigendianbytes-exactbytes; keys: big-endian, byte order, chunk walk, box walk, seek and read, hand-walked readers; src: TextMouth/Parsers/BigEndianBytes.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/FLACCueSheetReader.swift, TextMouth/Parsers/CAFMarkerReader.swift -->
+
+`FileHandle.exactBytes(at:count:)` (Parsers/BigEndianBytes.swift) reads exactly the bytes asked for at an offset, or gives nil, and `BigEndianBytes.uint16(_:at:)`, `uint32(_:at:)`, and `uint64(_:at:)` read a big-endian whole number out of them.
+The readers that walk a file's own boxes or chunks on a FileHandle share both: NeroChapterReader (MPEG-4 boxes), FLACCueSheetReader (FLAC metadata blocks), and CAFMarkerReader (CAF chunks).
+Each checks the bounds before it reads a number, since `BigEndianBytes`, like an array index, traps on an offset past the bytes.
+FLACCueSheetReader keeps its own `littleEndian32` for a VORBIS_COMMENT block, whose numbers are little-endian.
 
 ## PlainTextLines
 <!-- id: plaintextlines; keys: newlines, trimming, line split, plain text import, CharacterSet.newlines; src: TextMouth/Parsers/PlainTextLines.swift, TextMouth/Parsers/PlainTextParser.swift, TextMouthModuleTests/PlainTextLinesTests.swift -->

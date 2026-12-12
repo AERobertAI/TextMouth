@@ -1786,8 +1786,17 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// (`AudioMarkerList`, FMT17), which audio editors and Broadcast Wave
     /// recorders write; the last two with the sound before their first
     /// place titled as the book is, and none when they make one chapter
-    /// (`FileChapterReaders.placedChapters`).
+    /// (`FileChapterReaders.placedChapters`). A CAF file's markers
+    /// (`CAFMarkerReader`, DR29) are read the same way before AVFoundation
+    /// is asked, since it never opens a CAF here.
     static func extractChapters(from url: URL) async -> [(title: String, startTime: TimeInterval, duration: TimeInterval)] {
+        // A CAF file's markers are read from its own bytes, as the import
+        // converts every CAF and AVFoundation never opens one here (DR29);
+        // the sound before the first is titled by the file's name, as no tag
+        // is read.
+        if let listed = await FileChapterReaders.bookChapters(ofCAF: url, leadingTitle: {
+            AudioBookParser.bookTitle(metadataTitle: nil, of: url)
+        }) { return listed }
         // An Ogg file never reaches AVFoundation's probing (see `metadataAsset`).
         guard let asset = metadataAsset(for: url) else { return [] }
         do {
