@@ -3,6 +3,9 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
+The iPhone has no Edit Text yet.
+The Mac's way, opening the text in another app and reading it back when you save, has no simple equal on iOS, so the iPhone needs an editor of TextMouth's own, which is not built yet.
+
 ## Opening a book's text in your editor
 <!-- id: book-text-opening-editor; keys: Edit Text in Default Editor, Edit Text With…, TextEdit, Continue and Cancel, context menu; src: TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Platform/macOS/Services/PackageFileEditing.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift -->
 

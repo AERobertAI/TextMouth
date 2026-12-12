@@ -27,6 +27,8 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - Cancel, or Escape, closes the sheet and does nothing.
 - A button is dimmed when you have set its action to work only in reader windows, which you can for Open Book…, New from Text…, and New Recording…, under Works in in the Shortcuts tab of Settings.
   Its hint then ends "Not available in this window."
+- On the iPhone, the Library's Add to Library button opens a sheet of Open Book…, Import Folder…, New Recording…, Add Feed…, and Add from URL…, which ends with "Transcribing audio is only on the Mac for now."
+  New from Text… is not built for the iPhone yet.
 
 ## Open Book… and Finder
 <!-- id: open-book-finder; keys: Open With, document types, Info.plist, LSHandlerRank, default app, Pentax raw; src: TextMouth/Resources/Info.plist, TextMouth/Services/FileImportService.swift, TextMouth/App/MenuCommands.swift -->

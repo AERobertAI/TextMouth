@@ -172,6 +172,7 @@ The import checks:
   A mistake changes nothing: VoiceOver says "Manifest not updated" and the mistake, in the import's words, and the book keeps its headings until you save again.
   A good manifest rearranges the book, and VoiceOver says "Manifest updated", or says it when you come back to TextMouth.
 - Your place, bookmarks, and skipped headings stay on their tracks, at the same time into each; titles and group headings change only the headings.
+- The iPhone has no Edit Manifest yet, for the reason it has no Edit Text (see [Editing a book's text](editing-book-text.md)).
 - A book open in a reader shows its new headings at once.
   One that is playing plays on without a break, then goes on to the next track in the new order.
 - The manifest's title and author are the book's: an edited manifest's become the book's, and a title or author you change in Book Info is written into the manifest at once.
