@@ -92,7 +92,9 @@ It fails on any difference that its `knownDifferences` does not list with the re
 
 A check times a table again while its fastest times are too slow, so with the real clock a stall of the machine can add a timing.
 A test that counts the helper's runs therefore scripts the tool's clock (`Tool.clock`, which times runs only; the watchdog keeps its own) or stills it, as `testTheCheckNeverReadsAPrintOnlyTableBack` does.
-`testAStallInOneTimingNeverRefusesAFastTable` stalls the print in one timing and the reading back in the next, and expects the table usable after those two, with one `BRAILLE_MAC_TABLE_TIMED_AGAIN` line, and `testATableTooSlowIsRefusedAndMeasuredAgain` expects `speedTimings` timings at each check.
+`testAStallInOneTimingNeverRefusesAFastTable` stalls the print in one timing and the reading back in the next, and expects the table usable after those two, with one `BRAILLE_MAC_TABLE_TIMED_AGAIN` line.
+`testATableTooSlowIsRefusedAndMeasuredAgain` expects `speedTimings` timings at each check, and that line before each after the first.
+Both read only the log lines written during the check.
 `BrailleEmphasisRoundTripTests.testAMacTableLiblouisCannotReadBackWritesNoEmphasis` binds verdicts of its own, so every run of it times the Norwegian table afresh rather than reading a kept verdict.
 
 `MacBrailleTableCheckTests` reads the memory of the braille helper it checks a table with.

@@ -155,7 +155,7 @@ This Mac's braille tables, in the Braille tab and in Export's braille options, a
 - The check: TextMouth checks a Mac table the first time it is chosen in a session, off the main thread, so nothing waits; the pop-ups show the table chosen until the check ends.
   TextMouth's braille helper loads the table, translates a sample of letters, digits, and typographic punctuation to braille and back, and measures its memory and speed.
   A table is refused when it does not load, when it needs more than 64 MB of memory, or when it translates more slowly than 50 KB a second (20 seconds for each MB), and a table that does not state that it is six-dot is refused when its braille for the sample holds eight-dot cells.
-  A table measured as too slow is measured again, up to three times in all, and its fastest times count, so a moment when the Mac is busy does not refuse it; a table truly too slow takes those three measurements to be refused.
+  A table measured as too slow is measured again, up to three times in all, and its fastest times count, so a moment when the Mac is busy does not refuse it; a table truly too slow is refused after the third, or at once when one run passes the braille helper's time limit.
   A table that passes runs with limits made for it (see [Where TextMouth keeps your library](helper-programs.md)).
   TextMouth also checks a Mac table before its first use at an import or an export, so a table named in config.json, or one a macOS update changed or removed, is refused by name.
   TextMouth keeps a verdict until it quits, except a "too slow" refusal and a check that could not run, which the next choice or import measures again.
