@@ -228,18 +228,19 @@ final class PhoneImportCopyTests: XCTestCase {
         let outcome = try XCTUnwrap(waitForOutcome(of: run))
 
         guard case .copied(let copies) = outcome, copies.count == 3 else { return XCTFail("Not copied: \(outcome)") }
+        let (bookCopy, pageCopy, secondPageCopy) = (copies[0], copies[1], copies[2])
         XCTAssertEqual(copies.map(\.lastPathComponent), ["Harbour.azw3", "Harbour.apnx", "Harbour.apnx"])
-        let bookFolder = copies[0].deletingLastPathComponent().path
-        XCTAssertEqual(copies[1].deletingLastPathComponent().path, bookFolder, "The first page file is beside the book")
-        XCTAssertNotEqual(copies[2].deletingLastPathComponent().path, bookFolder, "The second has a folder of its own")
+        let bookFolder = bookCopy.deletingLastPathComponent().path
+        XCTAssertEqual(pageCopy.deletingLastPathComponent().path, bookFolder, "The first page file is beside the book")
+        XCTAssertNotEqual(secondPageCopy.deletingLastPathComponent().path, bookFolder, "The second has a folder of its own")
         // The names as the disk keeps them: a disk that ignores case lists each as it was written.
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: bookFolder).sorted(), ["Harbour.apnx", "Harbour.azw3"])
-        XCTAssertEqual(try Data(contentsOf: copies[1]), Data("first".utf8))
-        XCTAssertEqual(try Data(contentsOf: copies[2]), Data("second".utf8))
+        XCTAssertEqual(try Data(contentsOf: pageCopy), Data("first".utf8))
+        XCTAssertEqual(try Data(contentsOf: secondPageCopy), Data("second".utf8))
         // The book's import finds the first beside the book and keeps it, so it is no book of its
         // own; the second stays an item of its own, refused as a page file picked alone is.
-        XCTAssertEqual(KindlePageFile.companion(of: copies[0])?.path, copies[1].path)
-        XCTAssertEqual(KindlePageFile.droppingPageFilesChosenWithTheirBooks(copies), [copies[0], copies[2]])
+        XCTAssertEqual(KindlePageFile.companion(of: bookCopy)?.path, pageCopy.path)
+        XCTAssertEqual(KindlePageFile.droppingPageFilesChosenWithTheirBooks(copies), [bookCopy, secondPageCopy])
     }
 
     /// Without room for twice the size, nothing is copied.
