@@ -125,11 +125,11 @@ enum ChapterNamingFixtures {
         "a.wav@18": [TranscriptFixtures.sentence("Chapter four.", from: 0, to: 1200)]
     ]
 
-    /// A talking book's manifest of one section for each of `titles`, as
-    /// the DAISY converter makes one: six seconds each in one file, "a.wav",
-    /// whose first two seconds speak its name (its name clip). The file is
-    /// never written: the stand-in transcriber opens none.
-    static func manifest(titles: [String] = titles) throws -> AudioManifest {
+    /// The book's manifest, one section for each of `titles`, as the DAISY
+    /// converter makes one: six seconds each in one file, "a.wav", whose
+    /// first two seconds speak its name (its name clip). The file is never
+    /// written: the stand-in transcriber opens none.
+    static func manifest() throws -> AudioManifest {
         let segments = try titles.enumerated().map { number, title in
             let start = Double(number * 6)
             let nameClip = AudioClip(file: "a.wav", startTime: start, endTime: start + 2)
