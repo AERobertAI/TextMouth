@@ -3,8 +3,9 @@ import XCTest
 @testable import TextMouthBase
 
 /// `FormattedTextFollowPolicy` (FR78): the sentence and the word painted,
-/// their cache, the window of a long chapter, and when the view may scroll,
-/// move its window, or change chapter. Plain rules: no web view, no reader.
+/// their cache, the window of a long chapter, when the view may scroll,
+/// move its window, or change chapter, and when the spoken paragraph is
+/// marked as the current one. Plain rules: no web view, no reader.
 final class FormattedTextFollowTests: XCTestCase {
     private typealias Policy = FormattedTextFollowPolicy
 
@@ -176,6 +177,20 @@ final class FormattedTextFollowTests: XCTestCase {
         XCTAssertEqual(
             Policy.playStart(settingIsOn: true, focusIsInView: true, focusedBlock: 7..<9, shownChapter: 0, spoken: nil), 7
         )
+    }
+
+    /// The paragraph speech is in is marked as the current one only while
+    /// the book rests: paused or stopped, and not held by Where Am I?, whose
+    /// end plays it on (B58). While it plays, the mark never changes, so the
+    /// iPhone's VoiceOver has no "Current location" to say.
+    func testTheSpokenParagraphIsMarkedOnlyWhileTheBookRests() {
+        XCTAssertTrue(Policy.marksSpokenBlock(isPaused: true, willPlayOn: false), "a paused book's paragraph is not marked")
+        XCTAssertFalse(Policy.marksSpokenBlock(isPaused: false, willPlayOn: false), "marked while the book plays")
+        XCTAssertFalse(
+            Policy.marksSpokenBlock(isPaused: true, willPlayOn: true),
+            "marked while Where Am I? holds the book it paused, which plays on as the announcement ends"
+        )
+        XCTAssertFalse(Policy.marksSpokenBlock(isPaused: false, willPlayOn: true))
     }
 
     /// Move VoiceOver to the spoken paragraph is off until it is set, reads
