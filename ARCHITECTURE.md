@@ -50,6 +50,7 @@ Each entry names a kind of state, then its owner, who may write it, how others o
   - [Voices](docs/architecture/state/voices.md)
 - [The formatted Book content](docs/architecture/formatted-text.md): the web page, its map, and focus.
   - [Web links and a text of its own](docs/architecture/formatted-text-links.md)
+  - [A book's own document](docs/architecture/formatted-text-own.md)
 - [Timers and statistics](docs/architecture/state/timers-and-statistics.md)
 - [Windows](docs/architecture/state/windows.md)
   - [Windows: sheets, search, Speak Info](docs/architecture/state/windows-sheets.md)

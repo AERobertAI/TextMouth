@@ -166,15 +166,17 @@ package struct KindlePageFile: Equatable, Sendable {
     }
 
     /// How the item named `name` pairs a page file with its Kindle book: its name without the
-    /// extension, in lowercase, and whether it is the page file (by its extension) or the book
-    /// (named as a MOBI book is, `BookFormat.mobi`); nil for any other item. A page file and a
-    /// book with one `stem` belong together.
+    /// extension, case-folded as a disk that ignores case compares names
+    /// (`CompanionFiles.caseFolded(_:)`), and whether it is the page file (by its extension) or
+    /// the book (named as a MOBI book is, `BookFormat.mobi`); nil for any other item. A page file
+    /// and a book with one `stem` belong together, as they would on a Mac's disk.
     package static func pairing(ofItemNamed name: String) -> (stem: String, isPageFile: Bool)? {
-        let url = URL(fileURLWithPath: name)
+        // A name, not a path: `isDirectory` spares a look at the disk for a folder of that name.
+        let url = URL(fileURLWithPath: name, isDirectory: false)
         let ending = url.pathExtension.lowercased()
         let isPageFile = ending == fileExtension
         guard isPageFile || BookFormat.mobi.fileExtensions.contains(ending) else { return nil }
-        return (url.deletingPathExtension().lastPathComponent.lowercased(), isPageFile)
+        return (CompanionFiles.caseFolded(url.deletingPathExtension().lastPathComponent), isPageFile)
     }
 
     // MARK: Pages in the Reading Text

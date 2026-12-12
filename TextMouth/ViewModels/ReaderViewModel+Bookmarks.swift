@@ -411,6 +411,9 @@ extension ReaderViewModel {
     /// Go Back (the Navigate menu's): return to the position saved before the
     /// last jump, or say there is none.
     func goBack() {
+        // A link of the formatted text that moved only the view comes
+        // first: it is the latest jump (FR78's phase 5).
+        if returnToFormattedLink() { return }
         if hasSavedPosition {
             returnToSavedPosition()
         } else {
@@ -431,6 +434,12 @@ extension ReaderViewModel {
 
     /// Save current position so the user can return to it after browsing headings/bookmarks
     func savePositionForReturn() {
+        // This jump is now the latest: a link's return point before it is
+        // forgotten, and Go Back returns speech, as it always has.
+        if hasFormattedLinkReturn {
+            hasFormattedLinkReturn = false
+            formattedText?.forgetLinkReturn()
+        }
         savedChapterIndex = currentChapterIndex
         savedCharacterOffset = currentCharacterOffset
         hasSavedPosition = true
@@ -449,11 +458,23 @@ extension ReaderViewModel {
 
     /// Return to the position saved before the last heading/bookmark navigation
     func returnToSavedPosition() {
+        if returnToFormattedLink() { return }
         guard hasSavedPosition else { return }
         hasSavedPosition = false
         navigateTo(chapterIndex: savedChapterIndex, characterOffset: savedCharacterOffset)
         // Translators: VoiceOver announcement after the Return command moved the book back to where it was before the last jump to a heading, bookmark, or search result.
         announceToVoiceOver(InterfaceText.line("readerViewModel.returnToSavedPosition", "Returned to previous position"))
+    }
+
+    /// Go Back after a link of the formatted text that moved only the
+    /// view: brings the view and VoiceOver back to the link, which
+    /// VoiceOver then reads, and moves no speech. False when the latest
+    /// jump was no such link, or the formatted text has gone since (the
+    /// text was switched to Plain Text or hidden), which forgets it.
+    private func returnToFormattedLink() -> Bool {
+        guard hasFormattedLinkReturn else { return false }
+        hasFormattedLinkReturn = false
+        return formattedText?.returnToLink() == true
     }
 
     // MARK: - Metadata Editing

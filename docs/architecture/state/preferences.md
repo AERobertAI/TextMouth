@@ -15,11 +15,13 @@ The preferences store.
   Each preference has one owner that reads and writes it:
   - SettingsViewModel: the Voice, Playback, and Miscellaneous settings, through properties backed by @AppStorage.
     It also keeps how a device's readers show a book's text, under bookContentMode (BookContentMode.preference, FR78), which stays out of config.json ([The formatted Book content](../formatted-text.md)).
-    The three settings of how the formatted text follows the speech (FR78), and the question a web link asks (phase 4), are properties of it too:
+    The three settings of how the formatted text follows the speech (FR78), the question a web link asks (phase 4), and Use the book's style (phase 5) are properties of it too:
     - highlightsEachWord (on) and playsFromVoiceOverPlace (off) are @AppStorage, in config.json through AppConfig.highlightsEachWord and playsFromVoiceOverPlace, so they are portable;
     - movesVoiceOverToSpokenParagraph (off) is a @Published property written to the store as bookContentMode is (FormattedTextFollowPolicy.movesVoiceOverPreference), is in Portability.localStoreKeys, and is no config.json field;
     - on the iPhone it reads the old phoneFollowInBraille key until it is written, since it took Follow in Braille's place;
     - asksBeforeOpeningWebLinks (on) is @AppStorage under the key FormattedTextLinkPolicy.asksFirstKey, in config.json through AppConfig.asksBeforeOpeningWebLinks, so it is portable; nothing is published, since a link reads it as it is pressed, and the feed sheets read the preference directly.
+    - usesBookStyle (on) is @AppStorage under the key FormattedTextLinkPolicy.usesBookStyleKey, in config.json through AppConfig.usesBookStyle, so it is portable.
+      A change reaches an open reader as the view model's change, which loads a book's own document again (`FormattedTextCoordinator.settingsChanged`).
   - SoundEffectService: whether sounds play, their volume, and each event's sound.
   - TextSubstitutionService: whether the substitution rules apply, and the repeated-symbol style, threshold, and symbol set (repeatedSymbolStyle, repeatedSymbolThreshold, and repeatedSymbolSet), which that switch does not affect.
     It also owns the rules, kept in substitutions.json.

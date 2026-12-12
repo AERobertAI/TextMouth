@@ -45,14 +45,15 @@ Which settings it carries, by Settings tab:
 Voice: selectedVoiceID, wordsPerMinute (50 to 650), pitchMultiplier (0.5 to 2), and selectedLanguage.
 
 ### Playback settings
-<!-- id: playback-settings; keys: skipForwardUnit, rewindSmartMode, endOfBookBehavior, nextBookWindow, sleepFadeOutDuration, showsPageInReader, asksBeforeOpeningWebLinks; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/NextBookWindow.swift -->
+<!-- id: playback-settings; keys: skipForwardUnit, rewindSmartMode, endOfBookBehavior, nextBookWindow, sleepFadeOutDuration, showsPageInReader, asksBeforeOpeningWebLinks, usesBookStyle; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Models/NextBookWindow.swift -->
 
 Playback: skipForwardUnit, skipBackwardUnit, shiftSkipForwardUnit, shiftSkipBackwardUnit, rewindOnResumeUnit, rewindSmartMode, rewindSmartThreshold, punctuationPauseLevel, autoPlayOnNavigate, endOfBookBehavior,
 
 - nextBookWindow ("This Window", the default, or "A New Window", the choice's name as Settings shows it, like endOfBookBehavior; see [Settings](settings.md)),
 - sleepFadeOutDuration, sleepTimerAutoClose, playbackNavigationUnitControlMode, showBookmarkInPlaybackControls, showSpeedInPlaybackControls, showExportInReaderToolbar, includeSpeedWithTimes, showsPageInReader,
 - saysPageInWhereAmI (the Pages group's two checkboxes, true by default; see [Settings](settings.md)),
-- highlightsEachWord (true by default), playsFromVoiceOverPlace (false by default), and asksBeforeOpeningWebLinks (true by default), the Formatted Text group's Highlight each word, Play from VoiceOver's place, and Ask before opening web links.
+- highlightsEachWord (true by default), playsFromVoiceOverPlace (false by default), asksBeforeOpeningWebLinks (true by default), and usesBookStyle (true by default).
+  They are the Formatted Text group's Highlight each word, Play from VoiceOver's place, Ask before opening web links, and Use the book's style.
   See [Formatted text: following the speech](settings.md#formatted-text-following-the-speech).
   The iPhone's Settings has them under Reading, and config.json holds them for both.
 

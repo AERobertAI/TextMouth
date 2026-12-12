@@ -328,6 +328,9 @@ final class ConfigService: ObservableObject {
         /// description, asks before it opens the browser or the mail app
         /// (Ask before opening web links, FR78).
         var asksBeforeOpeningWebLinks: Bool?
+        /// Whether formatted text shows a book's own document in the
+        /// book's own style (Use the book's style, FR78).
+        var usesBookStyle: Bool?
         /// Whether sound effects play.
         var soundEffectsEnabled: Bool?
         /// How loud sound effects play, from 0 to 1, written to the
@@ -585,6 +588,7 @@ final class ConfigService: ObservableObject {
             highlightsEachWord = fields.optionalFlag(.highlightsEachWord)
             playsFromVoiceOverPlace = fields.optionalFlag(.playsFromVoiceOverPlace)
             asksBeforeOpeningWebLinks = fields.optionalFlag(.asksBeforeOpeningWebLinks)
+            usesBookStyle = fields.optionalFlag(.usesBookStyle)
             soundEffectsEnabled = fields.optionalFlag(.soundEffectsEnabled)
             soundEffectsVolume = fields.optionalNumber(.soundEffectsVolume, rule: SettingsPolicy.soundEffectsVolume)
             soundEffectAssignments = fields.entries(
@@ -709,7 +713,7 @@ final class ConfigService: ObservableObject {
                     "playbackNavigationUnitControlMode", "showBookmarkInPlaybackControls",
                     "showSpeedInPlaybackControls", "showExportInReaderToolbar", "includeSpeedWithTimes",
                     "showsPageInReader", "saysPageInWhereAmI", "highlightsEachWord", "playsFromVoiceOverPlace",
-                    "asksBeforeOpeningWebLinks",
+                    "asksBeforeOpeningWebLinks", "usesBookStyle",
                 ])
                 // Shortcuts: the record of the ones the user edited (FR12),
                 // which the file lists with every other action's defaults,
