@@ -88,7 +88,8 @@ final class ZIP64SizeTests: XCTestCase {
         let copy = FileManager.default.temporaryDirectory.appendingPathComponent("ZIP64SizeTests-\(UUID().uuidString).xhtml")
         defer { try? FileManager.default.removeItem(at: copy) }
         XCTAssertThrowsError(try provider.copyFile(at: member, to: copy)) { error in
-            XCTAssertEqual(error.localizedDescription, ArchiveEntryOverflow.pastLimit(path: member, limit: ArchiveEntryLimits.standard.text).errorDescription)
+            // The sentence of a damaged file of a book, as a read of it gives.
+            XCTAssertEqual(error.localizedDescription, DAISYParserError.malformedXML(file: member, reason: reason).localizedDescription)
         }
         XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), "the refused copy left a file")
         XCTAssertEqual(try provider.readFile(at: other), Data(count: 10), "the file beside it still reads")
