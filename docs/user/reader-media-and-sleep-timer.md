@@ -64,7 +64,7 @@ So a save never takes the AirPods from the app or the book you were listening to
 <!-- id: reader-windows-sleep-timer; keys: sleep timer sheet, Stop At, presets, minutes, SleepTimerService, SleepTimerView; src: TextMouth/Services/SleepTimerService.swift, TextMouth/Views/Reader/SleepTimerView.swift, TextMouth/Models/SleepTimerDuration.swift -->
 
 The sleep timer runs for a set number of minutes, a preset or typed, or stops at a place in the book: its sheet's Stop At section sets one that stops at the end of the heading, or at the end of the book, for text books and audiobooks alike.
-On the iPhone it is in Book Actions, and shaking the iPhone restarts it (see [The reader on the iPhone](reader-on-iphone.md#book-actions-and-the-sleep-timer)).
+On the iPhone it is in Book Actions, and shaking the iPhone within a minute after a timer ends by itself starts it again (see [The reader on the iPhone](reader-on-iphone.md#book-actions-and-the-sleep-timer)).
 Headings are one concept for any book: where the next heading of any level begins, as Next Heading finds it, or the book ends, in a text book of any format or an audiobook, whose chapters, tracks, and chapter markers are its headings.
 
 ### End of heading

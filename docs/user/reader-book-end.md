@@ -148,10 +148,9 @@ A backward skip after the end replays the end (see [A book that rests finished a
 Go to Percent with 100 lands just short of the end, so Play then plays the last moment and ends the book again.
 
 ## The Reading List
-<!-- id: reader-windows-reading-list; keys: Next in Reading List, Previous in Reading List, Remove books when finished, ReadingListReaderWording, read from the list; src: TextMouth/ViewModels/ReaderViewModel+ReadingList.swift, TextMouth/Models/ReadingListReaderWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift -->
+<!-- id: reader-windows-reading-list; keys: Next in Reading List, Previous in Reading List, Remove books when finished, ReadingListReaderWording, read from the list; src: TextMouth/ViewModels/ReaderViewModel+ReadingList.swift, TextMouth/Models/ReadingListReaderWording.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift; status: incomplete; issues: FR88 -->
 
 A book you open from the Reading List, by its row, its Open item, or Return, is read from the list.
-The iPhone has no Next in Reading List or Previous in Reading List yet.
 Its window is titled "Reading List: Moby-Dick by Herman Melville" in place of "Book: Moby-Dick by Herman Melville", the line under its title says where it stands, as in "Reading list, book 3 of 12", and the full Where Am I? adds the same words.
 When it ends, the list's When a book ends decides what follows, in place of the book's own end-of-book setting:
 
@@ -171,13 +170,14 @@ A book opened any other way, from another category, Continue Listening, or Finde
 A book taken off the list while it is open, or removed from the library, goes back to its own end-of-book setting, and putting it back on the list doesn't change that until you open it from the Reading List again.
 With the list's Remove books when finished checked, a book that ends and goes on to the next book leaves the list once its window has gone on to that book, so the next book still opens as above.
 A book that ends at Stop, or at the end of the list, stays on the list while its window rests on it, and the window still follows the list for a rewind, Play at the end, and Next in Reading List; it leaves the list when that window opens another book or closes, and then reads as any book.
+On the iPhone, a book opened from the Reading List is not read from the list yet: it ends as its own End of Book setting says, and there is no Next in Reading List or Previous in Reading List.
 
 ## Next in Folder and Previous in Folder
-<!-- id: reader-next-folder-previous-folder; keys: Next in Folder, Previous in Folder, folder navigation, Navigation shortcuts, next item of a feed; src: TextMouth/ViewModels/ReaderViewModel+FolderNavigation.swift, TextMouth/Models/FolderNavigationWording.swift, TextMouth/Models/FolderNavigationHistory.swift -->
+<!-- id: reader-next-folder-previous-folder; keys: Next in Folder, Previous in Folder, folder navigation, Navigation shortcuts, next item of a feed; src: TextMouth/ViewModels/ReaderViewModel+FolderNavigation.swift, TextMouth/Models/FolderNavigationWording.swift, TextMouth/Models/FolderNavigationHistory.swift; status: incomplete; issues: FR88 -->
 
 Navigate menu, Next in Folder and Previous in Folder go to the next or the previous item of this book's folder or feed, in any reader window, however the book was opened.
-The iPhone has neither yet, though its End of Book choice Continue to Next Book goes on to the next book as on the Mac.
 They have no keys until you give them some in the Shortcuts tab of Settings, under Navigation, and the Navigate menu offers them in a reader window alone.
+The iPhone has neither yet, though its End of Book choice Continue to Next Book goes on to the next book as on the Mac.
 
 - Which item: Next goes the way the end of the book would go on, so up in a feed or a folder whose When a book ends plays the one above, and down in every other case, when the end would stop included; Previous goes the other way.
   The item is the one the end of a book would go on to that way: the next book in the folder's order as its list shows it, or, for a feed, the next item of its list, newest first, with an item you moved into the library passed over.
