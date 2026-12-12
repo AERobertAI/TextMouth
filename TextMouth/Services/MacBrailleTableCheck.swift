@@ -19,7 +19,9 @@ import TextMouthParsers
 /// braille at 7.6 seconds a megabyte (review R1). So before a Mac table is
 /// used, the helper loads it (its "check" mode), translates `timingLines`
 /// lines of `sample` with it, and reads their braille back, each run
-/// measured by the watchdog; the table is used only when all succeed, the
+/// measured by the watchdog (a table found too slow is timed again, up to
+/// `speedTimings` times, each run counting its fastest time, since a stall
+/// of the Mac only ever adds time); the table is used only when all succeed, the
 /// sample's cells are six-dot (`writesSixDotsOnly(_:)`) for a table that
 /// gives no dots line, and its needs stay under the ceilings
 /// (`memoryCeilingBytes`, `secondsPerMBCeiling`). Its runs then get limits
@@ -52,8 +54,10 @@ enum MacBrailleTableCheck {
         /// It translates more slowly than `secondsPerMBCeiling` either way,
         /// or a run of its check passed the helper's time limit (review R1).
         /// It rests on a fraction of a second of timed work, which a stall
-        /// of the Mac could make, so it is not kept for the session: the
-        /// next choice or import measures again (review F8).
+        /// of the Mac could make, so the check times a table found too slow
+        /// again before refusing it (`speedTimings`, Q59), and the refusal
+        /// is not kept for the session: the next choice or import measures
+        /// again (review F8).
         case tooSlow
         /// The check could not be made, for the reason `why` gives in words
         /// (review R7): the helper is missing, failed, or was stopped, or no
@@ -316,13 +320,101 @@ enum MacBrailleTableCheck {
         return verdict
     }
 
-    /// The verdict of `table`'s three measured runs, made with `measure`.
+    /// How many times at most the check times a table before it refuses it
+    /// as too slow (Q59). A stall of the Mac (a process slow to start, a
+    /// thread kept waiting) only ever adds time to a run, and a run of the
+    /// timing sample (17,640 bytes) taking 0.35 seconds more than the load
+    /// is too slow: a stall that long refused this Mac's uncontracted
+    /// Norwegian table on GitHub's runner, whose whole test, the check and
+    /// four translations, took 0.36 seconds there on its next try (train
+    /// 1207-0721). So a table found too
+    /// slow is timed again, and each kind of run counts its fastest time
+    /// (`Timing.fastest(with:)`): only a stall in every timing can refuse a
+    /// fast table, while a slow table is slow in each and is still refused.
+    /// The ceilings themselves are unchanged.
+    static let speedTimings = 3
+
+    /// The verdict of `table`'s measured runs, made with `measure`: one
+    /// timing (`timing(of:workingIn:measure:)`), and another, up to
+    /// `speedTimings` in all, while the fastest times so far find the table
+    /// too slow.
     /// - Throws: the translator's failures and cancellations, unchanged.
     private static func measuredVerdict(
         of table: BrailleTable,
         workingIn folder: URL,
         measure: BrailleTranslator.RunMeasure
     ) throws -> Verdict {
+        // The fastest time of each kind of run over the timings so far.
+        var best: Timing?
+        var verdict = Verdict.refused(.tooSlow)
+        var timings = 0
+        while verdict == .refused(.tooSlow), timings < speedTimings {
+            guard let next = try timing(of: table, workingIn: folder, measure: measure) else { return .refused(.writesEightDots) }
+            let fastest = best?.fastest(with: next) ?? next
+            best = fastest
+            timings += 1
+            verdict = self.verdict(for: fastest.needs(peakResidentBytes: measure.peakResidentBytes), timedSeconds: fastest.timedSeconds)
+        }
+        return verdict
+    }
+
+    /// The times of one timing of a table: how long each of its three
+    /// measured runs took, start to end, in seconds, with the print the
+    /// timed runs translated and the braille they made of it.
+    struct Timing: Equatable {
+        /// The run that only loads the table.
+        var loadSeconds: TimeInterval
+        /// The run that prints the sample in braille.
+        var forwardSeconds: TimeInterval
+        /// The run that reads the braille back; 0 for a table that writes
+        /// braille only, which is never read back (FR40).
+        var backSeconds: TimeInterval
+        /// The print the forward run translated.
+        var print: [String]
+        /// The braille the forward run made of it, which the back run read.
+        var cells: [String]
+
+        /// The longest a timed run took beyond loading.
+        var timedSeconds: TimeInterval {
+            max(forwardSeconds, backSeconds) - loadSeconds
+        }
+
+        /// The needs these times show, the most resident memory a run held
+        /// being `peakResidentBytes`.
+        func needs(peakResidentBytes: Int64) -> TableNeeds {
+            TableNeeds(
+                loadSeconds: loadSeconds,
+                forwardSecondsPerMB: MacBrailleTableCheck.secondsPerMB(forwardSeconds - loadSeconds, input: print),
+                backSecondsPerMB: MacBrailleTableCheck.secondsPerMB(backSeconds - loadSeconds, input: cells),
+                peakResidentBytes: peakResidentBytes
+            )
+        }
+
+        /// This timing with each run's time the faster of its own and
+        /// `other`'s: a stall only ever adds time to a run, so a run's
+        /// fastest time is the nearest to the table's own. Each kind of run
+        /// is taken on its own, so a stall that slowed one timing's load does
+        /// not make its slow print look fast.
+        func fastest(with other: Timing) -> Timing {
+            var best = self
+            best.loadSeconds = min(loadSeconds, other.loadSeconds)
+            best.forwardSeconds = min(forwardSeconds, other.forwardSeconds)
+            best.backSeconds = min(backSeconds, other.backSeconds)
+            return best
+        }
+    }
+
+    /// One timing of `table`, made with `measure`: loading it, printing
+    /// `timingLines` lines of `sample` in braille, and reading their braille
+    /// back. Nil when the printed sample holds an eight-dot cell and the
+    /// table's metadata gives no `dots` line, which refuses it before its
+    /// braille is read back.
+    /// - Throws: the translator's failures and cancellations, unchanged.
+    private static func timing(
+        of table: BrailleTable,
+        workingIn folder: URL,
+        measure: BrailleTranslator.RunMeasure
+    ) throws -> Timing? {
         try BrailleTranslator.check(table: table.id, workingIn: folder, measure: measure)
         let loadSeconds = measure.lastRunSeconds
         let print = Array(repeating: sample, count: timingLines)
@@ -330,7 +422,7 @@ enum MacBrailleTableCheck {
             print, table: table.id, direction: .printToBraille, workingIn: folder, checksMacTable: false, measure: measure
         )
         let forwardSeconds = measure.lastRunSeconds
-        guard table.declaresSixDots || cells.allSatisfy(writesSixDotsOnly) else { return .refused(.writesEightDots) }
+        guard table.declaresSixDots || cells.allSatisfy(writesSixDotsOnly) else { return nil }
         // A table that writes braille only is never read back (FR40): its check measures the way it is used.
         var backSeconds: TimeInterval = 0
         if !table.isPrintOnly {
@@ -339,13 +431,7 @@ enum MacBrailleTableCheck {
             )
             backSeconds = measure.lastRunSeconds
         }
-        let needs = TableNeeds(
-            loadSeconds: loadSeconds,
-            forwardSecondsPerMB: secondsPerMB(forwardSeconds - loadSeconds, input: print),
-            backSecondsPerMB: secondsPerMB(backSeconds - loadSeconds, input: cells),
-            peakResidentBytes: measure.peakResidentBytes
-        )
-        return verdict(for: needs, timedSeconds: max(forwardSeconds, backSeconds) - loadSeconds)
+        return Timing(loadSeconds: loadSeconds, forwardSeconds: forwardSeconds, backSeconds: backSeconds, print: print, cells: cells)
     }
 
     /// The seconds for each MB of `input`, as the helper reads it (each text

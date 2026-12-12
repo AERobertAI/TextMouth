@@ -301,16 +301,30 @@ final class MacBrailleTableCheckTests: XCTestCase {
         assertWorkFolderEmpty()
     }
 
+    /// The clock readings of one timing of a check by a scripted clock,
+    /// from `start` seconds on: each run reads the clock as it starts and as
+    /// it ends, the load taking a hundredth of a second, the print `print`
+    /// seconds, and the reading back `back`.
+    private func timingReadings(from start: TimeInterval, print: TimeInterval, back: TimeInterval) -> [TimeInterval] {
+        [start, start + 0.01, start + 1, start + 1 + print, start + 2, start + 2 + back]
+    }
+
     /// A table slower than the ceiling is refused, and not kept for the
     /// session: by a scripted clock (review F8), loading takes a hundredth of
-    /// a second and reading half a kilobyte of braille back a whole second,
-    /// whatever the Mac's load. The next import checks it again.
+    /// a second and reading half a kilobyte of braille back a whole second
+    /// in every timing, whatever the Mac's load. Each check times it
+    /// `speedTimings` times before refusing it (Q59), and the next import
+    /// checks it again.
     func testATableTooSlowIsRefusedAndMeasuredAgain() throws {
         let table = try anyOfferedMacTable()
-        // Each run reads the clock as it starts and as it ends: the load,
-        // the print, and the reading back, then the same again.
-        let times = OSAllocatedUnfairLock(initialState: [0, 0.01, 1, 1.02, 2, 3, 10, 10.01, 11, 11.02, 12, 13])
-        var tool = echoing("\u{2801}")
+        // Two checks, each of `speedTimings` slow timings.
+        let checks = 2
+        let timings = (0..<checks * MacBrailleTableCheck.speedTimings).flatMap { index in
+            timingReadings(from: Double(index) * 10, print: 0.02, back: 1)
+        }
+        let times = OSAllocatedUnfairLock(initialState: timings)
+        let modes = OSAllocatedUnfairLock<[String]>(initialState: [])
+        var tool = echoing("\u{2801}", modes: modes)
         tool.clock = RunningClock(countingWhole: { times.withLock { $0.isEmpty ? 0 : $0.removeFirst() } })
         let verdicts = MacBrailleTableCheck.Verdicts()
         try MacBrailleTableCheck.$verdicts.withValue(verdicts) {
@@ -320,7 +334,49 @@ final class MacBrailleTableCheckTests: XCTestCase {
             }
         }
         XCTAssertNil(verdicts.verdict(for: table), "a table found too slow was kept for the session")
+        let oneTiming = ["check", "forward", "back"]
+        XCTAssertEqual(modes.withLock { $0 }, Array(repeating: oneTiming, count: checks * MacBrailleTableCheck.speedTimings).flatMap { $0 })
+        XCTAssertEqual(times.withLock { $0 }, [], "a run did not read the scripted clock as it started and as it ended")
         assertWorkFolderEmpty()
+    }
+
+    /// A stall in one timing never refuses a fast table (Q59). By a scripted
+    /// clock, the first timing's print takes a whole second, as a stall of
+    /// GitHub's runner made the Norwegian table's on December 7 (train
+    /// 1207-0721), and the second timing's reading back does, while every
+    /// other run takes a hundredth of a second or two. Each kind of run's
+    /// fastest time is fast, so the table is usable after the second
+    /// timing, and no third is made. Without the fix the first timing alone
+    /// refused it.
+    func testAStallInOneTimingNeverRefusesAFastTable() throws {
+        let table = try anyOfferedMacTable()
+        let times = OSAllocatedUnfairLock(
+            initialState: timingReadings(from: 0, print: 1, back: 0.02) + timingReadings(from: 10, print: 0.02, back: 1)
+        )
+        let modes = OSAllocatedUnfairLock<[String]>(initialState: [])
+        var tool = echoing("\u{2801}", modes: modes)
+        tool.clock = RunningClock(countingWhole: { times.withLock { $0.isEmpty ? 0 : $0.removeFirst() } })
+        try isolated(tool: tool) {
+            let verdict = try MacBrailleTableCheck.check(table, workingIn: work)
+            XCTAssertTrue(verdict.isUsable, "\(verdict)")
+        }
+        XCTAssertEqual(modes.withLock { $0 }, ["check", "forward", "back", "check", "forward", "back"])
+        XCTAssertEqual(times.withLock { $0 }, [], "a run did not read the scripted clock as it started and as it ended")
+        assertWorkFolderEmpty()
+    }
+
+    /// The fastest of two timings keeps each kind of run's own fastest time
+    /// (Q59), so a stall that slowed one timing's load never makes that
+    /// timing's slow print look fast.
+    func testTheFastestTimingKeepsEachRunsFastestTime() {
+        let print = ["a"]
+        let cells = ["\u{2801}"]
+        let stalledPrint = MacBrailleTableCheck.Timing(loadSeconds: 0.01, forwardSeconds: 1, backSeconds: 0.02, print: print, cells: cells)
+        let stalledLoad = MacBrailleTableCheck.Timing(loadSeconds: 0.9, forwardSeconds: 1, backSeconds: 0.03, print: print, cells: cells)
+        let fastest = stalledPrint.fastest(with: stalledLoad)
+        XCTAssertEqual(fastest, MacBrailleTableCheck.Timing(loadSeconds: 0.01, forwardSeconds: 1, backSeconds: 0.02, print: print, cells: cells))
+        XCTAssertEqual(fastest.timedSeconds, 0.99, accuracy: 1e-9, "the stalled load hid the slow print")
+        XCTAssertEqual(stalledLoad.fastest(with: stalledPrint), fastest)
     }
 
     /// A measured run of a helper that ends at once is still read once (Q15):
