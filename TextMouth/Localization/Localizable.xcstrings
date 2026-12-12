@@ -569665,6 +569665,42 @@
         }
       }
     },
+    "phoneSettings.speechModelDownloadHint" : {
+      "comment" : "VoiceOver hint of the button in iPhone Settings that downloads a language's speech model. iOS is Apple's system name; keep it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Downloads the speech model from Apple, kept and shared by iOS. Nothing else is downloaded, and the book's audio never leaves this iPhone."
+          }
+        }
+      }
+    },
+    "phoneSettings.speechModelFooter" : {
+      "comment" : "The caption at the end of the Transcription section in iPhone Settings. A talking book is an audiobook whose chapters are numbered placeholders such as \"Section 3\"; Download is the name of a button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language. Nothing downloads until you press Download."
+          }
+        }
+      }
+    },
+    "phoneSettings.speechModelUnavailable" : {
+      "comment" : "Line of the Transcription section in iPhone Settings when this iPhone cannot run the speech model that names a talking book's chapters.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This iPhone can't run the speech model that transcription uses."
+          }
+        }
+      }
+    },
     "phoneSettings.statisticsSection" : {
       "comment" : "Heading of the iPhone Settings section that holds the row for Reading Statistics.",
       "extractionState" : "manual",
@@ -569973,6 +570009,18 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "文字書的導覽單位"
+          }
+        }
+      }
+    },
+    "phoneSettings.transcriptionLanguageHint" : {
+      "comment" : "Hint of the Transcription language row in iPhone Settings, which opens the list of languages. \"needs download\" is the status word a language shows when its speech model is not on this iPhone; Download is the name of a button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sets the language of the speech model. A language marked needs download downloads only when you press Download."
           }
         }
       }

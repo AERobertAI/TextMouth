@@ -83,6 +83,29 @@ enum PhoneSettingsWording {
         InterfaceText.line("phoneSettings.hideSkipButtonsHint", "Adjusting Play makes the same moves.")
     }
 
+    // MARK: Transcription
+
+    /// What the Transcription language row does, spoken after its label and value. Nothing downloads from the row itself.
+    static var transcriptionLanguageHint: String {
+        // Translators: Hint of the Transcription language row in iPhone Settings, which opens the list of languages. "needs download" is the status word a language shows when its speech model is not on this iPhone; Download is the name of a button.
+        InterfaceText.line("phoneSettings.transcriptionLanguageHint", "Sets the language of the speech model. A language marked needs download downloads only when you press Download.")
+    }
+    /// What the Download button does, in the words of the Mac's (`TranscriptionWording.downloadHint`) for an iPhone.
+    static var speechModelDownloadHint: String {
+        // Translators: VoiceOver hint of the button in iPhone Settings that downloads a language's speech model. iOS is Apple's system name; keep it.
+        InterfaceText.line("phoneSettings.speechModelDownloadHint", "Downloads the speech model from Apple, kept and shared by iOS. Nothing else is downloaded, and the book's audio never leaves this iPhone.")
+    }
+    /// The sentence under the Transcription section: what the model is for, and that nothing downloads by itself.
+    static var speechModelFooter: String {
+        // Translators: The caption at the end of the Transcription section in iPhone Settings. A talking book is an audiobook whose chapters are numbered placeholders such as "Section 3"; Download is the name of a button.
+        InterfaceText.line("phoneSettings.speechModelFooter", "TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language. Nothing downloads until you press Download.")
+    }
+    /// Why the Transcription section cannot offer a model, on an iPhone that cannot run the recognizer.
+    static var speechModelUnavailable: String {
+        // Translators: Line of the Transcription section in iPhone Settings when this iPhone cannot run the speech model that names a talking book's chapters.
+        InterfaceText.line("phoneSettings.speechModelUnavailable", "This iPhone can't run the speech model that transcription uses.")
+    }
+
     // MARK: Statistics and About
 
     /// The section holding Reading Statistics.
