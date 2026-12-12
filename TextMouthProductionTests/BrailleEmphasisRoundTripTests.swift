@@ -393,11 +393,16 @@ final class BrailleEmphasisRoundTripTests: XCTestCase {
     #if os(macOS)
     /// One of this Mac's tables liblouis cannot read back, uncontracted
     /// Norwegian, writes no emphasis either, and every word comes back. Skips
-    /// on a Mac that does not offer it.
+    /// on a Mac that does not offer it. The table is checked with verdicts of
+    /// the test's own, as a session's first export checks it, so every run
+    /// of the test times the table (`MacBrailleTableCheck`): a stall on
+    /// GitHub's runner once had the check refuse it (Q59).
     func testAMacTableLiblouisCannotReadBackWritesNoEmphasis() throws {
         try XCTSkipIf(BrailleTableCatalog.table(withID: norwegian) == nil,
                       "This Mac does not offer its uncontracted Norwegian table (\(BrailleTableCatalog.macTablesFolder.path))")
-        try assertWritesNoEmphasis(norwegian)
+        try MacBrailleTableCheck.$verdicts.withValue(MacBrailleTableCheck.Verdicts()) {
+            try assertWritesNoEmphasis(norwegian)
+        }
     }
     #endif
 }

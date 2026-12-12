@@ -123,6 +123,7 @@ When the helper fails by itself, because it is missing, could not start, ended w
 Neither line holds any text of a book.
 The debug log also records BRAILLE_MAC_TABLE_REFUSED when the check of one of this Mac's tables refuses it, with the table's name, as "mac:" and its file name, and the reason in the refusal's words (see [Settings](settings-braille.md)).
 A check that could not run is not logged so, and the line holds no text of a book.
+Before the check measures a table again because it seemed too slow, the debug log records BRAILLE_MAC_TABLE_TIMED_AGAIN, with the table's name and how many milliseconds loading it, translating print to braille, and, for a table that reads braille, reading it back took.
 The debug log records BRAILLE_TABLES_UNAVAILABLE when a braille table cannot be unpacked from the app's pack, with the file's name and why, once for each cause, and never a folder or a book's text.
 Cancel in the import overlay stops it at once.
 The iPhone can start no program, so it runs the same translation, liblouis 3.39.0, inside the app, one call at a time on a thread of its own.

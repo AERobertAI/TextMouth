@@ -70,6 +70,7 @@ Any other status (7 is an input without the protocol's header), a failure to sta
 Both are import events, and neither holds any book text.
 Failure.uncheckedTable is a Mac table whose check could not be made, not kept, so the next use checks again, and Failure.changedTable is in [The version](imports-braille.md); each has its sentence in errorDescription.
 A check that refuses a table logs BRAILLE_MAC_TABLE_REFUSED, an import event beside those, with the stored value and the reason.
+A check about to time a table again logs BRAILLE_MAC_TABLE_TIMED_AGAIN first, with the stored value, the timings made, and the fastest runs' times in whole milliseconds.
 A bundled table that cannot be unpacked is Failure.unknownTable, and the unpacker logs BRAILLE_TABLES_UNAVAILABLE once for each cause (see [Braille table pack](braille-table-pack.md#the-unpacker)).
 
 ### The helper's three modes
@@ -202,12 +203,16 @@ It runs when BrailleTablePickers takes a choice (verdictOffTheMainThread, in a T
   - loading the table,
   - printing timingLines (120) lines of sample, which holds capitals, lowercase letters, digits, and punctuation, typographic punctuation included, and
   - reading the braille back, which a table that only writes braille (isPrintOnly) skips, so its check measures the way it is used.
+- Timing again: while the fastest times so far are over the speed ceiling, the three runs are made again, up to speedTimings (3) timings, and each kind of run counts its fastest time (Timing.fastest(with:)).
+  A stall of the Mac only ever adds time to a run, so a fast table is refused only when a stall slows every timing, while a table truly too slow is slow in each and is still refused.
+  A table whose first timing is fast costs nothing more; one too slow costs two more timings at every check, since that refusal is not kept.
+  Each timing made again is logged first (BRAILLE_MAC_TABLE_TIMED_AGAIN), so a stall the check rode out is never silent.
 - Refusal:
   - gone (the catalog no longer offers it),
   - doesNotLoad (status 2),
   - writesEightDots (only for a table with no dots line, when the sample's cells are not all six-dot),
   - needsTooMuchMemory (over memoryCeilingBytes, 64 MB), and
-  - tooSlow (over secondsPerMBCeiling, 20 seconds for each MB either way, judged by rate only when a timed run takes at least minimumTimedSeconds, 0.25 seconds, and a run the watchdog stops for its time is too slow as well).
+  - tooSlow (over secondsPerMBCeiling, 20 seconds for each MB either way, judged by rate only when a timed run takes at least minimumTimedSeconds, 0.25 seconds, and a run the watchdog stops for its time is too slow as well, at once, since another timing would wait out the limit again).
   A refusal can also be couldNotCheck(why:), a check that could not be made.
   Its reason is the words of each, and BrailleSettingsWording.refusal(ofTableNamed:because:) makes the sentence the pop-ups announce.
 - Limits: a usable table's TableNeeds raise the limits of its runs to at least twice the memory and four times the time its check measured, and never lower one.
