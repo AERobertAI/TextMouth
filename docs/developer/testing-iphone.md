@@ -233,51 +233,11 @@ The second run's result bundle, `ios-ui-rerun.xcresult`, is not uploaded: the wo
 
   It would have found the unterminated string of run 42947183810 in seconds.
   `make typecheck-ios` does not cover these files, nor `TextMouthiOSTests`: it builds the app's sources alone.
-- `make typecheck-ios-tests` compiles `TextMouthiOSTests` for iOS, with the Mac test files it shares (see Mac tests the iPhone shares, below), and the interface bundle `TextMouthiOSUITests`, so the `swiftc` step above is not needed when it runs.
+- `make typecheck-ios-tests` compiles `TextMouthiOSTests` for iOS, with the Mac test files it shares (see [Mac tests the iPhone shares](testing-iphone-shared.md)), and the interface bundle `TextMouthiOSUITests`, so the `swiftc` step above is not needed when it runs.
 - So, apart from those two targets and that command, a compile error in a test file is found only by a build that builds the tests.
   - For `TextMouthProductionTests`, `make typecheck-tests` finds it before a train does, and the build train finds it otherwise.
   - For `TextMouthiOSTests` and `TextMouthiOSUITests`, `make typecheck-ios-tests` does.
 - After changing a test file, run `make typecheck-tests` before requesting a train for it.
   Do not take a clean `make typecheck-mac` or `make typecheck-ios` as a sign that its tests compile.
 
-## Mac tests the iPhone shares
-<!-- id: mac-tests-iphone-shares; keys: shared test files, fence, os(macOS), census, RunLoopWaiting, typecheck-ios-tests, typecheck-tests-census, unit bundle; src: project.yml, Makefile, Scripts/ios/typecheck.py, Scripts/agents/ios_ui_tests.py, Scripts/agents/tests/test_run_ios_ui_tests.py, TextMouthProductionTests/RunLoopWaiting.swift, TextMouthProductionTests/ToneMeasurement.swift, TextMouthProductionTests/ToneWriting.swift, TextMouthProductionTests/AudioPitchTapReading.swift, TextMouthProductionTests/AudioTestFixtures.swift, TextMouthProductionTests/BrailleFileCodeTests.swift, TextMouthProductionTests/SoftHyphenEffectTests.swift, TextMouthProductionTests/LeadingArticlesSortTests.swift, TextMouthProductionTests/TextEncodingCatalogTests.swift, TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouthProductionTests/FolderDuplicateRepairTests.swift, TextMouthProductionTests/PhoneLaunchRequestTests.swift, TextMouthProductionTests/LanguagePackTests.swift, TextMouthProductionTests/SpeechRenderCompletenessTests.swift, TextMouthProductionTests/RealSpeechTestSupport.swift -->
-
-A Mac test file the iPhone can run is listed by path in the `sources` of `TextMouthiOSTests` in `project.yml`, so one file serves both bundles and the Mac suite compiles and runs the same classes.
-Its helpers are listed beside it (`DOCXTestPackages`, `CollectionTestSupport`, `ImportDecisionTestSupport`, `LibraryIndexTestSupport`, `ImportRefusalTestSupport`, `DamagedFileTestSupport`, `RunLoopWaiting.swift`, `ToneMeasurement.swift`, `ToneWriting.swift`, and `AudioPitchTapReading.swift`).
-`RunLoopWaiting.swift` (`spinMainRunLoop(for:)`, `eventually(within:_:)`), `ToneMeasurement.swift` (`zeroCrossings`, `toneFrequency`, `peak`, `[checked:]`), and `ToneWriting.swift` (tones as WAVE files) are split out of `AudioTestFixtures`, which imports AVFoundation and so cannot be shared.
-A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py` fails on one, and has a break test with a shared file that plays; [Speech render completeness tests](testing-goldens.md#speech-render-completeness-tests), which only write speech, are shared.
-
-- **A fence** is `#if os(macOS)` around a test the iPhone really differs on, so the Mac still runs it.
-  Eight tests are fenced, in `LeadingArticlesSortTests`, `TextEncodingCatalogTests`, `EPUBStructureFailureTests`, `FolderDuplicateRepairTests`, and `PhoneLaunchRequestTests`.
-  Each difference and its reason is under Where the iPhone differs in [The two apps and the platform folders](../architecture/platforms.md).
-  `BundledLicenseTests` and `UncheckedConcurrencyPolicyTests` (it scans the repository) are left Mac-only.
-- **The export classes** (FR31): the Mac's writer and walker tests are shared, so the iPhone shows its writers make the Mac's files:
-  - `HTMLExportWriterTests`, `MarkdownExportWriterTests`, `RTFExportWriterTests`, and `EPUBExportWriterTests` with its navigation and round-trip classes;
-  - `ExportDocumentWalker*Tests`, `ExportDeepChapterWalkerTests`, `BrailleExportWriterTests`, and `BookExportDeliveryTests`, which runs the iPhone's coordinated copy on both;
-  - their helpers, `MarkdownMarkerSupport`, `WordsInOrderSupport`, `EPUBRoundTripSupport`, `DeepMarkdown`, and `StackProbe`;
-  - `PhoneExportFolderTests`, `PhoneExportMemoryCheckTests`, `PhoneExportOfferTests`, `PhoneExportQuestionTests`, and `PhoneExportSpeechTests` (the spoken audio rows, the bar, the card, the task's mirror, Share…) are shared too;
-  - the speech export's own suites and the session's tests (`SpeechExportDialogTests`) are Mac-only: their fakes make audio buffers, and the iPhone's unit bundle takes a file that names `AVAudio` or `AVSpeech` only when an allowance names it (above);
-  - the Mac-only parts of a shared class are fenced with `#if os(macOS)` (the RTF tests' textutil reads, the braille tests' Mac-table halves).
-  - Not shared, because they build a library with `makeIntegrationWorld`: `PhoneExportModelTests`, `BookExportServiceTests`, `BookExportConversionTests`, `BookExportConvertToTests`, and `BookExportNestingTests`.
-  - The iPhone's own: `PhoneExportSheetTests` (the real sheet hosted over a book, no export run), `PhoneBrailleExportOptionsTests`, and `PhoneExportPeakMemoryTests`.
-- **The peak-memory test** exports a large fixture through each writer and logs a `PHONE_EXPORT_PEAK writer=… fixture=… text=… peak=… factor=… figure=…` line for each, and one `writer=engine fixed=…` line for the braille engine's tables.
-  It runs only on GitHub's runner and fails past twice a writer's figure (see The memory check in [Exports on the iPhone](../architecture/state/exports-iphone.md)); read the lines in the run's log before raising a figure.
-- **`ExportUITests`** (4 tests, on GitHub): the sheet's order and audit, with the spoken audio rows read and audited; the Library row's Export…; Convert to, an export, and Share…; and the largest text size, with the braille choices opened while the Braille code row is scrolled away.
-  The system's folder picker can't be driven, so the one test that writes launches with `TEXTMOUTH_EXPORT_TO`, an absolute path the sheet uses as its folder.
-  The variable is read in Debug builds alone (`#if DEBUG`), as `TEXTMOUTH_UI_TEST` is.
-- **The FFmpeg classes** (the helper's protocol and hostile-file ones too), `InProcessEngineTests`, and `RunningClockTests` are shared, so each shows that the iPhone makes the Mac's streams, books, and sentences.
-- **The interface text:** `InterfaceTextShippedPackTests` is shared, so GitHub checks that the iPhone app's pack gives the catalog's text and that the app ships no table of Apple's ([what the apps ship](localization.md#what-the-apps-ship)).
-- **The own readers:** `OwnAudioImportTests` and `OwnAudioSampleSupport` are shared, and name no audio framework, which the iPhone bundle forbids.
-  The reads that need one (`AVAudioFile`, afinfo) are in `OwnAudioConvertedFileSupport.swift`, Mac-only, so the iPhone checks a converted file's length with `AudioMediaProbe`, within 1 ms of its frames over its rate; the Mac also checks its codec, depth, and samples.
-  `OwnAudioMemoryWatchTests` script the floor.
-  `FFmpegInAppTests` is the iPhone's own (see [FFmpeg in the iPhone app](testing-formats.md#ffmpeg-in-the-iphone-app)).
-- **The type-checks:** `make typecheck-ios-tests` compiles the unit bundle and its shared files for iOS, and takes the lock itself.
-  Run it with `make typecheck-tests` before a train request that changes a shared test file.
-  `make typecheck-tests-census` is the slow count of which Mac tests compile for the iPhone, written to `census.md` under `build/typecheck/results/`.
-  At its last run, 190 of 816 test classes compiled and named no sound, 552 could with work, and 74 had 5 or more errors of their own.
-  The main reasons are a file that does not compile (mostly Mac view and window helpers), AppKit, sound, and a Mac-only type (`NSWindow`, `Process`).
-- **On GitHub,** a request naming the phone area runs both iPhone bundles.
-  A class only the iPhone has can be named alone; a shared class stays in the request's `classes` for the Mac and is added to the iPhone's, so it runs on both.
-- **The planner** counts a unit test as 0.05 seconds (`SECONDS_PER_TEST` in `Scripts/agents/ios_ui_tests.py`) and an interface test as 25, from a run in which about 1,979 unit tests took 71 seconds, so a shared class is dealt out by its size and not as one second.
-
+The Mac test files the iPhone's unit bundle shares, their fences, the census, and the planner are in [Mac tests the iPhone shares](testing-iphone-shared.md).
