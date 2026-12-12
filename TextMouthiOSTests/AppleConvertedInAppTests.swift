@@ -105,7 +105,7 @@ final class AppleConvertedInAppTests: XCTestCase {
                 do {
                     let conversion = try await ImportAudioConverter.convert(source, using: tool, keepingChapters: true)
                     if case .failure(let problem) = await AudioMediaProbe.duration(of: conversion.converted) {
-                        problems.append("\(label): converted to a file that does not play (\(problem))")
+                        problems.append("\(label): converted to a file no reader opens: \(problem)")
                     }
                     try FileManager.default.removeItem(at: conversion.converted)
                 } catch {
