@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthSearch
 
 /// `PhoneAppModel`: the phone's settings at every launch, the navigation path
 /// and the reader's screen, and the life cycle's wiring, over a private world.
@@ -41,6 +42,95 @@ final class PhoneAppModelTests: XCTestCase {
 
         model.path = []
         XCTAssertTrue(reader.hasClosed, "Leaving the screen did not reach the session")
+    }
+
+    /// A result of Search Library (DR01) opens its book in the session and
+    /// pushes the reader's screen over the search's; the reader, once its
+    /// book has loaded, is at the match, with the place it opened at kept
+    /// for Go Back; and Back to the results leaves the book open at the
+    /// match, since the listener chose that place.
+    func testASearchResultOpensTheBookAtItsMatchOverTheSearchScreen() throws {
+        let parts = try makeParts("PhoneModelSearchResult")
+        let epub = try makeSandboxDirectory("PhoneModelSearchResult Source").appendingPathComponent("Lock Keeper.epub")
+        let bodies = [
+            "<p>The sluice stayed shut all morning.</p>",
+            "<p>By noon the barge waited at the upper gate. The windlass turned slowly.</p>",
+        ]
+        let chapters = bodies.enumerated().map { IntegrationEPUBChapter(fileName: "ch0\($0.offset + 1).xhtml", body: $0.element) }
+        try IntegrationEPUB.write(
+            title: "Lock Keeper",
+            chapters: chapters,
+            contents: chapters.indices.map { IntegrationTOCEntry(label: "Chapter \($0 + 1)", target: "ch0\($0 + 1).xhtml") },
+            to: epub
+        )
+        let book = try parts.world.importBook(from: epub)
+        parts.world.settings.autoPlayOnNavigate = false
+        let model = makeModel(parts)
+        model.path = [.librarySearch]
+
+        // The match as a search lists it: found in the text a reader shows.
+        let probe = parts.world.openReader(for: book)
+        waitForReaderToLoad(probe)
+        let corpus = try XCTUnwrap(probe.searchCorpus)
+        probe.close()
+        guard case let .matches(found, _) = try BookSearchEngine.search(
+            query: "windlass", options: TextSearchOptions(), in: corpus, limit: 10, isCancelled: { false }
+        ), let match = found.first else {
+            return XCTFail("the fixture holds no windlass")
+        }
+        XCTAssertEqual(match.chapterIndex, 1, "the fixture's match is not in the second chapter")
+        let row = LibrarySearchMatchRow(book: LibrarySearchBook(book), match: match, ordinal: 0)
+
+        PhoneLibrarySearchOpener(app: model).open(row, query: "windlass", options: TextSearchOptions())
+
+        XCTAssertEqual(model.path, [.librarySearch, .reader], "the reader was not pushed over Search Library")
+        let reader = try XCTUnwrap(parts.session.reader)
+        XCTAssertEqual(reader.book.id, book.id)
+        waitForReaderToLoad(reader)
+        XCTAssertEqual(reader.currentChapterIndex, match.chapterIndex, "chapter of the cursor")
+        XCTAssertEqual(reader.currentCharacterOffset, match.characterOffset, "offset of the cursor")
+        XCTAssertTrue(reader.hasSavedPosition, "the place before the move was not saved for Go Back")
+        XCTAssertFalse(LibrarySearchJumpRequests.shared.hasRequest(for: book.id), "the request was not used up")
+
+        model.path = PhoneRoute.leavingReader(model.path)
+        XCTAssertEqual(model.path, [.librarySearch])
+        XCTAssertFalse(reader.hasClosed, "Back to the results closed the book as one opened by mistake")
+    }
+
+    /// A book that left the library since the search opens nothing: no
+    /// reader's screen, and no request left waiting for it.
+    func testASearchResultOfABookThatLeftOpensNothing() throws {
+        let parts = try makeParts("PhoneModelSearchGone")
+        let model = makeModel(parts)
+        model.path = [.librarySearch]
+        let gone = LibrarySearchBook(
+            id: UUID(), title: "Gone", author: "",
+            contentURL: URL(fileURLWithPath: "/nonexistent/PhoneAppModelTests/content.md"), packageURL: nil, isAudiobook: false
+        )
+        let match = BookSearchResult(
+            chapterIndex: 0, characterOffset: 4, matchedText: "weir", contextSnippet: "the weir below", globalOffset: 4
+        )
+
+        PhoneLibrarySearchOpener(app: model).open(
+            LibrarySearchMatchRow(book: gone, match: match, ordinal: 0), query: "weir", options: TextSearchOptions()
+        )
+
+        XCTAssertEqual(model.path, [.librarySearch])
+        XCTAssertNil(parts.session.reader)
+        XCTAssertFalse(LibrarySearchJumpRequests.shared.hasRequest(for: gone.id), "a request waits for a book that is gone")
+    }
+
+    /// The app keeps one Search Library model, so the query, the options,
+    /// and the results are there again after a book, and after Back and
+    /// return; it starts with nothing typed.
+    func testTheAppKeepsOneSearchLibraryModel() throws {
+        let parts = try makeParts("PhoneModelSearchModel")
+        let model = makeModel(parts)
+
+        XCTAssertTrue(model.librarySearch === model.librarySearch)
+        XCTAssertEqual(model.librarySearch.status, .idle)
+        model.librarySearch.matchCase = true
+        XCTAssertTrue(model.librarySearch.matchCase, "the app made a second model")
     }
 
     /// The audio editor closes the reader of the book it opens on. When

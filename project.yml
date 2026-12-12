@@ -1700,6 +1700,7 @@ targets:
       - TextMouthProductionTests/LibraryLifecycleTests.swift
       - TextMouthProductionTests/LibraryMoveTransactionTests.swift
       - TextMouthProductionTests/LibrarySearchEngineTests.swift
+      - TextMouthProductionTests/LibrarySearchModelTests.swift
       - TextMouthProductionTests/LibrarySearchPrefilterTests.swift
       - TextMouthProductionTests/LibrarySearchSpecialsTests.swift
       - TextMouthProductionTests/LibrarySearchTextStoreTests.swift
@@ -1767,6 +1768,7 @@ targets:
       - TextMouthProductionTests/PhoneLibraryChoicesTests.swift
       - TextMouthProductionTests/PhoneLibraryOfferTests.swift
       - TextMouthProductionTests/PhoneLibraryRowsTests.swift
+      - TextMouthProductionTests/PhoneLibrarySearchTests.swift
       - TextMouthProductionTests/PhoneLibrarySectionsTests.swift
       - TextMouthProductionTests/PhoneLogExportTests.swift
       - TextMouthProductionTests/PhoneMemoryPolicyTests.swift

@@ -281,6 +281,70 @@ final class LibrarySearchModelTests: XCTestCase {
         return true
     }
 
+    // MARK: Showing and Leaving
+
+    /// The window or screen closing stops a search under way, which
+    /// publishes and announces nothing after it, and keeps what is typed;
+    /// opening it again runs the search, announced once (DR01: the Mac's
+    /// window and the iPhone's screen share this).
+    func testClosingTheScreenStopsTheSearchAndOpeningRunsItAgain() async throws {
+        let log = RunLog()
+        let announcements = AnnouncementLog()
+        let book = makeBook(1)
+        let started = DispatchSemaphore(value: 0)
+        let model = makeModel(BookList([book]), announcements) { query, options, books, limits, isCancelled, report in
+            log.record(query: query, options: options, books: books, limits: limits)
+            // The first search waits to be stopped; the second plays out.
+            guard log.calls.count == 1 else {
+                return playOut([makeResult(book, order: 0, kept: 2)], given: 1, report: report)
+            }
+            started.signal()
+            log.recordCancellation(waitOnSearchThread { isCancelled() })
+            return .cancelled
+        }
+        model.screenOpened()
+        model.query = "needle"
+        let didStart = await eventually { started.wait(timeout: .now()) == .success }
+        XCTAssertTrue(didStart, "the first search never started")
+
+        model.screenClosed()
+        XCTAssertTrue(model.searchWasCutOff)
+        XCTAssertNil(model.searchTask)
+        let wasStopped = await eventually { log.cancellations == [true] }
+        XCTAssertTrue(wasStopped, "closing did not stop the search: \(log.cancellations)")
+        XCTAssertEqual(announcements.messages, [], "a search spoke after its screen closed")
+        XCTAssertEqual(model.query, "needle")
+
+        model.screenOpened()
+        XCTAssertFalse(model.searchWasCutOff)
+        await model.searchTask?.value
+        XCTAssertEqual(log.queries, ["needle", "needle"])
+        XCTAssertEqual(model.sections.map(\.rows.count), [2])
+        XCTAssertEqual(announcements.messages, ["2 matches in 1 book"])
+    }
+
+    /// Closing with no search under way cuts nothing off: the results stay,
+    /// and opening again neither searches nor announces.
+    func testClosingTheScreenAfterASearchEndedKeepsItsResults() async {
+        let log = RunLog()
+        let announcements = AnnouncementLog()
+        let book = makeBook(1)
+        let model = makeModel(BookList([book]), announcements) { query, options, books, limits, _, report in
+            log.record(query: query, options: options, books: books, limits: limits)
+            return playOut([makeResult(book, order: 0, kept: 3)], given: 1, report: report)
+        }
+        await searchAndWait(model)
+
+        model.screenClosed()
+        XCTAssertFalse(model.searchWasCutOff)
+        model.screenOpened()
+
+        XCTAssertNil(model.searchTask, "opening searched again with nothing cut off")
+        XCTAssertEqual(log.queries, ["needle"])
+        XCTAssertEqual(model.sections.map(\.rows.count), [3])
+        XCTAssertEqual(announcements.messages, ["3 matches in 1 book"])
+    }
+
     // MARK: Debounce
 
     /// Steady typing runs one search, for the final text, and announces it
