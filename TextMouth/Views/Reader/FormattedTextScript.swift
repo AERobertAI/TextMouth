@@ -57,7 +57,13 @@ enum FormattedTextScript {
     [role=doc-pagebreak]{display:inline-block;margin:0 .4em;padding:0 .4em;border:1px solid GrayText;\
     border-radius:4px;font:-apple-system-footnote;color:GrayText;white-space:nowrap}\
     body>[role=doc-pagebreak]{display:block;width:max-content;margin:0 auto 1em}\
-    button{display:block;margin:0 auto 1em;padding:.4em 1em;font:inherit}\
+    button{display:block;margin:0 auto 1em;padding:.4em 1em;font:inherit}
+    """ + highlightRules // l10n: no (a style sheet)
+
+    /// The rules of the two highlights, the sentence being spoken and the
+    /// word, which the page TextMouth writes and a book's own document
+    /// share.
+    static let highlightRules = """
     ::highlight(tm-sentence){background-color:rgba(255,204,0,.28)}\
     ::highlight(tm-word){background-color:rgba(255,149,0,.55);text-decoration:underline;text-decoration-thickness:.15em}\
     @media (prefers-color-scheme:dark){\
@@ -68,6 +74,59 @@ enum FormattedTextScript {
     ::highlight(tm-word){background-color:rgba(255,149,0,.85);text-decoration-thickness:.2em}}
     """ // l10n: no (a style sheet)
 
+    /// TextMouth's style sheet for a book's own document (phase 5), which
+    /// the script adds after the book's own, so it has the last word.
+    ///
+    /// - An element that holds a word TextMouth speaks, which the book's
+    ///   style hides, is shown (`data-tm-shown`, set by the script): the
+    ///   book's style never hides what is being read aloud.
+    /// - The part of a document that belongs to other chapters is not
+    ///   shown (`data-tm-outside`).
+    /// - Nothing in the page takes typing or plays: form fields, sound,
+    ///   video, and frames are not shown.
+    /// - A picture is never wider than the view.
+    /// - With the book's style off (`usesBookStyle` false), the page is set
+    ///   as TextMouth's own page is: the system's font and colors.
+    static func ownStyleSheet(usesBookStyle: Bool) -> String {
+        let plain = """
+        :root{color-scheme:light dark}\
+        body{margin:0;padding:16px;font:-apple-system-body;line-height:1.5}\
+        table{border-collapse:collapse}\
+        th,td{border:1px solid GrayText;padding:.25em .5em;vertical-align:top}
+        """ // l10n: no (a style sheet)
+        let shared = """
+        html{-webkit-text-size-adjust:100%;touch-action:manipulation}\
+        body{overflow-wrap:break-word}\
+        img,svg{max-width:100%}\
+        img{height:auto}\
+        a{-webkit-touch-callout:none}\
+        [tabindex]:focus{outline:2px solid Highlight;outline-offset:2px}\
+        input,textarea,select,button,audio,video,iframe,object,embed{display:none!important}\
+        [data-tm-shown]{display:revert!important;visibility:visible!important;opacity:1!important}\
+        [data-tm-outside]{display:none!important}
+        """ // l10n: no (a style sheet)
+        return shared + (usesBookStyle ? "" : plain) + highlightRules
+    }
+
+    /// The id of the style element that keeps a book's own document out of
+    /// sight until its words are lined up (`waitSource`).
+    static let waitID = "tm-wait" // l10n: no (an element id)
+
+    /// A second script, run as a book's own document starts to load: it
+    /// keeps the document out of sight, and so out of VoiceOver's reach,
+    /// until `setupAligned` has lined its words up and named its pictures.
+    /// A page TextMouth wrote (any address outside `/own/`) is left alone.
+    static let waitSource = #"""
+    (function () {
+      'use strict';
+      if (location.pathname.indexOf('/own/') !== 0 || !document.documentElement) { return; }
+      const style = document.createElementNS('http://www.w3.org/1999/xhtml', 'style');
+      style.id = 'tm-wait';
+      style.textContent = 'html{visibility:hidden!important}';
+      document.documentElement.appendChild(style);
+    })();
+    """# // l10n: no (a script)
+
     /// The id of the Previous part button, which stands before the blocks
     /// of a window that does not begin its chapter.
     static let previousPartID = "tm-previous-part" // l10n: no (an element id)
@@ -76,8 +135,8 @@ enum FormattedTextScript {
     /// window that does not end its chapter.
     static let nextPartID = "tm-next-part" // l10n: no (an element id)
 
-    /// The script. The app calls five functions of `textmouth` in the
-    /// script's world, and the script posts seven kinds of message.
+    /// The script. The app calls nine functions of `textmouth` in the
+    /// script's world, and the script posts eight kinds of message.
     ///
     /// Functions:
     /// - `setup(map)`: pairs the writer's map (each block's start and length
@@ -101,6 +160,30 @@ enum FormattedTextScript {
     ///   (always none), and the count of document changes other than
     ///   `aria-current`'s; with `full`, each block's tag and text too.
     ///
+    /// Functions for a book's own document (phase 5):
+    /// - `prepare(options)`: readies the document before its words are
+    ///   lined up. With `options.style` false it takes the book's style
+    ///   out (style elements, style sheet links, `style` attributes). It
+    ///   adds TextMouth's style sheet (`options.css`) last, names the web
+    ///   area (`options.name`), gives every picture a name (its own
+    ///   description, or `options.picture`), and has a footnote's link say
+    ///   what it is (`options.footnote`, with `%@` for the link's text).
+    ///   It answers `{texts, blocks, links}`: each text node that holds a
+    ///   letter or a digit, the number of the block element holding each,
+    ///   and how many links the page has.
+    /// - `setupAligned(words, map, length, trims)`: takes the alignment
+    ///   (`FormattedTextAlignment.Result`), makes each block of the map
+    ///   focusable, shows any element with an aligned word that the book's
+    ///   style hides, hides the parts of the document outside the chapter
+    ///   when `trims` is true, and brings the page into sight. It answers
+    ///   as `setup` does, with `shown`, the count of elements it showed.
+    /// - `goToAnchor(name)`: scrolls to the element a link within the book
+    ///   names, by its id or name, and focuses the block that holds it or
+    ///   follows it; with no name, the page's first block. It answers
+    ///   `{found, block}`.
+    /// - `focusLink(n)`: focuses the page's link `n`, which Go Back
+    ///   returns to. It answers whether the link took focus.
+    ///
     /// Messages, each `{type, block}`:
     /// - `activate`: a block was pressed through accessibility (a click
     ///   whose `detail` is 0, as VoiceOver's press is) or double-clicked
@@ -120,6 +203,9 @@ enum FormattedTextScript {
     /// - `part`: Previous part (`block` -1) or Next part (`block` 1) was
     ///   pressed, by a click of any kind: the buttons are buttons, so
     ///   VoiceOver's press, a click, and a tap all press them.
+    /// - `link`: a link of a book's own document was pressed, with the
+    ///   link's number in `block`; the navigation it asks for follows, and
+    ///   Go Back returns to that link.
     ///
     /// A right click (or Control-click) on a link shows no menu: the script
     /// cancels the link's `contextmenu`, so no menu offers to open or
@@ -147,6 +233,22 @@ enum FormattedTextScript {
       // Document changes seen: aria-current's, and all others.
       let currentChanges = 0;
       let otherChanges = 0;
+
+      // A book's own document (phase 5). `kept` holds its text nodes with
+      // a letter or a digit, `keptBlock` the number of each one's block
+      // element, and `blockElements` those elements by number, as
+      // `prepare` found them; `links` are the page's links. `aligned` is
+      // null until `setupAligned`, and then holds the words that lined up
+      // (flat: chapter start, chapter length, page start, page length) and
+      // each kept node's start in the page's text. `blockNumber` gives a
+      // block's index by its element.
+      const XHTML = 'http://www.w3.org/1999/xhtml';
+      let kept = [];
+      let keptBlock = [];
+      let blockElements = [];
+      let links = [];
+      let aligned = null;
+      const blockNumber = new Map();
 
       // The CSS Custom Highlight API (Safari 17.2); without it nothing is
       // painted, and aria-current still moves.
@@ -188,16 +290,7 @@ enum FormattedTextScript {
             return {ok: false, block: index, expected: expected, found: text ? text.length : -1};
           }
           blocks.push({element: element, start: map[2 * index], length: text.length, nodes: text.nodes});
-          // A listener of its own gives the block accessibility's press.
-          element.addEventListener('click', (event) => {
-            // A click on a link presses the link, and plays nothing.
-            if (linkOf(event.target)) { return; }
-            if (event.detail === 0 || event.detail === 2) {
-              post('activate', index);
-            } else if (event.detail === 1) {
-              post('click', index);
-            }
-          });
+          listen(element, index);
         }
         if (document.getElementById('b' + count)) {
           // The page holds a block the map does not.
@@ -210,6 +303,29 @@ enum FormattedTextScript {
           const button = document.getElementById(id);
           if (button) { button.addEventListener('click', () => post('part', direction)); }
         });
+        observe();
+        return {ok: true, blocks: blocks.length, paints: paints};
+      }
+
+      // A listener of its own gives block `index` accessibility's press.
+      function listen(element, index) {
+        element.addEventListener('click', (event) => {
+          // A click on a link presses the link, and plays nothing.
+          if (linkOf(event.target)) { return; }
+          // In a book's own document a block may hold another (a list's
+          // item its paragraph): only the innermost answers.
+          if (aligned && blockOf(event.target) !== index) { return; }
+          if (event.detail === 0 || event.detail === 2) {
+            post('activate', index);
+          } else if (event.detail === 1) {
+            post('click', index);
+          }
+        });
+      }
+
+      // Counts the document's changes from here on: aria-current's, and
+      // all others, of which there must be none.
+      function observe() {
         new MutationObserver((records) => {
           for (const record of records) {
             if (record.type === 'attributes' && record.attributeName === 'aria-current') {
@@ -219,7 +335,305 @@ enum FormattedTextScript {
             }
           }
         }).observe(document.documentElement, {attributes: true, childList: true, characterData: true, subtree: true});
-        return {ok: true, blocks: blocks.length, paints: paints};
+      }
+
+      // ---- A book's own document (phase 5) ----
+
+      // An element's `epub:type` and `role`, in lower case.
+      function typesOf(element) {
+        return ((element.getAttribute('epub:type') || '') + ' ' + (element.getAttribute('role') || '')).toLowerCase();
+      }
+
+      // The element a link within the page names, by id or by name.
+      function anchorElement(name) {
+        if (!name) { return null; }
+        return document.getElementById(name) || document.querySelector('[name="' + CSS.escape(name) + '"]');
+      }
+
+      // Whether a link goes to a footnote: it says so (`noteref`), it goes
+      // to an element of this page that is a note, or it is a raised
+      // number or mark with a place to go to.
+      function isNoteLink(link) {
+        if (/(^|\s)(noteref|doc-noteref)(\s|$)/.test(typesOf(link))) { return true; }
+        const href = link.getAttribute('href') || '';
+        const hash = href.indexOf('#');
+        if (hash < 0) { return false; }
+        if (hash === 0) {
+          let name = href.slice(1);
+          try { name = decodeURIComponent(name); } catch (error) { /* as written */ }
+          let target = anchorElement(name);
+          for (let depth = 0; target && target.nodeType === 1 && depth < 3; depth++, target = target.parentElement) {
+            if (/(footnote|endnote|rearnote)/.test(typesOf(target))) { return true; }
+          }
+        }
+        const text = link.textContent.trim();
+        return /^[\[(]?[\d*\u2020\u2021\u00A7]+[\])]?$/.test(text) && (!!link.closest('sup') || !!link.querySelector('sup'));
+      }
+
+      // The last entry of the rising list `starts` that is at or before
+      // `offset`, by halving; 0 for an offset before them all.
+      function lastAtOrBefore(starts, offset) {
+        let low = 0;
+        let high = starts.length;
+        while (low < high) {
+          const middle = (low + high) >> 1;
+          if (starts[middle] <= offset) { low = middle + 1; } else { high = middle; }
+        }
+        return Math.max(low - 1, 0);
+      }
+
+      function prepare(options) {
+        const root = document.documentElement;
+        const body = document.body || root;
+        // With the book's style off, nothing of it stays.
+        if (!options.style) {
+          document.querySelectorAll('style,link[rel~="stylesheet"]').forEach((element) => {
+            if (element.id !== 'tm-wait') { element.remove(); }
+          });
+          document.querySelectorAll('[style]').forEach((element) => element.removeAttribute('style'));
+        }
+        // TextMouth's style sheet, after the book's own.
+        const style = document.createElementNS(XHTML, 'style');
+        style.textContent = options.css;
+        (document.head || root).appendChild(style);
+        root.setAttribute('aria-label', options.name);
+
+        // Every picture has a name: its own description, or "Picture",
+        // never its file's name. One the book marks as decoration keeps
+        // its silence.
+        const isDecoration = (element) => element.getAttribute('aria-hidden') === 'true'
+          || /^(presentation|none)$/.test(element.getAttribute('role') || '');
+        const nameOf = (element) => (element.getAttribute('aria-label') || '').trim()
+          || (element.getAttribute('title') || '').trim();
+        document.querySelectorAll('img').forEach((image) => {
+          if (isDecoration(image) || (image.getAttribute('alt') || '').trim()) { return; }
+          image.setAttribute('alt', nameOf(image) || options.picture);
+        });
+        // A drawing that holds a picture, or no words, is one picture too.
+        document.querySelectorAll('svg').forEach((drawing) => {
+          if (drawing.parentElement && drawing.parentElement.closest('svg')) { return; }
+          if (isDecoration(drawing) || drawing.getAttribute('role') || nameOf(drawing)) { return; }
+          if (!drawing.querySelector('image') && /[\p{L}\p{N}]/u.test(drawing.textContent)) { return; }
+          const title = drawing.querySelector('title');
+          drawing.setAttribute('role', 'img');
+          drawing.setAttribute('aria-label', (title && title.textContent.trim()) || options.picture);
+        });
+
+        // A footnote's link says what it is: "Footnote 3", not "3".
+        links = Array.from(document.querySelectorAll('a[href]'));
+        links.forEach((link) => {
+          const text = link.textContent.trim();
+          if (text && !link.getAttribute('aria-label') && isNoteLink(link)) {
+            link.setAttribute('aria-label', options.footnote.replace('%@', () => text));
+          }
+        });
+
+        // The text nodes with a letter or a digit, each with its block:
+        // the nearest element around it that is not set inside a line.
+        kept = [];
+        keptBlock = [];
+        blockElements = [];
+        aligned = null;
+        const displays = new Map();
+        const isInline = (element) => {
+          if (element.namespaceURI !== XHTML) { return true; }
+          let display = displays.get(element);
+          if (display === undefined) {
+            display = getComputedStyle(element).display;
+            displays.set(element, display);
+          }
+          return display.startsWith('inline') || display === 'contents' || display.startsWith('ruby');
+        };
+        const numbers = new Map();
+        const unread = /^(script|style|noscript|template|title|desc|annotation|annotation-xml)$/i;
+        const wordy = /[\p{L}\p{N}]/u;
+        const walker = document.createTreeWalker(body, NodeFilter.SHOW_TEXT | NodeFilter.SHOW_ELEMENT, {
+          acceptNode: (node) => node.nodeType === 1 && unread.test(node.localName)
+            ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+        });
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          if (node.nodeType !== 3 || !wordy.test(node.data)) { continue; }
+          let element = node.parentElement;
+          while (element && element !== body && isInline(element)) { element = element.parentElement; }
+          element = element || body;
+          let number = numbers.get(element);
+          if (number === undefined) {
+            number = blockElements.length;
+            numbers.set(element, number);
+            blockElements.push(element);
+          }
+          kept.push(node);
+          keptBlock.push(number);
+        }
+        return {texts: kept.map((node) => node.data), blocks: keptBlock, links: links.length};
+      }
+
+      function setupAligned(words, map, length, trims) {
+        blocks = [];
+        current = -1;
+        blockNumber.clear();
+        // Each kept node's start in the page's text, counted as the app
+        // counts it: one unit between two nodes of different blocks.
+        const starts = new Array(kept.length);
+        let at = 0;
+        for (let index = 0; index < kept.length; index++) {
+          if (index > 0 && keptBlock[index] !== keptBlock[index - 1]) { at += 1; }
+          starts[index] = at;
+          at += kept[index].length;
+        }
+        if (at !== length) {
+          return {ok: false, block: -1, expected: length, found: at};
+        }
+        const count = map.length / 3;
+        const indexOfBlock = new Map();
+        for (let index = 0; index < count; index++) {
+          const element = blockElements[map[3 * index]];
+          if (!element) {
+            blocks = [];
+            blockNumber.clear();
+            return {ok: false, block: index, expected: -1, found: -1};
+          }
+          if (!element.hasAttribute('tabindex')) { element.setAttribute('tabindex', '-1'); }
+          blocks.push({element: element, start: map[3 * index + 1], length: map[3 * index + 2], nodes: []});
+          blockNumber.set(element, index);
+          indexOfBlock.set(map[3 * index], index);
+        }
+        aligned = {words: words, starts: starts};
+        blocks.forEach((block, index) => listen(block.element, index));
+
+        // Which kept nodes hold a word that lined up, and each block's nodes.
+        const holdsWord = new Uint8Array(kept.length);
+        const wordCount = words.length / 4;
+        for (let word = 0; word < wordCount; word++) {
+          holdsWord[lastAtOrBefore(starts, words[4 * word + 2])] = 1;
+        }
+        for (let index = 0; index < kept.length; index++) {
+          const block = indexOfBlock.get(keptBlock[index]);
+          if (block !== undefined) { blocks[block].nodes.push({node: kept[index], start: 0}); }
+        }
+
+        // TextMouth's rule over the book's style: an element that holds a
+        // word that is spoken is shown. Each element is looked at once,
+        // from the outermost in, since showing one changes those inside.
+        const seen = new Set();
+        let shown = 0;
+        for (let index = 0; index < kept.length; index++) {
+          if (!holdsWord[index]) { continue; }
+          const chain = [];
+          for (let element = kept[index].parentElement; element && !seen.has(element); element = element.parentElement) {
+            seen.add(element);
+            chain.push(element);
+          }
+          for (let step = chain.length - 1; step >= 0; step--) {
+            const computed = getComputedStyle(chain[step]);
+            if (computed.display === 'none' || computed.visibility !== 'visible' || computed.opacity === '0') {
+              chain[step].setAttribute('data-tm-shown', '');
+              shown += 1;
+            }
+          }
+        }
+
+        // A document that other chapters were read from too shows only
+        // this chapter's part: a block wholly before the first word that
+        // lined up, or wholly after the last, is not shown.
+        if (trims && wordCount > 0) {
+          const first = lastAtOrBefore(starts, words[2]);
+          const last = lastAtOrBefore(starts, words[4 * (wordCount - 1) + 2]);
+          const inside = new Set();
+          for (let index = first; index <= last; index++) {
+            for (let element = blockElements[keptBlock[index]]; element && !inside.has(element); element = element.parentElement) {
+              inside.add(element);
+            }
+          }
+          for (let index = 0; index < kept.length; index++) {
+            if (index >= first && index <= last) { continue; }
+            const element = blockElements[keptBlock[index]];
+            if (!inside.has(element)) { element.setAttribute('data-tm-outside', ''); }
+          }
+        }
+
+        // The page comes into sight, and its changes are counted from here.
+        const wait = document.getElementById('tm-wait');
+        if (wait) { wait.remove(); }
+        observe();
+        return {ok: true, blocks: blocks.length, paints: paints, shown: shown};
+      }
+
+      // The node and the offset in it of an offset of the page's text; an
+      // end belongs to the node of the character before it.
+      function alignedPoint(offset, isEnd) {
+        const index = lastAtOrBefore(aligned.starts, isEnd ? offset - 1 : offset);
+        const node = kept[index];
+        return {node: node, offset: Math.min(Math.max(offset - aligned.starts[index], 0), node.length)};
+      }
+
+      // The DOM range of the chapter offsets from..<to in a book's own
+      // document: from the first word that lined up and ends after `from`
+      // to the last that starts before `to`; null when there is none.
+      function alignedRange(from, to) {
+        const words = aligned.words;
+        const count = words.length / 4;
+        if (!(to > from) || count === 0) { return null; }
+        let low = 0;
+        let high = count;
+        while (low < high) {
+          const middle = (low + high) >> 1;
+          if (words[4 * middle] + words[4 * middle + 1] > from) { high = middle; } else { low = middle + 1; }
+        }
+        const first = low;
+        high = count;
+        while (low < high) {
+          const middle = (low + high) >> 1;
+          if (words[4 * middle] < to) { low = middle + 1; } else { high = middle; }
+        }
+        const last = low - 1;
+        if (first >= count || last < first) { return null; }
+        // An offset inside a word is the same offset in the page's word
+        // when the two are as long; otherwise the word's start or end.
+        const inWord = (word, offset) => {
+          const chapterLength = words[4 * word + 1];
+          const pageLength = words[4 * word + 3];
+          const local = Math.min(Math.max(offset - words[4 * word], 0), chapterLength);
+          return words[4 * word + 2] + (chapterLength === pageLength ? local : (local >= chapterLength ? pageLength : 0));
+        };
+        const startAt = inWord(first, from);
+        const endAt = inWord(last, to);
+        if (!(endAt > startAt)) { return null; }
+        const start = alignedPoint(startAt, false);
+        const end = alignedPoint(endAt, true);
+        const range = document.createRange();
+        range.setStart(start.node, start.offset);
+        range.setEnd(end.node, end.offset);
+        return range;
+      }
+
+      function goToAnchor(name) {
+        if (!aligned || blocks.length === 0) { return {found: false, block: -1}; }
+        const target = anchorElement(name);
+        // A place in a part of the document that is not shown is no place.
+        if (target && target.closest('[data-tm-outside]')) { return {found: false, block: -1}; }
+        if (name && !target) { return {found: false, block: -1}; }
+        let index = 0;
+        if (target) {
+          // The block that holds the place, or the first inside or after it.
+          index = blockOf(target);
+          for (let block = 0; index < 0 && block < blocks.length; block++) {
+            const position = target.compareDocumentPosition(blocks[block].element);
+            if (position & Node.DOCUMENT_POSITION_FOLLOWING) { index = block; }
+          }
+        }
+        ownScroll = performance.now();
+        if (target) { target.scrollIntoView(); } else { window.scrollTo(0, 0); }
+        if (index >= 0) { blocks[index].element.focus({preventScroll: true}); }
+        return {found: true, block: index};
+      }
+
+      function focusLink(number) {
+        const link = links[number];
+        if (!link) { return false; }
+        ownScroll = performance.now();
+        link.focus();
+        return document.activeElement === link;
       }
 
       // The last block that starts at or before a chapter offset, by
@@ -247,6 +661,7 @@ enum FormattedTextScript {
 
       // The DOM range of the chapter offsets from..<to, or null when empty.
       function rangeOf(from, to) {
+        if (aligned) { return alignedRange(from, to); }
         if (!(to > from) || blocks.length === 0) { return null; }
         const start = point(from, false);
         const end = point(to, true);
@@ -283,7 +698,9 @@ enum FormattedTextScript {
           if (sentenceRange) { sentence.add(sentenceRange); }
           if (wordRange) { word.add(wordRange); }
         }
-        const next = sentenceRange ? blockAt(s0) : -1;
+        // In a book's own document a sentence none of whose words lined
+        // up paints nothing, and its block is still the current one.
+        const next = (sentenceRange || (aligned && s1 > s0)) ? blockAt(s0) : -1;
         if (next !== current) {
           if (current >= 0) { blocks[current].element.removeAttribute('aria-current'); }
           if (next >= 0) { blocks[next].element.setAttribute('aria-current', 'location'); }
@@ -327,6 +744,13 @@ enum FormattedTextScript {
 
       // The number of the block that holds a node of the page, or -1.
       function blockOf(node) {
+        if (aligned) {
+          for (let element = node instanceof Element ? node : null; element; element = element.parentElement) {
+            const index = blockNumber.get(element);
+            if (index !== undefined) { return index; }
+          }
+          return -1;
+        }
         const element = node instanceof Element ? node.closest('[tabindex][id^="b"]') : null;
         const index = element ? Number(element.id.slice(1)) : -1;
         return Number.isInteger(index) && blocks[index] && blocks[index].element === element ? index : -1;
@@ -346,6 +770,13 @@ enum FormattedTextScript {
         post('focus', block);
         if (linkOf(event.target)) { post('linkfocus', block); }
       });
+      // A pressed link of a book's own document tells its number before
+      // the navigation it asks for, so Go Back can return to it.
+      document.addEventListener('click', (event) => {
+        const link = linkOf(event.target);
+        const number = link ? links.indexOf(link) : -1;
+        if (number >= 0) { post('link', number); }
+      }, true);
       // A link's own menu is never shown: pressing the link asks first.
       document.addEventListener('contextmenu', (event) => {
         if (linkOf(event.target)) { event.preventDefault(); }
@@ -359,7 +790,10 @@ enum FormattedTextScript {
         post('scroll', -1);
       }, {passive: true});
 
-      window.textmouth = {setup: setup, show: show, focusBlock: focusBlock, blockAtPoint: blockAtPoint, state: state};
+      window.textmouth = {
+        setup: setup, show: show, focusBlock: focusBlock, blockAtPoint: blockAtPoint, state: state,
+        prepare: prepare, setupAligned: setupAligned, goToAnchor: goToAnchor, focusLink: focusLink
+      };
     })();
     """# // l10n: no (a script)
 }
