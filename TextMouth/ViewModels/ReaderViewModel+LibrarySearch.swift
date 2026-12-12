@@ -287,7 +287,8 @@ extension ReaderViewModel {
     /// not land, again at 1.2 (`PhoneFocusPolicy`); words posted before the
     /// second would be cut off by it, so they wait until just after. The 0.3
     /// seconds past it is a guess, to be checked by hand on a phone (DR01).
-    nonisolated static var libraryJumpWordsDelay: TimeInterval {
+    /// On the main actor, as the Mac's delay is.
+    static var libraryJumpWordsDelay: TimeInterval {
         #if os(iOS)
         return PhoneFocusPolicy.layoutChangedDelay + 0.3
         #else
