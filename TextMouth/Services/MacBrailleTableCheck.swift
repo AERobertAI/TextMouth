@@ -21,11 +21,12 @@ import TextMouthParsers
 /// lines of `sample` with it, and reads their braille back, each run
 /// measured by the watchdog (a table timed over the speed ceiling is timed
 /// again, up to `speedTimings` times, each run counting its fastest time,
-/// since a stall of the Mac only ever adds time); the table is used only when all succeed, the
-/// sample's cells are six-dot (`writesSixDotsOnly(_:)`) for a table that
-/// gives no dots line, and its needs stay under the ceilings
-/// (`memoryCeilingBytes`, `secondsPerMBCeiling`). Its runs then get limits
-/// raised to fit those needs (`limits(for:raising:direction:bytes:)`).
+/// since a stall of the Mac only ever adds time); the table is used only
+/// when all succeed, the sample's cells are six-dot
+/// (`writesSixDotsOnly(_:)`) for a table that gives no dots line, and its
+/// needs stay under the ceilings (`memoryCeilingBytes`,
+/// `secondsPerMBCeiling`). Its runs then get limits raised to fit those
+/// needs (`limits(for:raising:direction:bytes:)`).
 ///
 /// The check runs when a Mac table is chosen, in the Braille tab or in
 /// Export's braille options (`BrailleTablePickers`), off the main thread, and
