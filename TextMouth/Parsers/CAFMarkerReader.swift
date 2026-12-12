@@ -45,9 +45,10 @@ package enum CAFMarkerReader {
     /// The bytes of the `mark` chunk before its markers: the SMPTE time
     /// type (4) and the number of markers (4).
     private static let markChunkHeaderLength = 8
-    /// The largest `mark` chunk read: the most markers read from one file
-    /// (`AudioMarkerList.maximumMarkers`) and its header. A larger one is a
-    /// damaged file's.
+    /// The most bytes of a `mark` chunk read: its header and the most
+    /// markers read from one file (`AudioMarkerList.maximumMarkers`). Of a
+    /// longer chunk the first markers are read, as Core Audio's path keeps
+    /// the first of a WAVE or AIFF file's (`AudioMarkerList.read(at:)`).
     package static let maxMarkChunkLength = markChunkHeaderLength + AudioMarkerList.maximumMarkers * markerLength
     /// The largest `strg` chunk read; a larger one is passed over, and its
     /// markers keep no names.
@@ -95,7 +96,9 @@ package enum CAFMarkerReader {
         var framesPerPacket: UInt32 = 0
         var validFrames: Int64?
         var audioBytes: UInt64?
-        var markChunk: [UInt8]?
+        // The mark chunk's first bytes (`maxMarkChunkLength` at most) and
+        // its whole length, which says how many markers it may hold.
+        var markChunk: (bytes: [UInt8], length: UInt64)?
         var stringsChunk: [UInt8]?
         var position: UInt64 = 8
         for _ in 0..<maxChunks {
@@ -132,9 +135,8 @@ package enum CAFMarkerReader {
             case ChunkType.data:
                 audioBytes = length >= editCountLength ? length - editCountLength : 0
             case ChunkType.markers:
-                guard length <= UInt64(maxMarkChunkLength),
-                      let chunk = bytes(handle: handle, at: body, count: Int(length)) else { return nil }
-                markChunk = chunk
+                guard let chunk = bytes(handle: handle, at: body, count: Int(min(length, UInt64(maxMarkChunkLength)))) else { return nil }
+                markChunk = (chunk, length)
             case ChunkType.strings where length <= UInt64(maxStringsChunkLength):
                 stringsChunk = bytes(handle: handle, at: body, count: Int(length))
             default:
@@ -148,8 +150,9 @@ package enum CAFMarkerReader {
 
         var markers: [AudioMarkerList.Marker] = []
         if let markChunk {
-            guard let read = self.markers(inMarkChunk: markChunk, named: stringsChunk.map(names(inStringsChunk:)) ?? [:]) else { return nil }
-            markers = read
+            guard let places = self.places(inMarkChunk: markChunk.bytes, length: markChunk.length) else { return nil }
+            let names = stringsChunk.map { self.names(inStringsChunk: $0) } ?? [:]
+            markers = places.map { AudioMarkerList.Marker(name: names[$0.id] ?? "", frame: $0.frame) }
         }
         // The packet table's count of valid frames is the length of audio of
         // a size that varies; of a fixed size, the data chunk's bytes give it.
@@ -164,25 +167,25 @@ package enum CAFMarkerReader {
 
     // MARK: - Reading the chunks
 
-    /// The markers a `mark` chunk's bytes list, in their order, each named by
-    /// `names`' string of its ID (empty without one); nil when the chunk is
-    /// damaged: shorter than its header, or its count of markers more than
-    /// its bytes hold. A marker whose place is not a finite number of frames
-    /// from the start is left out. The chunk is no longer than
-    /// `maxMarkChunkLength` (`read(at:)` refuses a longer one), so the
-    /// markers are no more than `AudioMarkerList.maximumMarkers`.
-    private static func markers(inMarkChunk chunk: [UInt8], named names: [UInt32: String]) -> [AudioMarkerList.Marker]? {
+    /// The places a `mark` chunk's markers mark, in their order, each with
+    /// the ID of the string that names it; nil when the chunk is damaged:
+    /// shorter than its header, or its count of markers more than its
+    /// `length` holds. `chunk` is the chunk's first bytes, no more than
+    /// `maxMarkChunkLength`, so no more than the first
+    /// `AudioMarkerList.maximumMarkers` markers are read. A marker whose
+    /// place is not a finite number of frames from the start is left out.
+    private static func places(inMarkChunk chunk: [UInt8], length: UInt64) -> [(frame: Double, id: UInt32)]? {
         guard chunk.count >= markChunkHeaderLength else { return nil }
         let count = Int(BigEndianBytes.uint32(chunk, at: 4))
-        guard count <= (chunk.count - markChunkHeaderLength) / markerLength else { return nil }
-        var markers: [AudioMarkerList.Marker] = []
-        for index in 0..<count {
+        // `length` is at least the bytes read, so at least the header.
+        guard UInt64(count) <= (length - UInt64(markChunkHeaderLength)) / UInt64(markerLength) else { return nil }
+        let read = min(count, (chunk.count - markChunkHeaderLength) / markerLength)
+        return (0..<read).compactMap { index in
             let start = markChunkHeaderLength + index * markerLength
             let frame = Double(bitPattern: BigEndianBytes.uint64(chunk, at: start + 4))
-            guard frame.isFinite, frame >= 0 else { continue }
-            markers.append(AudioMarkerList.Marker(name: names[BigEndianBytes.uint32(chunk, at: start + 12)] ?? "", frame: frame))
+            guard frame.isFinite, frame >= 0 else { return nil }
+            return (frame: frame, id: BigEndianBytes.uint32(chunk, at: start + 12))
         }
-        return markers
     }
 
     /// The strings a `strg` chunk's bytes hold, by their IDs: a count, a

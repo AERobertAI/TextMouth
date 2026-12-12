@@ -199,16 +199,15 @@ final class CAFMarkerReaderTests: XCTestCase {
 
     // MARK: - Damage
 
-    /// A mark chunk that says more markers than its bytes hold, or is
-    /// shorter than its header, or longer than any file's, damages the file:
-    /// it reads as nothing, and no marker is made of what is there.
+    /// A mark chunk that says more markers than its bytes hold, even more
+    /// than any file's could, or is shorter than its header, damages the
+    /// file: it reads as nothing, and no marker is made of what is there.
     func testADamagedMarkChunkReadsAsNothing() throws {
         let strings = CAF.strings([(1, "Opening")])
         let cases: [String: [UInt8]] = [
             "more markers than bytes": CAF.file(CAF.description(), strings, CAF.marks([0, 100], count: 3), CAF.data(bytes: 400)),
             "a count past any size": CAF.file(CAF.description(), strings, CAF.marks([0], count: .max), CAF.data(bytes: 400)),
             "shorter than its header": CAF.file(CAF.description(), CAF.chunk("mark", [0, 0, 0]), CAF.data(bytes: 400)),
-            "past the size limit": CAF.file(CAF.description(), CAF.marks([Double](repeating: 1, count: 10_001)), CAF.data(bytes: 400)),
         ]
         for (name, bytes) in cases {
             XCTAssertNil(CAFMarkerReader.read(at: try write(bytes)), name)
@@ -216,13 +215,25 @@ final class CAFMarkerReaderTests: XCTestCase {
         }
     }
 
-    /// The most markers a mark chunk may hold are read whole.
+    /// The most markers read from one file (`AudioMarkerList.maximumMarkers`)
+    /// are read whole; of a chunk of more, the first that many are, as Core
+    /// Audio's path keeps a WAVE or AIFF file's first, and a chunk padded
+    /// past that size keeps its markers.
     func testTheMostMarkersAreRead() throws {
         let frames = (0..<AudioMarkerList.maximumMarkers).map { Double($0) }
 
-        let read = try XCTUnwrap(CAFMarkerReader.read(at: write(CAF.file(CAF.description(), CAF.marks(frames), CAF.data(bytes: 400)))))
+        let most = try XCTUnwrap(CAFMarkerReader.read(at: write(CAF.file(CAF.description(), CAF.marks(frames), CAF.data(bytes: 400)))))
+        let more = try XCTUnwrap(CAFMarkerReader.read(at: write(CAF.file(CAF.description(), CAF.marks(frames + [20_000]), CAF.data(bytes: 400)))))
+        // Two markers (the body of their chunk, after its 12-byte header),
+        // then zero bytes that take the chunk past the bytes read of it.
+        let twoMarkers = Array(CAF.marks([100, 200]).dropFirst(12))
+        let padded = CAF.chunk("mark", twoMarkers + [UInt8](repeating: 0, count: CAFMarkerReader.maxMarkChunkLength))
+        let roomy = try XCTUnwrap(CAFMarkerReader.read(at: write(CAF.file(CAF.description(), padded, CAF.data(bytes: 400)))))
 
-        XCTAssertEqual(read.markers.map(\.frame), frames)
+        XCTAssertEqual(most.markers.map(\.frame), frames)
+        XCTAssertEqual(more.markers.count, AudioMarkerList.maximumMarkers, "the first 10,000 of 10,001")
+        XCTAssertEqual(more.markers.last?.frame, frames.last)
+        XCTAssertEqual(roomy.markers.map(\.frame), [100, 200])
     }
 
     /// A chunk that runs past the file's end, a negative size on any chunk
