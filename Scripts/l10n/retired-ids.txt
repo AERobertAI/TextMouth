@@ -25,3 +25,4 @@ bookSettings.resetButtonTitle.normal
 bookSettings.resetLabel
 bookSettings.resetLabel.global
 bookSettings.resetHint
+audioEditor.chaptersNotReadBack

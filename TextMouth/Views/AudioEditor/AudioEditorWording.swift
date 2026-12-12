@@ -1090,15 +1090,6 @@ enum AudioEditorWording {
         InterfaceText.line("audioEditor.chaptersLeftOut", "\(format) files can't hold chapter markers, so its \(number: count) chapter markers are left out of this file.")
     }
 
-    /// Said when a save writes the book's file in a format whose markers
-    /// TextMouth writes but never reads back as a book's chapters (a CAF
-    /// file's, FMT11): "TextMouth doesn't read chapter markers back from CAF
-    /// files, so this book won't list its 3 chapter markers once saved."
-    static func chaptersNotReadBack(_ count: Int, format: String) -> String {
-        // Translators: Said when a save writes the book's file in a format whose chapter markers TextMouth writes but never reads back as the book's chapters. %1$@ is the format's name, such as "CAF", and %2$lld the number of chapter markers.
-        InterfaceText.line("audioEditor.chaptersNotReadBack", "TextMouth doesn't read chapter markers back from \(format) files, so this book won't list its \(number: count) chapter markers once saved.")
-    }
-
     /// Said after a save or an export whose audio was written but whose
     /// chapter markers could not be (FMT11): "Its 3 chapter markers couldn't
     /// be written into the file, so it has none."

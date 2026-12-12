@@ -257,7 +257,8 @@ final class HeldCountIn {
 // MARK: - An Editor on a Ramp
 
 extension XCTestCase {
-    /// An editor on `seconds` seconds of an identity ramp in a WAVE file
+    /// An editor on `seconds` seconds of an identity ramp in a file named
+    /// `name`, a WAVE file unless that says otherwise
     /// (`AudioEditorTestBook.ramp`), playing half a second after each move
     /// only when `playsAfterMoves` says so. Its preview is loaded, and its
     /// levels measured, unless `loadsPreview` is false: then, until an edit
@@ -265,8 +266,13 @@ extension XCTestCase {
     /// recorder of sentences among it, which the model holds only weakly,
     /// is kept until the test ends, when the editor is closed.
     @MainActor
-    func openRamp(seconds: Double, playsAfterMoves: Bool = false, loadsPreview: Bool = true) async throws -> EditorHarness {
-        let harness = try await EditorHarness.open(try AudioEditorTestBook.ramp(seconds: seconds, for: self), for: self)
+    func openRamp(
+        seconds: Double,
+        named name: String = "Harbour Survey.wav",
+        playsAfterMoves: Bool = false,
+        loadsPreview: Bool = true
+    ) async throws -> EditorHarness {
+        let harness = try await EditorHarness.open(try AudioEditorTestBook.ramp(seconds: seconds, named: name, for: self), for: self)
         AudioEditorPreferences.playAfterMoves.write(playsAfterMoves, to: harness.store)
         if loadsPreview {
             await harness.model.loadPreview()

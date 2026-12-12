@@ -114,6 +114,9 @@ package enum KFXPackage {
     /// ZIPFoundation hands the data over in chunks; the first one is enough,
     /// so the extraction is stopped there and nothing more is inflated.
     private static func firstBytes(of entry: Entry, in archive: Archive) -> [UInt8] {
+        // A size past an Int64 would trap ZIPFoundation's read (B61): such
+        // an entry is no container, as one that does not inflate is not.
+        guard !entry.recordsSizePastInt64 else { return [] }
         var head: [UInt8] = []
         _ = try? archive.extract(entry, bufferSize: 1_024, skipCRC32: true) { chunk in
             head.append(contentsOf: chunk.prefix(KFXSignature.prefixLength - head.count))

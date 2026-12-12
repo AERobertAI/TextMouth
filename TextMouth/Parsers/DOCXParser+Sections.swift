@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 // MARK: - Sections and Page Numbers (PG07)
 
@@ -128,10 +129,24 @@ package struct DOCXSections: Equatable {
 
     /// The sections the text part `data` states. A part that is damaged yields
     /// the sections before the damage: the converter, which reads the same
-    /// bytes, reports the damage itself.
-    package static func read(from data: Data, file: String = DOCXParser.Part.document) -> DOCXSections {
+    /// bytes, reports the damage itself. The pass runs over the whole part
+    /// (up to 64 MB), so it stops when the import is cancelled, whether in
+    /// the guard's scan of the part or in the parse (FU48).
+    /// - Throws: `ImportCancelled` when the import running the pass was
+    ///   cancelled; no damage is thrown.
+    package static func read(from data: Data, file: String = DOCXParser.Part.document) throws -> DOCXSections {
         let parser = DOCXSectionsParser(data: data, file: file)
-        try? parser.parseDocument()
+        do {
+            try parser.parseDocument()
+        } catch let cancelled as ImportCancelled {
+            // The guard's scan of the part stopped for Cancel.
+            throw cancelled
+        } catch where parser.wasCancelled {
+            // The parse was stopped for Cancel, which made it fail.
+            throw ImportCancelled()
+        } catch {
+            // Damage: the sections read before it stand.
+        }
         return DOCXSections(sections: parser.sections)
     }
 }
@@ -150,6 +165,8 @@ private final class DOCXSectionsParser: DOCXSAXParser {
     func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
+        // Cancel is heard while a very large part is parsed.
+        if stopIfCancelled(parser) { return }
         let localName = ParserUtilities.stripNamespacePrefix(elementName)
         if localName.hasSuffix("Change") {
             trackedChangeDepth += 1

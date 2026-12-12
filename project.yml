@@ -1594,6 +1594,7 @@ targets:
       - TextMouthProductionTests/BrailleTablePackTests.swift
       - TextMouthProductionTests/BrailleTablePrintOnlyTests.swift
       - TextMouthProductionTests/BrailleTranslatorTests.swift
+      - TextMouthModuleTests/CAFMarkerReaderTests.swift
       - TextMouthProductionTests/ChapterNameRulesTests.swift
       - TextMouthProductionTests/ChapterNamingStepTests.swift
       - TextMouthProductionTests/ChapterNamingTestSupport.swift
@@ -1682,6 +1683,7 @@ targets:
       - TextMouthModuleTests/KFXPrivateBooksTests.swift
       - TextMouthProductionTests/KFXTestBook.swift
       - TextMouthProductionTests/KFXWalkTests.swift
+      - TextMouthProductionTests/KindlePageFileTests.swift
       - TextMouthProductionTests/LanguagePackTests.swift
       - TextMouthProductionTests/LaunchSeamsTests.swift
       - TextMouthProductionTests/LeadingArticlesSortTests.swift
@@ -1874,6 +1876,7 @@ targets:
       - TextMouthProductionTests/WordsInOrderSupport.swift
       - TextMouthProductionTests/XLSXReaderTests.swift
       - TextMouthProductionTests/XMLInputGuardTests.swift
+      - TextMouthProductionTests/ZIP64SizeTests.swift
       - TextMouthProductionTests/ZIPTestSupport.swift
       - TextMouthProductionTests/ZIPEncryptionTestSupport.swift
       # End of the shared Mac test files.
