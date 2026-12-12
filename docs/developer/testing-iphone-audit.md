@@ -130,7 +130,7 @@ Part of [TextMouth's documentation](../../README.md).
     It accepts the system parts and `librarySummary`, and, scrolled, the three nameless findings.
   - `testSettingsHoldsAtTheLargestText` audits Settings as it first appears and then scrolled two screens down.
     A list lays its rows out lazily and a swipe's momentum carries on after the swipe returns, so the audit must not read it mid-scroll.
-    The test first scrolls the whole list through once (`scrollThroughTheList`), so every row has been laid out, and before each audit waits for a still screen (`waitUntilStill`): the frames of every labeled element are the same on two reads half a second apart, for at most `patience`.
+    The test first scrolls the whole list to its end and back, each way until a swipe moves nothing (`scrollThroughTheList`), so every row is made, then before each audit waits for a still screen (`waitUntilStill`): each labeled element's label and frame the same on two reads half a second apart.
     It accepts the title, `brailleCaption`, and `unnamedUnsupported`, and, scrolled, the other two nameless findings.
     Switch labels and captions take `phoneWholeWords`, a point of line spacing that leaves each frame taller than its words, since a frame that fit its words exactly was read as clipped in some runs.
     `PhoneValueRow` stacks the value under the name at these sizes, and the screenshots show nothing cut or overlapped.
