@@ -134,6 +134,39 @@ final class CAFMarkerReaderTests: XCTestCase {
         XCTAssertEqual(read.markers.map(\.name), ["", "Second", "End", ""])
     }
 
+    /// Only the strings of the markers' own IDs are read from the table
+    /// (`CAFMarkerReader.names(inStringsChunk:for:)`), so the rest cost
+    /// nothing, and none are read for no markers.
+    func testOnlyTheMarkersOwnStringsAreRead() {
+        // The chunk's body, after its 12-byte header.
+        let chunk = Array(CAF.strings([(1, "Opening"), (2, "Middle"), (3, "End")]).dropFirst(12))
+
+        XCTAssertEqual(CAFMarkerReader.names(inStringsChunk: chunk, for: [2]), [2: "Middle"])
+        XCTAssertEqual(CAFMarkerReader.names(inStringsChunk: chunk, for: [3, 1, 9]), [1: "Opening", 3: "End"])
+        XCTAssertEqual(CAFMarkerReader.names(inStringsChunk: chunk, for: []), [:])
+    }
+
+    /// A name is cut to `CAFMarkerReader.maxNameLength` bytes, at the end
+    /// of a character, so a table that points many IDs at one long string
+    /// without an end costs no more than its markers' names: here 2,000
+    /// IDs at 64 KB of letters, which read whole for each would be 128 MB.
+    func testANameIsCutToItsLimitAtTheEndOfACharacter() throws {
+        // "€" is 3 bytes, so the cut at 1,024 falls inside the 342nd.
+        let euros = CAF.file(CAF.description(), CAF.strings([(1, String(repeating: "€", count: 1_000))]), CAF.marks([0]), CAF.data(bytes: 400))
+        var table = CAF.big(UInt32(2_000))
+        for id in 1...2_000 { table += CAF.big(UInt32(id)) + CAF.big(Int64(0)) }
+        let letters = [UInt8](repeating: UInt8(ascii: "a"), count: 65_536)
+        let pointed = CAF.file(CAF.description(), CAF.chunk("strg", table + letters), CAF.marks([0, 100]), CAF.data(bytes: 400))
+
+        let cut = try XCTUnwrap(CAFMarkerReader.read(at: write(euros)))
+        let bounded = try XCTUnwrap(CAFMarkerReader.read(at: write(pointed)))
+
+        XCTAssertEqual(cut.markers.map(\.name), [String(repeating: "€", count: 341)])
+        // The lengths first, so a failure names them rather than printing 64 KB names.
+        XCTAssertEqual(bounded.markers.map(\.name.utf8.count), [CAFMarkerReader.maxNameLength, CAFMarkerReader.maxNameLength])
+        XCTAssertTrue(bounded.markers.allSatisfy { marker in marker.name.utf8.allSatisfy { $0 == UInt8(ascii: "a") } }, "each name is letters only")
+    }
+
     /// A file with no strings chunk, or one too large to read, has markers
     /// that are unnamed, and a file with no mark chunk has none, its rate and
     /// length read all the same.

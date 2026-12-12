@@ -12,9 +12,11 @@ import Foundation
 /// import converts and no decoder of the app may open
 /// (`AudioFormatExtensions.isNeverDecodedInApp`), is read as safely as
 /// TextMouth's own. The chunks are bounded by the file's own length before
-/// they are read, the chunks looked at are capped, and a damaged file, or
-/// one whose `mark` chunk is damaged, is read as nothing at all: nothing
-/// here may trap or loop without a bound.
+/// they are read; the chunks walked, the markers read, and the bytes of each
+/// marker's name are capped (`maxChunks`, `maxMarkChunkLength`,
+/// `maxNameLength`); and a damaged file, or one whose `mark` chunk is
+/// damaged, is read as nothing at all: nothing here may trap, or take time
+/// or memory without a bound.
 package enum CAFMarkerReader {
     /// What a CAF file's own chunks say of its audio and its markers.
     package struct Contents: Equatable, Sendable {
@@ -53,6 +55,11 @@ package enum CAFMarkerReader {
     /// The largest `strg` chunk read; a larger one is passed over, and its
     /// markers keep no names.
     private static let maxStringsChunkLength = 4_194_304
+    /// The most bytes of one marker's name read: a chapter's title, which no
+    /// writer makes this long. Only the markers' own names are read, so all
+    /// of them together are no more than `AudioMarkerList.maximumMarkers`
+    /// times this (10 MB), however a damaged table points at the strings.
+    package static let maxNameLength = 1_024
     /// The bytes of one entry in the `strg` chunk's table: a string's ID (4)
     /// and its offset (8).
     private static let stringEntryLength = 12
@@ -151,7 +158,7 @@ package enum CAFMarkerReader {
         var markers: [AudioMarkerList.Marker] = []
         if let markChunk {
             guard let places = self.places(inMarkChunk: markChunk.bytes, length: markChunk.length) else { return nil }
-            let names = stringsChunk.map { self.names(inStringsChunk: $0) } ?? [:]
+            let names = stringsChunk.map { self.names(inStringsChunk: $0, for: Set(places.map(\.id))) } ?? [:]
             markers = places.map { AudioMarkerList.Marker(name: names[$0.id] ?? "", frame: $0.frame) }
         }
         // The packet table's count of valid frames is the length of audio of
@@ -188,14 +195,21 @@ package enum CAFMarkerReader {
         }
     }
 
-    /// The strings a `strg` chunk's bytes hold, by their IDs: a count, a
+    /// The strings a `strg` chunk's bytes give the IDs in `ids`: a count, a
     /// table of each string's ID and its offset from the end of the table,
     /// then the strings, each ended by a zero byte (UTF-8). A string whose
     /// offset lies outside the chunk is left out, one with no end takes the
     /// chunk's end, and the first of a repeated ID is the one kept. A chunk
     /// whose count is more than its bytes hold has no strings.
-    private static func names(inStringsChunk chunk: [UInt8]) -> [UInt32: String] {
-        guard chunk.count >= 4 else { return [:] }
+    ///
+    /// Only the strings of `ids`, the markers' own, are read, each cut to
+    /// `maxNameLength` bytes at the end of a character: a damaged table can
+    /// point thousands of entries at one long string without an end, which
+    /// read whole for each would take up to 366 GB in the largest chunk
+    /// read (174,762 entries beside a 2 MB string). Internal so that tests
+    /// can assert which strings are read.
+    static func names(inStringsChunk chunk: [UInt8], for ids: Set<UInt32>) -> [UInt32: String] {
+        guard !ids.isEmpty, chunk.count >= 4 else { return [:] }
         let count = Int(BigEndianBytes.uint32(chunk, at: 0))
         guard count <= (chunk.count - 4) / stringEntryLength else { return [:] }
         let textStart = 4 + count * stringEntryLength
@@ -204,9 +218,13 @@ package enum CAFMarkerReader {
             let entry = 4 + index * stringEntryLength
             let id = BigEndianBytes.uint32(chunk, at: entry)
             let offset = Int64(bitPattern: BigEndianBytes.uint64(chunk, at: entry + 4))
-            guard names[id] == nil, offset >= 0, offset < Int64(chunk.count - textStart) else { continue }
-            let text = chunk[(textStart + Int(offset))...]
-            names[id] = String(decoding: text.prefix { $0 != 0 }, as: UTF8.self)
+            guard ids.contains(id), names[id] == nil, offset >= 0, offset < Int64(chunk.count - textStart) else { continue }
+            let start = textStart + Int(offset)
+            var end = min(chunk.count, start + maxNameLength)
+            // A cut inside a character (before a continuation byte, 10xxxxxx)
+            // moves back to the character's first byte, so none is halved.
+            while end > start, end < chunk.count, chunk[end] & 0xC0 == 0x80 { end -= 1 }
+            names[id] = String(decoding: chunk[start..<end].prefix { $0 != 0 }, as: UTF8.self)
         }
         return names
     }
