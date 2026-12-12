@@ -726,7 +726,7 @@ final class FeedInLibraryStateTests: XCTestCase {
         XCTAssertEqual(world.library.feedFolderPath(forFolderID: feed.folderID), book.folderPath, "the book is not in its feed's folder")
 
         let listing = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [book], folderBooks: [book], search: "", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [book], folderBooks: [book], search: "", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
 
         XCTAssertEqual(listing.otherBooks, [], "the moved book was listed again among the folder's other books")
@@ -735,7 +735,7 @@ final class FeedInLibraryStateTests: XCTestCase {
         XCTAssertEqual(actions.map(\.title), ["Mark Played", "Show Description…", "Delete Episode…"])
 
         let searched = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [book], search: "Episode", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [book], search: "Episode", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         XCTAssertEqual(searched.entries.map(\.id), ["item:guid:ep-2", "item:guid:ep-3"], "a book narrowed out came back as its item's row")
     }

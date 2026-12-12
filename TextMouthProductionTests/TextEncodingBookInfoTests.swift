@@ -27,7 +27,7 @@ final class TextEncodingBookInfoTests: XCTestCase {
         return BookInfoFacts(
             book,
             library: library,
-            wordsPerMinute: 200,
+            wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal,
             cloudStates: BookCloudStates(),
             keptBooks: KeptBooks(file: nil),
             measuresFileSize: false

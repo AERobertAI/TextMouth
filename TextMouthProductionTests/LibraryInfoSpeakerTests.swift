@@ -528,7 +528,7 @@ final class LibraryInfoSpeakerTests: XCTestCase {
             BookInfoFacts(
                 book,
                 library: library,
-                wordsPerMinute: 200,
+                wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal,
                 cloudStates: BookCloudStates(),
                 keptBooks: KeptBooks(file: nil),
                 measuresFileSize: false
@@ -660,7 +660,7 @@ final class LibraryInfoSpeakerTests: XCTestCase {
                 .feedItem(item),
                 library: world.library,
                 feedFolders: feedFolders,
-                wordsPerMinute: 200,
+                wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal,
                 cloudStates: BookCloudStates(),
                 keptBooks: KeptBooks(file: nil),
                 measuresFileSize: false

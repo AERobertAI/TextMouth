@@ -1292,7 +1292,7 @@ final class KeepOnThisMacTests: XCTestCase {
             let facts = BookInfoFacts(
                 book,
                 library: library,
-                wordsPerMinute: 200,
+                wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal,
                 cloudStates: states,
                 keptBooks: kept,
                 measuresFileSize: false

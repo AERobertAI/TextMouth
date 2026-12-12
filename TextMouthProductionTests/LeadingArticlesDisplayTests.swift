@@ -174,7 +174,7 @@ final class LeadingArticlesDisplayTests: XCTestCase {
         func found(_ search: String, _ articles: LeadingArticles) -> Int {
             FeedFolderListing.make(
                 feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [],
-                search: search, wordsPerMinute: 200, articles: articles
+                search: search, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal, articles: articles
             ).entries.count
         }
         XCTAssertEqual(found("one about tides, the", .ignoredWhenTypingAndSorting), 1)
