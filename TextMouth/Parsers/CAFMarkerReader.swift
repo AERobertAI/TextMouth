@@ -56,9 +56,11 @@ package enum CAFMarkerReader {
     /// markers keep no names.
     private static let maxStringsChunkLength = 4_194_304
     /// The most bytes of one marker's name read: a chapter's title, which no
-    /// writer makes this long. Only the markers' own names are read, so all
-    /// of them together are no more than `AudioMarkerList.maximumMarkers`
-    /// times this (10 MB), however a damaged table points at the strings.
+    /// writer makes this long. Only the markers' own names are read, so the
+    /// bytes read for them all are no more than `AudioMarkerList.maximumMarkers`
+    /// times this (10 MB), however a damaged table points at the strings;
+    /// decoded, each is at most three times its bytes (U+FFFD for each
+    /// byte that isn't UTF-8).
     package static let maxNameLength = 1_024
     /// The bytes of one entry in the `strg` chunk's table: a string's ID (4)
     /// and its offset (8).
@@ -205,9 +207,9 @@ package enum CAFMarkerReader {
     /// Only the strings of `ids`, the markers' own, are read, each cut to
     /// `maxNameLength` bytes at the end of a character: a damaged table can
     /// point thousands of entries at one long string without an end, which
-    /// read whole for each would take up to 366 GB in the largest chunk
-    /// read (174,762 entries beside a 2 MB string). Internal so that tests
-    /// can assert which strings are read.
+    /// read whole for each would take 366 GB from the largest chunk read
+    /// (174,762 entries beside a 2 MB string of letters). Internal so that
+    /// tests can assert which strings are read.
     static func names(inStringsChunk chunk: [UInt8], for ids: Set<UInt32>) -> [UInt32: String] {
         guard !ids.isEmpty, chunk.count >= 4 else { return [:] }
         let count = Int(BigEndianBytes.uint32(chunk, at: 0))
