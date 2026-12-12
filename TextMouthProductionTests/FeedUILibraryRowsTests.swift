@@ -263,7 +263,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
         let date = FeedWording.itemDate(published)
         func label() throws -> String {
             let item = try XCTUnwrap(world.center.store.record(of: feed.id)?.item(itemID))
-            return FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200).label
+            return FeedItemRowContent(item, of: feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal).label
         }
 
         XCTAssertEqual(try label(), "How tides are measured, Not Downloaded, New, \(date), 28 minutes, 3 seconds")
@@ -315,7 +315,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
         world.library.library.books.append(other)
 
         let all = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [episode, other], folderBooks: [episode, other], search: "", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [episode, other], folderBooks: [episode, other], search: "", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         XCTAssertEqual(all.entries.map(\.id), ["item:guid:ep-3", "book:\(episode.id.uuidString)", "item:guid:ep-1"])
         XCTAssertEqual(all.otherBooks, [other])
@@ -326,7 +326,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
 
         // The search narrows items and books alike.
         let searched = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [episode, other], search: "MAP", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [episode, other], search: "MAP", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         XCTAssertEqual(searched.entries.map(\.id), ["item:guid:ep-3"])
         XCTAssertEqual(searched.otherBooks, [])
@@ -335,7 +335,7 @@ final class FeedUILibraryRowsTests: XCTestCase {
         // An episode whose book lives in another folder stays an item,
         // downloaded.
         let elsewhere = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [other], folderBooks: [other], search: "", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [other], folderBooks: [other], search: "", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         guard case .item(let moved)? = elsewhere.entries.dropFirst().first else { return XCTFail("\(elsewhere.entries)") }
         XCTAssertEqual(moved.state, .downloaded(bookID: episode.id))
@@ -520,9 +520,9 @@ final class FeedUILibraryRowsTests: XCTestCase {
             counts: "3 episodes, 1 new",
             check: FeedWording.Check(visible: "Not checked yet", spoken: "not checked yet", failed: false)
         )
-        let bar = TimeRemainingBar(books: [], wpm: 200, feedSummary: summary)
+        let bar = TimeRemainingBar(books: [], wpm: 200, defaultAudioSpeed: AudioSpeed.normal, feedSummary: summary)
         XCTAssertEqual(bar.summaryAccessibilityLabel, "3 episodes, 1 new. Not checked yet")
-        let plain = TimeRemainingBar(books: [], wpm: 200)
+        let plain = TimeRemainingBar(books: [], wpm: 200, defaultAudioSpeed: AudioSpeed.normal)
         XCTAssertEqual(plain.summaryAccessibilityLabel, "0 books")
     }
 
@@ -553,17 +553,17 @@ final class FeedUILibraryRowsTests: XCTestCase {
         let summary = world.center.folderSummary(of: feed.id, now: now)
         XCTAssertEqual(summary.counts, row.countsText)
         XCTAssertEqual(summary.check, row.check)
-        let bar = TimeRemainingBar(books: [], wpm: 200, feedSummary: summary)
+        let bar = TimeRemainingBar(books: [], wpm: 200, defaultAudioSpeed: AudioSpeed.normal, feedSummary: summary)
         XCTAssertEqual(bar.summaryAccessibilityLabel, "10 of 12 episodes listed, 1 downloaded, 9 unplayed. \(row.check.visible)")
 
         // The heading, over every entry listed, and over a search's.
         let listing = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [book], folderBooks: [book], search: "", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [book], folderBooks: [book], search: "", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         XCTAssertEqual(listing.entries.count, 10)
         XCTAssertEqual(FeedWording.sectionTitle(listing.noun, count: listing.entries.count, total: listing.total), "Episodes (10 of 12 listed)")
         let searched = FeedFolderListing.make(
-            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [book], search: "Episode 1", wordsPerMinute: 200
+            feedID: feed.id, center: world.center, shownBooks: [], folderBooks: [book], search: "Episode 1", wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal
         )
         XCTAssertEqual(searched.entries.map(\.id), ["item:guid:ep-1", "item:guid:ep-10"])
         XCTAssertEqual(FeedWording.sectionTitle(searched.noun, count: searched.entries.count, total: searched.total), "Episodes (2)")

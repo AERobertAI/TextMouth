@@ -245,7 +245,7 @@ final class LiveReadingPositionsTests: XCTestCase {
 
     /// What the summary bar says for `books` with `model`'s live positions.
     private func summary(of books: [Book], in model: LibraryViewModel) -> String {
-        TimeRemainingBar(books: books, wpm: 200, livePositions: model.livePositions).summaryAccessibilityLabel
+        TimeRemainingBar(books: books, wpm: 200, defaultAudioSpeed: AudioSpeed.normal, livePositions: model.livePositions).summaryAccessibilityLabel
     }
 
     /// A book of 10,000 characters in a package of its own in the

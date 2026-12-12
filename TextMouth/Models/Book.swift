@@ -1572,17 +1572,23 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     }
 
     /// Estimated time remaining in seconds, or nil if unknown.
-    /// For audio books: uses actual duration adjusted by playback speed.
+    /// For audio books: uses actual duration adjusted by the speed the book
+    /// will play at, its own or else `defaultAudioSpeed` (FU33), the speed
+    /// playback uses (`effectiveAudioSpeed(fallback:)`).
     /// For text books: uses WPM-based estimate with per-book override.
-    func estimatedTimeRemaining(wpm: Double) -> TimeInterval? {
+    /// - Parameters:
+    ///   - wpm: The speech rate a text book without a rate of its own is
+    ///     estimated at.
+    ///   - defaultAudioSpeed: The speed an audiobook without a speed of its
+    ///     own plays at (`SettingsViewModel.defaultAudioSpeed`); a text book
+    ///     ignores it.
+    func estimatedTimeRemaining(wpm: Double, defaultAudioSpeed: Double) -> TimeInterval? {
         if format.isAudio {
             guard let duration = audioDuration, duration.isFinite, duration > 0 else { return nil }
-            // For audio, localWPM stores the multiplier. Normalize it exactly
-            // as the reader and player do (clamped and snapped) before
-            // division, including legacy zero-speed values.
-            // The library's estimates know no global default yet (FR71's
-            // follow-up), so a book with no speed of its own is at normal.
-            let speed = effectiveAudioSpeed(fallback: AudioSpeed.normal)
+            // For audio, localWPM stores the multiplier. The speed is
+            // normalized exactly as the reader and player do (clamped and
+            // snapped) before division, including legacy zero-speed values.
+            let speed = effectiveAudioSpeed(fallback: defaultAudioSpeed)
             let adjustedDuration = duration / speed
             guard let pos = readingPosition else { return adjustedDuration }
             let globalOffset = pos.globalCharacterOffset ?? pos.characterOffset
@@ -1611,7 +1617,7 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// saved position or has not been measured yet. Library rows hold only
     /// this model, never parsed content, so they report overall progress
     /// instead of a heading. The cursor and total match
-    /// `estimatedTimeRemaining(wpm:)`, so a row's percent and time left agree.
+    /// `estimatedTimeRemaining(wpm:defaultAudioSpeed:)`, so a row's percent and time left agree.
     var percentComplete: Double? {
         guard let position = readingPosition,
               let totalChars = totalCharacterCount, totalChars > 0 else { return nil }
