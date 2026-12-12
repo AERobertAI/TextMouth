@@ -6,7 +6,7 @@ Part of [TextMouth's documentation](../../README.md).
 config.json, in the data directory, mirrors TextMouth's settings so you can read and change them in a text editor, and copy them to another Mac.
 
 ## When config.json is read
-<!-- id: when-config-json-read; keys: file watcher, edit while running, merge, cloud-only file, library unavailable, CONFIG_FILE; src: TextMouth/Services/ConfigService.swift -->
+<!-- id: when-config-json-read; keys: file watcher, edit while running, merge, cloud-only file, library unavailable, CONFIG_FILE; src: TextMouth/Services/ConfigService.swift, TextMouth/Phone/PhoneSession.swift -->
 
 When it is read:
 
@@ -17,6 +17,7 @@ When it is read:
 - When config.json is only in the cloud, TextMouth neither reads it, which would wait for a download, nor writes over it, which would replace what another Mac saved: the settings on this Mac stand, and the first save that finds the file on this Mac merges it as an edit.
 - While the library isn't available, TextMouth neither reads, writes, nor watches the file, which may hold another library's settings.
   Once the library is back, a setting changed meanwhile keeps its new value, and every other one takes the file's.
+On the iPhone, TextMouth keeps a config.json of its own, read and saved the same way, in its library folder, which the Files app doesn't show, so it can't be edited there by hand (see [Where your library lives](where-your-library-lives.md)).
 
 ## How values are checked
 <!-- id: how-values-are-checked; keys: out of range, invalid JSON, repair, textmouth_debug.log, missing field, default value; src: TextMouth/Services/ConfigService.swift, TextMouth/Models/SettingsPolicy.swift -->

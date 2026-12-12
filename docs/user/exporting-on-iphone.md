@@ -29,9 +29,10 @@ VoiceOver reads the sheet in this order:
 3. Export, called "Share…" while the choice below is Share.
 4. "Share or save", a button whose value is Share or Save to a Folder, with the Mac's hint (see [Exporting books](exporting-books.md)); it opens the two choices.
 5. "What to export", a heading, then a switch for each kind the book holds, as the Mac's checkboxes are labelled: "Original file, 1.2 MB", "Text as Markdown, about 12 KB".
-   - While a text kind's switch is on, its "Convert to" row follows it, a button whose value is the choice and whose hint is that choice's hint (see [Exporting books](exporting-books.md)).
+   - While the switch of a kind with choices is on, its Convert to row follows it, a button whose value is the choice and whose hint is that choice's hint (see [Exporting books](exporting-books.md)).
      It opens a list of the choices, with the current one selected.
-   - The Convert to choices are Markdown, HTML, RTF, EPUB, BRF, and PEF; "Convert transcript to" and "Convert headings to" are the Mac's.
+   - A text kind's row is "Convert to", with Markdown, HTML, RTF, EPUB, BRF, and PEF.
+     A transcript's is "Convert transcript to", and an audiobook's headings' is "Convert headings to", each with the Mac's choices (see [Exporting a transcript as captions](exporting-captions.md)).
    - While BRF or PEF is the choice, the braille rows follow (below).
 6. The folder row, only for Save to a Folder.
 7. While an export runs, a progress row, as in "Exporting 3 of 40 items…", whose value VoiceOver gives as a percent.

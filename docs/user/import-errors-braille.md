@@ -3,6 +3,8 @@
 
 Part of [Import progress and errors](import-progress-and-errors.md).
 
+The iPhone gives these sentences too, and one more for a book that needs one of a Mac's own braille tables (see [Braille files](reads-daisy-and-braille.md#braille-files)).
+
 ## Braille files that can't be read
 <!-- id: braille-files-that-cant-be; keys: BRF, BRL, PEF, braille ASCII, Eurobraille, Unicode braille patterns, eight-dot, liblouis; src: TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Services/BrailleTranslator.swift -->
 
