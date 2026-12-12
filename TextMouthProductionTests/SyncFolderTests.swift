@@ -251,6 +251,21 @@ final class SyncFolderTests: XCTestCase {
         XCTAssertEqual(result.cursors.merged["dev-b"] ?? 0, 0)
     }
 
+    /// A busy change file that a later snapshot covers holds nothing back, so the read is not said as busy (B54): the
+    /// cursor moves past it, as past a file that never downloads, and the status has nothing to say of it.
+    func testABusyFileALaterSnapshotCoversIsNotSaidAsBusy() async throws {
+        let (folder, drive) = try makeFolder()
+        try put(changeFile(device: "dev-b", seq: 1), in: folder)
+        let first = try await reader(folder).read(after: SyncCursors())
+        drive.setBusy(SyncNames.changeFile(seq: 2, kind: .changes))
+        try put(changeFile(device: "dev-b", seq: 2), in: folder)
+        try put(changeFile(device: "dev-b", seq: 3, kind: .snapshot), in: folder)
+        let result = try await reader(folder).read(after: first.cursors)
+        XCTAssertEqual(result.cursors.merged["dev-b"], 3)
+        XCTAssertFalse(result.sawBusy, "the snapshot covered the busy file")
+        XCTAssertTrue(result.notArrived.isEmpty)
+    }
+
     /// A device read for the first time starts at its newest snapshot.
     func testAFirstReadStartsAtTheNewestSnapshot() async throws {
         let (folder, _) = try makeFolder()
