@@ -194,10 +194,11 @@ def _source(head, body):
 
 
 def _readable_keys(entries, name):
-    """`entries` (a mapping's block, from _entries), once each head is a plain `key: value` line or a list's entry (YAML
-    lets a list sit at its key's own indent). A head this reader cannot read as a key, as a quoted key or a variable
-    XcodeGen expands (`${NAME}:`) is, and a merge key (`<<`), which brings keys from elsewhere, are refused: either may
-    hold what the reader looks for in the mapping `name` names (for the message)."""
+    """`entries` (a mapping's block, from _entries), returned as they are once every head is found to be a plain
+    `key: value` line or a list's entry (YAML lets a list sit at its key's own indent). Two kinds of head are refused,
+    since either may hold what the reader looks for in the mapping `name` names (for the message): one it cannot read
+    as a key, such as a quoted key or a variable XcodeGen expands (`${NAME}:`), and a merge key (`<<`), which brings
+    keys from elsewhere."""
     for head, _ in entries:
         key = _key_of(head)[0]
         if key == "<<":
