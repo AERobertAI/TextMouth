@@ -3,6 +3,12 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
+## On the iPhone
+<!-- id: feed-commands-on-iphone; keys: iPhone, iOS, Actions rotor, Move to Library, Show in Finder, parity; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneFeedRows.swift; status: incomplete; issues: FR53 -->
+
+- The iPhone's feed and episode rows offer most of these commands under the same names, on VoiceOver's Actions rotor and in the context menu, as [Feeds on the iPhone](feeds-on-iphone.md) lists.
+- Move to Library… is not built there yet, and Show in Finder is the Mac's, since an iPhone has no Finder.
+
 ## Commands
 <!-- id: feeds-commands; keys: context menu, VoiceOver Actions, VO-Command-Space, row commands; src: TextMouth/Views/Feeds/FeedCommands.swift, TextMouth/Views/Feeds/FeedCommandRunner.swift, TextMouth/Services/Feeds/FeedCenter.swift -->
 

@@ -115,10 +115,11 @@ config.json: your settings, which you can edit by hand (see [Editing settings in
 From 0.5.0 on, TextMouth keeps a setting a later one added when it saves the file, and keeps a later one's keys in library.json, bookInfo.json, and reading_stats.json the same way.
 
 ## interface_text.json, your own interface lines
-<!-- id: interface-text-json; keys: own lines, interface words, Edit Interface Text, Export Interface Text, base, plural forms; src: TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/InterfaceText/InterfaceTextOverridesFile.swift, TextMouth/Base/InterfaceText/InterfaceTextOverridesWriter.swift, TextMouth/Services/InterfaceTextOverrides.swift -->
+<!-- id: interface-text-json; keys: own lines, interface words, Edit Interface Text, Export Interface Text, base, plural forms; src: TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/InterfaceText/InterfaceTextOverridesFile.swift, TextMouth/Base/InterfaceText/InterfaceTextOverridesWriter.swift, TextMouth/Services/InterfaceTextOverrides.swift, TextMouth/Platform/macOS/Services/InterfaceTextEditing.swift; status: incomplete; issues: FR84 -->
 
 interface_text.json: the words of TextMouth's interface that you changed (see [Your own words for the interface](settings.md#your-own-words-for-the-interface)).
 TextMouth never makes it by itself: Edit Interface Text… in Settings makes it, or you do.
+On the iPhone nothing makes it yet: Edit Interface Text… is the Mac's, sync doesn't carry the file, and the Files app doesn't show the iPhone's data folder.
 It is a JSON file with a version of 1 and a "languages" object.
 Each language, by its code (es, pt-BR, zh-Hant), holds "lines", and each line is keyed by the line's ID, such as common.sleepTimer.
 A line holds, in this order:
