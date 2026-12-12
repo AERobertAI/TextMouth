@@ -79,7 +79,7 @@ final class PhoneSpeechModelDownload: ObservableObject {
     /// The locale the recognizer's model for `language` serves, once known: what the installer is asked for.
     private var modelLocale: Locale?
     /// The download, as the Mac's sheet runs it.
-    private let download = TranscriptionModelDownload()
+    private let modelDownload = TranscriptionModelDownload()
     /// Counts the questions put to the system and the downloads pressed, so an answer that comes after another language
     /// was chosen, or after Download was pressed, is ignored.
     private var generation = 0
@@ -101,7 +101,7 @@ final class PhoneSpeechModelDownload: ObservableObject {
         if !isAnother, downloadingLanguage == language { return }
         generation += 1
         let current = generation
-        download.cancel()
+        modelDownload.cancel()
         self.language = language
         if isAnother {
             modelLocale = nil
@@ -146,7 +146,7 @@ final class PhoneSpeechModelDownload: ObservableObject {
         downloadingLanguage = downloading
         noticeWording = nil
         state = .downloading(nil)
-        download.start(
+        modelDownload.start(
             locale: locale,
             with: services.installer,
             progress: { [weak self] share in self?.showProgress(share, of: downloading) },
@@ -156,7 +156,7 @@ final class PhoneSpeechModelDownload: ObservableObject {
 
     /// Stops the download under way; nothing is installed.
     func cancelDownload() {
-        download.cancel()
+        modelDownload.cancel()
     }
 
     /// Shows that `share` of the download of `downloading` is done, while it runs and its language is shown; a share

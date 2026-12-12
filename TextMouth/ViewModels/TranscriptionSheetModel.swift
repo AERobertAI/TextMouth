@@ -266,7 +266,7 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
     private var watchedJobID: UUID?
     /// The model's download, which the iPhone's Settings run the same way
     /// (`PhoneSpeechModelDownload`).
-    private let download = TranscriptionModelDownload()
+    private let modelDownload = TranscriptionModelDownload()
     /// The phase whose lines VoiceOver last heard (`announceSheet()`).
     private var announcedPhase: Phase?
     /// What the sheet hears from the transcription center.
@@ -653,10 +653,10 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
     /// VoiceOver hears how it ended. Once installed, the book can be
     /// transcribed.
     func downloadModel() {
-        guard offersDownload, let language, !download.isRunning else { return }
+        guard offersDownload, let language, !modelDownload.isRunning else { return }
         modelState = .downloading(nil)
         downloadNoticeWording = nil
-        download.start(
+        modelDownload.start(
             locale: Locale(identifier: language),
             with: services.installer,
             progress: { [weak self] share in self?.showDownload(share) },
@@ -666,7 +666,7 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
 
     /// Stops the download under way.
     func cancelDownload() {
-        download.cancel()
+        modelDownload.cancel()
     }
 
     /// Shows that `share` of the download is done, while it runs; the
@@ -700,14 +700,14 @@ final class TranscriptionSheetModel: ObservableObject, Identifiable {
     /// Closes the sheet, stopping a download under way. A transcription
     /// under way goes on, and a sheet opened again for the book shows it.
     func close() {
-        download.cancel()
+        modelDownload.cancel()
         onClose()
     }
 
     /// The sheet went away however it was closed: a download under way
     /// stops.
     func sheetClosed() {
-        download.cancel()
+        modelDownload.cancel()
     }
 
     /// Escape in a sheet without a Cancel button, one that only says why
