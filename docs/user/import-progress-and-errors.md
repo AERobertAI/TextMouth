@@ -169,12 +169,12 @@ How books are added is in [Adding books](adding-books.md).
   - On the Mac, a Word document older than Word 6 is unreadable when textutil exits on it, or writes nothing for it, which is what it does when it cannot read a file.
 
 ### Documents on iOS
-<!-- id: documents-ios; keys: iPhone, iOS, helper program, Word 6, Word 95, older than Word 6, Add it on your Mac; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Parsers/WordDocumentReader.swift; status: incomplete; issues: DR36 -->
+<!-- id: documents-ios; keys: iPhone, iOS, helper program, Word 6, Word 95, older than Word 6, Add it on your Mac; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Parsers/TextutilDocumentReader.swift, TextMouth/Platform/iOS/Services/WatchedProcess+iOS.swift, TextMouth/Parsers/WordDocumentReader.swift; status: incomplete; issues: DR36, B64 -->
 
 - On iOS, which runs no helper program, a Word document older than Word 6 is refused with "“Notes” is a Word 6 or Word 95 document, which TextMouth on iPhone can't read yet.
   Add it on your Mac, then send the book here."
   The sentence misnames the version: Word 6 and Word 95 documents are read there, so only an older one is refused.
-- The Mac reads such a document with Apple's textutil, a separate program iOS can't run, and its layout has no documented format for a reader of TextMouth's own.
+- The Mac reads such a document with Apple's textutil, a separate program iOS can't run, and TextMouth has no reader of its own for so old a layout.
 - Rich text, rich text with attachments, Word 6 to Word 2003 documents, OpenDocument text, and Word 2003 XML are read there, as on the Mac.
 - A Word 6 or Word 95 document has been read there since version 0.4.1.
 - A Word 6 or Word 95 document is told from a Word 97-2003 one by its own bytes.
