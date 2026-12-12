@@ -13,8 +13,9 @@ final class FormattedTextLockdownTests: XCTestCase {
 
     // MARK: - The Configuration
 
-    /// The page's scripts are off, nothing is kept, the script is added for
-    /// TextMouth's own world alone, and the page's scheme has the handler.
+    /// The page's scripts are off, nothing is kept, TextMouth's two scripts
+    /// are added for its own world alone, and the page's scheme has the
+    /// handler.
     func testTheConfigurationIsShut() throws {
         let handler = FormattedTextSchemeHandler()
         let configuration = FormattedTextLockdown.configuration(schemeHandler: handler, messageHandler: FormattedTextMessageRelay())
@@ -26,12 +27,14 @@ final class FormattedTextLockdownTests: XCTestCase {
         XCTAssertEqual(configuration.mediaTypesRequiringUserActionForPlayback, .all)
         XCTAssertTrue(configuration.urlSchemeHandler(forURLScheme: FormattedTextLockdown.scheme) === handler)
 
+        // The wait script first, as a document starts to load (it keeps a
+        // book's own document out of sight until its words line up: FR78's
+        // phase 5), then the script itself, as the document ends; both in
+        // the main frame alone.
         let scripts = configuration.userContentController.userScripts
-        XCTAssertEqual(scripts.count, 1)
-        let script = try XCTUnwrap(scripts.first)
-        XCTAssertEqual(script.source, FormattedTextScript.source)
-        XCTAssertEqual(script.injectionTime, .atDocumentEnd)
-        XCTAssertTrue(script.isForMainFrameOnly)
+        XCTAssertEqual(scripts.map(\.source), [FormattedTextScript.waitSource, FormattedTextScript.source])
+        XCTAssertEqual(scripts.map(\.injectionTime), [.atDocumentStart, .atDocumentEnd])
+        XCTAssertEqual(scripts.map(\.isForMainFrameOnly), [true, true])
         XCTAssertNotEqual(FormattedTextLockdown.world, WKContentWorld.page)
         XCTAssertNotEqual(FormattedTextLockdown.world, WKContentWorld.defaultClient)
     }
