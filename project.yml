@@ -1491,6 +1491,7 @@ targets:
       - TextMouthProductionTests/FormatSampleFiles.swift
       - TextMouthProductionTests/RunLoopWaiting.swift
       - TextMouthProductionTests/AudioTestFixtures.swift
+      - TextMouthProductionTests/ToneWriting.swift
       - TextMouthProductionTests/CompoundFileTestSupport.swift
       - TextMouthProductionTests/DeepMarkdown.swift
       - TextMouthProductionTests/MOBIFixture.swift
@@ -1565,6 +1566,8 @@ targets:
       # Mac test files the iPhone's unit tests share by path (one file serves both bundles; see docs/developer/testing.md).
       - TextMouthProductionTests/ArchiveBudgetTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
+      - TextMouthProductionTests/AudioPitchTapReading.swift
+      - TextMouthProductionTests/AudioPitchTapTests.swift
       - TextMouthProductionTests/AudioSeekAndObserverTests.swift
       - TextMouthProductionTests/AudioZIPClassificationTests.swift
       - TextMouthProductionTests/BardBrailleTests.swift
@@ -1857,6 +1860,7 @@ targets:
       - TextMouthModuleTests/TimedTextModelTests.swift
       - TextMouthProductionTests/TitleTypingTests.swift
       - TextMouthProductionTests/ToneMeasurement.swift
+      - TextMouthProductionTests/ToneWriting.swift
       - TextMouthProductionTests/UnicodeCoordinateTests.swift
       - TextMouthProductionTests/ViewsAndWindowsCloudStatesTests.swift
       - TextMouthProductionTests/WordDocumentComparisonTests.swift
