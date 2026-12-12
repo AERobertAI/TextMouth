@@ -1375,7 +1375,7 @@ final class FeedDownloadManager {
 
     /// How long resume data is kept: a week, past which a server has most
     /// likely changed the file or forgotten the download.
-    static let resumeDataLifetime: TimeInterval = 7 * 86_400
+    nonisolated static let resumeDataLifetime: TimeInterval = 7 * 86_400
 
     /// Whether a fetch that failed as `refusal` waits for a network, when
     /// the newest-N rule asked for it: refused on a network with data

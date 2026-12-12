@@ -280,9 +280,10 @@ final class FeedRefresher {
                     reports.append(report)
                 }
                 // Cut short (`cutShort()`), the refresh starts no further
-                // feed, and ends with those under way. The group's body is
-                // not the main actor's own, so it asks.
-                if await !self.isCutShort {
+                // feed, and ends with those under way. Asked here, in the
+                // group's body, which is the main actor's; the function
+                // above is not.
+                if !isCutShort {
                     startNext()
                 }
             }
