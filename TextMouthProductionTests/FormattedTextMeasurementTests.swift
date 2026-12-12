@@ -106,9 +106,10 @@ final class FormattedTextMeasurementTests: XCTestCase {
                 rangesTime += Date().timeIntervalSince(rangesStart)
                 cached = ranges
                 let tripStart = Date()
-                _ = await page.script("return textmouth.show(s0, s1, w0, w1, scroll)", [
+                // Unmarked, as the page is painted while the book plays (B58).
+                _ = await page.script("return textmouth.show(s0, s1, w0, w1, scroll, mark)", [
                     "s0": ranges.sentence.lowerBound, "s1": ranges.sentence.upperBound,
-                    "w0": ranges.word.lowerBound, "w1": ranges.word.upperBound, "scroll": true,
+                    "w0": ranges.word.lowerBound, "w1": ranges.word.upperBound, "scroll": true, "mark": false,
                 ])
                 trips.append(Date().timeIntervalSince(tripStart) * 1000)
                 // On to the next word.

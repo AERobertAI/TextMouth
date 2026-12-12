@@ -23,7 +23,7 @@ final class TimeRemainingTallyTests: XCTestCase {
     ) -> TimeRemainingTally.Sum {
         var sum = TimeRemainingTally.Sum()
         for book in books {
-            if let remaining = livePositions.applied(to: book).estimatedTimeRemaining(wpm: wpm) {
+            if let remaining = livePositions.applied(to: book).estimatedTimeRemaining(wpm: wpm, defaultAudioSpeed: AudioSpeed.normal) {
                 sum.time += remaining
                 sum.known += 1
             } else {
@@ -62,7 +62,7 @@ final class TimeRemainingTallyTests: XCTestCase {
         let tally = TimeRemainingTally()
         let live = model.livePositions
 
-        XCTAssertEqual(tally.sum(of: books, wpm: Self.wpm, livePositions: live), fullRecomputation(of: books, livePositions: live))
+        XCTAssertEqual(tally.sum(of: books, wpm: Self.wpm, defaultAudioSpeed: AudioSpeed.normal, livePositions: live), fullRecomputation(of: books, livePositions: live))
 
         for (step, index) in [1, 5, 40, 41, 299].enumerated() {
             let total = books[index].totalCharacterCount ?? 10_000
@@ -72,15 +72,15 @@ final class TimeRemainingTallyTests: XCTestCase {
                 position: ReadingPosition(chapterIndex: 0, characterOffset: offset, globalCharacterOffset: offset)
             )
             XCTAssertEqual(
-                tally.sum(of: books, wpm: Self.wpm, livePositions: live),
+                tally.sum(of: books, wpm: Self.wpm, defaultAudioSpeed: AudioSpeed.normal, livePositions: live),
                 fullRecomputation(of: books, livePositions: live),
                 "after the live position of book \(index)"
             )
         }
-        XCTAssertEqual(TimeRemainingTally.sum(of: books, wpm: Self.wpm, livePositions: live), fullRecomputation(of: books, livePositions: live))
+        XCTAssertEqual(TimeRemainingTally.sum(of: books, wpm: Self.wpm, defaultAudioSpeed: AudioSpeed.normal, livePositions: live), fullRecomputation(of: books, livePositions: live))
 
         live.keepOnly([])
-        XCTAssertEqual(tally.sum(of: books, wpm: Self.wpm, livePositions: live), fullRecomputation(of: books, livePositions: live))
+        XCTAssertEqual(tally.sum(of: books, wpm: Self.wpm, defaultAudioSpeed: AudioSpeed.normal, livePositions: live), fullRecomputation(of: books, livePositions: live))
     }
 
     /// The bar's spoken summary says what the tally adds up: the label with a
@@ -89,7 +89,7 @@ final class TimeRemainingTallyTests: XCTestCase {
         let model = LibraryViewModel(initializeServices: false)
         let books = try makeBooks(count: 40)
         model.library = Library(books: books, folders: [])
-        let before = TimeRemainingBar(books: books, wpm: Self.wpm, livePositions: model.livePositions).summaryAccessibilityLabel
+        let before = TimeRemainingBar(books: books, wpm: Self.wpm, defaultAudioSpeed: AudioSpeed.normal, livePositions: model.livePositions).summaryAccessibilityLabel
 
         // Far enough on to change the minutes the label says.
         let halfway = (books[0].totalCharacterCount ?? 100_000) * 9 / 10
@@ -97,7 +97,7 @@ final class TimeRemainingTallyTests: XCTestCase {
             bookID: books[0].id,
             position: ReadingPosition(chapterIndex: 0, characterOffset: halfway, globalCharacterOffset: halfway)
         )
-        let after = TimeRemainingBar(books: books, wpm: Self.wpm, livePositions: model.livePositions).summaryAccessibilityLabel
+        let after = TimeRemainingBar(books: books, wpm: Self.wpm, defaultAudioSpeed: AudioSpeed.normal, livePositions: model.livePositions).summaryAccessibilityLabel
 
         let full = fullRecomputation(of: books, livePositions: model.livePositions)
         XCTAssertTrue(after.contains(TimeFormatting.spoken(full.time)), after)
@@ -116,7 +116,7 @@ final class TimeRemainingTallyTests: XCTestCase {
         let tally = TimeRemainingTally()
         let live = model.livePositions
         let playing = books[700]
-        _ = tally.sum(of: books, wpm: Self.wpm, livePositions: live)
+        _ = tally.sum(of: books, wpm: Self.wpm, defaultAudioSpeed: AudioSpeed.normal, livePositions: live)
         XCTAssertEqual(tally.estimateCount, 1_500, "the first addition estimates every book")
         let total = try XCTUnwrap(playing.totalCharacterCount)
 
@@ -126,7 +126,7 @@ final class TimeRemainingTallyTests: XCTestCase {
                 bookID: playing.id,
                 position: ReadingPosition(chapterIndex: 0, characterOffset: offset, globalCharacterOffset: offset)
             )
-            let sum = tally.sum(of: books, wpm: Self.wpm, livePositions: live)
+            let sum = tally.sum(of: books, wpm: Self.wpm, defaultAudioSpeed: AudioSpeed.normal, livePositions: live)
             XCTAssertEqual(sum, fullRecomputation(of: books, livePositions: live), "second \(second)")
         }
 
@@ -140,8 +140,8 @@ final class TimeRemainingTallyTests: XCTestCase {
         let books = try makeBooks(count: 200)
         let tally = TimeRemainingTally()
         let live = model.livePositions
-        _ = tally.sum(of: books, wpm: Self.wpm, livePositions: live)
-        _ = tally.sum(of: books, wpm: Self.wpm, livePositions: live)
+        _ = tally.sum(of: books, wpm: Self.wpm, defaultAudioSpeed: AudioSpeed.normal, livePositions: live)
+        _ = tally.sum(of: books, wpm: Self.wpm, defaultAudioSpeed: AudioSpeed.normal, livePositions: live)
         XCTAssertEqual(tally.estimateCount, 200, "the same list at the same speed was added up again")
 
         // A change of one book's position, as a checkpoint makes it, gives
@@ -149,12 +149,12 @@ final class TimeRemainingTallyTests: XCTestCase {
         var checkpointed = books
         let total = try XCTUnwrap(checkpointed[10].totalCharacterCount)
         checkpointed[10].readingPosition = ReadingPosition(chapterIndex: 0, characterOffset: total / 3, globalCharacterOffset: total / 3)
-        let afterCheckpoint = tally.sum(of: checkpointed, wpm: Self.wpm, livePositions: live)
+        let afterCheckpoint = tally.sum(of: checkpointed, wpm: Self.wpm, defaultAudioSpeed: AudioSpeed.normal, livePositions: live)
         XCTAssertEqual(afterCheckpoint, fullRecomputation(of: checkpointed, livePositions: live))
         XCTAssertEqual(tally.estimateCount, 400, "a changed list was not added up again")
-        XCTAssertNotEqual(afterCheckpoint, tally.sum(of: books, wpm: Self.wpm, livePositions: live), "the old list shows the new position")
+        XCTAssertNotEqual(afterCheckpoint, tally.sum(of: books, wpm: Self.wpm, defaultAudioSpeed: AudioSpeed.normal, livePositions: live), "the old list shows the new position")
 
-        let slower = tally.sum(of: checkpointed, wpm: 100, livePositions: live)
+        let slower = tally.sum(of: checkpointed, wpm: 100, defaultAudioSpeed: AudioSpeed.normal, livePositions: live)
         XCTAssertEqual(slower, fullRecomputation(of: checkpointed, wpm: 100, livePositions: live))
         XCTAssertGreaterThan(slower.time, afterCheckpoint.time)
     }

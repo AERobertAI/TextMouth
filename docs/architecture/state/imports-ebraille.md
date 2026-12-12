@@ -4,7 +4,7 @@
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
 ## The eBraille reader
-<!-- id: ebraille-reader; keys: FMT40, liblouis, UEB, EBAE, grade guess, braille EPUB, Treasure Island, contraction share; src: TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouthProductionTests/EBrailleReaderTests.swift, TextMouthProductionTests/EBraillePackageTests.swift, TextMouthProductionTests/EBrailleTableChoiceTests.swift; status: planned; issues: FMT40, FU40 -->
+<!-- id: ebraille-reader; keys: FMT40, liblouis, UEB, EBAE, grade guess, braille EPUB, Treasure Island, contraction share; src: TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/EBrailleTableChoice.swift, TextMouthProductionTests/EBrailleReaderTests.swift, TextMouthProductionTests/EBraillePackageTests.swift, TextMouthProductionTests/EBrailleTableChoiceTests.swift, TextMouthiOSTests/EBrailleMacTableRefusalTests.swift; status: planned; issues: FMT40 -->
 
 An eBraille 1.0 book is a braille book whose text is Unicode braille in the HTML of an EPUB 3 container: a `.ebrl` ZIP, or the same files in a folder with `package.opf` and `index.html` at its root.
 The reader (E1) and the import that calls it (E2) are built on the Mac and the iPhone.
@@ -26,7 +26,7 @@ The reader (E1) and the import that calls it (E2) are built on the Mac and the i
   A book naming no system is read with the Braille setting's table.
   A book naming codes with no table TextMouth has is refused (see the import's refusals).
 - Not built: naming an untitled print page by its `aria-label` or braille number; leaving running heads out of the text; choosing among a non-English code's tables by the book's language; and the braille display showing the book's own cells (E3), since it shows VoiceOver's braille of the print.
-  The iPhone's refusal of a Mac-only table is tested only on GitHub (FU40).
+  The iPhone's refusal of a Mac-only table is tested by `EBrailleMacTableRefusalTests`, and the four eBraille classes run on both apps ([the eBraille classes](../../developer/testing-iphone-shared.md#the-ebraille-classes-the-iphone-shares)).
 
 ## The eBraille import
 <!-- id: ebraille-import; keys: FMT40, .ebrl, org.daisy.ebraille, dc:format, usesFileCode, checksum, EBrailleRefusal, EBrailleWording; src: TextMouth/Parsers/BookFormat.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/PublicationIndexFile.swift, TextMouth/Parsers/EBraillePackage.swift, TextMouth/Parsers/EBrailleReader.swift, TextMouth/Parsers/BrailleTableOrigin.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Resources/Info.plist, TextMouth/Platform/iOS/Info.plist, TextMouthProductionTests/EBrailleImportTests.swift; status: incomplete; issues: FU48, FR79 -->

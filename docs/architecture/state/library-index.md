@@ -89,12 +89,12 @@ Live reading positions: where readers are in their books between checkpoints, fo
 - Who may write it: readers, about once a second while they play, through LibraryViewModel.updateLiveReadingPosition; a book no longer in the library changes nothing.
   When openBookIDs changes, a book no reader has open drops its entry (keepOnly), its reader having saved its position to the library as it closed.
 - How others observe it: a book's row (BookRow) observes its own book's entry, so a live position redraws that row alone, and the summary bar (TimeRemainingBar) observes the store; the library model publishes nothing.
-  The store keeps liveBookIDs, the books whose entries hold a live position, which entries a reader's report adds to and keepOnly removes from, and estimatedTimeRemaining(of:wpm:) answers a book with none from the book itself, without copying it.
-  The bar adds the list up through a TimeRemainingTally (ViewModels/TimeRemainingTally.swift, the audit's C7), a @State of the bar.
-  Its sum(of:wpm:livePositions:) estimates every book once, at the positions the list shows, and keeps each book's time left, in the list's order.
+  The store keeps liveBookIDs, the books whose entries hold a live position, which entries a reader's report adds to and keepOnly removes from, and estimatedTimeRemaining(of:wpm:defaultAudioSpeed:) answers a book with none from the book itself, without copying it.
+  The bar adds the list up through a TimeRemainingTally (the audit's C7), a @State of the bar.
+  Its sum(of:wpm:defaultAudioSpeed:livePositions:) estimates every book once, at the positions the list shows, and keeps each book's time left, in the list's order.
   A redraw then takes the kept figures and estimates again only the books in liveBookIDs, so the total is the one a full addition gives, to the last bit.
-  What is kept is good for the same array of books, told by its storage (which the tally holds, so it is never another array's), at the same speed; a library change makes a list anew and the next addition is made afresh.
-  The static sum(of:wpm:livePositions:) adds a list from nothing, for a folder's facts and the phone's spoken summary.
+  What is kept is good for the same array of books, told by its storage (which the tally holds, so it is never another array's), at the same wpm and defaultAudioSpeed; a change of either, or of the library, makes it afresh.
+  The static sum(of:wpm:defaultAudioSpeed:livePositions:) adds a list from nothing, for a folder's facts and the phone's summary.
   A live position carries no anchor, the words around the place, which only a checkpoint takes (makeCurrentReadingPosition(withAnchor:)).
   A live position is shown in place of the row's own only while it is the newer (ReadingPosition.lastUpdated), so a checkpoint, or a position another window saved, takes over at once.
 

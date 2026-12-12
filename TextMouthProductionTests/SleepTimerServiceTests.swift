@@ -65,7 +65,7 @@ final class SleepTimerServiceTests: XCTestCase {
     func testBookEstimateRequiresCounts() {
         let book = Book(title: "Test", format: .txt, filePath: "test.txt", md5Hash: "hash")
 
-        XCTAssertNil(book.estimatedTimeRemaining(wpm: 200))
+        XCTAssertNil(book.estimatedTimeRemaining(wpm: 200, defaultAudioSpeed: AudioSpeed.normal))
     }
 
     func testBookEstimateUsesReadingPosition() {
@@ -79,7 +79,7 @@ final class SleepTimerServiceTests: XCTestCase {
             totalCharacterCount: 50_000
         )
 
-        XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200), 1_500)
+        XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200, defaultAudioSpeed: AudioSpeed.normal), 1_500)
     }
 
     func testBookEstimateAtStartAndEnd() {
@@ -92,10 +92,10 @@ final class SleepTimerServiceTests: XCTestCase {
             totalWordCount: 10_000,
             totalCharacterCount: 50_000
         )
-        XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200), 3_000)
+        XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200, defaultAudioSpeed: AudioSpeed.normal), 3_000)
 
         book.readingPosition = ReadingPosition(globalCharacterOffset: 50_000)
-        XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200), 0)
+        XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200, defaultAudioSpeed: AudioSpeed.normal), 0)
     }
 
     func testLibraryAndReaderTextEstimatesUseSameSnapshot() {
@@ -119,7 +119,7 @@ final class SleepTimerServiceTests: XCTestCase {
             totalCharacterCount: totalCharacters
         )
 
-        XCTAssertEqual(book.estimatedTimeRemaining(wpm: wpm), readerEstimate)
+        XCTAssertEqual(book.estimatedTimeRemaining(wpm: wpm, defaultAudioSpeed: AudioSpeed.normal), readerEstimate)
     }
 
     func testAudioEstimateUsesAnalyzedDurationInsteadOfPlaceholderRounding() {
@@ -142,7 +142,7 @@ final class SleepTimerServiceTests: XCTestCase {
             totalCharacterCount: totalCharacters
         )
 
-        XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200), readerEstimate)
+        XCTAssertEqual(book.estimatedTimeRemaining(wpm: 200, defaultAudioSpeed: AudioSpeed.normal), readerEstimate)
     }
 
     func testMinuteCountdownExpiresAtZero() {
