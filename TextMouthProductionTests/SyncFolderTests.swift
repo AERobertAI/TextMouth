@@ -106,6 +106,23 @@ final class SyncFolderTests: XCTestCase {
         XCTAssertEqual(arrived, store)
     }
 
+    /// A store.json held busy is said as busy, never as a folder that isn't a sync folder, and Join waits for it as
+    /// it waits for one not yet downloaded (B54: a coordination that runs out of time is what it is).
+    func testAStoreHeldBusyIsBusyAndJoinWaitsForIt() async throws {
+        let (folder, drive) = try makeFolder()
+        let store = SyncStoreFile(formatVersion: 1, storeID: UUID(), created: Date(timeIntervalSince1970: 1), createdBy: "Mac", createdByVersion: "0.6.0")
+        try drive.write(SyncFormats.encode(store), to: folder.storeURL, replacing: false)
+        drive.setBusy(SyncNames.storeFile)
+        do {
+            _ = try await folder.readStore(within: .seconds(1))
+            XCTFail("a busy store.json")
+        } catch { XCTAssertEqual(error as? SyncProblem, .folderBusy) }
+        let arrived = try await folder.waitForStore(timeout: .seconds(60), interval: .seconds(2)) { _ in
+            drive.setBusy(SyncNames.storeFile, false)
+        }
+        XCTAssertEqual(arrived, store)
+    }
+
     /// A missing folder is a problem the engine can say.
     func testFolderMissing() async throws {
         let (_, drive) = try makeFolder()
@@ -220,6 +237,33 @@ final class SyncFolderTests: XCTestCase {
         let result = try await reader(folder).read(after: SyncCursors())
         XCTAssertTrue(result.sawOffline)
         XCTAssertEqual(result.cursors.merged["dev-b"] ?? 0, 0)
+    }
+
+    /// A change file held busy past its read's limit is noted as busy, so the status says so and not that changes haven't
+    /// downloaded (B54); like a file not here, it holds the cursor until a later read.
+    func testABusyReadIsNotedAsBusy() async throws {
+        let (folder, drive) = try makeFolder()
+        try put(changeFile(device: "dev-b", seq: 1), in: folder)
+        drive.setBusy(SyncNames.changeFile(seq: 1, kind: .changes))
+        let result = try await reader(folder).read(after: SyncCursors())
+        XCTAssertTrue(result.sawBusy)
+        XCTAssertFalse(result.sawOffline)
+        XCTAssertEqual(result.cursors.merged["dev-b"] ?? 0, 0)
+    }
+
+    /// A busy change file that a later snapshot covers holds nothing back, so the read is not said as busy (B54): the
+    /// cursor moves past it, as past a file that never downloads, and the status has nothing to say of it.
+    func testABusyFileALaterSnapshotCoversIsNotSaidAsBusy() async throws {
+        let (folder, drive) = try makeFolder()
+        try put(changeFile(device: "dev-b", seq: 1), in: folder)
+        let first = try await reader(folder).read(after: SyncCursors())
+        drive.setBusy(SyncNames.changeFile(seq: 2, kind: .changes))
+        try put(changeFile(device: "dev-b", seq: 2), in: folder)
+        try put(changeFile(device: "dev-b", seq: 3, kind: .snapshot), in: folder)
+        let result = try await reader(folder).read(after: first.cursors)
+        XCTAssertEqual(result.cursors.merged["dev-b"], 3)
+        XCTAssertFalse(result.sawBusy, "the snapshot covered the busy file")
+        XCTAssertTrue(result.notArrived.isEmpty)
     }
 
     /// A device read for the first time starts at its newest snapshot.
