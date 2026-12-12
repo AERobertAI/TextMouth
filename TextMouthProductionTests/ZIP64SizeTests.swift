@@ -95,6 +95,36 @@ final class ZIP64SizeTests: XCTestCase {
         XCTAssertEqual(try provider.readFile(at: other), Data(count: 10), "the file beside it still reads")
     }
 
+    // MARK: - The Decryptor's Map of Its Entries
+
+    /// A password-protected archive's entry whose ZIP64 compressed size or
+    /// offset puts its end past what 64 bits hold is damage, found before
+    /// anything is decrypted, never a trap: the decryptor adds each entry's
+    /// offset, its 30-byte header, and its compressed size to find where the
+    /// next may start, and `30 + size` trapped for a size within 30 of
+    /// 2^64.
+    func testAnEntryEndingPastWhat64BitsHoldIsDamageToTheDecryptor() throws {
+        try TestMachine.skipUnlessGitHubRunner("A sum of sizes that overflows would trap the host")
+        /// A protected, stored entry ten bytes long, at `offset`, recording
+        /// `compressed` bytes of data.
+        func entry(offset: UInt64 = 0, compressed: UInt64) -> ZipDirectoryRecord {
+            ZipDirectoryRecord(
+                name: member, versionMadeBy: 45, modTime: 0, modDate: 0, externalAttributes: 0, flags: 1, method: 0, checksum: 0,
+                compressedSize: compressed, uncompressedSize: 10, localHeaderOffset: offset, extra: Data()
+            )
+        }
+        let cases: [(ZipDirectoryRecord, String)] = [
+            (entry(compressed: .max), "a compressed size of 2^64 - 1"),
+            (entry(compressed: .max - 29), "a compressed size that reaches 2^64 with its header"),
+            (entry(offset: .max - 10, compressed: 10), "an offset 10 bytes short of 2^64"),
+        ]
+        for (record, label) in cases {
+            XCTAssertThrowsError(try ZipDecryptor.decrypt(archive: Data(), records: [record], password: Secret("x")), label) {
+                XCTAssertEqual($0 as? ZipDecryptor.Failure, .damaged, label)
+            }
+        }
+    }
+
     // MARK: - The Sum of Many
 
     /// The sizes of the files asked for are added, a file whose size is not

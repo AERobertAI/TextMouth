@@ -149,8 +149,13 @@ package enum ZipDecryptor {
         var end: UInt64 = 0
         for record in records.sorted(by: { $0.localHeaderOffset < $1.localHeaderOffset }) {
             guard record.localHeaderOffset >= end else { throw Failure.damaged }
-            let (next, overflow) = record.localHeaderOffset.addingReportingOverflow(30 + record.compressedSize)
-            guard !overflow else { throw Failure.damaged }
+            // The entry's end: its offset, its 30-byte header, and its data.
+            // A ZIP64 offset or compressed size may be anything up to 2^64 - 1,
+            // so the sum is held at the largest UInt64 (`clampedPlus`) rather
+            // than trapping, and an end that reaches it, past any file, is
+            // damage (B61).
+            let next = record.localHeaderOffset.clampedPlus(30).clampedPlus(record.compressedSize)
+            guard next < UInt64.max else { throw Failure.damaged }
             end = next
         }
     }
