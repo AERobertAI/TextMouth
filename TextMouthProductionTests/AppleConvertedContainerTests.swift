@@ -217,7 +217,7 @@ final class AppleConvertedContainerTests: XCTestCase {
     /// afconvert's recipe takes a CAF file's length from the file's own
     /// chunks, afinfo's, the Mac's: an HE-AAC file's packet table counts its
     /// valid frames at the AAC core's rate, half the rate FFmpeg counts them
-    /// at, and FFmpeg states half its length (1.625 seconds of 3); a CAF of
+    /// at, and FFmpeg states half its length (1.5 seconds of 3); a CAF of
     /// packets of one size states its length by its audio's bytes. Any other
     /// container, the FFmpeg import's recipe, and a CAF whose chunks state no
     /// length keep FFmpeg's (fmt55check's finding: before, an HE-AAC CAF
@@ -228,17 +228,17 @@ final class AppleConvertedContainerTests: XCTestCase {
         let heAAC = try AppleConvertedSamples.heAACShapedCAF(in: folder)
         let seconds = Double(AppleConvertedSamples.heAAC.validFrames) / AppleConvertedSamples.heAAC.rate
         XCTAssertEqual(seconds, 3, "the HE-AAC file's chunks no longer say three seconds")
-        XCTAssertEqual(afconvert.statedLength(of: heAAC, as: .caf, reported: 1.625), seconds)
+        XCTAssertEqual(afconvert.statedLength(of: heAAC, as: .caf, reported: 1.5), seconds)
         XCTAssertEqual(afconvert.statedLength(of: heAAC, as: .caf, reported: nil), seconds)
         let pcm = try requireFile("format-samples/caf/tones-pcm.caf")
         XCTAssertEqual(afconvert.statedLength(of: pcm, as: .caf, reported: 100), 3)
 
-        XCTAssertEqual(FFmpegAudioConverter.Recipe.ffmpegImport.statedLength(of: heAAC, as: .caf, reported: 1.625), 1.625)
+        XCTAssertEqual(FFmpegAudioConverter.Recipe.ffmpegImport.statedLength(of: heAAC, as: .caf, reported: 1.5), 1.5)
         let aifc = try requireFile("format-samples/aifc/tones-ulaw.aifc")
         XCTAssertEqual(afconvert.statedLength(of: aifc, as: .aiff, reported: 2.5), 2.5)
         XCTAssertNil(afconvert.statedLength(of: aifc, as: .aiff, reported: nil))
         let unstated = try AppleConvertedSamples.heAACShapedCAF(in: try makeSandboxDirectory("apple-converted-unstated"), withPacketTable: false)
-        XCTAssertEqual(afconvert.statedLength(of: unstated, as: .caf, reported: 1.625), 1.625)
+        XCTAssertEqual(afconvert.statedLength(of: unstated, as: .caf, reported: 1.5), 1.5)
         XCTAssertNil(afconvert.statedLength(of: unstated, as: .caf, reported: nil))
     }
 

@@ -194,10 +194,11 @@ enum FFmpegAudioConverter {
         /// FFmpeg's is not that for HE-AAC: the packet table counts frames at
         /// the rate the `desc` chunk states, half the rate the sound decodes
         /// at, and FFmpeg counts them at the decoded rate, so it states half
-        /// the length (measured on December 12, 2026 with FFmpeg 7.1.1's
-        /// ffprobe: 1.6 seconds for a 3-second HE-AAC file afconvert wrote,
-        /// whose converted file would then fail its check). Every other file,
-        /// and a CAF whose chunks state no length, keeps FFmpeg's.
+        /// the length (measured on December 12, 2026 with the iPhone's FFmpeg
+        /// 9.0.2 built for the Mac: 1.5 seconds for a 3-second HE-AAC file
+        /// afconvert wrote, and for an HE-AAC v2 one, which then decoded to
+        /// over 3 seconds and failed the check). Every other file, and a CAF
+        /// whose chunks state no length, keeps FFmpeg's.
         func statedLength(of source: URL, as container: FFmpegContainer, reported: TimeInterval?) -> TimeInterval? {
             guard self == .afconvert, container == .caf,
                   let own = CAFMarkerReader.read(at: source)?.duration, own > 0 else { return reported }
