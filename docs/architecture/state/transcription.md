@@ -82,7 +82,7 @@ The Transcribe Audio sheet, and each window's transcription dialogs.
   TranscriptionSheetServices is everything the sheet asks of the system and the app, which tests replace.
 
 ### The commands that open the sheets
-<!-- id: transcribe-audio-sheet-commands; keys: Transcribe Audio, Retranscribe Audio, Clean Up Transcript, Delete Transcript, LibraryAudioCommand, TranscriptionRequest; src: TextMouth/Models/LibraryAudioCommand.swift, TextMouth/Views/Transcription/TranscriptionPresentation.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Services/TranscriptionModelInstaller.swift, TextMouth/Services/TranscriptDeletion.swift, TextMouth/Views/Transcription/TranscriptCleanupCommands.swift -->
+<!-- id: transcribe-audio-sheet-commands; keys: Transcribe Audio, Retranscribe Audio, Clean Up Transcript, Delete Transcript, LibraryAudioCommand, TranscriptionRequest; src: TextMouth/Models/LibraryAudioCommand.swift, TextMouth/Views/Transcription/TranscriptionPresentation.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/macOS/Views/AudioEditor/AudioEditorLauncher.swift, TextMouth/Services/TranscriptionModelInstaller.swift, TextMouth/Phone/PhoneSpeechModelDownload.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTranscriptionSettingsSection.swift, TextMouthProductionTests/PhoneSpeechModelDownloadTests.swift, TextMouth/Services/TranscriptDeletion.swift, TextMouth/Views/Transcription/TranscriptCleanupCommands.swift -->
 
 - Who may write it: the commands.
   A library row offers LibraryAudioCommand.commands(for:isTranscribed:) in its context menu and as its VoiceOver actions:
@@ -96,6 +96,8 @@ The Transcribe Audio sheet, and each window's transcription dialogs.
   An offer accepted after an import opens the sheet too ([Import questions](imports.md)).
   TranscriptionRequest refuses several books, or a book that isn't an audiobook, with a sentence.
   A model downloads only when Download is pressed, through TranscriptionModelInstalling (SystemTranscriptionModelInstaller, the asset inventory's installation request on macOS 26), and closing the sheet stops a download.
+  The iPhone's Settings press the same installer from PhoneTranscriptionSettingsSection, through PhoneSpeechModelDownload (in TextMouth/Phone/, so the Mac's tests run it): it reads the chosen language's model state with TranscriptionAvailability.modelStatus, words it with TranscriptionWording, and keeps a download going when Settings is left; choosing another language stops it silently.
+  Its tests, PhoneSpeechModelDownloadTests, give it a scripted installer and a scripted system, so nothing downloads.
 
 ### How others observe the Transcribe Audio sheet
 <!-- id: transcribe-audio-sheet-observers; keys: focusTarget, noticeLines, TranscriptionWording, deletion, Edit Text session; src: TextMouth/Views/Transcription/TranscriptionSheet.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptionSheetModel.swift, TextMouth/Services/TranscriptDeletion.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/ViewModels/LibraryBookUpdates.swift -->
