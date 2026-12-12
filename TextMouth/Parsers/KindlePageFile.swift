@@ -131,22 +131,13 @@ package struct KindlePageFile: Equatable, Sendable {
         return KindlePageFile(bytes: [UInt8](data))
     }
 
-    /// The page file beside the book at `book`: the regular file in its folder with its name and
-    /// the extension `apnx` (or `APNX`, as a disk that tells case apart may hold it), on this
-    /// device and not only in the cloud; nil when there is none. Found by the names alone; a
-    /// symbolic link is followed to what it points to.
+    /// The page file beside the book at `book`: the file in its folder with its name and the
+    /// extension `apnx` (or `APNX`, as a disk that tells case apart may hold it), on this device
+    /// and not only in the cloud (`CompanionFiles.file(beside:withExtension:)`); nil when there is
+    /// none, and for a page file, which is not its own.
     package static func companion(of book: URL) -> URL? {
         guard book.pathExtension.lowercased() != fileExtension else { return nil }
-        let stem = book.deletingPathExtension()
-        for ending in [fileExtension, fileExtension.uppercased()] {
-            let beside = stem.appendingPathExtension(ending)
-            var isFolder: ObjCBool = false
-            if FileManager.default.fileExists(atPath: beside.path, isDirectory: &isFolder), !isFolder.boolValue,
-               !DatalessFiles.isDataless(beside) {
-                return beside
-            }
-        }
-        return nil
+        return CompanionFiles.file(beside: book, withExtension: fileExtension)
     }
 
     // MARK: Importing

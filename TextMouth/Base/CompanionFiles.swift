@@ -1,9 +1,27 @@
 import Foundation
 
 /// Files that go with another file chosen beside them, which that file's import takes in itself:
-/// a WebVTT or SubRip transcript with its audio (`TranscriptPairing`, FMT23), and a page file with
-/// its Kindle book (`KindlePageFile`, DR13).
+/// a WebVTT or SubRip transcript with its audio (`TranscriptPairing`, FMT23), a page file with
+/// its Kindle book (`KindlePageFile`, DR13), and a WavPack correction file with its audio
+/// (`OwnAudioConverter.companion(of:)`).
 package enum CompanionFiles {
+
+    /// The file beside `url` with its name and the extension `ending`, spelled as given or in
+    /// capitals (as a disk that tells case apart may hold it); nil when there is none there, or
+    /// it is a folder, or it is only in the cloud (never downloaded). Found by the names alone:
+    /// nothing is listed or read, and a symbolic link is followed to what it points to.
+    package static func file(beside url: URL, withExtension ending: String) -> URL? {
+        let stem = url.deletingPathExtension()
+        for candidate in [ending, ending.uppercased()] {
+            let beside = stem.appendingPathExtension(candidate)
+            var isFolder: ObjCBool = false
+            if FileManager.default.fileExists(atPath: beside.path, isDirectory: &isFolder), !isFolder.boolValue,
+               !DatalessFiles.isDataless(beside) {
+                return beside
+            }
+        }
+        return nil
+    }
 
     /// `urls`, the items chosen to import, without the companions among them (`isCompanion`)
     /// that another item chosen with them finds beside itself (`companionOf`): that item's import
