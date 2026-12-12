@@ -42,20 +42,22 @@ enum PhoneImportCopyPlan {
         }
     }
 
-    /// The name each of the items named `names` is copied under: its own (a book's title comes
-    /// from it), except for the page file that shares a Kindle book's folder
-    /// (`folderSharing(forItemsNamed:)`), which takes the book's name with the extension `apnx`
-    /// (FU53). The book's import looks for its page file under the book's own name with `apnx` or
-    /// `APNX` only, and the iPhone's disk tells case apart, so `harbour.APNX` picked with
-    /// `Harbour.azw3` is copied as `Harbour.apnx`. No two copies meet in one folder: a folder
-    /// holds one item, or a book and its page file, whose extensions differ.
-    static func copyNames(forItemsNamed names: [String]) -> [String] {
+    /// Where each of the items named `names` is copied, in one pass: the item whose scratch
+    /// folder it shares (`folderSharing(forItemsNamed:)`), and the name its copy takes. A copy
+    /// keeps its item's own name (a book's title comes from it), except the page file that shares
+    /// a Kindle book's folder, which takes the book's name with the extension `apnx` (FU53). The
+    /// book's import looks for its page file under the book's own name with `apnx` or `APNX`
+    /// only, and the iPhone's disk tells case apart, so `harbour.APNX` picked with `Harbour.azw3`
+    /// is copied as `Harbour.apnx`. No two copies meet in one folder: a folder holds one item, or
+    /// a book and its page file, whose extensions differ.
+    static func copyPlaces(forItemsNamed names: [String]) -> [(folder: Int, name: String)] {
         folderSharing(forItemsNamed: names).enumerated().map { index, folder in
-            guard folder != index else { return names[index] }
+            guard folder != index else { return (folder, names[index]) }
             // Spelled as the book's import spells the page file beside the book's copy
             // (`CompanionFiles.file(beside:withExtension:)`), from the book's own name.
-            return URL(fileURLWithPath: names[folder]).deletingPathExtension()
+            let pageFileName = URL(fileURLWithPath: names[folder]).deletingPathExtension()
                 .appendingPathExtension(KindlePageFile.fileExtension).lastPathComponent
+            return (folder, pageFileName)
         }
     }
 
@@ -67,7 +69,7 @@ enum PhoneImportCopyPlan {
     /// The scratch folder of one item: `tmp/PhoneImport/<id>`, a folder of
     /// its own, so two items with one name never meet. The copy inside keeps
     /// the item's own name, since the book's title comes from it; only a Kindle
-    /// book's page file takes its book's name (`copyNames(forItemsNamed:)`).
+    /// book's page file takes its book's name (`copyPlaces(forItemsNamed:)`).
     static func scratchFolder(in temporary: URL, id: UUID) -> URL {
         scratchRoot(in: temporary).appendingPathComponent(id.uuidString, isDirectory: true)
     }
@@ -258,7 +260,7 @@ struct PhoneImportCopyItem: Equatable, Sendable {
     /// Copies this item's files, read at `grantedURLs` (each file's URL as
     /// its coordinated read granted it, in `files`' order), into `folder`,
     /// keeping their names and the folder's shape, or naming a file item's
-    /// copy `copyName` (`PhoneImportCopyPlan.copyNames(forItemsNamed:)`). Stops between files once
+    /// copy `copyName` (`PhoneImportCopyPlan.copyPlaces(forItemsNamed:)`). Stops between files once
     /// `cancellation` is cancelled.
     /// - Returns: The copy of the item: the file, or the folder.
     /// - Throws: `ImportCancelled` once cancelled; the file system's error
@@ -361,9 +363,9 @@ final class PhoneImportCopyRun {
     private var copies: [URL] = []
     /// The items, once planned.
     private var items: [PhoneImportCopyItem] = []
-    /// The scratch folder of each item, once planned (`PhoneImportCopyPlan.folderSharing(forItemsNamed:)`).
+    /// The scratch folder of each item, once planned (`PhoneImportCopyPlan.copyPlaces(forItemsNamed:)`).
     private var folders: [URL] = []
-    /// The name each item's copy is given, once planned (`PhoneImportCopyPlan.copyNames(forItemsNamed:)`).
+    /// The name each item's copy is given, once planned (`PhoneImportCopyPlan.copyPlaces(forItemsNamed:)`).
     private var copyNames: [String] = []
     /// The scopes started, to stop at the end.
     private var scopedURLs: [URL] = []
@@ -455,11 +457,12 @@ final class PhoneImportCopyRun {
     private func planned(_ planned: [PhoneImportCopyItem], scoped: [URL], failure: Outcome?) {
         scopedURLs = scoped
         items = planned
-        // A folder for each item, but one shared by a book and the page file picked with it.
-        let sharing = PhoneImportCopyPlan.folderSharing(forItemsNamed: planned.map(\.name))
-        copyNames = PhoneImportCopyPlan.copyNames(forItemsNamed: planned.map(\.name))
+        // A folder for each item, but one shared by a book and the page file picked with it,
+        // which is copied under the book's name.
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: planned.map(\.name))
+        copyNames = places.map(\.name)
         let ids = planned.indices.map { _ in UUID() }
-        folders = sharing.map { PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: ids[$0]) }
+        folders = places.map { PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: ids[$0.folder]) }
         if let failure {
             finish(failure)
         } else if endingReason != nil {

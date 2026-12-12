@@ -38,17 +38,17 @@ final class PhoneImportCopyTests: XCTestCase {
     /// case of its own name and extension, so the book's import finds it (FU53).
     func testAPageFileIsCopiedUnderItsBooksName() {
         XCTAssertEqual(
-            PhoneImportCopyPlan.copyNames(forItemsNamed: ["harbour.APNX", "Harbour.azw3"]),
+            copyNames(["harbour.APNX", "Harbour.azw3"]),
             ["Harbour.apnx", "Harbour.azw3"])
         XCTAssertEqual(
-            PhoneImportCopyPlan.copyNames(forItemsNamed: ["Harbour.mobi", "Harbour.Apnx", "Notes.txt"]),
+            copyNames(["Harbour.mobi", "Harbour.Apnx", "Notes.txt"]),
             ["Harbour.mobi", "Harbour.apnx", "Notes.txt"])
     }
 
     /// A page file picked without its book, or with a book of another name, keeps its name.
     func testAPageFileWithoutItsBookKeepsItsName() {
         XCTAssertEqual(
-            PhoneImportCopyPlan.copyNames(forItemsNamed: ["Other.APNX", "Harbour.azw3"]),
+            copyNames(["Other.APNX", "Harbour.azw3"]),
             ["Other.APNX", "Harbour.azw3"])
     }
 
@@ -59,10 +59,10 @@ final class PhoneImportCopyTests: XCTestCase {
     func testASecondPageFileForOneBookHasAFolderOfItsOwnAndKeepsItsName() {
         let names = ["Harbour.apnx", "harbour.APNX", "Harbour.azw3"]
         XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: names), [2, 1, 2])
-        XCTAssertEqual(PhoneImportCopyPlan.copyNames(forItemsNamed: names), ["Harbour.apnx", "harbour.APNX", "Harbour.azw3"])
+        XCTAssertEqual(copyNames(names), ["Harbour.apnx", "harbour.APNX", "Harbour.azw3"])
         let more = ["Harbour.azw3", "harbour.Apnx", "Notes.apnx", "HARBOUR.apnx"]
         XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: more), [0, 0, 2, 3])
-        XCTAssertEqual(PhoneImportCopyPlan.copyNames(forItemsNamed: more), ["Harbour.azw3", "Harbour.apnx", "Notes.apnx", "HARBOUR.apnx"])
+        XCTAssertEqual(copyNames(more), ["Harbour.azw3", "Harbour.apnx", "Notes.apnx", "HARBOUR.apnx"])
     }
 
     /// A book picked twice under one name: the page file goes with the first, and is named for it;
@@ -70,7 +70,7 @@ final class PhoneImportCopyTests: XCTestCase {
     func testABookPickedTwiceGivesItsPageFileToTheFirst() {
         let names = ["Harbour.azw3", "Harbour.azw3", "harbour.APNX"]
         XCTAssertEqual(PhoneImportCopyPlan.folderSharing(forItemsNamed: names), [0, 1, 0])
-        XCTAssertEqual(PhoneImportCopyPlan.copyNames(forItemsNamed: names), ["Harbour.azw3", "Harbour.azw3", "Harbour.apnx"])
+        XCTAssertEqual(copyNames(names), ["Harbour.azw3", "Harbour.azw3", "Harbour.apnx"])
     }
 
     /// Room means twice the size free; an unknown amount is given the
@@ -258,6 +258,11 @@ final class PhoneImportCopyTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// The names the items named `names` are copied under, as a run plans them.
+    private func copyNames(_ names: [String]) -> [String] {
+        PhoneImportCopyPlan.copyPlaces(forItemsNamed: names).map(\.name)
+    }
 
     /// Starts `run`, cancelling it at once when asked, and waits up to ten
     /// seconds for its one outcome; nil if none came.
