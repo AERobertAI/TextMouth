@@ -231,7 +231,7 @@ Files several Macs write: reading_stats.json and substitutions.json, which TextM
   It checks that the code reading each may log a line, warn of another Mac, show the recovery sheet or the Library Not Available screen, or leave a row as it is, but never crashes, hangs the main thread, or deletes anything.
 
 ## This Mac's own folders
-<!-- id: this-mac-own-folders; keys: Application Support, Caches, machine-local, scratch folders, not synced; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/AudioEditing/AudioEditCaches.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/Services/KeptBooks.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Services/RecordingService.swift, TextMouth/Services/MigrationStagingLeftovers.swift, TextMouth/Services/Feeds/FeedStore.swift -->
+<!-- id: this-mac-own-folders; keys: Application Support, Caches, machine-local, scratch folders, not synced; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/ImportScratchSpace.swift, TextMouth/Services/ImportStaging.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/Services/AudioEditing/AudioEditComposition.swift, TextMouth/Services/AudioEditing/AudioEditCaches.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Base/TextMouthRuntime.swift, TextMouth/Services/ReaderWorkingCopy.swift, TextMouth/Services/KeptBooks.swift, TextMouth/Services/ReadingTextCache.swift, TextMouth/Services/RecordingService.swift, TextMouth/Services/MigrationStagingLeftovers.swift, TextMouth/Services/Feeds/FeedStore.swift, TextMouth/Services/FormattedText/FormattedBookSource.swift -->
 
 This Mac's own folders.
 
@@ -241,11 +241,10 @@ This Mac's own folders.
     - Working Copies, Import Staging, Archive Extraction, Recordings (MachineLocalPaths.recordings), and Feed Downloads (MachineLocalPaths.feedDownloads),
     - beside two files, Kept Books.json (MachineLocalPaths.keptBooks) and Move Leftovers.json (MachineLocalPaths.moveLeftovers),
   - and, in ~/Library/Caches/com.textmouth.TextMouth:
-    - Reading Text (MachineLocalPaths.readingTextCache),
-    - Search Text (MachineLocalPaths.librarySearchText, Search Library's texts; see [Text caches](text-caches-rereads-edits.md)),
+    - Reading Text (MachineLocalPaths.readingTextCache) and Search Text (MachineLocalPaths.librarySearchText, Search Library's texts; see [Text caches](text-caches-rereads-edits.md)),
     - Feeds (MachineLocalPaths.feedCaches), and BrailleTables (MachineLocalPaths.brailleTables: the tables unpacked from the pack, see [Braille table pack](braille-table-pack.md#the-unpacker)),
-    - Audio Edits (AudioEditScratch.root),
-    - and Audio Editor Clips (AudioEditCaches.clipsRoot), which macOS may empty.
+    - Formatted Documents (MachineLocalPaths.formattedDocumentMaps),
+    - and Audio Edits (AudioEditScratch.root) and Audio Editor Clips (AudioEditCaches.clipsRoot), which macOS may empty.
 
   They never sync, and stay usable while the data directory is unavailable; under hosted tests they are in the sandbox.
 - Who may write it:
@@ -254,6 +253,7 @@ This Mac's own folders.
   - KeptBooks, Kept Books.json and Keep Reading List Books.json (see [Books kept on this Mac](cloud-state.md) and, for the choice to keep the reading list's books, [Books the reading list keeps](cloud-state.md));
   - MigrationStagingLeftovers, Move Leftovers.json (the leftovers of moves, above);
   - ReadingTextCache (see [Kept reading text](text-caches-rereads-edits.md));
+  - FormattedDocumentMapCache, each EPUB's chapter map for the formatted text (see [A book's own document](../formatted-text-own.md#each-chapters-document));
   - RecordingService, whose takes stay in Recordings until they are saved as books, or until a punch-in's edit holds them (see [A take being recorded](recordings.md)), and the Record window, which saves or discards a take left there (see [Takes left behind](recordings.md));
   - the feed engine, whose finished downloads wait in Feed Downloads and whose fetch details, resume data, and list of the downloads TextMouth quit during are in its Caches folder (see [Feeds](feeds.md));
   - audio editing, whose filtered stretches and silence wait in Audio Edits, a folder for each book, until the book's edits are saved or its editing session ends (AudioEditScratch, in [Rendering the edited audio](audio-edits.md));

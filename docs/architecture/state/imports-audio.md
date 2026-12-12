@@ -113,16 +113,22 @@ Chapters: AudioPlaybackService.extractChapters(from:) reads a Nero chapter list 
 NeroChapterReader.read(at:) walks the box headers of the file to the chpl atom under moov and udta on a FileHandle, never reading the media, with every size checked and every level capped.
 NeroChapterReader.bookChapters(from:fileDuration:) sorts the chapters, drops one at or past the end of the file, and names an untitled one "Chapter N".
 
-## Chapters in WAVE, AIFF, FLAC, and Ogg files, and in converted ones
-<!-- id: chapters-markers-cue-ogg; keys: FileChapterReaders, AudioMarkerList, FLACCueSheetReader, CHAPTER comments, ChapterTrackWriter, keepChapters, AUDIO_CHAPTERS_NOT_KEPT, leadingTitle; src: TextMouth/Parsers/FileChapterReaders.swift, TextMouth/Parsers/AudioMarkerList.swift, TextMouth/Parsers/FLACCueSheetReader.swift, TextMouth/Services/ChapterTrackWriter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift -->
+## Chapters in WAVE, AIFF, FLAC, Ogg, and CAF files, and in converted ones
+<!-- id: chapters-markers-cue-ogg; keys: FileChapterReaders, AudioMarkerList, FLACCueSheetReader, CHAPTER comments, ChapterTrackWriter, keepChapters, AUDIO_CHAPTERS_NOT_KEPT, leadingTitle; src: TextMouth/Parsers/FileChapterReaders.swift, TextMouth/Parsers/AudioMarkerList.swift, TextMouth/Parsers/FLACCueSheetReader.swift, TextMouth/Parsers/CAFMarkerReader.swift, TextMouth/Services/ChapterTrackWriter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/OggHeaderReader.swift, TextMouth/Services/AudioFileInfo.swift -->
 
-Chapters: FileChapterReaders.bookChapters(of:lasting:leadingTitle:) is the one place that picks the reader by a file's kind, when AVFoundation finds no chapter (AudioPlaybackService.extractChapters):
+Chapters: FileChapterReaders.bookChapters(of:lasting:leadingTitle:) picks the reader by a file's kind, when AVFoundation finds no chapter (AudioPlaybackService.extractChapters):
 - a Nero list for an MPEG-4 file (above);
 - the CUESHEET block of a FLAC file, or a cue sheet kept in its CUESHEET comment, by FLACCueSheetReader, which walks the metadata blocks by their headers on a FileHandle and is asked only when the file has no CHAPTER comments, which AVFoundation reads and which always win;
 - the cue points and labels of a WAVE or Broadcast Wave file, and the MARK chunk of an AIFF file, by AudioMarkerList (Core Audio's marker list, kAudioFilePropertyMarkerList), opened only for a file a reader may open (ImportAudioConverter.isNeverDecodedInApp), and reading chunks, not samples.
+
+FileChapterReaders.bookChapters(ofCAF:leadingTitle:) reads a CAF file's markers first, as AVFoundation never opens a CAF here (AudioPlaybackService.metadataAsset), titling the sound before the first by the file's name:
+- CAFMarkerReader.read(at:) walks at most maxChunks chunks on a FileHandle, each bounded by the file's length, for the desc rate, the length (pakt's valid frames, or the data chunk's bytes for a fixed packet size), and the mark and strg chunks;
+- it keeps the first 10,000 markers (AudioMarkerList.maximumMarkers, as Core Audio's path does for WAVE and AIFF) and reads only their names, each cut to maxNameLength (1,024 bytes) at a character's end, so a hostile strg table reads at most 10 MB;
+- a damaged file reads as nil and lists no chapters; AudioMarkerList.read(at:) reads a CAF through it too.
+
 FileChapterReaders.placedChapters(_:lasting:leadingTitle:) makes the places a book's chapters: sorted, each lasting until the next, an untitled one "Chapter N", and the sound before the first place a chapter titled by the book when that place is not at the start.
 A list that makes one chapter makes none, so a book of one heading keeps its title.
-A WAVE or AIFF file whose only marker is at 0 s so has no chapters.
+A WAVE, AIFF, or CAF file whose only marker is at 0 s so has no chapters.
 
 A file the import converts keeps its chapters through the conversion:
 - SourceInfo.chapters holds them:

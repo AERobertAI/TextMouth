@@ -88,7 +88,7 @@ Editing:
 - The main Edit menu's Undo, Redo, Cut, Copy, Paste, and Select All are the editor's own while its window is in front, Undo and Redo named as their buttons are, and each available when its button is; in a sheet over the editor, and in every other window, they keep their usual meaning.
 
 ## Saving and exporting
-<!-- id: audio-editor-saving; keys: save, revert to original, Audio Info, bookmarks move, close window, quit with unsaved edits; src: TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift; status: incomplete; issues: DR29 -->
+<!-- id: audio-editor-saving; keys: save, revert to original, Audio Info, bookmarks move, close window, quit with unsaved edits; src: TextMouth/ViewModels/AudioEditorModel+Saving.swift, TextMouth/Views/AudioEditor/AudioEditorFileSheets.swift, TextMouth/Services/AudioEditing/AudioExportFormat.swift, TextMouth/Views/AudioEditor/AudioEditorWording.swift -->
 
 Saving and exporting:
 
@@ -98,8 +98,7 @@ Saving and exporting:
   A bookmark keeps its number and note.
 - Shift-Command-E exports to a file and a format you choose.
 - A save or an export writes the chapter markers into every format the editor writes: an MPEG-4 file's chapter track, an MP3's chapter frames, and a WAVE, AIFF, or CAF file's marker list.
-  - A WAVE or AIFF file's markers are read back as the book's chapters.
-  - TextMouth doesn't read CAF markers back, so a save in place of a CAF book says "TextMouth doesn't read chapter markers back from CAF files, so this book won't list its 3 chapter markers once saved."
+  - A WAVE, AIFF, or CAF file's markers are read back as the book's chapters.
   - If the markers can't be written into the file, the file keeps its audio without them, and the save says "Its 3 chapter markers couldn't be written into the file, so it has none."; the debug log records AUDIO_MARKERS_NOT_WRITTEN.
 - Option-Command-Z, after asking, reverts to the original audio, when the original is kept; Redo brings the edits back.
 - Command-I shows Audio Info: the length, the file, the format a save writes, the edits, whether the original is kept, and Original audio for this book, which gives the book a policy of its own (below).

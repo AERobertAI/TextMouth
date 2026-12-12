@@ -44,6 +44,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - web archives,
   - SSML files,
   - Kindle books (.mobi, .prc, .azw, and .azw3, and .kfx, .kfx-zip, .azw8, and .kpf),
+  - Kindle page numbers (.apnx), which open only with their book ([A Kindle book chosen with its .apnx file](#a-kindle-book-chosen-with-its-apnx-file)),
   - BRF, BRL, and PEF braille files,
   - eBraille books (.ebrl),
   - BARD braille packages (.bopf),
@@ -177,6 +178,17 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu."
   For a .srt file it says ".srt".
 - If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is dropped too, silently.
+
+## A Kindle book chosen with its .apnx file
+<!-- id: kindle-book-chosen-apnx; keys: .apnx, APNX, page numbers, page file, Kindle, Open Book, Files; src: TextMouth/Parsers/KindlePageFile.swift, TextMouth/Phone/PhoneImportCopy.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift -->
+
+- A Kindle book's .apnx file holds its printed page numbers ([Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books)).
+  Chosen with its book in Open Book…, it is kept with the book as the book is imported, and is not imported as a book of its own.
+- It must have the book's name, with its extension changed (Harbour.apnx beside Harbour.azw3).
+- On the Mac, the book chosen alone finds its .apnx file beside it.
+- On the iPhone, pick both files in Files: a book picked alone can't reach its .apnx file, since Files lets TextMouth open only the files you pick.
+  The case of the letters in the .apnx file's name doesn't matter (harbour.APNX with Harbour.azw3 works): TextMouth keeps it under the book's name.
+- An .apnx file chosen without its book is refused: "Unsupported file format: .apnx".
 
 ## M3U and M3U8 playlists
 <!-- id: adding-m3u-m3u8-playlists; keys: M3U, M3U8, #EXTINF, #PLAYLIST, skipped entries, streaming, HLS; src: TextMouth/Parsers/M3UPlaylist.swift, TextMouth/Parsers/PlaylistImportWording.swift -->

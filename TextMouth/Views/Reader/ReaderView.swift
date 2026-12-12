@@ -118,7 +118,9 @@ struct ReaderView: View {
     @ToolbarContentBuilder
     private var toolbarItems: some ToolbarContent {
         ToolbarItemGroup {
-            if viewModel.hasSavedPosition {
+            // A place to return speech to, or a link of the formatted
+            // text to return the view to (FR78's phase 5).
+            if viewModel.hasSavedPosition || viewModel.hasFormattedLinkReturn {
                 toolbarButton(
                     ReaderViewWording.returnTitle,
                     systemImage: "arrow.uturn.backward",

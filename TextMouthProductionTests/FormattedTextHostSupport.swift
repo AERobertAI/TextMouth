@@ -286,9 +286,31 @@ final class FormattedTextPage: NSObject, WKNavigationDelegate {
     func load(_ html: String, seconds: TimeInterval = 30) async -> Bool {
         guard let url = FormattedTextLockdown.pageURL else { return false }
         handler.document = Data(html.utf8)
+        return await load(at: url, seconds: seconds)
+    }
+
+    /// Loads `url`, an address of the page's own scheme (the page's own, or
+    /// a file of the book the handler serves), and waits up to `seconds`
+    /// (scaled for the machine) for the load to finish; returns whether it
+    /// did.
+    func load(at url: URL, seconds: TimeInterval = 30) async -> Bool {
+        await waitForLoad(seconds: seconds) { _ = webView.load(URLRequest(url: url)) }
+    }
+
+    /// Gives the view `html` itself, at the page's address: no response
+    /// comes with it, and so no policy, which leaves the content rules
+    /// alone between the page and what it asks for. Waits as
+    /// `load(at:)` does.
+    func loadWithoutPolicy(_ html: String, seconds: TimeInterval = 30) async -> Bool {
+        await waitForLoad(seconds: seconds) { _ = webView.loadHTMLString(html, baseURL: FormattedTextLockdown.pageURL) }
+    }
+
+    /// Starts a load by `start` and waits up to `seconds` (scaled for the
+    /// machine) for it to end; returns whether it finished.
+    private func waitForLoad(seconds: TimeInterval, _ start: () -> Void) async -> Bool {
         let finishedBefore = finished
         let before = finished + failed
-        webView.load(URLRequest(url: url))
+        start()
         let end = Date().addingTimeInterval(TestMachine.allowed(seconds))
         while finished + failed == before {
             if Date() > end { return false }

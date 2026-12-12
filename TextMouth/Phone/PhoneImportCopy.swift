@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthBase
+import TextMouthParsers
 
 // MARK: - The Plan
 
@@ -19,6 +20,48 @@ enum PhoneImportCopyPlan {
     /// import makes from it.
     static let roomFactor: Int64 = 2
 
+    /// Which scratch folder each of the items named `names` is copied into, as the index of the
+    /// item whose folder it shares: its own, except for the first page file picked with a Kindle
+    /// book (`KindlePageFile.pairing(ofItemNamed:)`), which shares the first such book's, so the
+    /// book's import finds it beside the book and keeps it (DR13). A further page file for the
+    /// same book has a folder of its own, as one picked without its book has: its copy keeps its
+    /// own name, meets no other copy, and is refused as the Mac refuses it, under its own name.
+    static func folderSharing(forItemsNamed names: [String]) -> [Int] {
+        let pairings = names.map(KindlePageFile.pairing(ofItemNamed:))
+        // The first book of each name.
+        var books: [String: Int] = [:]
+        for (index, pairing) in pairings.enumerated() {
+            if let pairing, !pairing.isPageFile, books[pairing.stem] == nil { books[pairing.stem] = index }
+        }
+        // The books that have taken their page file.
+        var pagedBooks: Set<Int> = []
+        return pairings.enumerated().map { index, pairing in
+            guard let pairing, pairing.isPageFile, let book = books[pairing.stem],
+                  pagedBooks.insert(book).inserted else { return index }
+            return book
+        }
+    }
+
+    /// Where each of the items named `names` is copied, in one pass: the item whose scratch
+    /// folder it shares (`folderSharing(forItemsNamed:)`), and the name its copy takes. A copy
+    /// keeps its item's own name (a book's title comes from it), except the page file that shares
+    /// a Kindle book's folder, which takes the book's name with the extension `apnx` (FU53). The
+    /// book's import looks for its page file under the book's own name with `apnx` or `APNX`
+    /// only, and the iPhone's disk tells case apart, so `harbour.APNX` picked with `Harbour.azw3`
+    /// is copied as `Harbour.apnx`. No two copies meet in one folder: a folder holds one item, or
+    /// a book and its page file, whose extensions differ.
+    static func copyPlaces(forItemsNamed names: [String]) -> [(folder: Int, name: String)] {
+        folderSharing(forItemsNamed: names).enumerated().map { index, folder in
+            guard folder != index else { return (folder, names[index]) }
+            // Spelled as the book's import spells the page file beside the book's copy
+            // (`CompanionFiles.file(beside:withExtension:)`), from the book's own name: a name,
+            // not a path, so `isDirectory` spares a look at the disk.
+            let book = URL(fileURLWithPath: names[folder], isDirectory: false)
+            let pageFileName = book.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension).lastPathComponent
+            return (folder, pageFileName)
+        }
+    }
+
     /// `tmp/PhoneImport` in the temporary directory `temporary`.
     static func scratchRoot(in temporary: URL) -> URL {
         temporary.appendingPathComponent(scratchFolderName, isDirectory: true)
@@ -26,7 +69,8 @@ enum PhoneImportCopyPlan {
 
     /// The scratch folder of one item: `tmp/PhoneImport/<id>`, a folder of
     /// its own, so two items with one name never meet. The copy inside keeps
-    /// the item's own name, since the book's title comes from it.
+    /// the item's own name, since the book's title comes from it; only a Kindle
+    /// book's page file takes its book's name (`copyPlaces(forItemsNamed:)`).
     static func scratchFolder(in temporary: URL, id: UUID) -> URL {
         scratchRoot(in: temporary).appendingPathComponent(id.uuidString, isDirectory: true)
     }
@@ -216,15 +260,16 @@ struct PhoneImportCopyItem: Equatable, Sendable {
 
     /// Copies this item's files, read at `grantedURLs` (each file's URL as
     /// its coordinated read granted it, in `files`' order), into `folder`,
-    /// keeping their names and the folder's shape. Stops between files once
+    /// keeping their names and the folder's shape, or naming a file item's
+    /// copy `copyName` (`PhoneImportCopyPlan.copyPlaces(forItemsNamed:)`). Stops between files once
     /// `cancellation` is cancelled.
     /// - Returns: The copy of the item: the file, or the folder.
     /// - Throws: `ImportCancelled` once cancelled; the file system's error
     ///   for a file that can't be copied.
-    func copy(readingFrom grantedURLs: [URL], into folder: URL, cancellation: ImportCancellation) throws -> URL {
+    func copy(readingFrom grantedURLs: [URL], into folder: URL, named copyName: String? = nil, cancellation: ImportCancellation) throws -> URL {
         let manager = FileManager.default
         try manager.createDirectory(at: folder, withIntermediateDirectories: true)
-        let itemCopy = folder.appendingPathComponent(name, isDirectory: isFolder)
+        let itemCopy = folder.appendingPathComponent(isFolder ? name : (copyName ?? name), isDirectory: isFolder)
         if isFolder {
             try manager.createDirectory(at: itemCopy, withIntermediateDirectories: true)
         }
@@ -319,6 +364,10 @@ final class PhoneImportCopyRun {
     private var copies: [URL] = []
     /// The items, once planned.
     private var items: [PhoneImportCopyItem] = []
+    /// The scratch folder of each item, once planned (`PhoneImportCopyPlan.copyPlaces(forItemsNamed:)`).
+    private var folders: [URL] = []
+    /// The name each item's copy is given, once planned (`PhoneImportCopyPlan.copyPlaces(forItemsNamed:)`).
+    private var copyNames: [String] = []
     /// The scopes started, to stop at the end.
     private var scopedURLs: [URL] = []
     /// Called once, as the run ends.
@@ -409,6 +458,12 @@ final class PhoneImportCopyRun {
     private func planned(_ planned: [PhoneImportCopyItem], scoped: [URL], failure: Outcome?) {
         scopedURLs = scoped
         items = planned
+        // A folder for each item, but one shared by a book and the page file picked with it,
+        // which is copied under the book's name.
+        let places = PhoneImportCopyPlan.copyPlaces(forItemsNamed: planned.map(\.name))
+        copyNames = places.map(\.name)
+        let ids = planned.indices.map { _ in UUID() }
+        folders = places.map { PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: ids[$0.folder]) }
         if let failure {
             finish(failure)
         } else if endingReason != nil {
@@ -432,7 +487,8 @@ final class PhoneImportCopyRun {
         let item = items[index]
         statusChanged(Status(name: PhoneImportWording.displayName(ofFileNamed: item.name), isDownloading: item.needsDownload))
         let intents = item.files.map { NSFileAccessIntent.readingIntent(with: $0.source, options: []) }
-        let folder = PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: UUID())
+        let folder = index < folders.count ? folders[index] : PhoneImportCopyPlan.scratchFolder(in: temporaryDirectory, id: UUID())
+        let copyName = index < copyNames.count ? copyNames[index] : item.name
         let coordinator = NSFileCoordinator(filePresenter: nil)
         self.coordinator = coordinator
         startStallWatch(for: item)
@@ -447,7 +503,7 @@ final class PhoneImportCopyRun {
                 // Access is granted: the download, if any, is done.
                 DispatchQueue.main.async { run?.stopStallWatch() }
                 do {
-                    result = .success(try item.copy(readingFrom: intents.map(\.url), into: folder, cancellation: cancellation))
+                    result = .success(try item.copy(readingFrom: intents.map(\.url), into: folder, named: copyName, cancellation: cancellation))
                 } catch {
                     result = .failure(error)
                 }

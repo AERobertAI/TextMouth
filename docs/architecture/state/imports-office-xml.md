@@ -27,7 +27,7 @@ A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which fi
   A table style's conditional formatting (w:tblStylePr, wholeTable included) is not applied, which nobody has checked against Word. w:webHidden is read; w:specVanish and a paragraph mark's w:vanish hide nothing; a vanish inside w:rPrChange or a table style's conditional formatting is ignored.
   A hidden run adds no text, tab, break, page, or heading words, and a w:pageBreakBefore waits for a run that is read.
 ### Symbols, notes, text boxes, and cancellation
-<!-- id: docx-symbols-notes-boxes; keys: w:sym, tracked changes, footnotes, endnotes, text box, Cancel, DOCXSAXParser, o:gfxdata; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Styles.swift, TextMouth/Parsers/DOCXParser+Numbering.swift, TextMouth/Parsers/DOCXParser+SAXParser.swift, TextMouth/Parsers/WordSymbolFontEncodings.swift, TextMouth/Parsers/WordDocumentFonts.swift -->
+<!-- id: docx-symbols-notes-boxes; keys: w:sym, tracked changes, footnotes, endnotes, text box, Cancel, DOCXSAXParser, o:gfxdata; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/DOCXParser+Converter.swift, TextMouth/Parsers/DOCXParser+Styles.swift, TextMouth/Parsers/DOCXParser+Numbering.swift, TextMouth/Parsers/DOCXParser+SAXParser.swift, TextMouth/Parsers/DOCXParser+Sections.swift, TextMouth/Parsers/WordSymbolFontEncodings.swift, TextMouth/Parsers/WordDocumentFonts.swift -->
 
 - Symbols (0.4.2): a w:sym (w:font, w:char) and w:t text at U+F020 to U+F0FF are read through WordXMLFonts (Parsers/WordSymbolFontEncodings.swift), which turns a font name, a character set, and a code into a character.
   It calls WordSymbolFontEncodings.scalar(forCode:inFontNamed:characterSet:isPrivateUse:), the one table the Word 97 reader's WordFontTable.symbolScalar also calls, so there is no second table.
@@ -51,7 +51,8 @@ A run's text is split at its line feeds by `String.splitAtLineFeeds()`, which fi
 - Text boxes: an mc:AlternateContent reads the first mc:Choice whose Requires prefixes are all wps, wpg, or wpc, else the next, else the Fallback, so a box is read once.
   The outer paragraph, run, and link are set aside while w:txbxContent is read, and the box's words wait in a side buffer to be written right after the paragraph that holds the anchor.
   A box in an unread run is not read.
-- Cancellation: before each part and every 1,024 elements (elementsBetweenCancellationChecks, so that Cancel waits under half a second at the worst case the guard allows, 62 MB of tags of 1,024 attributes each), ending the parse with abortParsing.
+- Cancellation: before each part and every 1,024 elements of a parse (`DOCXSAXParser.stopIfCancelled`, elementsBetweenCancellationChecks, so that Cancel waits under half a second at the worst case the guard allows, 62 MB of tags of 1,024 attributes each), ending the parse with abortParsing.
+  The first pass over the text part, which finds its sections for the page numbers (`DOCXSections.read`), asks too, and throws `ImportCancelled` rather than the sections it had so far (FU48); damage there still keeps them.
   Every part is parsed through DOCXSAXParser, which first takes the value out of every o:gfxdata attribute (DOCXPictureAttribute), since XMLParser stops at an attribute of more than 10 MB.
 - DOCXListCounter (DOCXParser+Numbering.swift) has an additive accessor, startLevels(moreSignificantThan:numId:), that DOCX itself does not call and the Word 97-2003 reader does.
 

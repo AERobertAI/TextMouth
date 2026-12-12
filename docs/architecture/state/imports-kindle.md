@@ -177,12 +177,36 @@ It is read by TextMouth's own code, written from the format's published descript
    epub:type values calibre strips of their prefix (type="pagebreak", page-list, landmarks, toc) are put back whole-attribute only, so the shared reading rules find the page breaks and leave the navigation lists unread.
    Soft hyphens are removed by ParserUtilities.removingSoftHyphens, in a document's markup and in a contents entry's label (see Shared helpers and the MOBI 6 item above); the EPUB reader keeps them.
    Links (kindle:pos) are never followed, and pictures are read by description.
-10. Pages: the page-break elements a KF8 book kept are pages (the includesPages flag reaches MOBIParser.prepareBook and the converter), and its page list is not kept.
-    A MOBI 6 book and a KFX book named .azw have none.
+10. Pages: the page-break elements a KF8 book kept are pages (the includesPages flag reaches MOBIParser.prepareBook and the converter), and its page list is not kept, unless the book's page file names its pages ([Page files](#page-files-apnx)).
+    A MOBI 6 book has pages only from a page file, and a KFX book named .azw has none.
 11. Every document's markup reaches SwiftSoup only through HTMLToMarkdownConverter.convert and MarkupGuard, so the guard's refusals (MarkupRefusal) settle a KF8 part as they do a MOBI 6 section.
     No KF8 or MOBI file calls SwiftSoup's parse itself, which the large-stack policy test requires.
 12. Cancel is asked before each document is joined (KF8Book.sections' checkCancellation, ImportCancellation.throwIfCancelled by default), and a test proves the read stops partway.
 13. The refusals are the MOBI ones: copyProtected, unsupportedCompression, damaged, notAKindleBook, and FileImportError.noTextToRead for a book whose documents hold no words.
+
+### Page files (.apnx)
+<!-- id: kindle-page-files-apnx; keys: APNX, .apnx, KindlePageFile, page map, PAGE record, printed pages, CompanionFiles, sidecar; src: TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Base/CompanionFiles.swift, TextMouth/Services/FileImportService.swift, TextMouth/Phone/PhoneImportCopy.swift -->
+
+KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from the MobileRead wiki's "APNX" page and the "APNX" page of docs.fileformat.com, and from no other reader's code.
+
+- Layout: the mark 0x00010001, where the page header starts, and a JSON content header; then the page header (a 1, its JSON's length, the number of entries, and their width, 16 or 32 bits), its JSON, and the entries, each the byte a page begins at.
+- The page header's pageMap tuples, (entry, scheme, values), label the entries from their own on: a and r count on from a first number (roman in small numerals up to 3,999), and c names each page.
+  Entries before the first tuple are padding (the wiki's example holds 0 there) and are no pages.
+- The content header's format says which text the positions count: MOBI_8 a KF8 book's assembled markup, MOBI_7 or none a MOBI 6 book's text.
+  A file whose format does not match the half being read is passed over, so a hybrid read by its KF8 half ignores a MOBI_7 file.
+  Neither source names the field, and no real file has confirmed it.
+- KF8 positions count the documents with their fragments put back, as the wiki's PAGE record ("into assembled text") and the fragment table's own insert places do; KF8Layout.textPositions(ofJoined:) walks each part's pieces to the byte of the stored text.
+- Each page takes an anchor as the contents' places do (MOBIMarkup.anchors), and KindlePageFile.pageTargets(anchorIDs:) makes them the book's page list, so its page-break elements are not pages.
+  A file none of whose pages lands in the book leaves it as it reads without one.
+- Bounds: the file is read through SmallTextFile.data (a regular file, or a link to one, at most 4 MB), every offset and count is held to its length, positions may not go back, and a first page number lies in 0 to 1,000,000,000; any broken rule gives no pages, never a trap.
+- Import: FileImportService.stageContent keeps a page file that reads beside a MOBI book's copy in its package (KindlePageFile.keepCompanion, a link copied as its target), so Redo Text Extraction keeps the pages; MOBIParser reads it only when pages are written.
+- A page file chosen with its book is dropped from the list of items to import (`CompanionFiles.droppingCompanionsChosenWithTheirFiles`, shared with the transcript pairing), its path compared case-folded (`CompanionFiles.caseFolded`); one chosen alone is refused as an unsupported format.
+- The Mac looks beside a book chosen alone, which may make macOS ask once for Downloads, Documents, or Desktop; an import TextMouth makes itself reads from its own folders.
+- The iPhone's copier puts the first page file picked with a book in the book's scratch folder (`PhoneImportCopyPlan.copyPlaces`); a book picked alone can't reach its page file, since the picker grants only the files picked.
+  - It pairs the two by their names case-folded (`KindlePageFile.pairing`), as a disk that ignores case compares them: lowercasing parts ΟΔΟΣ from Οδος and STRASSE from straße, which a Mac's disk takes for one name.
+  - It copies that page file as the book's name with .apnx (FU53), since the book's import looks only for that spelling or .APNX and the iPhone's disk tells case apart.
+  - A further page file for the book has a folder of its own and keeps its name, as one picked alone does, so it meets no other copy and is refused as on the Mac.
+- PageReaderVersions is not raised: no package held a page file before DR13, so a re-read of an existing book changes nothing.
 
 ### Names, limits, and files
 <!-- id: mobi-names-limits-files; keys: metadata, EXTH 503, title and author, foliate-js, limits, hostile files, MIT licence, readMetadata; src: TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/MOBIPalmDatabase.swift, TextMouth/Parsers/MOBIHeaders.swift, TextMouth/Parsers/MOBIText.swift, TextMouth/Parsers/MOBIHuffman.swift, TextMouth/Parsers/MOBIIndex.swift, TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Parsers/KF8Book.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/BookParser.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/Book.swift, TextMouth/Resources/Info.plist -->

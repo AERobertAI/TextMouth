@@ -121,7 +121,9 @@ package enum WebArchiveReader {
 
     /// `type` as a MIME type is compared: lowercased, without the
     /// parameters after a semicolon ("text/plain; charset=utf-8"), trimmed.
-    private static func normalizedType(_ type: String) -> String {
+    /// The formatted Book content reads an archive's types by it too
+    /// (`FormattedBookFiles`).
+    package static func normalizedType(_ type: String) -> String {
         let base = type.split(separator: ";", maxSplits: 1, omittingEmptySubsequences: false).first.map(String.init) ?? ""
         return base.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
