@@ -25,6 +25,7 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     private var uploadPolicy: Upload = .uploaded
     private var uploadByName: [String: Upload] = [:]
     private var notDownloaded: Set<String> = []
+    private var busy: Set<String> = []
     private var copies: [String] = []
     private var copiedFromRoot: [String] = []
     private var failCopiesAfter: Int?
@@ -49,6 +50,11 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
     /// Marks the file named `name` as in the cloud only.
     func setNotDownloaded(_ name: String, _ value: Bool = true) {
         locked { if value { notDownloaded.insert(name) } else { notDownloaded.remove(name) } }
+    }
+    /// Marks the file named `name` as held busy: a read of it is `.folderBusy`, as a coordination that runs out of
+    /// time is (B54).
+    func setBusy(_ name: String, _ value: Bool = true) {
+        locked { if value { busy.insert(name) } else { busy.remove(name) } }
     }
     /// Lets `count` more copies work, then fails the next (a crash or a full drive).
     func failCopies(after count: Int?) { locked { failCopiesAfter = count } }
@@ -86,6 +92,7 @@ final class SyncTestDrive: SyncFolderAccess, @unchecked Sendable {
 
     func read(_ file: URL, within limit: Duration) async throws -> Data {
         locked { limits.append(limit) }
+        if locked({ busy.contains(file.lastPathComponent) }) { throw SyncProblem.folderBusy }
         let state = locked { (offline: offline, away: notDownloaded.contains(file.lastPathComponent)) }
         if state.away {
             throw state.offline ? SyncProblem.offline : SyncProblem.notDownloaded(device: file.deletingLastPathComponent().lastPathComponent)

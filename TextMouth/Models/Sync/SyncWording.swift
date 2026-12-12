@@ -226,6 +226,13 @@ enum SyncWording {
         InterfaceText.line("sync.status.notDownloaded", "Some changes from iPhone haven't downloaded yet. TextMouth will try again.")
     }
 
+    /// A file in the sync folder stayed busy past a coordinated call's limit (`SyncProblem.folderBusy`, B54): said by
+    /// the Sync status, by a setting up or joining, and by a book's download from the folder.
+    static var folderBusy: String {
+        // Translators: Why a sync, or a book's download from the sync folder, stopped: a file in the sync folder in iCloud Drive stayed in use (by the system, iCloud Drive, or another app) for too long. Said in the Sync status and the download view.
+        InterfaceText.line("sync.folderBusy", "Files in the sync folder stayed busy too long, so TextMouth stopped waiting for them.")
+    }
+
     /// Removals held back as a mass removal: of books, of feeds (FR56), or of both, each counted
     /// ("42 books", "5 feeds", "42 books, 5 feeds").
     static func heldRemovals(books: Int, feeds: Int = 0, device: String) -> String {

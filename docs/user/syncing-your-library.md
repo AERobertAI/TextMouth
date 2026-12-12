@@ -88,7 +88,8 @@ Each refusal changes nothing, and is spoken:
 - a folder that now holds another library's sync: "The sync folder now holds another library's sync.
   Choose Join Sync Folder again.";
 - iCloud Drive with no room, while setting up: "iCloud Drive is full.
-  Free some space in iCloud Drive, then try again."
+  Free some space in iCloud Drive, then try again.";
+- the folder's files held busy for 60 seconds, while setting up or joining: "Files in the sync folder stayed busy too long, so TextMouth stopped waiting for them."
 
 ## The status line
 <!-- id: sync-status-line; keys: Up to date, Offline, Syncing, last synced, Last heard from, Backing up books, VoiceOver status; src: TextMouth/Services/Sync/SyncStatusLine.swift, TextMouth/Models/Sync/SyncWording.swift -->
@@ -107,9 +108,11 @@ The status line says the first of these that is true, in this order:
    Update TextMouth to use it."
 7. A mass removal held back (see below).
 8. "3 changes are waiting for iCloud Drive to upload them."
-9. "Some changes from iPhone haven't downloaded yet.
-   TextMouth will try again."
-10. "Up to date.
+9. "Files in the sync folder stayed busy too long, so TextMouth stopped waiting for them."
+   The system, iCloud Drive, or another app held them; the next sync tries again.
+10. "Some changes from iPhone haven't downloaded yet.
+    TextMouth will try again."
+11. "Up to date.
     Last synced at 9:41 AM."
 
 The sentences for a folder that isn't a sync folder, another library's sync, a folder outside iCloud Drive, and a library in a cloud folder (the refusals above) are spoken in the same place when they come up while syncing.

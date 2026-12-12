@@ -153,8 +153,9 @@ struct PhoneSyncFolderAccess: SyncFolderAccess {
     }
 
     /// `error` as the `SyncProblem` it means. A `SyncProblem` is itself; no room is `.outOfSpace`; a missing item is
-    /// `missing`; a refused permission is the folder missing, since the person can no longer reach it; a cancelled
-    /// coordination is a download that hasn't come. Any other error is thrown on as it is.
+    /// `missing`; a refused permission is the folder missing, since the person can no longer reach it; a coordination
+    /// the system cancelled is a download that hasn't come (one cancelled at its limit is `.folderBusy` already, B54).
+    /// Any other error is thrown on as it is.
     static func problem(for error: Error, missing: SyncProblem) -> Error {
         if let problem = error as? SyncProblem { return problem }
         let nsError = error as NSError

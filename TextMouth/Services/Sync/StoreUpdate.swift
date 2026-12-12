@@ -218,7 +218,7 @@ extension StoreFetch {
     ///     person may have opened the book, or begun to download it, while the manifest and the files arrived
     ///     (`SyncLibraryHost.isBookBusyForSync`); false leaves the package as it was and defers the update.
     /// - Throws: `SyncProblem.notASyncFolder` for a package with no pointer (a copy this store does not
-    ///   track), `.anotherStore`, `.offline`, `.notDownloaded`, `.damaged`, or `UpdateDeferred`.
+    ///   track), `.anotherStore`, `.offline`, `.notDownloaded`, `.folderBusy`, `.damaged`, or `UpdateDeferred`.
     func update(
         package: URL, to manifestName: String, takesDerivedText: Bool,
         mayFetch: @Sendable (_ bytes: Int64) -> Bool = { _ in true },

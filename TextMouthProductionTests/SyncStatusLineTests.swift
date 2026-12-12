@@ -53,6 +53,19 @@ final class SyncStatusLineTests: XCTestCase {
         XCTAssertEqual(line(status), SyncWording.anotherStore)
     }
 
+    /// A coordination that ran out of time is said as what it is, files held busy, on both devices: never as changes
+    /// that haven't downloaded, which is what it was called until B54. On the main actor, where the Sync section's
+    /// model says its sentences.
+    @MainActor
+    func testFilesHeldBusyAreSaidAsBusyNotAsNotDownloaded() {
+        var status = upToDate
+        status.problem = .folderBusy
+        XCTAssertEqual(line(status), SyncWording.folderBusy)
+        XCTAssertEqual(line(status, phone: true), SyncWording.folderBusy)
+        XCTAssertEqual(SyncWording.folderBusy, "Files in the sync folder stayed busy too long, so TextMouth stopped waiting for them.")
+        XCTAssertEqual(SyncSettingsModel.sentence(for: SyncProblem.folderBusy, isPhone: false), SyncWording.folderBusy)
+    }
+
     /// Held-back removals are said, with how many and what to do, before "up to date".
     func testHeldRemovalsAreSpoken() {
         var status = upToDate
