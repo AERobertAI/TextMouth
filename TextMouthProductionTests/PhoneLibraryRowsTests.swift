@@ -399,20 +399,28 @@ final class PhoneLibraryRowsTests: XCTestCase {
         let model = PhoneLibraryFixture.model(books: [book])
         let speed = DefaultSpeed()
         let rows = PhoneLibraryFixture.rows(of: model, defaultAudioSpeed: { speed.value }, reach: { model.bookByID(book.id) })
-        func label() throws -> String {
+        /// The book's row label and the summary, as built now.
+        func rowLabel() throws -> String {
             try XCTUnwrap(rows.sections.flatMap(\.rows).first { $0.id == .book(book.id) }).label
         }
+        /// The Mac's summary bar for the book at `defaultSpeed`.
+        func macSummary(at defaultSpeed: Double) -> String {
+            TimeRemainingBar(books: [book], wpm: 200, defaultAudioSpeed: defaultSpeed).summaryAccessibilityLabel
+        }
 
-        XCTAssertTrue(try label().contains(BookRow.remainingText(3_600).spoken), try label())
+        let atNormal = try rowLabel()
+        XCTAssertTrue(atNormal.contains(BookRow.remainingText(3_600).spoken), atNormal)
         XCTAssertEqual(rows.continueRow?.timeText, BookRow.remainingText(3_600).visible)
-        XCTAssertTrue(rows.summary?.contains(LibrarySubviewWording.totalRemaining(TimeFormatting.spoken(3_600))) == true, rows.summary ?? "nil")
+        XCTAssertEqual(rows.summary, macSummary(at: AudioSpeed.normal))
 
         speed.value = 1.5
         rows.rebuild()
-        XCTAssertTrue(try label().contains(BookRow.remainingText(2_400).spoken), try label())
+        let atOneAndAHalf = try rowLabel()
+        XCTAssertTrue(atOneAndAHalf.contains(BookRow.remainingText(2_400).spoken), atOneAndAHalf)
         XCTAssertEqual(rows.continueRow?.timeText, BookRow.remainingText(2_400).visible)
         XCTAssertEqual(rows.continueRow?.label, LibraryView.continueAccessibilityLabel(for: book, wpm: 200, defaultAudioSpeed: 1.5))
-        XCTAssertTrue(rows.summary?.contains(LibrarySubviewWording.totalRemaining(TimeFormatting.spoken(2_400))) == true, rows.summary ?? "nil")
+        XCTAssertEqual(rows.summary, macSummary(at: 1.5))
+        XCTAssertNotEqual(macSummary(at: 1.5), macSummary(at: AudioSpeed.normal), "The summary ignores the default speed")
     }
 
     // MARK: - The Continue Row
