@@ -1220,14 +1220,14 @@
 			</dict>
 		</dict>
 		<dict>
-			<key>UTTypeIdentifier</key>
-			<string>com.textmouth.apnx</string>
-			<key>UTTypeDescription</key>
-			<string>Kindle Page Numbers</string>
 			<key>UTTypeConformsTo</key>
 			<array>
 				<string>public.data</string>
 			</array>
+			<key>UTTypeDescription</key>
+			<string>Kindle Page Numbers</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.textmouth.apnx</string>
 			<key>UTTypeTagSpecification</key>
 			<dict>
 				<key>public.filename-extension</key>
