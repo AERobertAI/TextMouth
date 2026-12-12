@@ -528,11 +528,18 @@ struct FormattedDocumentMapCache: Sendable {
         /// date.
         var modified: TimeInterval
 
-        /// The key of the file at `file`; nil when it cannot be stamped.
+        /// The key of the file at `file`; nil when it cannot be stamped or
+        /// is no plain file (a folder's size and date say nothing of the
+        /// files in it). The file system is asked afresh each time: a URL
+        /// keeps the resource values read through it, so the URL would
+        /// answer with the size and date the file had when first asked, and
+        /// a book whose file changed since would keep a map not its own.
         init?(file: URL) {
-            guard let values = try? file.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey]),
-                  let size = values.fileSize, let modified = values.contentModificationDate else { return nil }
-            self.size = Int64(size)
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.resolvingSymlinksInPath().path),
+                  attributes[.type] as? FileAttributeType == .typeRegular,
+                  let size = (attributes[.size] as? NSNumber)?.int64Value,
+                  let modified = attributes[.modificationDate] as? Date else { return nil }
+            self.size = size
             self.modified = modified.timeIntervalSinceReferenceDate
         }
     }
