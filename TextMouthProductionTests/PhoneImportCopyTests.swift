@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// `PhoneImportCopyPlan`, `PhoneImportStallWatch`, `PhoneImportCopyItem`, and
 /// `PhoneImportCopyRun`: the iPhone's coordinated copy, run here on the Mac
