@@ -36,6 +36,12 @@ final class PhoneAppModel: ObservableObject {
         }
     }
 
+    /// Search Library's searches and results (DR01), made when the screen
+    /// first opens and kept for the process, as the Mac keeps its window's:
+    /// leaving the screen keeps the query, its options, and its results, and
+    /// opening it again shows them.
+    private(set) lazy var librarySearch: LibrarySearchModel = PhoneLibrarySearch.makeModel(for: self)
+
     /// Whether `startAfterFirstWindow()` has run: a scene that reconnects shows
     /// a first window of its own, in the same process.
     private var hasStartedAfterFirstWindow = false

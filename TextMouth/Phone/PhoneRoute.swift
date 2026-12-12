@@ -13,6 +13,10 @@ enum PhoneRoute: Hashable, Sendable {
     case reader
     /// Settings, pushed from the Library's root.
     case settings
+    /// Search Library, pushed from any Library screen (DR01). A result
+    /// pushes the reader over it, so Back from the book returns to the
+    /// results.
+    case librarySearch
 
     /// `path` with the reader's screen on top: pushed when it is not there,
     /// and otherwise everything above it taken away. The stack never holds it
