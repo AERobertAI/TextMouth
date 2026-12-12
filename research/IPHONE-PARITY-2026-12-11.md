@@ -265,6 +265,29 @@ Everything else these versions added is on both apps; the iPhone's own items (0.
   - slides, sheets, and iWork; RAR, 7z, and tar; the formats FFmpeg and TextMouth's own readers read;
   - recording and the editor, export, braille in many languages, and the interface language.
 
+## The 0.6.x changelog items that leave the iPhone unsaid
+
+Each item below says nothing of the iPhone; the sentence after it is what it could carry, from the code read for this audit.
+
+- 0.6.7, Imports: "On the iPhone too: its import card cancels with the same words, and the same limits refuse a book, since both apps share the import."
+- 0.6.7, Fixes: "On the iPhone too, since the speech code is shared."
+- 0.6.6, Talking books: "On the iPhone too, since the DAISY reader is shared."
+- 0.6.6, Books kept in folders: "On the iPhone too, from Import Folder… in Add to Library; its tests run on the Mac only so far (FU39)."
+- 0.6.5, An audiobook's speed as the default: "On the iPhone too, in an audiobook's Audio Settings."
+- 0.6.5, Books from web addresses: "On the iPhone too: the interval is in Book Info, and Reload from Web is among a row's actions and in Book Actions."
+- 0.6.5, A book's choices travel with it: "The iPhone can't change these yet: it has no Text Encoding, Braille Code, or Braille File Characters pop-up (FR33), and no Edit Text."
+- 0.6.5, VoiceOver on macOS 27: "Mac only: these fix how macOS 27's VoiceOver reads the Mac's own controls."
+- 0.6.5, Reader mode: "On the iPhone too, where Add from URL… uses the same reader mode."
+- 0.6.4, Imports on macOS 27: "Mac only: the iPhone runs FFmpeg inside the app, so macOS 27's change to the Mac's helper never reached it."
+- 0.6.4, Archives: "On the iPhone too, since the archive readers are shared."
+- 0.6.3, A changed book travels between devices: "Both ways, between the Mac and the iPhone."
+- 0.6.3, Braille page numbers: "On the iPhone too, since the braille reader is shared."
+- 0.6.3, Presentations, spreadsheets, and Apple's documents: "On the iPhone too, as the formats list says."
+- 0.6.3, RAR archives and .cbr comics: "On the iPhone too, as the formats list says."
+- 0.6.2, Chapters and spoken exports on macOS 27: "The fix is in the speech code both apps share (`SpeechBufferSynthesizer`), so it holds on the iPhone too."
+- 0.6.2, Feeds sync between your devices: "Between the Mac and the iPhone; each keeps its own episodes, as you chose on November 27."
+- 0.6.0, Password-protected books: "On the iPhone too: it asks over the reader, in the same panel."
+
 ## Apple's sources
 
 - `NSTask`: absent from the iOS SDK's Foundation headers; the macOS SDK's `NSTask.h` marks it `API_AVAILABLE(macos(10.6)) API_UNAVAILABLE(ios, watchos, tvos)`.
