@@ -126,4 +126,9 @@ enum FormattedTextLinkPolicy {
     static func asksFirst(in preferences: UserDefaults) -> Bool {
         preferences.object(forKey: asksFirstKey) as? Bool ?? true
     }
+
+    /// The preference that holds Use the book's style (FR78's phase 5),
+    /// which config.json carries under the same name: on until the person
+    /// turns it off.
+    static let usesBookStyleKey = "usesBookStyle" // l10n: no (a preference's key)
 }
