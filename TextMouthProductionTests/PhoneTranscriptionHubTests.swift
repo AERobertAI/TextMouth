@@ -497,7 +497,7 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         XCTAssertTrue(followed, "the row never heard of the transcript")
         XCTAssertEqual(row()?.commands.map(\.action).contains(.deleteTranscript), true)
         XCTAssertEqual(row()?.label.contains("Transcribed"), true, row()?.label ?? "")
-        XCTAssertEqual(row()?.detail.contains("Transcribed"), true, row()?.detail ?? "")
+        XCTAssertEqual(row()?.detail?.contains("Transcribed"), true, row()?.detail ?? "")
 
         record.setTranscribing(book.id)
         let transcribing = await eventuallyHolds { row()?.label.contains("Transcribing") == true }
