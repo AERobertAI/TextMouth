@@ -336,7 +336,8 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
     /// paragraph as it walks back through the text to the first, so a run shows how the mark sounds. It asserts that
     /// VoiceOver heard the mark, by itself or on a paragraph, and on one paragraph at most. Then it presses Play, writes
     /// what VoiceOver says as the mark goes, and asserts that VoiceOver, left on the Play / Pause control as a person who
-    /// listens leaves it, says nothing more for ten seconds of playing: no "Current location" at each paragraph.
+    /// listens leaves it, says nothing more for ten seconds of playing, and no "Current location" from the press on: not
+    /// as the mark goes, and not at each paragraph.
     func testThePausedBooksParagraphIsMarkedAndThePlayingBooksIsNot() throws {
         try XCTSkipUnless(
             ProcessInfo.processInfo.environment[VoiceOverProbeUITests.probeVariable] == "1", VoiceOverProbeUITests.skipReason
@@ -369,10 +370,11 @@ final class FormattedTextVoiceOverUITests: TextMouthUITestCase {
         )
         XCTAssertLessThanOrEqual(readAsCurrent.count, 1, "VoiceOver read more than one paragraph as the current location")
 
-        // Played again: what VoiceOver says as the mark goes, then nothing, while it stays on the control.
+        // Played again: what VoiceOver says as the mark goes, then nothing, while it stays on the control. The lines from
+        // the press on are the ones checked for "Current location", so the mark's going counts too: the book plays from it.
+        let playing = record.lines.count
         try pressUnderVoiceOver("Play", becoming: "Pause", in: app, service: service, record: record)
         _ = listen(service, record: record, after: "Play")
-        let playing = record.lines.count
         let control = try XCTUnwrap(
             wordsWhereVoiceOverIs(service, record: record), "VoiceOver's place after Play could not be read:\n\(lines())"
         )
