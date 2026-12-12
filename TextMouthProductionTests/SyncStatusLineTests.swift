@@ -54,7 +54,9 @@ final class SyncStatusLineTests: XCTestCase {
     }
 
     /// A coordination that ran out of time is said as what it is, files held busy, on both devices: never as changes
-    /// that haven't downloaded, which is what it was called until B54.
+    /// that haven't downloaded, which is what it was called until B54. On the main actor, where the Sync section's
+    /// model says its sentences.
+    @MainActor
     func testFilesHeldBusyAreSaidAsBusyNotAsNotDownloaded() {
         var status = upToDate
         status.problem = .folderBusy
