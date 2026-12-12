@@ -3,6 +3,7 @@
 
 Part of [TextMouth's documentation](../../README.md).
 Every format TextMouth reads, with how well each is tested, is in [the list of formats](formats-list.md).
+The iPhone reads these Kindle books too.
 
 ## Kindle books in the MOBI format
 <!-- id: kindle-books-mobi-format; keys: .mobi, .prc, .azw, MOBI 6, Mobipocket, copy protection, DRM; src: TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Models/Book.swift -->
