@@ -11,7 +11,9 @@ The formatted Book content (FR78) is described in [The formatted Book content](.
   - `BookContentModeTests`, `ReaderBookContentTests`, and `FormattedTextCommandsTests`;
   - `FormattedTextMeasurementTests` and `FormattedTextAccessibilityTreeTests`;
   - `FormattedTextLinkTests` and `FeedShowNotesFormattedTests`, phase 4's (see below); the second is in the area `feeds` too.
+  - `FormattedBookSourceTests`, `FormattedTextAlignmentTests`, and `FormattedTextOwnMarkupTests`, phase 5's (see below).
 - The iPhone's half runs in the area `phone`, in `PhoneReaderControlsTests`, `PhoneReaderModelTests`, `PhoneFocusRequestsTests`, and `PhoneAudioEditorTests` (Go to Spoken Passage in Book Actions), and in the interface test `ReaderUITests`.
+  The iPhone's own unit tests run `FormattedTextAlignmentTests` too; its other phase 5 classes host a web view, and run on the Mac alone.
 - `FormattedTextFixtures` (`FormattedTextTestSupport.swift`) is what these tests share: a chapter built piece by piece so every offset is known, and the English labels.
   `blockTexts(in:)` reads each block's text back from the markup without a web view, passing over the tags inside a block.
   `assertInvariant` holds that each block's text is the reading text at its offsets, and that nothing a person would see or hear lies outside the blocks.
@@ -122,3 +124,27 @@ Nothing here opens a browser or a mail app, and nothing speaks.
   From the text it only prints `FEED_NOTES_KEYS from_text taken=… closed=… holds_focus=…`, a line for a person to read in a train's result, and asserts nothing; that the keys close the sheet from the text is a hand check.
 - Left out of every train, as before (FU42): `FormattedTextAccessibilityTreeTests` and `FormattedTextScriptTests.testAnAccessibilityPressOnAParagraphPlaysFromIt`.
 - The iPhone's VoiceOver test of a link is in [VoiceOver tests on GitHub](testing-voiceover.md#the-formatted-text-tests); no test can show off a device that the iPhone's notes leave VoiceOver where the person moved it (FU46).
+
+## Tests of a book's own document
+<!-- id: formatted-text-tests-own; keys: FormattedBookSourceTests, FormattedTextAlignmentTests, FormattedTextOwnMarkupTests, FormattedOwnBookFixtures, FORMATTED_OWN_FIXTURE, loadWithoutPolicy, FR78 phase 5; src: TextMouthProductionTests/FormattedBookSourceTests.swift, TextMouthProductionTests/FormattedTextAlignmentTests.swift, TextMouthProductionTests/FormattedTextOwnMarkupTests.swift, TextMouthProductionTests/FormattedTextLockdownTests.swift, TextMouthProductionTests/FormattedTextHostSupport.swift, Scripts/test/areas.conf, project.yml -->
+
+FR78's phase 5; see [A book's own document](../architecture/formatted-text-own.md).
+Nothing here reads the user's library: every book is made by the test or is in `TestData/`.
+
+- `FormattedOwnBookFixtures` (in `FormattedBookSourceTests.swift`) makes a small EPUB: a blank first document that makes no chapter, then two chapters.
+  They hold a style sheet, a picture, a table, a footnote, a link to the other chapter, a web link, pictures that must never load, a script, and a picture whose error handler would run one.
+  `page(ofHTML:)` collects a document's text and blocks with the HTML parser, as the page's script does in a web view, so a real book's alignment is tested without one.
+- `FormattedTextAlignmentTests` (16 tests, no web view, on both apps): the alignment and its scores, and a shared document's chapters lined up together.
+  It also holds the path rule against `..`, escaped dots, slashes, and backslashes, and other schemes and hosts; the content types; the second policy's text; the navigation rule for a document; TextMouth's style sheet for one; and the map cache's key, read fresh.
+- `FormattedBookSourceTests` (8 tests, no web view): each format's map and files, a folder that serves nothing outside it, the DAISY 2.02 pairing by name, a web archive's page and its plain-text case, and `TestData/`'s books lined up with their own documents.
+  That last test prints a `FORMATTED_OWN_FIXTURE` line for each book with documents (chapters, chapters shown, lowest score, slowest alignment), for whoever sets the floors.
+- `FormattedTextOwnMarkupTests` (15 tests) hosts the EPUB, folder DAISY 2.02 books, and a shared document in a real web view:
+  - the document shown and painted, its pictures named, its footnote link said, and nothing loaded but the book's files, its script never run;
+  - the hidden-word rule against a class's rule, an id's important rule, and an element's own important style;
+  - Use the book's style off and on, and `showsBookColors`;
+  - links to another chapter and to a footnote, Go Back to each, and other links going nowhere;
+  - TextMouth's page in place of a document that lines up poorly, is missing, or whose process ends twice, and for a chapter too long for one page, and a document's own refresh going nowhere;
+  - a chapter of a shared document showing its own part alone, flat and in sections.
+- `FormattedTextLockdownTests` gained two: a book's file read that holds its stopped task until the read ends, and `testWithoutItsPolicyAPageStillAsksNothingAndRunsNothing`.
+  The second loads a page with no policy behind it (`FormattedTextPage.loadWithoutPolicy`), so the content rules and the script switch are each shown to hold alone: every other hosted page comes with its policy, which blocks the same loads and scripts first.
+- Tested on no device: the iPhone's web view painting the book's own colors (only `showsBookColors` is tested, on the Mac), its layout at the viewport TextMouth names, and VoiceOver in a book's document.
