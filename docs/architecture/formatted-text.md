@@ -130,22 +130,25 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   The rules are fixed text, so a failure is a bug, which a page loaded without them would hide.
 
 ## Following the speech
-<!-- id: formatted-text-follow; keys: FormattedTextFollowPolicy, SpokenSentencePolicy, aria-current, CSS Custom Highlight, tm-sentence, maximumWindowLength, scroll, Current location; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextFollowTests.swift; status: incomplete; issues: B58, FR78 -->
+<!-- id: formatted-text-follow; keys: FormattedTextFollowPolicy, SpokenSentencePolicy, aria-current, CSS Custom Highlight, tm-sentence, maximumWindowLength, scroll, Current location; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextFollowTests.swift; status: incomplete; issues: FR78 -->
 
 - The rule under all of them: nothing moves the text under VoiceOver.
   While focus is in the view it neither scrolls nor loads another chapter or window; the highlights still move, since they change nothing VoiceOver reads.
   The one exception is the person's own choice, Move VoiceOver to the spoken paragraph (next section): `mayMove(focusIsInView:movesVoiceOver:secondsSinceScroll:)` then lets the view move, and VoiceOver goes with it.
   Five quiet seconds after the person's own scroll still hold it.
   There is no timer: the reader's own refresh drives each paint.
-- The page paints two ranges with CSS Custom Highlight, the sentence and the word, and moves `aria-current="location"` to the sentence's block.
+- The page paints two ranges with CSS Custom Highlight, the sentence and the word, and marks the sentence's block with `aria-current="location"` only while the book rests (below).
   The two look different without color, with a light, a dark, and a higher-contrast form.
   With Highlight each word off, `Ranges.painted(highlightingEachWord:)` leaves the word out.
-  The coordinator keeps the full ranges as `painted`, since the sentence's cache reads them, and the `Following` it painted by as `paintedFollowing`, so a change of the setting paints again at once (`settingsChanged()`).
-- The page has no live region, but on the iPhone VoiceOver says "Current location" by itself each time `aria-current` moves, about every 6 seconds while a book plays, wherever VoiceOver is.
-  The design chose `aria-current` so that VoiceOver names the spoken paragraph when it reaches it, and listed as unknown whether a change of it speaks.
-  The iPhone's VoiceOver run on GitHub shows it does (B58); the Mac's is not heard.
-  The choice is the user's (question 83 in the user's questions file): keep the mark, set it only while the book is paused, or remove it.
-  Until then the hold test of `FormattedTextVoiceOverUITests` fails by name on those words.
+  The coordinator keeps the full ranges as `painted`, since the sentence's cache reads them, the `Following` it painted by as `paintedFollowing`, and the mark it sent as `paintedMark`.
+  So a change of the setting (`settingsChanged()`) or of whether the book rests paints again at once, at the same place.
+- The page has no live region, but on the iPhone VoiceOver says "Current location" by itself, wherever it is, each time the page sets `aria-current` on a paragraph; it says nothing as the mark is taken away, and does not read it on the paragraph (GitHub run 48932039809).
+  A mark that went with the speech had it speak about every 6 seconds while a book played (B58).
+  So the page marks the paragraph only while the book rests: paused or stopped, and not held by Where Am I?, whose end plays it on (`FormattedTextFollowPolicy.marksSpokenBlock`, question 83's answer a).
+  VoiceOver then says it once at a pause and nothing while the book plays; a place moved to another paragraph while the book rests moves the mark too, which no run has listened to.
+  The coordinator hands the rule to `textmouth.show` as `mark`, and the script changes the attribute only when the block marked changes.
+  A pause and a play reach a paused book's page by the refresh the reader sends at each change of its play state, and Where Am I?'s hold by `restingChanged()`, a main-queue turn after each write of `isWhereAmISpeaking`.
+  The Mac's VoiceOver is not heard, and keeping the mark or removing it is the user's choice (question 83).
 - `FormattedTextFollowPolicy` holds the formatted text's rules on both apps.
   `SpokenSentencePolicy`, outside `TextMouth/Phone/`, holds the four shared with the iPhone's plain text: `highlightFollows`, `isTouchScrolling`, `touchQuietInterval` (5 seconds after a person's own scroll), and `spokenSentence`.
   It was moved there because the Mac must never reach into `Phone/` (`IOSBranchTests`).
