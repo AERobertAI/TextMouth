@@ -227,7 +227,11 @@ final class MacBrailleTableCheckTests: XCTestCase {
         try XCTSkipIf(BrailleTableCatalog.table(withID: printOnly)?.isPrintOnly != true, "This Mac has no print-only VoiceOver table cs.tbl")
         for (table, expected) in [(twoWay, ["check", "forward", "back"]), (printOnly, ["check", "forward"])] {
             let modes = OSAllocatedUnfairLock<[String]>(initialState: [])
-            try isolated(tool: echoing("\u{2801}", modes: modes)) {
+            // A clock that stands still: every run takes no time, so no stall of the Mac can have the check time the
+            // table again (Q59), and the runs made are one timing's, whatever the machine's load.
+            var tool = echoing("\u{2801}", modes: modes)
+            tool.clock = RunningClock(countingWhole: { 0 })
+            try isolated(tool: tool) {
                 XCTAssertTrue(try MacBrailleTableCheck.check(table, workingIn: work).isUsable, table)
             }
             XCTAssertEqual(modes.withLock { $0 }, expected, table)
