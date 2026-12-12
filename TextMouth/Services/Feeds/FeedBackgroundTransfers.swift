@@ -1,0 +1,477 @@
+import Foundation
+import TextMouthBase
+import TextMouthFeeds
+import TextMouthParsers
+
+// MARK: - Episode Downloads That Outlive the App's Run (FR53, phase F3)
+
+/// The iPhone's transport of episodes' files (FR53, phase F3): every one a
+/// task of one background session, which the system carries on while
+/// TextMouth is suspended, and after it has ended TextMouth to make room.
+///
+/// A background session has one delegate for all its tasks and outlives the
+/// process that started them, so nothing here ties a task to the code that
+/// asked for it. Each task carries its item's name instead
+/// (`FeedTransferName`, in the task's description), and this type keeps, by
+/// item:
+/// - the task under way (`running`), started for the download manager or
+///   ahead of it, or found again after a launch;
+/// - the download waiting for it (`waiters`), when the manager has reached
+///   the item;
+/// - the file that arrived while nobody waited (`arrived`), kept in the
+///   folder of arrived downloads until the manager takes it.
+///
+/// What the manager sees is unchanged: it asks for one file at a time and
+/// awaits it (`download(_:resumingFrom:to:progress:)`), and imports it
+/// through its one import path. What is new:
+/// - **Ahead of the manager.** Apple advises handing the system several
+///   transfers at once, since one started from the background is put off at
+///   the system's discretion. So the files of the items waiting in the
+///   manager's queue are started early, `aheadLimit` at once at most
+///   (`keep(_:)`), and each is handed over as the manager reaches its item.
+/// - **After a launch.** The tasks still running, the files that arrived
+///   meanwhile, and the transfers the system ended, as it ends every one when
+///   the person closes the app from the app switcher, are told to the
+///   manager (`activate(adopting:)`), which asks for their items again: a
+///   running task is joined, an arrived file handed over, and an ended one
+///   goes on from its resume data.
+/// - **Networks.** A download the listener asked for uses cellular data only
+///   when Settings' Download on cellular allows; otherwise the system holds
+///   it until Wi-Fi. One nobody asked for is not handed to the system at all
+///   on a network with data limits, since the system would hold it rather
+///   than refuse it, and the manager's queue behind it with it.
+///
+/// Everything here runs on the main actor; the session's delegate, on the
+/// session's own queue, only moves each finished file to safety before it
+/// tells of it (`FeedBackgroundSessionDelegate`).
+@MainActor
+final class FeedBackgroundTransfers: FeedEpisodeTransport {
+    /// What the transfers work with.
+    struct Environment {
+        /// The feed network: how a request is made, whether this device is
+        /// online, and the servers that asked to be left alone.
+        var network: FeedNetwork
+        /// This device's folder for files that arrived while nobody waited.
+        var arrivedFolder: URL
+        /// This device's folder for resume data, the download manager's own.
+        var resumeFolder: URL
+        /// Whether a download may use cellular data now (Settings' Download
+        /// on cellular).
+        var allowsCellular: @MainActor () -> Bool
+        /// How many transfers run at once at most. A guess, not a measured
+        /// limit: enough that the queue keeps moving while the app is
+        /// suspended, few enough that a long queue cannot fill the disk
+        /// before the manager has imported anything.
+        var aheadLimit = 4
+        /// Makes the session, which tells `FeedTransferEvents` what its
+        /// tasks do: the system's background session, or a test's stand-in.
+        var makeSession: @MainActor (FeedTransferEvents) -> any FeedTransferSession
+    }
+
+    /// A task under way, with the name it carries.
+    private struct Running {
+        let task: any FeedTransferTask
+        let name: FeedTransferName
+    }
+
+    /// A download of the manager's that waits for its item's task.
+    private struct Waiter {
+        /// Tells this wait from an earlier one for the same item, so the
+        /// cancellation of that one, arriving late, never ends this one.
+        let id: Int
+        /// The wait, resumed once.
+        let continuation: FeedOnceContinuation<FeedDownloadedFile>
+        /// Where the manager wants the file.
+        let destination: URL
+        /// Hears the bytes written and expected.
+        let progress: @Sendable (Int64, Int64) -> Void
+    }
+
+    /// What the transfers work with.
+    private let environment: Environment
+    /// The system's completion handler, kept until the app has handled what
+    /// the system woke it for.
+    let events: FeedBackgroundEvents
+    /// The session, once `activate(adopting:)` has made it.
+    private var session: (any FeedTransferSession)?
+    /// Whether the transfers an earlier run left have been found again:
+    /// until then nothing is started or stopped.
+    private(set) var isReady = false
+    /// The downloads waiting for `isReady`.
+    private var readyWaits: [CheckedContinuation<Void, Never>] = []
+    /// Whether the manager is being told of transfers to ask for again:
+    /// meanwhile nothing is stopped, since the manager's list grows one item
+    /// at a time.
+    private var isAdopting = false
+    /// Told the names of transfers nobody waits for.
+    private var adopt: (@MainActor ([FeedTransferName]) -> Void)?
+    /// The task under way of each item.
+    private var running: [FeedTransferKey: Running] = [:]
+    /// The manager's download waiting for each item's task.
+    private var waiters: [FeedTransferKey: Waiter] = [:]
+    /// The file of each item that arrived while nobody waited.
+    private var arrived: [FeedTransferKey: FeedArrivedFile] = [:]
+    /// The items whose task, started ahead of the manager, failed: none is
+    /// started ahead again, and the manager hears why when it asks itself.
+    private var failedAhead: Set<FeedTransferKey> = []
+    /// The episodes' files the manager wants now, in its order.
+    private var wanted: [FeedTransferTicket] = []
+    /// The items whose file arrived and is not imported yet, as far as the
+    /// manager has said (`settled(_:)`).
+    private var unsettled: Set<FeedTransferKey> = []
+    /// The ends told before the earlier run's tasks were listed.
+    private var earlyEnds: [FeedTransferEnd] = []
+    /// How many waits there have been, which numbers each (`Waiter.id`).
+    private var waitCount = 0
+
+    /// Transfers working with `environment`, idle until `activate(adopting:)`.
+    init(environment: Environment, events: FeedBackgroundEvents = FeedBackgroundEvents()) {
+        self.environment = environment
+        self.events = events
+        events.isBusy = { [weak self] in self?.unsettled.isEmpty == false }
+    }
+
+    // MARK: Where Things Stand
+
+    /// The items with a task under way.
+    var runningKeys: Set<FeedTransferKey> { Set(running.keys) }
+    /// The items a download of the manager's waits for.
+    var awaitedKeys: Set<FeedTransferKey> { Set(waiters.keys) }
+    /// The items whose file arrived and waits for the manager.
+    var arrivedKeys: Set<FeedTransferKey> { Set(arrived.keys) }
+
+    // MARK: Beginning
+
+    func activate(adopting adopt: @escaping @MainActor ([FeedTransferName]) -> Void) {
+        self.adopt = adopt
+        guard session == nil else { return }
+        // The files an earlier run received are listed before the session
+        // exists, so none it is about to deliver is taken for a stray.
+        let leftBehind = FeedTransferArrivals.parked(in: environment.arrivedFolder)
+        let session = environment.makeSession(FeedTransferEvents(
+            progressed: { [weak self] identifier, written, expected in
+                self?.taskProgressed(identifier, written: written, expected: expected)
+            },
+            ended: { [weak self] end in self?.taskEnded(end) },
+            finishedEvents: { [weak self] in self?.events.sessionFinishedEvents() }
+        ))
+        self.session = session
+        Task { @MainActor [weak self] in
+            let tasks = await session.tasks()
+            self?.becomeReady(tasks: tasks, leftBehind: leftBehind)
+        }
+    }
+
+    /// Takes up what an earlier run left: the tasks still running, the files
+    /// that arrived, and the ends told while the tasks were being listed.
+    /// The manager is told every name, and what it does not ask for again
+    /// is stopped and forgotten.
+    private func becomeReady(tasks: [any FeedTransferTask], leftBehind: [FeedArrivedFile]) {
+        var names: [FeedTransferName] = []
+        for task in tasks {
+            guard let name = FeedTransferName(taskDescription: task.transferDescription), running[name.key] == nil else {
+                // A task without a name of this app's, or a second one for
+                // its item, is nobody's.
+                task.cancel()
+                continue
+            }
+            running[name.key] = Running(task: task, name: name)
+            names.append(name)
+        }
+        for file in leftBehind {
+            if arrived[file.name.key] == nil {
+                arrived[file.name.key] = file
+                unsettled.insert(file.name.key)
+                names.append(file.name)
+            } else {
+                FeedTransferArrivals.discard(file)
+            }
+        }
+        isReady = true
+        isAdopting = true
+        for end in earlyEnds {
+            names += handle(end)
+        }
+        earlyEnds = []
+        if !names.isEmpty {
+            DiagnosticLog.event(.feeds, "FEED_TRANSFERS_FOUND: \(names.count) download(s) from before this launch are asked for again")
+            adopt?(names)
+        }
+        isAdopting = false
+        reconcile()
+        for wait in readyWaits {
+            wait.resume()
+        }
+        readyWaits = []
+    }
+
+    /// Returns once the earlier run's transfers have been found again,
+    /// beginning without the manager's word when it never gave it.
+    private func ready() async {
+        if session == nil {
+            activate(adopting: adopt ?? { _ in })
+        }
+        guard !isReady else { return }
+        await withCheckedContinuation { readyWaits.append($0) }
+    }
+
+    // MARK: One Download
+
+    func download(
+        _ ticket: FeedTransferTicket,
+        resumingFrom resumeData: Data?,
+        to destination: URL,
+        progress: @escaping @Sendable (_ written: Int64, _ expected: Int64) -> Void
+    ) async throws -> FeedDownloadedFile {
+        // Cancelled already, the download ends here, before any task exists,
+        // as one in the app's own session does (`FeedNetwork.download`).
+        if Task.isCancelled {
+            throw FeedTransferFailure(error: .cancelled, resumeData: resumeData)
+        }
+        await ready()
+        let key = ticket.key
+        // The manager asks itself now: whatever a task started ahead failed
+        // with, this one says its own.
+        failedAhead.remove(key)
+        if let file = arrived.removeValue(forKey: key) {
+            return try hand(file, to: destination, original: ticket.url)
+        }
+        if running[key] == nil {
+            try start(ticket, resumingFrom: resumeData)
+        }
+        waitCount += 1
+        let waitID = waitCount
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<FeedDownloadedFile, Error>) in
+                waiters[key] = Waiter(
+                    id: waitID,
+                    continuation: FeedOnceContinuation(continuation),
+                    destination: destination,
+                    progress: progress
+                )
+                // Cancelled since the check above, it ends at once.
+                if Task.isCancelled {
+                    cancelAwaited(key, wait: waitID)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.cancelAwaited(key, wait: waitID) }
+        }
+    }
+
+    /// Stops the download the manager awaits for `key`, as Cancel means to:
+    /// the wait ends as cancelled, with nothing to go on from, and the task
+    /// is cancelled, so the system forgets what it downloaded. Only the wait
+    /// numbered `wait` is stopped: one that has ended since, with a later
+    /// download of the item waiting in its place, is left alone.
+    private func cancelAwaited(_ key: FeedTransferKey, wait: Int) {
+        guard waiters[key]?.id == wait, let waiter = waiters.removeValue(forKey: key) else { return }
+        running.removeValue(forKey: key)?.task.cancel()
+        waiter.continuation.resume(throwing: FeedTransferFailure(error: .cancelled, resumeData: nil))
+    }
+
+    /// Starts the task of `ticket`, going on from `resumeData` when given,
+    /// after the checks a download in the app's own session makes before it
+    /// is sent, and one more: a download nobody asked for is not started on a
+    /// network with data limits.
+    /// - Throws: `FeedTransferFailure`, when the download cannot start now.
+    private func start(_ ticket: FeedTransferTicket, resumingFrom resumeData: Data?) throws {
+        guard let session else {
+            throw FeedTransferFailure(error: .cancelled, resumeData: resumeData)
+        }
+        // A background session takes only http and https addresses, and
+        // TextMouth fetches nothing else in any session.
+        guard FeedTransport.isWebAddress(ticket.url) else {
+            throw FeedTransferFailure(error: .notAWebAddress, resumeData: nil)
+        }
+        let network = environment.network
+        guard network.reachability.isOnline() else {
+            throw FeedTransferFailure(error: .offline, resumeData: resumeData)
+        }
+        if let until = network.hostWaits.wait(for: ticket.url) {
+            throw FeedTransferFailure(
+                error: .tooManyRequests(host: FeedHost.of(ticket.url), retryAfter: until),
+                resumeData: resumeData
+            )
+        }
+        if ticket.isDiscretionary, let path = network.reachability.latestPath(), path.isExpensive || path.isConstrained {
+            throw FeedTransferFailure(error: .constrainedNetwork, resumeData: resumeData)
+        }
+        let task: any FeedTransferTask
+        if let resumeData {
+            // Resume data carries its first request, cellular choice and all.
+            task = session.makeTask(resumingFrom: resumeData)
+        } else {
+            var request = network.request(for: ticket.url, discretionary: ticket.isDiscretionary)
+            request.allowsCellularAccess = environment.allowsCellular()
+            task = session.makeTask(for: request)
+        }
+        task.transferDescription = ticket.name.taskDescription
+        running[ticket.key] = Running(task: task, name: ticket.name)
+        task.resume()
+    }
+
+    /// Hands the arrived file `file` to the manager at `destination`. Its
+    /// item counts as not yet imported until the manager says so
+    /// (`settled(_:)`).
+    /// - Throws: `FeedTransferFailure`, when the file could not be moved.
+    private func hand(_ file: FeedArrivedFile, to destination: URL, original: URL?) throws -> FeedDownloadedFile {
+        do {
+            try FeedTransferArrivals.hand(file, to: destination)
+        } catch {
+            unsettled.remove(file.name.key)
+            let host = (file.finalURL ?? original).map(FeedHost.of) ?? FeedHost.serverName
+            throw FeedTransferFailure(error: .connectionFailed(host: host, reason: error.localizedDescription), resumeData: nil)
+        }
+        unsettled.insert(file.name.key)
+        return FeedDownloadedFile(file: destination, mimeType: file.mimeType, finalURL: file.finalURL ?? original ?? destination)
+    }
+
+    // MARK: What the Session Tells
+
+    /// A task wrote more of its file: the download waiting for it hears.
+    private func taskProgressed(_ identifier: Int, written: Int64, expected: Int64) {
+        guard let key = running.first(where: { $0.value.task.transferIdentifier == identifier })?.key else { return }
+        waiters[key]?.progress(written, expected)
+    }
+
+    /// A task ended, as the session's delegate tells it. Before the earlier
+    /// run's tasks are listed, the end is kept for that moment.
+    func taskEnded(_ end: FeedTransferEnd) {
+        guard isReady else {
+            earlyEnds.append(end)
+            return
+        }
+        let unasked = handle(end)
+        if !unasked.isEmpty {
+            isAdopting = true
+            adopt?(unasked)
+            isAdopting = false
+        }
+        reconcile()
+    }
+
+    /// Takes one task's end: the download waiting for its item gets the file
+    /// or the failure; with none waiting, a file is kept for the manager, and
+    /// a failure's resume data is kept for the next download of the item.
+    /// - Returns: The name to tell the manager, when the manager is not
+    ///   asking for the item: a transfer from before this launch.
+    private func handle(_ end: FeedTransferEnd) -> [FeedTransferName] {
+        guard let name = end.name else {
+            discardFile(of: end)
+            return []
+        }
+        let key = name.key
+        if let current = running[key] {
+            guard current.task.transferIdentifier == end.taskIdentifier else {
+                // The end of an earlier task of the item, stopped since: the
+                // one under way now is the item's.
+                discardFile(of: end)
+                return []
+            }
+            running[key] = nil
+        }
+        switch end.result {
+        case .arrived(let file):
+            if let waiter = waiters.removeValue(forKey: key) {
+                do {
+                    waiter.continuation.resume(returning: try hand(file, to: waiter.destination, original: nil))
+                } catch {
+                    waiter.continuation.resume(throwing: error)
+                }
+                return []
+            }
+            if let earlier = arrived.updateValue(file, forKey: key), earlier.file != file.file {
+                FeedTransferArrivals.discard(earlier)
+            }
+            unsettled.insert(key)
+        case .failed(let failure, let resumeData, let endedBySystem):
+            if let waiter = waiters.removeValue(forKey: key) {
+                waiter.continuation.resume(throwing: FeedTransferFailure(error: failure, resumeData: resumeData))
+                return []
+            }
+            // A transfer this app cancelled, with nobody waiting, was
+            // stopped on purpose: nothing of it is kept or asked for again.
+            if failure == .cancelled, !endedBySystem {
+                return []
+            }
+            if let resumeData {
+                saveResumeData(resumeData, for: key)
+            }
+            if isWanted(key) {
+                failedAhead.insert(key)
+            }
+        }
+        return isWanted(key) ? [] : [name]
+    }
+
+    /// Removes the file an end brought that nobody takes.
+    private func discardFile(of end: FeedTransferEnd) {
+        if case .arrived(let file) = end.result {
+            FeedTransferArrivals.discard(file)
+        }
+    }
+
+    // MARK: What the Manager Wants
+
+    func keep(_ tickets: [FeedTransferTicket]) {
+        wanted = tickets
+        reconcile()
+    }
+
+    func settled(_ key: FeedTransferKey) {
+        unsettled.remove(key)
+        events.reconsider()
+    }
+
+    /// Whether the manager wants the file of `key` now, or awaits it.
+    private func isWanted(_ key: FeedTransferKey) -> Bool {
+        waiters[key] != nil || wanted.contains { $0.key == key }
+    }
+
+    /// Brings what runs and what is kept in line with what the manager
+    /// wants: every task and arrived file of an item it no longer wants
+    /// goes, and the first of the wanted files not yet under way are
+    /// started, `aheadLimit` at once at most. Nothing is done before the
+    /// earlier run's transfers are found, or while the manager is being
+    /// told of them.
+    private func reconcile() {
+        guard isReady, !isAdopting else { return }
+        for key in Array(running.keys) where !isWanted(key) {
+            running.removeValue(forKey: key)?.task.cancel()
+        }
+        for key in Array(arrived.keys) where !isWanted(key) {
+            if let file = arrived.removeValue(forKey: key) {
+                FeedTransferArrivals.discard(file)
+            }
+            unsettled.remove(key)
+        }
+        failedAhead = failedAhead.filter(isWanted)
+        for ticket in wanted {
+            guard running.count < environment.aheadLimit else { break }
+            let key = ticket.key
+            guard running[key] == nil, arrived[key] == nil, !failedAhead.contains(key) else { continue }
+            // One that cannot start now is left for the manager, which hears
+            // why when it reaches the item.
+            try? start(ticket, resumingFrom: try? Data(contentsOf: resumeDataFile(for: key)))
+        }
+        events.reconsider()
+    }
+
+    // MARK: Resume Data
+
+    /// Where the resume data of `key`'s item is kept: the download manager's
+    /// own file for it (`FeedDownloadManager.resumeDataFile(for:of:)`).
+    private func resumeDataFile(for key: FeedTransferKey) -> URL {
+        FeedDownloadManager.resumeDataFile(for: key, in: environment.resumeFolder)
+    }
+
+    /// Keeps `data` as the resume data of `key`'s item, where the manager's
+    /// next download of it reads it; a failure only means that download
+    /// starts over.
+    private func saveResumeData(_ data: Data, for key: FeedTransferKey) {
+        let file = resumeDataFile(for: key)
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: file, options: .atomic)
+    }
+}

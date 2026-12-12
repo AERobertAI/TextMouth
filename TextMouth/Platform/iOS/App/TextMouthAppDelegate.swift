@@ -121,6 +121,26 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         return configuration
     }
 
+    /// The system woke the app, or launched it, to deliver what the feed
+    /// downloads' background session did meanwhile (FR53, phase F3). The
+    /// handler is kept, and called on the main queue once the session's
+    /// delegate has heard that every event was delivered and each file that
+    /// arrived is in its item's package (`FeedBackgroundEvents`). The session
+    /// itself is made as the feed engine starts, in this same launch, and the
+    /// events follow it. A session that is not the feed downloads' is
+    /// nobody's: its handler is called at once.
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        guard identifier == FeedBackgroundSession.identifier, let transfers = FeedBackgroundTransfers.app else {
+            completionHandler()
+            return
+        }
+        transfers.events.hold(completionHandler)
+    }
+
     /// A second home for the magic tap, after the window: the application's
     /// delegate is the last responder VoiceOver asks. As at the window, the
     /// audio editor takes the tap while it shows.

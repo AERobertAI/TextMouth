@@ -27,3 +27,49 @@ extension FeedNetwork {
         return FeedNetwork(protocolClasses: refusing, reachability: .system)
     }()
 }
+
+// MARK: - Where the App's Episodes Download (FR53, phase F3)
+
+extension FeedEpisodeTransportChoice {
+    /// The app's choice, made here, where its network is made: the system's
+    /// background session on an iPhone, and the network's own session on a
+    /// Mac, in a process hosting tests, whose requests the network refuses,
+    /// and in an iPhone app an interface test drives in its sandbox, whose
+    /// feeds a stand-in server answers that no background session can reach.
+    static var app: FeedEpisodeTransportChoice {
+        var isInterfaceTest = false
+        #if os(iOS)
+        #if DEBUG
+        isInterfaceTest = PhoneLaunchRequest.runsInSandbox(ProcessInfo.processInfo.environment)
+        #endif
+        #endif
+        return choice(
+            isPhone: ThisDevice.isPhone,
+            isHostedTest: TextMouthRuntime.current.isHostedTest,
+            isInterfaceTest: isInterfaceTest
+        )
+    }
+}
+
+extension FeedBackgroundTransfers {
+    /// The app's transport of episodes: the iPhone's, through the system's
+    /// one background session, or nil where the app's network downloads them
+    /// in its own session (`FeedEpisodeTransportChoice.app`). The session
+    /// itself is made as the feed engine starts
+    /// (`FeedDownloadManager.adoptTransfers()`), not here.
+    static let app: FeedBackgroundTransfers? = {
+        guard FeedEpisodeTransportChoice.app == .backgroundSession else { return nil }
+        let network = FeedNetwork.app
+        let arrivedFolder = MachineLocalPaths.feedArrivals
+        return FeedBackgroundTransfers(environment: Environment(
+            network: network,
+            arrivedFolder: arrivedFolder,
+            resumeFolder: MachineLocalPaths.feedResumeData,
+            // Settings' Download on cellular, read as each download begins.
+            allowsCellular: { PhoneDefaults.downloadsFeedsOnCellular(in: TextMouthRuntime.current.preferences) },
+            makeSession: { events in
+                FeedBackgroundSession(arrivedFolder: arrivedFolder, hostWaits: network.hostWaits, events: events)
+            }
+        ))
+    }()
+}

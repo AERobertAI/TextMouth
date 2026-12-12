@@ -52,6 +52,10 @@ struct FeedEnvironment {
     /// package (Delete Download, FR11). A test removes it for good, never
     /// to the Trash.
     var removeItem: @MainActor (URL) throws -> Void
+    /// How an episode's file comes, when not through `network`'s own
+    /// download session: the iPhone app's background session (FR53, phase
+    /// F3). Nil on the Mac, and in a test that names none.
+    var transfers: (any FeedEpisodeTransport)?
 
     /// The app's: the data directory's Feeds folder, this Mac's Caches, the
     /// network, and the app's preferences. A process hosting tests never
@@ -68,13 +72,14 @@ struct FeedEnvironment {
             sleep: { try await Task.sleep(for: $0) },
             isLowPowerMode: { ProcessInfo.processInfo.isLowPowerModeEnabled },
             worksOnItsOwn: !TextMouthRuntime.current.isHostedTest,
-            resumeFolder: MachineLocalPaths.feedCaches.appendingPathComponent("Resume Data", isDirectory: true),
+            resumeFolder: MachineLocalPaths.feedResumeData,
             downloadsFolder: MachineLocalPaths.feedDownloads,
             freeSpace: { ArchiveLimits.volumeFreeSpace(at: $0) },
             boundary: .shared,
             bookStorage: { CloudServices.bookStorage },
             finishedBooksSource: ReadingStatsService.shared,
-            removeItem: { try FileImportService.removeItemRespectingTrashSetting(at: $0) }
+            removeItem: { try FileImportService.removeItemRespectingTrashSetting(at: $0) },
+            transfers: FeedBackgroundTransfers.app
         )
     }
 }
@@ -367,7 +372,8 @@ final class FeedCenter: ObservableObject {
             reserve: ArchiveLimits.standard.freeSpaceReserve,
             boundary: environment.boundary,
             now: environment.now,
-            removeItem: environment.removeItem
+            removeItem: environment.removeItem,
+            transfers: environment.transfers
         ),
         library: { [weak self] in self?.library },
         announce: { [weak self] event in self?.downloadEventHappened(event) }
@@ -491,6 +497,10 @@ final class FeedCenter: ObservableObject {
             // The downloads under way when TextMouth last quit go on, the
             // one that ran from where it stopped.
             await downloads.resumeDownloadsSavedAtQuit()
+            // On the iPhone, the transfers that outlived the app's last run
+            // are found again, after the list above was read, since asking
+            // for one writes the list anew (FR53, phase F3).
+            downloads.adoptTransfers()
             // A reader closing lets a played download it held be deleted; the
             // newest-N rule waits for its own passes (FR11).
             lifecycleObservers.append(

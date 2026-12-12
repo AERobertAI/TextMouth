@@ -50,12 +50,27 @@ extension MachineLocalPaths {
         caches.appendingPathComponent("Feeds", isDirectory: true)
     }
 
+    /// The resume data of downloads stopped partway, in this Mac's Feeds
+    /// folder in Caches, which the download manager and the iPhone's
+    /// transport of episodes both read and write.
+    static var feedResumeData: URL {
+        feedCaches.appendingPathComponent("Resume Data", isDirectory: true)
+    }
+
     /// Finished feed downloads waiting to be imported, kept on this Mac's
     /// own disk between the download and its import (`FeedDownloadManager`).
     /// Whatever an interrupted import leaves here is removed at the next
     /// launch.
     static var feedDownloads: URL {
         root.appendingPathComponent("Feed Downloads", isDirectory: true)
+    }
+
+    /// Episodes' files the iPhone's background session finished while no
+    /// download waited for them (FR53, phase F3), kept on this device's own
+    /// disk, beside the finished downloads, until the download manager takes
+    /// each for its item (`FeedTransferArrivals`).
+    static var feedArrivals: URL {
+        root.appendingPathComponent("Feed Arrivals", isDirectory: true)
     }
 }
 

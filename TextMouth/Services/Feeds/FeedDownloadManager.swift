@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import TextMouthBase
 import TextMouthFeeds
@@ -161,6 +160,16 @@ enum FeedDownloadWait: Equatable, Sendable {
 /// this Mac's resume folder, so the next launch asks for them again
 /// (`resumeDownloadsSavedAtQuit()`) and the one under way goes on from
 /// where it stopped.
+///
+/// On the iPhone an episode's file comes through a transport instead
+/// (`Environment.transfers`, FR53 phase F3): one background session of the
+/// system's, which goes on while the app is suspended. The manager still
+/// downloads and imports one item at a time, and tells the transport which
+/// episodes wait behind it, so their files travel meanwhile
+/// (`syncTransfers()`). The iPhone app never quits as the Mac's does, so the
+/// downloads asked for are listed as they change (`listPlace()`), and a
+/// transfer that outlived the app's last run is asked for again as the
+/// engine starts (`adoptTransfers()`).
 @MainActor
 final class FeedDownloadManager {
     /// Who asked for a download (FR11): the listener, through Download or
@@ -199,6 +208,10 @@ final class FeedDownloadManager {
         /// was kept for the listener, or its feed is being deleted
         /// (`commit(_:for:restoredKeptPackage:)`, REV14 feeds 2).
         var removeItem: @MainActor (URL) throws -> Void
+        /// How an episode's file comes, when not through `network`'s own
+        /// download session: the iPhone's background session (FR53, phase
+        /// F3). Nil on the Mac, and in every test that names none.
+        var transfers: (any FeedEpisodeTransport)?
     }
 
     /// The records.
@@ -221,6 +234,9 @@ final class FeedDownloadManager {
     /// Whether TextMouth is quitting (`stopForQuit()`): no download starts,
     /// and none that stops forgets its place.
     private(set) var isStoppedForQuit = false
+    /// The downloads asked for as the list of them was last written while
+    /// the app runs (`listPlace()`), so it is written only when it changes.
+    private var listedPlace: [SavedDownload] = []
     /// The newest-N rule's downloads a network with data limits put off, in
     /// the order they were, waiting for a refresh TextMouth makes by itself
     /// to reach a network without them (`retryPutOffDownloads()`).
@@ -650,6 +666,9 @@ final class FeedDownloadManager {
     /// quits; the downloads' progress hears it begin, and how it ended
     /// before the one after it begins (FR10).
     private func startNext() {
+        // Whether or not one starts: a download that just ended is wanted
+        // no more, and the next one's file may already be on its way.
+        defer { placeChanged() }
         guard !isStoppedForQuit, current == nil, !queue.isEmpty else { return }
         let request = queue.removeFirst()
         current = request
@@ -785,19 +804,33 @@ final class FeedDownloadManager {
         let transfer = FeedTransferHandle()
         currentTransfer = transfer
         defer { currentTransfer = nil }
+        /// Tells the downloads' progress the bytes written and expected.
+        let report: @Sendable (Int64, Int64) -> Void = { written, expected in
+            // On the main queue, in the order the bytes arrived.
+            DispatchQueue.main.async {
+                self.downloaded(written, of: expected, estimate: estimate, for: request)
+            }
+        }
+        let ticket = Self.ticket(for: request, at: enclosure.url)
+        // However this download ends, the transport hears that its file,
+        // if one arrived, is no longer being imported.
+        defer { environment.transfers?.settled(ticket.key) }
         let downloaded: FeedDownloadedFile
         do {
-            downloaded = try await environment.network.download(
-                enclosure.url,
-                resumingFrom: resumeData,
-                to: holding,
-                discretionary: request.origin == .window,
-                handle: transfer
-            ) { written, expected in
-                // On the main queue, in the order the bytes arrived.
-                DispatchQueue.main.async {
-                    self.downloaded(written, of: expected, estimate: estimate, for: request)
-                }
+            if let transfers = environment.transfers {
+                // The iPhone's background session (FR53, phase F3): a
+                // transfer of the item already under way, or its file
+                // already arrived, is the one handed over.
+                downloaded = try await transfers.download(ticket, resumingFrom: resumeData, to: holding, progress: report)
+            } else {
+                downloaded = try await environment.network.download(
+                    enclosure.url,
+                    resumingFrom: resumeData,
+                    to: holding,
+                    discretionary: request.origin == .window,
+                    handle: transfer,
+                    progress: report
+                )
             }
         } catch let failure as FeedTransferFailure {
             if failure.error == .cancelled, isStoppedForQuit {
@@ -1083,6 +1116,91 @@ final class FeedDownloadManager {
     private func publishQueue() {
         guard !isStoppedForQuit else { return }
         progress.update(queued: queuedSizes, waits: waitingApart())
+        placeChanged()
+    }
+
+    // MARK: The Transport (FR53, phase F3)
+
+    /// The ticket of the episode `request` asks for, whose file is at `url`.
+    private static func ticket(for request: Request, at url: URL) -> FeedTransferTicket {
+        FeedTransferTicket(
+            name: FeedTransferName(feedID: request.feedID, itemID: request.itemID, origin: request.origin),
+            url: url
+        )
+    }
+
+    /// What follows every change of the downloads under way or waiting, when
+    /// a transport brings the episodes' files: the transport hears which are
+    /// wanted now, and the list of downloads asked for is kept. Nothing
+    /// without a transport, as on the Mac, and nothing once TextMouth quits.
+    private func placeChanged() {
+        guard let transfers = environment.transfers, !isStoppedForQuit else { return }
+        transfers.keep(wantedTransfers())
+        listPlace()
+    }
+
+    /// The episodes' files wanted now, in the order their downloads run: the
+    /// one under way, then those waiting to start, each only while every
+    /// file before it and its own still leave the library's disk the room
+    /// TextMouth keeps free, as far as their feeds give their sizes. An
+    /// article has no file to bring, and a file no type or extension names
+    /// as one TextMouth plays is never fetched (`downloadEpisode`).
+    private func wantedTransfers() -> [FeedTransferTicket] {
+        var room = environment.freeSpace(TextMouthPaths.libraryDir).map { $0 - environment.reserve }
+        var tickets: [FeedTransferTicket] = []
+        for request in (current.map { [$0] } ?? []) + queue {
+            guard let item = store.record(of: request.feedID)?.item(request.itemID), item.deletedDate == nil,
+                  let enclosure = item.enclosure, enclosure.isPlayable,
+                  FeedEpisodeImporter.fileExtension(responseMIMEType: nil, enclosure: enclosure) != nil else { continue }
+            if let length = enclosure.length, let free = room {
+                // The download under way was measured as it began; one
+                // waiting that would not fit waits for its own turn.
+                guard request == current || free >= length else { continue }
+                room = free - length
+            }
+            tickets.append(Self.ticket(for: request, at: enclosure.url))
+        }
+        return tickets
+    }
+
+    /// Asks again for the downloads whose transfers outlived the app's last
+    /// run: those still running, those whose file arrived meanwhile, and
+    /// those the system ended, each for whoever first asked. The engine
+    /// calls it once as it starts; the transport calls back then, and again
+    /// whenever such a transfer ends unasked. Nothing without a transport.
+    func adoptTransfers() {
+        environment.transfers?.activate { [weak self] names in
+            for name in names {
+                self?.download(name.itemID, of: name.feedID, origin: name.origin)
+            }
+        }
+    }
+
+    /// Keeps the list of downloads asked for as it stands now, in the file
+    /// `stopForQuit()` writes on the Mac, written only when it has changed
+    /// and removed once nothing is asked for: the iPhone's app is ended by
+    /// the system without a word, so the next launch finds the downloads
+    /// asked for only if the list was kept all along
+    /// (`resumeDownloadsSavedAtQuit()`). The list is a few lines, written
+    /// where it is asked for, so two changes never land out of order.
+    private func listPlace() {
+        let pending = pendingDownloads
+        guard pending != listedPlace else { return }
+        listedPlace = pending
+        if pending.isEmpty {
+            try? FileManager.default.removeItem(at: savedAtQuitFile)
+        } else {
+            Self.saveList(pending, to: savedAtQuitFile)
+        }
+    }
+
+    /// Every download asked for and not ended, as the list of them keeps it:
+    /// the one under way first, and those a network with data limits put off
+    /// last.
+    private var pendingDownloads: [SavedDownload] {
+        ((current.map { [$0] } ?? []) + queue + putOff).map {
+            SavedDownload(feedID: $0.feedID, itemID: $0.itemID, origin: $0.origin)
+        }
     }
 
     /// What Speak Download Progress says now (FR10): every line the feed
@@ -1162,9 +1280,8 @@ final class FeedDownloadManager {
         isStoppedForQuit = true
         // The section shows nothing more, and VoiceOver hears no end (FR10).
         progress.clear()
-        let pending = (current.map { [$0] } ?? []) + queue + putOff
-        guard !pending.isEmpty else { return }
-        let saved = pending.map { SavedDownload(feedID: $0.feedID, itemID: $0.itemID, origin: $0.origin) }
+        let saved = pendingDownloads
+        guard !saved.isEmpty else { return }
         let list = savedAtQuitFile
         await OffMainWork.run(on: .global(qos: .userInitiated)) { Self.saveList(saved, to: list) }
         guard let running = current, let transfer = currentTransfer, let data = await transfer.stopKeepingResumeData() else {
@@ -1207,8 +1324,14 @@ final class FeedDownloadManager {
     /// kept: a name of its feed and a digest of its identity, which can hold
     /// any character.
     func resumeDataFile(for itemID: FeedItem.ID, of feedID: UUID) -> URL {
-        let digest = SHA256.hash(data: Data(itemID.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined()
-        return environment.resumeFolder.appendingPathComponent("\(feedID.uuidString)-\(digest).resume")
+        Self.resumeDataFile(for: FeedTransferKey(feedID: feedID, itemID: itemID), in: environment.resumeFolder)
+    }
+
+    /// Where the resume data of `key`'s item is kept in `folder`, as the
+    /// iPhone's transport, which is given the folder, finds it too (FR53,
+    /// phase F3).
+    nonisolated static func resumeDataFile(for key: FeedTransferKey, in folder: URL) -> URL {
+        folder.appendingPathComponent(key.fileStem + FeedPartialDownloads.resumeDataSuffix)
     }
 
     /// Keeps `data` as resume data at `file`; a failure only means the next

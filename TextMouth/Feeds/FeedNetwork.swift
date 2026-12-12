@@ -395,6 +395,15 @@ package enum FeedFetchError: Error, Equatable, Sendable {
         InterfaceText.line("feedNetwork.redirectedToLocalNetwork", "it redirected to an address on your own network, which TextMouth doesn't follow")
     }
 
+    /// Why a download ended when its task reported no failure and left no
+    /// file: the reason of a `connectionFailed`, after "<server> couldn't be
+    /// reached:". A download in the app's own session and one in the
+    /// iPhone's background session (FR53, phase F3) both say it.
+    package static var endedWithoutAFileReason: String {
+        // Translators: The reason a download from a feed's server failed: it ended and left no file. Follows "<server> couldn't be reached:". Lower case, without a full stop.
+        InterfaceText.line("feedDownloadTaskDelegate.urlSession", "the download ended without a file")
+    }
+
     /// Why a redirect of a request first sent to `start` is not followed, when
     /// it is from an address beyond the listener's own network to `target`, an
     /// address on it (`WebAddressKind.isLocal`), naming the server that
