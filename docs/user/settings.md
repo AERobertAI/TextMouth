@@ -13,7 +13,7 @@ Every tab but Text and Library scrolls when it is taller than the window, its gr
 A slider is labelled by its setting alone, as "Speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
 On the iPhone, Settings is one list of sections, each under a heading: Voice, Navigation, Rewind on Resume, Punctuation Pauses, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Removal Behavior, Statistics, Interface Language, About, and Sync.
-It has no Shortcuts, Text, Sounds, Library, or Feeds settings, and of the Storage tab's only Removal Behavior and Sync.
+It has no Shortcuts, Text, Sounds, Library, or Feeds settings, and of the Storage tab's groups it has only Removal Behavior and Sync.
 The Mac's sounds are files of macOS itself, which an iPhone doesn't have; the other missing settings are not built for the iPhone yet, as each tab's section or page says.
 
 Four tabs have pages of their own, and this page holds the rest:
