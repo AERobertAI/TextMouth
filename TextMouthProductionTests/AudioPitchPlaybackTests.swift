@@ -267,25 +267,24 @@ final class AudioPitchPlaybackTests: XCTestCase {
     }
 
     /// A pitch first set away from 1 just after a play gives the playing
-    /// file a tap that joins a running player, which the hold of a play
-    /// cannot cover (`runAtPlaybackSpeed()`). In B62's harness on the Mac's
-    /// own output, a mix set 0.2 seconds after the file's track loaded left
-    /// its tap uncalled in 3 of 11 plays, the file playing at its own pitch;
-    /// set 0.3 or 0.5 seconds after, none. On GitHub's runner an uncalled
-    /// tap stalled a play with a file queued behind (B62, cause 3).
+    /// file a tap whose mix joins as the player's audio starts, and the tap
+    /// holds the player until it joins (`attachPitchTapIfShifted(to:)`).
+    /// Before that hold the mix joined the running player and could leave
+    /// its tap prepared and never called (B63): in B62's harness on the
+    /// Mac's own output, a mix set 0.2 seconds after the file's track loaded
+    /// did in 3 of 11 plays, the file playing at its own pitch, and on
+    /// GitHub's runner this test failed in 4 of 13 train runs from December
+    /// 10 to 12, 2026, 3 of them its play with the pitch set at once, the
+    /// player's clock standing still in 3.
     ///
-    /// So the race was met near 0.2 seconds, and each play here is one chance
-    /// to meet it: 29 plays, the pitch set at once and every 10 ms from 0.08
-    /// to 0.28 seconds after the play, then seven more aimed at mixes joining
-    /// every 10 ms from 0.19 to 0.25 seconds, where the harness's mix joined,
-    /// whatever the track's load takes on the machine. Each has the next file
-    /// queued, as the reader queues it at each Play of a multi-file book, and
-    /// each tap must be called with the player's clock running on (B63). On
-    /// GitHub's runner, on December 10, 2026, 154 such plays from 0 to 0.5
-    /// seconds all went well, the clock standing about 0.3 seconds as each
-    /// tap joined; the Mac's own output is where the harness met it. The log
-    /// gets a line of when each mix joined, to show which moments a run
-    /// covered.
+    /// Each play here is one chance to meet that race: 29 plays, the pitch
+    /// set at once and every 10 ms from 0.08 to 0.28 seconds after the play,
+    /// then seven more aimed at mixes joining every 10 ms from 0.19 to 0.25
+    /// seconds, where the harness's mix joined, whatever the track's load
+    /// takes on the machine. Each has the next file queued, as the reader
+    /// queues it at each Play of a multi-file book, and each tap must be
+    /// called with the player's clock running on. The log gets a line of
+    /// when each mix joined, to show which moments a run covered.
     func testAPitchFirstSetJustAfterAPlayReachesTheFile() throws {
         let url = try silentFile(named: "16.wav", lasting: 3)
         let next = try silentFile(named: "17.wav", lasting: 3)
