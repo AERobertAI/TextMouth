@@ -1435,7 +1435,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// given to an item that playback runs through, as a first pitch is set
     /// while a file plays, holds the player at rate 0 from now until the tap
     /// joins, with the watchdog's start check armed as at a play. The join
-    /// of a tap that held the player runs it again.
+    /// of a tap that held the player runs it again, and arms that check
+    /// again for the run.
     private func attachPitchTapIfShifted(to item: AVPlayerItem) {
         guard AudioPitch.isShifted(pitch), !pitchTaps.contains(where: { $0.item === item }) else { return }
         guard let tap = AudioPitchTap(pitch: pitch) else {
@@ -1465,10 +1466,16 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             self.pitchTaps[index].awaitsMix = false
             // A player held for this tap runs now, at the speed set meanwhile,
             // unless another tap still holds it; a player already running at
-            // that speed is left as it is.
+            // that speed is left as it is. The run is a start, so the
+            // watchdog's start check is armed again from it, as at a play:
+            // left to the hold's own check, a join in that check's last
+            // moments came before the player's first audio, and the player
+            // was taken for one that had stopped responding.
             if self.pitchTaps[index].holdsPlayer, self.isPlaying, !self.isPaused,
                let player = self.player, player.rate != Float(self.playbackSpeed) {
-                self.runAtPlaybackSpeed()
+                if self.runAtPlaybackSpeed() {
+                    self.scheduleProgressCheck()
+                }
             }
         }
     }
@@ -1494,8 +1501,12 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// never moved on (run 48496767210). The hold lasts as long as the track
     /// takes to load: for a file on the Mac's own disk, a few tens of
     /// milliseconds.
-    private func runAtPlaybackSpeed() {
-        guard let player else { return }
+    ///
+    /// - Returns: Whether the player was run; false when a tap holds it, or
+    ///   when there is no player.
+    @discardableResult
+    private func runAtPlaybackSpeed() -> Bool {
+        guard let player else { return false }
         var held = false
         for index in pitchTaps.indices where pitchTaps[index].awaitsMix {
             guard let item = pitchTaps[index].item, runs(item, on: player) else { continue }
@@ -1505,6 +1516,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         if !held {
             player.rate = Float(playbackSpeed)
         }
+        return !held
     }
 
     /// Forgets the pitch taps of items that are gone and, when given, of

@@ -296,6 +296,62 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertFalse(playback.isPlaying)
     }
 
+    /// The join of a tap that held a running player runs it again, and arms
+    /// the watchdog's start check again for that run, as a play arms it. A
+    /// player's clock first moves a moment after it is run, so a join in the
+    /// last moments of the hold's own check left that check a player running
+    /// with a clock that had not moved since the hold began, and it stopped
+    /// the player as one that had stopped responding. Here the watchdog reads
+    /// a clock that stands still until past the hold's check, as a player's
+    /// stands until its first audio, and the tap joins half way to that check.
+    func testTheJoinThatRunsAHeldPlayerArmsTheStartCheckAgain() throws {
+        let playback = AudioPlaybackService()
+        let events = PlaybackEvents(observing: playback)
+        defer {
+            playback.stop()
+            withExtendedLifetime(events) {}
+        }
+        playback.stallRecoveryTimeout = 2
+        playback.stallLimit = 1
+        XCTAssertTrue(playback.load(url: try silentFile(named: "20.wav", lasting: 10)))
+        XCTAssertTrue(playback.play())
+        let player = try XCTUnwrap(playback._playerForTesting)
+        XCTAssertTrue(
+            eventually(within: 5) { CMTimeGetSeconds(player.currentTime()) > 0.1 },
+            "the player's clock never passed 0.1 s in 5 s of play: it stood at \(CMTimeGetSeconds(player.currentTime())) s"
+        )
+
+        // From the set on, the watchdog reads a clock standing where it is.
+        playback._frozenPlayerTimeForTesting = CMTimeGetSeconds(player.currentTime())
+        playback._pitchMixDelayForTesting = .seconds(1)
+        let setAt = ProcessInfo.processInfo.systemUptime
+        /// The seconds since the pitch was set, on the system's steady clock.
+        func sinceSet() -> TimeInterval { ProcessInfo.processInfo.systemUptime - setAt }
+        playback.setPitch(1.5)
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        XCTAssertEqual(player.rate, 0, "the player ran on while the playing file's tap had yet to join its mix")
+        XCTAssertTrue(eventually(within: 3) { item.audioMix != nil }, "the tap never joined the item's mix")
+        let joinedAfter = sinceSet()
+        XCTAssertLessThan(
+            joinedAfter, playback.stallRecoveryTimeout - 0.3,
+            "the tap joined too late to come before the hold's own check"
+        )
+        XCTAssertEqual(player.rate, 1, "the player did not run again as the tap joined its item's mix")
+
+        // Past the hold's own check, the clock still standing as it reads it.
+        spinMainRunLoop(for: playback.stallRecoveryTimeout + 0.5 - sinceSet())
+        XCTAssertEqual(
+            events.failures, [],
+            String(format: "the run the join made %.3f s after the set was judged by the hold's own check", joinedAfter)
+        )
+        // The clock moves again as the watchdog reads it, and the run's own
+        // check finds it moving.
+        playback._frozenPlayerTimeForTesting = nil
+        spinMainRunLoop(for: playback.stallRecoveryTimeout)
+        XCTAssertEqual(events.failures, [], "the run's own check stopped a player whose clock moved")
+        XCTAssertTrue(playback.isPlaying)
+    }
+
     /// A pause while the player is held for its tap leaves it paused through
     /// the join, and a resume then runs it; a pause and a resume both made
     /// while it is held leave it held, and the join runs it. Run by the join,
