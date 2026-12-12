@@ -44,6 +44,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - web archives,
   - SSML files,
   - Kindle books (.mobi, .prc, .azw, and .azw3, and .kfx, .kfx-zip, .azw8, and .kpf),
+  - Kindle page numbers (.apnx), which open only with their book ([A Kindle book chosen with its .apnx file](#a-kindle-book-chosen-with-its-apnx-file)),
   - BRF, BRL, and PEF braille files,
   - eBraille books (.ebrl),
   - BARD braille packages (.bopf),
