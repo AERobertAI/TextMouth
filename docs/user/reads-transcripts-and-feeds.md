@@ -7,6 +7,8 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## Transcripts of audiobooks, on macOS 26 and later
 <!-- id: transcripts-audiobooks-macos-26-later; keys: SpeechAnalyzer, speech recognizer, macOS 26, transcript, Where Am I; src: TextMouth/Services/TranscriptionService.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionAvailability.swift -->
 
+The iPhone can't transcribe yet (see [On the iPhone](transcribing.md#on-the-iphone)).
+
 ### Transcribing an audiobook
 <!-- id: reads-transcribing-audiobook; keys: Transcribe Audio, SpeechAnalyzer, sentence, Edit Text, Where Am I?; src: TextMouth/Services/TranscriptionService.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift -->
 
@@ -39,6 +41,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: podcasts-article-feeds; keys: RSS, Atom, JSON Feed, iTunes namespace, podcast namespace, OPML; src: TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/JSONFeedParser.swift -->
 
 - TextMouth reads podcasts and article feeds in RSS 2.0, RSS 1.0, Atom, or JSON Feed (1.0 and 1.1), with Apple's podcast elements and Podcasting 2.0's.
+  The iPhone reads the same feeds (see [Feeds on the iPhone](feeds-on-iphone.md)).
 
 ### Subscribing to a feed
 <!-- id: subscribing-feed; keys: feed:, pcast:, itpc:, discovery, podcast directory, search; src: TextMouth/Feeds/FeedDiscovery.swift, TextMouth/Services/Feeds/FeedDirectory.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/Views/Feeds/AddFeedSheet.swift -->
@@ -71,5 +74,5 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## TextMouth packages
 <!-- id: textmouth-packages; keys: .tmb, package, another library, TextMouth package; src: TextMouth/Services/FileImportService+Packages.swift -->
 
-- TextMouth reads TextMouth packages (.tmb folders) from another TextMouth library.
+- TextMouth reads TextMouth packages (.tmb folders) from another TextMouth library, on the iPhone too.
 - A package keeps its reading position, bookmarks, and per-book settings.
