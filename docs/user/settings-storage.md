@@ -3,6 +3,9 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
+Of this tab, the iPhone's Settings has only Removal Behavior and Sync.
+Its library stays in the app's own folder, which the Files app doesn't show, and it moves nothing to a Trash, since an iPhone has none you can open; the tab's other groups are not built for it yet.
+
 ## Storage Directory
 <!-- id: storage-directory; keys: data directory, library location, dataDirectoryPath, Status, newer version of TextMouth, library.json, feed index; src: TextMouth/Views/Settings/StorageSettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift -->
 
