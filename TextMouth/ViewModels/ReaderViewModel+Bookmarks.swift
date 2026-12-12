@@ -332,8 +332,9 @@ extension ReaderViewModel {
     /// load found for the text not being shown means the book has a
     /// transcript whatever the rows have noted of it yet.
     ///
-    /// `offersTranscription` is false on the iPhone, which cannot transcribe:
-    /// the words then name no command and tell no one to transcribe.
+    /// `offersTranscription` is false on the iPhone, whose Transcribe Audio…
+    /// is in Book Actions, not in the Book menu these words name: the words
+    /// then name no command.
     func announceNoTextToSearch(hasTranscript: Bool, offersTranscription: Bool = true) {
         announceToVoiceOver(BookSearchWording.noTextToSearch(
             bookTitle: book.title,

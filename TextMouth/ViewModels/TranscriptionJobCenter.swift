@@ -153,6 +153,11 @@ final class TranscriptionJobCenter: ObservableObject {
     /// reads them.
     static let progressInterval: Duration = .milliseconds(250)
 
+    /// Whether VoiceOver hears each quarter a transcription passes. The Mac says them; the iPhone turns them off
+    /// (`PhoneTranscriptionWiring`), where progress is read on request, from the sheet, the Library's card, or the
+    /// system's Live Activity, and only the start and the end are said (DR27).
+    var announcesMilestones = true
+
     /// The transcription under way, or nil.
     @Published private(set) var current: TranscriptionJob?
     /// How the latest transcription ended, or nil before any has.
@@ -292,6 +297,8 @@ final class TranscriptionJobCenter: ObservableObject {
         }
         if let highest = passed.max() {
             announcedMilestones.formUnion(passed)
+        }
+        if announcesMilestones, let highest = passed.max() {
             VoiceOverAnnouncer.announce(
                 TranscriptionWording.milestone(bookTitle: job.bookTitle, percent: highest),
                 from: announcingWindow,

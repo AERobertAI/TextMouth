@@ -172,6 +172,18 @@ final class PhoneLibraryRows: ObservableObject {
                 }
             }
             .store(in: &subscriptions)
+        // A book transcribed, or its transcript deleted, and a transcription beginning or ending (DR27): the row's note
+        // ("Transcribed", "Transcribing") and its commands follow, read a turn later, once the change is in place.
+        TranscribedBooks.shared.$bookIDs
+            .combineLatest(TranscribedBooks.shared.$transcribingBookID)
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.rebuild()
+                }
+            }
+            .store(in: &subscriptions)
         listening
             .removeDuplicates()
             .receive(on: DispatchQueue.main)
@@ -575,6 +587,9 @@ final class PhoneLibraryRows: ObservableObject {
         let book = library.livePositions.applied(to: listed)
         let inReadingList = contents.inReadingList.contains(book.id)
         let cloudState = BookCloudStates.shared.listedState(of: book.id)
+        // "Transcribed", or "Transcribing" while its audio is transcribed (DR27), said by the Mac's own row after any
+        // cloud note, and shown.
+        let transcriptionNote = TranscribedBooks.shared.note(for: book.id)
         let macRow = BookRow(
             book: book,
             isOpenInWindow: library.openBookIDs.contains(book.id),
@@ -583,6 +598,7 @@ final class PhoneLibraryRows: ObservableObject {
             // "In Cloud", "Downloading 40%", "Download failed", and "Waiting for Sync", said while sync is on (FR43), by the
             // Mac's own row: its label speaks the note.
             cloudState: cloudState,
+            transcriptionNote: transcriptionNote,
             // Said in every view but the Reading List, where every book is in it.
             isInReadingList: !contents.atReadingList && inReadingList
         )
@@ -596,7 +612,7 @@ final class PhoneLibraryRows: ObservableObject {
                 : macRow.rowAccessibilityLabel,
             title: book.title,
             // What the label says of the cloud and, for a book from a web address, of its loading (FR69), shown too.
-            detail: [book.author, progress, cloudState?.visibleNote, WebSourceWording.rowNote(for: book)]
+            detail: [book.author, progress, cloudState?.visibleNote, transcriptionNote?.text, WebSourceWording.rowNote(for: book)]
                 .compactMap { $0 }.joined(separator: ", "),
             commands: PhoneLibraryOffer.bookCommands(
                 for: book,
@@ -606,6 +622,7 @@ final class PhoneLibraryRows: ObservableObject {
                 isKeptOnAllDevices: isKept,
                 canDownload: cloudState?.canDownload == true,
                 canRemoveDownload: BookCloudStates.shared.canRemoveDownload(book),
+                isTranscribed: transcriptionNote == .transcribed,
                 feedActions: feedActions
             )
         )

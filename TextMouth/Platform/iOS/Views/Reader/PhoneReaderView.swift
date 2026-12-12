@@ -91,6 +91,12 @@ struct PhoneReaderView: View {
             .task {
                 await arrive()
             }
+            // A transcription sheet, question, or file picker of this book closing returns focus to Book Actions,
+            // which opened it (DR27): sheets and alerts don't return focus by themselves.
+            .onReceive(PhoneTranscriptionHub.shared.closedBooks) { closing in
+                guard closing.origin == .reader, session.reader?.book.id == closing.bookID else { return }
+                returnFocus(to: PhoneReaderControl.bookActions.focusKind)
+            }
             // The same reader keeps the same watch on its timer; the next book's is a new one.
             .task(id: session.reader.map(ObjectIdentifier.init)) {
                 timer.watch(session.reader?.sleepTimerService)
@@ -311,7 +317,9 @@ struct PhoneReaderView: View {
             return action
         }
         if let reader = model.reader {
-            items += PhoneBookActionCommand.commands(for: reader.book).map { command in
+            // Which transcript commands the menu offers follows whether the book has a transcript now.
+            let isTranscribed = TranscribedBooks.shared.contains(reader.book.id)
+            items += PhoneBookActionCommand.commands(for: reader.book, isTranscribed: isTranscribed).map { command in
                 UIAction(title: command.title) { _ in
                     // On the next turn, once the menu has begun to close.
                     Task { @MainActor in await Self.perform(command, in: reader, model: model) }
@@ -344,6 +352,13 @@ struct PhoneReaderView: View {
             model.goToSpokenPassage()
         case .editAudio:
             AudioEditorLauncher.edit(book, in: library, from: nil)
+        case .transcribe, .retranscribe, .deleteTranscript:
+            // The Mac's own commands, whose sheet and questions the root shows over the reader (DR27).
+            if let audioCommand = command.audioCommand(for: book) {
+                PhoneTranscriptionHub.shared.perform(audioCommand, in: library, from: .reader)
+            }
+        case .attachTranscript:
+            PhoneTranscriptionHub.shared.chooseTranscriptFile(for: book, from: .reader)
         case .describePictures:
             VoiceOverAnnouncer.announce(PictureWording.describing)
             let said = await library.describePictures(of: book) { progress in

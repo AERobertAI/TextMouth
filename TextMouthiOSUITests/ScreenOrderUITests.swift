@@ -20,8 +20,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     /// The Add to Library sheet reads its title, Cancel, "Open Book…" with the
     /// Mac's summary as its hint, "Import Folder…" (the spec, under "Adding a
-    /// book"), "New Recording…" and "Add Feed…" in the Mac's order, then the
-    /// note on what only the Mac has for now (FR53), and passes the audit.
+    /// book"), "New Recording…" and "Add Feed…" in the Mac's order, with nothing
+    /// after them (the note on what only the Mac had went with DR27), and passes the audit.
     func testTheAddToLibrarySheetHasTheSpecsOrder() throws {
         let app = try launch(sendingTheBook: false)
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
@@ -29,13 +29,12 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["Open Book…"].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
 
         let elements = try elementsOfSheet(titled: "Add to Library", in: app)
-        let note = Accepted.onlyOnTheMacNote.label
         assertOrder(
-            ["Add to Library", "Cancel", "Open Book…", "Import Folder…", "New Recording…", "Add Feed…", "Add from URL…", note],
+            ["Add to Library", "Cancel", "Open Book…", "Import Folder…", "New Recording…", "Add Feed…", "Add from URL…"],
             in: elements
         )
         try audit(app, screen: "Add to Library sheet", accepting: [
-            .navigationTitle("Add to Library"), .barItem("Cancel"), .onlyOnTheMacNote,
+            .navigationTitle("Add to Library"), .barItem("Cancel"),
             .newRecordingRow, .newRecordingSummary, .addFeedRow, .addFeedSummary, .addFromURLRow, .addFromURLSummary,
         ])
     }
