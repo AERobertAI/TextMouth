@@ -1088,19 +1088,131 @@ class TheUnitTestsMakeNoSoundTests(unittest.TestCase):
         self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.SPEECH_WRITE, "OtherTests.swift"), "AVFoundation")
         self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.SPEECH_WRITE), "AVFoundation")
         # The user's answer covers a write into a file as well as into memory: writing the buffers to an AVAudioFile
-        # plays nothing either.
+        # plays nothing either. The files do not do it, so their list (TL60) leaves AVAudioFile out, and a file that
+        # starts to is refused until the name is listed, reviewed like the rest.
         to_file = self.SPEECH_WRITE.replace(
             "        synthesizer.stopSpeaking",
             "        let file = try AVAudioFile(forWriting: url, settings: format.settings)\n"
             "        try file.write(from: buffer)\n"
             "        synthesizer.stopSpeaking",
         )
+        listed = self.allowing(self.SPEECH_WRITE_NAMES | {"AVAudioFile"})
         for name in allowed:
-            self.assertEqual(uitests.ios_ui_tests.sound_in_source(to_file, name), "", name)
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(to_file, name), "AVAudioFile", name)
+            with listed:
+                self.assertEqual(uitests.ios_ui_tests.sound_in_source(to_file, name), "", name)
         for name in allowed:
             real = ROOT / "TextMouthProductionTests" / name
             self.assertTrue(real.is_file(), f"{name} is named in the allowance but is not in the tree")
             self.assertEqual(uitests.ios_ui_tests.sound_in_files([real]), {}, name)
+
+    # The speech-writing allowance's names, and a file it covers.
+    SPEECH_WRITE_NAMES = uitests.ios_ui_tests.SPEECH_WRITING.names
+    SPEECH_WRITE_FILE = sorted(uitests.ios_ui_tests.SPEECH_WRITING.files)[0]
+
+    def allowing(self, names):
+        """A patch under which the speech-writing allowance lists `names` in place of its own (enter it with `with`)."""
+        allowance = uitests.ios_ui_tests.Allowance(files=uitests.ios_ui_tests.SPEECH_WRITING.files, names=frozenset(names))
+        return mock.patch.object(uitests.ios_ui_tests, "ALLOWANCES", (allowance,))
+
+    def with_call(self, call):
+        """SPEECH_WRITE with the line `call` added to its test."""
+        return self.SPEECH_WRITE.replace("        synthesizer.stopSpeaking", f"        {call}\n        synthesizer.stopSpeaking")
+
+    def test_each_allowance_lists_exactly_the_audio_names_its_files_use(self):
+        """TL60: an allowance names what its files may use. Its list is what they use today, so a name they start to use
+        is refused (the check above), and a name they stop using is struck from the list here."""
+        files = {path.name: path for path in uitests.ios_ui_tests.unit_source_files(ROOT)}
+        for allowance in uitests.ios_ui_tests.ALLOWANCES:
+            missing = sorted(allowance.files - set(files))
+            self.assertEqual(missing, [], "an allowance names a file the unit bundle does not compile")
+            used = set().union(*(uitests.ios_ui_tests.audio_names_in(files[name].read_text(encoding="utf-8"))
+                                 for name in allowance.files))
+            self.assertEqual(sorted(used), sorted(allowance.names), f"the allowance of {sorted(allowance.files)}")
+        every = [name for allowance in uitests.ios_ui_tests.ALLOWANCES for name in allowance.files]
+        self.assertEqual(len(every), len(set(every)), "a file is in two allowances")
+
+    def test_an_audio_name_its_allowance_does_not_list_is_refused_in_an_allowed_file(self):
+        """TL60: every other audio name is refused in an allowed file: Apple's audio names of every shape, and the app's
+        own audio types. The same line in a file no allowance names is read with the whole rule, as before."""
+        for call, refused in (
+            ("let reader = try AVAssetReader(asset: asset)", "AVAssetReader"),
+            ("let format = kAudioFormatLinearPCM", "kAudioFormatLinearPCM"),
+            ("let tap = AudioPitchTap(pitch: 2)", "AudioPitchTap"),
+            ("ExtAudioFileOpenURL(url as CFURL, &file)", "ExtAudioFileOpenURL"),
+            ("NewMusicSequence(&sequence)", "NewMusicSequence"),
+            ("MIDIClientCreate(name, nil, nil, &client)", "MIDIClientCreate"),
+            ("var graph: AUGraph?", "AUGraph"),
+            ("let center = MPNowPlayingInfoCenter.default()", "MPNowPlayingInfoCenter"),
+            ("_ = MediaPlayer.self", "MediaPlayer"),
+            ("let status = MusicDeviceMIDIEvent(sampler, 0x90, 60, 127, 0)", "MusicDeviceMIDIEvent"),
+        ):
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), self.SPEECH_WRITE_FILE), refused, call)
+        # A method or a property of a listed type is reached through that type: the render engine's own words pass.
+        quiet = self.with_call("XCTAssertTrue(engine.hasRenderedAudio); engine.discardRenderedAudio()")
+        self.assertEqual(uitests.ios_ui_tests.sound_in_source(quiet, self.SPEECH_WRITE_FILE), "")
+
+    def test_the_whole_rules_framework_names_are_audio_names_so_an_allowance_must_list_them(self):
+        """Every name SOUND_PATTERN refuses outside NEVER_PATTERN is an audio name, so an allowed file is never read more
+        loosely than its list says; and the words a reader of a file needs, but no audio name, are not ones."""
+        frameworks = uitests.ios_ui_tests._FRAMEWORKS.split("|")
+        self.assertIn("MusicDevice", frameworks, "TL60: Audio Toolbox's instruments are a framework of the rule")
+        for name in frameworks:
+            self.assertTrue(uitests.ios_ui_tests.is_audio_name(name), name)
+        for word in ("hasRenderedAudio", "audioMix", "CMTime", "CMSampleBufferGetDataBuffer", "SpeechRenderCoordinator",
+                     "XCTestCase", "MP3Encoder", "OSAllocatedUnfairLock"):
+            self.assertFalse(uitests.ios_ui_tests.is_audio_name(word), word)
+
+    # The seven ways to sound or the microphone that TL60 found the speech-writing allowance let through, each as a test
+    # would write it, then their siblings refused with them.
+    TL60_SEVEN = (
+        ("AudioQueueStart(queue, nil)", "AudioQueueStart"),
+        ("AudioServicesPlaySystemSound(1104)", "AudioServicesPlaySystemSound"),
+        ("AudioOutputUnitStart(unit)", "AudioOutputUnitStart"),
+        ("MusicPlayerStart(player)", "MusicPlayerStart"),
+        ("let renderer = AVSampleBufferAudioRenderer()", "AVSampleBufferAudioRenderer"),
+        ("let midi = try AVMIDIPlayer(contentsOf: url, soundBankURL: nil)", "AVMIDIPlayer"),
+        ("let session = AVCaptureSession()", "AVCaptureSession"),
+    )
+    SIBLINGS = (
+        ("AudioServicesPlayAlertSound(1005)", "AudioServicesPlayAlertSound"),
+        ("AudioDeviceStart(device, procID)", "AudioDeviceStart"),
+        ("AUGraphStart(graph)", "AUGraphStart"),
+        ("let input = AVCaptureDevice.default(for: .audio)", "AVCaptureDevice"),
+    )
+
+    def test_the_seven_ways_to_sound_tl60_found_are_refused_in_every_file_even_when_listed(self):
+        """TL60: each of the seven, and its siblings, fails a file no allowance names, a file each allowance names, and
+        a file whose allowance lists the very name: NEVER_PATTERN reads every allowed file, whatever its list says."""
+        for call, refused in self.TL60_SEVEN + self.SIBLINGS:
+            self.assertEqual(self.sound(f"func testA() {{ {call} }}\n"), refused, call)
+            for allowance in uitests.ios_ui_tests.ALLOWANCES:
+                for name in sorted(allowance.files):
+                    self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), name), refused, f"{call} in {name}")
+            with self.allowing(self.SPEECH_WRITE_NAMES | {refused}):
+                self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), self.SPEECH_WRITE_FILE), refused,
+                                 f"{call}, listed")
+
+    def test_music_device_is_refused_in_every_file(self):
+        """TL60: MusicDevice joins the frameworks, so its calls fail every file: by the whole rule, and as an unlisted
+        audio name in an allowed one."""
+        call = "MusicDeviceMIDIEvent(sampler, 0x90, 60, 127, 0)"
+        self.assertEqual(self.sound(f"func testA() {{ {call} }}\n"), "MusicDevice")
+        self.assertEqual(self.sound("import AudioToolbox.MusicDevice\n"), "AudioToolbox")
+        self.assertEqual(self.sound("let unit: MusicDeviceComponent = sampler\n"), "MusicDevice")
+        for name in sorted(uitests.ios_ui_tests.SPEECH_WRITE_FILES):
+            self.assertEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), name), "MusicDeviceMIDIEvent", name)
+
+    def test_a_player_engine_session_recorder_or_service_stays_refused_in_an_allowed_file_even_when_listed(self):
+        """The rest of NEVER_PATTERN holds whatever an allowance lists: a list can let a file read or write, never play,
+        record, or speak."""
+        for call, refused in (("let p = AVAudioPlayer()", "AVAudioPlayer"), ("let e = AVAudioEngine()", "AVAudioEngine"),
+                              ("let n = AVAudioPlayerNode()", "AVAudioPlayerNode"), ("let q = AVQueuePlayer()", "AVQueuePlayer"),
+                              ("try AVAudioSession.sharedInstance().setActive(true)", "AVAudioSession"),
+                              ("let r = try AVAudioRecorder(url: url, settings: [:])", "AVAudioRecorder"),
+                              ("let v = SpeechService()", "SpeechService"), ("let s = PhoneAudioSession()", "PhoneAudioSession")):
+            with self.allowing(self.SPEECH_WRITE_NAMES | {refused}):
+                self.assertNotEqual(uitests.ios_ui_tests.sound_in_source(self.with_call(call), self.SPEECH_WRITE_FILE), "", call)
 
     def test_a_speech_write_file_still_may_not_play_speak_record_or_resume(self):
         """The breaks: anything that would make the written speech heard, or any other sound, fails a named file too."""
