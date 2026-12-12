@@ -4,7 +4,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
-## 0.6.8 (December 12, 2026)
+## 0.6.8 (December 13, 2026)
 
 ### Formatted text: a book's own pages
 - For an EPUB, an HTML book, a DAISY 2.02 book, or a web archive, formatted text shows each chapter as the book's own page when its words match the chapter's: its pictures, tables, math, and footnote links, in the publisher's fonts, colors, and layout.
