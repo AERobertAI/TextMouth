@@ -39,7 +39,7 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
   `heardName(from:language:)` takes the shortest run of the first sentences, at most `longestName` (12) words, that says more than a number, and drops a closing full stop.
 - The step is `ImportStep.namingChapters(done:of:)`, begun before each chapter and once more at the end; the overlay counts it through `ImportProgressWording.chapters(done:of:)`, which reuses `BookTextEditWording.chapters`.
 - The naming is all or nothing.
-  The names are written (`title` to `bookTitle`, the heard name to `title`) only after the last chapter, so Cancel at any chapter, which `isCancelled` reads before each, keeps the book's own names and returns a report with `wasCancelled`.
+  The names are written (`title` to `bookTitle`, the heard name to `title`) only after the last chapter, so Cancel at any chapter, which `ChapterNamingStop.reason` reads before each, keeps the book's own names and returns a report with `wasCancelled`.
   `finishingImport(afterNaming:)` then runs the rest of the import with `ImportCancellation.current` set to nil, so the book, and a conversion of its audio, finish; the books after it in the batch still read the Cancel.
 - Each wait for the recognizer uses `AsyncBridge.waitForResult(timeLimit: transcriber.timeLimit, cancelledBy:)`, 30 seconds (`ChapterNameTranscriber.timeLimit`), and `AsyncBridge.TimeLimitExceeded` ends the hearing and keeps the names already heard.
   Another error leaves that chapter with the book's name.
