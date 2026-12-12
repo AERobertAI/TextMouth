@@ -20,6 +20,9 @@ final class FormattedTextHost {
     var chapters: [Chapter]
     /// Whether the stand-in reader is paused.
     var isPaused = true
+    /// Whether the stand-in reader's book will play on by itself, as a book
+    /// Where Am I? paused as it played does.
+    var willPlayOn = false
     /// Whether the test says keyboard focus is in the view.
     var focusIsInView = false
     /// The view the test says holds the keyboard outside the text, or nil.
@@ -59,6 +62,7 @@ final class FormattedTextHost {
                 return self.chapters[index]
             },
             isPaused: { [weak self] in self?.isPaused ?? false },
+            willPlayOn: { [weak self] in self?.willPlayOn ?? false },
             play: { [weak self] place in self?.played.append(place) },
             following: { [weak self] in self?.following ?? FormattedTextFollowPolicy.Following() }
         )
@@ -142,6 +146,25 @@ final class FormattedTextHost {
     func takeDown() {
         window.contentView = NSView()
         window.close()
+    }
+}
+
+// MARK: - The Paragraph Marked as Current
+
+extension FormattedTextCoordinator {
+    /// The blocks the page marks as the current ones (`aria-current`),
+    /// asked every 20 ms until they are `blocks`, for at most `seconds`
+    /// (scaled for the machine): the page answers a paint on a later turn
+    /// of its own, and the mark follows a change of the reader's state on
+    /// a later turn of the main queue's.
+    func currentBlocks(becoming blocks: [String], within seconds: TimeInterval = 10) async -> [String] {
+        let limit = Date().addingTimeInterval(TestMachine.allowed(seconds))
+        var current = (await scriptState())["currentBlocks"] as? [String] ?? []
+        while current != blocks, Date() < limit {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            current = (await scriptState())["currentBlocks"] as? [String] ?? []
+        }
+        return current
     }
 }
 

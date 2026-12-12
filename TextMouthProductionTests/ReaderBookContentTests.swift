@@ -224,6 +224,41 @@ final class ReaderBookContentTests: XCTestCase {
         XCTAssertFalse(reader.isPlaybackUnderWay, "the reader itself played")
     }
 
+    /// The reader's own state reaches the paragraph marked as the current
+    /// one (B58): a book at rest has its paragraph marked; Where Am I?
+    /// holding a book it paused as it played takes the mark away, though
+    /// the reader sends no new place; and the announcement ending with the
+    /// book left paused, as Play / Pause leaves it, puts the mark back. The
+    /// reader never plays: Where Am I?'s state is set by hand.
+    func testWhereAmIsHoldOfThePausedBookReachesTheMark() async throws {
+        try TestMachine.skipUnlessGitHubRunner("It makes a real reader, which hosted tests cannot yet be sure is silent (B53)")
+        let settings = makeSettings()
+        settings.bookContentMode = .formatted
+        let reader = makeReader(format: .txt, settings: settings)
+        let hosted = hostOffscreen(ReaderBookContent(viewModel: reader).frame(width: 700, height: 500), size: NSSize(width: 700, height: 500))
+        defer { takeDown(hosted.window) }
+        XCTAssertTrue(
+            wait(in: hosted.hostingView) { reader.formattedText?.isReady == true },
+            "the formatted text never became ready"
+        )
+        let coordinator = try XCTUnwrap(reader.formattedText)
+
+        var marked = await coordinator.currentBlocks(becoming: ["b0"])
+        XCTAssertEqual(marked, ["b0"], "a book at rest has no paragraph marked")
+        // Where Am I? paused the book as it played: the book counts as playing.
+        reader.wasPlayingBeforeWhereAmI = true
+        reader.isWhereAmISpeaking = true
+        marked = await coordinator.currentBlocks(becoming: [])
+        XCTAssertEqual(marked, [], "the paragraph stayed marked while Where Am I? held the book it paused")
+        // The announcement ends, and the book is left paused, as Play / Pause
+        // leaves it (`endWhereAmIWithoutResuming()`).
+        reader.wasPlayingBeforeWhereAmI = false
+        reader.isWhereAmISpeaking = false
+        marked = await coordinator.currentBlocks(becoming: ["b0"])
+        XCTAssertEqual(marked, ["b0"], "the book left paused by Where Am I? was not marked")
+        XCTAssertFalse(reader.isPlaybackUnderWay, "the reader itself played")
+    }
+
     /// An audiobook shows the plain text area whatever the choice, and the
     /// command leaves the choice alone and says the text is plain.
     func testAnAudiobookStaysPlainAndTheCommandSaysSo() throws {

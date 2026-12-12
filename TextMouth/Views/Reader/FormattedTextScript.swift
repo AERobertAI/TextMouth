@@ -85,12 +85,16 @@ enum FormattedTextScript {
     ///   checks every length. It answers `{ok: true, blocks, paints}`, or
     ///   `{ok: false, block, expected, found}` at the first block whose text
     ///   is not as long as the map says, which is a bug of the writer's.
-    /// - `show(s0, s1, w0, w1, scroll)`: paints the sentence `s0..<s1` and
-    ///   the word `w0..<w1` (chapter offsets; an empty range paints nothing),
-    ///   moves `aria-current="location"` to the sentence's block when that
-    ///   block changed, and, when `scroll` is true, brings the sentence into
-    ///   view if it is not. It answers the block's number, or -1. Moving
-    ///   `aria-current` is the only change it makes to the document.
+    /// - `show(s0, s1, w0, w1, scroll, mark)`: paints the sentence `s0..<s1`
+    ///   and the word `w0..<w1` (chapter offsets; an empty range paints
+    ///   nothing), puts `aria-current="location"` on the sentence's block
+    ///   when `mark` is true and on no block when it is false, and, when
+    ///   `scroll` is true, brings the sentence into view if it is not. The
+    ///   app marks the block only while the book rests (B58), since the
+    ///   iPhone's VoiceOver says "Current location" at each change of the
+    ///   mark. It answers the number of the block marked, or -1. Setting and
+    ///   removing `aria-current`, only when the block marked changes, are
+    ///   the only changes it makes to the document.
     /// - `focusBlock(n)`: gives block `n` keyboard focus, which VoiceOver's
     ///   cursor follows. It answers whether the block took it.
     /// - `blockAtPoint(x, y)`: the number of the block at a point of the
@@ -149,7 +153,7 @@ enum FormattedTextScript {
       let otherChanges = 0;
 
       // The CSS Custom Highlight API (Safari 17.2); without it nothing is
-      // painted, and aria-current still moves.
+      // painted, and aria-current is still set as the app asks.
       const paints = typeof Highlight === 'function' && typeof CSS !== 'undefined' && !!CSS.highlights;
       const sentence = paints ? new Highlight() : null;
       const word = paints ? new Highlight() : null;
@@ -273,7 +277,7 @@ enum FormattedTextScript {
         }
       }
 
-      function show(s0, s1, w0, w1, scroll) {
+      function show(s0, s1, w0, w1, scroll, mark) {
         if (blocks.length === 0) { return -1; }
         const sentenceRange = rangeOf(s0, s1);
         const wordRange = rangeOf(w0, w1);
@@ -283,7 +287,11 @@ enum FormattedTextScript {
           if (sentenceRange) { sentence.add(sentenceRange); }
           if (wordRange) { word.add(wordRange); }
         }
-        const next = sentenceRange ? blockAt(s0) : -1;
+        // The sentence's block is marked only when the app asks (`mark`,
+        // while the book rests), and the attribute changes only when the
+        // block marked does: each change has the iPhone's VoiceOver say
+        // "Current location".
+        const next = mark && sentenceRange ? blockAt(s0) : -1;
         if (next !== current) {
           if (current >= 0) { blocks[current].element.removeAttribute('aria-current'); }
           if (next >= 0) { blocks[next].element.setAttribute('aria-current', 'location'); }
