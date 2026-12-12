@@ -313,14 +313,26 @@ final class MacBrailleTableCheckTests: XCTestCase {
         [start, start + 0.01, start + 1, start + 1 + print, start + 2, start + 2 + back]
     }
 
+    /// How many lines of the debug log say the check of `table` timed it
+    /// again after `timings` timings whose fastest runs took `times` (Q59).
+    private func timedAgainLines(of table: String, after timings: Int, times: String) -> Int {
+        let line = "BRAILLE_MAC_TABLE_TIMED_AGAIN: \(table): too slow after \(timings) of \(MacBrailleTableCheck.speedTimings) "
+            + "timings, its fastest runs \(times); timing it again"
+        return debugLogLines(containing: line).count
+    }
+
     /// A table slower than the ceiling is refused, and not kept for the
     /// session: by a scripted clock (review F8), loading takes a hundredth of
     /// a second and reading half a kilobyte of braille back a whole second
     /// in every timing, whatever the Mac's load. Each check times it
-    /// `speedTimings` times before refusing it (Q59), and the next import
-    /// checks it again.
+    /// `speedTimings` times before refusing it (Q59), logging each timing
+    /// it makes again, and the next import checks it again.
     func testATableTooSlowIsRefusedAndMeasuredAgain() throws {
         let table = try anyOfferedMacTable()
+        try TextMouthPaths.ensureDirectoryStructure()
+        let slowTimes = "load 10 ms, print 20 ms, read back 1000 ms"
+        let laterTimings = 1..<MacBrailleTableCheck.speedTimings
+        let loggedBefore = laterTimings.map { timedAgainLines(of: table, after: $0, times: slowTimes) }
         // Two checks, each of `speedTimings` slow timings.
         let checks = 2
         let timings = (0..<checks * MacBrailleTableCheck.speedTimings).flatMap { index in
@@ -341,6 +353,11 @@ final class MacBrailleTableCheckTests: XCTestCase {
         let oneTiming = ["check", "forward", "back"]
         XCTAssertEqual(modes.withLock { $0 }, Array(repeating: oneTiming, count: checks * MacBrailleTableCheck.speedTimings).flatMap { $0 })
         XCTAssertEqual(times.withLock { $0 }, [], "a run did not read the scripted clock as it started and as it ended")
+        XCTAssertEqual(
+            laterTimings.map { timedAgainLines(of: table, after: $0, times: slowTimes) },
+            loggedBefore.map { $0 + checks },
+            "each check did not log each timing it made again"
+        )
         assertWorkFolderEmpty()
     }
 
@@ -351,9 +368,13 @@ final class MacBrailleTableCheckTests: XCTestCase {
     /// other run takes a hundredth of a second or two. Each kind of run's
     /// fastest time is fast, so the table is usable after the second
     /// timing, and no third is made. Without the fix the first timing alone
-    /// refused it.
+    /// refused it. The debug log keeps the stalled timing's times, so the
+    /// stall the check rode out is not silent.
     func testAStallInOneTimingNeverRefusesAFastTable() throws {
         let table = try anyOfferedMacTable()
+        try TextMouthPaths.ensureDirectoryStructure()
+        let stalledTimes = "load 10 ms, print 1000 ms, read back 20 ms"
+        let loggedBefore = timedAgainLines(of: table, after: 1, times: stalledTimes)
         let times = OSAllocatedUnfairLock(
             initialState: timingReadings(from: 0, print: 1, back: 0.02) + timingReadings(from: 10, print: 0.02, back: 1)
         )
@@ -366,7 +387,18 @@ final class MacBrailleTableCheckTests: XCTestCase {
         }
         XCTAssertEqual(modes.withLock { $0 }, ["check", "forward", "back", "check", "forward", "back"])
         XCTAssertEqual(times.withLock { $0 }, [], "a run did not read the scripted clock as it started and as it ended")
+        XCTAssertEqual(timedAgainLines(of: table, after: 1, times: stalledTimes), loggedBefore + 1, "the stalled timing was not logged")
         assertWorkFolderEmpty()
+    }
+
+    /// The debug log gives each run's time in whole milliseconds, and no
+    /// reading back for a table that writes braille only (Q59).
+    func testTheLogGivesEachRunsTimeInMilliseconds() {
+        let twoWay = MacBrailleTableCheck.Timing(loadSeconds: 0.0104, forwardSeconds: 1.2346, backSeconds: 0.02, print: ["a"], cells: ["\u{2801}"])
+        XCTAssertEqual(twoWay.logTimes, "load 10 ms, print 1235 ms, read back 20 ms")
+        var printOnly = twoWay
+        printOnly.backSeconds = 0
+        XCTAssertEqual(printOnly.logTimes, "load 10 ms, print 1235 ms")
     }
 
     /// The fastest of two timings keeps each kind of run's own fastest time

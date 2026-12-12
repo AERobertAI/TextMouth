@@ -19,9 +19,9 @@ import TextMouthParsers
 /// braille at 7.6 seconds a megabyte (review R1). So before a Mac table is
 /// used, the helper loads it (its "check" mode), translates `timingLines`
 /// lines of `sample` with it, and reads their braille back, each run
-/// measured by the watchdog (a table found too slow is timed again, up to
-/// `speedTimings` times, each run counting its fastest time, since a stall
-/// of the Mac only ever adds time); the table is used only when all succeed, the
+/// measured by the watchdog (a table timed over the speed ceiling is timed
+/// again, up to `speedTimings` times, each run counting its fastest time,
+/// since a stall of the Mac only ever adds time); the table is used only when all succeed, the
 /// sample's cells are six-dot (`writesSixDotsOnly(_:)`) for a table that
 /// gives no dots line, and its needs stay under the ceilings
 /// (`memoryCeilingBytes`, `secondsPerMBCeiling`). Its runs then get limits
@@ -53,11 +53,13 @@ enum MacBrailleTableCheck {
         case needsTooMuchMemory
         /// It translates more slowly than `secondsPerMBCeiling` either way,
         /// or a run of its check passed the helper's time limit (review R1).
-        /// It rests on a fraction of a second of timed work, which a stall
-        /// of the Mac could make, so the check times a table found too slow
-        /// again before refusing it (`speedTimings`, Q59), and the refusal
-        /// is not kept for the session: the next choice or import measures
-        /// again (review F8).
+        /// A rate rests on a fraction of a second of timed work, which a
+        /// stall of the Mac could make, so the check times a table over the
+        /// ceiling again before refusing it (`speedTimings`, Q59); a run
+        /// stopped at the time limit is not timed again, which would wait
+        /// out that limit once more. The refusal is not kept for the
+        /// session either: the next choice or import measures again
+        /// (review F8).
         case tooSlow
         /// The check could not be made, for the reason `why` gives in words
         /// (review R7): the helper is missing, failed, or was stopped, or no
@@ -292,7 +294,8 @@ enum MacBrailleTableCheck {
     /// The check of `tableID`, made now, with the helper's hidden files in
     /// `folder`, in three measured runs (review R1): loading the table,
     /// printing `timingLines` lines of `sample` in braille, and reading
-    /// their braille back. For a table whose metadata gives no `dots` line
+    /// their braille back, made again while they find the table too slow
+    /// (`speedTimings`). For a table whose metadata gives no `dots` line
     /// the printed sample must be six-dot (decision 3 offers a table that
     /// says `dots: 6` on its word; an eight-dot cell such a table writes for
     /// a book fails that book's export, naming the character). The table's
@@ -331,13 +334,17 @@ enum MacBrailleTableCheck {
     /// slow is timed again, and each kind of run counts its fastest time
     /// (`Timing.fastest(with:)`): only a stall in every timing can refuse a
     /// fast table, while a slow table is slow in each and is still refused.
-    /// The ceilings themselves are unchanged.
+    /// The ceilings themselves are unchanged. Each time the fastest times
+    /// so far are too slow and the table is timed again, the debug log says
+    /// so with those times (`BRAILLE_MAC_TABLE_TIMED_AGAIN`), so a stall the
+    /// check rode out is never silent, nor a helper whose runs are often
+    /// slow.
     static let speedTimings = 3
 
     /// The verdict of `table`'s measured runs, made with `measure`: one
     /// timing (`timing(of:workingIn:measure:)`), and another, up to
     /// `speedTimings` in all, while the fastest times so far find the table
-    /// too slow.
+    /// too slow, each logged before the next.
     /// - Throws: the translator's failures and cancellations, unchanged.
     private static func measuredVerdict(
         of table: BrailleTable,
@@ -346,9 +353,19 @@ enum MacBrailleTableCheck {
     ) throws -> Verdict {
         // The fastest time of each kind of run over the timings so far.
         var best: Timing?
+        // Too slow until a timing says otherwise, so the first is always made.
         var verdict = Verdict.refused(.tooSlow)
         var timings = 0
         while verdict == .refused(.tooSlow), timings < speedTimings {
+            if let best {
+                // Only a timing found too slow is followed by another, which
+                // the log records with the times that were too slow.
+                DiagnosticLog.event(
+                    .import,
+                    "BRAILLE_MAC_TABLE_TIMED_AGAIN: \(table.id): too slow after \(timings) of \(speedTimings) timings, "
+                        + "its fastest runs \(best.logTimes); timing it again"
+                )
+            }
             guard let next = try timing(of: table, workingIn: folder, measure: measure) else { return .refused(.writesEightDots) }
             let fastest = best?.fastest(with: next) ?? next
             best = fastest
@@ -377,6 +394,14 @@ enum MacBrailleTableCheck {
         /// The longest a timed run took beyond loading.
         var timedSeconds: TimeInterval {
             max(forwardSeconds, backSeconds) - loadSeconds
+        }
+
+        /// Each run's time in whole milliseconds, for the debug log; a
+        /// table that writes braille only has no reading back to give.
+        var logTimes: String {
+            let milliseconds = { (seconds: TimeInterval) in Int((seconds * 1_000).rounded()) }
+            let back = backSeconds > 0 ? ", read back \(milliseconds(backSeconds)) ms" : "" // l10n: no (debug log, stays English)
+            return "load \(milliseconds(loadSeconds)) ms, print \(milliseconds(forwardSeconds)) ms\(back)" // l10n: no (debug log, stays English)
         }
 
         /// The needs these times show, the most resident memory a run held
