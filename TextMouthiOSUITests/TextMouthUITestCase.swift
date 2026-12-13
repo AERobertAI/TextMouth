@@ -180,7 +180,7 @@ class TextMouthUITestCase: XCTestCase {
         let button = app.buttons["Show text as"]
         XCTAssertTrue(button.appears(within: Self.patience), "No Show text as on the reader:\n\(app.debugDescription)")
         addTeardownBlock { @MainActor in
-            for _ in 0..<3 where button.exists && (button.value as? String) != "Plain text" {
+            Self.repeatUntil(!(button.exists && (button.value as? String) != "Plain text"), atMost: 3) {
                 button.tap()
                 _ = Self.waitForChange(of: button)
             }
@@ -206,6 +206,35 @@ class TextMouthUITestCase: XCTestCase {
         let before = button.value as? String ?? ""
         let changed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != %@", before), object: button)
         return XCTWaiter().wait(for: [changed], timeout: 5) == .completed
+    }
+
+    // MARK: - Searching Until Something Shows (Q64)
+
+    /// Does `step` until `holds`, at most `turns` times, and returns whether `holds` held at the end. `holds` is asked
+    /// before each step and once after the last, and never again once it has held. Use it for every search that swipes,
+    /// scrolls or taps until an element shows, and never `for _ in 0..<n where !holds() { step() }`: that loop skips its
+    /// body once `holds()` is true but still asks `holds()` on every turn left, and in an interface test each ask is a
+    /// query of the app (0.2 to 1.5 seconds on GitHub's simulator). Gate B1b's Arabic language test spent about 100 of its
+    /// seconds on such asks, past its 5 minutes (Q64). `holds` is an autoclosure, so the call reads like the loop's `where`.
+    /// `static`, so a teardown block can use it without holding the test case.
+    @discardableResult
+    static func repeatUntil(_ holds: @autoclosure () -> Bool, atMost turns: Int, step: () throws -> Void) rethrows -> Bool {
+        try repeatUntilOrStopped(holds(), atMost: turns) {
+            try step()
+            return true
+        }
+    }
+
+    /// `repeatUntil`, for a step that can find it has nothing left to do: it returns false, before acting, to give up at
+    /// once (the sheet it was swiping is gone), and the search then returns false without asking `holds` again.
+    @discardableResult
+    static func repeatUntilOrStopped(_ holds: @autoclosure () -> Bool, atMost turns: Int, step: () throws -> Bool) rethrows -> Bool {
+        for _ in 0..<turns {
+            if holds() { return true }
+            // The step's turn is not spent when it says to stop: nothing it could do would change `holds`.
+            if try !step() { return false }
+        }
+        return holds()
     }
 
     // MARK: - Playing and Typing
@@ -381,14 +410,14 @@ class TextMouthUITestCase: XCTestCase {
     func scrollToTheRun(from first: XCUIElement, through last: XCUIElement, in app: XCUIApplication) throws {
         /// Whether `element` is on the screen and can be touched.
         func showing(_ element: XCUIElement) -> Bool { element.exists && element.isHittable }
-        for _ in 0..<20 where !showing(first) {
+        try Self.repeatUntil(showing(first), atMost: 20) {
             app.swipeUp()
             try waitUntilStill(app)
         }
         // From 70% of the screen's height to 45%: the press before the drag keeps it from flinging the list on.
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
         let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-        for _ in 0..<10 where !showing(last) {
+        try Self.repeatUntil(showing(last), atMost: 10) {
             from.press(forDuration: 0.1, thenDragTo: to)
             try waitUntilStill(app)
         }
