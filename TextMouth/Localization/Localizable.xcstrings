@@ -558565,162 +558565,6 @@
         }
       }
     },
-    "phoneImport.convertedAudioRefusal" : {
-      "comment" : "First sentence of the refusal of an audio file the iPhone can't convert. %1$@ is the file's quoted name, or \"This file\". %2$@ is the audio format's name, as in \"Ogg\".",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ بصيغة %2$@، ولا يستطيع TextMouth على iPhone تشغيله بعد."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ %2$@ ফরম্যাটে আছে, যা iPhone-এ TextMouth এখনও চালাতে পারে না।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ liegt als %2$@ vor, was TextMouth auf dem iPhone noch nicht wiedergeben kann."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "%@ is in %@, which TextMouth on iPhone can't play yet."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ está en %2$@, que TextMouth en el iPhone aún no puede reproducir."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ در قالب %2$@ است که TextMouth در iPhone هنوز نمی‌تواند پخش کند."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ est au format %2$@, que TextMouth sur iPhone ne peut pas encore lire."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ הוא בפורמט %2$@, ש-TextMouth ב-iPhone עדיין לא יכול לנגן."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ %2$@ में है, जिसे iPhone पर TextMouth अभी नहीं चला सकता।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ dalam format %2$@, yang belum dapat diputar TextMouth di iPhone."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ è in %2$@, che TextMouth su iPhone non può ancora riprodurre."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@は%2$@形式で、iPhone 版の TextMouth ではまだ再生できません。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@은(는) %2$@ 형식이며, iPhone용 TextMouth는 아직 재생할 수 없습니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ is in het formaat %2$@, dat TextMouth op de iPhone nog niet kan afspelen."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ jest w formacie %2$@, którego TextMouth na urządzeniu iPhone jeszcze nie potrafi odtworzyć."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ está em %2$@, que o TextMouth no iPhone ainda não consegue reproduzir."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ в формате %2$@, который TextMouth на iPhone пока не может воспроизвести."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ är i formatet %2$@, som TextMouth på iPhone inte kan spela upp än."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ อยู่ในรูปแบบ %2$@ ซึ่ง TextMouth บน iPhone ยังเล่นไม่ได้"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@, %2$@ biçiminde ve iPhone'daki TextMouth bunu henüz oynatamıyor."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ — у форматі %2$@, який TextMouth на iPhone поки не може відтворити."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ %2$@ میں ہے، جسے iPhone پر TextMouth ابھی نہیں چلا سکتا۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ ở định dạng %2$@, mà TextMouth trên iPhone chưa thể phát."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@ 为 %2$@ 格式，iPhone 版 TextMouth 暂时无法播放。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "%1$@是 %2$@ 格式，iPhone 版 TextMouth 目前還無法播放。"
-          }
-        }
-      }
-    },
     "phoneImport.downloadFailed" : {
       "comment" : "What VoiceOver says when a file's download from iCloud stalled and the import was cancelled. %@ is the file's name.",
       "extractionState" : "manual",
@@ -561441,6 +561285,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "%@是 Word 6 或 Word 95 文件，iPhone 版 TextMouth 目前還無法讀取。"
+          }
+        }
+      }
+    },
+    "phoneLibrarySearch.buttonHint" : {
+      "comment" : "Hint of the Search Library button at the top of the iPhone's Library screen. Search Library is the screen's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يفتح بحثًا في نص كل كتاب في المكتبة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লাইব্রেরির প্রতিটি বইয়ের টেক্সটে অনুসন্ধান খোলে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öffnet eine Suche im Text jedes Buchs in der Bibliothek."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens a search of the text of every book in the library."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abre una búsqueda en el texto de todos los libros de la biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جست‌وجو در متن هر کتاب کتابخانه را باز می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ouvre une recherche dans le texte de chaque livre de la bibliothèque."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פותח חיפוש בטקסט של כל ספר בספרייה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लाइब्रेरी की हर पुस्तक के टेक्स्ट में खोज खोलता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Membuka pencarian teks setiap buku di pustaka."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apre una ricerca nel testo di ogni libro della libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ライブラリ内のすべてのブックのテキストの検索を開きます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관함에 있는 모든 책의 텍스트를 검색합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opent een zoekopdracht in de tekst van elk boek in de bibliotheek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otwiera wyszukiwanie w tekście każdej książki w bibliotece."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abre uma busca no texto de todos os livros da biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Открывает поиск по тексту всех книг библиотеки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öppnar en sökning i texten i varje bok i biblioteket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปิดการค้นหาในข้อความของทุกเล่มในไลบรารี"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitaplıktaki her kitabın metninde arama açar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відкриває пошук у тексті кожної книги бібліотеки."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لائبریری کی ہر کتاب کے متن میں تلاش کھولتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mở chức năng tìm trong văn bản của mọi sách trong thư viện."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开资料库中每本图书文本的搜索。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打開書庫中每本書文字的搜尋。"
           }
         }
       }

@@ -17,11 +17,12 @@ import XCTest
 /// (`LSItemContentTypes`) and the declarations of those types
 /// (`UTImportedTypeDeclarations`, with the extensions they tag), not by
 /// `CFBundleTypeExtensions`, so most of these tests read those keys. The iOS
-/// types are the Mac's less what needs a program iOS cannot start (the audio
-/// the import converts with afconvert); the braille files are offered since
-/// the iPhone translates braille itself (DR34), and the formats only FFmpeg
-/// reads since it runs the FFmpeg session in the app (FMT54), and the formats
-/// of TextMouth's own readers since its import lets them by. The Mac's own
+/// types are the Mac's less a BARD package file, which alone arrives without
+/// its volumes; the braille files are offered since the iPhone translates
+/// braille itself (DR34), the formats only FFmpeg reads since it runs the
+/// FFmpeg session in the app (FMT54), the audio the Mac converts with
+/// afconvert since that session converts it too (FMT55), and the formats of
+/// TextMouth's own readers since its import lets them by. The Mac's own
 /// Kindle MOBI type names `.azw3` (since 0.4.2), so iOS needs nothing added
 /// for it.
 final class IOSInfoPlistTests: XCTestCase {
@@ -107,15 +108,27 @@ final class IOSInfoPlistTests: XCTestCase {
     }
 
     /// The document types the Mac declares and iOS leaves out, by name, and why:
-    /// the audio the import converts with afconvert (`ImportAudioConverter`),
-    /// among it the system's type for `.caf`, which ALAC's type names too. The
-    /// formats TextMouth's own readers decode (True Audio and the rest) are not
-    /// left out since the iPhone's import lets them by, nor are the braille files
-    /// since DR34: the iPhone translates braille in the app itself; nor the audio
-    /// and video only FFmpeg reads since FMT54: the iPhone runs the FFmpeg session
+    /// a BARD package file, which alone arrives without its volumes (FMT56).
+    /// The formats TextMouth's own readers decode (True Audio and the rest) are
+    /// not left out since the iPhone's import lets them by, nor are the braille
+    /// files since DR34: the iPhone translates braille in the app itself; nor
+    /// the audio and video only FFmpeg reads since FMT54, nor the audio the Mac
+    /// converts with afconvert since FMT55: the iPhone runs the FFmpeg session
     /// in the app itself.
-    private static let refused: Set<String> = [
-        "Ogg Audio", "Audio Converted at Import", "ALAC Audio", "NLS BARD Braille Package",
+    private static let refused: Set<String> = ["NLS BARD Braille Package"]
+
+    /// The document types of the audio the Mac converts with afconvert, which
+    /// iOS declares as the Mac does since FMT55: Ogg, the formats of
+    /// `ImportAudioConverter.importOnlyExtensions` that macOS decodes, and
+    /// ALAC, whose one type is the system's `.caf` type too.
+    private static let appleConvertedDocumentTypes: Set<String> = ["Ogg Audio", "Audio Converted at Import", "ALAC Audio"]
+
+    /// The types those document types name, each the system's own: the app
+    /// declares none of them.
+    private static let appleConvertedTypes: Set<String> = [
+        "org.xiph.ogg-audio",
+        "public.aifc-audio", "com.apple.coreaudio-format", "public.au-audio", "com.sony.wave64", "public.ac3-audio",
+        "public.enhanced-ac3-audio", "public.mp2", "org.3gpp.adaptive-multi-rate-audio", "public.3gpp", "public.3gpp2",
     ]
 
     /// The document type of the formats TextMouth's own readers decode, which iOS
@@ -160,9 +173,6 @@ final class IOSInfoPlistTests: XCTestCase {
 
     /// The types only those document types name: what the Mac names and iOS does not.
     private static let refusedTypes: Set<String> = [
-        "org.xiph.ogg-audio",
-        "public.aifc-audio", "com.apple.coreaudio-format", "public.au-audio", "com.sony.wave64", "public.ac3-audio",
-        "public.enhanced-ac3-audio", "public.mp2", "org.3gpp.adaptive-multi-rate-audio", "public.3gpp", "public.3gpp2",
         // A BARD package file alone arrives without its volumes (FMT56).
         "com.textmouth.bopf-package",
     ]
@@ -241,6 +251,34 @@ final class IOSInfoPlistTests: XCTestCase {
             return tags?["public.filename-extension"] as? [String] ?? []
         })
         XCTAssertEqual(tagged, ["mpc", "mp+", "mka", "mkv", "weba"])
+    }
+
+    /// The audio the Mac converts with afconvert is offered as on the Mac
+    /// (FMT55): its three document types, as the Mac declares them, the
+    /// system's types they name, and every extension the import converts so
+    /// (Ogg's three, and `ImportAudioConverter.importOnlyExtensions` less the
+    /// own readers'), with `.alac`. The app declares none of those types: each
+    /// is the system's, so no declaration of the plist tags their extensions.
+    func testTheAudioTheMacHandsToAfconvertIsOfferedAsOnTheMac() throws {
+        let ios = try documentTypes(of: iosPlist())
+        let mac = try documentTypes(of: macPlist())
+        var named: Set<String> = []
+        var listed: Set<String> = []
+        for name in Self.appleConvertedDocumentTypes {
+            let type = try XCTUnwrap(ios[name], "\(name) is not offered on the iPhone")
+            XCTAssertEqual(NSDictionary(dictionary: type), NSDictionary(dictionary: try XCTUnwrap(mac[name])), name)
+            named.formUnion(type["LSItemContentTypes"] as? [String] ?? [])
+            listed.formUnion(type["CFBundleTypeExtensions"] as? [String] ?? [])
+        }
+        XCTAssertEqual(named, Self.appleConvertedTypes)
+        let converted = ImportAudioConverter.oggExtensions
+            .union(ImportAudioConverter.importOnlyExtensions.subtracting(ImportAudioConverter.ownReaderExtensions))
+        XCTAssertEqual(listed, converted.union(["alac"]))
+        let declared = try imported(in: iosPlist())
+        for type in Self.appleConvertedTypes {
+            XCTAssertNil(declared[type], "\(type) is the system's type, and the app declares it")
+            XCTAssertNotNil(UTType(type), "the system has no type \(type)")
+        }
     }
 
     /// True Audio, WavPack, and Monkey's Audio are offered as on the Mac: their
@@ -413,23 +451,23 @@ final class IOSInfoPlistTests: XCTestCase {
         )
     }
 
-    /// What iOS cannot read is not offered: through no type it names, no
+    /// What iOS cannot import is not offered: through no type it names, no
     /// extension its declarations tag, and no extension its document types
-    /// list, are Ogg, the converted audio, `.caf`, or ALAC. (The braille files
-    /// are offered since DR34: `testTheBrailleFilesAreOfferedAsOnTheMac`; what
-    /// only FFmpeg reads, which the import converts in the app, since FMT54:
-    /// `testTheFormatsOnlyFFmpegReadsAreOfferedAsOnTheMac`; and the own readers'
-    /// formats, which it decodes in the app:
-    /// `testTheOwnReadersFormatsAreOfferedAsOnTheMac`.)
-    func testWhatNeedsAProgramIOSCannotStartIsNotOffered() throws {
+    /// list, is a BARD package file. No audio is among it any more: every
+    /// extension the import converts is one the iPhone converts in the app.
+    /// (The braille files are offered since DR34:
+    /// `testTheBrailleFilesAreOfferedAsOnTheMac`; what only FFmpeg reads
+    /// since FMT54: `testTheFormatsOnlyFFmpegReadsAreOfferedAsOnTheMac`; the
+    /// own readers' formats: `testTheOwnReadersFormatsAreOfferedAsOnTheMac`;
+    /// and what the Mac converts with afconvert since FMT55:
+    /// `testTheAudioTheMacHandsToAfconvertIsOfferedAsOnTheMac`.)
+    func testWhatIOSCannotImportIsNotOffered() throws {
         let ios = try iosPlist()
         let named = try namedTypes(of: ios)
         XCTAssertTrue(named.isDisjoint(with: Self.refusedTypes))
-        let refusedExtensions = ImportAudioConverter.convertedExtensions.subtracting(FFmpegAudioConverter.extensions)
-            .subtracting(ImportAudioConverter.ownReaderExtensions).union(["caf", "alac"])
-        XCTAssertFalse(refusedExtensions.contains("wma"), "what only FFmpeg reads is counted as refused")
-        XCTAssertFalse(refusedExtensions.contains("tta"), "what the own readers decode is counted as refused")
-        XCTAssertTrue(refusedExtensions.contains("ogg"), "Ogg is not counted as refused")
+        let refusedExtensions: Set<String> = ["bopf"]
+        let offered = Set(try documentTypes(of: ios).values.flatMap { $0["CFBundleTypeExtensions"] as? [String] ?? [] })
+        XCTAssertEqual(ImportAudioConverter.convertedExtensions.subtracting(offered), [], "converted by the import, and not offered")
         let tagged = Set(try imported(in: ios).values.flatMap { declaration -> [String] in
             let tags = declaration["UTTypeTagSpecification"] as? [String: Any]
             return tags?["public.filename-extension"] as? [String] ?? []

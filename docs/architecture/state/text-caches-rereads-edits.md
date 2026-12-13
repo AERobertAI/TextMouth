@@ -31,7 +31,7 @@ Search Library's search texts (libsearch): this Mac's copy of each book's readin
   It stores through store(_:for:key:), which writes a partial file, synchronizes it to the disk, and renames it into place.
   Two callers: a search (LibrarySearchEngine.search, from LibrarySearchModel) for a book it finds missing or unusable, in parallel with DispatchQueue.concurrentPerform and never in Swift's concurrency pool, and the background preparer (below).
   A book whose package or content.md is only in the cloud is counted and not read (MaintenanceFileAccess.isInCloud, reads with dataless files left in the cloud), so nothing is downloaded.
-  A parse is let in only while the content.md being parsed adds up to at most 32 MB for a search, 16 MB for the preparer (LibrarySearchPreparingGate), a larger book alone, since parsing holds 5 to 22 times the text; a gate wait checks for cancel every 20 ms.
+  A parse is let in only while the content.md being parsed adds up to at most 32 MB for a search on the Mac, 16 MB for a search on the iPhone and for the preparer (LibrarySearchPreparingGate), a larger book alone, since parsing holds 5 to 22 times the text; a gate wait checks for cancel every 20 ms.
 - When a file is used (open(bookID:key:)): only for exactly its key, which is the content.md's ContentFileIdentity (size, modification and status-change times, inode, taken before the read) and the book's title, and its producer.
   The producer is LibrarySearchTextStore.currentProducer: the layout, BookContentIndex.currentVersion, BuildIdentity.current.cacheProducer (the version, build number, commit, and date, as ReadingTextCache keys on), and parserFingerprint, a digest of the parser's reading of a fixed sample.
   Each new installation therefore reads nothing an earlier one stored (the content index's version was never raised for a parser change, and ST05 changed how a line led by a marker reads); the sample stays for development builds, which carry no commit or date.
@@ -44,7 +44,8 @@ Search Library's search texts (libsearch): this Mac's copy of each book's readin
 - The preparer: LibrarySearchPreparer (Search/LibrarySearchPreparer.swift) walks LibrarySearchModel.searchableBooks(in:) (every book of the library's own with a package, feed items left out, in title order), two lanes at a time (laneCount).
   It runs at background priority, which it enforces, so a pass started from the main thread never runs at it.
   It never reads a book in the cloud, ends before a parse the disk has no room for, ends in Low Power Mode, pauses for every search (pause(), resume()), and logs one LIBRARY_SEARCH_PREPARATION line when a pass ends, with counts only (see [Logs](logs.md)).
-  LibrarySearchPreparation (Mac only, and never in a process hosting tests: preparesInThisProcess) is its coordinator.
+  LibrarySearchPreparation (never in a process hosting tests: preparesInThisProcess) is its coordinator.
+  On the iPhone it prepares only while the Search Library screen shows (onlyWhileSearchShows): no pass starts at launch, one starts as the screen opens, and searchWindowClosed() stops it.
   LibraryViewModel.startupMaintenanceDidEnd() (after the passes that rebuild books' texts; see [Launch](../launch.md)) calls libraryIsReady(books:moves:), whose first call counts and starts a pass.
   A data-directory move (dataDirectoryMove) stops the pass and starts a fresh one when it ends.
   A power-state change stops it or restarts it; searchWindowOpened() raises its priority and starts a pass if none runs; searchWindowClosed() lowers it.

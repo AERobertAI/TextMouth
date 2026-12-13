@@ -275,6 +275,36 @@ class TextMouthUITestCase: XCTestCase {
         try type(text, into: app.textFields[label], named: "field labeled \"\(label)\"", in: app)
     }
 
+    /// How long a switch is held when it is pressed: a quarter of a second, about a finger's tap, where XCUITest's own
+    /// tap lasts 66 ms.
+    ///
+    /// iOS 26's switch ends a touch without toggling, and without sending any event, when the touch's end comes before
+    /// UIKit has finished taking its start. In GitHub's simulator UIKit took 72 and 79 ms over the start of the Export
+    /// sheet's switch in two of nineteen traced taps, past the tap's end, and those two switches stayed off; every tap
+    /// whose start took 61 ms or less turned its switch on (Q19, trains 1126-2145 and 1126-2222). The sheet had one model
+    /// throughout and drew nothing around the taps, so the tap was lost in the switch, not reset by the app. A held press
+    /// ends long after its start has been taken: held this long, all 27 presses of the same probes turned their switch
+    /// on, nine of them with a start UIKit took 69 to 95 ms over (train 1126-2301).
+    static let switchPress: TimeInterval = 0.25
+
+    /// Presses `control`, a switch's row, held for `switchPress` at 0.88 of its width: the row is one element whose
+    /// middle is its words, and the switch itself is at its trailing edge. Waits until it reads on when `isOn`, or off
+    /// otherwise, and fails with the screen's tree when it never does.
+    func press(
+        switch control: XCUIElement,
+        expecting isOn: Bool,
+        in app: XCUIApplication,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        control.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).press(forDuration: Self.switchPress)
+        let read = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", isOn ? "1" : "0"), object: control)
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [read], timeout: Self.patience), .completed,
+            "\(control.label) did not turn \(isOn ? "on" : "off") when held:\n\(app.debugDescription)", file: file, line: line
+        )
+    }
+
     /// Presses Continue on the keyboard's one-time page about sliding a finger
     /// across the letters, if it covers the keyboard: a fresh simulator shows
     /// it, and it would otherwise keep every key from the field. The runner's

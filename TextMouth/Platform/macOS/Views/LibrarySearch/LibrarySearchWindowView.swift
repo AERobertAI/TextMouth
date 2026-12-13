@@ -29,11 +29,6 @@ struct LibrarySearchWindowView: View {
     /// row, by its ID.
     @State private var selection: String?
 
-    /// The ID of a book's Show All row.
-    static func showAllRowID(_ bookID: UUID) -> String {
-        "show-all:\(bookID.uuidString)"
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             TextField(LibrarySearchWording.fieldPrompt, text: $model.query)
@@ -129,7 +124,8 @@ struct LibrarySearchWindowView: View {
 
 /// The results: each book's section in a list with one selection, whose
 /// Return and double-click open the selected match or list a book's rest,
-/// with the Books and Matches rotors.
+/// with the Books and Matches rotors (`LibrarySearchRotors`, which the
+/// iPhone's screen shares).
 private struct LibrarySearchResultsList: View {
     /// The searches, which a row's action opens or lists more of.
     @ObservedObject var model: LibrarySearchModel
@@ -166,7 +162,7 @@ private struct LibrarySearchResultsList: View {
         guard let id = ids.first else { return }
         if let row = LibrarySearchWindowView.matchRow(id, in: sections) {
             model.open(row)
-        } else if let section = sections.first(where: { LibrarySearchWindowView.showAllRowID($0.id) == id }) {
+        } else if let section = sections.first(where: { $0.showAllRowID == id }) {
             model.showAllMatches(in: section.id)
         }
     }
@@ -205,7 +201,7 @@ private struct LibrarySearchSectionView: View {
         case .showAll:
             Text(section.moreLabel)
                 .foregroundColor(.accentColor)
-                .tag(LibrarySearchWindowView.showAllRowID(section.id))
+                .tag(section.showAllRowID)
                 .accessibilityAddTraits(.isButton)
                 .accessibilityHint(LibrarySearchWording.showAllHint)
                 .accessibilityAction(.default) { model.showAllMatches(in: section.id) }
@@ -213,52 +209,6 @@ private struct LibrarySearchSectionView: View {
             Text(section.moreLabel)
                 .foregroundColor(.secondary)
         }
-    }
-}
-
-/// The results' rotors: Books, moving to each book's first row, and Matches,
-/// moving to each match listed, each entry its row's words.
-private struct LibrarySearchRotors: ViewModifier {
-    /// What the list shows.
-    let sections: [LibrarySearchSection]
-
-    /// One rotor entry: its words and the row it moves to.
-    private struct Entry: Identifiable {
-        let id: String
-        let label: String
-    }
-
-    /// Each book's entry: its heading, at its first match, or at its Show
-    /// All row when it lists no match.
-    private var books: [Entry] {
-        sections.compactMap { section in
-            if let first = section.rows.first {
-                return Entry(id: first.id, label: section.group.heading)
-            }
-            guard section.more == .showAll else { return nil }
-            return Entry(id: LibrarySearchWindowView.showAllRowID(section.id), label: section.group.heading)
-        }
-    }
-
-    /// Each match's entry, as its row speaks it.
-    private var matches: [Entry] {
-        sections.flatMap { section in
-            section.rows.map { Entry(id: $0.id, label: $0.spokenLabel) }
-        }
-    }
-
-    func body(content: Content) -> some View {
-        content
-            .accessibilityRotor(LibrarySearchWording.booksRotor) {
-                ForEach(books) { entry in
-                    AccessibilityRotorEntry(entry.label, id: entry.id)
-                }
-            }
-            .accessibilityRotor(LibrarySearchWording.matchesRotor) {
-                ForEach(matches) { entry in
-                    AccessibilityRotorEntry(entry.label, id: entry.id)
-                }
-            }
     }
 }
 

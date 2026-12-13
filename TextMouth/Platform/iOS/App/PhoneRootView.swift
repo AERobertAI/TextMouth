@@ -32,6 +32,10 @@ struct PhoneRootView: View {
                         PhoneReaderView(session: session)
                     case .folder(let path):
                         PhoneLibraryView(model: model, location: LibraryLocation(category: .folders, folderPath: path))
+                    case .librarySearch:
+                        // The app's one model, so the results are there
+                        // again after a book, and after Back and return.
+                        PhoneLibrarySearchView(model: model.librarySearch)
                     case .settings:
                         // Preview Voice asks the audio session first, then
                         // pauses the book that plays, whichever reader it is

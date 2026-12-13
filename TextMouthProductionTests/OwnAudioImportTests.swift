@@ -146,11 +146,11 @@ final class OwnAudioImportTests: XCTestCase {
         }
     }
 
-    /// The iPhone's import refuses none of these formats, which the app decodes itself as the
-    /// Mac's does: not by content, with any name, and not by name alone, a file whose bytes
-    /// are of none of them failing the conversion as unreadable (never sending anyone to a
-    /// Mac) on both platforms. A file of another format that the phone cannot convert is
-    /// still refused, among them.
+    /// The iPhone's import refuses none of these formats before the conversion, which the app
+    /// decodes itself as the Mac's does: not by content, with any name, and not by name alone, a
+    /// file whose bytes are of none of them failing the conversion as unreadable (never sending
+    /// anyone to a Mac) on both platforms. Nor, since FMT55, a file of a format the Mac hands to
+    /// Apple's converter among them, which the phone's FFmpeg converts.
     func testTheIPhoneRefusesNoFileOfTheOwnReaders() throws {
         var files: [URL] = []
         for (path, name) in [("tta/mono16.tta", "A.mp3"), ("wv/hybridmono16.wv", "B.m4a"), ("ape/mono16-fast.ape", "C.APE"),
@@ -160,35 +160,32 @@ final class OwnAudioImportTests: XCTestCase {
         // A file named for a format whose bytes are of none of them (or nothing at all) is let by too.
         files.append(try writeFile([UInt8](repeating: 0x41, count: 64), named: "Noise.tta"))
         files.append(URL(fileURLWithPath: "/nonexistent/Gone.wv"))
-        for file in files {
-            XCTAssertTrue(PhoneImportRefusal.isReadByOwnReader(file), file.lastPathComponent)
-        }
         XCTAssertNoThrow(try PhoneImportRefusal.refuseConversion(of: files))
-        // What the phone can't convert is refused still, whatever it is among.
         let ogg = URL(fileURLWithPath: "/nonexistent/Radio Drama.ogg")
-        XCTAssertFalse(PhoneImportRefusal.isReadByOwnReader(ogg))
-        XCTAssertThrowsError(try PhoneImportRefusal.refuseConversion(of: files + [ogg])) { error in
-            XCTAssertEqual(error as? PhoneImportRefusal, .convertedAudio(kind: "Ogg"))
-        }
+        XCTAssertNoThrow(try PhoneImportRefusal.refuseConversion(of: files + [ogg]))
     }
 
     /// A file of another format the import converts, named like one of the own readers' formats,
-    /// is refused as what it is, with the true sentence ("is in Ogg ... Add it on your Mac"), not
-    /// let by its name to fail as unreadable: Ogg's signature, and an AC-3 sample, each so named.
-    func testAnotherFormatNamedLikeAnOwnReadersIsRefusedAsWhatItIs() throws {
+    /// is not theirs: its bytes say what it is (Ogg's signature, and an AC-3 sample, each so
+    /// named), so the iPhone's FFmpeg reads it as that, as the Mac's afconvert converts it by
+    /// what it holds (FMT55); the pre-conversion refusal lets both by. An old WavPack file (a
+    /// WAVE file's start) is the own readers' still, to say why it can't be read.
+    func testAnotherFormatNamedLikeAnOwnReadersIsReadAsWhatItIs() throws {
         let ogg = try writeFile(Array("OggS".utf8) + [UInt8](repeating: 0, count: 60), named: "Talk.tta")
         let ac3 = try copySample("ac3/tones.ac3", as: "Notes.wv")
-        XCTAssertFalse(PhoneImportRefusal.isReadByOwnReader(ogg))
-        XCTAssertFalse(PhoneImportRefusal.isReadByOwnReader(ac3))
-        XCTAssertThrowsError(try PhoneImportRefusal.refuseConversion(of: [ogg])) { error in
-            XCTAssertEqual(error as? PhoneImportRefusal, .convertedAudio(kind: "Ogg"))
-        }
-        XCTAssertThrowsError(try PhoneImportRefusal.refuseConversion(of: [ac3])) { error in
-            XCTAssertEqual(error as? PhoneImportRefusal, .convertedAudio(kind: "AC-3"))
-        }
-        // An old WavPack file (a WAVE file's start) is still let by its name, to say why it can't be read.
+        XCTAssertNil(OwnAudioConverter.format(of: ogg))
+        XCTAssertNil(OwnAudioConverter.format(of: ac3))
+        XCTAssertEqual(FFmpegContainer.ofAppleConverted(fileAt: ogg), .ogg)
+        XCTAssertEqual(FFmpegContainer.ofAppleConverted(fileAt: ac3), .ac3)
+        XCTAssertNoThrow(try PhoneImportRefusal.refuseConversion(of: [ogg, ac3]))
         let wave: [UInt8] = Array("RIFF".utf8) + [36, 0, 0, 0] + Array("WAVEfmt ".utf8) + [UInt8](repeating: 0, count: 64)
-        XCTAssertTrue(PhoneImportRefusal.isReadByOwnReader(try writeFile(wave, named: "Old.wv")))
+        let old = try writeFile(wave, named: "Old.wv")
+        XCTAssertThrowsError(try OwnAudioConverter.sourceInfo(of: old)) { error in
+            XCTAssertEqual(
+                error as? ImportAudioConverter.Failure,
+                .notRead(fileName: "Old.wv", problem: .unsupported(reason: OwnAudioWording.wavPackOld))
+            )
+        }
     }
 
     /// A file named for a format of the own readers, whose bytes are of none of them, is

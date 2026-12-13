@@ -15,7 +15,7 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
 - Dispatch: ImportAudioConverter.convert returns FFmpegAudioConverter.convert first for such a file, before keepChapters, since FFmpegAudioConverter.convert keeps the chapters itself.
   FFmpegContainer reads only the first bytes (AudioContentSniffer.firstBytes).
   ASFHeader.isCopyProtected walks the ASF header for the four protection objects, PlayReady's among them: every object at least 24 bytes and inside its parent, at most 10,000 objects, at most 16 MB (maximumHeaderBytes), one nested level.
-  A protected file is refused before the helper is started, or on the iPhone before any file is refused for its kind (`PhoneImportRefusal.refuseConversion`).
+  A protected file is refused before the helper is started, or on the iPhone before any file is converted (`PhoneImportRefusal.refuseConversion`).
   ASF is checked by its header, and Matroska and WebM by their Tracks (`FFmpegContainer`, RFC 9559): a file whose every sound track has a ContentEncryption under ContentEncodingType 1 is told as protected too, on both platforms.
   Still open (B19): RealMedia with DRM, and a file whose Tracks follow its Clusters, end as damaged.
   An encrypted default sound track beside a plain one is decoded (FU05).
@@ -23,7 +23,7 @@ The rest of the audio import is in [Imports: audio](imports-audio.md).
 - Tracks left out: FFmpegAudioConverter.tracksToLeaveOut(of:located:) names, among a book's several tracks, the files only ffmpeg reads that can't be converted (the helper is missing from the app, or this is the iPhone) and those whose bytes are of no container the helper reads.
   FileImportService.leavingOutWhatOnlyFFmpegReads removes their staged copies and returns the notice (FFmpegImportWording.tracksLeftOutNotice), and the book is refused only when no track is left.
 - The iPhone starts no program, so it runs the same session inside the app ([The in-app run](#the-in-app-run)), and its files are converted as the Mac's are; the build is in [Building TextMouth](../../developer/building.md).
-  It still refuses Ogg and the audio the Mac converts with afconvert (FMT55), and the files TextMouth's own readers decode.
+  It converts with that session the audio the Mac hands to afconvert too ([below](#the-audio-the-mac-hands-to-afconvert)).
 
 ## The helper and its stream
 <!-- id: ffmpeg-helper-and-stream; keys: TextMouthFFmpeg, FFmpegHelperStream, FFmpegReport, protocol, HEAD, INFO, PCM, END; src: TextMouthFFmpeg/main.c, TextMouthFFmpeg/Session/session.c, TextMouthFFmpeg/include/TextMouthFFmpegProtocol.h, TextMouth/Services/FFmpegHelperStream.swift, TextMouth/Services/FFmpegReport.swift -->
@@ -83,6 +83,49 @@ A decoder's crash would end the app, so the patches, the one decoding thread, an
 - **The build:** Clang modules are off for the C files (see [The FFmpeg build](../../developer/building.md#the-ffmpeg-build)), and the app installs no signal handler (FU02).
 - **The tests** are in [Formats only ffmpeg reads](../../developer/testing-formats.md#formats-only-ffmpeg-reads).
   No test may let a real liblouis call be abandoned (B20).
+
+## The audio the Mac hands to afconvert
+<!-- id: iphone-afconvert-formats; keys: FMT55, Recipe, ofAppleConverted, IPHONE_DEMUXERS, AudioToolbox, undecodedSound, statesItsLength, AIFFMarkerReader; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/FFmpegContainer.swift, TextMouth/Parsers/AIFFMarkerReader.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, Scripts/vendor/ffmpeg/build.py, Scripts/ios/sync-info-plist.py -->
+
+The iPhone starts no afinfo and no afconvert, so its import converts their formats with the in-app session; the Mac's path is unchanged.
+
+- **Why FFmpeg for every format, and AudioToolbox for none:**
+  - Ogg, Vorbis, and Opus may never reach Apple's decoders, and Opus also comes in CAF, so no container could be handed to AudioToolbox whole.
+  - An AudioToolbox call in the app cannot be stopped once it spins, which is why the Mac keeps afconvert in a child; the session asks its stop check before every read and has the engine's limits and memory floor.
+  - FFmpeg already held Ogg's demuxer and the Vorbis, Opus, FLAC, AC-3, E-AC-3, MP2, AAC, Apple Lossless, PCM, and ADPCM decoders, and feeds the writer every conversion shares.
+  - What it risks is FFmpeg's own: a decoder's crash ends the app ([The in-app run](#the-in-app-run)).
+- **The route:** on iOS `ImportAudioConverter.convert` sends every file that is neither FFmpeg's own nor one of TextMouth's readers' to `FFmpegAudioConverter.convert(following: .afconvert)`.
+  `FFmpegContainer.ofAppleConverted(fileAt:)` names the demuxer from `AudioContentSniffer`'s reading of the bytes, as afconvert converts by content: 13 containers, WAVE, FLAC, and ADTS among them for a misnamed file.
+  `FFmpegContainer.of(fileAt:)`, the Mac's sniff, never names one.
+- **The recipe** (`Recipe.afconvert`), where afconvert's result differs from the FFmpeg import's:
+  - AAC at the rate `-b` is given on the Mac: the file's bytes over its length (`ImportAudioConverter.target(for:bytes:)`), not the stream's own rate.
+  - No tags in the .m4a: afconvert writes none.
+  - The chapters the Mac keeps, read by hand: an Ogg file's CHAPTER comments, a CAF's markers (`CAFMarkerReader`), and an AIFF-C's (`AIFFMarkerReader`).
+  - A raw stream (`statesItsLength` false: AC-3, E-AC-3, MPEG audio, ADTS, AMR) is measured after the decode, not held to FFmpeg's estimate.
+- **What differs from afconvert's file:**
+  - The encoder is AVAssetWriter's, not afconvert's, given the same codec, rate, channels, and bit rate.
+  - More than two channels are mixed by `OwnAudioSamples.stereoGains`, and a layout the file does not state is taken as FFmpeg's default, where the Mac refuses.
+  - Opus in CAF is written at 48,000 Hz, FFmpeg's decoding rate, not the CAF's stated rate.
+  - A raw stream's estimated length can move the AAC rate one standard step.
+- **Refusals:** a file of no audio is `Failure.unreadable`, as where afinfo cannot read it.
+  A codec FFmpeg lacks in one of these containers ("apac" and "dvi8" in CAF) is `PhoneImportRefusal.undecodedSound`; Ogg keeps FFmpeg's own sentence, since the Mac decodes no Ogg codec the iPhone lacks.
+- **The build:** `IPHONE_DEMUXERS`, `IPHONE_DECODERS`, and `IPHONE_PARSERS` are added for iphoneos and iphonesimulator alone, so the Mac's helper is as it was.
+  They add 249,328 bytes to a stripped program: the mov demuxer and what it pulls in about 143 KB, the two AMR decoders 65 KB, iLBC 12 KB, WAVE and Wave64 9 KB, and each other under 5 KB.
+- **The plist:** the iPhone offers "Ogg Audio", "Audio Converted at Import", and "ALAC Audio" as the Mac does.
+- **Not converted on the iPhone:** an MPEG-4 or QuickTime file under a played extension whose codec the Mac converts (AC-3 or Opus in .mp4): only afinfo answers `needsConversion` for it.
+  A cue sheet over one of these files is not measured before its conversion, but for Ogg.
+
+### Tests of the audio the Mac hands to afconvert
+<!-- id: tests-apple-converted-audio; keys: FMT55, AppleConvertedImportTests, AppleConvertedContainerTests, AppleConvertedInAppTests, AIFFMarkerReaderTests, same book, damaged copy; src: TextMouthProductionTests/AppleConvertedImportTests.swift, TextMouthProductionTests/AppleConvertedContainerTests.swift, TextMouthProductionTests/AppleConvertedSamples.swift, TextMouthiOSTests/AppleConvertedInAppTests.swift, TextMouthModuleTests/AIFFMarkerReaderTests.swift, TextMouthProductionTests/IOSInfoPlistTests.swift, TextMouthProductionTests/PhoneImportBranchTests.swift -->
+
+- AppleConvertedImportTests is shared with the iPhone's unit bundle, and has one table of what each sample of Ogg, AC-3, E-AC-3, MP2, AMR, 3GPP, AU, AIFF-C, CAF, and Wave64 becomes.
+  The Mac runs it with afconvert and the iPhone with its FFmpeg, so a pass on both is the proof that the two make the same book.
+  The table's lengths are afinfo's, and the bit rate expected is `ImportAudioConverter.target(for:bytes:)` of the table's facts.
+  On the Mac it also checks `CAFMarkerReader` and `AIFFMarkerReader` against afinfo's markers.
+- AppleConvertedContainerTests (shared) test the sniff, the recipe, and the chapters as plain values, and read `IPHONE_DEMUXERS` from the build script: each container's demuxer must be there, and none in the Mac's list.
+- AppleConvertedInAppTests (`TextMouthiOSTests`) are the iPhone's own: the demuxer each sample is read with, a damaged copy of each sample three ways, Cancel, a stuck call, a raw stream's estimated length, and the refusal of sound only a Mac decodes.
+- AIFFMarkerReaderTests build their files by hand, with every damage case.
+- `AppleConvertedSamples` builds the files no sample holds: a CAF and an AIFF-C with markers, a CAF of a codec FFmpeg lacks, and the damaged copies.
 
 ## What is written
 <!-- id: ffmpeg-conversion-plan; keys: plan, Apple Lossless, AAC, writeBlocks, tags, form changed, no length; src: TextMouth/Services/FFmpegAudioConverter.swift, TextMouth/Services/FFmpegReport.swift, TextMouth/Services/OwnAudioConverter.swift -->

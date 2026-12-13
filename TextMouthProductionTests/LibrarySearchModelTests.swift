@@ -77,11 +77,12 @@ private func makeTally(
     return tally
 }
 
-/// Plays a whole made-up search inside a fake runner: reports each of
+/// Runs a whole made-up search inside a fake runner (named without "play",
+/// which the iPhone bundle's no-sound scan refuses in a call): reports each of
 /// `results`, in the order given, then every other book that was searched
 /// and held no match, each with the tally so far, and returns the finished
 /// outcome. `inCloud` and `unreadable` books are counted as passed over.
-private func playOut(
+private func reportEach(
     _ results: [LibrarySearchBookResult],
     given: Int,
     inCloud: Int = 0,
@@ -281,6 +282,285 @@ final class LibrarySearchModelTests: XCTestCase {
         return true
     }
 
+    // MARK: Showing and Leaving
+
+    /// The window or screen closing stops a search under way, which
+    /// publishes and announces nothing after it, and keeps what is typed;
+    /// opening it again runs the search, announced once (DR01: the Mac's
+    /// window and the iPhone's screen share this).
+    func testClosingTheScreenStopsTheSearchAndOpeningRunsItAgain() async throws {
+        let log = RunLog()
+        let announcements = AnnouncementLog()
+        let book = makeBook(1)
+        let started = DispatchSemaphore(value: 0)
+        let model = makeModel(BookList([book]), announcements) { query, options, books, limits, isCancelled, report in
+            log.record(query: query, options: options, books: books, limits: limits)
+            // The first search waits to be stopped; the second plays out.
+            guard log.calls.count == 1 else {
+                return reportEach([makeResult(book, order: 0, kept: 2)], given: 1, report: report)
+            }
+            started.signal()
+            log.recordCancellation(waitOnSearchThread { isCancelled() })
+            return .cancelled
+        }
+        model.screenOpened()
+        model.query = "needle"
+        let didStart = await eventually { started.wait(timeout: .now()) == .success }
+        XCTAssertTrue(didStart, "the first search never started")
+
+        model.screenClosed()
+        XCTAssertTrue(model.searchWasCutOff)
+        XCTAssertNil(model.searchTask)
+        let wasStopped = await eventually { log.cancellations == [true] }
+        XCTAssertTrue(wasStopped, "closing did not stop the search: \(log.cancellations)")
+        XCTAssertEqual(announcements.messages, [], "a search spoke after its screen closed")
+        XCTAssertEqual(model.query, "needle")
+
+        model.screenOpened()
+        XCTAssertFalse(model.searchWasCutOff)
+        await model.searchTask?.value
+        XCTAssertEqual(log.queries, ["needle", "needle"])
+        XCTAssertEqual(model.sections.map(\.rows.count), [2])
+        XCTAssertEqual(announcements.messages, ["2 matches in 1 book"])
+    }
+
+    /// Closing with no search under way cuts nothing off: the results stay,
+    /// and opening again neither searches nor announces.
+    func testClosingTheScreenAfterASearchEndedKeepsItsResults() async {
+        let log = RunLog()
+        let announcements = AnnouncementLog()
+        let book = makeBook(1)
+        let model = makeModel(BookList([book]), announcements) { query, options, books, limits, _, report in
+            log.record(query: query, options: options, books: books, limits: limits)
+            return reportEach([makeResult(book, order: 0, kept: 3)], given: 1, report: report)
+        }
+        await searchAndWait(model)
+
+        model.screenClosed()
+        XCTAssertFalse(model.searchWasCutOff)
+        model.screenOpened()
+
+        XCTAssertNil(model.searchTask, "opening searched again with nothing cut off")
+        XCTAssertEqual(log.queries, ["needle"])
+        XCTAssertEqual(model.sections.map(\.rows.count), [3])
+        XCTAssertEqual(announcements.messages, ["3 matches in 1 book"])
+    }
+
+    /// Closing stops a Show All under way too: the book's matches are not
+    /// listed and nothing is said, even when its search found them just as
+    /// it was told to stop; the Show All row stays, and opening again runs
+    /// nothing (DR01's check: a Show All went on after the iPhone's Back,
+    /// and said its count over the Library).
+    func testClosingTheScreenStopsAShowAllUnderWay() async throws {
+        let log = RunLog()
+        let announcements = AnnouncementLog()
+        let book = makeBook(0)
+        let started = DispatchSemaphore(value: 0)
+        let model = makeModel(BookList([book]), announcements) { query, options, books, limits, isCancelled, report in
+            log.record(query: query, options: options, books: books, limits: limits)
+            guard limits == .wholeBook else {
+                return reportEach([makeResult(book, order: 0, kept: 30)], given: books.count, report: report)
+            }
+            // Show All's search waits to be stopped, then reports every
+            // match all the same, as one that ended as it was stopped would.
+            started.signal()
+            log.recordCancellation(waitOnSearchThread(timeout: 2) { isCancelled() })
+            return reportEach([makeResult(book, order: 0, kept: 30)], given: books.count, report: report)
+        }
+        await searchAndWait(model)
+        XCTAssertEqual(model.sections.first?.more, .showAll)
+        let saidBefore = announcements.messages
+
+        model.showAllMatches(in: book.id)
+        let showAll = try XCTUnwrap(model.showAllTask, "Show All did not start")
+        let didStart = await eventually { started.wait(timeout: .now()) == .success }
+        XCTAssertTrue(didStart, "Show All's search never started")
+        model.screenClosed()
+        await showAll.value
+
+        XCTAssertEqual(log.cancellations, [true], "closing did not stop Show All's search")
+        XCTAssertNil(model.showAllTask)
+        XCTAssertFalse(model.searchWasCutOff, "a Show All was taken for a search to run again")
+        XCTAssertEqual(model.sections.first?.rows.count, 20, "a stopped Show All listed its book's matches")
+        XCTAssertEqual(model.sections.first?.more, .showAll, "the Show All row went")
+        XCTAssertEqual(announcements.messages, saidBefore, "a Show All spoke after its screen closed")
+
+        model.screenOpened()
+        XCTAssertNil(model.searchTask, "opening again ran a search")
+        XCTAssertNil(model.showAllTask, "opening again ran Show All again")
+        XCTAssertEqual(log.queries, ["needle", "needle"], "a search ran after the screen closed")
+    }
+
+    /// Brings `model`, whose searches `cutOffRunner` makes up, to the moment
+    /// these tests are about: types the search, waits for its first run to
+    /// list two books, cuts it off by closing the screen, and opens the
+    /// screen again, so the search runs again. Returns once the run again's
+    /// first batch, the first book alone, has reached the list, with the row
+    /// IDs the first run listed.
+    private func cutOffAndRunAgain(_ model: LibrarySearchModel, log: RunLog) async -> [String] {
+        model.screenOpened()
+        model.query = "needle"
+        let listedBoth = await eventually { model.sections.count == 2 }
+        XCTAssertTrue(listedBoth, "the first search never listed its two books")
+        let rowIDs = model.sections.flatMap { $0.rows.map(\.id) }
+
+        model.screenClosed()
+        XCTAssertTrue(model.searchWasCutOff)
+        let wasStopped = await eventually { log.cancellations == [true] }
+        XCTAssertTrue(wasStopped, "closing did not stop the first search: \(log.cancellations)")
+
+        model.screenOpened()
+        // The run again's first batch, the first book alone, reaches the
+        // list: one book done of three, which the first search had passed.
+        let firstBatch = await eventually {
+            if case .searching(let tally) = model.status { return tally.booksDone == 1 }
+            return false
+        }
+        XCTAssertTrue(firstBatch, "the run again's first batch never reached the list")
+        return rowIDs
+    }
+
+    /// The searches `cutOffAndRunAgain(_:log:)` needs, over `first`, `second`,
+    /// and a third book that holds no match. The first run lists `first` and
+    /// `second`, then waits to be cut off. The run again lists `first`, then
+    /// waits for `release` and ends, `second` no longer holding a match.
+    private func cutOffRunner(
+        first: LibrarySearchBook,
+        second: LibrarySearchBook,
+        log: RunLog,
+        release: DispatchSemaphore
+    ) -> LibrarySearchModel.Runner {
+        { query, options, books, limits, isCancelled, report in
+            log.record(query: query, options: options, books: books, limits: limits)
+            report(makeResult(first, order: 0, kept: 2), makeTally(given: 3, searched: 1, withMatches: 1, matches: 2))
+            guard log.calls.count == 1 else {
+                // Run again: once released, the rest, the second book no
+                // longer holding a match.
+                log.recordGate(waitForGate(release))
+                if isCancelled() { return .cancelled }
+                report(nil, makeTally(given: 3, searched: 2, withMatches: 1, matches: 2))
+                let tally = makeTally(given: 3, searched: 3, withMatches: 1, matches: 2)
+                report(nil, tally)
+                return .finished(tally)
+            }
+            // The first search lists two books, then is cut off.
+            report(makeResult(second, order: 1, kept: 3), makeTally(given: 3, searched: 2, withMatches: 2, matches: 5))
+            log.recordCancellation(waitOnSearchThread { isCancelled() })
+            return .cancelled
+        }
+    }
+
+    /// A search the closing cut off runs again as the screen opens, over the
+    /// rows it had listed: they stay until it lists their books again, so
+    /// the row a listener comes back to from a book stays under VoiceOver;
+    /// a book it no longer finds goes once it ends, and the list then holds
+    /// what its one announcement counts (DR01's check: the run again cleared
+    /// the list at its first batch, taking the row from under VoiceOver).
+    func testASearchRunAgainAfterACutOffKeepsItsRowsUntilItListsThemAgain() async {
+        let log = RunLog()
+        let announcements = AnnouncementLog()
+        let first = makeBook(0)
+        let second = makeBook(1)
+        let release = DispatchSemaphore(value: 0)
+        let model = makeModel(
+            BookList([first, second, makeBook(2)]), announcements,
+            runner: cutOffRunner(first: first, second: second, log: log, release: release)
+        )
+        // Released however the test ends, so no search thread stays blocked.
+        defer { release.signal() }
+
+        let rowIDs = await cutOffAndRunAgain(model, log: log)
+        XCTAssertEqual(
+            model.sections.flatMap { $0.rows.map(\.id) }, rowIDs,
+            "the run again cleared the rows of a book it had not reached yet"
+        )
+
+        release.signal()
+        await model.searchTask?.value
+        XCTAssertEqual(log.gates, [true])
+        XCTAssertEqual(model.sections.map(\.id), [first.id], "a book the run again no longer finds stayed listed")
+        XCTAssertEqual(model.status, .finished("2 matches in 1 book"))
+        XCTAssertEqual(announcements.messages, ["2 matches in 1 book"], "not one count, for the search that ended")
+    }
+
+    /// Stop, in a search run again after a cut-off, keeps the books it has
+    /// listed again and drops those it had not reached, so the list holds
+    /// what the stopped status counts.
+    func testStopInASearchRunAgainKeepsOnlyWhatItListedAgain() async {
+        let log = RunLog()
+        let announcements = AnnouncementLog()
+        let first = makeBook(0)
+        let second = makeBook(1)
+        let release = DispatchSemaphore(value: 0)
+        let model = makeModel(
+            BookList([first, second, makeBook(2)]), announcements,
+            runner: cutOffRunner(first: first, second: second, log: log, release: release)
+        )
+        // The run again, stopped, still waits for its release: given as the
+        // test ends, so no search thread stays blocked.
+        defer { release.signal() }
+
+        _ = await cutOffAndRunAgain(model, log: log)
+        model.stopSearch()
+
+        XCTAssertEqual(model.sections.map(\.id), [first.id], "Stop kept the rows of a book the run again had not reached")
+        XCTAssertEqual(model.status, .finished("Stopped after 1 of 3 books: 2 matches in 1 book"))
+        XCTAssertEqual(announcements.messages, ["Stopped after 1 of 3 books: 2 matches in 1 book"])
+    }
+
+    /// While the screen's focus is on a control that goes as a search ends
+    /// (the iPhone's Stop or progress), neither the end nor a stop is
+    /// announced: each is left to the screen, which moves focus to the
+    /// status line, where VoiceOver reads it, so the words are said once;
+    /// the status line holds them all the same. Show All's words, which no
+    /// focus move reads, are still said, and once the screen closes an end
+    /// is announced again (DR01's check: the iPhone said a stop twice,
+    /// announced and then read on the status line).
+    func testAnEndThatFocusReadsIsNotAnnouncedAsWell() async {
+        let log = RunLog()
+        let announcements = AnnouncementLog()
+        let book = makeBook(0, title: "The Long Road")
+        let started = DispatchSemaphore(value: 0)
+        let model = makeModel(BookList([book]), announcements) { query, options, books, limits, isCancelled, report in
+            log.record(query: query, options: options, books: books, limits: limits)
+            guard limits != .wholeBook, query == "thread" else {
+                return reportEach([makeResult(book, order: 0, kept: 30)], given: books.count, report: report)
+            }
+            // The search to stop lists the book, then waits to be stopped.
+            report(makeResult(book, order: 0, kept: 30), makeTally(given: 1, searched: 1, withMatches: 1, matches: 30))
+            started.signal()
+            log.recordCancellation(waitOnSearchThread { isCancelled() })
+            return .cancelled
+        }
+        model.focusReadsTheEnd = true
+
+        await searchAndWait(model, "needle")
+        XCTAssertFalse(model.status.isSearching)
+        XCTAssertEqual(announcements.messages, [], "an end the focus move reads was announced as well")
+        XCTAssertEqual(model.endsLeftToFocus, 1, "the end was not left to the screen's focus")
+
+        model.query = "thread"
+        let didStart = await eventually { started.wait(timeout: .now()) == .success }
+        XCTAssertTrue(didStart, "the search to stop never started")
+        model.stopSearch()
+        XCTAssertTrue(model.status.text.hasPrefix("Stopped after 1 of 1 book:"), "Actual: \(model.status.text)")
+        XCTAssertEqual(announcements.messages, [], "a stop the focus move reads was announced as well")
+        XCTAssertEqual(model.endsLeftToFocus, 2, "the stop was not left to the screen's focus")
+        let wasStopped = await eventually { log.cancellations == [true] }
+        XCTAssertTrue(wasStopped, "Stop did not stop the search: \(log.cancellations)")
+
+        model.showAllMatches(in: book.id)
+        await model.showAllTask?.value
+        let listed = LibrarySearchWording.listedAll(30, of: 30, isLowerBound: false, bookTitle: "The Long Road")
+        XCTAssertEqual(announcements.messages, [listed], "Show All's words went unsaid")
+
+        model.screenClosed()
+        XCTAssertFalse(model.focusReadsTheEnd, "a closed screen still had focus to read the end")
+        await searchAndWait(model, "needles")
+        XCTAssertEqual(announcements.messages, [listed, model.status.text], "an end was not announced once the screen closed")
+        XCTAssertEqual(model.endsLeftToFocus, 2, "an announced end was left to focus as well")
+    }
+
     // MARK: Debounce
 
     /// Steady typing runs one search, for the final text, and announces it
@@ -293,7 +573,7 @@ final class LibrarySearchModelTests: XCTestCase {
         // split the burst.
         let model = makeModel(list, announcements, debounce: .milliseconds(800)) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([], given: books.count, report: report)
+            return reportEach([], given: books.count, report: report)
         }
 
         for query in ["f", "fe", "fer", "ferr", "ferry"] {
@@ -315,7 +595,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([makeBook(0)])
         let model = makeModel(list, AnnouncementLog()) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([], given: books.count, report: report)
+            return reportEach([], given: books.count, report: report)
         }
 
         await searchAndWait(model, "ferry")
@@ -331,7 +611,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([makeBook(0)])
         let model = makeModel(list, AnnouncementLog()) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([], given: books.count, report: report)
+            return reportEach([], given: books.count, report: report)
         }
 
         await searchAndWait(model, "Ferry")
@@ -377,7 +657,7 @@ final class LibrarySearchModelTests: XCTestCase {
             log.record(query: query, options: options, books: books, limits: limits)
             log.note("\(query) started")
             guard query == "old" else {
-                return playOut([newResult], given: books.count, report: report)
+                return reportEach([newResult], given: books.count, report: report)
             }
             // The old search reports a first book, which reaches the list, then
             // waits to be told to stop, as a runaway pattern would, and ends
@@ -430,7 +710,7 @@ final class LibrarySearchModelTests: XCTestCase {
             log.record(query: query, options: options, books: books, limits: limits)
             log.recordCancellation(waitOnSearchThread(isCancelled))
             waitForGate(release)
-            return playOut([makeResult(book, order: 0, kept: 1)], given: books.count, report: report)
+            return reportEach([makeResult(book, order: 0, kept: 1)], given: books.count, report: report)
         }
 
         model.query = "needle"
@@ -479,7 +759,7 @@ final class LibrarySearchModelTests: XCTestCase {
             switch query {
             case "cancelled": return .cancelled
             case "invalid": return .invalidPattern("not a pattern")
-            default: return playOut([makeResult(book0, order: 0, kept: 30)], given: books.count, report: report)
+            default: return reportEach([makeResult(book0, order: 0, kept: 30)], given: books.count, report: report)
             }
         }
         let everyBook: Set<UUID> = [book0.id, book1.id]
@@ -586,7 +866,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([makeBook(0)])
         let model = makeModel(list, announcements, debounce: .seconds(30)) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([], given: books.count, report: report)
+            return reportEach([], given: books.count, report: report)
         }
 
         model.stopSearch()
@@ -667,7 +947,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([book])
         let model = makeModel(list, announcements) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([makeResult(book, order: 0, kept: 1)], given: books.count, report: report)
+            return reportEach([makeResult(book, order: 0, kept: 1)], given: books.count, report: report)
         }
         XCTAssertEqual(model.status, .idle, "A new model is idle")
         XCTAssertEqual(model.status.text, LibrarySearchWording.idle)
@@ -776,7 +1056,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([])
         let model = makeModel(list, announcements) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([], given: books.count, report: report)
+            return reportEach([], given: books.count, report: report)
         }
 
         await searchAndWait(model)
@@ -816,7 +1096,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList(books)
         let results = [makeResult(book0, order: 0, kept: 25), makeResult(book1, order: 1, kept: 20)]
         let model = makeModel(list, AnnouncementLog()) { _, _, books, _, _, report in
-            playOut(results, given: books.count, report: report)
+            reportEach(results, given: books.count, report: report)
         }
 
         await searchAndWait(model)
@@ -842,7 +1122,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let announcements = AnnouncementLog()
         let model = makeModel(list, announcements) { _, _, books, _, _, report in
             // Reported in reverse, so the cap follows the books' order.
-            playOut(results.reversed(), given: books.count, report: report)
+            reportEach(results.reversed(), given: books.count, report: report)
         }
 
         await searchAndWait(model)
@@ -864,7 +1144,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([book])
         let result = makeResult(book, order: 0, kept: 5, reachedLimit: true)
         let model = makeModel(list, AnnouncementLog()) { _, _, books, _, _, report in
-            playOut([result], given: books.count, report: report)
+            reportEach([result], given: books.count, report: report)
         }
 
         await searchAndWait(model)
@@ -892,9 +1172,9 @@ final class LibrarySearchModelTests: XCTestCase {
         let model = makeModel(list, announcements) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
             guard limits == .wholeBook else {
-                return playOut(libraryResults, given: books.count, report: report)
+                return reportEach(libraryResults, given: books.count, report: report)
             }
-            return playOut([wholeBookResult], given: books.count, report: report)
+            return reportEach([wholeBookResult], given: books.count, report: report)
         }
         model.matchCase = true
         await searchAndWait(model, "needle")
@@ -938,7 +1218,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let libraryResult = makeResult(book, order: 0, kept: 100, count: 700)
         let wholeBookResult = makeResult(book, order: 0, kept: 500, reachedLimit: true)
         let model = makeModel(list, announcements) { _, _, books, limits, _, report in
-            playOut([limits == .wholeBook ? wholeBookResult : libraryResult], given: books.count, report: report)
+            reportEach([limits == .wholeBook ? wholeBookResult : libraryResult], given: books.count, report: report)
         }
         await searchAndWait(model)
         XCTAssertEqual(model.sections.first?.rows.count, 20)
@@ -968,7 +1248,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let libraryResult = makeResult(book, order: 0, kept: 100, count: 1_000, reachedLimit: true)
         let wholeBookResult = makeResult(book, order: 0, kept: 500, reachedLimit: true)
         let model = makeModel(list, announcements) { _, _, books, limits, _, report in
-            playOut([limits == .wholeBook ? wholeBookResult : libraryResult], given: books.count, report: report)
+            reportEach([limits == .wholeBook ? wholeBookResult : libraryResult], given: books.count, report: report)
         }
         await searchAndWait(model)
 
@@ -996,7 +1276,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([book])
         let model = makeModel(list, AnnouncementLog()) { query, options, books, limits, _, report in
             log.record(query: query, options: options, books: books, limits: limits)
-            return playOut([makeResult(book, order: 0, kept: 30)], given: books.count, report: report)
+            return reportEach([makeResult(book, order: 0, kept: 30)], given: books.count, report: report)
         }
         await searchAndWait(model)
 
@@ -1108,7 +1388,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList(books)
         let result = makeResult(book0, order: 0, kept: 2)
         let model = makeModel(list, announcements) { _, _, books, _, _, report in
-            playOut([result], given: books.count, inCloud: 1, unreadable: 2, report: report)
+            reportEach([result], given: books.count, inCloud: 1, unreadable: 2, report: report)
         }
 
         await searchAndWait(model)
@@ -1128,7 +1408,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let book = makeBook(0)
         let list = BookList([book])
         let model = makeModel(list, announcements, openings: openings) { _, _, books, _, _, report in
-            playOut([makeResult(book, order: 0, kept: 3)], given: books.count, report: report)
+            reportEach([makeResult(book, order: 0, kept: 3)], given: books.count, report: report)
         }
         model.matchCase = true
         await searchAndWait(model, "alpha")
@@ -1166,7 +1446,7 @@ final class LibrarySearchModelTests: XCTestCase {
         let list = BookList([book, kept])
         let results = [makeResult(book, order: 0, kept: 2), makeResult(kept, order: 1, kept: 2)]
         let model = makeModel(list, announcements, openings: openings) { _, _, books, _, _, report in
-            playOut(results, given: books.count, report: report)
+            reportEach(results, given: books.count, report: report)
         }
         await searchAndWait(model)
         let goneRow = try XCTUnwrap(model.sections.first?.rows.first)
