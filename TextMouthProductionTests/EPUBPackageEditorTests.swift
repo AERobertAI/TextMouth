@@ -1,0 +1,437 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthParsers
+
+/// The package editor (FR90): Book Info's title, author, publisher, and date
+/// go into a package document's own bytes, and every other byte stays as it
+/// was. Each test names the exact text that may change and compares the
+/// whole document, then reads the result with the app's tree reader, which
+/// is Foundation's `XMLDocument` on the Mac and the portable tree on the
+/// iPhone. The iPhone's unit bundle shares this file.
+final class EPUBPackageEditorTests: XCTestCase {
+
+    // MARK: - Fixtures
+
+    /// An EPUB 2 package: the package's namespace as the default, Dublin
+    /// Core under `dc:`, a commented-out title before the real one, an
+    /// illustrator listed before the author, a publisher in CDATA, entities,
+    /// a `>` inside an attribute, single quotes, and spacing of its own.
+    static let epub2 = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!-- Made by hand:   keep   this   spacing <dc:title>Not this one</dc:title> -->
+        <?reader-hint columns="2"?>
+        <package xmlns="http://www.idpf.org/2007/opf" version="2.0" unique-identifier='BookId'>
+          <metadata xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:opf="http://www.idpf.org/2007/opf">
+            <dc:title>Salt &amp; Iron</dc:title>
+            <dc:creator opf:role="ill" opf:file-as="Okafor, Ngozi">Ngozi Okafor</dc:creator>
+            <dc:creator   opf:role="aut"
+                          opf:file-as="Brandt, Tove">Tove Brandt</dc:creator>
+            <dc:publisher><![CDATA[Fenwick & Daughters <Leeds>]]></dc:publisher>
+            <dc:date opf:event="publication">1998-04-02</dc:date>
+            <dc:identifier id="BookId" opf:scheme="UUID">urn:uuid:6f1c2a34</dc:identifier>
+            <dc:language>en</dc:language>
+            <dc:description>A &lt;b&gt;bold&lt;/b&gt; tale &#169; 1998 <!-- inner --> &quot;quoted&quot;</dc:description>
+            <meta name="cover" content="cover-image"/>
+            <meta name="note" content="pages > 300"/>
+          </metadata>
+          <manifest>
+            <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml" />
+            <item id="c1"  href="text/one.xhtml" media-type="application/xhtml+xml"/>
+          </manifest>
+          <spine toc="ncx"><itemref idref="c1"/></spine>
+        </package>
+
+        """
+
+    /// An EPUB 3 package: two creators whose roles are given by `refines`
+    /// metas, the translator first, and no publisher or date.
+    static let epub3 = """
+        <?xml version="1.0" encoding="utf-8"?>
+        <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id" xml:lang="sv">
+          <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+            <dc:identifier id="pub-id">urn:isbn:9780000000002</dc:identifier>
+            <dc:title id="t1">Mapmakers of Lund</dc:title>
+            <meta refines="#t1" property="title-type">main</meta>
+            <dc:creator id="c1">Ines Varga</dc:creator>
+            <meta refines="#c1" property="role" scheme="marc:relators">trl</meta>
+            <dc:creator id="c2">Oskar Lindqvist</dc:creator>
+            <meta refines="#c2" property="role" scheme="marc:relators">aut</meta>
+            <meta refines="#c2" property="file-as">Lindqvist, Oskar</meta>
+            <dc:language>sv</dc:language>
+            <meta property="dcterms:modified">2020-01-01T00:00:00Z</meta>
+          </metadata>
+          <manifest>
+            <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+          </manifest>
+          <spine><itemref idref="nav"/></spine>
+        </package>
+
+        """
+
+    // MARK: - Helpers
+
+    /// The metadata the app reads from the package document `source`.
+    private func metadata(of source: String) throws -> EPUBMetadata {
+        try EPUBParser.parseMetadata(source, file: "content.opf")
+    }
+
+    /// The package document `source` after the editor has given it its own
+    /// metadata as changed by `change`, decoded as `encoding`.
+    private func edited(
+        _ source: String, encoding: String.Encoding = .utf8, _ change: (inout EPUBMetadata) -> Void
+    ) throws -> String {
+        var typed = try metadata(of: source)
+        change(&typed)
+        let data = try XCTUnwrap(source.data(using: encoding))
+        let result = try EPUBPackageEditor.edited(data, file: "content.opf", taking: typed)
+        return try XCTUnwrap(String(data: result, encoding: encoding))
+    }
+
+    /// Checks that changing `source`'s metadata by `change` rewrites exactly
+    /// the texts in `replacing`, each of which `source` holds once, and that
+    /// the result then reads as the metadata typed.
+    private func assertEdit(
+        of source: String,
+        _ change: (inout EPUBMetadata) -> Void,
+        replaces replacing: [(old: String, new: String)],
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        var expected = source
+        for (old, new) in replacing {
+            XCTAssertEqual(source.components(separatedBy: old).count, 2, "The fixture should hold \(old) once", file: file, line: line)
+            expected = expected.replacingOccurrences(of: old, with: new)
+        }
+        let result = try edited(source, change)
+        XCTAssertEqual(result, expected, file: file, line: line)
+
+        var typed = try metadata(of: source)
+        change(&typed)
+        let read = try metadata(of: result)
+        XCTAssertEqual(read.title, typed.title, file: file, line: line)
+        XCTAssertEqual(read.author, typed.author, file: file, line: line)
+        XCTAssertEqual(read.publisher, typed.publisher, file: file, line: line)
+        XCTAssertEqual(read.publicationDate, typed.publicationDate, file: file, line: line)
+        // The fields Book Info only shows are never touched.
+        XCTAssertEqual(read.identifier, typed.identifier, file: file, line: line)
+        XCTAssertEqual(read.language, typed.language, file: file, line: line)
+        XCTAssertEqual(read.epubVersion, typed.epubVersion, file: file, line: line)
+    }
+
+    // MARK: - Nothing Changed
+
+    /// A save that changed nothing returns the document's own bytes.
+    func testAnUnchangedPackageComesBackByteForByte() throws {
+        for source in [Self.epub2, Self.epub3] {
+            XCTAssertEqual(try edited(source) { _ in }, source)
+        }
+    }
+
+    /// A value that differs from what was typed only by the white space
+    /// around it is left as written.
+    func testAValueThatDiffersOnlyByWhiteSpaceAroundItIsLeftAlone() throws {
+        let source = Self.epub3.replacingOccurrences(of: ">Mapmakers of Lund<", with: ">\n      Mapmakers of Lund\n    <")
+        XCTAssertEqual(try edited(source) { $0.title = "Mapmakers of Lund" }, source)
+    }
+
+    // MARK: - Changed Values
+
+    /// A title with `&`, `<`, `>`, and quotes is escaped as element content
+    /// needs, and nothing else moves: not the commented-out title above it.
+    func testATitleWithAmpersandAngleBracketsAndQuotesChangesOnlyItsValue() throws {
+        try assertEdit(
+            of: Self.epub2,
+            { $0.title = "Salt & \"Iron\" <Revised> 'again'" },
+            replaces: [("<dc:title>Salt &amp; Iron</dc:title>", "<dc:title>Salt &amp; \"Iron\" &lt;Revised&gt; 'again'</dc:title>")]
+        )
+    }
+
+    /// The author goes into the creator with the author role (EPUB 2's
+    /// `opf:role`), not the illustrator listed first, and the start tag's
+    /// attributes and line break stay.
+    func testTheAuthorGoesIntoTheCreatorWithTheAuthorRole() throws {
+        try assertEdit(
+            of: Self.epub2,
+            { $0.author = "Tove Brandt-Åkesson" },
+            replaces: [("opf:file-as=\"Brandt, Tove\">Tove Brandt</dc:creator>", "opf:file-as=\"Brandt, Tove\">Tove Brandt-Åkesson</dc:creator>")]
+        )
+    }
+
+    /// In an EPUB 3 package the role comes from the meta that refines the
+    /// creator, and the metas stay as they were.
+    func testARefinedRoleChoosesTheCreatorInAnEPUB3Package() throws {
+        try assertEdit(
+            of: Self.epub3,
+            { $0.author = "O. Lindqvist & Söner" },
+            replaces: [("<dc:creator id=\"c2\">Oskar Lindqvist</dc:creator>", "<dc:creator id=\"c2\">O. Lindqvist &amp; Söner</dc:creator>")]
+        )
+    }
+
+    /// A publisher held in a CDATA section is replaced by escaped text, and
+    /// a date keeps its attribute.
+    func testAPublisherInCDATAAndADateAreReplaced() throws {
+        try assertEdit(
+            of: Self.epub2,
+            {
+                $0.publisher = "Fenwick & Sons"
+                $0.publicationDate = "2001"
+            },
+            replaces: [
+                ("<![CDATA[Fenwick & Daughters <Leeds>]]>", "Fenwick &amp; Sons"),
+                (">1998-04-02<", ">2001<"),
+            ]
+        )
+    }
+
+    /// All four fields at once: four values change and nothing else.
+    func testEveryFieldAtOnceChangesFourValues() throws {
+        try assertEdit(
+            of: Self.epub2,
+            {
+                $0.title = "Iron"
+                $0.author = "T. Brandt"
+                $0.publisher = ""
+                $0.publicationDate = "April 1998"
+            },
+            replaces: [
+                (">Salt &amp; Iron<", ">Iron<"),
+                (">Tove Brandt<", ">T. Brandt<"),
+                ("<![CDATA[Fenwick & Daughters <Leeds>]]>", ""),
+                (">1998-04-02<", ">April 1998<"),
+            ]
+        )
+    }
+
+    /// A carriage return is written as a reference, since a parser reads a
+    /// bare one as a line feed; a character XML cannot hold is left out.
+    func testACarriageReturnIsAReferenceAndAForbiddenCharacterIsLeftOut() throws {
+        let result = try edited(Self.epub3) { $0.title = "Two\rLines\u{1}\u{FFFF} and a tab\there" }
+        XCTAssertTrue(result.contains("<dc:title id=\"t1\">Two&#13;Lines and a tab\there</dc:title>"), result)
+        XCTAssertEqual(try metadata(of: result).title, "Two\rLines and a tab\there")
+    }
+
+    // MARK: - New Elements
+
+    /// A publisher and a date the package lacks go at the end of the
+    /// metadata, each on a line of its own, indented as the line before.
+    func testAMissingPublisherAndDateAreAddedOnLinesOfTheirOwn() throws {
+        try assertEdit(
+            of: Self.epub3,
+            {
+                $0.publisher = "Kvarn & Co"
+                $0.publicationDate = "2021-03"
+            },
+            replaces: [(
+                "2020-01-01T00:00:00Z</meta>\n  </metadata>",
+                "2020-01-01T00:00:00Z</meta>\n    <dc:publisher>Kvarn &amp; Co</dc:publisher>\n    <dc:date>2021-03</dc:date>\n  </metadata>"
+            )]
+        )
+    }
+
+    /// A document with carriage-return line feeds and tabs keeps them, in
+    /// the new lines too.
+    func testCarriageReturnLineFeedsAndTabsAreKept() throws {
+        let source = Self.epub3
+            .replacingOccurrences(of: "    <", with: "\t\t<")
+            .replacingOccurrences(of: "  <", with: "\t<")
+            .replacingOccurrences(of: "\n", with: "\r\n")
+        try assertEdit(
+            of: source,
+            { $0.publisher = "Kvarn" },
+            replaces: [(
+                "2020-01-01T00:00:00Z</meta>\r\n\t</metadata>",
+                "2020-01-01T00:00:00Z</meta>\r\n\t\t<dc:publisher>Kvarn</dc:publisher>\r\n\t</metadata>"
+            )]
+        )
+    }
+
+    /// A package written on one line takes a new element straight before
+    /// the metadata's end tag, with no white space added.
+    func testAOneLinePackageTakesANewElementBeforeTheEndTag() throws {
+        let source = "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\">"
+            + "<metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:title>Kiln</dc:title></metadata>"
+            + "<manifest/><spine/></package>"
+        try assertEdit(
+            of: source,
+            { $0.author = "Dagny Holt" },
+            replaces: [("</dc:title></metadata>", "</dc:title><dc:creator>Dagny Holt</dc:creator></metadata>")]
+        )
+    }
+
+    /// An empty-element tag opens up to hold a value, keeping its
+    /// attributes, and stays as it is for an empty value.
+    func testAnEmptyElementTagOpensUpForAValue() throws {
+        let source = Self.epub3.replacingOccurrences(
+            of: "    <dc:language>sv</dc:language>\n",
+            with: "    <dc:language>sv</dc:language>\n    <dc:publisher/>\n    <dc:date id=\"d1\" />\n"
+        )
+        try assertEdit(
+            of: source,
+            { $0.publicationDate = "1977" },
+            replaces: [("<dc:date id=\"d1\" />", "<dc:date id=\"d1\" >1977</dc:date>")]
+        )
+    }
+
+    /// A new element is named as the document names Dublin Core: by the
+    /// prefix it binds, by no prefix when Dublin Core is the default
+    /// namespace there, and with a declaration of its own when the document
+    /// declares none.
+    func testANewElementIsNamedAsTheDocumentNamesDublinCore() throws {
+        let otherPrefix = Self.epub3.replacingOccurrences(of: "dc:", with: "dcx:").replacingOccurrences(of: "xmlns:dc=", with: "xmlns:dcx=")
+        XCTAssertTrue(try edited(otherPrefix) { $0.publisher = "Kvarn" }.contains("\n    <dcx:publisher>Kvarn</dcx:publisher>\n  </metadata>"))
+
+        let asDefault = """
+            <opf:package xmlns:opf="http://www.idpf.org/2007/opf" version="2.0">
+              <opf:metadata xmlns="http://purl.org/dc/elements/1.1/">
+                <title>Kiln</title>
+              </opf:metadata>
+            </opf:package>
+            """
+        try assertEdit(
+            of: asDefault,
+            { $0.publisher = "Kvarn" },
+            replaces: [("<title>Kiln</title>\n", "<title>Kiln</title>\n    <publisher>Kvarn</publisher>\n")]
+        )
+
+        let undeclared = """
+            <package xmlns="http://www.idpf.org/2007/opf" version="2.0">
+              <metadata>
+                <title xmlns="http://purl.org/dc/elements/1.1/">Kiln</title>
+              </metadata>
+            </package>
+            """
+        try assertEdit(
+            of: undeclared,
+            { $0.publisher = "Kvarn" },
+            replaces: [(
+                "Kiln</title>\n",
+                "Kiln</title>\n    <dc:publisher xmlns:dc=\"http://purl.org/dc/elements/1.1/\">Kvarn</dc:publisher>\n"
+            )]
+        )
+    }
+
+    /// A package that names its author only in a `dcterms:creator` meta gets
+    /// no `dc:creator` for that same author, and gets one when the author
+    /// changes.
+    func testAnAuthorNamedOnlyInAMetaGetsACreatorOnlyWhenChanged() throws {
+        let source = """
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:title>Kiln</dc:title>
+                <meta property="dcterms:creator">Dagny Holt</meta>
+              </metadata>
+            </package>
+            """
+        XCTAssertEqual(try metadata(of: source).author, "Dagny Holt")
+        XCTAssertEqual(try edited(source) { _ in }, source)
+        try assertEdit(
+            of: source,
+            { $0.author = "D. Holt" },
+            replaces: [("Dagny Holt</meta>\n", "Dagny Holt</meta>\n    <dc:creator>D. Holt</dc:creator>\n")]
+        )
+    }
+
+    // MARK: - Encodings
+
+    /// A package that is not UTF-8 keeps its own bytes, and takes a
+    /// character outside ASCII as a reference, which reads the same in any
+    /// encoding.
+    func testAPackageThatIsNotUTF8TakesCharacterReferences() throws {
+        let source = Self.epub2
+            .replacingOccurrences(of: "encoding=\"UTF-8\"", with: "encoding=\"ISO-8859-1\"")
+            .replacingOccurrences(of: "Ngozi Okafor<", with: "Ngozi Okáfor<")
+        let data = try XCTUnwrap(source.data(using: .isoLatin1))
+        XCTAssertNil(String(data: data, encoding: .utf8), "The fixture should not be valid UTF-8")
+        var typed = try EPUBParser.parseMetadata(try EPUBParser.decodedText(data), file: "content.opf")
+        typed.title = "Café “Iron”"
+
+        let result = try EPUBPackageEditor.edited(data, file: "content.opf", taking: typed)
+
+        let expected = source.replacingOccurrences(of: ">Salt &amp; Iron<", with: ">Caf&#xE9; &#x201C;Iron&#x201D;<")
+        XCTAssertEqual(result, expected.data(using: .isoLatin1))
+        XCTAssertEqual(try EPUBParser.parseMetadata(try EPUBParser.decodedText(result), file: "content.opf").title, "Café “Iron”")
+    }
+
+    /// A UTF-8 package that begins with a byte-order mark keeps it.
+    func testAByteOrderMarkIsKept() throws {
+        let data = Data([0xEF, 0xBB, 0xBF]) + Data(Self.epub3.utf8)
+        var typed = try metadata(of: Self.epub3)
+        typed.title = "Kartritarna i Lund"
+
+        let result = try EPUBPackageEditor.edited(data, file: "content.opf", taking: typed)
+
+        let expected = Self.epub3.replacingOccurrences(of: ">Mapmakers of Lund<", with: ">Kartritarna i Lund<")
+        XCTAssertEqual(result, Data([0xEF, 0xBB, 0xBF]) + Data(expected.utf8))
+    }
+
+    // MARK: - The Scanner
+
+    /// The scanner lists the elements the tree reader lists, in its order,
+    /// and none from a comment, a CDATA section, or a processing instruction.
+    func testTheScannerFindsTheElementsTheTreeReaderFinds() throws {
+        let markup = try PackageMarkup(Array(Self.epub2.utf8))
+        XCTAssertEqual(markup.elements(named: "title").count, 1)
+        XCTAssertEqual(markup.elements(named: "creator").count, 2)
+        XCTAssertEqual(markup.elements(named: "meta").count, 2)
+        XCTAssertEqual(markup.elements(named: "item").count, 2)
+        XCTAssertEqual(markup.elements.count, 17)
+        let names = try EPUBParser.readingXML(Self.epub2, file: "content.opf") { document -> [String: Int] in
+            let index = XMLElementIndex(document)
+            return Dictionary(uniqueKeysWithValues: ["title", "creator", "meta", "item", "itemref", "package"].map { ($0, index.elements(named: $0).count) })
+        }
+        for (name, count) in names {
+            XCTAssertEqual(markup.elements(named: name).count, count, name)
+        }
+    }
+
+    /// Markup the scanner cannot follow is refused, so nothing is written.
+    func testMarkupThatIsNotWellFormedIsRefused() {
+        for broken in [
+            "<package><metadata><title>Kiln</title></metadata>",
+            "<package><metadata><title>Kiln</metadata></title></package>",
+            "<package><!-- never ends <title>Kiln</title></package>",
+            "<package><title>Kiln</title><![CDATA[ never ends </package>",
+            "<package><title lang=en>Kiln</title></package>",
+            "<package><title lang=\"en>Kiln</title></package>",
+            "<package><title>Kiln</title></package",
+        ] {
+            XCTAssertThrowsError(try PackageMarkup(Array(broken.utf8)), broken)
+        }
+    }
+
+    /// A document type declaration, with a `>` in its quoted literals, is
+    /// stepped over.
+    func testADocumentTypeDeclarationIsSteppedOver() throws {
+        let source = "<!DOCTYPE package PUBLIC \"+//ISBN 0-9673008-1-9//DTD OEB 1.2 Package//EN\" \"http://openebook.org/dtds/oeb-1.2/oebpkg12.dtd?a>b\">\n"
+            + "<package><metadata><title>Kiln</title></metadata></package>"
+        let markup = try PackageMarkup(Array(source.utf8))
+        XCTAssertEqual(markup.elements.count, 3)
+        XCTAssertEqual(markup.elements(named: "title").count, 1)
+    }
+
+    /// What a new element is called under each set of namespaces in force.
+    func testTheNameOfANewElement() {
+        let dublinCore = EPUBPackageEditor.dublinCore
+        XCTAssertEqual(EPUBPackageEditor.newElementName(in: ["dc": dublinCore, "": "http://www.idpf.org/2007/opf"]).prefix, "dc:")
+        XCTAssertEqual(EPUBPackageEditor.newElementName(in: ["b": dublinCore, "a": dublinCore]).prefix, "a:")
+        XCTAssertEqual(EPUBPackageEditor.newElementName(in: ["": dublinCore]).prefix, "")
+        XCTAssertEqual(EPUBPackageEditor.newElementName(in: ["": dublinCore]).declaration, "")
+        // A `dc` bound to something else is not Dublin Core: the new element
+        // binds it for itself.
+        let rebound = EPUBPackageEditor.newElementName(in: ["dc": "http://example.com/other"])
+        XCTAssertEqual(rebound.prefix, "dc:")
+        XCTAssertEqual(rebound.declaration, " xmlns:dc=\"\(dublinCore)\"")
+    }
+
+    /// The encoding a document declares decides whether typed characters are
+    /// written as themselves.
+    func testWhichDocumentsDeclareUTF8() {
+        func declares(_ head: String) -> Bool { EPUBPackageEditor.declaresUTF8(Array((head + "<package/>").utf8)) }
+        XCTAssertTrue(declares(""))
+        XCTAssertTrue(declares("<?xml version=\"1.0\"?>"))
+        XCTAssertTrue(declares("<?xml version=\"1.0\" encoding=\"UTF-8\"?>"))
+        XCTAssertTrue(declares("<?xml version='1.0' encoding = 'utf-8' standalone='yes'?>"))
+        XCTAssertFalse(declares("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>"))
+        XCTAssertFalse(declares("<?xml version=\"1.0\" encoding=\"windows-1252\"?>"))
+    }
+}

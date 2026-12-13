@@ -264,9 +264,18 @@ package enum EPUBParser {
     /// could fail is left once the file has been replaced: a write that
     /// throws has always left the file as it was, and the hash returned
     /// describes the file the caller now has (TODO A09).
+    ///
+    /// Only the package document's entry is written anew, at the end of the
+    /// archive and compressed as it was; every other entry keeps its bytes
+    /// and its order, so `mimetype` stays first and stored. `packageWriter`
+    /// says how the package document itself is rewritten
+    /// (`EPUBPackageWriter`). With `.keepingBytes`, a save that changes
+    /// nothing in the package document leaves the file untouched and returns
+    /// the hash it has.
     package static func writeMetadata(
         _ metadata: EPUBMetadata,
         to url: URL,
+        packageWriter: EPUBPackageWriter = .ofThisPlatform,
         replacingWith replacement: ((URL, URL) throws -> Void)? = nil
     ) throws -> String {
         // A protected book's file is never rewritten: its archive keeps only the
@@ -282,10 +291,27 @@ package enum EPUBParser {
 
         let containerXML = try extractString(archive: archive, path: containerPath)
         let opfPath = try parseContainerForOPFPath(containerXML)
-        let opfXML = try extractString(archive: archive, path: opfPath)
+        guard let opfEntry = archive.file(at: opfPath) else {
+            throw EPUBParserError.invalidOPF
+        }
+        let opfData = try data(of: opfEntry, in: archive)
 
-        // Parse and modify the OPF XML
-        let updatedXML = try updateOPFMetadata(opfXML: opfXML, file: opfPath, metadata: metadata)
+        // The package document with the metadata in it.
+        let updatedData: Data
+        switch packageWriter {
+        case .keepingBytes:
+            updatedData = try EPUBPackageEditor.edited(opfData, file: opfPath, taking: metadata)
+            // The package already reads as the metadata: the file is right
+            // as it stands, and is not rewritten.
+            if updatedData == opfData {
+                return try ContentChecksum.md5Hash(of: url)
+            }
+#if os(macOS)
+        case .rebuildingTree:
+            let updatedXML = try updateOPFMetadata(opfXML: try decodedText(opfData), file: opfPath, metadata: metadata)
+            updatedData = Data(updatedXML.utf8)
+#endif
+        }
 
         // We need to create a new archive with the updated OPF
         let tempURL = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".epub")
@@ -311,13 +337,16 @@ package enum EPUBParser {
             throw EPUBParserError.writeFailed("Could not find OPF entry") // l10n: no (a parser's damage reason)
         }
         let storedOPFPath = oldEntry.path
+        // The new entry is compressed if the old one was, as the book's
+        // maker chose.
+        let compression: CompressionMethod = oldEntry.isCompressed ? .deflate : .none
         try writeArchive.remove(oldEntry)
 
-        let updatedData = updatedXML.data(using: .utf8) ?? Data()
         try writeArchive.addEntry(
             with: storedOPFPath,
             type: .file,
             uncompressedSize: Int64(updatedData.count),
+            compressionMethod: compression,
             provider: { position, size in
                 let start = Int(position)
                 let end = min(start + size, updatedData.count)
@@ -347,8 +376,10 @@ package enum EPUBParser {
         return newHash
     }
 
-    private static func updateOPFMetadata(opfXML: String, file: String, metadata: EPUBMetadata) throws -> String {
 #if os(macOS)
+    /// The package document `opfXML` with `metadata` in it, written out anew
+    /// from Foundation's tree: the Mac's writer (`EPUBPackageWriter.rebuildingTree`).
+    private static func updateOPFMetadata(opfXML: String, file: String, metadata: EPUBMetadata) throws -> String {
         try readingXML(opfXML, file: file) { doc in
             // Update title
             if let titleNode = (try? doc.nodes(forXPath: "//*[local-name()='title']"))?.first {
@@ -388,14 +419,8 @@ package enum EPUBParser {
 
             return doc.xmlString(options: [.nodePrettyPrint])
         }
-#else
-        // Phase 0 of the iOS port: the portable XML tree (PortableXML.swift) only reads. It
-        // cannot change a package document and write it back as Foundation's tree does, and
-        // nothing less faithful should rewrite a book's own file, so iOS does not save a
-        // book's details into its EPUB yet.
-        throw IOSUnavailable.feature("Saving a book's details into its EPUB file") // l10n: no (inside IOSUnavailable's English sentence until that area converts)
-#endif
     }
+#endif
 
     // MARK: - The Author a Package Names
 
@@ -711,6 +736,13 @@ package enum EPUBParser {
     ///   more than `ArchiveEntryLimits.current` allows or than the archive
     ///   records for it.
     package static func text(of entry: Entry, in archive: Archive) throws -> String {
+        try decodedText(try data(of: entry, in: archive))
+    }
+
+    /// The bytes of the archive member `entry`, read and checked as
+    /// `text(of:in:)` says, for a caller that keeps them as they are (the
+    /// package editor, FR90).
+    package static func data(of entry: Entry, in archive: Archive) throws -> Data {
         let data: Data
         let checksum: CRC32
         do {
@@ -728,7 +760,12 @@ package enum EPUBParser {
                 file: entry.path, reason: "its contents do not match the checksum stored with them" // l10n: no (a parser's damage reason)
             )
         }
+        return data
+    }
 
+    /// `data`, the bytes of one of a book's XML files, as text: UTF-8, or
+    /// ISO Latin 1 when it is not valid UTF-8.
+    package static func decodedText(_ data: Data) throws -> String {
         guard let string = String(data: data, encoding: .utf8) else {
             // Try other encodings
             if let latin1 = String(data: data, encoding: .isoLatin1) {
