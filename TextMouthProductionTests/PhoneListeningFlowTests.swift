@@ -739,6 +739,34 @@ final class PhoneListeningFlowTests: XCTestCase {
         XCTAssertFalse(flow.requests.hasRequest(for: flow.second.id))
     }
 
+    /// A book read from the Reading List when the app leaves the screen is
+    /// kept as one read from the list, and the next launch opens it from the
+    /// list again, by the session's one way of opening such a book. Before a
+    /// row at the Reading List asked for the list, nothing ever kept "from
+    /// the list" as true.
+    func testABookReadFromTheListIsKeptAndReopenedFromTheList() throws {
+        let flow = try makeFlow("PhoneListRelaunch")
+        flow.list([flow.first, flow.second])
+        let reader = try XCTUnwrap(flow.open(flow.first, in: .readingList))
+        waitForReaderToLoad(reader)
+
+        flow.session.noteAppLeavingForeground(readerScreenShowing: true)
+        guard case .reopen(let reopening) = flow.session.takeReopeningAtLaunch(fileOpened: false) else {
+            return XCTFail("Nothing was kept to reopen")
+        }
+        XCTAssertEqual(reopening.book.id, flow.first.id)
+        XCTAssertTrue(reopening.showsReaderScreen)
+        XCTAssertTrue(reopening.readFromReadingList, "The book was not kept as one read from the list")
+
+        // The next launch has no reader, and opens the book as it was kept.
+        flow.session.closeReader()
+        let again = try XCTUnwrap(
+            flow.session.open(reopening.book, readFromReadingList: reopening.readFromReadingList, readingListRequests: flow.requests)
+        )
+        XCTAssertTrue(again.isOpenedFromReadingList, "The book reopened is not read from the list")
+        XCTAssertFalse(flow.requests.hasRequest(for: flow.first.id), "A request was left behind")
+    }
+
     // MARK: - Support
 
     /// A world of three silent audiobooks in one folder, "A Volume", "B
