@@ -49,18 +49,23 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
 
     // MARK: - The Screen's Order and Audit
 
-    /// The Text screen, pushed from Settings' Text row, reads in the Mac's
-    /// Text tab's order: the switch that turns the rules on, Add Rule,
-    /// Import Rules…, Export Rules…, and Reset to Defaults by the Mac's
-    /// labels; the Rules heading and the standard rules, each one element
-    /// that says the whole rule, with On as its value; the count and the
-    /// help on reordering; then the Repeated Symbols heading and its
-    /// controls, the threshold as the Mac's pair of a number field and a
-    /// stepper. The list is longer than the screen, so it is read a page at
-    /// a time.
-    func testTheTextScreenHasTheMacsOrder() throws {
+    /// The Text screen, pushed from Settings' Text row, passes Apple's audit
+    /// as it first appears, with Dynamic Type reported and not failed, as
+    /// for Settings (`ScreenOrderUITests.testSettingsPassesTheAudit`), and
+    /// reads in the Mac's Text tab's order: the switch that turns the rules
+    /// on, Add Rule, Import Rules…, Export Rules…, and Reset to Defaults by
+    /// the Mac's labels; the Rules heading and the standard rules, each one
+    /// element that says the whole rule, with On as its value; the count
+    /// and the help on reordering; then the Repeated Symbols heading and
+    /// its controls, the threshold as the Mac's pair of a number field and
+    /// a stepper. The list is longer than the screen, so it is read a page
+    /// at a time. Last, the Text row of Settings says how many rules there
+    /// are and how many are on as its value. One test, so the screen is
+    /// launched once for all three.
+    func testTheTextScreenPassesTheAuditAndHasTheMacsOrder() throws {
         let app = try launch(sendingTheBook: false)
         try openTheTextScreen(in: app)
+        try audit(app, screen: "Text", informing: .dynamicType, accepting: [.navigationTitle("Text")])
 
         let elements = try elementsScrolling(in: app)
         assertOrder([
@@ -99,17 +104,8 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
         let thresholds = elements.filter { $0.label == Self.threshold }
         XCTAssertEqual(thresholds.map(\.value), ["4", "4 symbols"], Self.describe(elements))
         XCTAssertEqual(thresholds.first?.type, .textField, "The threshold has no number field: \(Self.describe(elements))")
-    }
 
-    /// The Text row of Settings says how many rules there are and how many
-    /// are on as its value, and the Text screen passes Apple's audit as it
-    /// first appears, with Dynamic Type reported and not failed, as for
-    /// Settings (`ScreenOrderUITests.testSettingsPassesTheAudit`).
-    func testTheTextRowCountsTheRulesAndTheScreenPassesTheAudit() throws {
-        let app = try launch(sendingTheBook: false)
-        try openTheTextScreen(in: app)
-        try audit(app, screen: "Text", informing: .dynamicType, accepting: [.navigationTitle("Text")])
-
+        // Back in Settings, the Text row counts the rules.
         let back = app.navigationBars["Text"].buttons.element(boundBy: 0)
         XCTAssertTrue(back.waitForExistence(timeout: Self.patience), "No Back button:\n\(app.debugDescription)")
         back.tap()
