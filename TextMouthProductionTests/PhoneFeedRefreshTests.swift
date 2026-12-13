@@ -129,6 +129,30 @@ final class PhoneFeedRefreshTests: XCTestCase {
         XCTAssertEqual(scheduler.cancelled, [])
     }
 
+    // MARK: - The Note in Settings
+
+    /// The Feeds section says why no refresh comes in the background only
+    /// when the person can change it, and names what to change: Low Power
+    /// Mode while it is on, since it turns Background App Refresh off for
+    /// every app and TextMouth's own switch may well be on; Background App
+    /// Refresh otherwise. A restriction, such as parental controls, says
+    /// nothing, by Apple's rule.
+    func testTheNoteNamesWhatTheListenerCanTurnBackOn() {
+        XCTAssertNil(PhoneFeedRefresh.refusalNote(.available, isLowPowerMode: false))
+        XCTAssertNil(PhoneFeedRefresh.refusalNote(.available, isLowPowerMode: true))
+        XCTAssertNil(PhoneFeedRefresh.refusalNote(.restricted, isLowPowerMode: false), "a restriction the person can't lift was warned of")
+        XCTAssertNil(PhoneFeedRefresh.refusalNote(.restricted, isLowPowerMode: true), "a restriction the person can't lift was warned of")
+        XCTAssertEqual(
+            PhoneFeedRefresh.refusalNote(.denied, isLowPowerMode: false),
+            "Background App Refresh is off for TextMouth in the iPhone's Settings, so feeds refresh only while TextMouth is open."
+        )
+        XCTAssertEqual(
+            PhoneFeedRefresh.refusalNote(.denied, isLowPowerMode: true),
+            "Low Power Mode is on, so feeds refresh only while TextMouth is open.",
+            "Low Power Mode turned Background App Refresh off, and the note sent the person to TextMouth's own switch"
+        )
+    }
+
     // MARK: - The Moments
 
     /// The schedule is made as the app launches and each time it goes to the

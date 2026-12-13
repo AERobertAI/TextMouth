@@ -569473,6 +569473,162 @@
         }
       }
     },
+    "phoneSettings.lowPowerModeStopsBackgroundRefresh" : {
+      "comment" : "A note in the Feeds section of iPhone Settings, shown while the iPhone's Low Power Mode is on, which stops every app's refresh in the background. \"Low Power Mode\" is the name of Apple's setting; use Apple's translation of it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«نمط الطاقة المنخفضة» قيد التشغيل، لذا لا تُحدَّث الموجزات إلا عندما يكون TextMouth مفتوحًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লো পাওয়ার মোড চালু আছে, তাই TextMouth খোলা থাকলেই কেবল ফিড রিফ্রেশ হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der Stromsparmodus ist aktiviert. Feeds werden daher nur aktualisiert, solange TextMouth geöffnet ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low Power Mode is on, so feeds refresh only while TextMouth is open."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El modo de bajo consumo está activado, así que los canales solo se actualizan mientras TextMouth está abierto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«حالت کم‌مصرف» روشن است، بنابراین فیدها فقط وقتی TextMouth باز است تازه می‌شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le mode Économie d’énergie est activé : les flux ne sont donc actualisés que lorsque TextMouth est ouvert."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "״מצב סוללה חלשה״ פועל, ולכן הערוצים מתרעננים רק כש-TextMouth פתוח."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लो पावर मोड चालू है, इसलिए फ़ीड केवल तभी रीफ़्रेश होते हैं जब TextMouth खुला हो।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mode Daya Rendah aktif, sehingga feed hanya disegarkan selama TextMouth terbuka."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La modalità “Risparmio energetico” è attiva, quindi i feed vengono aggiornati solo mentre TextMouth è aperto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「低電力モード」がオンになっているため、フィードは TextMouth を開いている間だけ更新されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저전력 모드가 켜져 있어, TextMouth가 열려 있는 동안에만 피드가 새로 고쳐집니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De energiebesparingsmodus staat aan, dus feeds worden alleen ververst zolang TextMouth geopend is."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tryb niskiego zużycia energii jest włączony, więc kanały odświeżają się tylko wtedy, gdy TextMouth jest otwarty."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O Modo Pouca Energia está ativado, então os feeds só são atualizados enquanto o TextMouth está aberto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Включен режим энергосбережения, поэтому ленты обновляются, только пока TextMouth открыт."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Strömsparläget är på, så flöden uppdateras bara medan TextMouth är öppet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "โหมดประหยัดพลังงานเปิดอยู่ ฟีดจึงรีเฟรชเฉพาะขณะที่ TextMouth เปิดอยู่เท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Düşük Güç Modu açık, bu yüzden beslemeler yalnızca TextMouth açıkken yenilenir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Увімкнено режим економії заряду, тому стрічки оновлюються, лише поки TextMouth відкрито."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لو پاور موڈ آن ہے، اس لیے فیڈز صرف اسی وقت ریفریش ہوتی ہیں جب TextMouth کھلا ہو۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chế độ nguồn điện thấp đang bật, nên các nguồn cấp chỉ được làm mới khi TextMouth đang mở."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“低电量模式”已打开，因此订阅源只在 TextMouth 打开时刷新。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「低耗電模式」已開啟，因此訂閱源只會在 TextMouth 打開時更新。"
+          }
+        }
+      }
+    },
     "phoneSettings.navigationUnitHint" : {
       "comment" : "Hint of the two iPhone Settings rows that choose a navigation unit, one for text books and one for audiobooks.",
       "extractionState" : "manual",

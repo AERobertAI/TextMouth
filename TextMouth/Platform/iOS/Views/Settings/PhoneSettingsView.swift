@@ -69,6 +69,9 @@ struct PhoneSettingsView: View {
     /// The number each feed setting with an off value had before its switch turned it off, by the setting's key, which
     /// turning the switch off again restores (`PhoneFeedThreshold`).
     @State private var feedNumbersBeforeOff: [String: Int] = [:]
+    /// Why iOS runs no feed refresh in the background, as the Feeds section says it, or nil for nothing: read again at each
+    /// moment it may change (`PhoneFeedBackgroundRefresh.refusalNoteChanges`), so the words never outlast what they say.
+    @State private var backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote
 
     /// - Parameters:
     ///   - settings: The app's settings model.
@@ -127,6 +130,7 @@ struct PhoneSettingsView: View {
         // A preview speaking as the screen goes stops, and the book it paused
         // resumes, rather than staying paused for a preview nobody hears out.
         .onDisappear { preview?.stop() }
+        .onReceive(PhoneFeedBackgroundRefresh.refusalNoteChanges) { _ in backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote }
         .sheet(item: $openRow, onDismiss: returnFocusToLastOpenedRow) { row in
             sheet(for: row)
         }
@@ -349,10 +353,10 @@ struct PhoneSettingsView: View {
             rule: SettingsPolicy.feedRefreshIntervalHours,
             value: noted(settings.feedSetting(\.refreshIntervalHours))
         )
-        // iOS runs no refresh in the background while the person has turned Background App Refresh off for TextMouth:
-        // said in words VoiceOver and braille read where they stand, since nothing else would say why feeds stay stale.
-        if PhoneFeedBackgroundRefresh.isRefusedBySystem {
-            readableCaption(PhoneSettingsWording.backgroundRefreshOff)
+        // iOS runs no refresh in the background while Background App Refresh is off for TextMouth, or Low Power Mode is
+        // on: said in words VoiceOver and braille read where they stand, since nothing else would say why feeds stay stale.
+        if let backgroundRefreshNote {
+            readableCaption(backgroundRefreshNote)
         }
         choiceRow(
             .feedItemPolicy,

@@ -33,6 +33,20 @@ struct PhoneFeedRefreshScheduler {
     var cancel: @MainActor (String) -> Void
 }
 
+/// Background App Refresh for TextMouth, as iOS reports it
+/// (`UIApplication.backgroundRefreshStatus`), in a plain type the Mac's test
+/// host runs.
+enum PhoneBackgroundRefreshStatus: Equatable, Sendable {
+    /// iOS may give TextMouth time in the background.
+    case available
+    /// Off for TextMouth, or for every app: turned off in the iPhone's
+    /// Settings, or by Low Power Mode, which "turns off Background App
+    /// Refresh" until it ends (Apple's support article 101604).
+    case denied
+    /// Off by a restriction the person can't lift, such as parental controls.
+    case restricted
+}
+
 /// The system's task while it runs, or a test's stand-in: how its end is
 /// told, and how the system says its time is up.
 protocol PhoneFeedRefreshTaskHandle: Sendable {
@@ -87,6 +101,21 @@ enum PhoneFeedRefresh {
             DiagnosticLog.trace(.feeds, "the system took no background refresh request: \(error.localizedDescription)")
             return nil
         }
+    }
+
+    // MARK: The Note in Settings
+
+    /// What the Feeds section says while iOS gives TextMouth no time in the
+    /// background, or nil for nothing: Low Power Mode, when it is on, since
+    /// it turns Background App Refresh off for every app and TextMouth's own
+    /// switch is then as the person left it; otherwise Background App Refresh
+    /// itself. A restriction says nothing, by Apple's rule for
+    /// `backgroundRefreshStatus`: "Don't warn the user if the value of this
+    /// property is set to `UIBackgroundRefreshStatus.restricted`", since the
+    /// person "can't enable Background App Refresh".
+    nonisolated static func refusalNote(_ status: PhoneBackgroundRefreshStatus, isLowPowerMode: Bool) -> String? {
+        guard status == .denied else { return nil }
+        return isLowPowerMode ? PhoneSettingsWording.lowPowerModeStopsBackgroundRefresh : PhoneSettingsWording.backgroundRefreshOff
     }
 
     // MARK: The Moments

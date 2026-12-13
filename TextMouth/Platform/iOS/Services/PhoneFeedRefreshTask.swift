@@ -1,4 +1,5 @@
 import BackgroundTasks
+import Combine
 import Foundation
 import os
 import TextMouthBase
@@ -58,12 +59,36 @@ enum PhoneFeedBackgroundRefresh {
         PhoneFeedRefresh.install(on: model.lifeCycle, scheduleNow: scheduleNow)
     }
 
-    /// Whether the person, or a restriction, has turned Background App
-    /// Refresh off for TextMouth in the iPhone's own Settings: the system
-    /// then runs no refresh, whatever is asked, and the Feeds settings say so.
-    static var isRefusedBySystem: Bool {
-        UIApplication.shared.backgroundRefreshStatus != .available
+    /// What the Feeds section says while iOS runs no refresh in the background,
+    /// whatever is asked, or nil for nothing (`PhoneFeedRefresh.refusalNote`).
+    /// A status a later iOS adds says nothing, since the note couldn't vouch
+    /// for it.
+    static var refusalNote: String? {
+        let status: PhoneBackgroundRefreshStatus
+        switch UIApplication.shared.backgroundRefreshStatus {
+        case .available: status = .available
+        case .denied: status = .denied
+        case .restricted: status = .restricted
+        @unknown default: return nil
+        }
+        return PhoneFeedRefresh.refusalNote(status, isLowPowerMode: ProcessInfo.processInfo.isLowPowerModeEnabled)
     }
+
+    /// Each moment `refusalNote` may come to say something else, on the main
+    /// thread: Background App Refresh's status changing, Low Power Mode going
+    /// on or off, and the app's scene becoming active again, since the person
+    /// changes the first two in the iPhone's own Settings or Control Center,
+    /// and Apple doesn't say whether an app suspended meanwhile hears of it.
+    /// One publisher, kept, so a view drawn again isn't given a new one.
+    static let refusalNoteChanges: AnyPublisher<Void, Never> = Publishers.Merge3(
+        NotificationCenter.default.publisher(for: UIApplication.backgroundRefreshStatusDidChangeNotification),
+        NotificationCenter.default.publisher(for: Notification.Name.NSProcessInfoPowerStateDidChange),
+        NotificationCenter.default.publisher(for: UIScene.didActivateNotification)
+    )
+    .map { _ in () }
+    // Apple's page for Low Power Mode's notification names no thread for it.
+    .receive(on: DispatchQueue.main)
+    .eraseToAnyPublisher()
 }
 
 extension PhoneFeedRefreshScheduler {

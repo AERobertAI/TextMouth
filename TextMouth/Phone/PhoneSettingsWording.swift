@@ -99,6 +99,12 @@ enum PhoneSettingsWording {
         // Translators: A note in the Feeds section of iPhone Settings, shown while the iPhone's own "Background App Refresh" setting is off for TextMouth. "Background App Refresh" is the name of Apple's setting; use Apple's translation of it. "Settings" here is the iPhone's Settings app.
         InterfaceText.line("phoneSettings.backgroundRefreshOff", "Background App Refresh is off for TextMouth in the iPhone's Settings, so feeds refresh only while TextMouth is open.")
     }
+    /// What the Feeds section says in its place while Low Power Mode is on,
+    /// which turns Background App Refresh off for every app until it ends.
+    static var lowPowerModeStopsBackgroundRefresh: String {
+        // Translators: A note in the Feeds section of iPhone Settings, shown while the iPhone's Low Power Mode is on, which stops every app's refresh in the background. "Low Power Mode" is the name of Apple's setting; use Apple's translation of it.
+        InterfaceText.line("phoneSettings.lowPowerModeStopsBackgroundRefresh", "Low Power Mode is on, so feeds refresh only while TextMouth is open.")
+    }
     /// The switch that lets episodes download over cellular data.
     static var downloadOnCellular: String {
         // Translators: Switch in the Feeds section of iPhone Settings: whether podcast episodes may download over cellular (mobile) data.
