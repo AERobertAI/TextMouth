@@ -24,8 +24,8 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
         /// The waits not yet let go.
         private var waiting: [CheckedContinuation<Void, Never>] = []
 
-        /// Waits until `open()`.
-        func wait() async {
+        /// Holds the caller until `open()`.
+        func hold() async {
             waits += 1
             await withCheckedContinuation { waiting.append($0) }
         }
@@ -88,7 +88,7 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
         let model = PhoneFileEditorModel(
             document: document(kind, desk: desk),
             drafts: drafts,
-            waitToKeepDraft: { await gate.wait() },
+            waitToKeepDraft: { await gate.hold() },
             announce: { _ in },
             finished: { _, _ in desk.closings += 1 }
         )
