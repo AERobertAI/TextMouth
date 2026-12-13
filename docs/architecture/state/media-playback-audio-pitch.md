@@ -71,7 +71,7 @@ Not checked: a route change such as an AirPods switch (read as restarting the un
 - Eight `AudioPitchPlaybackTests` play silent files through the player and count what the tap's own callback did: a play through, a play held until the tap joins, the next file, a seek, a pause and a resume, speed 2, a pitch set while playing, and a player let go of as stuck.
   Two pin the player's clock, which a tap before the player's effects held: it moves after a play, and runs on once a tap set while playing has joined.
   They run on GitHub too; none can catch a wrong pitch (FU47).
-- Taps let go with their items: `testAFileNamedAgainLetsGoOfTheTapOfTheItemItTookOff`, `testAStopLetsGoOfTheTaps`, and `testAPlayerLetGoOfAsStuckEndsItsTapsRendering`.
+- Taps let go with their items: `testAFileTakenOffTheQueueBeforeItsTapJoinsLetsGoOfTheTap`, `testAFileTakenOffTheQueueAfterItsTapJoinedLetsGoOfTheTap`, `testAStopLetsGoOfTheTaps`, and `testAPlayerLetGoOfAsStuckEndsItsTapsRendering`.
   The half where items go after the queue moves on has no test, nor has the `AUDIO_PITCH_FAULTS` line being written (`testAnyOneFaultCountIsAFaultForTheLog` pins the decision and the words).
 - Two guard B63's case.
   `testAFirstPitchSetWhileAFilePlaysHoldsThePlayerUntilItsTapJoins` has the tap join half a second late, and sees the player at rate 0 from the set to the join, then running, with the tap called.
