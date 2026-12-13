@@ -29,8 +29,7 @@ enum PhoneLibraryFocus: Hashable, Sendable {
 /// `LibraryLocation`.
 ///
 /// VoiceOver's order: the title, the search field, the Continue row, Library
-/// view (not in a folder), Reading List Options (at the Reading List alone,
-/// FR88), the folders under "Folders", the books under the
+/// view (not in a folder), the folders under "Folders", the books under the
 /// Mac's "Books (743)" and, in a long Title or Author sort, under letters,
 /// the summary, then the bottom bar: Settings (not in a folder), New Folder
 /// (Folders only), Sort, and Add to Library.
@@ -39,6 +38,9 @@ enum PhoneLibraryFocus: Hashable, Sendable {
 /// from plain types (`PhoneLibraryRows`, `PhoneRowWording`, `PhoneLibraryOffer`,
 /// `PhoneLibraryChoices`), which the Mac's test host tests. It observes those
 /// rows, never the library, so nothing is redrawn as a book plays.
+///
+/// At the Reading List alone, Reading List Options comes directly after
+/// Library view in VoiceOver's order (FR88).
 ///
 /// Nothing here has run on iOS. Unverified until a first run, and on the
 /// hand-check list: that VoiceOver's order runs through the list to the

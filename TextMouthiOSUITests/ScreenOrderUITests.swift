@@ -40,64 +40,6 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         ])
     }
 
-    // MARK: - The Reading List's Options (FR88)
-
-    /// The Reading List's options, reached as a person reaches them: Library
-    /// view, Reading List, then the Reading List Options row, which is
-    /// directly after Library view, is offered in no other view, and says as
-    /// its value what a book opened from the list does when it ends. Its
-    /// sheet reads its title, Done, the heading "When a book ends" with its
-    /// three choices, the one in force selected, then the two switches, and
-    /// passes the audit. Choosing Stop marks it selected and stays on the
-    /// sheet, and after Done the row's value says Stop. Every tap is silent:
-    /// nothing plays, and nothing is typed.
-    func testTheReadingListOptionsSheetHasItsOrder() throws {
-        let app = try launchIntoTheReader()
-        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.buttons["Library view"], in: app, what: "Back")
-        let options = app.buttons["Reading List Options"]
-        XCTAssertFalse(options.exists, "Reading List Options is offered outside the Reading List:\n\(app.debugDescription)")
-
-        tap(app.buttons["Library view"], until: app.buttons["Reading List"], in: app, what: "Library view")
-        tap(app.buttons["Reading List"], until: options, in: app, what: "the Reading List choice")
-        XCTAssertEqual(options.value as? String, "Play the book below", "The row does not say the choice a list starts with")
-        assertOrder(["Library view", "Reading List Options"], in: try elementsInOrder(of: app))
-
-        let title = "Reading List Options"
-        tap(options, until: app.navigationBars[title], in: app, what: "Reading List Options")
-        XCTAssertTrue(app.buttons["Done"].appears(within: Self.patience), "The sheet has no Done:\n\(app.debugDescription)")
-        assertOrder(
-            [
-                title, "Done",
-                "When a book ends", "Play the book below", "Play the book above", "Stop",
-                "Skip finished books", "Remove books when finished",
-            ],
-            in: try elementsOfSheet(titled: title, in: app)
-        )
-        XCTAssertTrue(app.buttons["Play the book below"].isSelected, "The choice in force isn't marked selected")
-        XCTAssertEqual(app.switches["Skip finished books"].value as? String, "1", "Skip finished books does not start on")
-        XCTAssertEqual(app.switches["Remove books when finished"].value as? String, "0", "Remove books when finished does not start off")
-        keepScreenshot(of: app, named: "Reading List Options sheet")
-        // The first header under the bar is the audit's known false positive (`Accepted.firstHeader`).
-        try audit(
-            app, screen: "Reading List Options sheet", informing: .dynamicType,
-            accepting: [.navigationTitle(title), .barItem("Done"), .firstHeader("When a book ends")]
-        )
-
-        // A choice is made where it stands: the sheet stays, and the row says it after Done.
-        let stop = app.buttons["Stop"]
-        stop.tap()
-        // The mark follows the tap a moment later, so it is waited for, with a limit.
-        let marked = XCTNSPredicateExpectation(predicate: NSPredicate(format: "selected == true"), object: stop)
-        XCTAssertEqual(
-            XCTWaiter.wait(for: [marked], timeout: Self.patience), .completed,
-            "Stop isn't marked selected after it was chosen:\n\(app.debugDescription)"
-        )
-        XCTAssertFalse(app.buttons["Play the book below"].isSelected, "Two choices are selected")
-        tap(app.buttons["Done"], until: options, in: app, what: "Done")
-        XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
-        XCTAssertEqual(options.value as? String, "Stop", "The row does not say the choice made")
-    }
-
     // MARK: - Settings
 
     /// Settings, pushed from the Library, reads its rows in the spec's order
