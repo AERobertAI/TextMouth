@@ -264,11 +264,8 @@ final class PhoneTranscriptionHub: ObservableObject {
         guard attachChoice == nil, presenter.attachReplacement == nil,
               TranscriptAttachments.canAttach(book, attaching: TranscriptAttachments.shared.bookIDs) else { return }
         lastPresented = PhoneTranscriptionClosing(bookID: book.id, origin: origin)
-        if center.current?.bookID == book.id {
-            presenter.notice = TranscriptionNotice(
-                title: TranscriptionWording.attachNoticeTitle,
-                message: TranscriptionWording.attachWhileTranscribing(bookTitle: book.title)
-            )
+        if let busy = TranscriptionPresenter.transcribingNotice(for: book, center: center) {
+            presenter.notice = busy
             return
         }
         attachBook = book

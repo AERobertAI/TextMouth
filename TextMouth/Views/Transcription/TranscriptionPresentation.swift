@@ -563,8 +563,10 @@ final class TranscriptionPresenter: ObservableObject {
 
     /// The notice saying `book` is being transcribed, while `center`
     /// transcribes it, or nil (FMT23): a transcript is never attached while
-    /// the book's own transcription would save another over it.
-    private static func transcribingNotice(for book: Book, center: TranscriptionJobCenter) -> TranscriptionNotice? {
+    /// the book's own transcription would save another over it. The iPhone's
+    /// hub asks it too before it opens the Files app's picker
+    /// (`PhoneTranscriptionHub.chooseTranscriptFile(for:from:)`).
+    static func transcribingNotice(for book: Book, center: TranscriptionJobCenter) -> TranscriptionNotice? {
         guard center.current?.bookID == book.id else { return nil }
         return TranscriptionNotice(
             title: TranscriptionWording.attachNoticeTitle,
