@@ -6,6 +6,11 @@ import TextMouthParsers
 /// (FR53): the row it was run from, the row that takes that row's identity
 /// when it has one (Delete Download turns a downloaded item's book row into the
 /// item's own), and the rows as they were, for the row after it or before it.
+///
+/// A command confirmed in a sheet (Move to Library…) changes the list while
+/// its sheet still covers it, and VoiceOver's focus can't be sent under a
+/// sheet. So such a request waits (`awaitsSheet`) until the sheet says it has
+/// closed (`afterSheetClosed(moved:)`): on that state, never on a delay.
 struct PhoneFeedFocusRequest: Equatable, Sendable {
     /// The row the command was run from.
     let row: PhoneRowID
@@ -13,12 +18,45 @@ struct PhoneFeedFocusRequest: Equatable, Sendable {
     let successor: PhoneRowID?
     /// The list's rows when the command was run.
     let oldRows: [PhoneRowID]
+    /// Whether the command is confirmed in a sheet that has yet to close, so focus can't be asked for yet.
+    var awaitsSheet = false
+
+    /// What a change of the list makes of a request.
+    enum Resolution: Equatable, Sendable {
+        /// Nothing yet: the row is still listed, or the command's sheet has yet to close.
+        case waiting
+        /// The row has gone and nothing covers the list, so the request is done: focus goes to this row, or stays
+        /// where VoiceOver has it when the list holds no row to take it.
+        case focus(PhoneRowID?)
+    }
+
+    /// What becomes of the request with the list's rows now `now`.
+    /// - While its sheet has yet to close it waits, whatever the list holds.
+    /// - A row still listed waits too: the command was cancelled, is still asked about, or changed only the row's words.
+    /// - A row that has gone gives focus to the row that took its identity, else the one after it, or before it.
+    func resolution(in now: [PhoneRowID]) -> Resolution {
+        guard !awaitsSheet, !now.contains(row) else { return .waiting }
+        let heir = successor.flatMap { now.contains($0) ? $0 : nil }
+        return .focus(heir ?? PhoneListFocus.fallback(forGone: row, oldRows: oldRows, newRows: now, otherwise: nil))
+    }
+
+    /// The request once its command's sheet has closed: free to follow the row when the sheet did its work (`moved`),
+    /// and nil, forgotten, when the sheet was cancelled, so that a later change of the list never moves focus for a
+    /// command that was not run. A request that waits for no sheet is returned as it is.
+    func afterSheetClosed(moved: Bool) -> PhoneFeedFocusRequest? {
+        guard awaitsSheet else { return self }
+        guard moved else { return nil }
+        var freed = self
+        freed.awaitsSheet = false
+        return freed
+    }
 
     /// The request for focus to follow `row` once the item command `command`, run from it for the item `itemID` of the
     /// feed `feedID`, has taken it away, with the list's rows as they are now, `rows`; nil for a command that leaves
     /// its row where it is.
     /// - Delete Download and Move to Library… (FR53, phase F4) turn a downloaded item's book row into the item's own,
-    ///   which says "Not Downloaded" or "In Library": focus goes to that row.
+    ///   which says "Not Downloaded" or "In Library": focus goes to that row. Move to Library… does it from a sheet,
+    ///   so its request waits for the sheet to close.
     /// - Delete Episode… takes the row out of the list: focus goes to the row after it, or before it.
     static func following(
         _ command: FeedItemCommand,
@@ -29,7 +67,12 @@ struct PhoneFeedFocusRequest: Equatable, Sendable {
     ) -> PhoneFeedFocusRequest? {
         switch command {
         case .deleteDownload, .moveToLibrary:
-            return PhoneFeedFocusRequest(row: row, successor: .feedItem(feedID: feedID, itemID: itemID), oldRows: rows)
+            return PhoneFeedFocusRequest(
+                row: row,
+                successor: .feedItem(feedID: feedID, itemID: itemID),
+                oldRows: rows,
+                awaitsSheet: command == .moveToLibrary
+            )
         case .deleteItem:
             return PhoneFeedFocusRequest(row: row, successor: nil, oldRows: rows)
         case .open, .download, .cancelDownload, .markPlayed, .markUnplayed, .showDescription, .showInFinder:

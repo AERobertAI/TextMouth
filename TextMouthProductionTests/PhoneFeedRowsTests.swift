@@ -440,27 +440,7 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertEqual(all.filter(PhoneFeedRows.offers), all.filter { $0 != .showInFinder })
     }
 
-    /// A command that takes its row away asks that focus follow it: Delete
-    /// Download and Move to Library… to the item's own row, which takes the
-    /// book row's place, Delete Episode… to a neighbor; any other command
-    /// leaves its row, and asks for nothing.
-    func testFocusFollowsARowACommandTakesAway() {
-        let feedID = UUID()
-        let book = PhoneRowID.book(UUID())
-        let rows = [PhoneRowID.book(UUID()), book]
-        /// The request `command` makes when run from the book's row.
-        func request(_ command: FeedItemCommand) -> PhoneFeedFocusRequest? {
-            PhoneFeedFocusRequest.following(command, feedID: feedID, itemID: "guid:ep-1", from: book, among: rows)
-        }
-        let itemRow = PhoneRowID.feedItem(feedID: feedID, itemID: "guid:ep-1")
-
-        XCTAssertEqual(request(.moveToLibrary), PhoneFeedFocusRequest(row: book, successor: itemRow, oldRows: rows))
-        XCTAssertEqual(request(.deleteDownload), PhoneFeedFocusRequest(row: book, successor: itemRow, oldRows: rows))
-        XCTAssertEqual(request(.deleteItem), PhoneFeedFocusRequest(row: book, successor: nil, oldRows: rows))
-        for command: FeedItemCommand in [.open, .download, .cancelDownload, .markPlayed, .markUnplayed, .showDescription, .showInFinder] {
-            XCTAssertNil(request(command), "\(command)")
-        }
-    }
+    // Where focus goes once a command has taken its row away is `PhoneFeedFocusTests`, which the iPhone's bundle runs too.
 
     // MARK: - Helpers
 

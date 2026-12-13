@@ -34,6 +34,12 @@ final class PhoneFeedsHub {
     /// Hears the engine's announcements, once `listen(to:)` has been called.
     private var eventSubscription: AnyCancellable?
 
+    /// Each closing of Move to Library…'s sheet (FR53, phase F4), once it has gone: true when it moved what it was
+    /// asked to, false when it was cancelled.
+    let moveToLibrarySheetClosings = PassthroughSubject<Bool, Never>()
+    /// Whether the Move to Library… sheet now open, or closing, did its work.
+    private var moveToLibrarySheetDidMove = false
+
     /// A hub whose presenter says what it does through the phone's announcer.
     init(presenter: LibraryFeedsPresenter = LibraryFeedsPresenter()) {
         self.presenter = presenter
@@ -134,6 +140,28 @@ final class PhoneFeedsHub {
             opening.insert(PhoneFeedAnnouncements.ItemKey(feedID: feedID, itemID: itemID))
         }
         presenter.perform(action, in: context(in: library))
+    }
+
+    // MARK: - Move to Library…'s Sheet
+
+    /// Whether Move to Library…'s sheet is open, or was opened by the command just run: a row whose command opened none
+    /// (nothing of it was left to move, which the runner says) has no sheet to wait for.
+    var isMovingToLibrary: Bool {
+        presenter.moveToLibrary != nil
+    }
+
+    /// Notes that Move to Library…'s sheet did its work, as it starts to close.
+    func moveToLibrarySheetMoved() {
+        moveToLibrarySheetDidMove = true
+    }
+
+    /// Tells every Library screen that Move to Library…'s sheet has closed, and whether it moved anything, once: the
+    /// screen whose row asked for it then sends VoiceOver's focus after the row (`PhoneFeedFocusRequest`). The root
+    /// calls this from the sheet's `onDismiss`, which is the state the focus waits on.
+    func moveToLibrarySheetClosed() {
+        let moved = moveToLibrarySheetDidMove
+        moveToLibrarySheetDidMove = false
+        moveToLibrarySheetClosings.send(moved)
     }
 
     // MARK: - Every Feed

@@ -74,10 +74,16 @@ struct PhoneFeedPresentations: ViewModifier {
                 }
             }
             // Move to Library… (FR53, phase F4): the phone's folder sheet over the Mac's request, which says what the move did
-            // once it has closed. The feed's folder then lists the item "In Library", and focus follows it there.
-            .sheet(item: $presenter.moveToLibrary) { request in
-                PhoneFolderSheet(library: library, movingToLibrary: request) { _ in }
-            }
+            // once it has closed. The feed's folder then lists the item "In Library", and focus follows it there: only once
+            // the sheet has gone (`onDismiss`), since focus can't be sent to a row a sheet still covers. The hub tells the
+            // Library screen whose row asked, with whether anything moved.
+            .sheet(item: $presenter.moveToLibrary, onDismiss: {
+                PhoneFeedsHub.shared.moveToLibrarySheetClosed()
+            }, content: { request in
+                PhoneFolderSheet(library: library, movingToLibrary: request) { _ in
+                    PhoneFeedsHub.shared.moveToLibrarySheetMoved()
+                }
+            })
     }
 
     // MARK: - Alerts
