@@ -638,11 +638,11 @@ final class PhoneReaderModelTests: XCTestCase {
                 self?.delays.append(delay)
                 work()
             },
-            noteEngaged: { [weak self] in self?.engagements += 1 },
-            // VoiceOver counts as on, the speaker's start: a summary is said
-            // through this, and the app's own voice is never reached.
-            infoSpeaker: PhoneSpeakInfo(say: { [weak self] in self?.infoSaid.append($0) })
+            noteEngaged: { [weak self] in self?.engagements += 1 }
         )
+        // VoiceOver counts as on, a speaker's start: a summary is said
+        // through this, and the app's own voice is never reached.
+        model.infoSpeaker = PhoneSpeakInfo(say: { [weak self] in self?.infoSaid.append($0) })
         return (model, reader)
     }
 

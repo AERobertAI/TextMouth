@@ -319,16 +319,8 @@ struct PhoneReaderView: View {
                     Task { @MainActor in await Self.perform(command, in: reader, model: model) }
                 }
             }
-            items += PhoneSpeakInfo.details.map { detail in
-                UIAction(title: PhoneSpeakInfo.title(of: detail)) { _ in
-                    // On the next turn, once the menu has begun to close; the
-                    // words then wait behind VoiceOver's reading of Book
-                    // Actions, where its focus returns.
-                    Task { @MainActor in _ = model.speakInfo(detail) }
-                }
-            }
         }
-        return items
+        return items + speakInfoMenuItems()
     }
 
     /// Does `command`, a command of the Book Actions menu that opens no sheet
@@ -364,6 +356,21 @@ struct PhoneReaderView: View {
         case .reloadFromWeb:
             // As the Mac's Book menu runs it: said as it begins, and what came of it (FR69).
             await library.reloadFromWebSayingOutcome(bookID: book.id)
+        }
+    }
+
+    /// Speak Info and Speak Full Info as the Book Actions menu's last two
+    /// items (FR86), in the Mac's order: each says the book's information
+    /// (`PhoneReaderModel.speakInfo(_:now:)`) and opens nothing.
+    private func speakInfoMenuItems() -> [UIMenuElement] {
+        let model = model
+        return PhoneSpeakInfo.details.map { detail in
+            UIAction(title: PhoneSpeakInfo.title(of: detail)) { _ in
+                // On the next turn, once the menu has begun to close; the
+                // words then wait behind VoiceOver's reading of Book
+                // Actions, where its focus returns.
+                Task { @MainActor in _ = model.speakInfo(detail) }
+            }
         }
     }
 

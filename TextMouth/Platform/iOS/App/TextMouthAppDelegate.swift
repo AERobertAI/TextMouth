@@ -77,14 +77,14 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     /// - the import copier (Slice 3), which takes the files other apps hand
     ///   over, so a file sent at a cold launch is copied under its scope
     ///   rather than imported directly;
+    /// - Speak Info's speaker (FR86), with whether VoiceOver runs, which
+    ///   decides how a summary is said, and the audio session's answer;
     /// - the sync's moments (FR43): each activation, and the move to the background;
     /// - the reader's model (Slice 4), so the AirPods' and the lock screen's
     ///   skips take the phone's one move path before the reader's screen has
     ///   ever been shown;
     /// - the audio editor's hub (FR53), with the session's readers, the audio
-    ///   session, and the life cycle's holds;
-    /// - Speak Info's speaker (FR86), with whether VoiceOver runs, which
-    ///   decides how a summary is said, and the audio session's answer.
+    ///   session, and the life cycle's holds.
     private func joinTheSlices(on model: PhoneAppModel) {
         PhoneBackgroundWork.deactivateAudioIfIdle = {
             PhoneAudioSession.shared.deactivateIfIdle()
@@ -93,13 +93,13 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
             PlaybackMemoryGuard.mayRenderAhead()
         }
         PhoneBackgroundWork.install(on: model)
+        PhoneSpeakInfo.shared.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
+        PhoneSpeakInfo.shared.audioMayStart = { PhoneAudioSession.shared.audioMayStart() }
         PhoneImportCopier.shared.install()
         // A launch with no screen (a remote Play) has no foreground yet: its first opening is a moment of its own.
         PhoneSyncLifeCycle.install(on: model.lifeCycle, launchedInBackground: UIApplication.shared.applicationState == .background)
         _ = PhoneReaderModel.attached(to: model.session)
         PhoneAudioEditorWiring.install(on: model)
-        PhoneSpeakInfo.shared.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
-        PhoneSpeakInfo.shared.audioMayStart = { PhoneAudioSession.shared.audioMayStart() }
     }
 
     /// Names `TextMouthSceneDelegate` for every scene, in code. The iOS

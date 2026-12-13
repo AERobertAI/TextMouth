@@ -52,8 +52,6 @@ final class PhoneReaderModel {
     /// Tells the session the book has been engaged, at its first move, so a
     /// mistaken double-tap on a row leaves New and Unopened as they were.
     private let noteEngaged: @MainActor () -> Void
-    /// Says the book's information for Speak Info and Speak Full Info (FR86).
-    private let infoSpeaker: PhoneSpeakInfo
 
     // MARK: - What It Holds
 
@@ -86,8 +84,6 @@ final class PhoneReaderModel {
     ///   - schedule: Waits; by default as `PhoneAnnouncer` does.
     ///   - noteEngaged: Tells the session of a first move on the screen's
     ///     book.
-    ///   - infoSpeaker: Says the book's information; by default the app's
-    ///     one speaker, which the Library's rows speak through too.
     init(
         currentReader: @escaping @MainActor () -> ReaderViewModel?,
         readers: AnyPublisher<ReaderViewModel?, Never>,
@@ -97,10 +93,8 @@ final class PhoneReaderModel {
         collect: @escaping Collector = { body in VoiceOverAnnouncer.collectingAnnouncements(during: body) },
         post: @escaping @MainActor (VoiceOverAnnouncement) -> Void = PhoneReaderModel.postThroughAnnouncer,
         schedule: @escaping Scheduler = { delay, work in PhoneAnnouncer.schedule(delay, work) },
-        noteEngaged: @escaping @MainActor () -> Void = {},
-        infoSpeaker: PhoneSpeakInfo? = nil
+        noteEngaged: @escaping @MainActor () -> Void = {}
     ) {
-        self.infoSpeaker = infoSpeaker ?? .shared
         self.currentReader = currentReader
         self.playOrPause = playOrPause
         self.play = play
@@ -534,6 +528,11 @@ final class PhoneReaderModel {
     func copyReadingPosition() {
         answer { $0.copyReadingPosition() }
     }
+
+    /// What says the book's information for Speak Info and Speak Full Info
+    /// (FR86): the app's one speaker, which the Library's rows speak through
+    /// too, unless a test listens in with its own.
+    var infoSpeaker: PhoneSpeakInfo = .shared
 
     /// Says the screen's book's information, in the words the Library says
     /// for the book's row: the brief summary for Speak Info, the full one

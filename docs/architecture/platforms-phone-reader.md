@@ -4,6 +4,25 @@
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 The rest of the iPhone interface is in [The iPhone interface: announcements, text, sheets, and search](platforms-phone-interface.md); what VoiceOver reads here is in [The reader on the iPhone](../user/reader-on-iphone.md).
 
+## Speak Info and Speak Full Info on the iPhone
+<!-- id: phone-speak-info; keys: FR86, PhoneSpeakInfo, LibraryInfoSpeaker, offeredCommands, spokenInfo, infoSubject, VoiceOver off, audioMayStart; src: TextMouth/Phone/PhoneSpeakInfo.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/ViewModels/ReaderViewModel+SpeakInfo.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouthProductionTests/PhoneSpeakInfoTests.swift, TextMouthProductionTests/PhoneSpeakInfoVoiceTests.swift, TextMouthiOSUITests/SpeakInfoUITests.swift -->
+
+`PhoneSpeakInfo` says the Mac's summaries (`LibraryInfoWording`) on the iPhone; it writes no sentence of its own.
+
+- **The facts** are the Mac's.
+  - A Library row's come from `PhoneSpeakInfo.subject(of:detail:in:wordsPerMinute:defaultAudioSpeed:now:)`, which finds the row's book, folder, or feed in the library at the press and hands it to the Mac's `LibraryInfoSubject` initializer.
+    A feed item's row is worded from its own label and hint, which are what the Mac's `FeedItemInfoFacts` takes from its row.
+  - The reader's come from `ReaderViewModel.infoSubject(_:now:)`, which the Mac's `speakInfo(_:now:)` words too.
+  - `onPhone(_:)` clears `isKeptOnThisMac` and `isOpenInWindow`, whose sentences name what only the Mac has.
+- **The offers.**
+  `PhoneRowValue.offeredCommands` is a row's own `commands` and then `PhoneLibraryOffer.speakInfoCommands`, so `bookCommands` and `folderCommands` stay as they were.
+  `PhoneLibraryView.performing(on:_:)` takes the two commands before a row's own performer sees them.
+- **How it is said** depends on `voiceOverRuns`, which the app delegate sets to `UIAccessibility.isVoiceOverRunning` at launch.
+  - On: one `PhoneAnnouncer.say`, at low priority, so it waits behind VoiceOver's reading of the Book Actions button as its menu closes.
+  - Off: `LibraryInfoSpeaker.press`, the Mac Library's speaker, after `audioMayStart` (`PhoneAudioSession.audioMayStart()`) agrees; a press that stops a summary asks nothing.
+  - Until the app delegate sets it, `voiceOverRuns` answers true, so a test host that never sets it announces, which it records, and can't speak aloud.
+- `PhoneSpeakInfo.shared` serves the Library and the reader, so a summary asked for in one replaces a summary the other is speaking.
+
 ## Book Actions, the timer control, and the skips
 <!-- id: phone-book-actions-timer; keys: FR54, FR55, Book Actions, Sleep Timer, Reset Timer, skips, focusTarget, playRow; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneControlDescription.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSleepTimerWatcher.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneControl.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/App/MagicTapWindow.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
 
@@ -43,22 +62,3 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
   - At any other time it is `togglePlayPauseFromAnywhere()`: it pauses what is audible, or plays the book on screen or the book in reach.
   - Only the gesture asks, since it is made wherever VoiceOver is; the remote commands, the lock screen, and the Library's Play button play as before.
 - Go To's value is the page at the place and the time there (`goToValue`: "Page 112 of 300, 1:02:03"), read when VoiceOver asks and never announced as it changes.
-
-## Speak Info and Speak Full Info on the iPhone
-<!-- id: phone-speak-info; keys: FR86, PhoneSpeakInfo, LibraryInfoSpeaker, offeredCommands, spokenInfo, infoSubject, VoiceOver off, audioMayStart; src: TextMouth/Phone/PhoneSpeakInfo.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/ViewModels/ReaderViewModel+SpeakInfo.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/App/TextMouthAppDelegate.swift, TextMouthProductionTests/PhoneSpeakInfoTests.swift, TextMouthProductionTests/PhoneSpeakInfoVoiceTests.swift, TextMouthiOSUITests/SpeakInfoUITests.swift -->
-
-`PhoneSpeakInfo` says the Mac's summaries (`LibraryInfoWording`) on the iPhone; it writes no sentence of its own.
-
-- **The facts** are the Mac's.
-  - A Library row's come from `PhoneSpeakInfo.subject(of:detail:in:wordsPerMinute:defaultAudioSpeed:now:)`, which finds the row's book, folder, or feed in the library at the press and hands it to the Mac's `LibraryInfoSubject` initializer.
-    A feed item's row is worded from its own label and hint, which are what the Mac's `FeedItemInfoFacts` takes from its row.
-  - The reader's come from `ReaderViewModel.infoSubject(_:now:)`, which the Mac's `speakInfo(_:now:)` words too.
-  - `onPhone(_:)` clears `isKeptOnThisMac` and `isOpenInWindow`, whose sentences name what only the Mac has.
-- **The offers.**
-  `PhoneRowValue.offeredCommands` is a row's own `commands` and then `PhoneLibraryOffer.speakInfoCommands`, so `bookCommands` and `folderCommands` stay as they were.
-  `PhoneLibraryView.performing(on:_:)` takes the two commands before a row's own performer sees them.
-- **How it is said** depends on `voiceOverRuns`, which the app delegate sets to `UIAccessibility.isVoiceOverRunning` at launch.
-  - On: one `PhoneAnnouncer.say`, at low priority, so it waits behind VoiceOver's reading of the Book Actions button as its menu closes.
-  - Off: `LibraryInfoSpeaker.press`, the Mac Library's speaker, after `audioMayStart` (`PhoneAudioSession.audioMayStart()`) agrees; a press that stops a summary asks nothing.
-  - Until the app delegate sets it, `voiceOverRuns` answers true, so a test host that never sets it announces, which it records, and can't speak aloud.
-- `PhoneSpeakInfo.shared` serves the Library and the reader, so a summary asked for in one replaces a summary the other is speaking.
