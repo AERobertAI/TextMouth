@@ -146,6 +146,8 @@ Audiobook playback, and its failures.
   DAISYAudioConverter (Parsers/DAISYParser+Audio.swift) gathers every clip a heading plays, up to the next heading and across files, when the book is imported, and the content index records and validates every clip.
   The service's setFileAfterCurrent(_:) names the file that plays after the loaded one, so that at the loaded file's end the player rolls straight on into it rather than starting a new player.
   The name is forgotten on any load, clip end, stop, or failure, and never queued during a clip chain.
+  A file named with under 0.1 s of real time left in the loaded file is not queued, and one queued before that file's length was known is taken off (`AudioFollowingFilePolicy`, B67): the next chapter's own load then plays it on a new player.
+  AVFoundation's queue lost a file inserted 7 ms before an item's end, a race Apple documents nothing for; the 0.1 s is a guess, and the policy's comment has the measurements.
   The reader names the next chapter's file as each chapter's audio starts, and again as this reader's sleep timer is set or cancelled (nameFileAfterCurrentChapter()), in a multi-file audiobook only, whose chapters are whole files, and only while its own chapter's file plays.
   It names none where playback may have to stop or wait at the chapter's end (fileAfterCurrentChapter):
   - at the last chapter,
