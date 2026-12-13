@@ -191,12 +191,16 @@ final class TranscriptionJobCenter: ObservableObject {
     private var cancelledWords: String?
     /// When the transcription's progress was last shown.
     private var progressShownAt: ContinuousClock.Instant?
+    /// The shortest time between two showings of the progress: `progressInterval`, unless a test has every report
+    /// shown (`.zero`).
+    private let progressGap: Duration
 
     /// A center transcribing with `service`, saving with `install`,
-    /// recording transcribed books in `transcribedBooks`, and ending a
-    /// replaced transcript's Edit Text session with `pauseTextEdit`, and
-    /// beginning it again with `resumeTextEdit` if the install fails: the
-    /// app's own unless a test passes others.
+    /// recording transcribed books in `transcribedBooks`, ending a
+    /// replaced transcript's Edit Text session with `pauseTextEdit`,
+    /// beginning it again with `resumeTextEdit` if the install fails, and
+    /// showing the progress at most once every `progressGap`: the app's own
+    /// unless a test passes others.
     init(
         service: TranscriptionService = .shared,
         install: @escaping @Sendable (Transcript, Book) throws -> TranscriptInstallation = {
@@ -204,13 +208,15 @@ final class TranscriptionJobCenter: ObservableObject {
         },
         transcribedBooks: TranscribedBooks = .shared,
         pauseTextEdit: @escaping @MainActor (Book) async -> Bool = { await BookTextEditor.shared.pauseEditing(of: $0) },
-        resumeTextEdit: @escaping @MainActor (Book) async -> Void = { await BookTextEditor.shared.resumeEditing(of: $0) }
+        resumeTextEdit: @escaping @MainActor (Book) async -> Void = { await BookTextEditor.shared.resumeEditing(of: $0) },
+        progressGap: Duration = TranscriptionJobCenter.progressInterval
     ) {
         self.service = service
         self.install = install
         self.transcribedBooks = transcribedBooks
         self.pauseTextEdit = pauseTextEdit
         self.resumeTextEdit = resumeTextEdit
+        self.progressGap = progressGap
     }
 
     /// Starts transcribing `book` in `language`, a locale identifier the
@@ -321,7 +327,7 @@ final class TranscriptionJobCenter: ObservableObject {
             )
         }
         let now = ContinuousClock.now
-        let isDue = progressShownAt.map { now - $0 >= Self.progressInterval } ?? true
+        let isDue = progressShownAt.map { now - $0 >= progressGap } ?? true
         let changesFile = job.progress?.fileIndex != progress.fileIndex
         guard isDue || changesFile || progress.fractionDone >= 1 else { return }
         progressShownAt = now

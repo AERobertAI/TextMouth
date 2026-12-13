@@ -151,7 +151,11 @@ extension XCTestCase {
     /// unless given, never the app's, and ends a replaced transcript's Edit
     /// Text session with `pauseTextEdit` (which pauses none unless given)
     /// and begins it again with `resumeTextEdit` if the install fails
-    /// (`install` replaces the center's, which saves into the book).
+    /// (`install` replaces the center's, which saves into the book). It shows
+    /// the progress at most once every `progressGap`, the app's quarter of a
+    /// second unless given: a test whose transcription waits at a gate needs
+    /// `.zero` to see its first sentence's progress, which comes within that
+    /// quarter of a second of the file's start.
     @MainActor
     func makeScriptedCenter(
         script: [String: [TranscriptSentence]],
@@ -161,7 +165,8 @@ extension XCTestCase {
         transcribedBooks: TranscribedBooks = TranscribedBooks(),
         install: (@Sendable (Transcript, Book) throws -> TranscriptInstallation)? = nil,
         pauseTextEdit: @escaping @MainActor (Book) async -> Bool = { _ in false },
-        resumeTextEdit: @escaping @MainActor (Book) async -> Void = { _ in }
+        resumeTextEdit: @escaping @MainActor (Book) async -> Void = { _ in },
+        progressGap: Duration = TranscriptionJobCenter.progressInterval
     ) -> TranscriptionJobCenter {
         TranscriptionJobCenter(
             service: TranscriptionService(
@@ -171,7 +176,8 @@ extension XCTestCase {
             install: install ?? { try TranscriptStore.install($0, for: $1) },
             transcribedBooks: transcribedBooks,
             pauseTextEdit: pauseTextEdit,
-            resumeTextEdit: resumeTextEdit
+            resumeTextEdit: resumeTextEdit,
+            progressGap: progressGap
         )
     }
 

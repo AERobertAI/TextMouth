@@ -527,7 +527,8 @@ struct ScriptedTranscriptionEngine: TranscriptionEngine {
             }
             try Task.checkCancellation()
             progress(Transcript.seconds(sentence.endMilliseconds))
-            // The first sentence is reported, so the transcription is seen to move, and then it waits for the test.
+            // The first sentence is reported, so a center that shows every report is seen to move, and then it waits
+            // for the test.
             if index == 0, let gate {
                 try await gate.wait(limit: TranscriptionGate.limit)
             }
@@ -537,7 +538,8 @@ struct ScriptedTranscriptionEngine: TranscriptionEngine {
 }
 
 /// A gate the test opens (`ScriptedTranscriptionEngine.gate`): a transcription waiting at it stays under way, with its
-/// first progress shown, until `open()`, or until it is cancelled, which ends the wait at once, as the system's
+/// first sentence's progress reported (a center shows it only with no gap between showings: `makeScriptedCenter`'s
+/// `progressGap`), until `open()`, or until it is cancelled, which ends the wait at once, as the system's
 /// recognizer stops when its task is cancelled. Under the user's rule a test that passes only on a retry is a bug, so a
 /// test that needs a transcription still running when it cancels waits on this, never on the recognizer being slow
 /// enough. The wait gives up after `limit`, failing the transcription, so a test that never opens it ends rather than

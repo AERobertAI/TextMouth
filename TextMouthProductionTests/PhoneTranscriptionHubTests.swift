@@ -48,7 +48,9 @@ final class PhoneTranscriptionHubTests: XCTestCase {
 
     /// A scene whose recognizer follows `script`, stopping after each file's first sentence until the test opens `gate`
     /// when one is given (a transcription the test cancels never needs it opened), and whose speech models are
-    /// `statuses` (US English installed unless given), downloaded by `installer` (a scripted one unless given).
+    /// `statuses` (US English installed unless given), downloaded by `installer` (a scripted one unless given). Its
+    /// center shows every report of progress, so the first sentence's shows while the gate holds the rest: the app's
+    /// quarter-second gap would drop it, since it comes right after the file's start (train 1212-2111).
     private func makeScene(
         _ label: String,
         script: [String: [TranscriptSentence]] = TranscriptionUIScripts.twoTracks,
@@ -58,7 +60,7 @@ final class PhoneTranscriptionHubTests: XCTestCase {
     ) throws -> Scene {
         let world = try makeIntegrationWorld(label)
         let transcribedBooks = TranscribedBooks()
-        let center = makeScriptedCenter(script: script, gate: gate, transcribedBooks: transcribedBooks)
+        let center = makeScriptedCenter(script: script, gate: gate, transcribedBooks: transcribedBooks, progressGap: .zero)
         // The Mac's test host says quarters; the iPhone's wiring turns them off, which the last test checks.
         let presenter = TranscriptionPresenter(services: {
             var services = self.makeSheetServices(statuses: statuses, installer: installer, center: center, transcribedBooks: transcribedBooks)
