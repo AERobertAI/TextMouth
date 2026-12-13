@@ -17,11 +17,14 @@ import TextMouthBase
 ///
 /// What differs is what a phone needs:
 /// - **A refused save.** The Mac leaves the refused text in content.md for
-///   the person to mend in their editor, with a copy kept beside it. The
-///   iPhone's editor still holds the text, so the same is true while it is
-///   open; as it closes without a save taken, content.md is put back to the
-///   text TextMouth last took, so the book never stays held by text nobody
-///   can reach. The copy kept beside content.md stays.
+///   the person to mend in their editor, with a copy kept beside it. On the
+///   iPhone the editor holds that text, and keeps it as a draft
+///   (`PhoneFileEditorDrafts`), so content.md has no need of it: it is put
+///   back to the text TextMouth last took at once, before Save answers
+///   (`putBackRefusedSave(of:)`). iOS may end the app at any moment in the
+///   background, and a refused text left in content.md until the editor
+///   closed would then stay there, the book held by text nobody can reach
+///   and its earlier text gone. The copy kept beside content.md stays.
 /// - **A session that ended under the editor,** because a transcription or
 ///   a re-read rewrote the text: the next Save begins one again from the
 ///   text as it is then, as the Mac's `resumeEditing(of:)` does.
@@ -45,7 +48,7 @@ final class PhoneBookTextEditing {
         /// the library.
         let title: String
         /// content.md as TextMouth last took or wrote it, which a refused
-        /// save still in content.md is put back to as the editor closes.
+        /// save is put back to.
         var takenBytes: Data
         /// The digest of a save not taken that content.md may still hold;
         /// nil while it holds what TextMouth took or wrote.
@@ -240,6 +243,11 @@ final class PhoneBookTextEditing {
             // content.md holds what TextMouth last took: there was nothing to take.
             return .saved(announcement: nil)
         case .refused(let refusal, _, let keptCopy)?:
+            // The editor keeps the refused text; content.md gets back the text last taken before this answers.
+            if await putBackRefusedSave(of: bookID) {
+                // The session finds the text it last took, and no longer holds a refusal against a rebuild.
+                _ = await results.check(bookID, on: sessions.queue) { sessions.scheduleCheck(of: book) }
+            }
             return .refused(BookTextEditWording.notTaken(refusal, bookTitle: book.title, keptCopy: keptCopy))
         case .inCloud?:
             return .refused(BookTextEditWording.cannotBegin(.inCloud, bookTitle: book.title))
@@ -262,19 +270,44 @@ final class PhoneBookTextEditing {
 
     // MARK: Closing
 
-    /// The editor on the book `bookID` has closed: a refused save still in
-    /// content.md is put back to the text TextMouth last took, and the
-    /// book's session ends, with its copy of the text. Nothing for a book
-    /// not open in the editor.
+    /// The editor on the book `bookID` has closed: a refused save that
+    /// could not be put back when it was refused is tried once more, and
+    /// the book's session ends, with its copy of the text. Nothing for a
+    /// book not open in the editor.
     private func close(_ bookID: UUID) async {
+        guard edits[bookID] != nil else { return }
+        await putBackRefusedSave(of: bookID)
         guard let edit = edits.removeValue(forKey: bookID) else { return }
         results.forget(bookID)
+        edit.sessions.end(bookID)
+    }
+
+    /// Puts content.md of the book `bookID` back to the text TextMouth last
+    /// took when a check found it holding a save that was refused
+    /// (`OpenEdit.refusedDigest`), off the main thread, and forgets the
+    /// refusal once content.md no longer holds it. Nothing without one.
+    /// - Returns: Whether content.md was written.
+    @discardableResult
+    private func putBackRefusedSave(of bookID: UUID) async -> Bool {
+        guard let edit = edits[bookID], let refused = edit.refusedDigest, let book = edit.library?.bookByID(bookID) else { return false }
+        let taken = edit.takenBytes
         let sessions = edit.sessions
-        if let refused = edit.refusedDigest, let book = edit.library?.bookByID(bookID) {
-            let taken = edit.takenBytes
-            await OffMainWork.run { Self.putBack(taken, over: refused, of: book, sessions: sessions) }
+        let outcome = await OffMainWork.run { Self.putBack(taken, over: refused, of: book, sessions: sessions) }
+        // Still the same refusal: a later check may have found another meanwhile.
+        if outcome != .failed, edits[bookID]?.refusedDigest == refused {
+            edits[bookID]?.refusedDigest = nil
         }
-        sessions.end(bookID)
+        return outcome == .written
+    }
+
+    /// What putting a refused save back came to.
+    private enum PutBack {
+        /// content.md holds the text last taken again.
+        case written
+        /// content.md no longer held the refused save, so it was left alone.
+        case notHeld
+        /// The write failed, and content.md still holds the refused save.
+        case failed
     }
 
     /// Writes `taken`, the text TextMouth last took, as `book`'s content.md
@@ -283,16 +316,18 @@ final class PhoneBookTextEditing {
     /// there since is never written over. A write that fails is logged, by
     /// the book's title alone, and leaves content.md as the Mac would: the
     /// refused text, with its copy beside it.
-    private nonisolated static func putBack(_ taken: Data, over refused: String, of book: Book, sessions: BookTextEditSessions) {
+    private nonisolated static func putBack(_ taken: Data, over refused: String, of book: Book, sessions: BookTextEditSessions) -> PutBack {
         sessions.boundary.perform(.contentAnalysis) { _ in
             let url = MarkdownCacheService.cacheURL(for: sessions.boundary.rebasedToCurrent(book))
             guard let held = try? sessions.access.read(url, { try Data(contentsOf: url) }),
-                  sessions.access.hasher.digestOfData(held) == refused else { return }
+                  sessions.access.hasher.digestOfData(held) == refused else { return .notHeld }
             do {
                 try taken.write(to: url, options: .atomic)
+                return .written
             } catch {
                 // The tag of an edit that could not be read or committed, as a check logs it.
                 DiagnosticLog.event(.storage, "TEXT_EDIT_FAILED: \(book.title): its earlier text could not be put back: \(error.localizedDescription)") // l10n: no (debug log text)
+                return .failed
             }
         }
     }
@@ -302,8 +337,8 @@ final class PhoneBookTextEditing {
     /// Acts on what a check of the book `bookID` found, or what a rebuild
     /// of its text did, and records it for the save that waits on it: an
     /// edit taken is given to the library, which refreshes the book's row
-    /// and its open readers; an edit refused is remembered, to be put back
-    /// as the editor closes; text a rebuild replaced is said, with where the
+    /// and its open readers; an edit refused is remembered, for the save
+    /// that waits to put back; text a rebuild replaced is said, with where the
     /// text it replaced was kept; a book gone from the library ends its
     /// session. The editor's own screen says what a save came to.
     func handle(_ found: BookTextEditCheck, for bookID: UUID) {

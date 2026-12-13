@@ -7,8 +7,9 @@ import XCTest
 /// the Mac's own session takes it, so the book's record, its library row,
 /// and its open reader follow as after an edit on the Mac, with the place
 /// kept. A refused save keeps the book's text, says why in the Mac's words,
-/// and is put back as the editor closes. A book replaced or removed under
-/// the editor says so at Save, and a session a rewrite ended begins again.
+/// and is put back at once, with the editor still open. A book replaced or
+/// removed under the editor says so at Save, and a session a rewrite ended
+/// begins again.
 ///
 /// The editing is shared code, so these run in the Mac's test host. Books
 /// live in a library folder of the test's own, the sessions are the test's
@@ -148,7 +149,9 @@ final class PhoneBookTextEditingTests: XCTestCase {
             return XCTFail("a text with no chapter was taken: \(refused)")
         }
         XCTAssertTrue(words.hasPrefix(BookTextEditWording.refused(.noChapters, bookTitle: book.title)), words)
-        XCTAssertEqual(try contentMarkdown(of: book), "   \n", "the refused text is the person's until the editor closes")
+        // The editor holds the refused text; content.md has the text last taken again before Save answers, so iOS
+        // ending the app with the editor open leaves the book its text.
+        XCTAssertEqual(try contentMarkdown(of: book), before, "a refused text was left in content.md while the editor is open")
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).state.textCacheFingerprint, fingerprintBefore, "the record took a refused edit")
         XCTAssertTrue(fixture.sessions.isEditing(book.id), "the session ended with a refusal")
 

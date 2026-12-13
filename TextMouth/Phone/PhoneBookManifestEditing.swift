@@ -14,10 +14,13 @@ import TextMouthParsers
 /// one with a problem changes nothing, and the problem is said in the
 /// import's words.
 ///
-/// A refused manifest stays in the book's folder while the editor is open,
-/// as it does on the Mac while the person mends it; as the editor closes
-/// without a save taken, the manifest TextMouth last took is put back, so
-/// the book never keeps a manifest nobody can reach to mend.
+/// A refused manifest stays in the book's folder on the Mac while the
+/// person mends it in their editor. The iPhone's editor holds the refused
+/// text, and keeps it as a draft (`PhoneFileEditorDrafts`), so the manifest
+/// TextMouth last took is put back at once, before Save answers
+/// (`putBackRefusedSave(of:)`): iOS may end the app at any moment in the
+/// background, and the book must never keep a manifest nobody can reach to
+/// mend.
 ///
 /// This type also acts on what a look at a manifest found outside any
 /// editor (FR18, `handle(_:for:in:)`): an edit that came from another
@@ -46,8 +49,7 @@ final class PhoneBookManifestEditing {
         /// The library the book belongs to.
         weak var library: LibraryViewModel?
         /// The manifest as TextMouth last took or wrote it, which a refused
-        /// save still in the book's folder is put back to as the editor
-        /// closes.
+        /// save is put back to.
         var takenBytes: Data
         /// The digest of a save not taken that the manifest may still hold;
         /// nil while it holds what TextMouth took or wrote.
@@ -231,6 +233,8 @@ final class PhoneBookManifestEditing {
             // The manifest holds what TextMouth last took: there was nothing to take.
             return .saved(announcement: nil)
         case .refused(let problem, _)?:
+            // The editor keeps the refused text; the book's folder gets back the manifest last taken before this answers.
+            await putBackRefusedSave(of: bookID)
             return .refused(BookManifestEditWording.notTaken(problem: problem, bookTitle: book.title))
         case .inCloud?:
             return .refused(BookManifestEditWording.inCloud(bookTitle: book.title))
@@ -271,25 +275,41 @@ final class PhoneBookManifestEditing {
     // MARK: Closing
 
     /// The editor on the manifest of the book `bookID` has closed: a refused
-    /// save still in the book's folder is put back to the manifest TextMouth
-    /// last took, and the book's session ends. Nothing for a book not open
-    /// in the editor.
+    /// save that could not be put back when it was refused is tried once
+    /// more, and the book's session ends. Nothing for a book not open in
+    /// the editor.
     private func close(_ bookID: UUID) async {
-        guard let edit = edits.removeValue(forKey: bookID) else { return }
+        guard edits[bookID] != nil else { return }
+        await putBackRefusedSave(of: bookID)
+        guard edits.removeValue(forKey: bookID) != nil else { return }
         results.forget(bookID)
+        sessions.end(bookID)
+    }
+
+    /// Puts the manifest of the book `bookID` back to the one TextMouth last
+    /// took when a check found it holding a save that was refused
+    /// (`OpenEdit.refusedDigest`), off the main thread, as a write of
+    /// TextMouth's own, which the book's session starts from; and forgets
+    /// the refusal unless the write failed, which is logged by the book's
+    /// title alone. Nothing without one.
+    private func putBackRefusedSave(of bookID: UUID) async {
+        guard let edit = edits[bookID], let refused = edit.refusedDigest, let book = edit.library?.bookByID(bookID) else { return }
+        let taken = edit.takenBytes
         let sessions = self.sessions
-        if let refused = edit.refusedDigest, let book = edit.library?.bookByID(bookID) {
-            let taken = edit.takenBytes
-            await OffMainWork.run {
-                do {
-                    try Self.write(taken, asManifestOf: book, sessions: sessions, notingIt: true, onlyOver: refused)
-                } catch {
-                    // The tag of every manifest write that fails, by the book's title alone.
-                    DiagnosticLog.event(.storage, "MANIFEST_NOT_WRITTEN: \(book.title): \(error.localizedDescription)")
-                }
+        let isSettled = await OffMainWork.run {
+            do {
+                try Self.write(taken, asManifestOf: book, sessions: sessions, notingIt: true, onlyOver: refused)
+                return true
+            } catch {
+                // The tag of every manifest write that fails.
+                DiagnosticLog.event(.storage, "MANIFEST_NOT_WRITTEN: \(book.title): \(error.localizedDescription)")
+                return false
             }
         }
-        sessions.end(bookID)
+        // Still the same refusal: a later check may have found another meanwhile.
+        if isSettled, edits[bookID]?.refusedDigest == refused {
+            edits[bookID]?.refusedDigest = nil
+        }
     }
 
     /// Ends the session of the book `bookID`, as Replace Existing does for

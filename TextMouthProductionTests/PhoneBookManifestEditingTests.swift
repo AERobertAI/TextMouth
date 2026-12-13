@@ -7,8 +7,8 @@ import XCTest
 /// manifest.json and the Mac's own session takes it, so the book is
 /// rearranged with its places on their tracks, as after an edit on the Mac.
 /// A manifest with a problem changes nothing, says the problem in the
-/// import's words, and is put back as the editor closes. A manifest edited
-/// outside the editor is taken and said, as on the Mac (FR18).
+/// import's words, and is put back at once. A manifest edited outside the
+/// editor is taken and said, as on the Mac (FR18), once TextMouth is active.
 ///
 /// The editing is shared code, so these run in the Mac's test host. Books
 /// are silent tracks in a library folder of the test's own; nothing plays.
@@ -112,9 +112,10 @@ final class PhoneBookManifestEditingTests: XCTestCase {
     // MARK: - A Save Refused
 
     /// A manifest with a problem is refused in the import's words and
-    /// changes nothing; the editor closed over it puts the manifest back as
-    /// TextMouth last took it.
-    func testARefusedSaveSaysTheImportsWordsAndIsPutBackAsTheEditorCloses() async throws {
+    /// changes nothing; the manifest TextMouth last took is in the book's
+    /// folder again before Save answers, with the editor still open, so iOS
+    /// ending the app then leaves the book a manifest it can read.
+    func testARefusedSaveSaysTheImportsWordsAndIsPutBackAtOnce() async throws {
         let fixture = try makeFixture("Phone Edit Manifest Refused")
         let book = fixture.book
         let headingsBefore = try XCTUnwrap(book.storedBookInfo()?.contentIndex).allHeadings.map(\.text)
@@ -126,7 +127,8 @@ final class PhoneBookManifestEditingTests: XCTestCase {
         let problem = try XCTUnwrap(AudioManifestProblem.unknownKeys(["titel"], entry: nil).errorDescription)
         XCTAssertEqual(outcome, .refused(BookManifestEditWording.notTaken(problem: problem, bookTitle: "Harbour Pilots")))
         XCTAssertEqual(book.storedBookInfo()?.contentIndex?.allHeadings.map(\.text), headingsBefore)
-        XCTAssertEqual(try manifestText(of: book), #"{"titel": "Harbour Pilots"}"#, "the refused manifest is the person's until the editor closes")
+        XCTAssertEqual(try manifestText(of: book), written, "a refused manifest was left in the book's folder while the editor is open")
+        XCTAssertTrue(fixture.editing.sessions.isEditing(book.id), "the session ended with a refusal")
 
         await document.close()
 
@@ -211,8 +213,8 @@ final class PhoneBookManifestEditingTests: XCTestCase {
         let book = fixture.book
         let library = fixture.world.library
         let manifest = AudioManifestLocation.forNewManifest(in: book.bookFileURL).url
-        var isActive = false
-        fixture.editing.isAppActive = { isActive }
+        let active = Said()
+        fixture.editing.isAppActive = { !active.words.isEmpty }
 
         try Data(#"{"title": "Tidal Pilots", "tracks": ["03.wav", "01.wav", "02.wav"]}"#.utf8).write(to: manifest, options: .atomic)
         fixture.editing.handle(fixture.editing.sessions.look(at: try XCTUnwrap(library.bookByID(book.id))), for: book.id, in: library)
@@ -224,7 +226,8 @@ final class PhoneBookManifestEditingTests: XCTestCase {
         XCTAssertEqual(fixture.said.words, [], "words were said while TextMouth was not active")
         XCTAssertEqual(fixture.editing.pendingAnnouncements, [BookManifestEditWording.updated], "the same sentence waits once")
 
-        isActive = true
+        // The box holds a word once TextMouth is active.
+        active.words.append("active")
         fixture.editing.announcePending()
         fixture.editing.announcePending()
 
