@@ -162,7 +162,7 @@ package struct LibrarySearchTextStore: Sendable {
     }
 
     /// Why a text was not kept.
-    package enum StoreError: Error, Equatable {
+    package enum StoreError: Error, Equatable, SelfDescribingCase {
         /// Keeping it would leave less free on the disk than the app's
         /// reserve (`LibrarySearchTextSpace`); `needed` is the file's size.
         case notEnoughSpace(needed: Int64)
@@ -690,5 +690,18 @@ private struct FNV1a64 {
     /// The digest, as 16 hexadecimal digits.
     var hex: String {
         String(format: "%016llx", value)
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
+/// and a test's failure print (Q63), never what a reader is told.
+extension LibrarySearchText.StoreError {
+    package var description: String {
+        switch self {
+        case .notEnoughSpace(let needed): return "notEnoughSpace(needed: \(needed))"  // l10n: no (log text)
+        }
     }
 }

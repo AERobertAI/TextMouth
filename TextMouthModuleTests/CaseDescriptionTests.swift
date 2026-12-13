@@ -2,7 +2,9 @@ import XCTest
 @testable import TextMouthArchives
 @testable import TextMouthBase
 @testable import TextMouthExport
+@testable import TextMouthFeeds
 @testable import TextMouthParsers
+@testable import TextMouthSearch
 
 // The libraries are built without Swift's reflection metadata (December 6, 2026; project.yml's
 // TextMouthModuleLibrary), which the standard library reads to print an enum's case: without it a plain
@@ -327,6 +329,166 @@ final class CaseDescriptionTests: XCTestCase {
     func testCasesOfExportWalkError() {
         assertText(ExportWalkError.nestedTooDeeply(chapter: nil, limit: 128), "nestedTooDeeply(chapter: nil, limit: 128)", "TextMouthExport.ExportWalkError")
         assertText(ExportWalkError.nestedTooDeeply(chapter: 3, limit: 128), "nestedTooDeeply(chapter: Optional(3), limit: 128)", "TextMouthExport.ExportWalkError")
+    }
+
+    // MARK: - Errors a Test May Throw (Q63)
+
+    // XCTest prints an error a test throws with `String(describing:)` on `any Error`, outside every library, where
+    // the libraries' own guard (ReflectionPrintGuard.swift) sees nothing: an error enum with no text of its own
+    // printed as `TypeName(rawValue: <an address>)`, and the failure's reason was lost (Q63, December 13, 2026).
+    // The expected texts are what a build with the metadata prints for the same declarations (a stand-alone
+    // sample of December 13, 2026, compiled with and without `-disable-reflection-metadata`).
+
+    /// Every case of `ZipDecryptor.Failure`, which prints its name.
+    func testCasesOfZipDecryptorFailure() {
+        assertText(ZipDecryptor.Failure.wrongPassword, "wrongPassword", "TextMouthArchives.ZipDecryptor.Failure")
+        assertText(ZipDecryptor.Failure.unsupported, "unsupported", "TextMouthArchives.ZipDecryptor.Failure")
+        assertText(ZipDecryptor.Failure.damaged, "damaged", "TextMouthArchives.ZipDecryptor.Failure")
+    }
+
+    /// Every case of `OfficeCryptoDecryptor.Failure`, which prints its name.
+    func testCasesOfOfficeCryptoDecryptorFailure() {
+        let qualified = "TextMouthParsers.OfficeCryptoDecryptor.Failure"
+        assertText(OfficeCryptoDecryptor.Failure.wrongPassword, "wrongPassword", qualified)
+        assertText(OfficeCryptoDecryptor.Failure.unsupported, "unsupported", qualified)
+        assertText(OfficeCryptoDecryptor.Failure.damaged, "damaged", qualified)
+    }
+
+    /// Every case of `BrailleTableUnpacker.Failure`, with its file name or its sentence quoted.
+    func testCasesOfBrailleTableUnpackerFailure() {
+        let qualified = "TextMouthParsers.BrailleTableUnpacker.Failure"
+        assertText(BrailleTableUnpacker.Failure.unknownFile("en-ueb-g2.ctb"), "unknownFile(\"en-ueb-g2.ctb\")", qualified)
+        assertText(
+            BrailleTableUnpacker.Failure.unavailable("the pack is damaged"), "unavailable(\"the pack is damaged\")", qualified
+        )
+    }
+
+    /// Every case of `UnlockFailure`, which prints its name.
+    func testCasesOfUnlockFailure() {
+        assertText(UnlockFailure.wrongPassword, "wrongPassword", "TextMouthParsers.UnlockFailure")
+        assertText(UnlockFailure.unsupported, "unsupported", "TextMouthParsers.UnlockFailure")
+        assertText(UnlockFailure.damaged, "damaged", "TextMouthParsers.UnlockFailure")
+        assertText(UnlockFailure.notProtected, "notProtected", "TextMouthParsers.UnlockFailure")
+        assertText(UnlockFailure.wrongPasswordOrDamaged, "wrongPasswordOrDamaged", "TextMouthParsers.UnlockFailure")
+    }
+
+    /// Every case of `PronunciationLexicon.ReadError`, which prints its name.
+    func testCasesOfPronunciationLexiconReadError() {
+        let qualified = "TextMouthParsers.PronunciationLexicon.ReadError"
+        assertText(PronunciationLexicon.ReadError.notXML, "notXML", qualified)
+        assertText(PronunciationLexicon.ReadError.notALexicon, "notALexicon", qualified)
+        assertText(PronunciationLexicon.ReadError.tooLarge, "tooLarge", qualified)
+        assertText(PronunciationLexicon.ReadError.declaresEntities, "declaresEntities", qualified)
+    }
+
+    /// Every case of `AudioMediaProblem`; a sample form prints as the struct it is, with its qualified name.
+    func testCasesOfAudioMediaProblem() {
+        assertText(AudioMediaProblem.cannotOpen, "cannotOpen", "TextMouthParsers.AudioMediaProblem")
+        assertText(AudioMediaProblem.noAudio, "noAudio", "TextMouthParsers.AudioMediaProblem")
+        assertText(AudioMediaProblem.cannotDecode, "cannotDecode", "TextMouthParsers.AudioMediaProblem")
+        assertText(AudioMediaProblem.endsEarly, "endsEarly", "TextMouthParsers.AudioMediaProblem")
+        assertText(
+            AudioMediaProblem.unsupportedSamples(AudioSampleForm(bits: 64, isFloat: false)),
+            "unsupportedSamples(TextMouthParsers.AudioSampleForm(bits: 64, isFloat: false))",
+            "TextMouthParsers.AudioMediaProblem"
+        )
+        assertText(
+            AudioMediaProblem.unsupportedSamples(AudioSampleForm(bits: 16, isFloat: true)),
+            "unsupportedSamples(TextMouthParsers.AudioSampleForm(bits: 16, isFloat: true))",
+            "TextMouthParsers.AudioMediaProblem"
+        )
+    }
+
+    /// Every case of `OwnAudioError`, with a refusal's reason labelled and quoted.
+    func testCasesOfOwnAudioError() {
+        assertText(OwnAudioError.notThisFormat, "notThisFormat", "TextMouthParsers.OwnAudioError")
+        assertText(
+            OwnAudioError.unsupported(reason: "it is locked with a password"),
+            "unsupported(reason: \"it is locked with a password\")", "TextMouthParsers.OwnAudioError"
+        )
+        assertText(OwnAudioError.truncated, "truncated", "TextMouthParsers.OwnAudioError")
+        assertText(OwnAudioError.damaged, "damaged", "TextMouthParsers.OwnAudioError")
+        assertText(OwnAudioError.companionDamaged, "companionDamaged", "TextMouthParsers.OwnAudioError")
+    }
+
+    /// Every case of `IWorkDamage`, which prints its name.
+    func testCasesOfIWorkDamage() {
+        assertText(IWorkDamage.malformed, "malformed", "TextMouthParsers.IWorkDamage")
+        assertText(IWorkDamage.tooLarge, "tooLarge", "TextMouthParsers.IWorkDamage")
+    }
+
+    /// Every case of `OPMLReadError`, with a damaged file's fault and line labelled.
+    func testCasesOfOPMLReadError() {
+        assertText(OPMLReadError.empty, "empty", "TextMouthFeeds.OPMLReadError")
+        assertText(OPMLReadError.notOPML, "notOPML", "TextMouthFeeds.OPMLReadError")
+        assertText(
+            OPMLReadError.damaged(problem: "an unclosed \"outline\"", line: 12),
+            "damaged(problem: \"an unclosed \\\"outline\\\"\", line: 12)", "TextMouthFeeds.OPMLReadError"
+        )
+        assertText(OPMLReadError.noFeeds, "noFeeds", "TextMouthFeeds.OPMLReadError")
+    }
+
+    /// Every case of `FeedParseError`, with a damaged feed's fault, line, and column labelled.
+    func testCasesOfFeedParseError() {
+        assertText(FeedParseError.empty, "empty", "TextMouthFeeds.FeedParseError")
+        assertText(FeedParseError.tooLarge, "tooLarge", "TextMouthFeeds.FeedParseError")
+        assertText(FeedParseError.notAFeed, "notAFeed", "TextMouthFeeds.FeedParseError")
+        assertText(
+            FeedParseError.damaged(problem: "mismatched tag", line: 3, column: 40),
+            "damaged(problem: \"mismatched tag\", line: 3, column: 40)", "TextMouthFeeds.FeedParseError"
+        )
+    }
+
+    /// Every case of `FeedFetchError`, each value labelled, a host quoted, and the time to ask again as an optional
+    /// date prints (`nil`, or `Optional(…)` around the date in UTC).
+    func testCasesOfFeedFetchError() {
+        let qualified = "TextMouthFeeds.FeedFetchError"
+        let host = "feeds.example"
+        assertText(FeedFetchError.offline, "offline", qualified)
+        assertText(FeedFetchError.hostNotFound(host: host), "hostNotFound(host: \"feeds.example\")", qualified)
+        assertText(FeedFetchError.timedOut(host: host), "timedOut(host: \"feeds.example\")", qualified)
+        assertText(FeedFetchError.notFound, "notFound", qualified)
+        assertText(FeedFetchError.needsPassword, "needsPassword", qualified)
+        assertText(FeedFetchError.forbidden(host: host), "forbidden(host: \"feeds.example\")", qualified)
+        assertText(
+            FeedFetchError.tooManyRequests(host: host, retryAfter: nil),
+            "tooManyRequests(host: \"feeds.example\", retryAfter: nil)", qualified
+        )
+        assertText(
+            FeedFetchError.tooManyRequests(host: host, retryAfter: Date(timeIntervalSince1970: 0)),
+            "tooManyRequests(host: \"feeds.example\", retryAfter: Optional(1970-01-01 00:00:00 +0000))", qualified
+        )
+        assertText(FeedFetchError.gone, "gone", qualified)
+        assertText(
+            FeedFetchError.serverError(status: 503, host: host), "serverError(status: 503, host: \"feeds.example\")",
+            qualified
+        )
+        assertText(FeedFetchError.tooLarge(host: host), "tooLarge(host: \"feeds.example\")", qualified)
+        assertText(
+            FeedFetchError.connectionFailed(host: host, reason: "The connection was lost."),
+            "connectionFailed(host: \"feeds.example\", reason: \"The connection was lost.\")", qualified
+        )
+        assertText(FeedFetchError.notAWebAddress, "notAWebAddress", qualified)
+        assertText(FeedFetchError.constrainedNetwork, "constrainedNetwork", qualified)
+        assertText(FeedFetchError.cancelled, "cancelled", qualified)
+    }
+
+    /// The one case of `LibrarySearchText.StoreError`, with the bytes it needed labelled.
+    func testCasesOfLibrarySearchTextStoreError() {
+        assertText(
+            LibrarySearchText.StoreError.notEnoughSpace(needed: 4_096), "notEnoughSpace(needed: 4096)",
+            "TextMouthSearch.LibrarySearchText.StoreError"
+        )
+    }
+
+    /// An error held as `any Error`, as XCTest holds the one a test throws, prints its own text: the failure Q63
+    /// reported, for an enum with a value and for one of plain cases.
+    func testAnErrorATestThrowsPrintsItsCase() {
+        let withValue: any Error = OwnAudioError.unsupported(reason: "it is locked with a password")
+        let plain: any Error = IWorkDamage.malformed
+        XCTAssertEqual(String(describing: withValue), "unsupported(reason: \"it is locked with a password\")")
+        XCTAssertEqual(String(describing: plain), "malformed")
+        XCTAssertEqual(String(reflecting: plain), "TextMouthParsers.IWorkDamage.malformed")
     }
 
 }

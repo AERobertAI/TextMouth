@@ -2,6 +2,7 @@ import AVFoundation
 import Foundation
 import os
 import TextMouthArchives
+import TextMouthBase
 
 // MARK: - Problems
 
@@ -9,7 +10,7 @@ import TextMouthArchives
 /// sentence `PackageDamage` speaks for a damaged file: "The file “03.mp3” in
 /// this audiobook is damaged or incomplete: …". The last, a valid file whose
 /// samples no decoder reads, has a sentence of its own (`sentence(file:container:original:)`).
-package enum AudioMediaProblem: Error, Equatable, Sendable {
+package enum AudioMediaProblem: Error, Equatable, Sendable, SelfDescribingCase {
     /// AVFoundation cannot open the file as media at all: it is not audio
     /// (a text file named "03.mp3"), or its header is damaged or describes
     /// audio in a form the Mac cannot decode.
@@ -457,6 +458,24 @@ package struct AudioMediaProber: Sendable {
             }
             // Probes finish in any order; put each outcome back in place.
             return finished.sortedStably { $0.index < $1.index }.map(\.outcome)
+        }
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
+/// and a test's failure print (Q63), never what a reader is told.
+extension AudioMediaProblem {
+    package var description: String {
+        switch self {
+        case .cannotOpen: return "cannotOpen"  // l10n: no (log text)
+        case .noAudio: return "noAudio"  // l10n: no (log text)
+        case .cannotDecode: return "cannotDecode"  // l10n: no (log text)
+        case .endsEarly: return "endsEarly"  // l10n: no (log text)
+        case .unsupportedSamples(let form):
+            return "unsupportedSamples(\(String(reflecting: AudioSampleForm.self))(bits: \(form.bits), isFloat: \(form.isFloat)))"  // l10n: no (log text)
         }
     }
 }
