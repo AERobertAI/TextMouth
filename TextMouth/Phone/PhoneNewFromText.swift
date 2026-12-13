@@ -60,7 +60,7 @@ final class PhoneNewFromTextModel: ObservableObject, Identifiable {
 ///
 /// Add to Library closes the screen first and makes the book only once it
 /// has gone (`screenClosed(in:)`): a text's import takes a moment, and its
-/// end, "Imported …", would otherwise be said while VoiceOver is still
+/// end, "Finished importing …", would otherwise be said while VoiceOver is still
 /// leaving the screen. The book is made by the Mac's own path
 /// (`LibraryViewModel.createBookFromText`).
 @MainActor
