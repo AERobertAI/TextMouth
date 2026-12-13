@@ -35,8 +35,8 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
 Move to Library…, on a downloaded episode's or article's row, makes it a book of your library that stays when its feed's download rules or Delete Feed… would remove it ([Move to Library](feed-commands.md#move-to-library)).
 - Its sheet is Move to Folder's: the heading, as in "Move “The Long Count” to Library", Cancel, Move, a line saying what moving does, the "Destination folder" row, and the New Folder row.
   Focus lands on the folder row, which starts at the folder you last moved books to.
-- Move closes the sheet, and VoiceOver then says where the episode went and that its feed lists it In Library.
-  Focus goes to the episode's row in the feed's folder, which now says In Library, once the sheet has closed.
+- Move closes the sheet.
+  Once it has closed, focus goes to the episode's row in the feed's folder, which now says In Library, and VoiceOver then says where the episode went and that its feed lists it In Library.
 - Cancel closes the sheet and leaves focus where VoiceOver puts it.
 - A move that fails keeps the sheet open and says why.
 
