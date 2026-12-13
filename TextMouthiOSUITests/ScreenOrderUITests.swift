@@ -88,72 +88,6 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         try audit(app, screen: "Settings", informing: .dynamicType, accepting: [.navigationTitle("Settings"), .firstHeader("Voice")])
     }
 
-    // MARK: - The Text screen
-
-    /// The Text screen, pushed from Settings' Text row (DR32), reads in the
-    /// Mac's Text tab's order: the switch that turns the rules on, Add Rule,
-    /// Import Rules…, Export Rules…, and Reset to Defaults by the Mac's
-    /// labels; the Rules heading and the standard rules, each one element
-    /// that says the whole rule, with On as its value; the count and the
-    /// help on reordering; then the Repeated Symbols heading and its
-    /// controls. The row in Settings says the count as its value. The list
-    /// is longer than the screen, so it is read a page at a time.
-    func testTheTextScreenHasTheMacsOrder() throws {
-        let app = try launch(sendingTheBook: false)
-        openTheTextScreen(in: app)
-
-        let elements = try elementsScrolling(in: app)
-        assertOrder([
-            "Text",
-            "Enable text substitutions",
-            "Add a new substitution rule",
-            "Import rules from a pronunciation lexicon file",
-            "Export rules as a pronunciation lexicon file",
-            "Reset all rules to factory defaults",
-            "Rules",
-            Self.firstStandardRule,
-            "Mrs., Pattern: \\bMrs\\., Replace with: Missus, Regular expression",
-            "Dr., Pattern: \\bDr\\., Replace with: Doctor, Regular expression",
-            "Skip footnote brackets, Pattern: \\[\\d+\\], Action: skip, Regular expression",
-            Self.standardRuleCount,
-            "Use Move Up and Move Down, or drag, to reorder. Rules apply top to bottom.",
-            "Repeated Symbols",
-            "Repeated symbol style",
-            "Collapse runs of at least",
-            "Never collapse: read every symbol",
-            "Symbols that form runs",
-            "Reset symbols to default",
-            "A run is one symbol repeated…",
-        ], in: elements)
-
-        // Each rule is one element, a button, whose value says it is on.
-        let rule = try XCTUnwrap(elements.first { $0.label == Self.firstStandardRule }, Self.describe(elements))
-        XCTAssertEqual(rule.type, .button)
-        XCTAssertEqual(rule.value, "On")
-        // The style row and the stepper say the standard settings as their values.
-        let style = try XCTUnwrap(elements.first { $0.label == "Repeated symbol style" }, Self.describe(elements))
-        XCTAssertEqual(style.value, "Say how many: runs of 4 or more are read as a count")
-        let threshold = try XCTUnwrap(elements.first { $0.label == "Collapse runs of at least" }, Self.describe(elements))
-        XCTAssertEqual(threshold.value, "4 symbols")
-    }
-
-    /// The Text row of Settings says how many rules there are and how many
-    /// are on as its value, and the Text screen passes Apple's audit as it
-    /// first appears, with Dynamic Type reported and not failed, as for
-    /// Settings (`testSettingsPassesTheAudit`).
-    func testTheTextRowCountsTheRulesAndTheScreenPassesTheAudit() throws {
-        let app = try launch(sendingTheBook: false)
-        openTheTextScreen(in: app)
-        try audit(app, screen: "Text", informing: .dynamicType, accepting: [.navigationTitle("Text")])
-
-        let back = app.navigationBars["Text"].buttons.element(boundBy: 0)
-        XCTAssertTrue(back.waitForExistence(timeout: Self.patience), "No Back button:\n\(app.debugDescription)")
-        back.tap()
-        let row = app.buttons["Text"]
-        XCTAssertTrue(row.waitForExistence(timeout: Self.patience), "No Text row after leaving the screen:\n\(app.debugDescription)")
-        XCTAssertEqual(row.value as? String, Self.standardRuleCount)
-    }
-
     // MARK: - The reader's sheets
 
     /// Bookmarks, with no bookmark yet: the title, Done, Add Bookmark, then
@@ -309,25 +243,5 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         ], in: elements)
         XCTAssertTrue(app.buttons["Sentence"].isSelected, "Sentence, the current unit, isn't marked selected")
         try audit(app, screen: "Navigation unit choice", accepting: [.navigationTitle("Navigation unit"), .barItem("Cancel")])
-    }
-
-    // MARK: - Helpers
-
-    /// Every element of a screen longer than the display: the screen as it
-    /// stands, then scrolled a page at a time (a swipe up, which is silent)
-    /// until a page adds nothing new, at most `limit` times. Each new element
-    /// joins at the end, so the whole is in the order the screen was met.
-    private func elementsScrolling(in app: XCUIApplication, limit: Int = 15) throws -> [Element] {
-        var all = try elementsInOrder(of: app)
-        // What has been met, by kind and label (a scrolled screen shows the
-        // same row twice at the edges).
-        var met = Set(all.map { "\($0.type.rawValue)|\($0.label)" })
-        for _ in 0..<limit {
-            app.swipeUp()
-            let fresh = try elementsInOrder(of: app).filter { met.insert("\($0.type.rawValue)|\($0.label)").inserted }
-            if fresh.isEmpty { break }
-            all.append(contentsOf: fresh)
-        }
-        return all
     }
 }
