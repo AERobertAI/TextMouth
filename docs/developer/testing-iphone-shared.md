@@ -37,13 +37,15 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
 ## Book Information's re-read rows
 <!-- id: book-info-reread-tests-iphone; keys: BookInfoRereadModelTests, PhoneBookRereadTests, BrailleSampleInAnotherCode, Text Encoding, Braille Code, FR33, FR89; src: TextMouthProductionTests/BookInfoRereadModelTests.swift, TextMouthiOSTests/PhoneBookRereadTests.swift, TextMouthProductionTests/BrailleSampleInAnotherCode.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, project.yml -->
 
-- `BookInfoRereadModelTests` (15 tests, shared, in the `braille` and `phone` areas) drives the model both sheets share:
+- `BookInfoRereadModelTests` (21 tests, shared, in the `braille` and `phone` areas) drives the model both sheets share:
   - which books have which rows;
   - each row's choice asked about, cancelled, refused, and read again, with the reading position and a bookmark kept at their words;
   - the iPhone's lists of choices;
   - a Mac's own table where there is none (`hasMacTables: false`, so the Mac's host tests it too);
   - a choice from another device (`syncApplySharedValue`);
-  - and the hold while a book is read again.
+  - the hold while a book is read again;
+  - the wait after a row's list closes, which is the app's own (`PhoneBookRereadChoices.waitAfterListCloses`);
+  - and a re-read stopped half-way (`RereadJournal.stopForTesting`, which stands for iOS ending the app): stopped before its record, the next launch's `settleStoppedRereads` puts the text and its index back, bytes and dates, with the places where they stood; stopped after it, the new reading stays.
   It makes its own packages and sets `RereadSettle.afterConfirmation` to nothing.
 - `BrailleSampleInAnotherCode.swift` holds `copyOfBrailleSample(_:writtenIn:)`, moved out of `BrailleFileCodeImportTests` so both bundles write a sample in another code one way.
 - `PhoneBookRereadTests` (3 tests, the iPhone's own): the row lists only the pack's tables; a Mac's value the pack has selects the pack's row; a Mac's own table is named, refused by the reader, and replaced by a chosen table.

@@ -98,7 +98,7 @@ Book Information's Text Encoding pop-up (encodingchoice): what the Book Info she
   It opens a PhoneChoiceSheet of PhoneBookRereadChoices: plain(of:) for a model's items, and brailleCodes(of:) for the tables under their languages, which reuses PhoneSettingsModel.brailleTableGroups.
 - The alert is one modifier for both, rereadConfirmation(of:).
 - What bites on the iPhone:
-  - The choice goes to the model only in the choice sheet's onDismiss, and after PhoneBookRereadChoices.waitAfterListCloses (VoiceOverAnnouncer.afterSheetDelay, the wait of the library's lists of choices), since a sheet that is still closing presents no alert and VoiceOver's landing on the row would cut off a refusal.
+  - The choice goes to the model only in the choice sheet's onDismiss, and after PhoneBookRereadChoices.waitAfterListCloses (VoiceOverAnnouncer.afterSheetDelay), since a sheet that is still closing presents no alert and VoiceOver's landing on the row would cut off a refusal.
   - A confirmed re-read waits RereadSettle.afterConfirmation first (VoiceOverAnnouncer.afterSheetDelay on iOS, nothing on the Mac), so the announcement of a short book's reading is not cut off by the alert's closing.
   - PhoneBookInfoSheet owns the model above the Form, so a row scrolled away keeps its work; it disables Cancel, Save, and the swipe down while isReadingAgain.
   - TextRereads.beginHold, which PhoneAppModel makes the life cycle's background task, holds the app from the first book being read again to the last (see [Text caches](text-caches-rereads-edits.md#a-quit-while-a-re-read-runs)).

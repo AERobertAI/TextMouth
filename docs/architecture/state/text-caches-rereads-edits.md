@@ -141,7 +141,7 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
   - Replace Existing (replacementRefusal(of:), asked last, since a re-read ends by itself in a moment, as DuplicateReplacement.Refusal.readingAgain, whose sentence is said as it is).
 
 ### A quit while a re-read runs
-<!-- id: quit-while-re-read-runs; keys: shut down, Command Q, shutdown, delay quit, background task, beginHold; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/App/QuitHold.swift, TextMouth/Phone/PhoneAppModel.swift -->
+<!-- id: quit-while-re-read-runs; keys: shut down, Command Q, shutdown, delay quit, background task, beginHold; src: TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/App/QuitHold.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouth/Services/RereadJournal.swift, TextMouth/Services/TranscriptInstallation.swift -->
 
 - A quit (0.4.4): TextRereads.quitWork is a QuitHold.Work (kind "text re-reads") that a quit waits for, until every re-read has written its text and its record, for 10 seconds at most (TextRereads.longestQuitWait).
   The whole quit is in [Launch](../launch.md).
@@ -150,7 +150,15 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
     It will quit as soon as that is done." in a panel and through VoiceOver, or "reading the text of 3 books again in another encoding" when several run.
   - A second Command-Q or the Dock's Quit meanwhile is cancelled too and says the same words again, so it no longer quits at once and cuts the re-read off.
 - The iPhone has no quit to wait in: TextRereads.beginHold takes one hold, a background task (PhoneAppModel sets it to PhoneLifeCycle.beginHold), from the first book being read again until none is.
-  A background task ends after a time iOS chooses, so a re-read longer than that can still be cut between content.md's write and the record's, with the result a quit had before 0.4.4.
+  A background task ends after a time iOS chooses, and iOS may then end the app, as a power cut ends a Mac's.
+- A stop between content.md's write and the record's: RereadJournal keeps content.md and contentIndex.json as they were, bytes and times, in MachineLocalPaths.rereadJournals.
+  It is there from before the re-read replaces content.md until the record is written or everything is put back.
+  LibraryViewModel.settleStoppedRereads(access:) runs first in updateContentCachesAndStatistics, on the calling thread, before any pass or reader looks at a book's text.
+  For each journal a stop left (RereadJournal.leftovers, never one of a re-read under way), recover(_:access:) asks the record: when its fingerprint of content.md is that of the content.md there, the book is whole and only the journal goes.
+  Otherwise both files are put back (PackageFileBeforeInstall.putBackWhateverIsThere), and the copies of the old text kept for the places since the journal began go with them (PlaceSnapshot), so the launch's place recovery moves nothing to a text that is gone.
+  A journal stays when the text or the record is only in the cloud, and when its book is not in the library that opened.
+  One REREAD_JOURNAL line in the storage log names the title.
+  A book whose two files can't be kept so is not read again (TextEncodingWording.failedRefusal).
 
 ## Edited text
 <!-- id: edited-text; keys: external editor, hand edit, kept copy, text editor, word processor, backup copy, Edit With; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/TranscriptEdit.swift, TextMouth/Services/TranscriptEditAlignment.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/LibraryIndexQuarantine.swift, TextMouth/Services/SavedFile+App.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryBookUpdates.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/ReaderViewModel+EditedText.swift, TextMouth/ViewModels/ReaderViewModel+LibraryUpdates.swift, TextMouth/Views/Reader/ReaderBookCommands.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/Book.swift, TextMouth/Services/TranscriptTextLoader.swift, TextMouth/Services/TranscriptStore.swift, TextMouth/Services/TranscriptTextBuilder.swift, TextMouth/Models/PlaceRelocator.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Models/BookInfo.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Services/FileEventWatcher.swift -->

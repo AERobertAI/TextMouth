@@ -26,6 +26,7 @@ What differs:
 - A refusal stands under the rows, read as "Error: " and the sentence, and is said once.
 - Keep This Code goes once it is pressed, so VoiceOver is put on the Braille Code row first, and then says what was kept.
 - If you leave TextMouth while a book is read again, the reading goes on for as long as iOS lets an app finish its work.
+  If iOS ends TextMouth before the reading is done, the book is as it was before, with its old text, its place, and its bookmarks, the next time you open TextMouth; choose again to read it again.
 - The braille codes listed are the tables TextMouth carries, since an iPhone has none of a Mac's own.
 - A book that a Mac read with one of its own tables, which the iPhone has no table of the same file name for, says so.
   The row's value is "“ru-xx.tbl”, one of a Mac's own braille tables", with the table's file name, and it stands last in the list, selected; choosing it changes nothing.
