@@ -2,15 +2,15 @@
 id: FMT55
 title: The iPhone converts the audio the Mac converts with Apple's converter (Ogg, Opus, AC-3, AMR, MP2, CAF, and the rest)
 kind: format
-status: in-progress
+status: done
 priority: P2
 platform: iphone
 assignee: fmt55check
 created: 2026-11-17
-updated: 2026-12-12
+updated: 2026-12-13
 found-by: phoneffmpeg
 branch: feature/fmt55-iphone-convert-check
-merged:
+merged: 6b0ddba75
 reason:
 related: FMT54
 docs:
@@ -89,3 +89,11 @@ Checked by fmt55check on `feature/fmt55-iphone-convert-check`, from fmt55's 283d
 - A file of more than two channels that names no layout is mixed on the iPhone as FFmpeg's default layout, where the Mac refuses it, as fmt55 wrote; AIFF's own order for six channels differs from that default.
 - Lean: AIFFMarkerReader repeats CAFMarkerReader's bounded chunk walk (about 30 lines); a CAF conversion on the iPhone walks the CAF's chunks three times, a few small reads each.
 - Docs for the documentation pass: `docs/user/import-progress-and-errors.md` line 130 (a CAF on the iPhone "isn't available on iPhone yet"), `docs/user/formats-list.md` line 211, `docs/developer/testing-formats.md` line 253, and this issue's "with QuickTime's IMA ADPCM and iLBC for AIFF-C and CAF" (IMA4 for both; iLBC for CAF alone).
+
+### 2026-12-13, orchestrator, 1 line
+
+Closed as done: merged in 6b0ddba75.
+
+### 2026-12-13, orchestrator, 1 line
+
+Merged 6b0ddba75, after train 1213-0410 tested it merged after B63 and before DR01 on main. FU58 must be settled, or its reasons stated, before FMT55 goes in a changelog (the user parity rule). The orchestrator corrected three stale docs lines on the branch before its train (ed99f2fb9, a33abed69, 1150d88dd). This description still says iLBC serves AIFF-C; it serves CAF only (1acf1d55b).
