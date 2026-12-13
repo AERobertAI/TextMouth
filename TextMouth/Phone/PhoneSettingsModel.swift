@@ -314,13 +314,18 @@ struct PhoneSettingsAdjustment: Sendable {
 
     /// "How many of the newest": the Mac's 1 to 2,000, one a step, said with
     /// the Mac's noun for every feed's items ("5 items").
-    static var feedNewestCount: PhoneSettingsAdjustment {
+    static var feedNewestCount: PhoneSettingsAdjustment { feedNewestCount(noun: nil) }
+
+    /// "How many of the newest" for a feed whose items are called `noun`, as
+    /// Feed Info says it (FR53, phase F4: "5 episodes"); nil words it for
+    /// every feed, as Settings does.
+    static func feedNewestCount(noun: FeedWording.ItemNoun?) -> PhoneSettingsAdjustment {
         PhoneSettingsAdjustment(
             label: FeedWording.newestCountLabel,
-            hint: FeedWording.newestCountHint(noun: nil),
+            hint: FeedWording.newestCountHint(noun: noun),
             range: range(of: SettingsPolicy.feedNewestCount.range),
             step: 1,
-            words: { FeedWording.newestCountValue(Int($0), noun: nil) }
+            words: { FeedWording.newestCountValue(Int($0), noun: noun) }
         )
     }
 
@@ -744,10 +749,12 @@ enum PhoneSettingsModel {
 
     /// The "List and download" row's choices: the Mac's three, each titled
     /// with the number in force, as the Mac's pop-up menu titles them
-    /// ("Every item listed, newest 5 downloaded").
-    static func feedItemPolicyChoices(newestCount: Int) -> [PhoneChoice<FeedItemPolicy.Choice>] {
+    /// ("Every item listed, newest 5 downloaded"). `noun` names one feed's
+    /// items, for Feed Info's own choice (FR53, phase F4: "Every episode
+    /// listed, newest 5 downloaded"); nil words them for every feed.
+    static func feedItemPolicyChoices(newestCount: Int, noun: FeedWording.ItemNoun? = nil) -> [PhoneChoice<FeedItemPolicy.Choice>] {
         FeedItemPolicy.Choice.allCases.map { choice in
-            PhoneChoice(id: choice, label: FeedWording.itemPolicyTitle(choice, count: newestCount, noun: nil))
+            PhoneChoice(id: choice, label: FeedWording.itemPolicyTitle(choice, count: newestCount, noun: noun))
         }
     }
 
