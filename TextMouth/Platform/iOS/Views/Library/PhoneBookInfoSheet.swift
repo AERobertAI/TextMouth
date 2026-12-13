@@ -10,8 +10,8 @@ import TextMouthParsers
 /// Mac's Library chooses its editor: an EPUB's fields and rows, an
 /// audiobook's, or the title and author every book has. It saves through the
 /// Mac's own paths, so only what was changed here is saved and recorded as
-/// edited by hand. The Mac's "Also write to the library's copy of the EPUB
-/// file" isn't here: on iOS the EPUB can't be written. The Mac's own sheets
+/// edited by hand. An EPUB has the Mac's "Also write to the library's copy
+/// of the EPUB file" (FR90, `PhoneEPUBWriteBack`). The Mac's own sheets
 /// can't be shown: their buttons are in their bodies and they don't scroll.
 ///
 /// Nothing here has run on iOS.
@@ -78,14 +78,15 @@ private struct PhoneSimpleBookInfo: View {
         close()
         DispatchQueue.main.async {
             if library.updateBookMetadata(edit, of: bookID) != nil {
-                PhoneBookInfoSave.sayUpdated()
+                PhoneBookInfoSave.say(PhoneLibraryVocabulary.metadataUpdated)
             }
         }
     }
 }
 
-/// An EPUB's fields and rows, saved as the Mac's metadata editor saves them,
-/// to the library only.
+/// An EPUB's fields and rows, saved as the Mac's metadata editor saves them:
+/// to the library, and into the library's copy of the EPUB file as well when
+/// the last row's switch is on (FR90).
 private struct PhoneEPUBBookInfo: View {
     let book: Book
     let library: LibraryViewModel
@@ -93,6 +94,12 @@ private struct PhoneEPUBBookInfo: View {
     @State private var edited: EPUBMetadata
     /// The metadata the sheet opened with, which Save compares with.
     @State private var opened: EPUBMetadata
+    /// Whether Save also writes the library's copy of the EPUB file: off
+    /// each time the sheet opens, as on the Mac.
+    @State private var writesToFile = false
+    /// Why the last Save saved nothing, shown under the switch so it can be
+    /// read again; nil before any refusal.
+    @State private var refusal: String?
 
     init(book: Book, library: LibraryViewModel, metadata: EPUBMetadata) {
         self.book = book
@@ -120,20 +127,51 @@ private struct PhoneEPUBBookInfo: View {
                 PhoneBookInfoRow(PhoneLibraryVocabulary.identifierRow, value: edited.identifier)
                 PhoneBookInfoRow(PhoneLibraryVocabulary.epubVersionRow, value: edited.epubVersion)
             }
+            PhoneEPUBWriteBack(writesToFile: $writesToFile, refusal: refusal)
         }
     }
 
-    /// Saves to the library only, through the Mac's EPUB path, while the
-    /// sheet is open: once it succeeds the sheet closes; a refusal, such as
-    /// a book no longer in the library, is said at once and the sheet stays.
+    /// Saves through the Mac's EPUB path while the sheet is open, to the
+    /// library and, with the switch on, into the library's copy of the EPUB
+    /// file (`PhoneEPUBDetailsSave`). Once it succeeds the sheet closes and
+    /// what was saved is said; a refusal, such as a book no longer in the
+    /// library or a file that could not be written, is said at once and
+    /// shown under the switch, and the sheet stays with what was typed.
     private func save(_ close: @escaping @MainActor () -> Void) {
-        let saved = library.saveEPUBMetadata(edited, openedAs: opened, for: book, writingToFile: false)
-        guard saved.outcome.succeeded else {
-            PhoneAnnouncer.important(saved.message)
-            return
+        switch PhoneEPUBDetailsSave.save(edited, openedAs: opened, for: book, in: library, writingToFile: writesToFile) {
+        case .saved(let announcement):
+            close()
+            PhoneBookInfoSave.say(announcement)
+        case .refused(let message):
+            refusal = message
+            PhoneAnnouncer.important(message)
         }
-        close()
-        PhoneBookInfoSave.sayUpdated()
+    }
+}
+
+/// The Mac's choice to write the edits into the library's copy of the EPUB
+/// file too (FR90): one switch, whose label and hint say which file that is,
+/// then the Mac's warning while it is on, and why the last Save was refused.
+/// The rows under the switch come and go without moving VoiceOver.
+private struct PhoneEPUBWriteBack: View {
+    /// Whether Save also writes the file.
+    @Binding var writesToFile: Bool
+    /// Why the last Save saved nothing, or nil.
+    let refusal: String?
+
+    var body: some View {
+        Section {
+            Toggle(isOn: $writesToFile) {
+                Text(EPUBMetadataSaveWording.writeBackToggleTitle).phoneWholeWords()
+            }
+            .accessibilityHint(EPUBMetadataSaveWording.writeBackToggleHint)
+            if writesToFile {
+                Text(EPUBMetadataSaveWording.writeBackNote).phoneSecondaryText()
+            }
+            if let refusal {
+                Text(refusal).phonePrimaryText()
+            }
+        }
     }
 }
 
@@ -177,7 +215,7 @@ private struct PhoneAudioBookInfo: View {
         close()
         DispatchQueue.main.async {
             if library.updateBookMetadata(edit, of: bookID) != nil {
-                PhoneBookInfoSave.sayUpdated()
+                PhoneBookInfoSave.say(PhoneLibraryVocabulary.metadataUpdated)
             }
         }
     }
@@ -224,12 +262,13 @@ private enum PhoneBookInfoSave {
         !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Says the Mac's "Metadata updated" once VoiceOver has settled on the
-    /// screen beneath the closed sheet.
+    /// Says what a save did (`saved`: the Mac's "Metadata updated", or its
+    /// sentence naming the EPUB file that was written) once VoiceOver has
+    /// settled on the screen beneath the closed sheet.
     @MainActor
-    static func sayUpdated() {
+    static func say(_ saved: String) {
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverAnnouncer.afterSheetDelay) {
-            PhoneAnnouncer.say(PhoneLibraryVocabulary.metadataUpdated)
+            PhoneAnnouncer.say(saved)
         }
     }
 }
