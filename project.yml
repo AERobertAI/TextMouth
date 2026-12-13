@@ -1575,6 +1575,7 @@ targets:
       - TextMouthProductionTests/BookContentIndexTests.swift
       - TextMouthProductionTests/BookDataTravelTests.swift
       - TextMouthProductionTests/BookExportDeliveryTests.swift
+      - TextMouthProductionTests/BookInfoRereadModelTests.swift
       - TextMouthProductionTests/BookMetadataUpdateTests.swift
       - TextMouthProductionTests/BookSearchModelTests.swift
       - TextMouthProductionTests/BookTextEncodingTests.swift
@@ -1591,6 +1592,7 @@ targets:
       - TextMouthProductionTests/BrailleImportTests.swift
       - TextMouthProductionTests/BrailleLayoutTests.swift
       - TextMouthProductionTests/BraillePageAnalyzerTests.swift
+      - TextMouthProductionTests/BrailleSampleInAnotherCode.swift
       - TextMouthProductionTests/BrailleTablePackTests.swift
       - TextMouthProductionTests/BrailleTablePrintOnlyTests.swift
       - TextMouthProductionTests/BrailleTranslatorTests.swift

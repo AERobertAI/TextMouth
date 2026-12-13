@@ -1,0 +1,685 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// Book Information's re-read rows as both apps show them (FR33, FR89),
+/// through the one model the Mac's sheet and the iPhone's share
+/// (`BookInfoRereadModel`): which books have which rows, and in what order;
+/// each choice asked about first, Cancel leaving the book as it was, and
+/// Read Again reading it again with its reading position and bookmark kept
+/// at their words; the iPhone's lists of choices (`PhoneBookRereadChoices`);
+/// a Mac's own braille table on a device that has none; a choice another
+/// device made; and the hold that keeps the iPhone app running while a book
+/// is read again.
+///
+/// Shared with the iPhone's unit bundle, so GitHub shows that the iPhone
+/// reads a book again as the Mac does. Every book is a package in a library
+/// folder of this test's own in the hosted test root, removed when the test
+/// ends, with the library index put back; nothing is played or fetched.
+@MainActor
+final class BookInfoRereadModelTests: XCTestCase {
+
+    // MARK: - Fixtures
+
+    /// The library index as it was before the test, put back afterwards.
+    private var sandbox: LibraryIndexSandbox?
+    /// The library folder this test's packages are in.
+    private var folderPath = ""
+    /// The wait after a confirmation as it was before the test: the tests
+    /// wait for nothing.
+    private var settleBefore: Duration = .zero
+
+    /// Uncontracted UEB, and contracted UEB, the table a book that stores
+    /// none is read with.
+    private static let grade1 = "en-ueb-g1.ctb"
+    private static let grade2 = "en-ueb-g2.ctb"
+    /// A Mac's table that no device has under any name.
+    private static let macOnlyTable = "mac:no-such-table-for-this-test.ctb"
+    /// The same table's file name, as the iPhone's row names it.
+    private static let macOnlyFile = "no-such-table-for-this-test.ctb"
+    /// The grade 2 BRF sample, three sentences in contracted UEB.
+    private static let grade2Sample = "brf/grade2-short.brf"
+    /// The grade 1 BRF sample, a North American Braille ASCII file.
+    private static let grade1Sample = "brf/pride-and-prejudice-ch1-grade1.brf"
+
+    /// Russian prose with an English sentence between its paragraphs, which
+    /// every reading of its bytes in a Cyrillic encoding shares, so a place
+    /// in it has words to move with.
+    private static let russianWithEnglish = """
+        Утренний паром отходит от северной пристани ровно в семь, и опоздавшие пассажиры долго машут ему с берега.
+
+        The ferry timetable is posted beside the harbour office door every spring.
+
+        На борту продают горячий чай, булки с маком и вчерашние газеты, а капитан не любит ни спешки, ни громких разговоров.
+
+        """
+
+    override func setUp() async throws {
+        try await super.setUp()
+        sandbox = try LibraryIndexSandbox.capture()
+        folderPath = "Book Info Reread \(UUID().uuidString.prefix(8))"
+        try TextMouthPaths.ensureLibrarySubfolder(folderPath)
+        settleBefore = RereadSettle.afterConfirmation
+        RereadSettle.afterConfirmation = .zero
+    }
+
+    override func tearDown() async throws {
+        RereadSettle.afterConfirmation = settleBefore
+        // Optional: tear-down also runs when set-up failed partway.
+        sandbox?.restore()
+        if !folderPath.isEmpty {
+            try? FileManager.default.removeItem(at: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true))
+        }
+        try await super.tearDown()
+    }
+
+    /// A library model listing `books`, without the app's services, whose
+    /// re-reads are its own and never the app's.
+    private func makeLibrary(with books: [Book]) -> LibraryViewModel {
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: books)
+        library.textRereads = TextRereads()
+        return library
+    }
+
+    /// A book of `format` that is only a row, with no file, for the tests of
+    /// which rows a book has: added from the file `source`, recording
+    /// `encoding`, and a feed's item when `isFeedItem`.
+    private func row(
+        _ format: BookFormat, file: String, source: String? = nil, encoding: String? = nil, isFeedItem: Bool = false
+    ) -> Book {
+        var book = Book(
+            title: "Ledger", format: format, filePath: "/nowhere/\(file)", md5Hash: "book-info-reread-row",
+            sourceFilePath: source, textEncoding: encoding
+        )
+        if isFeedItem {
+            book.feedLink = FeedBookLink(feedID: UUID(), itemID: "guid:ledger")
+        }
+        return book
+    }
+
+    /// A plain-text book titled "Ferry" and a suffix of its own, in a
+    /// package of its own in this test's folder, whose file holds
+    /// `russianWithEnglish` in Windows-1251, recorded as guessed, with its
+    /// text cache committed, as a book imported from the listener's own file
+    /// is.
+    private func makeRussianTextBook() throws -> Book {
+        let title = "Ferry \(UUID().uuidString.prefix(8))"
+        let packageName = "\(title)-\(UUID().uuidString).tmb"
+        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: packageName)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let source = package.appendingPathComponent("\(title).txt")
+        let cyrillic = try XCTUnwrap(TextFileDecoder.encoding(forLabel: "windows-1251"))
+        try XCTUnwrap(Self.russianWithEnglish.data(using: cyrillic, allowLossyConversion: false)).write(to: source)
+        var book = Book(
+            title: title, format: .txt, filePath: source.path, md5Hash: UUID().uuidString, folderPath: folderPath,
+            tmbDirectoryName: packageName, sourceFilePath: "/Users/reader/Documents/\(title).txt", cacheFormatVersion: "3.0.3"
+        )
+        book.textEncodingRecord = TextEncodingRecord(identifier: "windows-1251", source: nil)
+        // The text cache, its index, and its fingerprints, as the cache batch commits them.
+        let index = try XCTUnwrap(MarkdownCacheService.generateCacheAnalyzeAndStamp(for: &book))
+        return try XCTUnwrap(LibraryPersistenceService.saveContentAnalysis(
+            for: book, index: index, cacheFormatVersion: book.cacheFormatVersion
+        ))
+    }
+
+    /// The braille file at `url` imported into this test's folder with
+    /// `table` and `fileCode` as the Braille settings, bound for the import
+    /// and never the user's, and with no guess of its code; titled with a
+    /// suffix of its own, in its row and its record. Its package is removed
+    /// when the test ends.
+    private func importedBraille(_ url: URL, table: String, fileCode: BrailleFileCode = .northAmerican) throws -> Book {
+        let folder = folderPath
+        var book = try BraillePreferences.$tableForImports.withValue(table) {
+            try BraillePreferences.$fileCodeForImports.withValue(fileCode.id) {
+                try BraillePreferences.$guessesTableForImports.withValue(false) {
+                    try FileImportService.importFileWithReport(from: url, toFolder: folder).book
+                }
+            }
+        }
+        let package = book.tmbDirectory
+        addTeardownBlock { try? FileManager.default.removeItem(at: package) }
+        book.title = "Ledger \(UUID().uuidString.prefix(8))"
+        try book.saveBookInfoThrowing()
+        return book
+    }
+
+    /// A braille book that is only a row and a record, with `table` stored,
+    /// in a package of its own in this test's folder, its file a line of
+    /// North American Braille ASCII that nothing here reads.
+    private func makeBrailleRow(table: String?, origin: BrailleTableOrigin? = nil) throws -> Book {
+        let packageName = "Ledger-\(UUID().uuidString).tmb"
+        let package = TextMouthPaths.tmbPath(folderPath: folderPath, tmbName: packageName)
+        try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+        let file = package.appendingPathComponent("Ledger.brf")
+        try Data("THE CAT SAT ON THE MAT\n".utf8).write(to: file)
+        var book = Book(
+            title: "Ledger", format: .braille, filePath: file.path, md5Hash: UUID().uuidString, folderPath: folderPath,
+            tmbDirectoryName: packageName, brailleTable: table
+        )
+        book.brailleTableOrigin = origin
+        try book.makeBookInfo().save(to: book.tmbDirectory)
+        return book
+    }
+
+    /// Where `word` first stands in what the reader shows of `book`: its
+    /// chapter, and its offset there as the reader counts it (UTF-16).
+    private func place(of word: String, in book: Book) throws -> (chapterIndex: Int, offset: Int) {
+        let content = try openedContent(of: book)
+        for (index, chapter) in content.chapters.enumerated() {
+            let found = (chapter.text as NSString).range(of: word)
+            if found.location != NSNotFound {
+                return (index, found.location)
+            }
+        }
+        XCTFail("the book's text has no “\(word)”: \(content.allText.prefix(200))")
+        throw MissingWord(word: word)
+    }
+
+    /// Why a place could not be found: the book's text lacks the word.
+    private struct MissingWord: Error {
+        let word: String
+    }
+
+    /// `book` with its reading position at `position` and a bookmark
+    /// labelled `label` at `bookmark`, in its row and its record.
+    private func placing(
+        _ book: Book, positionAt position: (chapterIndex: Int, offset: Int),
+        bookmarkAt bookmark: (chapterIndex: Int, offset: Int), label: String
+    ) throws -> Book {
+        var placed = book
+        placed.readingPosition = ReadingPosition(chapterIndex: position.chapterIndex, characterOffset: position.offset)
+        placed.bookmarks = [Bookmark(number: 1, chapterIndex: bookmark.chapterIndex, characterOffset: bookmark.offset, label: label)]
+        try placed.saveBookInfoThrowing()
+        return placed
+    }
+
+    /// Fails unless the row of `book` in `library` has its reading position
+    /// at `positionWord` and its one bookmark, still labelled `label`, at
+    /// `bookmarkWord`, where each stands in the book's text now.
+    private func assertPlaces(
+        of book: Book, in library: LibraryViewModel, positionAt positionWord: String, bookmarkAt bookmarkWord: String,
+        label: String, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let row = try XCTUnwrap(library.bookByID(book.id), file: file, line: line)
+        let position = try XCTUnwrap(row.readingPosition, file: file, line: line)
+        let positionNow = try place(of: positionWord, in: row)
+        XCTAssertEqual(position.chapterIndex, positionNow.chapterIndex, file: file, line: line)
+        XCTAssertEqual(position.characterOffset, positionNow.offset, "the reading position left “\(positionWord)”", file: file, line: line)
+        let bookmark = try XCTUnwrap(row.bookmarks.first, file: file, line: line)
+        let bookmarkNow = try place(of: bookmarkWord, in: row)
+        XCTAssertEqual(row.bookmarks.count, 1, file: file, line: line)
+        XCTAssertEqual(bookmark.label, label, file: file, line: line)
+        XCTAssertEqual(bookmark.chapterIndex, bookmarkNow.chapterIndex, file: file, line: line)
+        XCTAssertEqual(bookmark.characterOffset, bookmarkNow.offset, "the bookmark left “\(bookmarkWord)”", file: file, line: line)
+        // The record holds the places as the row does.
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(record.state.readingPosition?.characterOffset, position.characterOffset, file: file, line: line)
+        XCTAssertEqual(record.bookmarks.first?.characterOffset, bookmark.characterOffset, file: file, line: line)
+    }
+
+    /// The messages VoiceOver was asked to announce while `body` ran, kept
+    /// and never spoken; the poster before is put back afterwards.
+    private func heard(during body: () async -> Void) async -> [String] {
+        var announced: [String] = []
+        let previous = VoiceOverAnnouncer.poster
+        VoiceOverAnnouncer.poster = { announcement, _ in announced.append(announcement.message) }
+        defer { VoiceOverAnnouncer.poster = previous }
+        await body()
+        return announced
+    }
+
+    /// The bytes of the content.md in `book`'s package.
+    private func contentMD(of book: Book) throws -> Data {
+        try Data(contentsOf: MarkdownCacheService.cacheURL(for: book))
+    }
+
+    /// The bytes of the record in `book`'s package.
+    private func recordBytes(of book: Book) throws -> Data {
+        try Data(contentsOf: TextMouthPaths.bookInfoPath(in: book.tmbDirectory))
+    }
+
+    // MARK: - Which Books Have Which Rows
+
+    /// A text book from the listener's own file, or one that records an
+    /// encoding, has Text Encoding alone; a BRF or BRL has Braille Code and
+    /// then Braille File Characters; a PEF has Braille Code alone; a braille
+    /// feed item keeps the plain Braille Code row; and every other book has
+    /// none, as on the Mac.
+    func testEachBookHasTheMacsRowsInTheMacsOrder() {
+        typealias Row = BookInfoRereadModel.Row
+        let source = "/Users/reader/Documents/Ledger"
+        XCTAssertEqual(BookInfoRereadModel.rows(for: row(.txt, file: "Ledger.txt", source: source)), [Row.textEncoding])
+        XCTAssertEqual(BookInfoRereadModel.rows(for: row(.markdown, file: "Ledger.md", source: source)), [Row.textEncoding])
+        XCTAssertEqual(BookInfoRereadModel.rows(for: row(.html, file: "Ledger.html", source: source)), [Row.textEncoding])
+        // A book that came by sync has no source file here, and has the row when it records an encoding.
+        XCTAssertEqual(BookInfoRereadModel.rows(for: row(.txt, file: "Ledger.txt", encoding: "koi8-r")), [Row.textEncoding])
+        XCTAssertEqual(BookInfoRereadModel.rows(for: row(.txt, file: "Ledger.txt")), [], "text typed in has no file it came from")
+        XCTAssertEqual(
+            BookInfoRereadModel.rows(for: row(.html, file: "Ledger.html", source: source, isFeedItem: true)), [],
+            "a feed's article is TextMouth's own UTF-8")
+
+        XCTAssertEqual(BookInfoRereadModel.rows(for: row(.braille, file: "Ledger.brf")), [Row.brailleCode, .brailleFileCharacters])
+        XCTAssertEqual(BookInfoRereadModel.rows(for: row(.braille, file: "Ledger.brl")), [Row.brailleCode, .brailleFileCharacters])
+        XCTAssertEqual(BookInfoRereadModel.rows(for: row(.braille, file: "Ledger.pef")), [Row.brailleCode])
+        XCTAssertEqual(
+            BookInfoRereadModel.rows(for: row(.braille, file: "Ledger.brf", isFeedItem: true)), [Row.plainBrailleCode],
+            "a feed's item keeps the plain row")
+
+        XCTAssertEqual(BookInfoRereadModel.rows(for: row(.epub, file: "Ledger.epub", source: source)), [])
+        XCTAssertEqual(BookInfoRereadModel.rows(for: row(.epub, file: "Ledger.epub", encoding: "koi8-r")), [])
+    }
+
+    /// The model's own rows are its book's, and `load()` reads only for the
+    /// rows shown: a text book's braille models stay as they were made.
+    func testLoadReadsOnlyForTheRowsShown() async throws {
+        let book = try makeRussianTextBook()
+        let reread = BookInfoRereadModel(book: book, library: makeLibrary(with: [book]))
+        XCTAssertEqual(reread.rows, [.textEncoding])
+
+        await reread.load()
+
+        XCTAssertEqual(reread.encoding.valueDescription, "Windows-1251 (Cyrillic), guessed")
+        XCTAssertFalse(reread.brailleCode.isLoaded, "a text book lists no braille tables")
+        XCTAssertFalse(reread.isReadingAgain)
+        XCTAssertNil(reread.failureMessage)
+    }
+
+    // MARK: - Text Encoding
+
+    /// Another encoding is asked about first, in the Mac's words; Cancel
+    /// leaves the book's text, its record, and the row as they were.
+    func testAnEncodingIsAskedAboutAndCancelLeavesTheBookAsItWas() async throws {
+        let book = try makeRussianTextBook()
+        let reread = BookInfoRereadModel(book: book, library: makeLibrary(with: [book]))
+        await reread.load()
+        let textBefore = try contentMD(of: book)
+        let recordBefore = try recordBytes(of: book)
+        let shownBefore = reread.encoding.selection
+
+        await reread.encoding.choose(.option(.encoding("koi8-r")))
+
+        let asked = try XCTUnwrap(reread.encoding.pending)
+        XCTAssertEqual(asked.option, .encoding("koi8-r"))
+        XCTAssertEqual(reread.encoding.confirmTitle(for: asked.option), "Read “\(book.title)” again as KOI8-R (Russian)?")
+        XCTAssertTrue(reread.encoding.confirmMessage(for: asked).hasPrefix("Its text is replaced by the new reading."))
+        XCTAssertFalse(reread.isReadingAgain, "nothing is read until Read Again")
+
+        reread.encoding.cancel()
+
+        XCTAssertNil(reread.encoding.pending)
+        XCTAssertEqual(reread.encoding.selection, shownBefore)
+        XCTAssertNil(reread.failureMessage)
+        XCTAssertEqual(try contentMD(of: book), textBefore)
+        XCTAssertEqual(try recordBytes(of: book), recordBefore)
+    }
+
+    /// Read Again reads the book again in the encoding chosen: VoiceOver
+    /// hears it once, the row shows the choice, and the reading position and
+    /// the bookmark stand at their words in the new text.
+    func testAChosenEncodingReadsTheBookAgainAndKeepsItsPlaces() async throws {
+        let made = try makeRussianTextBook()
+        let book = try placing(
+            made, positionAt: place(of: "timetable", in: made), bookmarkAt: place(of: "harbour", in: made), label: "Harbour"
+        )
+        let library = makeLibrary(with: [book])
+        let reread = BookInfoRereadModel(book: book, library: library)
+        await reread.load()
+        let textBefore = try contentMD(of: book)
+
+        await reread.encoding.choose(.option(.encoding("koi8-r")))
+        XCTAssertNotNil(reread.encoding.pending)
+        let said = await heard { await reread.encoding.confirm(.encoding("koi8-r")) }
+
+        XCTAssertEqual(said, ["“\(book.title)” is now read as KOI8-R (Russian), chosen."])
+        XCTAssertFalse(reread.isReadingAgain)
+        XCTAssertNil(reread.failureMessage)
+        XCTAssertEqual(reread.encoding.selection, .option(.encoding("koi8-r")))
+        XCTAssertEqual(reread.encoding.name(of: reread.encoding.selection), "KOI8-R (Russian), chosen")
+        XCTAssertNotEqual(try contentMD(of: book), textBefore, "KOI8-R must read the file otherwise, or this proves nothing")
+        XCTAssertEqual(library.bookByID(book.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: .chosen))
+        try assertPlaces(of: book, in: library, positionAt: "timetable", bookmarkAt: "harbour", label: "Harbour")
+    }
+
+    /// A book that is busy is refused before anything is asked: the sheet
+    /// has the reason, VoiceOver hears it once, and nothing changes.
+    func testABusyBookIsRefusedAndAskedNothing() async throws {
+        let book = try makeRussianTextBook()
+        let library = makeLibrary(with: [book])
+        let reread = BookInfoRereadModel(book: book, library: library)
+        await reread.load()
+        library.booksBeingReadAgain = [book.id]
+        defer { library.booksBeingReadAgain = [] }
+
+        let said = await heard { await reread.encoding.choose(.option(.encoding("koi8-r"))) }
+
+        let busy = "TextMouth is reading “\(book.title)” again in another encoding. Try again when that finishes."
+        XCTAssertNil(reread.encoding.pending)
+        XCTAssertEqual(reread.failureMessage, busy)
+        XCTAssertEqual(said, [busy])
+    }
+
+    // MARK: - Braille Code
+
+    /// A braille book read with the wrong braille code is read again with
+    /// the one chosen: the question names it, VoiceOver hears the new code
+    /// once, the row shows it, and the places stand at their words.
+    func testAChosenBrailleCodeReadsTheBookAgainAndKeepsItsPlaces() async throws {
+        let made = try importedBraille(copyOfFormatSample(Self.grade2Sample), table: Self.grade1)
+        XCTAssertEqual(made.brailleTable, Self.grade1, "the book must be read with the other table, or this proves nothing")
+        // "boy" and "girl" are spelled letter by letter in both codes.
+        let book = try placing(made, positionAt: place(of: "girl", in: made), bookmarkAt: place(of: "boy", in: made), label: "Boy")
+        let library = makeLibrary(with: [book])
+        let reread = BookInfoRereadModel(book: book, library: library)
+        XCTAssertEqual(reread.rows, [.brailleCode, .brailleFileCharacters])
+        await reread.load()
+        XCTAssertEqual(reread.brailleCode.selection, .table(Self.grade1))
+        let contracted = try XCTUnwrap(BrailleTableCatalog.table(withID: Self.grade2))
+        let contractedName = "Unified English Braille, contracted (Grade 2)"
+
+        await reread.brailleCode.choose(.table(Self.grade2))
+        let asked = try XCTUnwrap(reread.brailleCode.pending)
+        XCTAssertEqual(reread.brailleCode.confirmTitle(for: asked.option), "Read “\(book.title)” again as \(contractedName)?")
+        let said = await heard { await reread.brailleCode.confirm(contracted) }
+
+        XCTAssertEqual(said, ["“\(book.title)” is now read as \(contractedName)."])
+        XCTAssertFalse(reread.isReadingAgain)
+        XCTAssertNil(reread.failureMessage)
+        XCTAssertEqual(reread.brailleCode.selection, .table(Self.grade2))
+        XCTAssertEqual(reread.brailleCode.name(of: reread.brailleCode.selection), contractedName)
+        let row = try XCTUnwrap(library.bookByID(book.id))
+        XCTAssertEqual(row.brailleTable, Self.grade2)
+        XCTAssertTrue(try openedContent(of: row).allText.contains("The boy and girl can go with you."))
+        try assertPlaces(of: book, in: library, positionAt: "girl", bookmarkAt: "boy", label: "Boy")
+    }
+
+    // MARK: - Braille File Characters
+
+    /// A Eurobraille file read as North American Braille ASCII reads with no
+    /// error, and wrongly. Read again with Eurobraille, VoiceOver hears the
+    /// characters' name once, the row shows them, and the place stands at
+    /// its word. Unicode braille patterns, which the reading checks, are
+    /// refused for the same file, and nothing changes.
+    func testChosenBrailleFileCharactersReadTheBookAgainAndKeepItsPlaces() async throws {
+        let made = try importedBraille(
+            copyOfBrailleSample(Self.grade1Sample, writtenIn: .eurobraille), table: Self.grade1, fileCode: .northAmerican
+        )
+        XCTAssertEqual(made.brailleFileCode, BrailleFileCode.northAmerican.id, "the book must be read wrongly, or this proves nothing")
+        // Words only letters spell, which both codes write alike.
+        let book = try placing(
+            made, positionAt: place(of: "universally", in: made), bookmarkAt: place(of: "possession", in: made), label: "Truth"
+        )
+        let library = makeLibrary(with: [book])
+        let reread = BookInfoRereadModel(book: book, library: library)
+        await reread.load()
+        XCTAssertEqual(reread.fileCode.selection, .code(.northAmerican))
+
+        // Unicode braille patterns are checked against the file, which is not written in them.
+        await reread.fileCode.choose(.code(.unicode))
+        XCTAssertNotNil(reread.fileCode.pending)
+        let textBefore = try contentMD(of: book)
+        let refused = await heard { await reread.fileCode.confirm(.unicode) }
+        let refusal = try XCTUnwrap(reread.failureMessage)
+        XCTAssertTrue(refusal.hasPrefix("“\(book.title)” can't be read as Unicode braille patterns: "), refusal)
+        XCTAssertTrue(refusal.hasSuffix("Nothing was changed."), refusal)
+        XCTAssertEqual(refused, [refusal], "VoiceOver hears the refusal once")
+        XCTAssertEqual(try contentMD(of: book), textBefore)
+        XCTAssertEqual(reread.fileCode.selection, .code(.northAmerican))
+
+        // Eurobraille is the code the file is written in.
+        await reread.fileCode.choose(.code(.eurobraille))
+        let asked = try XCTUnwrap(reread.fileCode.pending)
+        XCTAssertNil(reread.failureMessage, "a new choice clears the last refusal")
+        let euroName = "Eurobraille, six-dot (German-speaking countries)"
+        XCTAssertEqual(reread.fileCode.confirmTitle(for: asked.option), "Read “\(book.title)” again as \(euroName)?")
+        let said = await heard { await reread.fileCode.confirm(.eurobraille) }
+
+        XCTAssertEqual(said, ["“\(book.title)” is now read as \(euroName)."])
+        XCTAssertNil(reread.failureMessage)
+        XCTAssertFalse(reread.isReadingAgain)
+        XCTAssertEqual(reread.fileCode.selection, .code(.eurobraille))
+        XCTAssertEqual(library.bookByID(book.id)?.brailleFileCode, BrailleFileCode.eurobraille.id)
+        try assertPlaces(of: book, in: library, positionAt: "universally", bookmarkAt: "possession", label: "Truth")
+    }
+
+    // MARK: - The iPhone's Lists of Choices
+
+    /// The Text Encoding row's list is the Mac's pop-up's items, in its
+    /// order and by its names, in one group with no heading; the item
+    /// selected says what decided it, and a book whose file is still being
+    /// checked has that last, selected.
+    func testTheTextEncodingListIsThePopUpsItems() async throws {
+        var guessed = row(.txt, file: "Ledger.txt", source: "/Users/reader/Documents/Ledger.txt", encoding: "windows-1251")
+        guessed.textEncodingSource = nil
+        let model = TextEncodingChoiceModel(book: guessed, library: makeLibrary(with: [guessed]))
+
+        let groups = PhoneBookRereadChoices.plain(of: model)
+
+        XCTAssertEqual(groups.count, 1)
+        XCTAssertNil(groups.first?.title)
+        let choices = groups.flatMap(\.choices)
+        XCTAssertEqual(choices.map(\.id), model.items)
+        XCTAssertEqual(choices.count, TextEncodingChoices.options.count)
+        XCTAssertEqual(choices.first?.label, "Automatic")
+        XCTAssertEqual(choices.dropFirst().first?.label, "UTF-8")
+        XCTAssertEqual(choices.first { $0.id == model.selection }?.label, "Windows-1251 (Cyrillic), guessed")
+        XCTAssertEqual(choices.filter { $0.label.hasSuffix(", guessed") }.count, 1, "only the item selected says what decided it")
+
+        // A book that records no encoding is being checked until its file is read.
+        let unrecorded = row(.txt, file: "Ledger.txt", source: "/Users/reader/Documents/Ledger.txt")
+        let checking = TextEncodingChoiceModel(book: unrecorded, library: makeLibrary(with: [unrecorded]))
+        let checkingChoices = PhoneBookRereadChoices.plain(of: checking).flatMap(\.choices)
+        XCTAssertEqual(checkingChoices.last?.id, .current)
+        XCTAssertEqual(checkingChoices.last?.label, "Checking the file")
+        XCTAssertFalse(checking.isEnabled, "the row is dimmed while the file is checked")
+    }
+
+    /// The Braille Code row's list is every table the device offers, each
+    /// once, under its language's heading as in the iPhone's Settings, with
+    /// English first; a guessed table says so; and before the tables are
+    /// listed the list is the book's own table alone.
+    func testTheBrailleCodeListIsEveryOfferedTableUnderItsLanguage() async throws {
+        let book = try makeBrailleRow(table: Self.grade2, origin: .guessed)
+        let model = BrailleCodeChoiceModel(book: book, library: makeLibrary(with: [book]))
+        let before = PhoneBookRereadChoices.brailleCodes(of: model)
+        XCTAssertEqual(before.flatMap(\.choices).map(\.id), [.table(Self.grade2)], "only the book's own table until the tables are listed")
+
+        await model.load()
+        let groups = PhoneBookRereadChoices.brailleCodes(of: model)
+
+        let listed = groups.flatMap(\.choices).map(\.id)
+        XCTAssertEqual(listed.count, Set(listed).count, "no table is listed twice")
+        XCTAssertEqual(Set(listed), Set(model.items), "the list is the pop-up's items")
+        XCTAssertFalse(groups.isEmpty)
+        for group in groups {
+            XCTAssertNotNil(group.title, "every table the device offers stands under its language")
+            XCTAssertFalse(group.choices.isEmpty)
+        }
+        XCTAssertEqual(Set(groups.map(\.id)).count, groups.count, "no two groups share a name")
+        let english = try XCTUnwrap(groups.first)
+        let selected = try XCTUnwrap(english.choices.first { $0.id == model.selection }, "English is first, and holds the default table")
+        XCTAssertEqual(selected.label, "Unified English Braille, contracted (Grade 2), in English, guessed")
+        XCTAssertEqual(
+            english.choices.first { $0.id == .table(Self.grade1) }?.label, "Unified English Braille, uncontracted (Grade 1), in English")
+    }
+
+    // MARK: - A Mac's Own Table, Where There Is None
+
+    /// A stored value that names no table this device reads with is worded
+    /// by what the device is: where there are no Mac tables, a Mac's value
+    /// is named by its file and said to be a Mac's; on a Mac, and for any
+    /// other value, it is said as stored.
+    func testAMacsTableIsNamedAsOneWhereThereAreNone() {
+        XCTAssertEqual(
+            BrailleTableCatalog.description(ofUnreadStored: Self.macOnlyTable, hasMacTables: false),
+            "“\(Self.macOnlyFile)”, one of a Mac's own braille tables")
+        XCTAssertEqual(BrailleTableCatalog.description(ofUnreadStored: Self.macOnlyTable, hasMacTables: true), Self.macOnlyTable)
+        XCTAssertEqual(BrailleTableCatalog.description(ofUnreadStored: "nothing-like-it.ctb", hasMacTables: false), "nothing-like-it.ctb")
+        XCTAssertEqual(
+            BrailleCodeWording.macOwnTableNote,
+            "A Mac read this book with one of its own braille tables, which TextMouth on iPhone doesn't have. "
+                + "To read it again here, choose another braille code.")
+    }
+
+    /// A book a Mac read with one of its own tables, on a device without
+    /// them: its table stands last in the list, selected, in a group with no
+    /// heading; the note under the row says why; choosing it changes
+    /// nothing; and a table the device has can be chosen, which is asked
+    /// about. A Mac's table the pack has under the same name is that table,
+    /// with no note; and a Mac has no such note.
+    func testABookReadWithAMacsOwnTableSaysSoAndOffersTheDevicesTables() async throws {
+        let book = try makeBrailleRow(table: Self.macOnlyTable)
+        let library = makeLibrary(with: [book])
+        let model = BrailleCodeChoiceModel(book: book, library: library, hasMacTables: false)
+        XCTAssertNil(model.macOwnTableNote, "nothing is said until the tables are listed")
+
+        await model.load()
+
+        XCTAssertEqual(model.selection, .unavailable(Self.macOnlyTable))
+        XCTAssertEqual(model.macOwnTableNote, BrailleCodeWording.macOwnTableNote)
+        XCTAssertEqual(model.items.last, .unavailable(Self.macOnlyTable))
+        let groups = PhoneBookRereadChoices.brailleCodes(of: model)
+        let last = try XCTUnwrap(groups.last)
+        XCTAssertNil(last.title)
+        XCTAssertEqual(last.choices.map(\.id), [.unavailable(Self.macOnlyTable)])
+        XCTAssertEqual(last.choices.first?.label, model.name(of: model.selection))
+
+        // Choosing the Mac's table again changes nothing, and asks nothing.
+        await model.choose(.unavailable(Self.macOnlyTable))
+        XCTAssertNil(model.pending)
+        XCTAssertNil(model.failureMessage)
+        // A table the device has is asked about.
+        await model.choose(.table(Self.grade1))
+        XCTAssertEqual(model.pending?.option.id, Self.grade1)
+        model.cancel()
+        XCTAssertEqual(library.bookByID(book.id)?.brailleTable, Self.macOnlyTable, "Cancel keeps the Mac's table")
+
+        // A Mac's table whose file the pack has is the pack's table.
+        let twin = try makeBrailleRow(table: "mac:\(Self.grade1)")
+        let twinModel = BrailleCodeChoiceModel(book: twin, library: makeLibrary(with: [twin]), hasMacTables: false)
+        await twinModel.load()
+        XCTAssertEqual(twinModel.selection, .table(Self.grade1))
+        XCTAssertNil(twinModel.macOwnTableNote)
+
+        // On a Mac, such a table is one a macOS update removed, and has no such note.
+        let onAMac = BrailleCodeChoiceModel(book: book, library: library, hasMacTables: true)
+        await onAMac.load()
+        XCTAssertEqual(onAMac.selection, .unavailable(Self.macOnlyTable))
+        XCTAssertNil(onAMac.macOwnTableNote)
+    }
+
+    // MARK: - A Choice Another Device Made
+
+    /// A choice made in Book Information travels as the book's shared value,
+    /// and a device that holds the book reads it again with the value,
+    /// quietly, as the choice's own re-read does: the Mac's choice on the
+    /// iPhone, and the iPhone's on the Mac, through the same code.
+    func testAChoiceTravelsAndAnotherDevicesChoiceIsReadInQuietly() async throws {
+        // This device's choice, as the sync projects it.
+        var chosen = row(.txt, file: "Ledger.txt", encoding: "koi8-r")
+        chosen.textEncodingSource = .chosen
+        let value = try XCTUnwrap(BookSharedValues.textEncoding.value(chosen))
+        XCTAssertEqual(value["encoding"]?.stringValue, "koi8-r")
+        XCTAssertEqual(value["source"]?.stringValue, "chosen")
+        XCTAssertTrue(BookSharedValues.textEncoding.isUsableHere(value))
+        XCTAssertEqual(BookSharedValues.textEncoding.reread(value), .textEncoding(.encoding("koi8-r")))
+
+        // Another device's choice, read in here.
+        let book = try makeRussianTextBook()
+        let library = makeLibrary(with: [book])
+        let update = SyncSharedValueUpdate(bookID: book.id, name: BookSharedValues.textEncoding.name, value: value)
+        var outcome: SyncSharedValueOutcome?
+        let said = await heard { outcome = await library.syncApplySharedValue(update) }
+
+        XCTAssertEqual(outcome, .landed)
+        XCTAssertEqual(said, [], "nobody asked for it on this device, so nothing is said")
+        XCTAssertEqual(library.bookByID(book.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: .chosen))
+        // Book Information then shows the other device's choice.
+        let reread = BookInfoRereadModel(book: try XCTUnwrap(library.bookByID(book.id)), library: library)
+        await reread.load()
+        XCTAssertEqual(reread.encoding.name(of: reread.encoding.selection), "KOI8-R (Russian), chosen")
+    }
+
+    /// A braille table chosen on one device travels by its stored value: a
+    /// table this device has is one it reads the book again with, and a
+    /// Mac's own table that this device has under no name is not usable
+    /// here, so the book keeps its own.
+    func testABrailleTableThisDeviceLacksIsLeftAndTheBookKeepsItsOwn() async throws {
+        var chosen = row(.braille, file: "Ledger.brf")
+        chosen.brailleTable = Self.grade1
+        let usable = try XCTUnwrap(BookSharedValues.brailleTable.value(chosen))
+        XCTAssertEqual(usable["table"]?.stringValue, Self.grade1)
+        XCTAssertTrue(BookSharedValues.brailleTable.isUsableHere(usable))
+        let uncontracted = try XCTUnwrap(BrailleTableCatalog.table(withID: Self.grade1))
+        XCTAssertEqual(BookSharedValues.brailleTable.reread(usable), .brailleTable(uncontracted))
+
+        chosen.brailleTable = Self.macOnlyTable
+        let unusable = try XCTUnwrap(BookSharedValues.brailleTable.value(chosen))
+        XCTAssertFalse(BookSharedValues.brailleTable.isUsableHere(unusable))
+        XCTAssertNil(BookSharedValues.brailleTable.reread(unusable))
+
+        // Handed to the library all the same, it is left, and the book keeps its table.
+        let book = try importedBraille(copyOfFormatSample(Self.grade2Sample), table: Self.grade2)
+        let library = makeLibrary(with: [book])
+        let textBefore = try contentMD(of: book)
+        let outcome = await library.syncApplySharedValue(
+            SyncSharedValueUpdate(bookID: book.id, name: BookSharedValues.brailleTable.name, value: unusable)
+        )
+        XCTAssertEqual(outcome, .left)
+        XCTAssertEqual(library.bookByID(book.id)?.brailleTable, Self.grade2)
+        XCTAssertEqual(try contentMD(of: book), textBefore)
+    }
+
+    // MARK: - The Hold While a Book Is Read Again
+
+    /// The re-reads take one hold from the first book being read again
+    /// until none is, however many are read at once, and a new one for the
+    /// next: what keeps the iPhone app running when it leaves the screen
+    /// mid-read.
+    func testOneHoldLastsFromTheFirstRereadToTheLast() {
+        let rereads = TextRereads()
+        var events: [String] = []
+        rereads.beginHold = { name in
+            events.append("begin \(name)")
+            return { events.append("end \(name)") }
+        }
+        let first = UUID(), second = UUID()
+
+        rereads.begin(first, for: .encoding)
+        rereads.begin(second, for: .brailleCode)
+        XCTAssertEqual(events, ["begin Reading a book again"])
+        rereads.end(first)
+        XCTAssertEqual(events, ["begin Reading a book again"], "a book is still being read again")
+        rereads.end(second)
+        XCTAssertEqual(events, ["begin Reading a book again", "end Reading a book again"])
+
+        rereads.begin(first, for: .brailleFileCode)
+        rereads.end(first)
+        XCTAssertEqual(events.count, 4, "the next re-read takes a hold of its own")
+        XCTAssertEqual(TextRereads.holdName, "Reading a book again")
+    }
+
+    /// A re-read from Book Information is held from before the book's file
+    /// is read until the row has the new reading.
+    func testARereadFromBookInformationIsHeldUntilItEnds() async throws {
+        let book = try makeRussianTextBook()
+        let library = makeLibrary(with: [book])
+        var events: [String] = []
+        library.textRereads.beginHold = { _ in
+            events.append("begin")
+            return {
+                // The row has the new reading by the time the hold ends.
+                events.append("end, read as \(library.bookByID(book.id)?.textEncodingRecord.identifier ?? "nothing")")
+            }
+        }
+        let reread = BookInfoRereadModel(book: book, library: library)
+        await reread.load()
+
+        await reread.encoding.choose(.option(.encoding("koi8-r")))
+        XCTAssertEqual(events, [], "asking holds nothing")
+        _ = await heard { await reread.encoding.confirm(.encoding("koi8-r")) }
+
+        XCTAssertEqual(events, ["begin", "end, read as koi8-r"])
+    }
+}
