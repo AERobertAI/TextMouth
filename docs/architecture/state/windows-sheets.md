@@ -202,7 +202,8 @@ The iPhone's New Book from Text screen (FR85) is a view of its own over the Mac'
 - Who may write it: the Add to Library sheet's row calls `request(folderPath:)` and closes; that sheet's `onDismiss` calls `showRequested()`, as for Add from URL….
   Add to Library calls `add(_:)`, which closes the screen and keeps its fields; `PhoneNewFromTextPresentation`'s `onDismiss` calls `screenClosed(in:)`, which hands them to `LibraryViewModel.createBookFromText`.
   The book is made only once the screen has gone, because a text's import ends within a moment and its "Finished importing …" would be said while VoiceOver is still leaving the screen.
-- Both apps read the clipboard through `TextImportPolicy.clipboardText()`; on iOS it asks `hasStrings` first, since reading is what brings iOS's paste question.
+- Both apps read the clipboard through `TextImportPolicy.clipboardContents()`: text, empty, or refused.
+  On iOS it asks `hasStrings` first, since reading is what brings iOS's paste question; text it holds and will not give (Don't Allow Paste) is refused, with a sentence of its own, not reported as an empty clipboard.
 - The text area keeps iOS's own value, its text: the Mac's count of characters as the value would stand in place of the text for VoiceOver and braille.
 - Tests: `PhoneNewFromTextTests` (the fields, the refusals, the hub, the row's place; shared with `TextMouthiOSTests`), `PhoneNewFromTextImportTests` (the book, on the Mac's host, which has the index sandbox), and `NewFromTextUITests` (the order, the audit, and a typed book, on GitHub).
 
