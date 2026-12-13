@@ -567650,7 +567650,7 @@
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "״רענון אפליקציות ברקע״ כבוי עבור TextMouth בהגדרות של ה-iPhone, ולכן הערוצים מתרעננים רק כש-TextMouth פתוח."
+            "value" : "״רענון יישומים ברקע״ כבוי עבור TextMouth בהגדרות של ה-iPhone, ולכן הערוצים מתרעננים רק כש-TextMouth פתוח."
           }
         },
         "hi" : {
@@ -567662,7 +567662,7 @@
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Penyegaran App Latar dimatikan untuk TextMouth di Pengaturan iPhone, sehingga feed hanya disegarkan selama TextMouth terbuka."
+            "value" : "Segarkan App di Latar dimatikan untuk TextMouth di Pengaturan iPhone, sehingga feed hanya disegarkan selama TextMouth terbuka."
           }
         },
         "it" : {
@@ -567716,7 +567716,7 @@
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "“ดึงข้อมูลใหม่อยู่เบื้องหลัง” ปิดอยู่สำหรับ TextMouth ในการตั้งค่าของ iPhone ฟีดจึงรีเฟรชเฉพาะขณะที่ TextMouth เปิดอยู่เท่านั้น"
+            "value" : "“การดึงข้อมูลใหม่ให้แอปอยู่เบื้องหลัง” ปิดอยู่สำหรับ TextMouth ในการตั้งค่าของ iPhone ฟีดจึงรีเฟรชเฉพาะขณะที่ TextMouth เปิดอยู่เท่านั้น"
           }
         },
         "tr" : {
@@ -567728,7 +567728,7 @@
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "«Оновлення у фоновому режимі» вимкнено для TextMouth у Налаштуваннях iPhone, тому стрічки оновлюються, лише поки TextMouth відкрито."
+            "value" : "«Фонове оновлювання програм» вимкнено для TextMouth у Параметрах iPhone, тому стрічки оновлюються, лише поки TextMouth відкрито."
           }
         },
         "ur" : {
