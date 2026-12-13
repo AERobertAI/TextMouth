@@ -20,9 +20,17 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// The text view's label.
     private static let textLabel = "Text"
 
-    /// The editor's text view.
+    /// The text view's identifier (`PhoneFileEditorView.textIdentifier`).
+    private static let textIdentifier = "fileEditor.text"
+    /// Letters no book's text holds in this order, typed to make a change.
+    private static let typed = "zqxj"
+
+    /// The editor's text view, found by its identifier or, where the system
+    /// reports none for it, by its label.
     private func textView(in app: XCUIApplication) -> XCUIElement {
-        app.textViews[Self.textLabel]
+        app.textViews.matching(
+            NSPredicate(format: "identifier == %@ OR label == %@", Self.textIdentifier, Self.textLabel)
+        ).firstMatch
     }
 
     /// Opens the reader's Book Actions menu and chooses Edit Text…, waiting
@@ -78,7 +86,7 @@ final class FileEditorUITests: TextMouthUITestCase {
         let area = textView(in: app)
         area.tap()
         dismissKeyboardIntroduction(in: app)
-        area.typeText("x")
+        area.typeText(Self.typed)
 
         app.buttons["Cancel"].tap()
 
@@ -87,7 +95,7 @@ final class FileEditorUITests: TextMouthUITestCase {
         question.buttons["Cancel"].tap()
         XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "The question stayed up")
         XCTAssertTrue(area.exists, "The question's Cancel closed the editor")
-        XCTAssertTrue((area.value as? String)?.contains("x") == true, "The text typed was lost")
+        XCTAssertTrue((area.value as? String)?.contains(Self.typed) == true, "The text typed was lost")
 
         app.buttons["Cancel"].tap()
         XCTAssertTrue(question.appears(within: Self.patience), "Cancel did not ask again")

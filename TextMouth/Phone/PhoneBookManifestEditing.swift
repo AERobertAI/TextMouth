@@ -267,7 +267,8 @@ final class PhoneBookManifestEditing {
                 do {
                     try Self.write(taken, asManifestOf: book, sessions: sessions, notingIt: true, onlyOver: refused)
                 } catch {
-                    DiagnosticLog.event(.storage, "MANIFEST_NOT_PUT_BACK: \(book.title): \(error.localizedDescription)")
+                    // The tag of every manifest write that fails, by the book's title alone.
+                    DiagnosticLog.event(.storage, "MANIFEST_NOT_WRITTEN: \(book.title): \(error.localizedDescription)")
                 }
             }
         }

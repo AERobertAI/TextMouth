@@ -291,7 +291,8 @@ final class PhoneBookTextEditing {
             do {
                 try taken.write(to: url, options: .atomic)
             } catch {
-                DiagnosticLog.event(.storage, "TEXT_EDIT_NOT_PUT_BACK: \(book.title): \(error.localizedDescription)")
+                // The tag of an edit that could not be read or committed, as a check logs it.
+                DiagnosticLog.event(.storage, "TEXT_EDIT_FAILED: \(book.title): its earlier text could not be put back: \(error.localizedDescription)") // l10n: no (debug log text)
             }
         }
     }
