@@ -50,14 +50,6 @@ package enum MachineLocalPaths {
         root.appendingPathComponent("Edit Text Snapshots", isDirectory: true)
     }
 
-    /// The text of each edit under way in the iPhone's editor (FR84), kept
-    /// while it is unsaved so that iOS ending the app loses none of it
-    /// (`PhoneFileEditorDrafts`): this device's own, never in the data
-    /// directory, which a cloud library would upload to every other device.
-    package static var editorDrafts: URL {
-        root.appendingPathComponent("Editor Drafts", isDirectory: true)
-    }
-
     /// Archives being extracted for import, while the data directory is on
     /// the startup volume.
     package static var archiveExtraction: URL {
@@ -68,6 +60,14 @@ package enum MachineLocalPaths {
     /// startup volume.
     package static var importStaging: URL {
         root.appendingPathComponent("Import Staging", isDirectory: true)
+    }
+
+    /// The text of each edit under way in the iPhone's editor (FR84), kept
+    /// while it is unsaved so that iOS ending the app loses none of it
+    /// (`PhoneFileEditorDrafts`): this device's own, never in the data
+    /// directory, which a cloud library would upload to every other device.
+    package static var editorDrafts: URL {
+        root.appendingPathComponent("Editor Drafts", isDirectory: true)
     }
 
     /// The books this Mac keeps downloaded (Keep on This Mac, `KeptBooks`):
