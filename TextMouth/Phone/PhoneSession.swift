@@ -214,23 +214,28 @@ final class PhoneSession: ObservableObject {
     private nonisolated static func booksAskedFor(on center: NotificationCenter) -> AnyPublisher<BookAskedFor, Never> {
         let next = center.publisher(for: .continueToNextBook).compactMap { notification -> BookAskedFor? in
             guard let bookID = notification.nextBookID else { return nil }
-            let previous = notification.userInfo?[Notification.ContinueToNextBookKey.previousBookID] as? UUID
-            return .next(bookID, after: previous)
+            return .next(bookID, after: notification.previousBookID)
         }
         let open = center.publisher(for: .openBookWindow).compactMap { notification -> BookAskedFor? in
-            (notification.object as? UUID).map(BookAskedFor.open)
+            guard let bookID = notification.object as? UUID else { return nil }
+            return .open(bookID, after: notification.previousBookID)
         }
         return next.merge(with: open)
             .receive(on: DispatchQueue.main)
             .eraseToAnyPublisher()
     }
 
-    /// Takes one app-wide request.
+    /// Takes one app-wide request. A book asked for from another book, to be
+    /// played or only opened, takes that book's place (`goOn(to:after:)`):
+    /// the end of a book going on, and Next and Previous in Folder and in
+    /// Reading List (FR88). A book asked for from nowhere, as an import's is,
+    /// opens over the book on screen.
     private func take(_ asked: BookAskedFor) {
         switch asked {
         case let .next(bookID, previous):
             goOn(to: bookID, after: previous)
-        case let .open(bookID):
+        case let .open(bookID, previous):
+            guard previous == nil else { return goOn(to: bookID, after: previous) }
             guard let book = library.bookByID(bookID) else { return refuse(bookID) }
             open(book)
         }
@@ -294,9 +299,54 @@ final class PhoneSession: ObservableObject {
         return opened.reader
     }
 
+    /// Opens `book` from a Library screen showing `location`, by its row. At
+    /// the Reading List the book's reader is asked first to read it from the
+    /// list (FR09, FR88), by the Mac's own request
+    /// (`ReadingListOpenRequests.open(_:shownIn:libraryIsMoving:with:)`), so
+    /// the list's choices decide what its end does and Next in Reading List
+    /// goes through the list; anywhere else it opens as any book, even one in
+    /// the list, as it does from the Continue row.
+    ///
+    /// A reader already open for the book claims the request as it is made,
+    /// and one made here claims it as it is made. A book the session refuses
+    /// leaves no request behind for a later reader of it to claim.
+    ///
+    /// - Parameters:
+    ///   - book: The book whose row was opened.
+    ///   - location: What the Library screen shows.
+    ///   - readingListRequests: Where the request is made; the readers' own
+    ///     store unless a test gives one.
+    /// - Returns: The book's reader, or nil when the book was refused.
+    @discardableResult
+    func open(
+        _ book: Book,
+        shownAt location: LibraryLocation,
+        readingListRequests: ReadingListOpenRequests = .shared
+    ) -> ReaderViewModel? {
+        var opened: ReaderViewModel?
+        readingListRequests.open(
+            book,
+            shownIn: location.category,
+            libraryIsMoving: library.dataDirectoryMove != nil
+        ) { opened = open($0) }
+        if opened == nil {
+            readingListRequests.discard(for: book.id)
+        }
+        return opened
+    }
+
     /// Goes on from the book `previous` to the book `bookID`, as a finished
-    /// book asks: the new reader takes the old one's place, and claims the
-    /// request to play as it loads, as a reader does on the Mac.
+    /// book asks, or a command of its reader's (Next and Previous in Folder
+    /// and in Reading List, FR88): the new reader takes the old one's place,
+    /// as the Mac's window shows the next book in place of the book there,
+    /// and claims the request to play, if one waits, as it loads, as a reader
+    /// does on the Mac. The old reader closes, which saves its book's place
+    /// as closing a Mac window saves it.
+    ///
+    /// A book open already is not opened twice: the one on screen stays, and
+    /// the one behind the screen comes forward when the book on screen asked
+    /// for it, as its row would bring it (`open(_:)`); either claims a request
+    /// to play itself.
     ///
     /// So that TextMouth stays the Now Playing app with the screen locked, the
     /// new reader is made first, given its item, paused, and only then is the
@@ -307,7 +357,12 @@ final class PhoneSession: ObservableObject {
     private func goOn(to bookID: UUID, after previous: UUID?) {
         guard let book = library.bookByID(bookID) else { return refuse(bookID) }
         // A book open already claims its request itself.
-        if current?.bookID == bookID || listening?.bookID == bookID { return }
+        if current?.bookID == bookID { return }
+        if listening?.bookID == bookID {
+            // Asked for from the screen: the listener moved to it there.
+            if previous != nil, current?.bookID == previous { open(book) }
+            return
+        }
         let replacesListening = previous != nil && listening?.bookID == previous
         let replacesCurrent = !replacesListening && previous != nil && current?.bookID == previous
         guard replacesListening || replacesCurrent else {
@@ -762,8 +817,10 @@ final class PhoneSession: ObservableObject {
 private enum BookAskedFor: Sendable {
     /// The book after one that finished, to open and play (`.continueToNextBook`).
     case next(UUID, after: UUID?)
-    /// A book to open without playing: Next in Folder's (`.openBookWindow`).
-    case open(UUID)
+    /// A book to open without playing (`.openBookWindow`): after the book a
+    /// command moved from, Next in Folder's or Next in Reading List's, or
+    /// after none, as an import's is.
+    case open(UUID, after: UUID?)
 }
 
 // MARK: - An Open Reader
