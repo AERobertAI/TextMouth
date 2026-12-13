@@ -140,7 +140,8 @@ How books are added is in [Adding books](adding-books.md).
 - Each file in such a package may unpack only to the size its ZIP records; one that holds more is refused as damaged, as in "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: it holds more than the 10 bytes the archive records for it.
   Get a fresh copy of the book, then import it again."
 - A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
-- Left (B65): until TextMouth takes in ZIPFoundation 0.9.21, a ZIP recording a file's start as 2^63 bytes or more can crash an import, as can a Book Information save with "Also write to the library's copy of the EPUB file" checked, for an EPUB holding a file recorded that large.
+- Left (B65): until TextMouth takes in ZIPFoundation 0.9.21, a ZIP recording a file's start as 2^63 bytes or more can crash an import.
+  A Book Information save with "Also write to the library's copy of the EPUB file" on, for an EPUB holding a file recorded as nearly 2^63 bytes or more, is refused as damaged and changes nothing.
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
 
 ### Documents TextMouth's own readers can't read

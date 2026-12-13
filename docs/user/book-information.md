@@ -4,11 +4,21 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: book-information-iphone; keys: iPhone, iOS, Book Info, Kept on all devices, EPUB file, parity; src: TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift; status: incomplete; issues: FR33, FR89, FR90 -->
+<!-- id: book-information-iphone; keys: iPhone, iOS, Book Info, Kept on all devices, EPUB file, parity; src: TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Phone/PhoneEPUBDetailsSave.swift, TextMouth/Parsers/EPUBPackageEditor.swift; status: incomplete; issues: FR33, FR89 -->
 
 - The iPhone's Book Info has a book's title and author, an EPUB's and an audiobook's own fields, the web address rows, and, while sync is on, the Kept on all devices switch.
 - It has no Text Encoding, Braille Code, or Braille File Characters pop-up yet, so a book can't be read again there in another encoding or code.
-- It saves an EPUB's details to the library only: "Also write to the library's copy of the EPUB file" is the Mac's, since iOS lacks the XML writer the Mac uses for it, and TextMouth has no writer of its own for the iPhone yet.
+- An EPUB's Book Info ends with the Mac's switch, Also write to the library's copy of the EPUB file, off each time the sheet opens.
+  While it is on, the Mac's warning shows under it.
+  Save then writes the title, author, publisher, and date into the library's copy, closes the sheet, and VoiceOver says "Metadata saved to the library's copy of “alice.epub”."
+  A write that fails changes nothing: the sheet stays open with what you typed, VoiceOver says why in the Mac's words, and the reason shows under the switch.
+- The two apps write the file differently.
+  The iPhone changes only those four values inside the book's package document and keeps every other byte of it, its comments, spacing, and entities included; a save that changes none of them leaves the file untouched.
+  The Mac writes the whole package document out again, laid out afresh.
+  Both leave every other file of the EPUB as it was.
+- A book whose file is only in the cloud is not written, as on the Mac: the sheet stays open and VoiceOver says "The book's EPUB file is only in the cloud, so it can't be written until the book is downloaded.
+  Turn off writing to the file, or download the book first."
+- With sync on, the changed file travels to your other devices as any changed book file does (see [Syncing your library](syncing-your-library.md)).
 
 ## Details you edited by hand
 <!-- id: details-you-edited-hand; keys: manual edit, metadata editor, library.json, trimmed spaces, EPUB metadata, empty title; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/EPUBMetadataSave.swift, TextMouth/Views/Reader/MetadataEditorView.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift -->
