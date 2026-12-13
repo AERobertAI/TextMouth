@@ -182,10 +182,21 @@ package enum LibrarySearchOutcome: Equatable, Sendable {
 ///   prepared, and before its content.md is parsed.
 package enum LibrarySearchEngine {
     /// The most content.md bytes being parsed at once while books are
-    /// prepared: 32 MB, one larger book alone. Parsing takes 5 to 22 times
-    /// its text while it runs (`ReadingTextCache`), so this bounds the
-    /// preparing's peak to some hundreds of megabytes.
+    /// prepared: 32 MB on the Mac, one larger book alone. Parsing takes 5 to
+    /// 22 times its text while it runs (`ReadingTextCache`), so this bounds
+    /// the preparing's peak to some hundreds of megabytes (527 MB measured
+    /// on the Mac's library of 737 books).
+    ///
+    /// The iPhone has less memory, and iOS ends an app past a limit it does
+    /// not publish, so a search there lets in half as much, the background
+    /// preparation's own 16 MB (`LibrarySearchPreparer.preparingBudget`,
+    /// measured at a 200 MB footprint on the Mac): a first search prepares
+    /// more slowly and never holds more than the Mac's (DR01).
+    #if os(iOS)
+    package static let preparingBudget = LibrarySearchPreparer.preparingBudget
+    #else
     package static let preparingBudget = 32 * 1_048_576
+    #endif
 
     /// The most workers a search that reads whole chapters runs: each holds
     /// a chapter, which can be tens of megabytes.
