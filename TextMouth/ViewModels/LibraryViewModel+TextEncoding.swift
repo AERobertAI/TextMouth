@@ -792,10 +792,27 @@ final class TextRereads {
     /// a second for a long book, and past this TextMouth quits anyway.
     static let longestQuitWait: Duration = .seconds(10)
 
+    /// The name of the hold that keeps the iPhone app running while a book
+    /// is read again.
+    nonisolated static let holdName = "Reading a book again" // l10n: no (a background task's name, in the system's diagnostics only)
+
+    /// Begins work the system must let finish should the app leave the
+    /// screen, and returns what ends it (`PhoneLifeCycle.beginHold`): the
+    /// iPhone's form of the Mac's wait at Quit (`quitWork()`), since iOS may
+    /// suspend an app that leaves the screen and then end it without a word.
+    /// A re-read holds the app from its first book to its last, so leaving
+    /// TextMouth mid-read lets the book's text and its record both be
+    /// written. With nothing installed, as on the Mac, it holds nothing.
+    var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
+
+    /// What ends the hold of the re-reads under way, or nil when none runs.
+    private var endHold: (@MainActor () -> Void)?
+
     /// The books being read again.
     var bookIDs: Set<UUID> = [] {
         didSet {
             begun &+= bookIDs.subtracting(oldValue).count
+            holdWhileReadingAgain()
             // The work of a book that is no longer being read again is forgotten.
             if works.keys.contains(where: { !bookIDs.contains($0) }) {
                 works = works.filter { bookIDs.contains($0.key) }
@@ -856,6 +873,17 @@ final class TextRereads {
                 return InterfaceText.line("textRereads.quitWork", "reading the text of \(number: count) books again in another encoding")
             }
         )
+    }
+
+    /// Keeps one hold (`beginHold`) from the first book being read again
+    /// until none is, however many are read at once.
+    private func holdWhileReadingAgain() {
+        if bookIDs.isEmpty {
+            endHold?()
+            endHold = nil
+        } else if endHold == nil {
+            endHold = beginHold(Self.holdName)
+        }
     }
 
     /// Lets each waiter whose book is no longer being read again go on.
