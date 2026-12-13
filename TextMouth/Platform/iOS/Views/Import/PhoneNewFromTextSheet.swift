@@ -56,7 +56,7 @@ struct PhoneNewFromTextSheet: View {
                 }
                 Section {
                     PhoneActionButton(title: TextInputWording.pasteFromClipboard) {
-                        model.paste(TextImportPolicy.clipboardText())
+                        model.paste(TextImportPolicy.clipboardContents())
                     }
                     .accessibilityLabel(TextInputWording.pasteFromClipboard)
                     .accessibilityHint(TextInputWording.pasteHint)

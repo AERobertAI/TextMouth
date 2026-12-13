@@ -72,10 +72,12 @@ final class PhoneNewFromTextTests: XCTestCase {
         screen.text = "Typed so far."
 
         for nothing in [nil, ""] as [String?] {
+            // What the clipboard said, by the same rule the system's reading goes through.
+            let contents = TextImportPolicy.ClipboardContents(hasStrings: false, string: nothing)
             screen.failureMessage = nil
             let before = VoiceOverAnnouncer.recordedAnnouncements.count
 
-            screen.paste(nothing)
+            screen.paste(contents)
 
             XCTAssertEqual(screen.text, "Typed so far.")
             XCTAssertEqual(screen.failureMessage, refusal)
@@ -84,15 +86,34 @@ final class PhoneNewFromTextTests: XCTestCase {
         }
     }
 
+    /// Text iOS holds but would not let TextMouth read (Don't Allow Paste) is
+    /// no empty clipboard: its sentence says so and what lets a paste through,
+    /// not "Copy some text", which a second try would meet with the same refusal.
+    func testARefusedPasteSaysSoAndNotThatTheClipboardIsEmpty() {
+        let screen = PhoneNewFromTextModel(folderPath: "")
+        screen.text = "Typed so far."
+        let before = VoiceOverAnnouncer.recordedAnnouncements.count
+
+        screen.paste(TextImportPolicy.ClipboardContents(hasStrings: true, string: nil))
+
+        let refusal = TextImportPolicy.clipboardRefusedAnnouncement
+        XCTAssertEqual(screen.text, "Typed so far.")
+        XCTAssertEqual(screen.failureMessage, refusal)
+        XCTAssertFalse(refusal.contains("no text to paste"))
+        XCTAssertFalse(refusal.contains("Copy some text"))
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before + 1)
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.last?.message, refusal)
+    }
+
     /// A paste replaces the text, as on the Mac, clears the reason the
     /// paste before did nothing, and says nothing.
     func testAPasteReplacesTheTextAndClearsTheRefusal() {
         let screen = PhoneNewFromTextModel(folderPath: "")
         screen.text = "Typed so far."
-        screen.paste(nil)
+        screen.paste(.empty)
         let before = VoiceOverAnnouncer.recordedAnnouncements.count
 
-        screen.paste("Pasted — with an é.\nSecond line.")
+        screen.paste(.text("Pasted — with an é.\nSecond line."))
 
         XCTAssertEqual(screen.text, "Pasted — with an é.\nSecond line.")
         XCTAssertNil(screen.failureMessage)

@@ -38,15 +38,15 @@ final class PhoneNewFromTextModel: ObservableObject, Identifiable {
     /// the button is dimmed, and none once it is not, when its label says all.
     var addHint: String { canAdd ? "" : TextInputWording.addDisabledHint }
 
-    /// Takes `clipboardText`, what Paste from Clipboard found on the
-    /// clipboard: it replaces the text, as on the Mac, or, when there is
-    /// none, the text stays and the Mac's sentence says so, on the screen
-    /// and through VoiceOver, once.
-    func paste(_ clipboardText: String?) {
+    /// Takes `contents`, what Paste from Clipboard found on the clipboard:
+    /// text replaces the text, as on the Mac, and otherwise the text stays
+    /// and the reason, the Mac's sentence or the one for a refusal iOS made,
+    /// is shown on the screen and said through VoiceOver, once.
+    func paste(_ contents: TextImportPolicy.ClipboardContents) {
         failureMessage = nil
-        guard let pasted = TextImportPolicy.pastedText(fromClipboard: clipboardText) else {
-            failureMessage = TextImportPolicy.noClipboardTextAnnouncement
-            VoiceOverAnnouncer.announce(TextImportPolicy.noClipboardTextAnnouncement)
+        guard let pasted = contents.text else {
+            failureMessage = contents.noTextAnnouncement
+            VoiceOverAnnouncer.announce(contents.noTextAnnouncement)
             return
         }
         text = pasted

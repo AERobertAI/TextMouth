@@ -94,7 +94,10 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - On the iPhone, New from Text… is a row of the Add to Library sheet, and opens the New Book from Text screen.
   - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Paste from Clipboard, the text area, and Add to Library.
   - The text area takes typing, dictation, and the system's own Paste, and VoiceOver and braille read its text as its value.
-  - The first Paste from Clipboard may bring iOS's question whether TextMouth may paste; with the paste refused, or no text on the clipboard, the Mac's sentence above is shown and said.
+  - The first Paste from Clipboard may bring iOS's question whether TextMouth may paste.
+    - With no text on the clipboard, the Mac's sentence above is shown and said.
+    - With the paste refused (Don't Allow Paste, or Paste from Other Apps set to Deny): "TextMouth was not allowed to read the clipboard, so the text is unchanged.
+      Choose Allow Paste when iOS asks, or set Paste from Other Apps to Allow for TextMouth in the Settings app."
   - Add to Library is dimmed, with the hint "Enter some text first.", until there is text.
     It closes the screen, the book goes in the folder the Library showed, and VoiceOver says "Finished importing" and the book's title; focus stays where it was in the Library.
   - Text the library already holds brings the question any duplicate does (see [Duplicate books and Replace Existing](duplicate-books.md)).
