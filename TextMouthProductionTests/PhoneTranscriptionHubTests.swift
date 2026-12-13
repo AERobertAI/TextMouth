@@ -495,35 +495,10 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         XCTAssertEqual(looks.last, 1)
     }
 
-    // MARK: - The Rows, and the Quarters
+    // MARK: - The Quarters
 
-    /// A transcribed audiobook's row says Transcribed after its title, as the Mac's does, and offers Retranscribe
-    /// Audio… and Delete Transcript…; one being transcribed says Transcribing. The rows follow the app's record.
-    func testARowSaysTranscribedAndOffersRetranscribe() async throws {
-        let book = Book(title: "Harbour Bells", format: .audio, filePath: "/nonexistent/bells.m4b", md5Hash: "bells", tmbDirectoryName: "bells.tmb")
-        let model = PhoneLibraryFixture.model(books: [book])
-        let record = TranscribedBooks.shared
-        addTeardownBlock { @MainActor in
-            record.record(book.id, isTranscribed: false)
-            record.setTranscribing(nil)
-        }
-        let rows = PhoneLibraryFixture.rows(of: model)
-        /// The book's row as the list holds it now.
-        func row() -> PhoneRowValue? { rows.sections.flatMap(\.rows).first { $0.id == .book(book.id) } }
-        XCTAssertEqual(row()?.commands.map(\.action).contains(.transcribe), true)
-        XCTAssertEqual(row()?.label.contains("Transcribed"), false)
-
-        record.record(book.id, isTranscribed: true)
-        let followed = await eventuallyHolds { row()?.commands.map(\.action).contains(.retranscribe) == true }
-        XCTAssertTrue(followed, "the row never heard of the transcript")
-        XCTAssertEqual(row()?.commands.map(\.action).contains(.deleteTranscript), true)
-        XCTAssertEqual(row()?.label.contains("Transcribed"), true, row()?.label ?? "")
-        XCTAssertEqual(row()?.detail?.contains("Transcribed"), true, row()?.detail ?? "")
-
-        record.setTranscribing(book.id)
-        let transcribing = await eventuallyHolds { row()?.label.contains("Transcribing") == true }
-        XCTAssertTrue(transcribing, row()?.label ?? "")
-    }
+    // (A row's Transcribed and Transcribing, and its commands, are `PhoneLibraryRowsTests`', with a store of that
+    // test's own, on both apps.)
 
     /// The Mac says each quarter a transcription passes; a center told not to, as the iPhone's wiring tells the
     /// app's, says only the start and the end.

@@ -44,12 +44,15 @@ enum PhoneLibraryFixture {
     /// The rows of `model` at `location`, with the open book told by
     /// `listening`, and `reach` the book in reach. `defaultAudioSpeed` reads
     /// the speed an audiobook with none of its own plays at, at each build.
+    /// Which books are transcribed comes from `transcribedBooks`, a store of
+    /// the test's own unless given, never the app's.
     static func rows(
         of model: LibraryViewModel,
         at location: LibraryLocation = LibraryLocation(category: .folders, folderPath: ""),
         defaultAudioSpeed: @escaping @MainActor () -> Double = { AudioSpeed.normal },
         listening: CurrentValueSubject<PhoneLibraryListening, Never> = CurrentValueSubject(.nothingOpen),
-        reach: @escaping @MainActor () -> Book? = { nil }
+        reach: @escaping @MainActor () -> Book? = { nil },
+        transcribedBooks: TranscribedBooks = TranscribedBooks()
     ) -> PhoneLibraryRows {
         PhoneLibraryRows(
             library: model,
@@ -58,7 +61,19 @@ enum PhoneLibraryFixture {
             defaultAudioSpeed: defaultAudioSpeed,
             removalPreferences: { phoneRemoval },
             bookInReach: reach,
-            listening: listening.eraseToAnyPublisher()
+            listening: listening.eraseToAnyPublisher(),
+            transcribedBooks: transcribedBooks
+        )
+    }
+
+    /// An audiobook of `title`, in a package of its own, as a transcription needs.
+    static func audiobook(_ title: String) -> Book {
+        Book(
+            title: title,
+            format: .audio,
+            filePath: "/nonexistent/\(title).m4b",
+            md5Hash: "hash-\(title)",
+            tmbDirectoryName: "\(title).tmb"
         )
     }
 }
@@ -459,6 +474,66 @@ final class PhoneLibraryRowsTests: XCTestCase {
         drainMainQueue()
 
         XCTAssertNil(rows.continueRow)
+    }
+
+    // MARK: - Transcription (DR27)
+
+    /// A transcribed audiobook's row says Transcribed after its title, as the Mac's does, and offers Retranscribe
+    /// Audio… and Delete Transcript…; one being transcribed says Transcribing. Each change of the rows' store of
+    /// transcribed books builds the rows afresh once, and a record that changes nothing builds nothing. The store is
+    /// the test's own, never the app's (`TranscribedBooks.shared`), which no test writes to.
+    ///
+    /// Each build lists every row, so the library is a thousand books, held in memory and never read from a disk, and
+    /// what each change cost is printed on a line starting "PHONE_ROWS_TIMING:", for the train's log: it is what a
+    /// transcription's start, its saved transcript, and its end each cost every Library screen.
+    func testATranscriptionChangeBuildsTheRowsOnceInALibraryOfAThousandBooks() throws {
+        let audiobooks = (0..<500).map { PhoneLibraryFixture.audiobook("Harbour Bells \($0)") }
+        let textBooks = (0..<500).map { PhoneLibraryFixture.book("Almanac \($0)", percent: $0 % 100) }
+        let model = PhoneLibraryFixture.model(books: audiobooks + textBooks)
+        let transcribed = TranscribedBooks()
+        let rows = PhoneLibraryFixture.rows(of: model, transcribedBooks: transcribed)
+        drainMainQueue()
+        let book = audiobooks[250]
+        /// The book's row as the list holds it now.
+        func row() -> PhoneRowValue? { rows.sections.flatMap(\.rows).first { $0.id == .book(book.id) } }
+        XCTAssertEqual(rows.sections.flatMap(\.rows).count, 1_000)
+        XCTAssertEqual(row()?.commands.map(\.action).contains(.transcribe), true)
+        XCTAssertEqual(row()?.label.contains("Transcribed"), false)
+        let builds = rows.buildCount
+
+        // Each change, and the build it brings, timed from the change to the rows built.
+        let clock = ContinuousClock()
+        var costs: [(change: String, time: Duration)] = []
+        /// Makes `change`, named `name`, and lets the rows follow it.
+        func timed(_ name: String, _ change: () -> Void) {
+            let started = clock.now
+            change()
+            drainMainQueue()
+            costs.append((name, clock.now - started))
+        }
+
+        timed("start") { transcribed.setTranscribing(book.id) }
+        XCTAssertEqual(rows.buildCount, builds + 1)
+        XCTAssertEqual(row()?.label.contains("Transcribing"), true, row()?.label ?? "")
+        timed("saved") { transcribed.record(book.id, isTranscribed: true) }
+        XCTAssertEqual(rows.buildCount, builds + 2)
+        timed("end") { transcribed.setTranscribing(nil) }
+        XCTAssertEqual(rows.buildCount, builds + 3)
+        XCTAssertEqual(row()?.label.contains("Transcribed"), true, row()?.label ?? "")
+        XCTAssertEqual(row()?.detail?.contains("Transcribed"), true, row()?.detail ?? "")
+        XCTAssertEqual(row()?.commands.map(\.action).contains(.retranscribe), true)
+        XCTAssertEqual(row()?.commands.map(\.action).contains(.deleteTranscript), true)
+
+        // Transcribed again, the book is as it was: nothing is built for it.
+        transcribed.record(book.id, isTranscribed: true)
+        drainMainQueue()
+        XCTAssertEqual(rows.buildCount, builds + 3, "a record that changed nothing built a thousand rows again")
+
+        let words = costs.map { cost in
+            let milliseconds = Double(cost.time.components.seconds) * 1_000 + Double(cost.time.components.attoseconds) / 1e15
+            return "\(cost.change) \(String(format: "%.1f", milliseconds)) ms"
+        }
+        print("PHONE_ROWS_TIMING: \(model.library.books.count) books, one Library screen: \(words.joined(separator: ", "))")
     }
 
     // MARK: - Helpers
