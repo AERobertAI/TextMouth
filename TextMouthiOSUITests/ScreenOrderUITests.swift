@@ -213,37 +213,6 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         try audit(app, screen: "Voice & Speed sheet", accepting: [.navigationTitle("Voice & Speed for This Book"), .barItem("Close")])
     }
 
-    /// Book Information, from the reader: the title, Cancel and Save in the
-    /// toolbar, "Book title" and the author, then the read-only rows (the
-    /// spec, under "The Book Info sheet"). The book is an EPUB, whose form
-    /// uses the Mac's metadata editor's words: its author field is "Author",
-    /// where a book with no more than a title and author has "Book author".
-    func testTheBookInformationSheetHasTheSpecsOrder() throws {
-        let app = try launchIntoTheReader()
-        let elements = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
-        assertOrder(["Book Information", "Cancel", "Save", "Book title", "Author", "Publisher", "Publication date", "Format", "Added", "Last Opened", "Word Count"], in: elements)
-        // Dynamic Type is reported and not failed: the audit flags the
-        // read-only rows at the bottom, "Last Opened" and "Word Count" and
-        // their values (see Settings).
-        let accepted: [Accepted] = [.navigationTitle("Book Information"), .barItem("Cancel"), .barItem("Save")] + Accepted.bookInformationFields
-        try audit(app, screen: "Book Information sheet", informing: .dynamicType, accepting: accepted)
-    }
-
-    /// Navigation unit's choice: the title, Cancel, then the Mac's units in
-    /// its order, the current one (Sentence) selected (the spec, under
-    /// "Navigation unit"). Nothing is chosen, so the unit stays.
-    func testTheNavigationUnitChoiceHasTheSpecsOrder() throws {
-        let app = try launchIntoTheReader()
-        let elements = try openReaderSheet("Navigation unit", titled: "Navigation unit", waitingFor: "Cancel", in: app)
-        assertOrder([
-            "Navigation unit", "Cancel",
-            "10 seconds", "15 seconds", "30 seconds", "60 seconds",
-            "Sentence", "Paragraph", "Heading", "Bookmark",
-        ], in: elements)
-        XCTAssertTrue(app.buttons["Sentence"].isSelected, "Sentence, the current unit, isn't marked selected")
-        try audit(app, screen: "Navigation unit choice", accepting: [.navigationTitle("Navigation unit"), .barItem("Cancel")])
-    }
-
     /// An EPUB's Book Information ends with the Mac's choice to write the
     /// details into the file too (FR90): one switch named "Also write to the
     /// library's copy of the EPUB file", off when the sheet opens. Turned on,
@@ -274,6 +243,37 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             app.navigationBars["Book Information"].waitForNonExistence(timeout: Self.patience),
             "Save left the sheet open:\n\(app.debugDescription)"
         )
+    }
+
+    /// Book Information, from the reader: the title, Cancel and Save in the
+    /// toolbar, "Book title" and the author, then the read-only rows (the
+    /// spec, under "The Book Info sheet"). The book is an EPUB, whose form
+    /// uses the Mac's metadata editor's words: its author field is "Author",
+    /// where a book with no more than a title and author has "Book author".
+    func testTheBookInformationSheetHasTheSpecsOrder() throws {
+        let app = try launchIntoTheReader()
+        let elements = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
+        assertOrder(["Book Information", "Cancel", "Save", "Book title", "Author", "Publisher", "Publication date", "Format", "Added", "Last Opened", "Word Count"], in: elements)
+        // Dynamic Type is reported and not failed: the audit flags the
+        // read-only rows at the bottom, "Last Opened" and "Word Count" and
+        // their values (see Settings).
+        let accepted: [Accepted] = [.navigationTitle("Book Information"), .barItem("Cancel"), .barItem("Save")] + Accepted.bookInformationFields
+        try audit(app, screen: "Book Information sheet", informing: .dynamicType, accepting: accepted)
+    }
+
+    /// Navigation unit's choice: the title, Cancel, then the Mac's units in
+    /// its order, the current one (Sentence) selected (the spec, under
+    /// "Navigation unit"). Nothing is chosen, so the unit stays.
+    func testTheNavigationUnitChoiceHasTheSpecsOrder() throws {
+        let app = try launchIntoTheReader()
+        let elements = try openReaderSheet("Navigation unit", titled: "Navigation unit", waitingFor: "Cancel", in: app)
+        assertOrder([
+            "Navigation unit", "Cancel",
+            "10 seconds", "15 seconds", "30 seconds", "60 seconds",
+            "Sentence", "Paragraph", "Heading", "Bookmark",
+        ], in: elements)
+        XCTAssertTrue(app.buttons["Sentence"].isSelected, "Sentence, the current unit, isn't marked selected")
+        try audit(app, screen: "Navigation unit choice", accepting: [.navigationTitle("Navigation unit"), .barItem("Cancel")])
     }
 
     // MARK: - Helpers
