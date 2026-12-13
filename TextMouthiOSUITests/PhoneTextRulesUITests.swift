@@ -138,10 +138,10 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
 
         try type("Okafor", intoFieldLabeled: Editor.pattern, in: app)
         XCTAssertTrue(add.isEnabled, "Add stays dimmed with a pattern typed")
-        // The keyboard is up for the pattern: the replacement is tapped to take it, then typed in.
-        let replacement = app.textFields[Editor.replacement]
-        replacement.tap()
-        replacement.typeText("Oh-kah-for")
+        // The keyboard is up for the pattern, so the typing helper would not tap the next field: the replacement is
+        // tapped here to take the keyboard, and the helper then types into it.
+        app.textFields[Editor.replacement].tap()
+        try type("Oh-kah-for", intoFieldLabeled: Editor.replacement, in: app)
         add.tap()
         XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: Self.patience), "Add left the editor open")
 
