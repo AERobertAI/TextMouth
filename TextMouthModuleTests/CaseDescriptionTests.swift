@@ -473,11 +473,11 @@ final class CaseDescriptionTests: XCTestCase {
         assertText(FeedFetchError.cancelled, "cancelled", qualified)
     }
 
-    /// The one case of `LibrarySearchText.StoreError`, with the bytes it needed labelled.
-    func testCasesOfLibrarySearchTextStoreError() {
+    /// The one case of `LibrarySearchTextStore.StoreError`, with the bytes it needed labelled.
+    func testCasesOfLibrarySearchTextStoreStoreError() {
         assertText(
-            LibrarySearchText.StoreError.notEnoughSpace(needed: 4_096), "notEnoughSpace(needed: 4096)",
-            "TextMouthSearch.LibrarySearchText.StoreError"
+            LibrarySearchTextStore.StoreError.notEnoughSpace(needed: 4_096), "notEnoughSpace(needed: 4096)",
+            "TextMouthSearch.LibrarySearchTextStore.StoreError"
         )
     }
 

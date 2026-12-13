@@ -698,7 +698,7 @@ private struct FNV1a64 {
 /// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
 /// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
 /// and a test's failure print (Q63), never what a reader is told.
-extension LibrarySearchText.StoreError {
+extension LibrarySearchTextStore.StoreError {
     package var description: String {
         switch self {
         case .notEnoughSpace(let needed): return "notEnoughSpace(needed: \(needed))"  // l10n: no (log text)
