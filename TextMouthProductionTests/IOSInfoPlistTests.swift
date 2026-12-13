@@ -172,6 +172,13 @@ final class IOSInfoPlistTests: XCTestCase {
         "UIBackgroundModes", "UIApplicationSceneManifest", "BGTaskSchedulerPermittedIdentifiers"
     ]
 
+    /// The types only iOS declares, which Scripts/ios/sync-info-plist.py adds: the two kinds of transcript file Attach
+    /// Transcript… asks the Files app's picker for (DR27), by identifier, with the one extension and MIME type each tags.
+    private static let iOSOnlyDeclarations: [String: (fileExtension: String, mimeType: String)] = [
+        "org.w3.webvtt": ("vtt", "text/vtt"),
+        "com.textmouth.subrip": ("srt", "application/x-subrip"),
+    ]
+
     // MARK: - Document types
 
     /// iOS declares each of the Mac's document types, as the Mac declares it,
@@ -299,13 +306,15 @@ final class IOSInfoPlistTests: XCTestCase {
     /// types, are the Mac's (the braille files' are there since DR34, the
     /// ffmpeg formats' since FMT54, TextMouth's own audio readers' since the
     /// iPhone's import lets them by, and the MOBI type's `.azw3` tag is the
-    /// Mac's own); and the exported ones are the Mac's.
+    /// Mac's own); and the exported ones are the Mac's. The transcripts'
+    /// declarations are iOS's own: `testTheTranscriptTypesAreDeclaredForIOSAlone`.
     func testTheDeclarationsAreTheMacs() throws {
         let mac = try imported(in: macPlist())
         let ios = try imported(in: iosPlist())
-        // Less the declarations of the types only a refused document type names.
-        XCTAssertEqual(Set(ios.keys), Set(mac.keys).subtracting(Self.refusedTypes))
-        for (identifier, declaration) in ios {
+        // Less the declarations of the types only a refused document type names, with those only iOS has.
+        let iOSOnly = Set(Self.iOSOnlyDeclarations.keys)
+        XCTAssertEqual(Set(ios.keys), Set(mac.keys).subtracting(Self.refusedTypes).union(iOSOnly))
+        for (identifier, declaration) in ios where !iOSOnly.contains(identifier) {
             XCTAssertEqual(NSDictionary(dictionary: declaration), NSDictionary(dictionary: try XCTUnwrap(mac[identifier])), identifier)
         }
         // The MOBI type tags .azw3 in the Mac's own plist, so iOS's copy of it does too.
@@ -334,6 +343,32 @@ final class IOSInfoPlistTests: XCTestCase {
         let mobiTags = try XCTUnwrap(try XCTUnwrap(declarations["com.textmouth.mobi"])["UTTypeTagSpecification"] as? [String: Any])
         XCTAssertTrue((mobiTags["public.filename-extension"] as? [String] ?? []).contains("azw3"))
         XCTAssertEqual(mobiTags["public.mime-type"] as? [String], ["application/x-mobipocket-ebook", "application/vnd.amazon.ebook"])
+    }
+
+    /// The iPhone declares the two kinds of transcript Attach Transcript… asks the Files app's picker for (DR27): SubRip,
+    /// which no system declares, and WebVTT, which macOS declares itself. Each tags its one extension, the one its
+    /// cue-file format has (`TimedTextFormat.cueFileFormats`), and conforms to `public.text` alone, as macOS's WebVTT
+    /// type does, so Open Book…, which asks for plain text, still offers neither. No document type names them, so "Open
+    /// in TextMouth" offers no transcript. The Mac is unchanged: its plist declares neither, and its open panel takes the
+    /// type made from the extension.
+    func testTheTranscriptTypesAreDeclaredForIOSAlone() throws {
+        let declarations = try imported(in: iosPlist())
+        let macDeclared = try declaredIdentifiers(in: macPlist())
+        let iOSNamed = try namedTypes(of: iosPlist())
+        for (identifier, tags) in Self.iOSOnlyDeclarations {
+            let declaration = try XCTUnwrap(declarations[identifier], "\(identifier) is not declared for iOS")
+            XCTAssertEqual(declaration["UTTypeConformsTo"] as? [String], ["public.text"], identifier)
+            let specification = try XCTUnwrap(declaration["UTTypeTagSpecification"] as? [String: Any], identifier)
+            XCTAssertEqual(specification["public.filename-extension"] as? [String], [tags.fileExtension], identifier)
+            XCTAssertEqual(specification["public.mime-type"] as? [String], [tags.mimeType], identifier)
+            XCTAssertFalse(macDeclared.contains(identifier), "the Mac's plist declares \(identifier)")
+            XCTAssertFalse(iOSNamed.contains(identifier), "a document type names \(identifier), so Open in TextMouth offers it")
+        }
+        // One declaration for each of the transcript formats the attach reads, by its extension.
+        XCTAssertEqual(
+            Set(Self.iOSOnlyDeclarations.values.map(\.fileExtension)),
+            Set(TimedTextFormat.cueFileFormats.map(\.fileExtension))
+        )
     }
 
     /// Every type the import declares for itself is declared for iOS too. The

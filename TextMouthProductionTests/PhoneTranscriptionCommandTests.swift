@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
@@ -145,6 +146,25 @@ final class PhoneTranscriptionCommandTests: XCTestCase {
         XCTAssertEqual(PhoneBookActionCommand.retranscribe.audioCommand(for: book), .retranscribe(book))
         XCTAssertEqual(PhoneBookActionCommand.deleteTranscript.audioCommand(for: book), .deleteTranscript(book))
         XCTAssertNil(PhoneBookActionCommand.attachTranscript.audioCommand(for: book), "Attach opens the file picker instead")
+    }
+
+    /// Attach Transcript…'s picker asks for each kind of transcript the attach reads, WebVTT and SubRip, by the type the
+    /// system gives its extension, so a file of either kind can be chosen. On the iPhone both types are declared ones,
+    /// never one made up from the extension alone (a `dyn.` type), which the Files app's picker, in another process,
+    /// is not to be trusted with: the app declares SubRip's, which no system does
+    /// (`IOSInfoPlistTests.testTheTranscriptTypesAreDeclaredForIOSAlone`). On the Mac nothing changed.
+    func testAttachTranscriptsPickerOffersBothKindsOfTranscript() throws {
+        let offered = TranscriptAttachments.fileTypes
+        for format in TimedTextFormat.cueFileFormats {
+            let type = try XCTUnwrap(UTType(filenameExtension: format.fileExtension), format.fileExtension)
+            XCTAssertTrue(offered.contains { type.conforms(to: $0) }, "a .\(format.fileExtension) file can't be chosen")
+            #if os(iOS)
+            XCTAssertFalse(type.isDynamic, "the iPhone makes up .\(format.fileExtension)'s type: \(type.identifier)")
+            #endif
+        }
+        #if os(iOS)
+        XCTAssertEqual(UTType(filenameExtension: "srt")?.identifier, "com.textmouth.subrip", "the app's SubRip type is not the one in use")
+        #endif
     }
 
     // MARK: - The One Alert
