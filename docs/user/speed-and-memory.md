@@ -76,7 +76,7 @@ The library list:
   Try again when that finishes."
 
 ## Searching the library's text
-<!-- id: speed-searching-text; keys: search texts, Preparing books, processor time, Low Power Mode, free space, background priority; src: TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/TextCacheUpdateQueue.swift; status: incomplete; issues: DR01 -->
+<!-- id: speed-searching-text; keys: search texts, Preparing books, processor time, Low Power Mode, free space, background priority; src: TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/TextCacheUpdateQueue.swift -->
 
 Searching the library's text:
 
