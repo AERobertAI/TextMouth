@@ -1786,6 +1786,7 @@ targets:
       - TextMouthProductionTests/PhoneReaderCloudPhaseTests.swift
       - TextMouthProductionTests/PhoneSyncLifeCycleTests.swift
       - TextMouthProductionTests/PhoneSyncSettingsTests.swift
+      - TextMouthProductionTests/PhoneTextRulesModelTests.swift
       - TextMouthProductionTests/PlaceRelocatorBookTests.swift
       - TextMouthProductionTests/PlaceRelocatorHeadingTests.swift
       - TextMouthProductionTests/PlaceRelocatorSharedRuleTests.swift
@@ -1827,6 +1828,7 @@ targets:
       - TextMouthProductionTests/StoreBackupTests.swift
       - TextMouthProductionTests/StoreFetchTests.swift
       - TextMouthProductionTests/SubstitutionCompositionTests.swift
+      - TextMouthProductionTests/SubstitutionFileSandbox.swift
       - TextMouthProductionTests/SyncApplyTests.swift
       - TextMouthProductionTests/SyncBaselineTests.swift
       - TextMouthProductionTests/SyncCenterTests.swift

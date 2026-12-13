@@ -112,6 +112,19 @@ enum PhoneSettingsWording {
         InterfaceText.line("phoneSettings.speechModelUnavailable", "This iPhone can't run the speech model that transcription uses.")
     }
 
+    // MARK: Text
+
+    /// What the Text row opens, as its hint: the row's name alone does not say.
+    static var textRowHint: String {
+        // Translators: VoiceOver hint of the Text row in iPhone Settings, which opens the screen of text substitution rules. Names what that screen holds.
+        InterfaceText.line("phoneSettings.textRowHint", "Text rules, repeated symbols, and pronunciation lexicons")
+    }
+    /// The heading over the list of rules on the Text screen.
+    static var textRulesHeading: String {
+        // Translators: Heading over the list of text substitution rules on the iPhone's Text screen, which VoiceOver's Headings rotor stops at.
+        InterfaceText.line("phoneSettings.textRulesHeading", "Rules")
+    }
+
     // MARK: Statistics and About
 
     /// The section holding Reading Statistics.

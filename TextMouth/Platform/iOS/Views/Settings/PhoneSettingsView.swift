@@ -184,6 +184,9 @@ struct PhoneSettingsView: View {
             )
         case .punctuationPauses:
             stepperRow(.punctuationPauseLevel, value: noted($settings.punctuationPauseLevel))
+        case .text:
+            // Its own view, as Sync is: the row that pushes the text rules, and the focus that comes back to it (DR32).
+            PhoneTextSettingsSection()
         case .endOfBook:
             choiceRow(.endOfBook, value: settings.endOfBookBehavior.title)
             // Left where VoiceOver and braille can read it, as on the Mac: the

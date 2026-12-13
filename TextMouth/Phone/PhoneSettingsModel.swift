@@ -23,6 +23,9 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
     case navigation
     case rewindOnResume
     case punctuationPauses
+    /// The text rules, Repeated Symbols, and pronunciation lexicons (DR32): the Mac's Text tab, after the other
+    /// setting of how text is prepared for the voice.
+    case text
     case endOfBook
     /// The speed and pitch of every audiobook without its own (FR74, FR81),
     /// the Mac's Audiobooks group of its Playback tab.
@@ -54,6 +57,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
         case .navigation: return Words.navigation.title
         case .rewindOnResume: return Words.rewindOnResume.title
         case .punctuationPauses: return Words.punctuationPauses.title
+        case .text: return SettingsWording.textTab
         case .endOfBook: return Words.endOfBook.title
         case .audiobooks: return SettingsWording.audiobooksHeader
         case .sleepTimer: return Words.sleepTimer.title

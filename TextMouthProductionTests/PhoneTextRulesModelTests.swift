@@ -1,0 +1,554 @@
+import Foundation
+import SwiftUI
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// The iPhone's text rules (DR32), as far as plain types reach: the Text
+/// section and its row in Settings; a rule added, changed, switched off,
+/// moved, and deleted, and the file it is saved in; the editor's checks; what
+/// a row says; Reset to Defaults' question and count; the reader's speech
+/// applying a rule added here; Import Rules… and Export Rules… with the Mac's
+/// counts, the 5000-rule and 8 MB limits, and the file name first offered;
+/// the refusal of a lexicon added as a book; and the Repeated Symbols
+/// threshold's steps.
+///
+/// The class runs in the Mac's bundle and the iPhone's. Every service is a
+/// test's own, saving to the hosted test root's rules file, which each test
+/// that saves puts back. Nothing here reaches the network, plays sound, or
+/// opens a file dialog: the system's picker and exporter are stood in for by
+/// the results they would give.
+@MainActor
+final class PhoneTextRulesModelTests: XCTestCase {
+
+    // MARK: - Fixtures
+
+    /// A lexicon's XML around `lexemes`.
+    private func lexiconXML(_ lexemes: String) -> Data {
+        Data("""
+        <?xml version="1.0" encoding="UTF-8"?>
+        <lexicon version="1.0" xmlns="http://www.w3.org/2005/01/pronunciation-lexicon" alphabet="ipa" xml:lang="en">
+        \(lexemes)
+        </lexicon>
+        """.utf8)
+    }
+
+    /// A new, empty folder under the temporary directory, removed when the
+    /// test ends.
+    private func makeFolder() throws -> URL {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("PhoneTextRules-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return folder
+    }
+
+    /// Three rules by name, so no test reads a list by a number.
+    private struct ThreeRules {
+        /// A named plain rule that matches a whole word.
+        let doctor = SubstitutionRule(name: "Dr.", pattern: "Dr.", replacement: "Doctor", wholeWord: true)
+        /// A plain rule with no name, switched off.
+        let saint = SubstitutionRule(pattern: "St.", replacement: "Saint", isEnabled: false)
+        /// A named regular expression that skips what it matches.
+        let notes = SubstitutionRule(name: "Notes", pattern: "\\[\\d+\\]", replacement: "", isRegex: true)
+
+        /// The three, in the order they apply.
+        var all: [SubstitutionRule] { [doctor, saint, notes] }
+    }
+
+    /// The three fixture rules.
+    private func threeRules() -> ThreeRules {
+        ThreeRules()
+    }
+
+    /// A number a test keeps on the main actor, for a binding to read and set.
+    @MainActor
+    private final class Remembered {
+        var value: Int
+        init(_ value: Int) { self.value = value }
+    }
+
+    // MARK: - The Section and Its Row
+
+    /// Text follows Punctuation Pauses, the other setting of how text is
+    /// prepared for the voice, under the Mac's tab's name.
+    func testTheTextSectionFollowsPunctuationPauses() throws {
+        let sections = PhoneSettingsSection.allCases
+        let pauses = try XCTUnwrap(sections.firstIndex(of: .punctuationPauses))
+        XCTAssertEqual(sections[pauses + 1], .text)
+        XCTAssertEqual(sections[pauses + 2], .endOfBook)
+        XCTAssertEqual(PhoneSettingsSection.text.title, "Text")
+    }
+
+    /// The row says how many rules there are and how many are on, in the
+    /// Mac's footer's words, and its hint says what it opens.
+    func testTheRowCountsTheRulesAndSaysWhatItOpens() {
+        XCTAssertEqual(PhoneTextRulesModel.summary(of: TextSubstitutionService(rules: threeRules().all)), "3 rules (2 enabled)")
+        XCTAssertEqual(
+            PhoneTextRulesModel.summary(of: TextSubstitutionService(rules: [SubstitutionRule(pattern: "a")])),
+            "1 rule (1 enabled)"
+        )
+        XCTAssertEqual(PhoneTextRulesModel.summary(of: TextSubstitutionService(rules: [])), "0 rules (0 enabled)")
+        XCTAssertEqual(PhoneSettingsWording.textRowHint, "Text rules, repeated symbols, and pronunciation lexicons")
+        XCTAssertEqual(PhoneSettingsWording.textRulesHeading, "Rules")
+    }
+
+    // MARK: - The Rules
+
+    /// A rule is added at the end, changed in place, switched off, moved one
+    /// step, and deleted, and each step is saved in the rules file in full.
+    func testARuleIsAddedChangedSwitchedOffMovedAndDeleted() throws {
+        let sandbox = try SubstitutionFileSandbox.capture()
+        defer { sandbox.restore() }
+        let service = TextSubstitutionService(rules: threeRules().all)
+
+        var added = SubstitutionRule(name: "Versus", pattern: "vs.", replacement: "versus")
+        service.addRule(added)
+        XCTAssertEqual(service.rules.map(\.pattern), ["Dr.", "St.", "\\[\\d+\\]", "vs."])
+        XCTAssertEqual(try sandbox.savedRules(), service.rules)
+
+        added.replacement = "against"
+        added.caseSensitive = true
+        service.updateRule(added)
+        XCTAssertEqual(service.rules.last, added)
+        XCTAssertEqual(service.rules.count, 4, "a change adds no rule")
+        XCTAssertEqual(try sandbox.savedRules(), service.rules)
+
+        service.toggleRule(id: added.id)
+        XCTAssertEqual(service.rules.last?.isEnabled, false)
+        XCTAssertEqual(PhoneTextRulesModel.summary(of: service), "4 rules (2 enabled)")
+        XCTAssertEqual(try sandbox.savedRules(), service.rules)
+
+        XCTAssertEqual(service.moveRule(id: added.id, direction: .up), 2)
+        XCTAssertEqual(service.rules.map(\.pattern), ["Dr.", "St.", "vs.", "\\[\\d+\\]"])
+        let first = try XCTUnwrap(service.rules.first)
+        XCTAssertNil(service.moveRule(id: first.id, direction: .up), "the first rule has nowhere to go")
+        XCTAssertEqual(try sandbox.savedRules(), service.rules)
+
+        service.removeRule(id: added.id)
+        XCTAssertEqual(service.rules.map(\.pattern), ["Dr.", "St.", "\\[\\d+\\]"])
+        XCTAssertEqual(try sandbox.savedRules(), service.rules)
+    }
+
+    /// Turning a rule off or on from its row saves the change and gives the
+    /// rule's name and its new state to say; a rule the list no longer holds
+    /// changes nothing and says nothing.
+    func testTurningARuleOffOrOnSaysItsNewState() throws {
+        let sandbox = try SubstitutionFileSandbox.capture()
+        defer { sandbox.restore() }
+        let rules = threeRules()
+        let service = TextSubstitutionService(rules: rules.all)
+
+        XCTAssertEqual(PhoneTextRulesModel.toggle(rules.doctor, in: service), "Dr., Off")
+        XCTAssertEqual(service.rules.first?.isEnabled, false)
+        XCTAssertEqual(try sandbox.savedRules(), service.rules)
+        XCTAssertEqual(PhoneTextRulesModel.toggle(rules.doctor, in: service), "Dr., On")
+        XCTAssertEqual(PhoneTextRulesModel.toggle(rules.saint, in: service), "St., On")
+
+        let before = service.rules
+        XCTAssertNil(PhoneTextRulesModel.toggle(SubstitutionRule(pattern: "gone"), in: service))
+        XCTAssertEqual(service.rules, before)
+    }
+
+    /// The editor's checks, the Mac's own: no pattern cannot be saved and
+    /// says nothing; a broken regular expression cannot be saved and says
+    /// why; plain text is never broken; and Match whole word only is offered
+    /// for a plain pattern of one word alone. The replacement's hint names
+    /// the dollar sign in words.
+    func testTheEditorsChecks() {
+        let empty = SubstitutionRule(pattern: "")
+        XCTAssertFalse(empty.canBeSaved)
+        XCTAssertNil(empty.patternError)
+
+        let broken = SubstitutionRule(pattern: "(", isRegex: true)
+        XCTAssertFalse(broken.canBeSaved)
+        XCTAssertEqual(broken.patternError?.hasPrefix("Invalid regex: "), true, broken.patternError ?? "no error")
+        XCTAssertEqual(
+            SubstitutionsWording.patternErrorLabel("Invalid regex: x"), "Pattern error: Invalid regex: x"
+        )
+
+        let plainParenthesis = SubstitutionRule(pattern: "(")
+        XCTAssertTrue(plainParenthesis.canBeSaved)
+        XCTAssertNil(plainParenthesis.patternError)
+
+        let expression = SubstitutionRule(pattern: "\\bMr\\.", replacement: "Mister", isRegex: true)
+        XCTAssertTrue(expression.canBeSaved)
+        XCTAssertNil(expression.patternError)
+
+        XCTAssertTrue(SubstitutionRule(pattern: "Dr.").offersWholeWord)
+        XCTAssertTrue(empty.offersWholeWord)
+        XCTAssertFalse(SubstitutionRule(pattern: "New York").offersWholeWord)
+        XCTAssertFalse(expression.offersWholeWord)
+
+        XCTAssertEqual(
+            SubstitutionRuleEditorView.replacementHint,
+            "In a regular expression, a dollar sign and a group's number, as in $1 or $2, put back what that group matched."
+        )
+        XCTAssertEqual(SubstitutionsWording.editorTitle(isNew: true), "Add Substitution Rule")
+        XCTAssertEqual(SubstitutionsWording.editorTitle(isNew: false), "Edit Substitution Rule")
+    }
+
+    /// The editor's Test button shows what the one rule makes of the text,
+    /// with a regular expression's group put back by `$1`.
+    func testTheEditorsTestAppliesTheOneRule() {
+        XCTAssertEqual(
+            SubstitutionRuleEditorView.testResult(
+                of: SubstitutionRule(pattern: "(\\d+)%", replacement: "$1 percent", isRegex: true), on: "Up 12% today"
+            ),
+            "Up 12 percent today"
+        )
+    }
+
+    /// A row's label says the whole rule: its name, its pattern, its
+    /// replacement or that it skips, and each matching option in force. The
+    /// words shown under the name are the same, less the name. The row's
+    /// actions are the commands that can act where the rule stands.
+    func testARowSaysTheWholeRuleAndOffersWhatCanAct() {
+        let rules = threeRules()
+        XCTAssertEqual(rules.doctor.accessibilitySummary, "Dr., Pattern: Dr., Replace with: Doctor, Whole word only")
+        XCTAssertEqual(rules.doctor.summaryDetails, ["Pattern: Dr.", "Replace with: Doctor", "Whole word only"])
+        XCTAssertEqual(rules.saint.accessibilitySummary, "Pattern: St., Replace with: Saint")
+        XCTAssertEqual(rules.saint.displayName, "St.", "a rule with no name is called by its pattern")
+        XCTAssertEqual(rules.notes.accessibilitySummary, "Notes, Pattern: \\[\\d+\\], Action: skip, Regular expression")
+        for rule in rules.all {
+            XCTAssertEqual(
+                rule.accessibilitySummary,
+                SentenceWording.commaJoined((rule.trimmedName.isEmpty ? [] : [rule.trimmedName]) + rule.summaryDetails)
+            )
+        }
+
+        // The row's value says whether the rule is on, and its first action turns it off or on.
+        XCTAssertEqual(SubstitutionsWording.stateValue(isOn: true), "On")
+        XCTAssertEqual(SubstitutionsWording.stateValue(isOn: false), "Off")
+        XCTAssertEqual(PhoneTextRulesModel.toggleTitle(for: rules.doctor), "Disable")
+        XCTAssertEqual(PhoneTextRulesModel.toggleTitle(for: rules.saint), "Enable")
+
+        XCTAssertEqual(SubstitutionRuleCommand.available(at: 0, of: 3).map(\.title), ["Edit", "Move Down", "Delete"])
+        XCTAssertEqual(SubstitutionRuleCommand.available(at: 1, of: 3).map(\.title), ["Edit", "Move Up", "Move Down", "Delete"])
+        XCTAssertEqual(SubstitutionRuleCommand.available(at: 2, of: 3).map(\.title), ["Edit", "Move Up", "Delete"])
+        XCTAssertEqual(SubstitutionRuleCommand.available(at: 0, of: 1).map(\.title), ["Edit", "Delete"])
+    }
+
+    // MARK: - Reset to Defaults
+
+    /// Reset asks with the Mac's question, naming how many rules it replaces
+    /// and with how many, then replaces them and gives the new count to say.
+    func testResetAsksWithTheCountsAndSaysTheNewCount() throws {
+        let sandbox = try SubstitutionFileSandbox.capture()
+        defer { sandbox.restore() }
+        let service = TextSubstitutionService(rules: threeRules().all)
+        let defaults = TextSubstitutionService.defaultRules.count
+
+        XCTAssertEqual(SubstitutionsSettingsView.resetConfirmationTitle, "Reset Text Rules to Defaults?")
+        XCTAssertEqual(
+            SubstitutionsSettingsView.resetConfirmationMessage(ruleCount: service.rules.count, defaultCount: defaults),
+            "The 3 rules in the list will be replaced by TextMouth's \(defaults) default rules. Rules you added or changed will be lost."
+        )
+
+        let said = PhoneTextRulesModel.resetToDefaults(service)
+        XCTAssertEqual(service.rules, TextSubstitutionService.defaultRules)
+        XCTAssertEqual(said, "\(defaults) rules (\(defaults) enabled)")
+        XCTAssertEqual(try sandbox.savedRules(), TextSubstitutionService.defaultRules)
+    }
+
+    // MARK: - Speech
+
+    /// A rule added here is in what the reader hands speech preparation, and
+    /// changes the text spoken; switched off, or with the rules switched off
+    /// altogether, it changes nothing.
+    func testSpeechAppliesARuleAddedHere() throws {
+        let sandbox = try SubstitutionFileSandbox.capture()
+        defer { sandbox.restore() }
+        let preferences = makeSandboxedPreferences("phone-text-rules-speech")
+        let service = TextSubstitutionService(rules: [])
+        let sentence = "Dr. Okafor met XDr.X at noon."
+
+        /// What speech preparation makes of the sentence with the rules in force.
+        func spoken() -> String {
+            SpeechPreparationSettings.current(substitutions: service, defaults: preferences)
+                .substitutions.transform(sentence).modifiedText
+        }
+        XCTAssertEqual(spoken(), sentence)
+
+        let rule = SubstitutionRule(pattern: "Dr.", replacement: "Doctor", wholeWord: true)
+        service.addRule(rule)
+        XCTAssertEqual(spoken(), "Doctor Okafor met XDr.X at noon.")
+
+        service.toggleRule(id: rule.id)
+        XCTAssertEqual(spoken(), sentence)
+
+        service.toggleRule(id: rule.id)
+        service.isEnabled = false
+        XCTAssertEqual(spoken(), sentence)
+        XCTAssertEqual(service.substitutionPass, .none)
+    }
+
+    // MARK: - Import Rules…
+
+    /// A lexicon file picked in Files is read the phone's own way, its rules
+    /// are added after the others, and the Mac's alert says how many.
+    func testAPickedLexiconAddsItsRulesAndSaysHowMany() async throws {
+        let sandbox = try SubstitutionFileSandbox.capture()
+        defer { sandbox.restore() }
+        let service = TextSubstitutionService(rules: [SubstitutionRule(pattern: "a", replacement: "b")])
+        let file = try makeFolder().appendingPathComponent("names.pls")
+        try lexiconXML("""
+        <lexeme><grapheme>a</grapheme><alias>b</alias></lexeme>
+        <lexeme><grapheme>W3C</grapheme><alias>World Wide Web Consortium</alias></lexeme>
+        <lexeme><grapheme>c</grapheme><phoneme>d</phoneme></lexeme>
+        """).write(to: file)
+
+        let outcome = await PhoneTextRulesModel.importPicked(.success([file]), into: service)
+
+        XCTAssertEqual(outcome?.title, "Rules Imported")
+        XCTAssertEqual(
+            outcome?.message,
+            "Added 1 rule from “names.pls”. 1 rule was already in your rules. "
+                + "1 entry gives only a phonetic spelling, so it was set aside."
+        )
+        XCTAssertEqual(service.rules.map(\.pattern), ["a", "W3C"])
+        XCTAssertEqual(service.transform("The w3c met.").modifiedText, "The World Wide Web Consortium met.")
+        XCTAssertEqual(try sandbox.savedRules(), service.rules)
+    }
+
+    /// Nothing picked, and a picker closed without a choice, say nothing; a
+    /// picker that failed says so in the system's words. No rule changes.
+    func testNothingPickedSaysNothingAndAFailedPickerSaysWhy() async {
+        let service = TextSubstitutionService(rules: threeRules().all)
+        let before = service.rules
+
+        let none = await PhoneTextRulesModel.importPicked(.success([]), into: service)
+        XCTAssertNil(none)
+        let cancelled = await PhoneTextRulesModel.importPicked(.failure(CocoaError(.userCancelled)), into: service)
+        XCTAssertNil(cancelled)
+
+        let failure = NSError(domain: NSCocoaErrorDomain, code: CocoaError.fileReadNoPermission.rawValue, userInfo: [
+            NSLocalizedDescriptionKey: "The picker could not open.",
+        ])
+        let failed = await PhoneTextRulesModel.importPicked(.failure(failure), into: service)
+        XCTAssertEqual(failed, LexiconFileOutcome(title: "Import Failed", message: "The picker could not open."))
+        XCTAssertEqual(service.rules, before)
+    }
+
+    /// A file that is no lexicon, and one that could not be read, change no
+    /// rule and say why in the Mac's words.
+    func testBadFilesChangeNothingAndSayWhy() async throws {
+        let service = TextSubstitutionService(rules: threeRules().all)
+        let before = service.rules
+        let folder = try makeFolder()
+
+        let text = folder.appendingPathComponent("a.pls")
+        try Data("plain".utf8).write(to: text)
+        let notXML = await PhoneTextRulesModel.importPicked(.success([text]), into: service)
+        XCTAssertEqual(notXML, LexiconFileOutcome(title: "Import Failed", message: "“a.pls” is not a complete, valid XML file."))
+
+        let html = folder.appendingPathComponent("b.xml")
+        let other = await PhoneTextRulesModel.importPicked(.success([html]), into: service) { _ in Data("<html/>".utf8) }
+        XCTAssertEqual(other?.message, "“b.xml” is an XML file, but not a pronunciation lexicon.")
+
+        let missing = folder.appendingPathComponent("missing.pls")
+        let unread = await PhoneTextRulesModel.importPicked(.success([missing]), into: service) { _ in
+            throw CocoaError(.fileReadNoSuchFile)
+        }
+        XCTAssertEqual(unread, LexiconFileOutcome(title: "Import Failed", message: "TextMouth could not read “missing.pls”."))
+        XCTAssertEqual(service.rules, before)
+    }
+
+    /// One import adds at most 5000 rules, and says how many entries were
+    /// left unread, as on the Mac.
+    func testAnImportStopsAtFiveThousandRules() async throws {
+        let sandbox = try SubstitutionFileSandbox.capture()
+        defer { sandbox.restore() }
+        XCTAssertEqual(PronunciationLexicon.ruleLimit, 5_000)
+        let service = TextSubstitutionService(rules: [])
+        let lexemes = (0..<5_003).map { "<lexeme><grapheme>w\($0)</grapheme><alias>a</alias></lexeme>" }.joined()
+        let bytes = lexiconXML(lexemes)
+        let file = try makeFolder().appendingPathComponent("big.pls")
+
+        let outcome = await PhoneTextRulesModel.importPicked(.success([file]), into: service) { _ in bytes }
+
+        XCTAssertEqual(service.rules.count, 5_000)
+        XCTAssertEqual(outcome?.title, "Rules Imported")
+        XCTAssertEqual(
+            outcome?.message,
+            PronunciationLexiconWording.imported(fileName: "big.pls", added: 5_000, alreadyPresent: 0, setAside: 0, unread: 3)
+        )
+        XCTAssertEqual(outcome?.message.contains("3 entries were not read, because a lexicon adds at most"), true)
+    }
+
+    /// A lexicon larger than 8 MB is refused, unread where its size is known
+    /// (a file on disk), and unparsed where only its bytes are.
+    func testALexiconOverEightMegabytesIsRefused() async throws {
+        XCTAssertEqual(PronunciationLexicon.byteLimit, 8 * 1024 * 1024)
+        let service = TextSubstitutionService(rules: [])
+        let tooMany = Data(count: PronunciationLexicon.byteLimit + 1)
+        let file = try makeFolder().appendingPathComponent("huge.pls")
+        try tooMany.write(to: file)
+        let refusal = LexiconFileOutcome(title: "Import Failed", message: "“huge.pls” is too large to read.")
+
+        let onDisk = await PhoneTextRulesModel.importPicked(.success([file]), into: service)
+        XCTAssertEqual(onDisk, refusal)
+        XCTAssertThrowsError(try PronunciationLexicon.bytes(of: file)) {
+            XCTAssertEqual($0 as? PronunciationLexicon.ReadError, .tooLarge)
+        }
+
+        let inMemory = await PhoneTextRulesModel.importPicked(.success([file]), into: service) { _ in tooMany }
+        XCTAssertEqual(inMemory, refusal)
+        XCTAssertTrue(service.rules.isEmpty)
+    }
+
+    // MARK: - Export Rules…
+
+    /// Export hands the exporter the plain rules that are on, counts the
+    /// rest, and the alert names the file the person saved and both counts.
+    /// A cancel says nothing; a failure names the file first offered.
+    func testExportHandsOverTheLexiconAndSaysWhatWasWritten() throws {
+        let service = TextSubstitutionService(rules: threeRules().all)
+        guard case .export(let export) = PhoneTextRulesModel.startExport(from: service) else {
+            return XCTFail("three rules, one of them plain and on, started no export")
+        }
+        XCTAssertEqual(export.written, 1)
+        XCTAssertEqual(export.leftOut, 2)
+        XCTAssertEqual(try PronunciationLexicon.parse(export.data).substitutionRules.map(\.pattern), ["Dr."])
+        XCTAssertEqual(PronunciationLexiconWording.exportFileName, "Substitution Rules.pls")
+
+        let saved = URL(fileURLWithPath: "/Users/reader/Documents/My Rules.pls")
+        XCTAssertEqual(
+            PhoneTextRulesModel.exportFinished(.success(saved), of: export),
+            LexiconFileOutcome(
+                title: "Rules Exported",
+                message: "Exported 1 rule to “My Rules.pls”. 2 rules were left out: "
+                    + "regular expressions and rules that are off cannot be written in a lexicon."
+            )
+        )
+        XCTAssertNil(PhoneTextRulesModel.exportFinished(.failure(CocoaError(.userCancelled)), of: export))
+        XCTAssertEqual(
+            PhoneTextRulesModel.exportFinished(.failure(CocoaError(.fileWriteOutOfSpace)), of: export),
+            LexiconFileOutcome(title: "Export Failed", message: "TextMouth could not save “Substitution Rules.pls”.")
+        )
+    }
+
+    /// With no rule a lexicon can hold, Export says so and asks for no place.
+    func testExportingNothingSaysSoWithoutAFile() {
+        let service = TextSubstitutionService(rules: [SubstitutionRule(pattern: "x+", replacement: "y", isRegex: true)])
+        XCTAssertEqual(
+            PhoneTextRulesModel.startExport(from: service),
+            .refused(LexiconFileOutcome(
+                title: "Export Failed",
+                message: "No rules to export: only plain text rules that are on can be written in a lexicon."
+            ))
+        )
+        XCTAssertEqual(PhoneTextRulesModel.startExport(from: TextSubstitutionService(rules: [])), .refused(LexiconFileActions.nothingToExport))
+    }
+
+    /// The lexicon one device exports imports on the other as the same
+    /// rules: how rules move between the Mac and the iPhone, which sync does
+    /// not carry.
+    func testAnExportedLexiconImportsAsTheSameRules() async throws {
+        let sandbox = try SubstitutionFileSandbox.capture()
+        defer { sandbox.restore() }
+        let source = TextSubstitutionService(rules: [
+            SubstitutionRule(pattern: "Dr.", replacement: "Doctor"),
+            SubstitutionRule(pattern: "R&D <lab>", replacement: "research \"lab\""),
+        ])
+        guard case .export(let export) = PhoneTextRulesModel.startExport(from: source) else {
+            return XCTFail("two plain rules started no export")
+        }
+        let other = TextSubstitutionService(rules: [])
+        let file = URL(fileURLWithPath: "/Users/reader/Documents/Substitution Rules.pls")
+
+        let outcome = await PhoneTextRulesModel.importPicked(.success([file]), into: other) { _ in export.data }
+
+        XCTAssertEqual(outcome?.message, "Added 2 rules from “Substitution Rules.pls”.")
+        XCTAssertEqual(other.rules.map(\.pattern), ["Dr.", "R&D <lab>"])
+        XCTAssertEqual(other.rules.map(\.replacement), ["Doctor", "research \"lab\""])
+    }
+
+    /// The picker and the exporter offer a lexicon's own type first.
+    func testTheFileTypesStartWithALexiconsOwn() {
+        XCTAssertEqual(LexiconFileActions.fileTypes.first?.preferredFilenameExtension, "pls")
+        XCTAssertTrue(LexiconFileActions.fileTypes.contains(.xml))
+    }
+
+    // MARK: - A Lexicon Added as a Book
+
+    /// A .pls lexicon added as a book is refused with the way to use it,
+    /// naming the button as the Text settings do and where it is: the Mac's
+    /// Text tab, or on the iPhone the Text row of Settings.
+    func testTheLexiconRefusalSaysWhereToImportIt() {
+        XCTAssertEqual(
+            PlaylistImportWording.pronunciationLexicon(fileName: "a.pls", importedIn: .phoneTextRow),
+            "“a.pls” is a pronunciation lexicon, not a playlist. To use it, choose Import Rules… in Settings, under Text."
+        )
+        XCTAssertEqual(
+            PlaylistImportWording.pronunciationLexicon(fileName: "a.pls", importedIn: .macTextTab),
+            "“a.pls” is a pronunciation lexicon, not a playlist. To use it, choose Import Rules… on the Text tab in Settings."
+        )
+        // The advice names the button and the row by their own words.
+        let phone = PlaylistImportWording.pronunciationLexicon(fileName: "a.pls", importedIn: .phoneTextRow)
+        XCTAssertTrue(phone.contains(PronunciationLexiconWording.importButton))
+        XCTAssertTrue(phone.contains(PhoneSettingsSection.text.title))
+
+        let refusal = M3UPlaylistError.pronunciationLexicon(fileName: "a.pls").localizedDescription
+        #if os(macOS)
+        XCTAssertEqual(PlaylistImportWording.LexiconImportPlace.current, .macTextTab)
+        XCTAssertEqual(refusal, PlaylistImportWording.pronunciationLexicon(fileName: "a.pls", importedIn: .macTextTab))
+        #else
+        XCTAssertEqual(PlaylistImportWording.LexiconImportPlace.current, .phoneTextRow)
+        XCTAssertEqual(refusal, phone)
+        #endif
+    }
+
+    // MARK: - Repeated Symbols
+
+    /// One step of the threshold's stepper moves one symbol and stops at the
+    /// ends of the range, 2 and 99.
+    func testAThresholdStepStaysInRange() {
+        typealias Settings = RepeatedSymbolsSettingsView
+        XCTAssertEqual(Settings.threshold(4, movedBy: 1), 5)
+        XCTAssertEqual(Settings.threshold(4, movedBy: -1), 3)
+        XCTAssertEqual(Settings.threshold(2, movedBy: -1), 2)
+        XCTAssertEqual(Settings.threshold(99, movedBy: 1), 99)
+        XCTAssertEqual(Settings.thresholdValue(5), "5 symbols")
+    }
+
+    /// The threshold and Never collapse, as both platforms' controls set
+    /// them: a step is stored and remembered; Never collapse stores -1 and
+    /// shows the remembered threshold; turning it off restores that one.
+    func testTheThresholdAndNeverCollapseBindings() {
+        typealias Settings = RepeatedSymbolsSettingsView
+        let service = TextSubstitutionService(rules: [])
+        let remembered = Remembered(Settings.collapsingThreshold(service.repeatedSymbolThreshold))
+        let remembering = Binding(get: { remembered.value }, set: { remembered.value = $0 })
+        let threshold = Settings.thresholdBinding(for: service, remembering: remembering)
+        XCTAssertEqual(threshold.wrappedValue, 4)
+
+        threshold.wrappedValue = Settings.threshold(threshold.wrappedValue, movedBy: 1)
+        XCTAssertEqual(service.repeatedSymbolThreshold, 5)
+        XCTAssertEqual(remembered.value, 5)
+
+        let never = Settings.neverCollapseBinding(for: service, remembering: remembered.value)
+        XCTAssertFalse(never.wrappedValue)
+        never.wrappedValue = true
+        XCTAssertEqual(service.repeatedSymbolThreshold, -1)
+        XCTAssertTrue(never.wrappedValue)
+        XCTAssertEqual(threshold.wrappedValue, 5, "the stepper shows the threshold that turning Never collapse off restores")
+        XCTAssertEqual(
+            service.repeatedSymbolStyle.optionTitle(threshold: service.repeatedSymbolThreshold),
+            "Say how many: off while Never collapse is checked"
+        )
+
+        never.wrappedValue = false
+        XCTAssertEqual(service.repeatedSymbolThreshold, 5)
+    }
+
+    /// Reset to Default restores the standard list of symbols and gives it
+    /// back for the field to show.
+    func testResettingTheSymbolsRestoresTheStandardList() {
+        let service = TextSubstitutionService(rules: [])
+        service.repeatedSymbolSet = "~"
+        XCTAssertEqual(RepeatedSymbolsSettingsView.resetSymbols(in: service), SettingsPolicy.repeatedSymbolSet.defaultValue)
+        XCTAssertEqual(service.repeatedSymbolSet, SettingsPolicy.repeatedSymbolSet.defaultValue)
+    }
+}
