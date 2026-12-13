@@ -413,19 +413,35 @@ final class PhoneSession: ObservableObject {
     /// on screen closes. A book never played, moved, or read closes too: it
     /// was opened by mistake, and the Continue row must not name it. Any other
     /// book stays open, playing or not.
+    ///
+    /// Two books that have not played stay open all the same, since closing
+    /// either would lose what the listener was told is coming (FR88):
+    /// - one about to play (`isAboutToPlay(_:)`): the listener pressed Play
+    ///   while it loaded, or a book that ended, or Next in Folder from a
+    ///   book that played, said "Starting: Dune" and Dune is still loading;
+    /// - one with no book behind it that a sleep timer goes with
+    ///   (`ReaderViewModel.carriesSleepTimerOnAMove`): the timer came with a
+    ///   move from a paused book, or was set here, and closing its book
+    ///   would stop it without a word.
     func leaveReader() {
-        // A book the listener pressed Play on while it loaded is about to play:
-        // Back leaves it open.
-        guard let current, !current.hasPlayed, !playWhenLoaded else { return }
+        guard let current, !current.hasPlayed, !isAboutToPlay(current) else { return }
         if let listening {
             close(current)
             setListening(nil)
             setCurrent(listening)
-        } else if !current.isEngaged {
+        } else if !current.isEngaged, !current.reader.carriesSleepTimerOnAMove {
             close(current)
             setCurrent(nil)
         }
         rememberForReopening()
+    }
+
+    /// Whether `opened`, the book on screen, is about to play though it has
+    /// not played yet: a press of Play waits for its load (`playWhenLoaded`),
+    /// or a request to play it waits for its reader to claim as the load
+    /// ends (`ReaderAutoplayRequests`), as after "Starting: Dune".
+    private func isAboutToPlay(_ opened: OpenReader) -> Bool {
+        playWhenLoaded || autoplayRequests.hasRequest(for: opened.bookID)
     }
 
     /// Saves and closes every open book: the one on screen and the one behind

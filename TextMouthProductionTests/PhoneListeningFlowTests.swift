@@ -489,6 +489,81 @@ final class PhoneListeningFlowTests: XCTestCase {
         )
     }
 
+    /// A running sleep timer goes with a move, from a paused book and from a
+    /// playing one: the book moved to takes it, still running at its length,
+    /// as the Mac's window keeps its timer through a switch. And Back from a
+    /// book that was only opened, with nothing done in it, leaves that book
+    /// open while the timer is its own: closing it would stop the timer
+    /// without a word.
+    func testARunningSleepTimerGoesWithAMoveAndBackLeavesItRunning() throws {
+        preserveSleepTimers()
+        for plays in [false, true] {
+            let flow = try makeFlow("PhoneMoveTimer\(plays)")
+            let reader = try XCTUnwrap(flow.open(flow.first, in: .folders))
+            waitForReaderToLoad(reader)
+            if plays {
+                flow.session.togglePlayPause()
+                XCTAssertTrue(eventually(within: 30) { flow.session.snapshot?.isPlaying == true }, "The first never played")
+            }
+            let timer = reader.sleepTimerService
+            timer.start(duration: .minutes(30), ownerID: reader.readerID, onExpire: {})
+
+            reader.goThroughFolder(.down)
+            XCTAssertTrue(
+                eventually(within: 30) { flow.session.reader?.book.id == flow.second.id },
+                "plays: \(plays): the next book never took the screen"
+            )
+            let next = try XCTUnwrap(flow.session.reader)
+            waitForReaderToLoad(next)
+
+            XCTAssertTrue(reader.hasClosed, "plays: \(plays)")
+            XCTAssertTrue(next.sleepTimerService === timer, "plays: \(plays): the phone's readers do not share its one timer")
+            XCTAssertTrue(eventually { timer.ownerID == next.readerID }, "plays: \(plays): the book moved to never took the timer")
+            XCTAssertTrue(timer.isActive, "plays: \(plays): the move stopped the timer")
+            XCTAssertEqual(timer.duration, .minutes(30), "plays: \(plays)")
+            if plays {
+                XCTAssertTrue(
+                    eventually(within: 30) { flow.session.snapshot?.isPlaying == true },
+                    "The next book never played"
+                )
+            } else {
+                flow.session.leaveReader()
+                XCTAssertTrue(flow.session.reader === next, "Back closed the book the timer went to")
+                XCTAssertFalse(next.hasClosed)
+                XCTAssertTrue(timer.isActive, "Back stopped the timer without a word")
+                XCTAssertEqual(timer.ownerID, next.readerID)
+            }
+            flow.session.closeReader()
+        }
+    }
+
+    /// Back while the book moved to still loads leaves it open: VoiceOver
+    /// said "Starting: B Volume", and the book plays once it has loaded, as
+    /// a press of Play that waits for a load does. Before, Back closed it as
+    /// a book opened by mistake, and nothing played.
+    func testBackLeavesOpenTheNextBookThatIsAboutToPlay() throws {
+        let flow = try makeFlow("PhoneMoveBackLoading")
+        let reader = try XCTUnwrap(flow.open(flow.first, in: .folders))
+        waitForReaderToLoad(reader)
+        flow.session.togglePlayPause()
+        XCTAssertTrue(eventually(within: 30) { flow.session.snapshot?.isPlaying == true }, "The first never played")
+        // The next book's load is held, so Back comes while it loads.
+        let loads = holdLoads()
+        flow.loads.queue = loads.queue
+
+        reader.goThroughFolder(.down)
+        XCTAssertTrue(eventually(within: 30) { flow.session.reader?.book.id == flow.second.id }, "The next book never took the screen")
+        let next = try XCTUnwrap(flow.session.reader)
+        XCTAssertTrue(next.isLoading, "The load was not held")
+        XCTAssertTrue(flow.world.autoplayRequests.hasRequest(for: flow.second.id), "No request to play waits")
+        flow.session.leaveReader()
+
+        XCTAssertTrue(flow.session.reader === next, "Back closed the book that was about to play")
+        XCTAssertFalse(next.hasClosed)
+        loads.letRead()
+        XCTAssertTrue(eventually(within: 30) { flow.session.snapshot?.isPlaying == true }, "The book announced never played")
+    }
+
     /// A second move made while the first move's book still loads goes on
     /// from it, and plays the book it ends at, since the first move was to
     /// play: the book passed through closes without playing, and no request
