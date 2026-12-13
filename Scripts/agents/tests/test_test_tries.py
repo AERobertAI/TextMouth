@@ -271,6 +271,26 @@ class MergedShardsTests(unittest.TestCase):
             self.assertIn("- Passed on a later try: 2", text)
             self.assertTrue(test_command.load_build_train().tests_all_passed(out / "run.log"))
 
+    def test_the_merge_keeps_each_shards_iterations_line_apart_from_the_failures(self):
+        # TL66's check, finding 3: a sharded iteration run's merged summaries say what the run was.
+        prefix = "Test Case '-[TextMouthProductionTests.PitchTests testPitch]'"
+        log = "".join(f"{prefix} started (Iteration {n} of 2).\n{prefix} passed (0.5 seconds).\n" for n in (1, 2))
+        log += "\t Executed 2 tests, with 0 failures (0 unexpected) in 1.0 (1.0) seconds\n"
+        line = "ITERATIONS 1 tests ran up to 2 times each (2 tries, 0 failed); not retries"
+        with tempfile.TemporaryDirectory() as folder:
+            shards, out = Path(folder) / "shards", Path(folder) / "out"
+            shard = shards / "shard-results-1"
+            shard.mkdir(parents=True)
+            (shard / "run-summary.txt").write_text("\n".join([*summary_of(log), "PASSED"]) + "\n")
+            (shard / "run.log").write_text(log)
+            (shard / "request.json").write_text(json.dumps({"areas": ["all"], "shards": 1}))
+            self.assertTrue(merge_shards.merge(shards, out, 1))
+            self.assertIn(line, (out / "run-summary.txt").read_text().splitlines())
+            text = (out / "summary.md").read_text()
+            self.assertIn(f"- {line}", text.splitlines())
+            self.assertIn("- Failures and errors: 0", text)
+            self.assertIn("- Passed on a later try: 0", text)
+
 
 if __name__ == "__main__":
     unittest.main()
