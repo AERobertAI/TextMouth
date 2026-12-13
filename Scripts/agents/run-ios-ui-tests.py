@@ -125,10 +125,10 @@ RUNNER_SOUND_VARIABLE = "TEST_RUNNER_" + SOUND_VARIABLE
 # One limit for both runs let a unit run slowed by the simulator's first minutes take the interface run's time: in train
 # 1201-0948's first job a unit run of 14.5 minutes left the interface run 20.5 of the step's 28.6, and cut off its last test.
 DEFAULT_LIMIT_MINUTES = 35
-# The whole step, in minutes, as the workflow's step limit (`timeout-minutes: 67` of "Run the iPhone interface tests")
+# The whole step, in minutes, as the workflow's step limit (`timeout-minutes: 55` of "Run the iPhone interface tests")
 # less a minute of margin: the tests' limit is cut by what the simulator's set-up and the wait for its first minutes used,
 # so that this script always has time to write its results before the runner stops the step.
-STEP_BUDGET_MINUTES = 66
+STEP_BUDGET_MINUTES = 54
 # How long after the simulator's boot the interface tests wait to begin, in minutes (see "The simulator's first minutes" in
 # the module's comment): past the 10.7 to 20.9 minutes after the boot in which every environment stall began, with a margin.
 SETTLE_MINUTES = 23
