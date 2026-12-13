@@ -133,7 +133,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   The rules are fixed text, so a failure is a bug, which a page loaded without them would hide.
 
 ## Following the speech
-<!-- id: formatted-text-follow; keys: FormattedTextFollowPolicy, SpokenSentencePolicy, aria-current, CSS Custom Highlight, tm-sentence, maximumWindowLength, scroll, Current location; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextFollowTests.swift; status: incomplete; issues: FR78 -->
+<!-- id: formatted-text-follow; keys: FormattedTextFollowPolicy, SpokenSentencePolicy, aria-current, CSS Custom Highlight, tm-sentence, maximumWindowLength, scroll, Current location; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Services/SpokenSentencePolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Views/Reader/FormattedTextScript.swift, TextMouthProductionTests/FormattedTextFollowTests.swift; status: incomplete; issues: FR95 -->
 
 - The rule under all of them: nothing moves the text under VoiceOver.
   While focus is in the view it neither scrolls nor loads another chapter or window; the highlights still move, since they change nothing VoiceOver reads.
@@ -163,7 +163,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
   The size is an estimate from the design's probe; phase 0's measurements on GitHub (`FORMATTED_MEASURE`) loaded 1,000,000 units in about 170 ms with 49 MB in the web process, and 3,400,000 in about 520 ms with 131 MB.
   VoiceOver's speed on a page that large is unmeasured, so the window stays at 200,000.
 - If the script finds a block whose text is not as long as the map says, the coordinator logs `FORMATTED_MAP_MISMATCH`: the highlights stop rather than paint the wrong words, and the view says "Formatted text can't follow the speech in this chapter."
-- Planned (FR78): a setting for how much of the book the page shows.
+- Planned (FR95): a setting for how much of the book the page shows.
 
 ## The three settings and Play from VoiceOver's place
 <!-- id: formatted-text-following-settings; keys: Following, movesVoiceOverPreference, carriedKey, playStart, movesVoiceOver, playFromVoiceOverPlace, performMagicTap, highlightsEachWord; src: TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Services/ConfigService.swift, TextMouth/Phone/PhoneSession.swift, TextMouthProductionTests/FormattedTextFollowingTests.swift -->
@@ -221,7 +221,7 @@ What the person sees is in [Reader windows](../user/reader-windows.md#formatted-
 - The coordinator lives as long as the view shows, so a switch to plain text ends the web view and its process; a new web process starts at each switch.
 
 ## Focus and VoiceOver
-<!-- id: formatted-text-focus; keys: focusIsInView, focusBlock, ReaderControlsFocus, PhoneFormattedFocusWatcher, FORMATTED_FOCUS, blockAtPoint, double tap, Control-Tab; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift; status: incomplete; issues: FR78 -->
+<!-- id: formatted-text-focus; keys: focusIsInView, focusBlock, ReaderControlsFocus, PhoneFormattedFocusWatcher, FORMATTED_FOCUS, blockAtPoint, double tap, Control-Tab; src: TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/ViewModels/ReaderViewModel+Commands.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouthProductionTests/FormattedTextCommandsTests.swift; status: incomplete; issues: FU56 -->
 
 - A focus message names a block only from a page that is ready (`noteFocus`): until then the view may still show the page a load replaces, whose blocks number another text, and Play from VoiceOver's place and Control-Tab would go to a paragraph the person never visited.
   Two old-page messages are still taken: "activate", in the short window before WebKit commits the new page (dropped while the structure is read), and "part", which moves the new chapter's window; gating "part" would drop a quick second Next part.

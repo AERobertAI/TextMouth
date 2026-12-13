@@ -19,18 +19,23 @@ final class SearchUITests: TextMouthUITestCase {
     // MARK: - What it reads
 
     /// With a search, the sheet reads its title, Back to Book, the field, the
-    /// status line, the regular-expression switch, the "Search results"
-    /// heading, then the results, each ending with its place in the book.
+    /// status line, the Match Case and regular-expression switches (each a
+    /// switch that is off), the "Search results" heading, then the results,
+    /// each ending with its place in the book.
     func testTheSearchSheetReadsItsFieldStatusSwitchAndResultsInOrder() throws {
         let app = try openSearchSheet(typing: Self.word)
         let elements = try waitForResults(in: app)
 
         assertOrder([
-            "Search in Book", "Back to Book", "Search text", "Use regular expression", "Search results",
+            "Search in Book", "Back to Book", "Search text", "Match Case", "Use regular expression", "Search results",
         ], in: elements)
-        // The status line is between the field and the switch.
+        // Match Case is a switch, off until it is turned on (DR01).
+        let matchCase = try XCTUnwrap(elements.first { $0.label == "Match Case" }, "No Match Case switch")
+        XCTAssertEqual(matchCase.type, .switch, "Match Case isn't a switch")
+        XCTAssertEqual(matchCase.value, "0", "Match Case isn't off as the sheet opens")
+        // The status line is between the field and the switches.
         let field = try XCTUnwrap(elements.firstIndex { $0.label == "Search text" }, "No field")
-        let toggle = try XCTUnwrap(elements.firstIndex { $0.label == "Use regular expression" }, "No switch")
+        let toggle = try XCTUnwrap(elements.firstIndex { $0.label == "Match Case" }, "No switch")
         let status = elements.firstIndex { $0.label.hasSuffix(" matches") || $0.label.hasSuffix(" match") }
         XCTAssertNotNil(status, "No status line in: \(Self.describe(elements))")
         if let status {
@@ -51,7 +56,10 @@ final class SearchUITests: TextMouthUITestCase {
         let app = try openSearchSheet(typing: nil)
         let elements = try elementsOfSheet(titled: "Search in Book", in: app)
 
-        assertOrder(["Search in Book", "Back to Book", "Search text", "Enter a search term above.", "Use regular expression"], in: elements)
+        assertOrder(
+            ["Search in Book", "Back to Book", "Search text", "Enter a search term above.", "Match Case", "Use regular expression"],
+            in: elements
+        )
         XCTAssertFalse(elements.contains { $0.label == "Search results" }, "A results heading with no results: \(Self.describe(elements))")
     }
 
@@ -61,6 +69,23 @@ final class SearchUITests: TextMouthUITestCase {
         let elements = try waitForStatus(ending: ["No matches"], in: app)
 
         XCTAssertFalse(elements.contains { $0.label == "Search results" }, "A results heading with no results: \(Self.describe(elements))")
+    }
+
+    /// Match Case (DR01): the word typed in small letters finds the book's
+    /// "Cheshire" until the switch is on; then nothing matches, the switch
+    /// reads on, and turning it off brings the results back.
+    func testMatchCaseKeepsOnlyTheMatchesWrittenAsTyped() throws {
+        let app = try openSearchSheet(typing: Self.word.lowercased())
+        _ = try waitForResults(in: app)
+
+        let matchCase = app.switches["Match Case"].firstMatch
+        XCTAssertTrue(matchCase.waitForExistence(timeout: Self.patience), "No Match Case switch:\n\(app.debugDescription)")
+        press(switch: matchCase, expecting: true, in: app)
+        _ = try waitForStatus(ending: ["No matches"], in: app)
+        XCTAssertFalse(app.staticTexts["Search results"].exists, "Results stayed for a word the book writes with a capital")
+
+        press(switch: matchCase, expecting: false, in: app)
+        _ = try waitForResults(in: app)
     }
 
     // MARK: - Typing

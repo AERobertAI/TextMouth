@@ -295,8 +295,18 @@ struct DocumentDump: Equatable {
     /// The macOS major version a golden was recorded on, or nil when it
     /// records none (every golden but a PDF's).
     static func macOSMajorVersion(inGolden golden: String) -> Int? {
-        guard let version = value(of: "macOS", inGolden: golden) else { return nil }
-        return Int(version.split(separator: ".").first ?? "")
+        value(of: "macOS", inGolden: golden).flatMap(majorVersion(of:))
+    }
+
+    /// The major version in a "major.minor" macOS version, such as 27 in
+    /// "27.2", or nil when the version does not begin with a number.
+    ///
+    /// A golden holds for every minor version of the major version it was
+    /// recorded on: the golden tests skip one recorded on another major
+    /// version, and the macOS line differs only when its major version does
+    /// (`scalarDifference(key:golden:actual:)`).
+    static func majorVersion(of version: String) -> Int? {
+        Int(version.split(separator: ".").first ?? "")
     }
 
     // MARK: - Differences
@@ -362,6 +372,14 @@ struct DocumentDump: Equatable {
             return "\(key): golden is \(quoted(old)), now there is none"
         case (let old?, let now?):
             guard old != now else { return nil }
+            // The macOS line records "major.minor", but a golden holds for
+            // every minor version of its major one (`majorVersion(of:)`): a
+            // dump made on 27.2 matches its golden from 27.0 when everything
+            // else does. (make check on macOS 27.2 failed all 32 goldens
+            // recorded on GitHub's 27.0 on this line alone, December 13.)
+            if key == "macOS", let oldMajor = majorVersion(of: old), oldMajor == majorVersion(of: now) {
+                return nil
+            }
             if countKeys.contains(key), let oldCount = Int(old), let newCount = Int(now) {
                 let change = newCount > oldCount ? "\(newCount - oldCount) more" : "\(oldCount - newCount) fewer"
                 return "\(key): golden \(old), now \(now) (\(change))"

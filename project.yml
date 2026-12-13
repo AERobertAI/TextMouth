@@ -100,7 +100,7 @@ settings:
 # to the version people see by AppVersion (Scripts/set-version.sh --hotfix).
 settingGroups:
   appVersion:
-    MARKETING_VERSION: "0.6.7"
+    MARKETING_VERSION: "0.6.8"
     TEXTMOUTH_VERSION_SUFFIX: ""
     CURRENT_PROJECT_VERSION: "1"
   # How TextMouth's own braille code in TextMouthBraille/ compiles, in the
@@ -1564,6 +1564,10 @@ targets:
         type: folder
         buildPhase: resources
       # Mac test files the iPhone's unit tests share by path (one file serves both bundles; see docs/developer/testing.md).
+      - TextMouthModuleTests/AIFFMarkerReaderTests.swift
+      - TextMouthProductionTests/AppleConvertedContainerTests.swift
+      - TextMouthProductionTests/AppleConvertedImportTests.swift
+      - TextMouthProductionTests/AppleConvertedSamples.swift
       - TextMouthProductionTests/ArchiveBudgetTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
       - TextMouthProductionTests/AudioPitchTapReading.swift
@@ -1701,6 +1705,7 @@ targets:
       - TextMouthProductionTests/LibraryLifecycleTests.swift
       - TextMouthProductionTests/LibraryMoveTransactionTests.swift
       - TextMouthProductionTests/LibrarySearchEngineTests.swift
+      - TextMouthProductionTests/LibrarySearchModelTests.swift
       - TextMouthProductionTests/LibrarySearchPrefilterTests.swift
       - TextMouthProductionTests/LibrarySearchSpecialsTests.swift
       - TextMouthProductionTests/LibrarySearchTextStoreTests.swift
@@ -1768,6 +1773,7 @@ targets:
       - TextMouthProductionTests/PhoneLibraryChoicesTests.swift
       - TextMouthProductionTests/PhoneLibraryOfferTests.swift
       - TextMouthProductionTests/PhoneLibraryRowsTests.swift
+      - TextMouthProductionTests/PhoneLibrarySearchTests.swift
       - TextMouthProductionTests/PhoneLibrarySectionsTests.swift
       - TextMouthProductionTests/PhoneLogExportTests.swift
       - TextMouthProductionTests/PhoneMemoryPolicyTests.swift
@@ -1780,6 +1786,7 @@ targets:
       - TextMouthProductionTests/PhoneScreenHoldsTests.swift
       - TextMouthProductionTests/PhoneSettingsDefaultsTests.swift
       - TextMouthProductionTests/PhoneSettingsVocabularyTests.swift
+      - TextMouthProductionTests/PhoneSpeechModelDownloadTests.swift
       - TextMouthProductionTests/PhoneSleepDeadlineTests.swift
       - TextMouthProductionTests/PhoneSleepTimerModelTests.swift
       - TextMouthProductionTests/PhoneReaderCloudPhaseTests.swift
