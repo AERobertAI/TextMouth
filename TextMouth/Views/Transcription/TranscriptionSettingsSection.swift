@@ -16,8 +16,9 @@ struct TranscriptionLanguageChoice: Identifiable, Equatable {
 /// The languages the Transcription group offers (FR05): every language the
 /// recognizer supports, by name, each marked installed or needing a
 /// download, found off the main thread. Nothing here downloads a model or
-/// reserves a language; the Transcribe Audio sheet downloads one only when
-/// asked.
+/// reserves a language; the Mac's Transcribe Audio sheet and the iPhone's
+/// Settings, Transcription (FU54) download one only when asked. The iPhone's
+/// list of languages is this one.
 @MainActor
 final class TranscriptionLanguageChoices: ObservableObject {
     /// The languages the recognizer supports.
