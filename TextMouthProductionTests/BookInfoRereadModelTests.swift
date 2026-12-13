@@ -504,6 +504,16 @@ final class BookInfoRereadModelTests: XCTestCase {
             english.choices.first { $0.id == .table(Self.grade1) }?.label, "Unified English Braille, uncontracted (Grade 1), in English")
     }
 
+    /// A row acts on a choice after the app's own wait once a sheet has
+    /// closed, with no time of its own, and VoiceOver's focus has been
+    /// returned to the row before that wait ends.
+    func testARowWaitsTheAppsOwnTimeAfterItsListCloses() {
+        XCTAssertEqual(PhoneBookRereadChoices.waitAfterListCloses, .seconds(VoiceOverAnnouncer.afterSheetDelay))
+        XCTAssertGreaterThan(
+            VoiceOverAnnouncer.afterSheetDelay, PhoneListFocus.settleDelay,
+            "the question would come before VoiceOver's focus is back on the row")
+    }
+
     // MARK: - A Mac's Own Table, Where There Is None
 
     /// A stored value that names no table this device reads with is worded

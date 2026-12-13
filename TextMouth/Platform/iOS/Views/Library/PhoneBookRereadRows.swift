@@ -115,20 +115,10 @@ struct PhoneBookRereadSection: View {
         PhoneListFocus.focus(BookInfoRereadModel.Row.brailleCode, state: $focusedRow)
         let brailleCode = reread.brailleCode
         Task { @MainActor in
-            try? await Task.sleep(for: PhoneBookRereadRowTiming.afterFocusReturns)
+            try? await Task.sleep(for: PhoneBookRereadChoices.waitAfterListCloses)
             brailleCode.keepGuessedTable()
         }
     }
-}
-
-/// How long the re-read rows wait for VoiceOver's focus to come back.
-enum PhoneBookRereadRowTiming {
-    /// How long a row waits, once its list of choices has closed, before it
-    /// acts on the choice: the time VoiceOver's focus takes to return to the
-    /// row (`PhoneListFocus.settleDelay`) and a little more, so the question
-    /// that follows, or a refusal's words, come after that landing and are
-    /// not cut off by it.
-    static let afterFocusReturns: Duration = .seconds(PhoneListFocus.settleDelay + 0.15)
 }
 
 // MARK: - One Row
@@ -196,7 +186,7 @@ struct PhoneBookRereadRow<Model: BookRereadChoosing>: View {
         PhoneListFocus.focus(row, state: focusedRow)
         guard let item else { return }
         Task { @MainActor in
-            try? await Task.sleep(for: PhoneBookRereadRowTiming.afterFocusReturns)
+            try? await Task.sleep(for: PhoneBookRereadChoices.waitAfterListCloses)
             await model.choose(item)
         }
     }
