@@ -240,13 +240,14 @@ The user edits it in an editor of their own (Edit Text in Default Editor and Edi
 ### The iPhone's editor
 <!-- id: edited-text-iphone-editor; keys: PhoneFileEditorHub, PhoneEditCheckResults, Edit Text…, Edit Manifest…, put back, FR84; src: TextMouth/Phone/PhoneFileEditor.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneBookManifestEditing.swift, TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift -->
 
-The iPhone edits content.md, manifest.json, and interface_text.json in one screen of its own (FR84).
-- Owner: `PhoneFileEditorHub.shared` holds the one `PhoneFileEditorModel` on screen; a `PhoneFileEditorDocument` gives it its text, its save, and its close.
+The iPhone edits content.md, manifest.json, and interface_text.json in one screen (FR84).
+- Owner: `PhoneFileEditorHub.shared` holds the one `PhoneFileEditorModel` on screen; a `PhoneFileEditorDocument` gives its text, save, and close.
 - The sessions are the Mac's: `PhoneBookTextEditing` begins one from `LibraryViewModel.textEditBaseline(of:access:)`, and `PhoneBookManifestEditing` one from `BookManifestFile.prepare`.
-  Save writes the file as the person's editor would and has the session check it, so the take, the commit, the moved places, and the readers' refresh are the code above.
-- A save waits for its own check: `PhoneEditCheckResults` queues the check, then a marker behind it on the sessions' queue and the main queue, and reads what the report recorded.
-- A refused save stays in the file while the editor is open, as on the Mac.
-  As the editor closes, the bytes TextMouth last took are written back, only while the file still holds the refused bytes (by digest), so a rebuild's text is never written over.
-- A session `pauseEditing(of:)` ended begins again at the next Save; a book replaced under the editor refuses its Save with `BookTextEditWording.stoppedBookReplaced`.
-- The iPhone's `BookManifestEditor.handle(_:for:in:)` gives the library an edit a look found outside the editor, and says it, as the Mac's does (FR18).
-- `PhoneFileEditorLimits` holds the largest text opened and the text system, which `PhoneFileEditorMemoryTests` measures on GitHub's simulator.
+  Save writes the file as a person's editor would and has the session check it, so the take, the commit, and the refreshes are the code above.
+- A save waits for its own check: `PhoneEditCheckResults` queues a marker behind it on the sessions' queue and the main queue, then reads what the report recorded.
+- A refused save stays in the file while the editor is open.
+  As the editor closes, the bytes last taken are written back, only while the file still holds the refused bytes (by digest), so a rebuild's text is kept.
+- A session `pauseEditing(of:)` ended begins again at the next Save; a replaced book refuses it with `BookTextEditWording.stoppedBookReplaced`.
+- The iPhone's `BookManifestEditor.handle(_:for:in:)` gives the library an edit found outside the editor, as the Mac's does (FR18).
+- `PhoneFileEditorDrafts` keeps unsaved changes in `MachineLocalPaths.editorDrafts`, never synced; a save taken or Discard removes them, and a failed write logs `EDITOR_DRAFT_NOT_KEPT`.
+- `PhoneFileEditorLimits` holds the largest text and the text system, which `PhoneFileEditorMemoryTests` measures.

@@ -68,6 +68,10 @@ When the editor closes, VoiceOver's focus returns to where you opened it: Book A
 - Save checks the text as the Mac checks a file you save.
   A text it takes closes the editor, and VoiceOver then says what the Mac says: "Text updated", "Manifest updated", or the count of your own lines in use.
   A text it can't take stays in the editor as you left it: the reason, in the Mac's words, takes the note's place above the text, and VoiceOver says it once.
+- iOS may end TextMouth while it is in the background, so the editor keeps your unsaved changes on the iPhone a few seconds after each change, and as TextMouth goes to the background.
+  The next time you open the same text, the editor opens on them, and the note above the text says they were not saved, and, when what is saved has changed since, that Save replaces it.
+  A save that is taken, or Discard, removes them.
+  If they can't be kept, the debug log says so with EDITOR_DRAFT_NOT_KEPT (see [The diagnostic logs](library-logs.md)).
 - Cancel closes the editor.
   With changes, it first asks "Discard your changes?", with Discard and Cancel; the two-finger scrub is Cancel.
 - If you close the editor after a save that was refused, the file goes back to the text TextMouth last took, so no book is left with text it can't use.
