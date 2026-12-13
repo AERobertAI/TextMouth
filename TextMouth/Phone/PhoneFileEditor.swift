@@ -64,9 +64,10 @@ struct PhoneFileEditorDocument {
 ///
 /// **Both figures are provisional guesses of the fr84 agent, not
 /// measurements.** `PhoneFileEditorMemoryTests`, in the iPhone's unit
-/// tests, measures on GitHub's simulator how much memory a text view of
-/// each text system holds for a text of `largestTextBytes`, and how long it
-/// takes to show it, and logs one `PHONE_EDITOR_PEAK` line for each. Whoever
+/// tests, measures on GitHub's simulator the most memory the app holds
+/// while a book's text is opened, edited, and saved through the Mac's own
+/// check, for texts of 2 MB, `largestTextBytes`, and twice that, with each
+/// text system, and logs one `PHONE_EDITOR_PEAK` line for each. Whoever
 /// reads the first run's lines sets both figures from them, and removes
 /// this paragraph.
 ///
@@ -82,9 +83,10 @@ enum PhoneFileEditorLimits {
     /// screen.
     static let usesTextKit2 = true
 
-    /// The most memory the text view may hold for a text of
-    /// `largestTextBytes`, which the memory test fails past: 256 MB, under
-    /// the 300 MB a look-ahead render wants left (`PhoneMemoryPolicy`).
+    /// The most memory an edit of a text of `largestTextBytes` may hold at
+    /// its peak, from opening it to its save being taken, which the memory
+    /// test fails past: 256 MB, under the 300 MB a look-ahead render wants
+    /// left (`PhoneMemoryPolicy`).
     static let memoryBudgetBytes: UInt64 = 256 << 20
 
     /// How long after a change the editor keeps its text as a draft
