@@ -90,6 +90,12 @@ enum ImportAudioConverter {
     /// orphaned-converter sweep find it as they find the .m4a.
     static let downmixSuffix = ".audio-downmix.caf"
 
+    /// What ends the hidden name of the copy of a CAF file the iPhone's
+    /// FFmpeg reads in its place (`readableCopyURL(beside:)`,
+    /// `FFmpegAudioConverter.readableCopy(of:as:)`), a suffix of its own so
+    /// that `isTemporaryName(_:)` knows it.
+    static let readableCopySuffix = ".audio-readable.caf"
+
     /// The free space a downmix leaves on the volume beyond its stereo PCM
     /// file: 512 MB, for the .m4a written next and for the rest of the
     /// system (`downmixBytesNeeded(duration:target:)`).
@@ -818,16 +824,27 @@ enum ImportAudioConverter {
     /// converted; the UUID makes it unique, and `removeLeftovers(in:)` finds
     /// it by `temporarySuffix`.
     static func temporaryURL(beside source: URL) -> URL {
-        source.deletingLastPathComponent()
-            .appendingPathComponent(".\(UUID().uuidString)\(temporarySuffix)")
+        hiddenURL(beside: source, endingWith: temporarySuffix)
     }
 
     /// The hidden name of the stereo PCM file that step 1 of a downmix
     /// writes: ".<UUID>.audio-downmix.caf", beside `source` for the same
     /// reason as `temporaryURL(beside:)`.
     static func downmixURL(beside source: URL) -> URL {
-        source.deletingLastPathComponent()
-            .appendingPathComponent(".\(UUID().uuidString)\(downmixSuffix)")
+        hiddenURL(beside: source, endingWith: downmixSuffix)
+    }
+
+    /// The hidden name of the copy of `source` that FFmpeg reads in its
+    /// place: ".<UUID>.audio-readable.caf", beside `source`, on its volume,
+    /// where the copy is a clone.
+    static func readableCopyURL(beside source: URL) -> URL {
+        hiddenURL(beside: source, endingWith: readableCopySuffix)
+    }
+
+    /// ".<UUID><suffix>" beside `source`: the form of each hidden name above,
+    /// whose suffix `isTemporaryName(_:)` knows.
+    private static func hiddenURL(beside source: URL, endingWith suffix: String) -> URL {
+        source.deletingLastPathComponent().appendingPathComponent(".\(UUID().uuidString)\(suffix)")
     }
 
     /// Converts `source`, a file the import converts, to AAC or Apple
@@ -860,7 +877,10 @@ enum ImportAudioConverter {
     /// is converted by TextMouth's own FFmpeg helper instead, with
     /// `tool.ffmpeg` (`FFmpegAudioConverter.convert`, FMT50), into the same
     /// kind of file, its chapters kept as every conversion keeps them when
-    /// `keepingChapters` asks.
+    /// `keepingChapters` asks. On the iPhone, which starts no afinfo and no
+    /// afconvert, every other file but those of TextMouth's own readers is
+    /// converted by that FFmpeg too, in the app, by afconvert's rules
+    /// (FMT55).
     /// - Throws: `Failure`, or `CancellationError` when the task is
     ///   cancelled; for a file only FFmpeg reads, also
     ///   `FFmpegAudioConverter.Failure`.
@@ -879,25 +899,31 @@ enum ImportAudioConverter {
         let name = source.lastPathComponent
         // A file of TextMouth's own readers is described by its reader, whose
         // refusal (a damaged file, a form it does not read) is thrown as it is.
-        var described = try OwnAudioConverter.sourceInfo(of: source)
-        if described == nil { described = try await inspect(source, using: tool.info) }
-        guard let info = described else {
-            #if os(iOS)
-            // iOS has no afinfo, so `inspect` has no answer for any format but
-            // Ogg, and every file reaching this line is one the import would
-            // convert. It is not unreadable: the phone cannot convert it, and
-            // says so as Ogg's refusal does, in `WatchedProcess.run`. The one
-            // exception is a file named for a format of TextMouth's own
-            // readers whose bytes are of none: the phone could convert such a
-            // file, so it is unreadable, as it is where afinfo can't read it.
-            guard ownReaderExtensions.contains(source.pathExtension.lowercased()) else {
-                throw IOSUnavailable.feature("Converting this kind of file") // l10n: no (inside IOSUnavailable's English sentence until the iPhone's files convert)
-            }
-            throw Failure.unreadable(fileName: name)
-            #else
-            throw Failure.unreadable(fileName: name)
-            #endif
+        let ownReadersInfo = try OwnAudioConverter.sourceInfo(of: source)
+        #if os(iOS)
+        // The iPhone starts no program, so it has no afinfo and no afconvert:
+        // every file that is not one of TextMouth's own readers', one the Mac
+        // hands to those two, is converted by the FFmpeg in the app instead,
+        // by afconvert's rules (`FFmpegAudioConverter.Recipe.afconvert`,
+        // FMT55), so that the book is the one the Mac makes. Ogg, Vorbis, and
+        // Opus among them never reach one of Apple's decoders so. A file
+        // whose bytes are of no audio it knows is unreadable there, as it is
+        // where afinfo can't read it.
+        guard let info = ownReadersInfo else {
+            return try await FFmpegAudioConverter.convert(
+                source, naming: naming, keepingChapters: keepingChapters,
+                using: tool.ffmpeg ?? FFmpegAudioConverter.tool, following: .afconvert
+            )
         }
+        #else
+        let described: SourceInfo?
+        if let ownReadersInfo {
+            described = ownReadersInfo
+        } else {
+            described = try await inspect(source, using: tool.info)
+        }
+        guard let info = described else { throw Failure.unreadable(fileName: name) }
+        #endif
         // A header can state any sample rate. One that is no number, or past
         // the most a cap counts, is a damaged header, refused as an
         // unreadable one is before the target is worked out from it: a
@@ -1281,13 +1307,13 @@ enum ImportAudioConverter {
 
     /// Whether `name` is a hidden temporary name of a conversion: it starts
     /// with ".", ends with one of the suffixes (`temporarySuffix`,
-    /// `legacyTemporarySuffix`, `downmixSuffix`), and has something before
-    /// the suffix.
+    /// `legacyTemporarySuffix`, `downmixSuffix`, `readableCopySuffix`), and
+    /// has something before the suffix.
     static func isTemporaryName(_ name: String) -> Bool {
         guard name.hasPrefix(".") else { return false }
         // Each suffix starts with ".", so a name equal to one would pass the
         // first two tests with nothing in front.
-        return [temporarySuffix, legacyTemporarySuffix, downmixSuffix].contains { suffix in
+        return [temporarySuffix, legacyTemporarySuffix, downmixSuffix, readableCopySuffix].contains { suffix in
             name.hasSuffix(suffix) && name.count > suffix.count
         }
     }

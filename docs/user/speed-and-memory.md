@@ -76,7 +76,7 @@ The library list:
   Try again when that finishes."
 
 ## Searching the library's text
-<!-- id: speed-searching-text; keys: search texts, Preparing books, processor time, Low Power Mode, free space, background priority; src: TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/TextCacheUpdateQueue.swift; status: incomplete; issues: DR01 -->
+<!-- id: speed-searching-text; keys: search texts, Preparing books, processor time, Low Power Mode, free space, background priority; src: TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Services/TextCacheUpdateQueue.swift -->
 
 Searching the library's text:
 
@@ -87,7 +87,7 @@ Searching the library's text:
   A pass over an unchanged library afterwards takes about half a second.
   It never runs in Low Power Mode, while the data directory moves, or when the disk would be left with less than 1 GB free, and it never downloads a book.
 - A search made before the background work has reached a book makes that book's text itself and says "Preparing 120 of 737 books…"; the first search of all took about 8 seconds on that library.
-- The iPhone has no Search Library yet.
+- The iPhone makes a book's search text only while its Search Library screen is open, and parses at most 16 MB of books at once, half the Mac's 32 MB, so a search there holds no more memory than the Mac's.
 
 ## Saving your place
 <!-- id: speed-saving-place; keys: reading position, checkpoint, library.json, feed index, config.json, slider, crash; src: TextMouth/ViewModels/LiveReadingPositions.swift, TextMouth/Services/LibraryPersistenceService.swift, TextMouth/Services/ConfigService.swift -->

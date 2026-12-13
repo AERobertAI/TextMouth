@@ -120,7 +120,9 @@ They then merge the result, `libtmffmpeg.a`, into the library they link, which t
 
 - **What it builds** is FFmpeg 9.0.2, pinned by its URL, SHA-256, and size, for arm64 alone, as static libraries (libavformat, libavcodec, libswresample, and libavutil).
   Only the demuxers, decoders, and parsers the import reads are built (research/FFMPEG-MINIMAL-RESEARCH-2026-11-16.md), under the LGPL 2.1 or later.
-  `--enable-small` is off: it decoded 6% to 27% slower to save about 0.6 MB.
+  The iPhone's and its simulator's libraries also hold those of the audio the Mac hands to afconvert (`IPHONE_DEMUXERS` and the two lists beside it); the Mac's do not.
+  [The audio the Mac hands to afconvert](../architecture/state/imports-audio-ffmpeg.md#the-audio-the-mac-hands-to-afconvert) says why.
+  `--enable-small` is on (`ENABLE_SMALL`): it saves about 0.5 MB on each platform, and decoding stays far faster than playback.
 - **It downloads from** ffmpeg.org first, then FFmpeg's GitHub archive of the tag n9.0.2, which has a SHA-256 of its own.
   The two trees differ only in files the tag's archive holds and the release lacks (git's own) and one file the release holds (VERSION); a comment in build.py names each.
   GitHub does not promise an archive's bytes: if they change, that source fails its pin and ffmpeg.org still serves.
