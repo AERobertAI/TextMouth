@@ -633,6 +633,21 @@ class TextMouthUITestCase: XCTestCase {
             description: "Dynamic Type font sizes are partially unsupported"
         )
 
+        /// The Add to Library sheet's New from Text… row (FR85), the same plain `Text` as the New Recording… row after
+        /// it, accepted as that one is should the audit flag it the same way.
+        static let newFromTextRow = Accepted(
+            type: .dynamicType, label: "New from Text…",
+            why: "a row of the Add to Library sheet, flagged as the Add Feed… row and the note under it are",
+            description: "Dynamic Type font sizes are partially unsupported"
+        )
+
+        /// The summary line of the New from Text… row, as `newFromTextRow`.
+        static let newFromTextSummary = Accepted(
+            type: .dynamicType, label: "Makes a book from text you paste or type.",
+            why: "a row's summary in the Add to Library sheet, flagged as the Add Feed… row's is",
+            description: "Dynamic Type font sizes are partially unsupported"
+        )
+
         /// The Add to Library sheet's Add from URL… row (FR67), the same plain `Text` as the Add Feed… row before it,
         /// accepted as that one is should the audit flag it the same way.
         static let addFromURLRow = Accepted(

@@ -1,0 +1,109 @@
+import XCTest
+
+/// New from Text… on the iPhone, as XCUITest reads it in the simulator
+/// (FR85): the Add to Library sheet offers it in the Mac's place, its screen
+/// reads its fields in the Mac's order and passes the audit, Cancel makes no
+/// book, and text typed into it becomes a book in the Library.
+///
+/// **Sound.** The test that types runs only where nobody is listening, as
+/// every test of the app that types does (`requireSound`): the keyboard
+/// clicks, and the simulator plays through the Mac's speakers. Nothing here
+/// presses Play, reads the clipboard, or reaches the network.
+final class NewFromTextUITests: TextMouthUITestCase {
+    // MARK: - The Screen's Words
+
+    /// The screen's title, the Mac's sheet's.
+    private static let screenTitle = "New Book from Text"
+    /// The text area, by its label.
+    private static let textAreaLabel = "Text content"
+    /// The screen's Add to Library button, by its identifier: the Library under the screen has a button of the same
+    /// name (`PhoneNewFromTextSheet.addButtonIdentifier`).
+    private static let addButtonIdentifier = "newFromTextAdd"
+
+    /// Opens Add to Library, then New from Text…, and waits for the screen.
+    private func openNewFromText(in app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
+        app.buttons["Add to Library"].tap()
+        XCTAssertTrue(
+            app.buttons["New from Text…"].waitForExistence(timeout: Self.patience),
+            "No New from Text… in the sheet:\n\(app.debugDescription)"
+        )
+        app.buttons["New from Text…"].tap()
+        XCTAssertTrue(
+            app.textViews[Self.textAreaLabel].waitForExistence(timeout: Self.patience),
+            "The New Book from Text screen never opened:\n\(app.debugDescription)"
+        )
+    }
+
+    /// The button whose label begins with `start`: a book's row says more than its title.
+    private func button(beginning start: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+
+    // MARK: - Add to Library
+
+    /// The Add to Library sheet offers New from Text… third, between Import Folder… and New Recording…, as the Mac's
+    /// does (its summary's words are `PhoneNewFromTextTests`'s, and the sheet's audit `ScreenOrderUITests`'s).
+    func testAddToLibraryOffersNewFromTextInTheMacsPlace() throws {
+        let app = try launch(sendingTheBook: false)
+        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
+        app.buttons["Add to Library"].tap()
+        XCTAssertTrue(app.buttons["Open Book…"].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
+
+        let elements = try elementsOfSheet(titled: "Add to Library", in: app)
+        assertOrder(
+            ["Add to Library", "Cancel", "Open Book…", "Import Folder…", "New from Text…", "New Recording…", "Add Feed…", "Add from URL…"],
+            in: elements
+        )
+    }
+
+    // MARK: - The Screen
+
+    /// The screen reads its title, Cancel, then the Mac's fields in the Mac's order: Title, Author, Paste from
+    /// Clipboard, the text area, and Add to Library, dimmed while there is no text. It passes the audit, and Cancel
+    /// returns to the Library with no book made.
+    func testTheScreenHasTheMacsFieldsInTheMacsOrder() throws {
+        let app = try launch(sendingTheBook: false)
+        openNewFromText(in: app)
+
+        let elements = try elementsOfSheet(titled: Self.screenTitle, in: app)
+        assertOrder(
+            [Self.screenTitle, "Cancel", "Title", "Author", "Paste from Clipboard", Self.textAreaLabel, "Add to Library"],
+            in: elements
+        )
+        XCTAssertEqual(app.textFields["Author"].value as? String, "Unknown")
+        XCTAssertEqual((app.textFields["Title"].value as? String)?.hasPrefix("Paste 20"), true, "The title is not the Mac's default")
+        XCTAssertFalse(app.buttons[Self.addButtonIdentifier].isEnabled, "Add to Library can be pressed with no text")
+        try audit(app, screen: "New Book from Text screen", accepting: [
+            .navigationTitle(Self.screenTitle), .barItem("Cancel"), .dimmedButton("Add to Library"),
+            .swiftUITextField("Title"), .swiftUITextField("Author"), .swiftUITextField(Self.textAreaLabel),
+        ])
+
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "Cancel did not return to the Library:\n\(app.debugDescription)")
+        XCTAssertFalse(button(beginning: "Paste 20", in: app).exists, "Cancel made a book")
+    }
+
+    /// Text typed into the text area becomes a book: Add to Library closes the screen, and the Library lists the book
+    /// under the title the screen gave it. Types, so it runs only where nobody listens.
+    func testTypedTextBecomesABookInTheLibrary() throws {
+        try requireSound("Typing the book's text")
+        let app = try launch(sendingTheBook: false)
+        openNewFromText(in: app)
+
+        let textArea = app.textViews[Self.textAreaLabel]
+        textArea.tap()
+        dismissKeyboardIntroduction(in: app)
+        textArea.typeText("Low water came forty minutes late.")
+        let add = app.buttons[Self.addButtonIdentifier]
+        XCTAssertTrue(add.isEnabled, "Add to Library stayed dimmed with text typed:\n\(app.debugDescription)")
+        add.tap()
+
+        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "Add to Library did not return to the Library:\n\(app.debugDescription)")
+        XCTAssertTrue(
+            button(beginning: "Paste 20", in: app).waitForExistence(timeout: Self.patience),
+            "The Library lists no book made from the text:\n\(app.debugDescription)"
+        )
+        XCTAssertFalse(app.textViews[Self.textAreaLabel].exists, "The screen stayed open:\n\(app.debugDescription)")
+    }
+}
