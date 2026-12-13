@@ -155,6 +155,39 @@ final class PhoneBookSearchTests: XCTestCase {
         XCTAssertEqual(said.count, 2)
     }
 
+    /// Match Case (DR01) is off as the sheet opens, so capital and small
+    /// letters match each other; turned on, the search runs again and keeps
+    /// only the matches written as the text is, and says the new count once;
+    /// turned off, the first count comes back.
+    func testMatchCaseSearchesAgainForTheTextsOwnLetters() async throws {
+        var said: [String] = []
+        let model = Self.source(chapters: ["Ferry lights. The ferry left late.", "FERRY, said the sign."])
+            .makeModel { said.append($0) }
+        XCTAssertFalse(model.matchCase, "Match Case is on before anyone turned it on")
+
+        model.query = "ferry"
+        await model.searchTask?.value
+        XCTAssertEqual(model.status, .found(count: 3))
+
+        model.matchCase = true
+        XCTAssertEqual(model.status, .searching, "Turning Match Case on did not search again")
+        await model.searchTask?.value
+        XCTAssertEqual(model.status, .found(count: 1))
+        XCTAssertEqual(model.results.map(\.matchedText), ["ferry"])
+
+        model.matchCase = false
+        await model.searchTask?.value
+        XCTAssertEqual(model.status, .found(count: 3))
+        XCTAssertEqual(said, ["3 matches", "1 match", "3 matches"], "One count for each search")
+    }
+
+    /// The Match Case switch reads the Mac's checkbox's words: its name, and
+    /// a hint that names no gesture.
+    func testTheMatchCaseSwitchReadsTheMacsWords() {
+        XCTAssertEqual(BookSearchWording.matchCaseLabel, "Match Case")
+        XCTAssertEqual(BookSearchWording.matchCaseHint, "When checked, matches must use the same upper and lower case")
+    }
+
     /// Closing the sheet stops a search still waiting, so nothing is said for
     /// a sheet that is gone.
     func testCancellingSaysNothing() async throws {

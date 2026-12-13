@@ -26,3 +26,4 @@ bookSettings.resetLabel
 bookSettings.resetLabel.global
 bookSettings.resetHint
 audioEditor.chaptersNotReadBack
+phoneImport.convertedAudioRefusal
