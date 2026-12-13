@@ -132,11 +132,11 @@ final class PhoneBookTextEditingTests: XCTestCase {
     // MARK: - A Save Refused
 
     /// A text with no chapter left is refused in the Mac's words, and the
-    /// book keeps its record. While the editor stays open the refused text
-    /// is in content.md with a copy beside it, as on the Mac; a good save is
-    /// then taken; and an editor closed over a refused save puts content.md
-    /// back to the text TextMouth last took.
-    func testARefusedSaveKeepsTheBooksTextAndIsPutBackAsTheEditorCloses() async throws {
+    /// book keeps its record. content.md holds the text TextMouth last took
+    /// again before Save answers, with the editor and its session still
+    /// open, so iOS ending the app then leaves the book its text; the copy
+    /// the check kept of the refused text stays beside it, as on the Mac.
+    func testARefusedSaveKeepsTheBooksTextAndIsPutBackAtOnce() async throws {
         let fixture = try makeFixture("Phone Edit Text Refused")
         let book = fixture.book
         let before = try contentMarkdown(of: book)

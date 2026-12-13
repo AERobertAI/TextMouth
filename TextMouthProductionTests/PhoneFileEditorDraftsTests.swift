@@ -148,6 +148,25 @@ final class PhoneFileEditorDraftsTests: XCTestCase {
         XCTAssertNil(gone, "a write asked before the removal outlived it")
     }
 
+    /// The drafts' folder and files are named as before: a draft kept by
+    /// one version of TextMouth must be found by the next, or an update of
+    /// the app loses the unsaved changes the draft was kept for.
+    func testTheDraftsFolderAndFilesAreNamedAsBefore() throws {
+        XCTAssertEqual(MachineLocalPaths.editorDrafts.lastPathComponent, "Editor Drafts")
+        XCTAssertEqual(MachineLocalPaths.editorDrafts.deletingLastPathComponent(), MachineLocalPaths.root, "the drafts left this device's own folder")
+        let bookID = try XCTUnwrap(UUID(uuidString: "6F1C2D3E-4A5B-4C6D-8E9F-0A1B2C3D4E5F"))
+        XCTAssertEqual(PhoneFileEditorDrafts.fileName(for: .bookText(bookID)), "text-6F1C2D3E-4A5B-4C6D-8E9F-0A1B2C3D4E5F")
+        XCTAssertEqual(PhoneFileEditorDrafts.fileName(for: .manifest(bookID)), "manifest-6F1C2D3E-4A5B-4C6D-8E9F-0A1B2C3D4E5F")
+        XCTAssertEqual(PhoneFileEditorDrafts.fileName(for: .interfaceText), "interface-text")
+        let drafts = try makeDrafts()
+        XCTAssertEqual(drafts.textURL(for: .interfaceText).lastPathComponent, "interface-text.txt")
+        // The text is the file's whole content, as UTF-8, and the digest beside it is plain text too.
+        drafts.keepNow(Self.editedText, openedDigest: "a1b2", for: .interfaceText)
+        XCTAssertEqual(try Data(contentsOf: drafts.textURL(for: .interfaceText)), Data(Self.editedText.utf8))
+        let beside = drafts.textURL(for: .interfaceText).deletingPathExtension().appendingPathExtension("opened")
+        XCTAssertEqual(try String(contentsOf: beside, encoding: .utf8), "a1b2")
+    }
+
     // MARK: - Keeping While Editing
 
     /// A change is kept after the wait, with the changes made meanwhile:
