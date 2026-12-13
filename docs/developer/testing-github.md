@@ -147,7 +147,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   In the reading-list area, 101 tests took 63 seconds, and without the restart each of its tests waited 300 seconds.
   A virtual device installed from Homebrew did no better than the restart alone.
   Tests that decode audio hung once: the spindump of one (run 42856695469) shows `AudioMediaProbe.decodesSamples` in `-[AVAssetReaderTrackOutput copyNextSampleBuffer]`.
-  With the job as it is now, `AVAssetReader` decodes in 0.06 to 0.15 s (a probe, request key `audio_probe`), so the hang has not been seen again, and 87 audio tests left the skip list.
+  Now `AVAssetReader` decodes in 0.06 to 0.15 s (a probe, request key `audio_probe`), so the hang has not been seen again, and 87 audio tests left the skip list.
   With every skip off, the 24 audio classes ran 598 tests in 183 s, and only 2 `AudioEngineBehaviorTests` failed, since AudioQueue cannot start; their offline renders no longer start it (the engine builds its graph at the first play), so they run there now (Tests left out, below).
   The app still holds one thread for a hung read (see The audio-decoding hang under Rules the runner's failures led to).
 - **A blocked call in the concurrency pool starves the app.**
@@ -206,7 +206,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 <!-- id: time; keys: duration, how long, speed, performance, cache, bootstatus, simctl, minutes; src: TextMouthiOSUITests/TextMouthUITestCase.swift, .github/workflows/tests.yml, Scripts/agents/class-times.json, Scripts/agents/run-ios-ui-tests.py -->
 
 Measured on the `macos-26` runner (Xcode 26.0.1), not yet on `xcode-27`.
-The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`); the numbers here are the ones that matter.
+The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
 
 - **Build:** about 8 minutes from nothing, and about 2 minutes on a Mac job with the last run's products restored (the 640 MB cache restores in 15 to 20 seconds); the iPhone app builds in 3.5.
   Package resolution takes about 20 seconds, a rebuild with no change 8 to 11, and a one-file edit 40 to 45.
@@ -277,13 +277,13 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`); th
 ## Flaky or unexplained on the runner
 <!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py -->
 
-These failed on the runner in some runs and not others, and nobody found the cause.
-Xcode runs a failing Mac test again, up to three tries in all (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`, for the suite and the trains), and the run passes when one try does.
-The result lists each test that needed a second try as RETRIED (`test_tries.py` reads them from the log), so one that fails now and then stays visible.
+These failed on the runner in some runs and not others.
+Xcode runs a failing Mac test again, up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`, for the suite and the trains), and the run passes when one try does.
+The result lists each test that needed a second try as RETRIED (`test_tries.py` reads the log), so one that fails now and then stays visible.
 The ones named in the skip list are left out there, the others are expected now and then in a remote result, and one that appears twice in a row on a quiet change deserves a look on this Mac.
 To prove a flaky test fixed, a request's `test_iterations` (2 to 100) runs every test that many times, on the Mac and on the iPhone, with no retry, so a second try cannot hide a failure (`Scripts/agents/test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
 
-- Rebalanced shards change which classes share a test host, and that brings out order dependencies that a fixed order hid.
+- Rebalanced shards change which classes share a test host, bringing out order dependencies a fixed order hid.
 - **Left out, cause not found:**
   - `IntegrationPersistenceTests.testReadOnlyDataDirectoryShowsTheFailedSaveUntilRetryWritesIt` and `MenuKeyShortcutTests.testTheMenusShowTheKeysInForceAndFollowAChange`: a wait of 5 seconds for the main queue or SwiftUI missed in 3 of 5 and 3 of 4 full runs.
     The diagnostic of run 42881292091 showed the failure recorded at once and published only after the wait, with a block queued afterwards running.
@@ -298,14 +298,15 @@ To prove a flaky test fixed, a request's `test_iterations` (2 to 100) runs every
     The flake was never reproduced, before or after: a test shows the mechanism, and the train after the fix passed (see [the hosted-test sandbox](../architecture/state/hosted-test-sandbox.md)).
   - `LibrarySessionLeaseTests`: a lease ended during a refresh did not wait for the refresh's events; it waits for them now, up to 30 seconds, since the end needs a task-pool thread and the runner has three.
   - `BookManifestEditTests`' hand-edit test (Q16): a taken edit queued a write-back of the title it read, which could land on the test's next save; a take writes nothing back now (20 of 20 failed unfixed, run 44841797810; 2,450 of 2,450 passed, run 44843120549).
+  - `testAPitchFirstSetJustAfterAPlayReachesTheFile` (B63): a starting player left its tap uncalled ([fixed](../architecture/state/media-playback-audio-pitch.md)).
 - **Not the tests:**
-  - GitHub did not give one of the four shards a machine for 15 minutes in run 42867725014 ("The job was not acquired by Runner of type hosted even after multiple attempts": the join named the shard as having reported nothing, and the run failed with no test failed);
+  - GitHub did not give one of the four shards a machine for 15 minutes in run 42867725014 ("The job was not acquired by Runner of type hosted even after multiple attempts": the join named the shard as silent, and the run failed with no test failed);
   - `xcodebuild -downloadPlatform iOS` failed once with "Unable to connect to simulator."
     (run 42887766443; it is now tried three times); and
   - a dropped connection to api.github.com ended a wait on the Mac (`github_run.py` now tries a failed call four times).
 
   A run that fails this way is no verdict on the tests: send it again.
-  Also, after many downloads of the large result bundles (130 MB for each failed shard), GitHub answered "503 Egress is over the account limit" to `gh run download` for a while; the job logs stayed readable through `gh api repos/AERobertAI/TextMouth/actions/jobs/ID/logs`.
+  After many downloads of the result bundles (130 MB for each failed shard), GitHub answered "503 Egress is over the account limit" to `gh run download` for a while; the job logs stayed readable (`gh api repos/AERobertAI/TextMouth/actions/jobs/ID/logs`).
   Download a bundle only to look into a failure.
 
 The workflow's safety rules (token, secrets, pinned actions, the trigger) are in [Tests on GitHub Actions: safety](testing-github-safety.md).
