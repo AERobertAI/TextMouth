@@ -331,6 +331,42 @@ final class EPUBPackageEditorTests: XCTestCase {
         )
     }
 
+    /// A package in which no creator names anyone is left as written while
+    /// the author stays the one it reads as: a creator holding the
+    /// placeholder is not emptied, an empty one is not given the placeholder
+    /// or the author a meta names, and only a new author is written into it.
+    func testACreatorThatNamesNoOneIsLeftAloneUntilTheAuthorChanges() throws {
+        let placeholder = Self.epub3
+            .replacingOccurrences(of: ">Ines Varga<", with: ">Unknown<")
+            .replacingOccurrences(of: ">Oskar Lindqvist<", with: "> <")
+        XCTAssertEqual(try metadata(of: placeholder).author, "")
+        for typed in ["", AuthorPlaceholder.unknownAuthor] {
+            XCTAssertEqual(try edited(placeholder) { $0.author = typed }, placeholder, "typed “\(typed)”")
+        }
+        try assertEdit(
+            of: placeholder,
+            { $0.author = "Ines Varga" },
+            replaces: [("<dc:creator id=\"c1\">Unknown</dc:creator>", "<dc:creator id=\"c1\">Ines Varga</dc:creator>")]
+        )
+
+        let namedByAMeta = """
+            <package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+              <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
+                <dc:title>Kiln</dc:title>
+                <dc:creator/>
+                <meta property="dcterms:creator">Dagny Holt</meta>
+              </metadata>
+            </package>
+            """
+        XCTAssertEqual(try metadata(of: namedByAMeta).author, "Dagny Holt")
+        XCTAssertEqual(try edited(namedByAMeta) { $0.title = "Kiln" }, namedByAMeta)
+        try assertEdit(
+            of: namedByAMeta,
+            { $0.author = "D. Holt" },
+            replaces: [("<dc:creator/>", "<dc:creator>D. Holt</dc:creator>")]
+        )
+    }
+
     // MARK: - Encodings
 
     /// A package that is not UTF-8 keeps its own bytes, and takes a
@@ -363,6 +399,121 @@ final class EPUBPackageEditorTests: XCTestCase {
         let expected = Self.epub3.replacingOccurrences(of: ">Mapmakers of Lund<", with: ">Kartritarna i Lund<")
         XCTAssertEqual(result, Data([0xEF, 0xBB, 0xBF]) + Data(expected.utf8))
     }
+
+    /// A character outside the Basic Multilingual Plane (an emoji, a rare
+    /// Han character) is written whole: as its four UTF-8 bytes in a UTF-8
+    /// package, and as one character reference, never a pair of surrogates,
+    /// in a package that is not UTF-8. Both read back as typed.
+    func testACharacterOutsideTheBasicPlaneIsWrittenWholeOrAsOneReference() throws {
+        let typedTitle = "Kiln \u{1F3FA} \u{20BB7}"
+        try assertEdit(
+            of: Self.epub3,
+            {
+                $0.title = typedTitle
+                $0.author = "\u{1D4D0}da"
+            },
+            replaces: [
+                (">Mapmakers of Lund<", ">Kiln \u{1F3FA} \u{20BB7}<"),
+                (">Oskar Lindqvist<", ">\u{1D4D0}da<"),
+            ]
+        )
+
+        let source = Self.epub2
+            .replacingOccurrences(of: "encoding=\"UTF-8\"", with: "encoding=\"ISO-8859-1\"")
+            .replacingOccurrences(of: "Ngozi Okafor<", with: "Ngozi Ok\u{E1}for<")
+        let data = try XCTUnwrap(source.data(using: .isoLatin1))
+        var typed = try EPUBParser.parseMetadata(try EPUBParser.decodedText(data), file: "content.opf")
+        typed.title = typedTitle
+
+        let result = try EPUBPackageEditor.edited(data, file: "content.opf", taking: typed)
+
+        let expected = source.replacingOccurrences(of: ">Salt &amp; Iron<", with: ">Kiln &#x1F3FA; &#x20BB7;<")
+        XCTAssertEqual(result, expected.data(using: .isoLatin1))
+        XCTAssertEqual(try EPUBParser.parseMetadata(try EPUBParser.decodedText(result), file: "content.opf").title, typedTitle)
+    }
+
+    // MARK: - Every Shape of Package
+
+    /// Across the package shapes of `PackageShapes` and every edit of
+    /// `PackageShapes.edits`, about 3,000 cases:
+    /// - a save that changes nothing returns the package's own bytes;
+    /// - an edited package still reads, with the fields Book Info only shows
+    ///   as they were, and it never grows or loses an element it was not
+    ///   meant to: the scanner counts what it did before, and at most one
+    ///   more for each of the three elements a save can add.
+    ///
+    /// On the Mac, each result is also compared with what the Mac's writer
+    /// (`EPUBParser.updateOPFMetadata`) makes of the same package and edit:
+    /// the app reads the two alike, field for field, and Foundation reads
+    /// them alike node for node, white space between elements apart. The one
+    /// difference allowed is the Mac's alone: where no `creator` names
+    /// anyone, it still writes the author it is given, into the first
+    /// creator or a new one, and the byte-keeping writer writes none for an
+    /// author who did not change. There the creators are left out of the
+    /// comparison, and the two still read alike.
+    func testEveryShapeOfPackageTakesEveryEditAsTheMacsWriterDoes() throws {
+        var cases = 0
+        for shape in PackageShapes.all {
+            let opened = try metadata(of: shape.source)
+            let elementsBefore = try PackageMarkup(Array(shape.source.utf8)).elements.count
+            for edit in PackageShapes.edits {
+                cases += 1
+                var typed = opened
+                edit.change(&typed)
+                let label = "\(shape.name) | \(edit.name)"
+                let kept = try String(
+                    decoding: EPUBPackageEditor.edited(Data(shape.source.utf8), file: "content.opf", taking: typed), as: UTF8.self
+                )
+                if edit.name == PackageShapes.unchanged {
+                    XCTAssertEqual(kept, shape.source, label)
+                }
+                let read = try metadata(of: kept)
+                XCTAssertEqual(
+                    [read.isbn, read.language, read.identifier, read.epubVersion],
+                    [opened.isbn, opened.language, opened.identifier, opened.epubVersion],
+                    label
+                )
+                let added = try PackageMarkup(Array(kept.utf8)).elements.count - elementsBefore
+                XCTAssertTrue((0...3).contains(added), "\(label): \(added) elements added")
+#if os(macOS)
+                let rebuilt = try EPUBParser.updateOPFMetadata(opfXML: shape.source, file: "content.opf", metadata: typed)
+                XCTAssertEqual(PackageShapes.fields(of: read), PackageShapes.fields(of: try metadata(of: rebuilt)), label)
+                let namesNoOne = AuthorPlaceholder.isUnknownAuthor(typed.author) && AuthorPlaceholder.isUnknownAuthor(opened.author)
+                let leavesCreatorsOut = !shape.aCreatorNamesTheAuthor && (typed.author == opened.author || namesNoOne)
+                XCTAssertEqual(
+                    try PackageShapes.nodes(of: rebuilt, withoutCreators: leavesCreatorsOut),
+                    try PackageShapes.nodes(of: kept, withoutCreators: leavesCreatorsOut),
+                    label
+                )
+#endif
+            }
+        }
+        XCTAssertGreaterThan(cases, 2_500, "the matrix lost its shapes")
+    }
+
+#if os(macOS)
+    /// Foundation's own tree reads the edited package as the original, node
+    /// for node (elements, attributes, comments, processing instructions,
+    /// and white space), except the four values typed.
+    func testFoundationReadsTheEditedPackageAsTheOriginalButForTheValuesTyped() throws {
+        var typed = try metadata(of: Self.epub2)
+        typed.title = "Salt & \"Iron\" <Revised>"
+        typed.author = "T. Brandt"
+        typed.publisher = "Fenwick & Sons"
+        typed.publicationDate = "2001"
+
+        let result = try EPUBPackageEditor.edited(Data(Self.epub2.utf8), file: "content.opf", taking: typed)
+
+        let before = try PackageShapes.nodes(of: Self.epub2, keepingWhiteSpace: true)
+        let after = try PackageShapes.nodes(of: String(decoding: result, as: UTF8.self), keepingWhiteSpace: true)
+        XCTAssertEqual(after.count, before.count)
+        let changed = zip(before, after).filter { $0 != $1 }.map(\.1)
+        XCTAssertEqual(changed.count, 4, "\(changed)")
+        for value in [typed.title, typed.author, typed.publisher, typed.publicationDate] {
+            XCTAssertTrue(changed.contains { $0.hasSuffix(": \(value)") }, "\(value) is not among \(changed)")
+        }
+    }
+#endif
 
     // MARK: - The Scanner
 
@@ -415,12 +566,13 @@ final class EPUBPackageEditorTests: XCTestCase {
         XCTAssertEqual(EPUBPackageEditor.newElementName(in: ["dc": dublinCore, "": "http://www.idpf.org/2007/opf"]).prefix, "dc:")
         XCTAssertEqual(EPUBPackageEditor.newElementName(in: ["b": dublinCore, "a": dublinCore]).prefix, "a:")
         XCTAssertEqual(EPUBPackageEditor.newElementName(in: ["": dublinCore]).prefix, "")
-        XCTAssertEqual(EPUBPackageEditor.newElementName(in: ["": dublinCore]).declaration, "")
+        XCTAssertFalse(EPUBPackageEditor.newElementName(in: ["": dublinCore]).declaresDublinCore)
+        XCTAssertFalse(EPUBPackageEditor.newElementName(in: ["dc": dublinCore]).declaresDublinCore)
         // A `dc` bound to something else is not Dublin Core: the new element
         // binds it for itself.
         let rebound = EPUBPackageEditor.newElementName(in: ["dc": "http://example.com/other"])
         XCTAssertEqual(rebound.prefix, "dc:")
-        XCTAssertEqual(rebound.declaration, " xmlns:dc=\"\(dublinCore)\"")
+        XCTAssertTrue(rebound.declaresDublinCore)
     }
 
     /// The encoding a document declares decides whether typed characters are
@@ -434,4 +586,266 @@ final class EPUBPackageEditorTests: XCTestCase {
         XCTAssertFalse(declares("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?>"))
         XCTAssertFalse(declares("<?xml version=\"1.0\" encoding=\"windows-1252\"?>"))
     }
+}
+
+// MARK: - Package Shapes
+
+/// The package documents a save is tried on, one for each way a real package
+/// names its elements crossed with the ways it holds a title, an author, a
+/// publisher, and a date, and the edits tried on each
+/// (`testEveryShapeOfPackageTakesEveryEditAsTheMacsWriterDoes`).
+enum PackageShapes {
+    /// One package document.
+    struct Shape {
+        /// What it is made of, for a failure's message.
+        let name: String
+        /// Whether one of its `creator` elements names the author.
+        let aCreatorNamesTheAuthor: Bool
+        /// The document.
+        let source: String
+    }
+
+    /// One edit of a package's metadata.
+    struct Edit {
+        let name: String
+        let change: (inout EPUBMetadata) -> Void
+    }
+
+    /// One way a package holds a field: its name for a failure's message,
+    /// and the lines it puts in the metadata.
+    private typealias Way = (name: String, lines: [String])
+
+    /// How a package names its elements.
+    private struct Style {
+        let name: String
+        /// The prefix of a Dublin Core element, with its colon, or none.
+        let dc: String
+        /// The prefix of a package element, with its colon, or none.
+        let opf: String
+        /// The attribute that names a creator's role.
+        let role: String
+        let packageStart: String
+        let metadataStart: String
+        let metadataEnd: String
+        let packageEnd: String
+    }
+
+    private static let dublinCore = EPUBPackageEditor.dublinCore
+    private static let packageNamespace = "http://www.idpf.org/2007/opf"
+
+    /// The package's namespace as the default with `dc:`; every element
+    /// prefixed; Dublin Core as the default inside the metadata; no
+    /// namespaces at all; OEB 1.2's `dc-metadata`, which alone binds `dc:`;
+    /// and a prefix of the package's own for Dublin Core.
+    private static let styles: [Style] = [
+        Style(
+            name: "default package namespace", dc: "dc:", opf: "", role: "opf:role",
+            packageStart: "<package xmlns=\"\(packageNamespace)\" version=\"2.0\">",
+            metadataStart: "<metadata xmlns:dc=\"\(dublinCore)\" xmlns:opf=\"\(packageNamespace)\">",
+            metadataEnd: "</metadata>", packageEnd: "</package>"
+        ),
+        Style(
+            name: "every element prefixed", dc: "dc:", opf: "opf:", role: "opf:role",
+            packageStart: "<opf:package xmlns:opf=\"\(packageNamespace)\" version=\"3.0\">",
+            metadataStart: "<opf:metadata xmlns:dc=\"\(dublinCore)\">", metadataEnd: "</opf:metadata>", packageEnd: "</opf:package>"
+        ),
+        Style(
+            name: "Dublin Core as the default", dc: "", opf: "opf:", role: "opf:role",
+            packageStart: "<opf:package xmlns:opf=\"\(packageNamespace)\" version=\"2.0\">",
+            metadataStart: "<opf:metadata xmlns=\"\(dublinCore)\">", metadataEnd: "</opf:metadata>", packageEnd: "</opf:package>"
+        ),
+        Style(
+            name: "no namespaces", dc: "", opf: "", role: "role",
+            packageStart: "<package version=\"2.0\">",
+            metadataStart: "<metadata>", metadataEnd: "</metadata>", packageEnd: "</package>"
+        ),
+        Style(
+            name: "OEB dc-metadata", dc: "dc:", opf: "", role: "role",
+            packageStart: "<package version=\"1.2\">",
+            metadataStart: "<metadata>\n  <dc-metadata xmlns:dc=\"\(dublinCore)\">",
+            metadataEnd: "  </dc-metadata>\n  <x-metadata>\n    <meta name=\"price\" content=\"0\"/>\n  </x-metadata>\n</metadata>",
+            packageEnd: "</package>"
+        ),
+        Style(
+            name: "a prefix of its own", dc: "dcx:", opf: "", role: "opf:role",
+            packageStart: "<package xmlns=\"\(packageNamespace)\" xmlns:opf=\"\(packageNamespace)\" xmlns:dcx=\"\(dublinCore)\" version=\"3.0\">",
+            metadataStart: "<metadata>", metadataEnd: "</metadata>", packageEnd: "</package>"
+        ),
+    ]
+
+    /// The ways a package holds its title.
+    private static func titles(_ style: Style) -> [Way] {
+        let title = "\(style.dc)title"
+        return [
+            ("a title", ["<\(title)>Kiln &amp; Ash</\(title)>"]),
+            ("no title", []),
+            ("two titles", ["<\(title) id=\"t1\">Kiln</\(title)>", "<\(title) id=\"t2\">A Second Title</\(title)>"]),
+            ("a title in CDATA", ["<\(title)><![CDATA[Kiln <one> & two]]></\(title)>"]),
+            ("a title with space around it", ["<\(title)>  Kiln  </\(title)>"]),
+            ("an empty title tag", ["<\(title)/>"]),
+        ]
+    }
+
+    /// How many of the ways a package names its author, the first ones of
+    /// `creators(_:)`, have no `creator` element that names anyone.
+    private static let waysNoCreatorNamesTheAuthor = 5
+
+    /// The ways a package names its author, or names none: first those in
+    /// which no `creator` names anyone, then those in which one does.
+    private static func creators(_ style: Style) -> [Way] {
+        let creator = "\(style.dc)creator"
+        let contributor = "\(style.dc)contributor"
+        let meta = "\(style.opf)meta"
+        return [
+            ("no creator", []),
+            ("a creator that is the placeholder", ["<\(creator)>Unknown</\(creator)>"]),
+            ("an empty creator and a meta naming the author", [
+                "<\(creator)/>", "<\(meta) property=\"dcterms:creator\">Meta Author</\(meta)>",
+            ]),
+            ("only a meta naming the author", ["<\(meta) property=\"dcterms:creator\">Meta Author</\(meta)>"]),
+            ("only a contributor with the author role", ["<\(contributor) \(style.role)=\"aut\">Contributing Author</\(contributor)>"]),
+            ("one creator", ["<\(creator)>Dagny Holt</\(creator)>"]),
+            ("an illustrator, then the author by role", [
+                "<\(creator) \(style.role)=\"ill\">Ngozi Okafor</\(creator)>",
+                "<\(creator) \(style.role)=\"aut\" file-as=\"Holt, Dagny\">Dagny Holt</\(creator)>",
+            ]),
+            ("a translator, then the author by a refining meta", [
+                "<\(creator) id=\"c1\">Ines Varga</\(creator)>",
+                "<\(meta) refines=\"#c1\" property=\"role\">trl</\(meta)>",
+                "<\(creator) id=\"c2\">Dagny Holt</\(creator)>",
+                "<\(meta) refines=\"#c2\" property=\"role\">aut</\(meta)>",
+                "<\(meta) refines=\"#c2\" property=\"file-as\">Holt, Dagny</\(meta)>",
+            ]),
+            ("two creators without roles", ["<\(creator)>First One</\(creator)>", "<\(creator)>Second One</\(creator)>"]),
+            ("the placeholder, then a named creator", ["<\(creator)>Unknown</\(creator)>", "<\(creator)>Dagny Holt</\(creator)>"]),
+        ]
+    }
+
+    /// The ways a package holds its publisher.
+    private static func publishers(_ style: Style) -> [Way] {
+        let publisher = "\(style.dc)publisher"
+        return [
+            ("no publisher", []),
+            ("a publisher", ["<\(publisher)>Fen &amp; Co</\(publisher)>"]),
+            ("an empty publisher tag", ["<\(publisher) />"]),
+        ]
+    }
+
+    /// The ways a package holds its date.
+    private static func dates(_ style: Style) -> [Way] {
+        let date = "\(style.dc)date"
+        return [
+            ("no date", []),
+            ("a date", ["<\(date)>1998-04-02</\(date)>"]),
+            ("two dates", ["<\(date) event=\"creation\">1990</\(date)>", "<\(date) event=\"publication\">1998</\(date)>"]),
+        ]
+    }
+
+    /// The package document of `style` holding `lines` in its metadata, laid
+    /// out in lines, or on one line when `onOneLine`.
+    private static func document(_ style: Style, _ lines: [String], onOneLine: Bool) -> String {
+        var all = ["<?xml version=\"1.0\" encoding=\"UTF-8\"?>", style.packageStart, style.metadataStart]
+        all += lines.map { "    " + $0 }
+        all += ["    <!-- the last thing in the metadata -->", style.metadataEnd]
+        all += ["<manifest><item id=\"a\" href=\"a.xhtml\"/></manifest>", style.packageEnd]
+        let laidOut = all.joined(separator: "\n") + "\n"
+        guard onOneLine else { return laidOut }
+        return laidOut.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.joined()
+    }
+
+    /// Every shape: each style with each way of naming the author, the
+    /// title, publisher, and date taking their ways in turn; and each style
+    /// with each way of holding a title, a publisher, and a date, around one
+    /// creator that names the author. Every third shape is on one line.
+    static let all: [Shape] = {
+        var shapes: [Shape] = []
+        for style in styles {
+            let titles = titles(style), creators = creators(style), publishers = publishers(style), dates = dates(style)
+            /// Adds the shape made of one way of each.
+            func add(_ title: Int, _ creator: Int, _ publisher: Int, _ date: Int) {
+                let parts = [titles[title], creators[creator], publishers[publisher], dates[date]]
+                shapes.append(Shape(
+                    name: "\(style.name): " + parts.map(\.name).joined(separator: ", "),
+                    aCreatorNamesTheAuthor: creator >= waysNoCreatorNamesTheAuthor,
+                    source: document(style, parts.flatMap(\.lines), onOneLine: shapes.count % 3 == 2)
+                ))
+            }
+            for creator in creators.indices {
+                add(creator % titles.count, creator, creator % publishers.count, (creator / 2) % dates.count)
+            }
+            for title in titles.indices {
+                for publisher in publishers.indices {
+                    for date in dates.indices {
+                        add(title, waysNoCreatorNamesTheAuthor, publisher, date)
+                    }
+                }
+            }
+        }
+        return shapes
+    }()
+
+    /// The name of the edit that changes nothing.
+    static let unchanged = "unchanged"
+
+    /// The edits: none, each field alone, all four, all four cleared, and
+    /// the author made the placeholder.
+    static let edits: [Edit] = [
+        Edit(name: unchanged) { _ in },
+        Edit(name: "title") { $0.title = "T & <x> \"q\" 'a' \u{1F3FA}" },
+        Edit(name: "author") { $0.author = "N\u{E9}w Author" },
+        Edit(name: "publisher") { $0.publisher = "P & Co" },
+        Edit(name: "date") { $0.publicationDate = "2001" },
+        Edit(name: "all four") {
+            $0.title = "All"
+            $0.author = "Every One"
+            $0.publisher = "Pub"
+            $0.publicationDate = "1999-01"
+        },
+        Edit(name: "all four cleared") {
+            $0.title = ""
+            $0.author = ""
+            $0.publisher = ""
+            $0.publicationDate = ""
+        },
+        Edit(name: "author made the placeholder") { $0.author = AuthorPlaceholder.unknownAuthor },
+    ]
+
+    /// Every field the app reads from a package, in one order.
+    static func fields(of metadata: EPUBMetadata) -> [String] {
+        [
+            metadata.title, metadata.author, metadata.publisher, metadata.publicationDate,
+            metadata.isbn, metadata.language, metadata.identifier, metadata.epubVersion,
+        ]
+    }
+
+#if os(macOS)
+    /// Every node Foundation's `XMLDocument` reads from `xml`, in document
+    /// order, one line each: an element by its name, attributes, namespace
+    /// declarations, and namespace; any other node by its kind and text.
+    /// The white space between elements is left out unless
+    /// `keepingWhiteSpace`, and `withoutCreators` leaves out every `creator`
+    /// element and what it holds.
+    static func nodes(of xml: String, withoutCreators: Bool = false, keepingWhiteSpace: Bool = false) throws -> [String] {
+        var options: Foundation.XMLNode.Options = [.nodeLoadExternalEntitiesNever]
+        if keepingWhiteSpace { options.insert(.nodePreserveWhitespace) }
+        let document = try Foundation.XMLDocument(xmlString: xml, options: options)
+        var lines: [String] = []
+        // The nodes still to visit, last first, so they come off in order.
+        var stack: [Foundation.XMLNode] = (document.children ?? []).reversed()
+        while let node = stack.popLast() {
+            if let element = node as? Foundation.XMLElement {
+                if withoutCreators, element.localName == "creator" { continue }
+                let attributes = (element.attributes ?? []).map { "\($0.name ?? "")=\($0.stringValue ?? "")" }.sorted()
+                let declared = (element.namespaces ?? []).map { "xmlns:\($0.name ?? "")=\($0.stringValue ?? "")" }.sorted()
+                lines.append("<\(element.name ?? "") \((attributes + declared).joined(separator: " "))> in \(element.uri ?? "no namespace")")
+                stack += (element.children ?? []).reversed()
+            } else {
+                let text = node.stringValue ?? ""
+                if !keepingWhiteSpace, node.kind == .text, text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
+                lines.append("\(node.kind.rawValue): \(text)")
+            }
+        }
+        return lines
+    }
+#endif
 }

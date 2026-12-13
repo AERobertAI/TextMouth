@@ -295,6 +295,13 @@ package enum EPUBPackageEditor {
     /// end of the `metadata` element, on a line of its own, indented as the
     /// element before it.
     ///
+    /// Where no `creator` names anyone, the Mac's writer still writes the
+    /// author it was given: into the first creator, or a new one. This one
+    /// writes an author only when the package reads as another, so a save
+    /// that changed nothing changes nothing: an author the package names in
+    /// a `dcterms:creator` meta or a contributor stays where it is, and a
+    /// package that names no one is not given the placeholder.
+    ///
     /// - Parameters:
     ///   - document: The package document's bytes, as its archive holds them.
     ///   - file: Its path inside the book, which a refusal names.
@@ -360,18 +367,31 @@ package enum EPUBPackageEditor {
         // A package with no title element gets none, as on the Mac.
         plan(metadata.title, forFirst: "title", addingWhenMissing: false)
 
-        // The author goes into the creator reading takes the author from, or
-        // else into the first creator, which named no one.
-        let creators = index.elements(named: "creator")
-        if let creator = EPUBParser.creatorElement(in: document, index: index) ?? creators.first {
-            if !reads(creator, as: metadata.author), let ordinal = creators.firstIndex(where: { $0 === creator }) {
-                changes.append(Change(name: "creator", ordinal: ordinal, value: metadata.author))
+        // The author changes only when the package reads as another: one
+        // that names this author already, in a creator or another way (a
+        // `dcterms:creator` meta), is left as written, and so is one that
+        // names no one when the author typed is the placeholder, which
+        // names no one either.
+        let author = trimmed(metadata.author)
+        let namesNoOne = AuthorPlaceholder.isUnknownAuthor(author)
+        let readsAsTyped: Bool
+        if let read = EPUBParser.authorName(in: document, index: index) {
+            readsAsTyped = trimmed(read) == author
+        } else {
+            readsAsTyped = namesNoOne
+        }
+        if !readsAsTyped {
+            // It goes into the creator reading takes the author from, or
+            // else into the first creator, which named no one, or else into
+            // a new creator, which the placeholder is not worth.
+            let creators = index.elements(named: "creator")
+            if let creator = EPUBParser.creatorElement(in: document, index: index) ?? creators.first {
+                if let ordinal = creators.firstIndex(where: { $0 === creator }) {
+                    changes.append(Change(name: "creator", ordinal: ordinal, value: metadata.author))
+                }
+            } else if !namesNoOne {
+                changes.append(Change(name: "creator", ordinal: nil, value: metadata.author))
             }
-        } else if !AuthorPlaceholder.isUnknownAuthor(metadata.author),
-                  trimmed(EPUBParser.authorName(in: document, index: index) ?? "") != trimmed(metadata.author) {
-            // No creator at all: a package that names this author another
-            // way (a `dcterms:creator` meta) needs no new element.
-            changes.append(Change(name: "creator", ordinal: nil, value: metadata.author))
         }
 
         plan(metadata.publisher, forFirst: "publisher", addingWhenMissing: true)
@@ -499,9 +519,12 @@ package enum EPUBPackageEditor {
 
         if !added.isEmpty, let metadata = markup.elements(named: "metadata").first {
             let name = newElementName(in: markup.namespacesInScope(ofElementAt: metadata.index))
+            // The declaration a new start tag carries when the document
+            // gives Dublin Core no name of its own there.
+            let declaration = name.declaresDublinCore ? " xmlns:dc=\"\(dublinCore)\"" : ""
             let newElements = added.map { change -> [UInt8] in
                 let qualified = Array((name.prefix + change.name).utf8)
-                return [Ascii.less] + qualified + Array(name.declaration.utf8) + [Ascii.greater]
+                return [Ascii.less] + qualified + Array(declaration.utf8) + [Ascii.greater]
                     + writing.content(change.value) + endTag(qualified)
             }
             splices.append(insertion(of: newElements, into: metadata, in: markup))
@@ -523,21 +546,22 @@ package enum EPUBPackageEditor {
     }
 
     /// How a new Dublin Core element is named where `scope` is in force: the
-    /// prefix to put before its local name, and the namespace declaration to
-    /// put in its start tag when the document gives Dublin Core no name of
-    /// its own there.
-    static func newElementName(in scope: [String: String]) -> (prefix: String, declaration: String) {
+    /// prefix to put before its local name, and whether its start tag must
+    /// declare that prefix (`dc`) as Dublin Core, since the document gives
+    /// Dublin Core no name of its own there. Both writers name a new element
+    /// by it.
+    static func newElementName(in scope: [String: String]) -> (prefix: String, declaresDublinCore: Bool) {
         // The usual prefix when the document binds it, then any other the
         // document binds, the first in alphabetical order.
         let bound = scope.filter { !$0.key.isEmpty && $0.value == dublinCore }.keys
         if let prefix = bound.contains("dc") ? "dc" : bound.sorted().first {
-            return ("\(prefix):", "")
+            return ("\(prefix):", false)
         }
         // Dublin Core as the default namespace: the bare name is in it.
         if scope[""] == dublinCore {
-            return ("", "")
+            return ("", false)
         }
-        return ("dc:", " xmlns:dc=\"\(dublinCore)\"")
+        return ("dc:", true)
     }
 
     /// The splice that puts `newElements` at the end of the element

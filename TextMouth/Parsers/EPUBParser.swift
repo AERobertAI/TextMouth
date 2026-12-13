@@ -399,7 +399,9 @@ package enum EPUBParser {
 #if os(macOS)
     /// The package document `opfXML` with `metadata` in it, written out anew
     /// from Foundation's tree: the Mac's writer (`EPUBPackageWriter.rebuildingTree`).
-    private static func updateOPFMetadata(opfXML: String, file: String, metadata: EPUBMetadata) throws -> String {
+    /// Not private, so the tests can compare it with the writer that keeps
+    /// the package's bytes on every shape of package.
+    static func updateOPFMetadata(opfXML: String, file: String, metadata: EPUBMetadata) throws -> String {
         try readingXML(opfXML, file: file) { doc in
             // Update title
             if let titleNode = (try? doc.nodes(forXPath: "//*[local-name()='title']"))?.first {
@@ -413,9 +415,7 @@ package enum EPUBParser {
             if let creator = creatorElement(in: doc) ?? elements(in: doc, matching: creatorPath).first {
                 creator.stringValue = metadata.author
             } else if !AuthorPlaceholder.isUnknownAuthor(metadata.author), let metadataNode = metadataElement(in: doc) {
-                let creator = XMLElement(name: "dc:creator")
-                creator.stringValue = metadata.author
-                metadataNode.addChild(creator)
+                metadataNode.addChild(newDublinCoreElement("creator", holding: metadata.author, for: metadataNode))
             }
 
             // Update publisher
@@ -423,22 +423,48 @@ package enum EPUBParser {
                 pubNode.stringValue = metadata.publisher
             } else if !metadata.publisher.isEmpty, let metadataNode = metadataElement(in: doc) {
                 // Add publisher if it doesn't exist
-                let pubElem = XMLElement(name: "dc:publisher")
-                pubElem.stringValue = metadata.publisher
-                metadataNode.addChild(pubElem)
+                metadataNode.addChild(newDublinCoreElement("publisher", holding: metadata.publisher, for: metadataNode))
             }
 
             // Update date
             if let dateNode = (try? doc.nodes(forXPath: "//*[local-name()='date']"))?.first {
                 dateNode.stringValue = metadata.publicationDate
             } else if !metadata.publicationDate.isEmpty, let metadataNode = metadataElement(in: doc) {
-                let dateElem = XMLElement(name: "dc:date")
-                dateElem.stringValue = metadata.publicationDate
-                metadataNode.addChild(dateElem)
+                metadataNode.addChild(newDublinCoreElement("date", holding: metadata.publicationDate, for: metadataNode))
             }
 
             return doc.xmlString(options: [.nodePrettyPrint])
         }
+    }
+
+    /// A new Dublin Core element named `localName` (`creator`, `publisher`,
+    /// or `date`) that holds `value`, to add to `metadataNode`. It is named
+    /// as the byte-keeping writer names one (`EPUBPackageEditor.newElementName(in:)`):
+    /// by the prefix the package gives Dublin Core there, and with a
+    /// declaration of its own when the package gives it none.
+    ///
+    /// It was always `dc:` and nothing more, which is no XML in a package
+    /// that binds another prefix, binds `dc:` only on an inner element (OEB
+    /// 1.2's `dc-metadata`), or uses no prefix: the written package then
+    /// failed its own check, and the save was refused.
+    private static func newDublinCoreElement(_ localName: String, holding value: String, for metadataNode: XMLElement) -> XMLElement {
+        // The namespaces in force inside the metadata element, by prefix:
+        // its own declarations over those of each element around it.
+        var scope: [String: String] = [:]
+        var current: XMLElement? = metadataNode
+        while let here = current {
+            for namespace in here.namespaces ?? [] where scope[namespace.name ?? ""] == nil {
+                scope[namespace.name ?? ""] = namespace.stringValue ?? ""
+            }
+            current = here.parent as? XMLElement
+        }
+        let name = EPUBPackageEditor.newElementName(in: scope)
+        let element = XMLElement(name: name.prefix + localName)
+        if name.declaresDublinCore, let declaration = XMLNode.namespace(withName: "dc", stringValue: EPUBPackageEditor.dublinCore) as? XMLNode {
+            element.addNamespace(declaration)
+        }
+        element.stringValue = value
+        return element
     }
 #endif
 
