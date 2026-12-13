@@ -206,6 +206,64 @@ final class PhoneSpeakInfoVoiceTests: XCTestCase {
         XCTAssertEqual(pauses, 0)
     }
 
+    /// A subscribed feed's row, its folder's row, and the row of one of its
+    /// items not downloaded say the Mac's words for the same: the feed's
+    /// facts with its address (the folder's row speaks as its feed), and the
+    /// item's row with its feed, each tied to the identity the Mac selects.
+    func testAFeedsRowItsFolderAndItsItemSayTheMacsWords() async throws {
+        let world = try FeedTestWorld(self, label: "PhoneSpeakInfoFeed")
+        let item = FeedXML.Item(guid: "ep-1", title: "A map you can touch", enclosure: "https://atlas.example/audio/ep-1.mp3")
+        world.server.serve("/atlas.xml", .feed(FeedXML.rss(title: "The Tactile Atlas", items: [item])))
+        await world.start()
+        let outcome = try await world.center.subscribe(
+            to: world.server.url("/atlas.xml").absoluteString, into: .newFolder(inParentPath: world.bookFolder.fullPath)
+        )
+        guard case .subscribed(let feed) = outcome else { return XCTFail("\(outcome)") }
+        let now = Date()
+        let atlas = try XCTUnwrap(FeedInfoFacts.of(feedID: feed.id, center: world.center, now: now))
+        let (speaker, _, said) = makeSpeaker(voiceOverRuns: true)
+        let settings = SettingsViewModel(initializeServices: false)
+        /// What a press of `detail` on `row` says.
+        func press(_ detail: SummaryDetail, _ row: PhoneRowValue) -> String? {
+            speaker.press(detail, onRow: row, in: world.library, settings: settings, now: now)
+        }
+
+        // The Feeds section's row.
+        let feedRow = try XCTUnwrap(
+            LibraryFeedsSectionRows.rows(at: LibraryLocation(category: .folders, folderPath: ""), center: world.center, now: now).first
+        )
+        XCTAssertEqual(press(.brief, PhoneFeedRows.feedRow(feedRow)), LibraryInfoWording.brief(.feed(atlas)))
+        XCTAssertEqual(press(.full, PhoneFeedRows.feedRow(feedRow)), LibraryInfoWording.full(.feed(atlas), now: now))
+        XCTAssertTrue(LibraryInfoWording.full(.feed(atlas), now: now).contains("Address \(world.server.url("/atlas.xml").absoluteString)"))
+
+        // The feed's folder, which speaks as its feed.
+        let folderRow = PhoneRowValue(id: .folder(feed.folderID), label: "Feed folder", title: "Feed folder", detail: nil, commands: [])
+        XCTAssertEqual(press(.brief, folderRow), LibraryInfoWording.brief(.feed(atlas)))
+
+        // An item not downloaded: its row's words, then its feed, tied to the Mac's selection tag.
+        let record = try XCTUnwrap(world.center.store.record(of: feed.id))
+        let entry = try XCTUnwrap(record.item("guid:ep-1"))
+        let content = FeedItemRowContent(entry, of: record.feed, in: world.center, wordsPerMinute: 200, defaultAudioSpeed: AudioSpeed.normal)
+        let itemRow = PhoneFeedRows.itemRow(content)
+        let macItem = LibraryInfoSubject(
+            .feedItem(content), library: world.library, feedFolders: .following(world.center), wordsPerMinute: settings.wordsPerMinute,
+            defaultAudioSpeed: settings.defaultAudioSpeed, cloudStates: .shared, keptBooks: .shared, measuresFileSize: false, now: now
+        )
+        XCTAssertEqual(press(.full, itemRow), LibraryInfoWording.full(macItem, now: now))
+        let found = try XCTUnwrap(PhoneSpeakInfo.subject(
+            of: itemRow, detail: .full, in: world.library, wordsPerMinute: settings.wordsPerMinute,
+            defaultAudioSpeed: settings.defaultAudioSpeed, now: now
+        ))
+        XCTAssertEqual(found.id, content.selectionID)
+        XCTAssertEqual(said.words.count, 4)
+
+        // The feed's record gone since the row was drawn: its own words, not silence.
+        world.center.store.remove(feed.id)
+        XCTAssertEqual(press(.brief, PhoneFeedRows.feedRow(feedRow)), LibraryInfoWording.brief(.feedItem(
+            FeedItemInfoFacts(rowLabel: feedRow.label, opening: "", feedTitle: nil)
+        )))
+    }
+
     // MARK: - Helpers
 
     /// What a speaker under test said through its announcement.
