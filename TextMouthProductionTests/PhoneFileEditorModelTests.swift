@@ -348,6 +348,34 @@ final class PhoneFileEditorModelTests: XCTestCase {
         XCTAssertEqual(PhoneBookEditCommand.editManifest.title, "Edit Manifest…")
     }
 
+    /// A Library row offers the edit commands in the Mac's place, after
+    /// Export… and before Edit Audio…, under their names; a row given none
+    /// offers none. An editor that a row asked for gives focus back to that
+    /// row's book, and one asked for elsewhere to no row.
+    func testALibraryRowOffersTheEditCommandsAfterExport() throws {
+        var audio = Book(title: "Harbour Pilots", format: .audio, filePath: "/nonexistent/Harbour Pilots.tmb/audio", md5Hash: "hash")
+        audio.tmbDirectoryName = "Harbour Pilots.tmb"
+        let removal = PhoneLibraryFixture.phoneRemoval
+
+        let with = PhoneLibraryOffer.bookCommands(
+            for: audio, isInReadingList: false, moves: nil, removal: removal, editCommands: [.editText, .editManifest]
+        )
+        let without = PhoneLibraryOffer.bookCommands(for: audio, isInReadingList: false, moves: nil, removal: removal)
+
+        let actions = with.map(\.action)
+        let export = try XCTUnwrap(actions.firstIndex(of: .export), "the row has no Export…")
+        XCTAssertEqual(Array(actions[(export + 1)...].prefix(3)), [.edit(.editText), .edit(.editManifest), .editAudio])
+        XCTAssertEqual(with.first { $0.action == .edit(.editText) }?.title, "Edit Text…")
+        XCTAssertEqual(with.first { $0.action == .edit(.editManifest) }?.title, "Edit Manifest…")
+        XCTAssertFalse(with.contains { $0.isDestructive && $0.action != .remove })
+        XCTAssertFalse(without.contains { $0.action == .edit(.editText) || $0.action == .edit(.editManifest) })
+
+        XCTAssertEqual(PhoneFileEditorClosing(kind: .manifest(audio.id), origin: .library).libraryRowBookID, audio.id)
+        XCTAssertEqual(PhoneFileEditorClosing(kind: .bookText(audio.id), origin: .library).libraryRowBookID, audio.id)
+        XCTAssertNil(PhoneFileEditorClosing(kind: .bookText(audio.id), origin: .reader).libraryRowBookID)
+        XCTAssertNil(PhoneFileEditorClosing(kind: .interfaceText, origin: .library).libraryRowBookID)
+    }
+
     /// The first-use explanations of the iPhone's editor keep the Mac's
     /// sentences but for the first, and the manifest's says nothing of
     /// TextEdit.

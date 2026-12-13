@@ -6,7 +6,7 @@ Part of [TextMouth's documentation](../../README.md).
 ## On the iPhone
 <!-- id: editing-book-text-iphone; keys: iPhone, iOS, Edit Text…, editor in the app, Book Actions, parity; src: TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneFileEditorWording.swift -->
 
-On the iPhone, Edit Text… is in the reader's Book Actions menu, for the books the Mac offers Edit Text for, and opens the text in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
+On the iPhone, Edit Text… is in the reader's Book Actions menu and among a book's row's commands in the Library, for the books the Mac offers Edit Text for, and opens the text in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
 What this page says of the text, of saving, and of a save TextMouth can't take holds there too, with these differences:
 - Save in the editor is the save: TextMouth takes it at once, and the editor closes when the text is taken.
 - The explanation the Mac gives in an alert stands above the text, the first time.

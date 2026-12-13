@@ -32,6 +32,8 @@ enum PhoneLibraryOffer {
         case export
         /// Opens the audio editor on the book, an audiobook whose audio can be edited (FR53, phase E1).
         case editAudio
+        /// Opens the book's text or its manifest in the editor (FR84): the Mac's Edit Text and Edit Manifest commands.
+        case edit(PhoneBookEditCommand)
         /// Reloads the book from the web address it was added from (FR69).
         case reloadFromWeb
         /// Moves the book one place up the order the list shows.
@@ -104,6 +106,7 @@ enum PhoneLibraryOffer {
     ///     is added before a folder is chosen).
     ///   - canDownload: Whether the book's files are only in the cloud, so Download Now is offered (FR43).
     ///   - canRemoveDownload: Whether the book is whole on this device in a synced library, so Remove Download is offered (FR46).
+    ///   - editCommands: Edit Text… and Edit Manifest…, whichever the book is offered (`PhoneBookEditCommand.commands`, FR84).
     ///   - feedActions: The commands of the feed item the book was downloaded from, which the Mac's row offers after
     ///     the cloud commands and in place of the removal, since Delete Download is the removal of a feed item (FR53).
     static func bookCommands(
@@ -114,6 +117,7 @@ enum PhoneLibraryOffer {
         isKeptOnAllDevices: Bool? = nil,
         canDownload: Bool = false,
         canRemoveDownload: Bool = false,
+        editCommands: [PhoneBookEditCommand] = [],
         feedActions: [FeedItemAction] = []
     ) -> [Command] {
         var commands = [Command(action: .bookInfo, title: PhoneLibraryVocabulary.bookInfo)]
@@ -145,6 +149,8 @@ enum PhoneLibraryOffer {
         // The Mac's own command, in the Mac's place: after Move to Folder...
         // and before the moves and the removal (FR31).
         commands.append(Command(action: .export, title: BookExportWording.commandTitle(count: 1)))
+        // Edit Text… and Edit Manifest…, in the Mac's place after Export…, each for a book the Mac offers its command for (FR84).
+        commands += editCommands.map { Command(action: .edit($0), title: $0.title) }
         // Edit Audio… for an audiobook whose audio can be edited, by the Mac's own rule and in the Mac's place, after
         // Export… (FR53, phase E1): never a feed's episode, nor a text book.
         if LibraryAudioCommand.isAudioEditable(book) {

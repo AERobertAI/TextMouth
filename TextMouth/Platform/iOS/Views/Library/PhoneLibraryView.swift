@@ -222,6 +222,11 @@ struct PhoneLibraryView: View {
         .onReceive(PhoneAudioEditorHub.shared.closedBooks) { bookID in
             if rows.rowIDs.contains(.book(bookID)) { requestFocus(.row(.book(bookID))) }
         }
+        // The editor that a row's Edit Text… or Edit Manifest… opened returns focus to that row as it closes (FR84).
+        .onReceive(PhoneFileEditorHub.shared.closed) { closing in
+            guard let bookID = closing.libraryRowBookID, rows.rowIDs.contains(.book(bookID)) else { return }
+            requestFocus(.row(.book(bookID)))
+        }
         .sheet(item: $sheet, onDismiss: { sheetClosed() }) { shown in
             sheetView(shown)
         }
@@ -756,6 +761,9 @@ struct PhoneLibraryView: View {
             // The editor's screen covers everything, presented by the root (`PhoneAudioEditorHub`); focus returns to
             // this row as it closes.
             AudioEditorLauncher.edit(book, in: library, from: nil)
+        case .edit(let command):
+            // The editor's screen covers everything, presented by the root (`PhoneFileEditorHub`); focus returns to this row as it closes.
+            Task { await PhoneFileEditorHub.shared.perform(command, on: book, in: library, from: .library) }
         case .reloadFromWeb:
             // As the Mac's menus run it: VoiceOver hears that the address is asked, then what came of it (FR69).
             Task {

@@ -237,6 +237,16 @@ enum PhoneFileEditorOrigin: Equatable, Sendable {
 struct PhoneFileEditorClosing: Equatable, Sendable {
     let kind: PhoneFileEditorDocument.Kind
     let origin: PhoneFileEditorOrigin
+
+    /// The book whose Library row asked for the editor, which takes
+    /// VoiceOver's focus back; nil for an editor asked for anywhere else.
+    var libraryRowBookID: UUID? {
+        guard origin == .library else { return nil }
+        switch kind {
+        case .bookText(let bookID), .manifest(let bookID): return bookID
+        case .interfaceText: return nil
+        }
+    }
 }
 
 /// The iPhone's one editor (FR84), shared by Edit Text…, Edit Manifest…,

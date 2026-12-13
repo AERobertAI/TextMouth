@@ -172,7 +172,7 @@ The import checks:
   A mistake changes nothing: VoiceOver says "Manifest not updated" and the mistake, in the import's words, and the book keeps its headings until you save again.
   A good manifest rearranges the book, and VoiceOver says "Manifest updated", or says it when you come back to TextMouth.
 - Your place, bookmarks, and skipped headings stay on their tracks, at the same time into each; titles and group headings change only the headings.
-- On the iPhone, the command is Edit Manifest…, in the reader's Book Actions menu, and the manifest opens in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
+- On the iPhone, the command is Edit Manifest…, in the reader's Book Actions menu and among the book's row's commands in the Library, and the manifest opens in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
   Save in the editor is the save: a good manifest closes the editor and rearranges the book, and a mistake stays in the editor with "Manifest not updated" and the mistake above it.
   Closing the editor after a mistake puts the manifest back as TextMouth last took it.
   The explanation stands above the manifest the first time, and there is no Edit Manifest With….

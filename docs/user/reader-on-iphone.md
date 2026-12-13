@@ -59,6 +59,8 @@ It is the main area of the screen, about twelve lines by default (see Settings f
 
 The Mac opens a book's text, a book's manifest, and your own interface lines in another app and reads back what you save.
 No iPhone app can edit another app's file and hand it back, so the iPhone has one editor of its own for the three, which covers the screen until you save or cancel.
+Edit Text… and Edit Manifest… are in the reader's Book Actions menu and among a book's row's commands in the Library, after Export…; Edit Interface Text… is in Settings.
+When the editor closes, VoiceOver's focus returns to where you opened it: Book Actions, the book's row, or the button.
 - VoiceOver passes, in order: the title, which names what you edit ("Text of" or "Manifest of" and the book's title, or "Interface Text"); Cancel; Save; a note, when there is one; and the text, a text field labeled "Text".
 - The text field types what you type: no autocorrection, no capitals of its own, and straight quotation marks and plain hyphens, since a manifest and the interface text are JSON.
 - The book that plays is paused as the editor opens, and stays paused.
