@@ -15,9 +15,10 @@ import XCTest
 /// The audit's finding is therefore accepted (`Accepted.swiftUITextField` in
 /// `TextMouthUITestCase`), and these tests keep the acceptance honest:
 ///
-/// - each of the real Go To, Search, Sleep Timer, and Book Information sheets
-///   is hosted in a window, and the font of each of its text inputs must have
-///   a text style and grow at the largest text size (a fixed font would not);
+/// - each of the real Go To, Search, Sleep Timer, and Book Information sheets,
+///   and the Search Library screen, is hosted in a window, and the font of
+///   each of its text inputs must have a text style and grow at the largest
+///   text size (a fixed font would not);
 /// - a canary says SwiftUI's switch is still off. If a later iOS turns it on,
 ///   the canary fails, and the accepted findings can go.
 ///
@@ -199,6 +200,18 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         let reader = makeReader()
         try assertEveryInputGrows("The Sleep Timer sheet", expected: 1) {
             PhoneSleepTimerSheet(reader: reader, farewell: PhoneSheetFarewell())
+        }
+    }
+
+    /// The Search Library screen's one field (DR01's check: its audit's
+    /// findings on the field are accepted in `LibrarySearchUITests`), over a
+    /// model with no book to search, which says nothing aloud.
+    func testTheSearchLibraryScreensFieldGrowsWithTheTextSize() throws {
+        let model = LibrarySearchModel(books: { [] }, announce: { _ in })
+        // The screen's leaving, which hiding its window may not tell SwiftUI.
+        defer { model.screenClosed() }
+        try assertEveryInputGrows("The Search Library screen", expected: 1) {
+            NavigationStack { PhoneLibrarySearchView(model: model) }
         }
     }
 

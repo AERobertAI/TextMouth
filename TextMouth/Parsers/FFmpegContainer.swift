@@ -13,6 +13,14 @@ import Foundation
 /// numbers; the ASF object identifiers are those of Microsoft's ASF
 /// specification (revision 01.20.03), as the November 15 research's probe
 /// reads them (`research/AUDIO-DECODERS-RESEARCH-2026-11-15.md`).
+///
+/// The cases from `ac3` on are another group (FMT55): the containers of the
+/// audio the Mac hands to Apple's converter, afconvert, which the iPhone,
+/// able to start no program, reads with the same session in the app. Only
+/// `ofAppleConverted(fileAt:)` answers with one, and only the iPhone's import
+/// asks it: `of(fileAt:)` never does, so the Mac goes on sending such a file
+/// to afconvert, and its helper is built without their demuxers
+/// (Scripts/vendor/ffmpeg/build.py, `IPHONE_DEMUXERS`).
 package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
     /// Advanced Systems Format: WMA and WMV (its header object's identifier).
     case asf
@@ -34,8 +42,43 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
     case oggSpeex
     /// Ogg of any other codec (Vorbis, Opus, FLAC). The import leaves it to
     /// afconvert (`ImportAudioConverter`), as before; ffmpeg reads it only in
-    /// a file named for ffmpeg, such as an .spx that holds Vorbis.
+    /// a file named for ffmpeg, such as an .spx that holds Vorbis; and on the
+    /// iPhone, which has no afconvert (`ofAppleConverted(fileAt:)`).
     case ogg
+
+    // MARK: The audio the Mac hands to afconvert (FMT55), the iPhone's alone
+
+    /// A raw AC-3 stream (the sync word 0x0B77, and a stream identifier of
+    /// at most `highestAC3StreamIdentifier`).
+    case ac3
+    /// A raw Enhanced AC-3 stream (the same sync word, and a higher stream
+    /// identifier).
+    case eac3
+    /// MPEG audio in its own frames, of layer I, II, or III (MP1, MP2, and
+    /// an MP3 named for one of them), after any ID3v2 tag.
+    case mpegAudio
+    /// AMR, narrowband or wideband ("#!AMR").
+    case amr
+    /// 3GPP or 3GPP2 (an `ftyp` box of a `3gp` or `3g2` brand).
+    case threeGPP
+    /// Any other MPEG-4 or QuickTime file, named for a format the import
+    /// converts (a .3gp of the brand `isom`, say).
+    case mpeg4
+    /// Sun/NeXT AU (".snd").
+    case au
+    /// AIFF-C ("FORM", then "AIFC"), or AIFF named for a format the import
+    /// converts.
+    case aiff
+    /// Core Audio Format ("caff").
+    case caf
+    /// Sony Wave64.
+    case wave64
+    /// WAVE named for a format the import converts.
+    case wave
+    /// FLAC named for a format the import converts.
+    case flac
+    /// ADTS AAC named for a format the import converts.
+    case adts
 
     /// The name ffmpeg and ffprobe know this container's demuxer by, given
     /// with `-f` before the input.
@@ -49,6 +92,46 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
         case .musepack7: return "mpc"
         case .musepack8: return "mpc8"
         case .oggSpeex, .ogg: return "ogg"
+        case .ac3: return "ac3"
+        case .eac3: return "eac3"
+        case .mpegAudio: return "mp3"
+        case .amr: return "amr"
+        case .threeGPP, .mpeg4: return "mov"
+        case .au: return "au"
+        case .aiff: return "aiff"
+        case .caf: return "caf"
+        case .wave64: return "w64"
+        case .wave: return "wav"
+        case .flac: return "flac"
+        case .adts: return "aac"
+        }
+    }
+
+    /// Whether this is one of the containers of the audio the Mac hands to
+    /// afconvert (FMT55), which only `ofAppleConverted(fileAt:)` answers
+    /// with; false for those only FFmpeg reads, `of(fileAt:)`'s. Ogg is both:
+    /// it is `of(fileAt:)`'s answer, so it counts with those.
+    package var isAppleConverted: Bool {
+        switch self {
+        case .asf, .matroska, .flv, .avi, .realMedia, .musepack7, .musepack8, .oggSpeex, .ogg:
+            return false
+        case .ac3, .eac3, .mpegAudio, .amr, .threeGPP, .mpeg4, .au, .aiff, .caf, .wave64, .wave, .flac, .adts:
+            return true
+        }
+    }
+
+    /// Whether a file of this container states how long it lasts: false for
+    /// the raw streams (AC-3, Enhanced AC-3, MPEG audio, ADTS AAC, and AMR),
+    /// which hold frames and no header, so that the length FFmpeg gives is
+    /// its estimate from the file's size and a bit rate. Such an estimate
+    /// sets a conversion's limits, but the converted file is not held to it
+    /// (`FFmpegAudioConverter.convert`): it is measured instead.
+    package var statesItsLength: Bool {
+        switch self {
+        case .ac3, .eac3, .mpegAudio, .adts, .amr: return false
+        case .asf, .matroska, .flv, .avi, .realMedia, .musepack7, .musepack8, .oggSpeex, .ogg,
+             .threeGPP, .mpeg4, .au, .aiff, .caf, .wave64, .wave, .flac:
+            return true
         }
     }
 
@@ -117,6 +200,71 @@ package enum FFmpegContainer: String, CaseIterable, Equatable, Sendable {
         let expected = Array(word.utf8)
         guard offset >= 0, offset + expected.count <= bytes.count else { return false }
         return Array(bytes[offset..<(offset + expected.count)]) == expected
+    }
+
+    // MARK: - The Audio the Mac Hands to afconvert (FMT55)
+
+    /// The container the in-app session reads the file at `url` as, when it
+    /// is audio the Mac converts with afconvert: what its bytes are
+    /// (`AudioContentSniffer.kind(of:)`, which reads the content as Core
+    /// Audio would, past an ID3v2 tag), never what its name says, since
+    /// afconvert too converts a file by what it holds. Nil for a file whose
+    /// bytes are of no audio it knows, which cannot be read as a regular
+    /// file, or is only in the cloud; and for a file of TextMouth's own
+    /// readers, which they convert.
+    ///
+    /// The iPhone's import alone asks this, for a file the import converts
+    /// that neither `of(fileAt:)` nor TextMouth's own readers claim
+    /// (`ImportAudioConverter.convert`).
+    package static func ofAppleConverted(fileAt url: URL) -> FFmpegContainer? {
+        let kind = AudioContentSniffer.kind(of: url)
+        guard kind == .ac3 else { return ofAppleConverted(kind) }
+        // AC-3 and Enhanced AC-3 share their sync word: the stream identifier
+        // tells them apart, six bytes in.
+        let start = AudioContentSniffer.firstBytes(of: url, upTo: ac3StreamIdentifierOffset + 1) ?? []
+        return isEnhancedAC3(start) ? .eac3 : .ac3
+    }
+
+    /// The container of content `kind`, as `ofAppleConverted(fileAt:)` gives
+    /// it; AC-3 for both AC-3 and Enhanced AC-3, which the bytes tell apart
+    /// (`isEnhancedAC3(_:)`). A switch with no default, so that a kind the
+    /// sniffer learns must be placed here too.
+    package static func ofAppleConverted(_ kind: AudioContentSniffer.Kind) -> FFmpegContainer? {
+        switch kind {
+        case .ogg: return .ogg
+        case .ac3: return .ac3
+        case .caf: return .caf
+        case .aifc, .aiff: return .aiff
+        case .au: return .au
+        case .wave64: return .wave64
+        case .amr: return .amr
+        case .threeGPP: return .threeGPP
+        case .mpeg4: return .mpeg4
+        case .wave: return .wave
+        case .flac: return .flac
+        case .mpegLayerI, .mpegLayerII, .mpegLayerIII: return .mpegAudio
+        case .adts: return .adts
+        case .ownReader, .unknown: return nil
+        }
+    }
+
+    /// Where a raw AC-3 or Enhanced AC-3 stream keeps its stream identifier
+    /// (`bsid`): the top five bits of its sixth byte, in both (ATSC A/52:
+    /// AC-3 has the sync word, two bytes of checksum, and a byte of rate and
+    /// frame size before it; Enhanced AC-3 the sync word, two bytes of
+    /// stream type and frame size, and a byte of rate and channels).
+    package static let ac3StreamIdentifierOffset = 5
+
+    /// The highest stream identifier of plain AC-3: 10. A52's AC-3 writes 8
+    /// (or 6); Enhanced AC-3 writes 16, and a decoder takes 11 to 16 as it.
+    package static let highestAC3StreamIdentifier: UInt8 = 10
+
+    /// Whether `bytes`, a raw AC-3 or Enhanced AC-3 stream's first bytes, are
+    /// Enhanced AC-3's: its stream identifier is above
+    /// `highestAC3StreamIdentifier`. False for bytes too short to hold one.
+    package static func isEnhancedAC3(_ bytes: [UInt8]) -> Bool {
+        guard bytes.count > ac3StreamIdentifierOffset else { return false }
+        return bytes[ac3StreamIdentifierOffset] >> 3 > highestAC3StreamIdentifier
     }
 }
 

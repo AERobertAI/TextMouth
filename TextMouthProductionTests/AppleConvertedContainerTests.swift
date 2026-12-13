@@ -1,0 +1,343 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthParsers
+
+/// The audio the Mac hands to Apple's converter, as the iPhone's FFmpeg reads
+/// it (FMT55), as far as plain values go: which container each file's bytes
+/// name, whatever the file is called; that the Mac's own sniff never names
+/// one, so the Mac goes on sending such a file to afconvert; which containers
+/// state no length; that each demuxer named is one the iPhone's FFmpeg is
+/// built with; and what afconvert's recipe changes of a conversion's plan,
+/// its chapters, and its failures. No file is decoded here and no session
+/// runs, so the Mac's host tests them too: `AppleConvertedImportTests`
+/// imports the samples on both, and `AppleConvertedInAppTests` converts them
+/// in the iPhone app. Shared with the iPhone's unit bundle.
+final class AppleConvertedContainerTests: XCTestCase {
+    /// Every sample of these formats, with the container its bytes name.
+    static let samples: [(sample: String, container: FFmpegContainer)] = [
+        ("audio/ogg-vorbis-tone.ogg", .ogg), ("audio/ogg-opus-tone.opus", .ogg), ("audio/ogg-flac-tone.oga", .ogg),
+        ("format-samples/ogg/tones-chapters.ogg", .ogg),
+        ("format-samples/ac3/tones.ac3", .ac3), ("format-samples/eac3/tones.ec3", .eac3),
+        ("format-samples/mp2/tones.mp2", .mpegAudio), ("format-samples/amr/tones.amr", .amr),
+        ("format-samples/3gp/tones-amr.3gp", .threeGPP), ("format-samples/3gp/tones-aac.3gp", .threeGPP),
+        ("format-samples/au/tones.au", .au),
+        ("format-samples/aifc/tones-ima4.aifc", .aiff), ("format-samples/aifc/tones-ulaw.aifc", .aiff),
+        ("format-samples/caf/tones-pcm.caf", .caf), ("format-samples/caf/tones-alac.caf", .caf),
+        ("format-samples/caf/tones-opus.caf", .caf), ("format-samples/caf/tones-ima4.caf", .caf),
+        ("format-samples/caf/tones-ilbc.caf", .caf), ("format-samples/w64/tones.w64", .wave64),
+    ]
+
+    /// The containers of this group, in the order the type declares them.
+    private let appleConverted: [FFmpegContainer] = [
+        .ac3, .eac3, .mpegAudio, .amr, .threeGPP, .mpeg4, .au, .aiff, .caf, .wave64, .wave, .flac, .adts,
+    ]
+
+    /// A file of the repository, by its path from the repository's folder.
+    private func repositoryFile(_ path: String) throws -> String {
+        let root = try requireFile("format-samples/samples.tsv")
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        return try String(contentsOf: root.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    // MARK: - Which Container
+
+    /// Each sample's bytes name its container, and under any other name too:
+    /// the content decides, as it does for afconvert.
+    func testEachSampleIsReadAsItsContainerWhateverItsName() throws {
+        let folder = try makeSandboxDirectory("apple-converted-names")
+        for (index, entry) in Self.samples.enumerated() {
+            let sample = try requireFile(entry.sample)
+            XCTAssertEqual(FFmpegContainer.ofAppleConverted(fileAt: sample), entry.container, entry.sample)
+            let renamed = folder.appendingPathComponent("\(index).m4a")
+            try FileManager.default.copyItem(at: sample, to: renamed)
+            XCTAssertEqual(FFmpegContainer.ofAppleConverted(fileAt: renamed), entry.container, "\(entry.sample) named .m4a")
+        }
+    }
+
+    /// Every kind of content has its container, the kinds TextMouth plays as
+    /// they are among them (a WAVE file named .caf is converted by what it
+    /// holds, on the Mac too); only a file of TextMouth's own readers and
+    /// unknown bytes have none.
+    func testEveryKindOfContentHasItsContainer() {
+        let expected: [(AudioContentSniffer.Kind, FFmpegContainer?)] = [
+            (.ogg, .ogg), (.ac3, .ac3), (.caf, .caf), (.aifc, .aiff), (.aiff, .aiff), (.au, .au), (.wave64, .wave64),
+            (.amr, .amr), (.threeGPP, .threeGPP), (.mpeg4, .mpeg4), (.wave, .wave), (.flac, .flac),
+            (.mpegLayerI, .mpegAudio), (.mpegLayerII, .mpegAudio), (.mpegLayerIII, .mpegAudio), (.adts, .adts),
+            (.ownReader(.trueAudio), nil), (.ownReader(.wavPack), nil), (.ownReader(.monkeysAudio), nil), (.unknown, nil),
+        ]
+        for (kind, container) in expected {
+            XCTAssertEqual(FFmpegContainer.ofAppleConverted(kind), container, "\(kind)")
+        }
+    }
+
+    /// A file that is missing, empty, or of no audio has no container, so its
+    /// conversion calls it unreadable, as the Mac does when afinfo cannot
+    /// read it.
+    func testAFileOfNoAudioHasNoContainer() throws {
+        let folder = try makeSandboxDirectory("apple-converted-none")
+        XCTAssertNil(FFmpegContainer.ofAppleConverted(fileAt: folder.appendingPathComponent("missing.caf")))
+        let empty = folder.appendingPathComponent("empty.ogg")
+        try Data().write(to: empty)
+        XCTAssertNil(FFmpegContainer.ofAppleConverted(fileAt: empty))
+        let text = folder.appendingPathComponent("notes.ac3")
+        try Data("not audio at all".utf8).write(to: text)
+        XCTAssertNil(FFmpegContainer.ofAppleConverted(fileAt: text))
+        XCTAssertEqual(
+            FFmpegAudioConverter.Recipe.afconvert.unrecognized(fileName: "notes.ac3", kind: "AC-3") as? ImportAudioConverter.Failure,
+            .unreadable(fileName: "notes.ac3")
+        )
+        XCTAssertEqual(
+            FFmpegAudioConverter.Recipe.ffmpegImport.unrecognized(fileName: "notes.wma", kind: "WMA") as? FFmpegAudioConverter.Failure,
+            .notRecognized(fileName: "notes.wma", kind: "WMA")
+        )
+    }
+
+    /// AC-3 and Enhanced AC-3 share a sync word and are told apart by the
+    /// stream identifier in the top five bits of the sixth byte: 10 and
+    /// below is AC-3 (8 is what encoders write), 11 to 16 Enhanced AC-3.
+    func testEnhancedAC3IsToldByItsStreamIdentifier() throws {
+        /// A stream's first six bytes with the identifier `identifier`.
+        func start(_ identifier: UInt8) -> [UInt8] { [0x0B, 0x77, 0, 0, 0, identifier << 3 | 0x05] }
+        for identifier: UInt8 in [0, 6, 8, 10] {
+            XCTAssertFalse(FFmpegContainer.isEnhancedAC3(start(identifier)), "\(identifier)")
+        }
+        for identifier: UInt8 in [11, 12, 16] {
+            XCTAssertTrue(FFmpegContainer.isEnhancedAC3(start(identifier)), "\(identifier)")
+        }
+        // Bytes too short to hold the identifier are AC-3's, never a read past their end.
+        for count in 0...5 {
+            XCTAssertFalse(FFmpegContainer.isEnhancedAC3(Array(start(16).prefix(count))), "\(count) bytes")
+        }
+        XCTAssertFalse(FFmpegContainer.isEnhancedAC3([UInt8](try Data(contentsOf: try requireFile("format-samples/ac3/tones.ac3")).prefix(6))))
+        XCTAssertTrue(FFmpegContainer.isEnhancedAC3([UInt8](try Data(contentsOf: try requireFile("format-samples/eac3/tones.ec3")).prefix(6))))
+    }
+
+    // MARK: - The Mac Is Left as It Was
+
+    /// The sniff the Mac's import asks (`FFmpegContainer.of`) names none of
+    /// this group's containers, for any sample, so `converts` is false of
+    /// each and the Mac goes on handing it to afconvert; Ogg is its answer
+    /// for Ogg alone, as before.
+    func testTheMacsSniffNeverNamesOneOfThem() throws {
+        for entry in Self.samples {
+            let sample = try requireFile(entry.sample)
+            let wanted: FFmpegContainer? = entry.container == .ogg ? .ogg : nil
+            XCTAssertEqual(FFmpegContainer.of(fileAt: sample), wanted, entry.sample)
+            XCTAssertFalse(FFmpegAudioConverter.converts(sample), entry.sample)
+        }
+        XCTAssertEqual(FFmpegContainer.allCases.filter(\.isAppleConverted), appleConverted)
+        // Bytes that begin as each of the group's formats do: none is the Mac's sniff's.
+        let starts: [[UInt8]] = [
+            [0x0B, 0x77, 0, 0, 0, 0x40], Array("caff".utf8) + [0, 1, 0, 0], Array("FORM".utf8) + [0, 0, 0, 4] + Array("AIFC".utf8),
+            Array(".snd".utf8), Array("#!AMR\n".utf8), [0, 0, 0, 20] + Array("ftyp3gp4".utf8), Array("fLaC".utf8),
+            Array("RIFF".utf8) + [4, 0, 0, 0] + Array("WAVE".utf8), [0xFF, 0xFD, 0x80, 0x00],
+        ]
+        for start in starts {
+            XCTAssertNil(FFmpegContainer.of(start), "\(start)")
+        }
+    }
+
+    /// Each of the group's containers names a demuxer that the iPhone's
+    /// FFmpeg is built with (`IPHONE_DEMUXERS` in the build script) and the
+    /// Mac's helper is not (`DEMUXERS`), read from the script itself; and
+    /// its name in a sentence.
+    func testEachContainersDemuxerIsBuiltForTheIPhoneAlone() throws {
+        let script = try repositoryFile("Scripts/vendor/ffmpeg/build.py")
+        /// The names in the script's list `name`, a line `NAME = ["a", "b"]`.
+        func list(_ name: String) throws -> Set<String> {
+            let line = try XCTUnwrap(script.split(separator: "\n").first { $0.hasPrefix("\(name) = [") }, "\(name) moved")
+            return Set(line.split(separator: "\"").enumerated().filter { $0.offset % 2 == 1 }.map { String($0.element) })
+        }
+        let phone = try list("IPHONE_DEMUXERS")
+        let shared = try list("DEMUXERS")
+        let demuxers = appleConverted.map { "\($0.rawValue): \($0.demuxer), \(FFmpegImportWording.kindName(of: $0))" }
+        XCTAssertEqual(demuxers, [
+            "ac3: ac3, AC-3", "eac3: eac3, Enhanced AC-3", "mpegAudio: mp3, MPEG audio", "amr: amr, AMR", "threeGPP: mov, 3GPP",
+            "mpeg4: mov, MPEG-4", "au: au, AU", "aiff: aiff, AIFF", "caf: caf, CAF", "wave64: w64, Wave64", "wave: wav, WAVE",
+            "flac: flac, FLAC", "adts: aac, AAC",
+        ])
+        XCTAssertEqual(Set(appleConverted.map(\.demuxer)), phone, "the build script's list and the containers differ")
+        XCTAssertTrue(phone.isDisjoint(with: shared), "the Mac's helper holds a demuxer it is never asked for")
+        XCTAssertTrue(shared.contains(FFmpegContainer.ogg.demuxer))
+    }
+
+    /// The raw streams state no length; every container with a header does.
+    func testOnlyTheRawStreamsStateNoLength() {
+        XCTAssertEqual(FFmpegContainer.allCases.filter { !$0.statesItsLength }, [.ac3, .eac3, .mpegAudio, .amr, .adts])
+    }
+
+    // MARK: - afconvert's Recipe
+
+    /// Each recipe reads a file as its own sniff names it: the FFmpeg
+    /// import's has no container for an AC-3 file, afconvert's has; both
+    /// read Ogg as Ogg.
+    func testEachRecipeNamesItsContainers() throws {
+        let ac3 = try requireFile("format-samples/ac3/tones.ac3")
+        XCTAssertNil(FFmpegAudioConverter.Recipe.ffmpegImport.container(of: ac3))
+        XCTAssertEqual(FFmpegAudioConverter.Recipe.afconvert.container(of: ac3), .ac3)
+        let ogg = try requireFile("audio/ogg-vorbis-tone.ogg")
+        XCTAssertEqual(FFmpegAudioConverter.Recipe.ffmpegImport.container(of: ogg), .ogg)
+        XCTAssertEqual(FFmpegAudioConverter.Recipe.afconvert.container(of: ogg), .ogg)
+        let wma = try requireFile("format-samples/wma/tones-wma1.wma")
+        XCTAssertEqual(FFmpegAudioConverter.Recipe.ffmpegImport.container(of: wma), .asf)
+        XCTAssertNil(FFmpegAudioConverter.Recipe.afconvert.container(of: wma))
+    }
+
+    /// afconvert's recipe plans AAC from the file's bytes over its length,
+    /// as the Mac's conversion does (`ImportAudioConverter.target(for:bytes:)`),
+    /// where the FFmpeg import's plans from the sound stream's own rate; a
+    /// length that is unknown, or nothing, leaves the stream's rate to decide.
+    func testAfconvertsRecipePlansFromTheSizesAverage() throws {
+        let recipe = FFmpegAudioConverter.Recipe.afconvert
+        XCTAssertEqual(recipe.sizeAverage(bytes: 60_000, duration: 4), 120_000)
+        XCTAssertNil(recipe.sizeAverage(bytes: 60_000, duration: nil))
+        XCTAssertNil(recipe.sizeAverage(bytes: 60_000, duration: 0))
+        XCTAssertNil(FFmpegAudioConverter.Recipe.ffmpegImport.sizeAverage(bytes: 60_000, duration: 4))
+
+        // A stereo stream that says 64 kbit/s, in a file whose size averages 120 kbit/s.
+        let info: [(String, String)] = FFmpegTestStream.wmaInfo.map { key, value in
+            switch key {
+            case "codec": return (key, "vorbis")
+            case "sample_rate": return (key, "44100")
+            case "channels": return (key, "2")
+            case "channel_mask": return (key, "3")
+            case "bit_rate": return (key, "64000")
+            default: return (key, value)
+            }
+        }
+        let report = try XCTUnwrap(FFmpegReport(info: Dictionary(uniqueKeysWithValues: info), fileTags: [], streamTags: [], chapters: []))
+        let source = ImportAudioConverter.SourceInfo(
+            sampleRate: 44_100, channels: 2, duration: 4, formatID: "vorbis", bitsPerSample: nil, isLossless: false)
+        let byStream = try FFmpegAudioConverter.plan(for: report, fileName: "a.ogg").target
+        let bySize = try FFmpegAudioConverter.plan(for: report, fileName: "a.ogg", sizeAverage: recipe.sizeAverage(bytes: 60_000, duration: 4)).target
+        XCTAssertEqual(byStream, ImportAudioConverter.target(for: source, averageBitRate: 64_000))
+        XCTAssertEqual(bySize, ImportAudioConverter.target(for: source, bytes: 60_000), "not the Mac's target for the same file")
+        XCTAssertNotEqual(bySize.bitRate, byStream.bitRate, "the two rates must differ for this test to tell them apart")
+    }
+
+    /// afconvert's recipe takes a CAF file's length from the file's own
+    /// chunks, afinfo's, the Mac's: an HE-AAC file's packet table counts its
+    /// valid frames at the AAC core's rate, half the rate FFmpeg counts them
+    /// at, and FFmpeg states half its length (1.5 seconds of 3); a CAF of
+    /// packets of one size states its length by its audio's bytes. Any other
+    /// container, the FFmpeg import's recipe, and a CAF whose chunks state no
+    /// length keep FFmpeg's (fmt55check's finding: before, an HE-AAC CAF
+    /// failed its check on the iPhone).
+    func testACAFStatesTheLengthOfItsOwnChunks() throws {
+        let folder = try makeSandboxDirectory("apple-converted-length")
+        let afconvert = FFmpegAudioConverter.Recipe.afconvert
+        let heAAC = try AppleConvertedSamples.heAACShapedCAF(in: folder)
+        let seconds = Double(AppleConvertedSamples.heAAC.validFrames) / AppleConvertedSamples.heAAC.rate
+        XCTAssertEqual(seconds, 3, "the HE-AAC file's chunks no longer say three seconds")
+        XCTAssertEqual(afconvert.statedLength(of: heAAC, as: .caf, reported: 1.5), seconds)
+        XCTAssertEqual(afconvert.statedLength(of: heAAC, as: .caf, reported: nil), seconds)
+        let pcm = try requireFile("format-samples/caf/tones-pcm.caf")
+        XCTAssertEqual(afconvert.statedLength(of: pcm, as: .caf, reported: 100), 3)
+
+        XCTAssertEqual(FFmpegAudioConverter.Recipe.ffmpegImport.statedLength(of: heAAC, as: .caf, reported: 1.5), 1.5)
+        let aifc = try requireFile("format-samples/aifc/tones-ulaw.aifc")
+        XCTAssertEqual(afconvert.statedLength(of: aifc, as: .aiff, reported: 2.5), 2.5)
+        XCTAssertNil(afconvert.statedLength(of: aifc, as: .aiff, reported: nil))
+        let unstated = try AppleConvertedSamples.heAACShapedCAF(in: try makeSandboxDirectory("apple-converted-unstated"), withPacketTable: false)
+        XCTAssertEqual(afconvert.statedLength(of: unstated, as: .caf, reported: 1.5), 1.5)
+        XCTAssertNil(afconvert.statedLength(of: unstated, as: .caf, reported: nil))
+    }
+
+    // MARK: - The Copy FFmpeg Reads
+
+    /// An afconvert CAF of IMA4 or of iLBC, whose packet table states no
+    /// packets, which FFmpeg's CAF demuxer refuses, is read through a copy
+    /// beside it, under a hidden temporary name the leftover sweep knows,
+    /// that differs from it only in the table stating the packets its data
+    /// holds (1,034 and 151, afinfo's counts). The source is untouched. A
+    /// CAF whose packets vary in size, one with no packet table, and a file
+    /// of any other container are read as they are (fmt55check's finding:
+    /// before, the iPhone refused both samples as damaged).
+    func testACAFWhoseTableStatesNoPacketsIsReadThroughACopy() throws {
+        let folder = try makeSandboxDirectory("apple-converted-readable")
+        for (sample, packets) in [("format-samples/caf/tones-ima4.caf", Int64(1_034)), ("format-samples/caf/tones-ilbc.caf", 151)] {
+            let source = folder.appendingPathComponent((sample as NSString).lastPathComponent)
+            try FileManager.default.copyItem(at: try requireFile(sample), to: source)
+            let before = try Data(contentsOf: source)
+            let count = try XCTUnwrap(CAFMarkerReader.read(at: source)?.unstatedPacketCount, sample)
+            XCTAssertEqual(count.packets, packets, sample)
+
+            let copy = try XCTUnwrap(try FFmpegAudioConverter.readableCopy(of: source, as: .caf), sample)
+            XCTAssertEqual(copy.deletingLastPathComponent().path, source.deletingLastPathComponent().path, sample)
+            XCTAssertTrue(ImportAudioConverter.isTemporaryName(copy.lastPathComponent), sample)
+            var wanted = before
+            let at = Int(count.offset)
+            wanted.replaceSubrange(at..<at + 8, with: withUnsafeBytes(of: packets.bigEndian) { Data($0) })
+            XCTAssertEqual(try Data(contentsOf: copy), wanted, sample)
+            XCTAssertNil(CAFMarkerReader.read(at: copy)?.unstatedPacketCount, sample)
+            XCTAssertEqual(try Data(contentsOf: source), before, "\(sample): the source was changed")
+            // A copy an interrupted conversion left is removed as its other files are.
+            ImportAudioConverter.removeLeftovers(in: folder)
+            XCTAssertFalse(FileManager.default.fileExists(atPath: copy.path), sample)
+        }
+        XCTAssertEqual(namesOfFiles(in: folder), ["tones-ilbc.caf", "tones-ima4.caf"])
+
+        let asTheyAre: [(sample: String, container: FFmpegContainer)] = [
+            ("format-samples/caf/tones-alac.caf", .caf), ("format-samples/caf/tones-pcm.caf", .caf),
+            ("format-samples/caf/tones-opus.caf", .caf), ("format-samples/aifc/tones-ima4.aifc", .aiff),
+        ]
+        for entry in asTheyAre {
+            let name = (entry.sample as NSString).lastPathComponent
+            let alone = try makeSandboxDirectory("apple-converted-as-it-is").appendingPathComponent(name)
+            try FileManager.default.copyItem(at: try requireFile(entry.sample), to: alone)
+            XCTAssertNil(try FFmpegAudioConverter.readableCopy(of: alone, as: entry.container), entry.sample)
+            XCTAssertEqual(namesOfFiles(in: alone.deletingLastPathComponent()), [name], entry.sample)
+        }
+        XCTAssertFalse(ImportAudioConverter.isTemporaryName(ImportAudioConverter.readableCopySuffix))
+        XCTAssertFalse(ImportAudioConverter.isTemporaryName("Talk\(ImportAudioConverter.readableCopySuffix)"))
+    }
+
+    /// When the copy can't be written, the file is refused as one that could
+    /// not be read for converting, and nothing is left beside it.
+    func testACopyThatCannotBeWrittenRefusesTheFile() throws {
+        try XCTSkipIf(getuid() == 0, "the superuser can write where permissions forbid")
+        let locked = try makeSandboxDirectory("apple-converted-locked")
+        let source = locked.appendingPathComponent("tones-ima4.caf")
+        try FileManager.default.copyItem(at: try requireFile("format-samples/caf/tones-ima4.caf"), to: source)
+        // Read and search only. The permission is restored before the sandbox folder is removed.
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: locked.path)
+        addTeardownBlock { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: locked.path) }
+
+        XCTAssertThrowsError(try FFmpegAudioConverter.readableCopy(of: source, as: .caf)) { error in
+            guard case .unreadable(fileName: "tones-ima4.caf")? = error as? ImportAudioConverter.Failure else {
+                return XCTFail("refused for \(error), not as unreadable")
+            }
+        }
+        XCTAssertEqual(namesOfFiles(in: locked), ["tones-ima4.caf"])
+    }
+
+    // MARK: - The Chapters the Mac Keeps
+
+    /// The chapters afconvert's recipe keeps are the Mac's: an Ogg file's
+    /// CHAPTER comments, a CAF file's markers, and an AIFF-C file's, each
+    /// read from the file's own bytes; no other container has any, and a
+    /// file without them has none.
+    func testTheChaptersAreThoseTheMacsConversionKeeps() throws {
+        let ogg = try requireFile("format-samples/ogg/tones-chapters.ogg")
+        let oggChapters = FFmpegAudioConverter.chaptersTheMacKeeps(of: ogg, as: .ogg)
+        XCTAssertEqual(oggChapters.map(\.title), ["Tone 440 Hz", "Tone 660 Hz - second", "Tone 880 Hz (café)"])
+        XCTAssertEqual(oggChapters.map(\.start), [0, 1, 2])
+        XCTAssertEqual(FFmpegAudioConverter.chaptersTheMacKeeps(of: try requireFile("audio/ogg-vorbis-tone.ogg"), as: .ogg), [])
+
+        let caf = try AppleConvertedSamples.markedCAF(in: try makeSandboxDirectory("apple-converted-caf"))
+        let cafChapters = FFmpegAudioConverter.chaptersTheMacKeeps(of: caf, as: .caf)
+        XCTAssertEqual(cafChapters.map(\.title), AppleConvertedSamples.cafMarkers.map(\.name))
+        XCTAssertEqual(cafChapters.map(\.start), [0, 1.5])
+        XCTAssertEqual(FFmpegAudioConverter.chaptersTheMacKeeps(of: try requireFile("format-samples/caf/tones-alac.caf"), as: .caf), [])
+
+        let aifc = try AppleConvertedSamples.markedAIFC(in: try makeSandboxDirectory("apple-converted-aifc"))
+        let aifcChapters = FFmpegAudioConverter.chaptersTheMacKeeps(of: aifc, as: .aiff)
+        XCTAssertEqual(aifcChapters.map(\.title), AppleConvertedSamples.aifcMarkers.map(\.name))
+        XCTAssertEqual(aifcChapters.map(\.start), AppleConvertedSamples.aifcMarkers.map { Double($0.frame) / 8_000 })
+
+        // A container afinfo lists no markers of keeps none, whatever the file holds.
+        for container: FFmpegContainer in [.ac3, .eac3, .mpegAudio, .amr, .threeGPP, .mpeg4, .au, .wave64, .wave, .flac, .adts, .asf] {
+            XCTAssertEqual(FFmpegAudioConverter.chaptersTheMacKeeps(of: caf, as: container), [], "\(container)")
+        }
+    }
+}

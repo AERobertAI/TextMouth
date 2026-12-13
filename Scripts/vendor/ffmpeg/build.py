@@ -196,6 +196,34 @@ DECODERS = [
 # The parsers of those codecs, which split a container's packets into frames.
 PARSERS = ["aac", "ac3", "cook", "dca", "flac", "gsm", "mlp", "mpegaudio", "opus", "sipr", "vorbis"]
 
+# What the iPhone's libraries hold besides (FMT55): the audio the Mac hands to Apple's converter,
+# afconvert, a separate program the iPhone cannot start (Ogg, AC-3, MP1 and MP2, AMR, 3GPP, AU,
+# AIFF-C, CAF, and Wave64). The iPhone reads them with FFmpeg, in the app's own sandbox, on the
+# engine that reads the formats above; the Mac's helper is left as it was, since the Mac still
+# runs afconvert, and these would only add to its size. Ogg's demuxer and the Vorbis, Opus, FLAC,
+# AC-3, E-AC-3, MP2, MP3, AAC, Apple Lossless, PCM, A-law, mu-law, and ADPCM decoders are above.
+#
+# The demuxers TextMouth's sniff forces for them (FFmpegContainer.demuxer): raw AC-3 and E-AC-3,
+# MPEG audio of any layer ("mp3"), AMR, MPEG-4 and QuickTime ("mov", for 3GPP), AU, AIFF and
+# AIFF-C, CAF, and Wave64; and WAVE, FLAC, and ADTS AAC, for a file named for one of those formats
+# that holds one of these, which afconvert converts by what it holds.
+IPHONE_DEMUXERS = ["ac3", "eac3", "mp3", "amr", "mov", "au", "aiff", "caf", "w64", "wav", "flac", "aac"]
+
+# The decoders those containers need beyond the list above: MPEG layer I; AMR narrowband and
+# wideband (.amr, .awb, 3GPP, CAF); QuickTime's IMA ADPCM ("ima4" in AIFF-C and CAF); and iLBC
+# (CAF; FFmpeg's AIFF demuxer refuses an iLBC AIFF-C file, measured December 12, 2026, and the
+# CAF demuxer reads afconvert's iLBC and IMA4 files only through a copy that states their packet
+# count, FFmpegAudioConverter.readableCopy). afconvert's own list (afconvert -hf, macOS 27.2)
+# names two more that FFmpeg has no decoder for or TextMouth does not build, "apac" and "dvi8":
+# such a file is refused on the iPhone, saying so (PhoneImportRefusal.undecodedSound).
+IPHONE_DECODERS = ["mp1float", "amrnb", "amrwb", "adpcm_ima_qt", "ilbc"]
+
+# The parser the AMR demuxer's packets go through.
+IPHONE_PARSERS = ["amr"]
+
+# The platforms that build the iPhone's additions, by Xcode's PLATFORM_NAME.
+IPHONE_PLATFORMS = ("iphoneos", "iphonesimulator")
+
 # The libraries the build makes, in the order a linker reads them; libswresample is there for
 # the Opus decoder, which configure leaves out without it.
 LIBRARIES = ["libavformat", "libavcodec", "libswresample", "libavutil"]
@@ -286,10 +314,23 @@ def configure_arguments(platform):
         arguments += ["--enable-cross-compile", "--target-os=darwin", "--arch=aarch64"]
     if ENABLE_SMALL:
         arguments.append("--enable-small")
-    arguments += [f"--enable-demuxer={name}" for name in DEMUXERS]
-    arguments += [f"--enable-decoder={name}" for name in DECODERS]
-    arguments += [f"--enable-parser={name}" for name in PARSERS]
+    asked = components(platform)
+    arguments += [f"--enable-demuxer={name}" for name in asked["demuxers"]]
+    arguments += [f"--enable-decoder={name}" for name in asked["decoders"]]
+    arguments += [f"--enable-parser={name}" for name in asked["parsers"]]
     return arguments
+
+
+def components(platform):
+    """The demuxers, decoders, and parsers `platform`'s libraries hold, by kind, as configure's
+    summary names the kinds: the shared lists, and for the iPhone and its simulator the audio the
+    Mac hands to afconvert as well (IPHONE_DEMUXERS, FMT55)."""
+    phone = platform in IPHONE_PLATFORMS
+    return {
+        "demuxers": DEMUXERS + (IPHONE_DEMUXERS if phone else []),
+        "decoders": DECODERS + (IPHONE_DECODERS if phone else []),
+        "parsers": PARSERS + (IPHONE_PARSERS if phone else []),
+    }
 
 
 def shell_line(arguments):
@@ -706,10 +747,10 @@ def enabled_components(configure_log):
     return summary
 
 
-def missing_components(summary):
-    """The components asked for that configure's summary does not list, by kind; configure
-    leaves out a component whose needs are unmet without failing."""
-    asked = {"demuxers": DEMUXERS, "decoders": DECODERS, "parsers": PARSERS}
+def missing_components(summary, platform):
+    """The components asked for `platform` that configure's summary does not list, by kind;
+    configure leaves out a component whose needs are unmet without failing."""
+    asked = components(platform)
     return {kind: sorted(set(names) - set(summary.get(kind, []))) for kind, names in asked.items()
             if set(names) - set(summary.get(kind, []))}
 
@@ -906,7 +947,7 @@ def build(platform, work, tarball=None, jobs=DEFAULT_JOBS):
     summary = enabled_components((folder / "configure.log").read_text(encoding="utf-8", errors="replace"))
     if summary.get("license") != "LGPL version 2.1 or later":
         raise BuildError(f"configure's licence is {summary.get('license')!r}, not LGPL version 2.1 or later")
-    missing = missing_components(summary)
+    missing = missing_components(summary, platform)
     if missing:
         raise BuildError(f"configure left out components the import needs: {missing}")
     print(f"build.py: making FFmpeg for {platform} with {jobs} jobs", flush=True)
@@ -1001,6 +1042,10 @@ def readme_text():
         "this file). No part of FFmpeg under the GPL is built: configure was not given --enable-gpl,",
         "--enable-nonfree, or --enable-version3, and its summary says \"License: LGPL version 2.1 or",
         "later\".",
+        "",
+        "The iPhone, which can start no converter program, also converts with them the audio the Mac",
+        "hands to Apple's own converter (Ogg, AC-3, MP1 and MP2, AMR, 3GPP, AU, AIFF-C, CAF, and",
+        "Wave64), so its configure line, below, names more demuxers and decoders than the Mac's.",
         "",
         f"The release: FFmpeg {FFMPEG_VERSION}, from {FFMPEG_URL}",
         f"Its SHA-256: {FFMPEG_SHA256}",

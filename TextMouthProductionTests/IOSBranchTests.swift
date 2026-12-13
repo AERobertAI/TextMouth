@@ -51,37 +51,32 @@ final class IOSBranchTests: XCTestCase {
         XCTAssertTrue(beforeQuestion.contains("throw IOSUnavailable.convertingThisKindOfFile"))
     }
 
-    /// With no answer from afinfo, a file the import converts says the spec's
-    /// sentence on iOS, while the Mac keeps calling it unreadable. The answer
-    /// is the own readers' when the file is one of theirs (decoded in the
-    /// app, on either platform) and afinfo's otherwise; the guard that
-    /// follows the two is the first step that can refuse.
-    func testAConversionWithNoAnswerSaysThePhonesSentence() throws {
+    /// A file that is not one of TextMouth's own readers' is asked of afinfo
+    /// on the Mac and called unreadable with no answer; on iOS, which has no
+    /// afinfo and no afconvert, it goes to the FFmpeg in the app, by
+    /// afconvert's rules (FMT55), and nothing there says "not available on
+    /// iPhone" any more.
+    func testAConversionWithNoOwnReaderGoesToFFmpegOnThePhone() throws {
         let source = try Self.source("Services/ImportAudioConverter.swift")
-        let asked = try XCTUnwrap(
-            source.range(of: "if described == nil { described = try await inspect(source, using: tool.info) }"),
-            "convert no longer asks afinfo when no reader of TextMouth's own answers"
+        let own = try XCTUnwrap(
+            source.range(of: "let ownReadersInfo = try OwnAudioConverter.sourceInfo(of: source)"),
+            "convert no longer asks TextMouth's own readers first"
         )
-        let guardStart = try XCTUnwrap(
-            source.range(of: "guard let info = described else {", range: asked.upperBound..<source.endIndex),
-            "convert's first step moved"
-        )
-        // Nothing but the guard stands between the question and the refusal.
-        XCTAssertEqual(
-            source[asked.upperBound..<guardStart.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines), "")
-        let guardEnd = try XCTUnwrap(
-            source.range(of: "#endif", range: guardStart.upperBound..<source.endIndex),
-            "convert's first step has no #if"
-        )
-        let branch = String(source[guardStart.upperBound..<guardEnd.lowerBound])
-
-        let iOSBranch = try XCTUnwrap(branch.range(of: "#if os(iOS)"), "No iOS branch")
-        let macBranch = try XCTUnwrap(branch.range(of: "#else"), "No Mac branch")
+        let end = try XCTUnwrap(source.range(of: "#endif", range: own.upperBound..<source.endIndex), "convert's first step has no #if")
+        let step = String(source[own.upperBound..<end.lowerBound])
+        let iOSBranch = try XCTUnwrap(step.range(of: "#if os(iOS)"), "No iOS branch")
+        let macBranch = try XCTUnwrap(step.range(of: "#else"), "No Mac branch")
         XCTAssertLessThan(iOSBranch.lowerBound, macBranch.lowerBound)
-        XCTAssertTrue(branch[iOSBranch.upperBound..<macBranch.lowerBound].contains(
-            "throw IOSUnavailable.feature(\"Converting this kind of file\")"
-        ))
-        XCTAssertTrue(branch[macBranch.upperBound...].contains("throw Failure.unreadable(fileName: name)"))
+        let phone = step[iOSBranch.upperBound..<macBranch.lowerBound]
+        XCTAssertTrue(phone.contains("guard let info = ownReadersInfo else {"))
+        XCTAssertTrue(phone.contains("return try await FFmpegAudioConverter.convert("))
+        XCTAssertTrue(phone.contains("using: tool.ffmpeg ?? FFmpegAudioConverter.tool, following: .afconvert"))
+        XCTAssertFalse(phone.contains("inspect("), "the iPhone asks afinfo, which it does not have")
+        let mac = step[macBranch.upperBound...]
+        XCTAssertTrue(mac.contains("described = try await inspect(source, using: tool.info)"))
+        XCTAssertTrue(mac.contains("guard let info = described else { throw Failure.unreadable(fileName: name) }"))
+        XCTAssertFalse(mac.contains("FFmpegAudioConverter"), "the Mac hands afconvert's files to FFmpeg")
+        XCTAssertFalse(source.contains("IOSUnavailable"), "the converter still says a format is not available on iPhone")
     }
 
     // MARK: - The Library's Place

@@ -107,6 +107,43 @@ class PinAndConfigureTests(unittest.TestCase):
             self.assertIn(decoder, build.DECODERS)
         self.assertNotIn("--disable-swresample", arguments)
 
+    def test_the_iphone_alone_reads_what_the_mac_hands_to_afconvert(self):
+        # FMT55: the iPhone starts no afconvert, so its libraries hold the demuxers and decoders of
+        # the audio the Mac converts with it; the Mac's line is the shared lists alone.
+        mac = build.configure_arguments("macosx")
+        self.assertEqual(build.components("macosx"),
+                         {"demuxers": build.DEMUXERS, "decoders": build.DECODERS, "parsers": build.PARSERS})
+        additions = (("demuxer", build.IPHONE_DEMUXERS), ("decoder", build.IPHONE_DECODERS), ("parser", build.IPHONE_PARSERS))
+        for platform in build.IPHONE_PLATFORMS:
+            arguments = build.configure_arguments(platform)
+            for kind, names in additions:
+                for name in names:
+                    self.assertIn(f"--enable-{kind}={name}", arguments, platform)
+                    self.assertNotIn(f"--enable-{kind}={name}", mac)
+            # Everything the Mac's libraries hold, the iPhone's hold too.
+            for argument in mac:
+                if argument.startswith(("--enable-demuxer=", "--enable-decoder=", "--enable-parser=")):
+                    self.assertIn(argument, arguments, platform)
+        self.assertEqual(sorted(build.IPHONE_PLATFORMS), sorted(set(build.PLATFORMS) - {"macosx"}))
+        # The demuxers the iPhone's sniff names for those files (FFmpegContainer.demuxer), each built.
+        for demuxer in ("ac3", "eac3", "mp3", "amr", "mov", "au", "aiff", "caf", "w64", "wav", "flac", "aac"):
+            self.assertIn(demuxer, build.IPHONE_DEMUXERS)
+        # No name is asked for twice: configure would take it, and the list would mislead.
+        for platform in build.PLATFORMS:
+            for kind, names in build.components(platform).items():
+                self.assertEqual(len(names), len(set(names)), (platform, kind))
+
+    def test_a_component_configure_left_out_is_named_for_its_platform(self):
+        everything = {kind: list(names) for kind, names in build.components("iphoneos").items()}
+        self.assertEqual(build.missing_components(everything, "iphoneos"), {})
+        # The Mac asks for less, so the iPhone's additions are never missed there.
+        shared = {"demuxers": build.DEMUXERS, "decoders": build.DECODERS, "parsers": build.PARSERS}
+        self.assertEqual(build.missing_components(shared, "macosx"), {})
+        self.assertEqual(build.missing_components(shared, "iphonesimulator"), {
+            "demuxers": sorted(build.IPHONE_DEMUXERS), "decoders": sorted(build.IPHONE_DECODERS),
+            "parsers": sorted(build.IPHONE_PARSERS),
+        })
+
     def test_only_the_iphone_cross_compiles(self):
         self.assertNotIn("--enable-cross-compile", build.configure_arguments("macosx"))
         for platform in ("iphoneos", "iphonesimulator"):
