@@ -165,6 +165,9 @@ final class PhoneFolderSheetModel: ObservableObject {
     private let announce: @MainActor (String) -> Void
     /// Says what the sheet did, once it has closed.
     private let announceAfterClosing: @MainActor (String) -> Void
+    /// Takes what this sheet's own work did, for an owner that says it from
+    /// the sheet's closing itself; nil says it through `announceAfterClosing`.
+    private let ownerSaysAfterClosing: (@MainActor (String) -> Void)?
 
     /// A model for `task` over `library`. The calls, and the two ways of
     /// speaking, are the app's own unless a test hands in others: a failure
@@ -172,18 +175,28 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// layout notification can't cut it off (`PhoneAnnouncer.say`), and the
     /// sentence after is said once the sheet has closed, as the Mac's Library
     /// window says it (`VoiceOverAnnouncer.announceAfterSheetCloses`).
+    ///
+    /// `ownerSaysAfterClosing` is for a sheet whose owner also sends
+    /// VoiceOver's focus as it closes (Move to Library…, FR53 phase F4): the
+    /// owner is handed the sentence and says it after the focus has moved,
+    /// since words posted a fixed moment after the button would be cut off by
+    /// the row VoiceOver then reads. It takes this sheet's own sentence only:
+    /// New Folder...'s, opened from this sheet, is still said as that sheet
+    /// closes.
     init(
         task: PhoneFolderSheetTask,
         library: LibraryViewModel,
         operations: PhoneFolderOperations? = nil,
         announce: (@MainActor (String) -> Void)? = nil,
-        announceAfterClosing: (@MainActor (String) -> Void)? = nil
+        announceAfterClosing: (@MainActor (String) -> Void)? = nil,
+        ownerSaysAfterClosing: (@MainActor (String) -> Void)? = nil
     ) {
         self.task = task
         self.library = library
         self.operations = operations ?? .calling(library)
         self.announce = announce ?? { PhoneAnnouncer.say($0) }
         self.announceAfterClosing = announceAfterClosing ?? { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) }
+        self.ownerSaysAfterClosing = ownerSaysAfterClosing
         _name = Published(initialValue: Self.initialName(for: task))
         _destination = Published(initialValue: Self.initialDestination(for: task, in: library))
     }
@@ -471,7 +484,8 @@ final class PhoneFolderSheetModel: ObservableObject {
             return nil
         }
         if let sentence = sentenceAfter(outcome) {
-            announceAfterClosing(sentence)
+            // The owner's, when it says the sentence from the sheet's closing itself.
+            (ownerSaysAfterClosing ?? announceAfterClosing)(sentence)
         }
         return result
     }

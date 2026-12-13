@@ -60,6 +60,7 @@ The Mac gives each Library window a `LibraryFeedsPresenter`; the phone has one w
   The root tells `PhoneFeedsHub` from the sheet's `onDismiss` (`moveToLibrarySheetClosed()`), and the hub tells every Library screen through `moveToLibrarySheetClosings`, with whether the sheet moved anything.
   The screen whose row asked then reads its rows again and sends focus; a cancelled sheet forgets the request (`afterSheetClosed(moved:)`).
   The wait is on the sheet's closing, never on a delay.
+  The sheet's model hands what the move did to the hub (`ownerSaysAfterClosing`), which says it through `PhoneAnnouncer` a moment after that closing, so VoiceOver reads the row it landed on first; New Folder...'s sentence is still said as its own sheet closes.
 - Opening a feed pushes its folder's screen, and Back returns focus to its row; a feed whose folder is gone says so (`FeedWording.folderMissing`).
 - `PhoneFeedsHub.listen(to:)` hears the engine's events once, and `PhoneFeedAnnouncements.words(for:in:opening:)` says the end of a download the listener asked for, in the item row's words: "Downloaded" or "Download Failed" with the reason.
   The start is said by the command, so a download is spoken twice and no more.

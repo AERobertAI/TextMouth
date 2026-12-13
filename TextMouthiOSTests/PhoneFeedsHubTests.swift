@@ -246,22 +246,41 @@ final class PhoneFeedsHubTests: XCTestCase {
     // MARK: - Move to Library…'s Sheet (Phase F4)
 
     /// The hub tells the Library screens of each closing of Move to Library…'s sheet once, and whether the sheet moved
-    /// anything: a sheet that did its work and then closed says so, and the next one, cancelled, says it moved nothing.
-    /// Focus follows the moved row on this word, the sheet's own closing, and never on a delay.
-    func testEachClosingOfMoveToLibrarysSheetIsToldOnceWithWhetherItMoved() {
+    /// anything; focus follows the moved row on this word, the sheet's own closing, and never on a delay. What the
+    /// move did is said only after that closing, once, through the phone's announcer, so VoiceOver reads the row focus
+    /// lands on first. A cancelled sheet is told as one that moved nothing, and says nothing.
+    func testAClosingOfMoveToLibrarysSheetIsToldOnceAndItsSentenceSaidAfter() {
         let hub = PhoneFeedsHub(presenter: LibraryFeedsPresenter())
         var closings: [Bool] = []
         let listening = hub.moveToLibrarySheetClosings.sink { closings.append($0) }
         defer { listening.cancel() }
+        let previous = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = previous }
+        let before = VoiceOverAnnouncer.recordedAnnouncements.count
+        let sentence = "Moved “Episode 1” into Keepers. It's a library book now, and its feed lists it In Library."
         XCTAssertFalse(hub.isMovingToLibrary)
 
-        hub.moveToLibrarySheetMoved()
+        hub.moveToLibrarySheetMoved(saying: sentence)
         XCTAssertEqual(closings, [], "the closing was told before the sheet had closed")
-        hub.moveToLibrarySheetClosed()
-        XCTAssertEqual(closings, [true])
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before, "the move was said under its sheet")
 
         hub.moveToLibrarySheetClosed()
+        XCTAssertEqual(closings, [true])
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before, "the move was said with the closing, before focus could move")
+
+        // A cancelled sheet, closed at once after: told as no move, with nothing to say.
+        hub.moveToLibrarySheetClosed()
         XCTAssertEqual(closings, [true, false], "a cancelled sheet was told as a move")
+
+        // The sentence waits `afterSheetDelay` on the main queue, where this block, put there after it with a later
+        // deadline, runs after it.
+        let waited = expectation(description: "the moment after the sheet closed has passed")
+        DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverAnnouncer.afterSheetDelay + 0.5) { waited.fulfill() } // lint-ok: one block, so fulfilled once
+        wait(for: [waited], timeout: 10)
+        let said = Array(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before))
+        XCTAssertEqual(said.map(\.message), [sentence], "the move was not said once")
+        XCTAssertEqual(said.first?.priority, .low, "the move's words interrupted VoiceOver")
     }
 
     /// The document the file exporter writes holds the export's bytes as they are, as an OPML file.
