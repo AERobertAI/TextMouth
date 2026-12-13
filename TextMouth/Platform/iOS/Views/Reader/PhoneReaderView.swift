@@ -155,12 +155,15 @@ struct PhoneReaderView: View {
                 control(.sleepTimer)
             }
 
+            // Previous in Reading List and Next in Reading List are in the
+            // grid for a book read from the list (FR88).
+            let readFromList = session.snapshot?.isReadFromReadingList ?? false
             if typeSize.isAccessibilitySize {
-                ForEach(PhoneReaderControl.grid, id: \.self) { item in
+                ForEach(PhoneReaderControl.grid(readFromReadingList: readFromList), id: \.self) { item in
                     control(item)
                 }
             } else {
-                ForEach(PhoneReaderControl.gridRows, id: \.self) { row in
+                ForEach(PhoneReaderControl.gridRows(readFromReadingList: readFromList), id: \.self) { row in
                     HStack(spacing: 12) {
                         ForEach(row, id: \.self) { item in
                             control(item)
@@ -239,10 +242,11 @@ struct PhoneReaderView: View {
     }
 
     /// The book's title, with the Mac's prefix for a book read from the
-    /// Reading List.
+    /// Reading List, read from the snapshot, so the title follows a book
+    /// that leaves the list while it is open.
     private var title: String {
         guard let snapshot = session.snapshot else { return "" }
-        guard session.reader?.readingListPlace != nil else { return snapshot.title }
+        guard snapshot.isReadFromReadingList else { return snapshot.title }
         return "\(ReadingListReaderWording.windowTitlePrefix): \(snapshot.title)"
     }
 
@@ -398,6 +402,11 @@ struct PhoneReaderView: View {
                 sheetOpener = item
                 sheet = item.sheet
             }
+        case .previousInFolder, .nextInFolder, .previousInReadingList, .nextInReadingList:
+            // The Mac's four commands (FR88): the model makes the move and
+            // says which book it went to, or why none.
+            guard let move = item.bookMove else { return nil }
+            return { model.go(move) }
         }
     }
 

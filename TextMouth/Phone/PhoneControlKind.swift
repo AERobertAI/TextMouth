@@ -45,4 +45,12 @@ enum PhoneControlKind: Hashable, Sendable, CaseIterable {
     /// Show text as: the button that changes how the book's text is shown
     /// (FR78).
     case showTextAs
+    /// Previous in Folder (FR88).
+    case previousInFolder
+    /// Next in Folder (FR88).
+    case nextInFolder
+    /// Previous in Reading List (FR88), for a book read from the list.
+    case previousInReadingList
+    /// Next in Reading List (FR88), for a book read from the list.
+    case nextInReadingList
 }
