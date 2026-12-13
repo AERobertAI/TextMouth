@@ -564,11 +564,13 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertEqual(items.compactMap(playback._pitchTapForTesting(of:)).count, 2)
     }
 
-    /// A file named to follow and named again, as each Play in a chapter of
-    /// a multi-file audiobook names it, lets go of the tap of the item it
-    /// took off the queue: that tap is finalized, its unit freed, while the
-    /// two items queued keep theirs. Kept, a tap and its unit piled up at
-    /// each Play until the player went.
+    /// A file named to follow, then another named in its place, as an edit
+    /// of the book's tracks names it, lets go of the tap of the item taken
+    /// off the queue: that tap is finalized, its unit freed, while the two
+    /// items queued keep theirs. Kept, a tap and its unit piled up at each
+    /// such change, and at each Play, whose load takes the item off the same
+    /// way, until the player went. The same file named again stays queued,
+    /// its item and tap kept (B67).
     func testAFileNamedAgainLetsGoOfTheTapOfTheItemItTookOff() throws {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
@@ -583,7 +585,7 @@ final class AudioPitchPlaybackTests: XCTestCase {
             try XCTUnwrap(queue.items().last.flatMap(playback._pitchTapForTesting(of:))).report
         }
 
-        playback.setFileAfterCurrent(following)
+        playback.setFileAfterCurrent(try silentFile(named: "14.wav", lasting: 2))
 
         let items = queue.items()
         XCTAssertEqual(items.count, 2)

@@ -1276,7 +1276,8 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// file's last moments (`AudioFollowingFilePolicy`, B67), when the
     /// player's queue cannot be trusted to take it: the loaded file then
     /// stops at its end, and the next file's own load plays it. Loading any file, a
-    /// clip end, a stop, or a failure forgets it. Once the loaded file has
+    /// clip end, a stop, or a failure forgets it; the file queued already,
+    /// named again, stays queued as it is. Once the loaded file has
     /// played to its end and the player is moving on into the named file, a
     /// new name changes nothing: the end about to be acted on carries
     /// playback into the file already named.
@@ -1287,14 +1288,22 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// file that is only in the cloud, which would stall.
     func setFileAfterCurrent(_ url: URL?) {
         guard !isMovingOnToFollowingFile else { return }
+        let normalizedURL = url?.standardizedFileURL
+        // The file queued already, named again, as a sleep timer's change or
+        // an edit of the book's tracks names it, stays queued as it is:
+        // taking it off to queue it again changed the queue for nothing, and
+        // in the loaded file's last moments raced its end (B67).
+        if let normalizedURL, let following = followingFile, following.url == normalizedURL,
+           following.item.status != .failed {
+            return
+        }
         dropFollowingFile()
-        guard let url, let player, let playerItem, chained == nil, clipEndTime == nil else { return }
+        guard let normalizedURL, let player, let playerItem, chained == nil, clipEndTime == nil else { return }
         // In the loaded file's last moments the queue is left alone (B67).
         guard leavesTimeToQueueAFollowingFile() else {
             DiagnosticLog.trace(.playback, "audio: the loaded file is at its end; the file named to follow is not queued")
             return
         }
-        let normalizedURL = url.standardizedFileURL
         // A file that cannot be played is left for its own load to report.
         guard Self.fileProblem(at: normalizedURL) == nil else {
             DiagnosticLog.trace(.playback, "audio: the file named to follow cannot be read; none is queued")

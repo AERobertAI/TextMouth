@@ -753,6 +753,39 @@ final class CompletionGenerationTests: XCTestCase {
         XCTAssertEqual(player.actionAtItemEnd, .advance)
     }
 
+    /// The file queued to follow, named again in the loaded file's last
+    /// moments, as a sleep timer's change or an edit of the book's tracks
+    /// names it, stays queued as it was: the same item, the player still to
+    /// move on at the loaded file's end (B67). Taken off there to be queued
+    /// again, it changed the queue in the moments B67 leaves the queue
+    /// alone in, and the guard then left the file to a new player. Nothing
+    /// plays here: the player is moved there while stopped.
+    func testTheQueuedFileNamedAgainInTheLastMomentsStaysQueued() throws {
+        let first = try writeSilentFile(named: "first.wav", duration: 2)
+        let second = try writeSilentFile(named: "second.wav", duration: 0.5)
+        let lead = AudioFollowingFilePolicy.shortestLead
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        XCTAssertTrue(playback.load(url: first))
+        let player = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        XCTAssertTrue(eventually { item.duration.isNumeric }, "The file's length was never learned")
+        playback.setFileAfterCurrent(second)
+        XCTAssertEqual(player.items().count, 2, "The file named 2 s before the end was not queued")
+        let queued = try XCTUnwrap(player.items().last)
+        playback.seek(to: 2 - lead / 2)
+        XCTAssertTrue(
+            eventually { CMTimeGetSeconds(item.currentTime()) > 2 - lead },
+            "The player never landed in the file's last moments"
+        )
+
+        playback.setFileAfterCurrent(second)
+
+        XCTAssertEqual(player.items().count, 2, "The file named again in the last moments was taken off")
+        XCTAssertTrue(player.items().last === queued, "The file named again was queued afresh")
+        XCTAssertEqual(player.actionAtItemEnd, .advance)
+    }
+
     /// A play begun in a file's last moments, with the next file named at
     /// once, as the reader names it, plays on into that file the plain way
     /// (B67): the first file's end is reported once with nothing queued, the
