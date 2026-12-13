@@ -494,6 +494,9 @@ final class LogContentPolicyTests: XCTestCase {
         // How a chapter's own document lined up with its reading text (FR78's phase 5), or why the chapter is shown
         // as TextMouth writes it: the chapter's number, counts of words, and one fixed word.
         "FORMATTED_ALIGNMENT",
+        // An unsaved edit of the iPhone's editor that could not be kept on the device (FR84): which draft, by its
+        // file's name (a kind and a book's ID), and a system error's words; never the text.
+        "EDITOR_DRAFT_NOT_KEPT",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was

@@ -1,0 +1,403 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+
+/// The unsaved changes of the iPhone's editor, kept on the device so that
+/// iOS ending TextMouth in the background loses none of them (FR84's
+/// review): a draft is written a little after a change and at once as the
+/// app goes to the background; the next editor on the same text opens on
+/// it and says so; Save taken and Discard remove it, and a refused save
+/// keeps it.
+///
+/// The drafts live in a folder of the test's own, and every document is
+/// the test's own: nothing of a library is read, and nothing is spoken.
+@MainActor
+final class PhoneFileEditorDraftsTests: XCTestCase {
+    // MARK: - Fixtures
+
+    /// The wait between a change and its draft, held until the test lets it
+    /// go, so no test sleeps.
+    @MainActor
+    private final class Gate {
+        /// How many waits began.
+        private(set) var waits = 0
+        /// The waits not yet let go.
+        private var waiting: [CheckedContinuation<Void, Never>] = []
+
+        /// Waits until `open()`.
+        func wait() async {
+            waits += 1
+            await withCheckedContinuation { waiting.append($0) }
+        }
+
+        /// Lets every wait go.
+        func open() {
+            let held = waiting
+            waiting = []
+            held.forEach { $0.resume() }
+        }
+    }
+
+    /// What a test's editor was asked, and what its text view holds.
+    @MainActor
+    private final class Desk {
+        /// The text view's text, which the model asks for.
+        var text: String?
+        /// The texts handed to the document's save, oldest first.
+        var saved: [String] = []
+        /// What the next save comes to.
+        var outcome: PhoneFileEditorSaveOutcome = .saved(announcement: nil)
+        /// How often the editor closed.
+        var closings = 0
+    }
+
+    /// The saved text every document here opens with.
+    private static let savedText = "The pilot boat ties up at the slip."
+    /// An edit of it.
+    private static let editedText = "The pilot boat ties up at the slip. The gulls argue over the net shed."
+
+    /// Drafts kept in a folder of this test's own.
+    private func makeDrafts() throws -> PhoneFileEditorDrafts {
+        let folder = try makeSandboxDirectory("Phone Editor Drafts")
+        return PhoneFileEditorDrafts(folder: { folder })
+    }
+
+    /// A document of `kind` holding `text`, whose saves go to `desk`.
+    private func document(_ kind: PhoneFileEditorDocument.Kind, text: String = savedText, notice: String? = nil, desk: Desk) -> PhoneFileEditorDocument {
+        PhoneFileEditorDocument(
+            kind: kind,
+            title: "Text of Harbour Pilots",
+            text: text,
+            notice: notice,
+            save: { text in
+                desk.saved.append(text)
+                return desk.outcome
+            },
+            close: {}
+        )
+    }
+
+    /// An editor on a document of `kind` that keeps its changes in `drafts`
+    /// after `gate`'s wait, and reads its text from `desk`.
+    private func makeModel(
+        _ kind: PhoneFileEditorDocument.Kind,
+        drafts: PhoneFileEditorDrafts,
+        gate: Gate,
+        desk: Desk
+    ) -> PhoneFileEditorModel {
+        let model = PhoneFileEditorModel(
+            document: document(kind, desk: desk),
+            drafts: drafts,
+            waitToKeepDraft: { await gate.wait() },
+            announce: { _ in },
+            finished: { _, _ in desk.closings += 1 }
+        )
+        model.currentText = { desk.text }
+        return model
+    }
+
+    /// The text of the draft file of `kind`, read from the disk as it is
+    /// now; nil when there is none.
+    private func textOnDisk(of kind: PhoneFileEditorDocument.Kind, in drafts: PhoneFileEditorDrafts) -> String? {
+        try? String(contentsOf: drafts.textURL(for: kind), encoding: .utf8)
+    }
+
+    // MARK: - The Store
+
+    /// A draft kept is read back with the digest it was kept with; each
+    /// kind has its own, a book's text apart from the same book's manifest;
+    /// and one removed is gone while the others stay.
+    func testADraftIsKeptReadBackAndRemovedForItsOwnKind() async throws {
+        let drafts = try makeDrafts()
+        let bookID = UUID()
+
+        drafts.keep("text draft", openedDigest: "a1", for: .bookText(bookID))
+        drafts.keep("manifest draft", openedDigest: "b2", for: .manifest(bookID))
+        drafts.keep("lines draft", openedDigest: "c3", for: .interfaceText)
+
+        let text = await drafts.draft(for: .bookText(bookID))
+        let manifest = await drafts.draft(for: .manifest(bookID))
+        let lines = await drafts.draft(for: .interfaceText)
+        XCTAssertEqual(text, PhoneFileEditorDraft(text: "text draft", openedDigest: "a1"))
+        XCTAssertEqual(manifest, PhoneFileEditorDraft(text: "manifest draft", openedDigest: "b2"))
+        XCTAssertEqual(lines, PhoneFileEditorDraft(text: "lines draft", openedDigest: "c3"))
+        let other = await drafts.draft(for: .bookText(UUID()))
+        XCTAssertNil(other, "another book's draft was found")
+
+        drafts.remove(.bookText(bookID))
+
+        let removed = await drafts.draft(for: .bookText(bookID))
+        let kept = await drafts.draft(for: .manifest(bookID))
+        XCTAssertNil(removed)
+        XCTAssertEqual(kept?.text, "manifest draft")
+    }
+
+    /// A later draft replaces an earlier one, and a removal asked after a
+    /// write wins over it: the store does what it is asked in order.
+    func testWritesAndRemovalsHappenInTheOrderAsked() async throws {
+        let drafts = try makeDrafts()
+
+        drafts.keep("first", openedDigest: "a1", for: .interfaceText)
+        drafts.keep("second", openedDigest: "a1", for: .interfaceText)
+        let second = await drafts.draft(for: .interfaceText)
+        XCTAssertEqual(second?.text, "second")
+
+        drafts.keep("third", openedDigest: "a1", for: .interfaceText)
+        drafts.remove(.interfaceText)
+        let gone = await drafts.draft(for: .interfaceText)
+        XCTAssertNil(gone, "a write asked before the removal outlived it")
+    }
+
+    // MARK: - Keeping While Editing
+
+    /// A change is kept after the wait, with the changes made meanwhile:
+    /// a burst of changes asks for one wait and one draft, of the text as
+    /// it is when the wait ends.
+    func testAChangeIsKeptAfterTheWaitWithTheChangesMadeMeanwhile() async throws {
+        let drafts = try makeDrafts()
+        let gate = Gate()
+        let desk = Desk()
+        let model = makeModel(.interfaceText, drafts: drafts, gate: gate, desk: desk)
+
+        desk.text = "The pilot boat ties up at the slip. T"
+        model.textChanged()
+        desk.text = "The pilot boat ties up at the slip. Th"
+        model.textChanged()
+        desk.text = Self.editedText
+        model.textChanged()
+        let began = await eventually(timeout: 5) { gate.waits == 1 }
+        XCTAssertTrue(began, "no wait began")
+        XCTAssertNil(textOnDisk(of: .interfaceText, in: drafts), "a draft was written before the wait ended")
+
+        gate.open()
+
+        let written = await eventually(timeout: 5) { self.textOnDisk(of: .interfaceText, in: drafts) == Self.editedText }
+        XCTAssertTrue(written, "the draft never held the text: \(String(describing: textOnDisk(of: .interfaceText, in: drafts)))")
+        XCTAssertEqual(gate.waits, 1, "a burst of changes asked for more than one write")
+        let draft = await drafts.draft(for: .interfaceText)
+        XCTAssertEqual(draft?.openedDigest, PhoneFileEditorDrafts.digest(of: Self.savedText))
+
+        // A change after the draft was kept asks for another.
+        desk.text = Self.editedText + " Late."
+        model.textChanged()
+        let beganAgain = await eventually(timeout: 5) { gate.waits == 2 }
+        XCTAssertTrue(beganAgain, "a later change asked for no draft")
+        gate.open()
+        let rewritten = await eventually(timeout: 5) { self.textOnDisk(of: .interfaceText, in: drafts) == Self.editedText + " Late." }
+        XCTAssertTrue(rewritten)
+    }
+
+    /// As TextMouth goes to the background the text is on the disk before
+    /// the call returns, with no wait: iOS may end the app the moment after.
+    func testGoingToTheBackgroundKeepsTheTextBeforeItReturns() throws {
+        let drafts = try makeDrafts()
+        let gate = Gate()
+        let desk = Desk()
+        let kind = PhoneFileEditorDocument.Kind.bookText(UUID())
+        let model = makeModel(kind, drafts: drafts, gate: gate, desk: desk)
+        desk.text = Self.editedText
+
+        model.keepDraftNow()
+
+        XCTAssertEqual(textOnDisk(of: kind, in: drafts), Self.editedText)
+        XCTAssertEqual(gate.waits, 0)
+    }
+
+    /// The hub keeps the draft of the editor on screen, and does nothing
+    /// with none.
+    func testTheHubKeepsTheOpenEditorsTextAsTheAppGoesToTheBackground() async throws {
+        let drafts = try makeDrafts()
+        let desk = Desk()
+        let hub = PhoneFileEditorHub()
+        hub.drafts = drafts
+        hub.announce = { _ in }
+        hub.announceAfterClosing = { _ in }
+        hub.keepDraftNow()
+        await hub.open(from: .settings) { .success(self.document(.interfaceText, desk: desk)) }
+        let screen = try XCTUnwrap(hub.screen)
+        screen.currentText = { Self.editedText }
+
+        hub.keepDraftNow()
+
+        XCTAssertEqual(textOnDisk(of: .interfaceText, in: drafts), Self.editedText)
+    }
+
+    /// A text changed back to what is saved leaves nothing unsaved: the
+    /// draft kept before is removed, and none is written.
+    func testATextChangedBackToTheSavedTextLeavesNoDraft() async throws {
+        let drafts = try makeDrafts()
+        let gate = Gate()
+        let desk = Desk()
+        let model = makeModel(.interfaceText, drafts: drafts, gate: gate, desk: desk)
+        desk.text = Self.editedText
+        model.keepDraftNow()
+        XCTAssertNotNil(textOnDisk(of: .interfaceText, in: drafts))
+
+        desk.text = Self.savedText
+        model.keepDraftNow()
+
+        let draft = await drafts.draft(for: .interfaceText)
+        XCTAssertNil(draft, "a draft of the saved text itself was left")
+    }
+
+    // MARK: - Closing
+
+    /// A save taken removes the draft: its text is the saved text now.
+    func testASaveTakenRemovesTheDraft() async throws {
+        let drafts = try makeDrafts()
+        let desk = Desk()
+        let model = makeModel(.interfaceText, drafts: drafts, gate: Gate(), desk: desk)
+        desk.text = Self.editedText
+        model.keepDraftNow()
+
+        await model.save(Self.editedText)
+
+        XCTAssertEqual(desk.saved, [Self.editedText])
+        XCTAssertEqual(desk.closings, 1)
+        let draft = await drafts.draft(for: .interfaceText)
+        XCTAssertNil(draft, "the draft outlived the save that took its text")
+    }
+
+    /// A refused save keeps the draft, and the editor: the text is still
+    /// unsaved.
+    func testARefusedSaveKeepsTheDraft() async throws {
+        let drafts = try makeDrafts()
+        let desk = Desk()
+        desk.outcome = .refused("Text not updated: it holds no chapter.")
+        let model = makeModel(.interfaceText, drafts: drafts, gate: Gate(), desk: desk)
+        desk.text = Self.editedText
+        model.keepDraftNow()
+
+        await model.save(Self.editedText)
+
+        XCTAssertEqual(desk.closings, 0)
+        let draft = await drafts.draft(for: .interfaceText)
+        XCTAssertEqual(draft?.text, Self.editedText, "a refused save lost the draft")
+    }
+
+    /// Discard removes the draft with the changes, and a wait that ends
+    /// after the editor closed writes nothing.
+    func testDiscardRemovesTheDraftAndALateWaitWritesNothing() async throws {
+        let drafts = try makeDrafts()
+        let gate = Gate()
+        let desk = Desk()
+        let model = makeModel(.interfaceText, drafts: drafts, gate: gate, desk: desk)
+        desk.text = Self.editedText
+        model.keepDraftNow()
+        model.textChanged()
+        let began = await eventually(timeout: 5) { gate.waits == 1 }
+        XCTAssertTrue(began)
+
+        await model.cancel(text: Self.editedText)
+        XCTAssertTrue(model.isAskingToDiscard, "Cancel asked nothing with a change")
+        XCTAssertNotNil(textOnDisk(of: .interfaceText, in: drafts), "the question alone removed the draft")
+        await model.discard()
+        gate.open()
+        // The wait's own turn of the main actor runs before the store is asked.
+        await Task.yield()
+        await Task.yield()
+
+        XCTAssertEqual(desk.closings, 1)
+        let draft = await drafts.draft(for: .interfaceText)
+        XCTAssertNil(draft, "the draft outlived Discard")
+        // Nothing can be kept once the editor has closed.
+        model.keepDraftNow()
+        XCTAssertNil(textOnDisk(of: .interfaceText, in: drafts))
+    }
+
+    // MARK: - Opening on a Draft
+
+    /// A hub of the test's own that keeps its drafts in `drafts`.
+    private func makeHub(drafts: PhoneFileEditorDrafts) -> PhoneFileEditorHub {
+        let hub = PhoneFileEditorHub()
+        hub.drafts = drafts
+        hub.announce = { _ in }
+        hub.announceAfterClosing = { _ in }
+        return hub
+    }
+
+    /// An editor opened where a draft was kept opens on the draft's text
+    /// and says so above it, before the document's own explanation. Its
+    /// changes are still measured against what is saved, so Cancel asks, and
+    /// Save hands the draft's text over though nothing was typed.
+    func testTheEditorOpensOnTheDraftAndSaysSo() async throws {
+        let drafts = try makeDrafts()
+        let desk = Desk()
+        let kind = PhoneFileEditorDocument.Kind.bookText(UUID())
+        drafts.keep(Self.editedText, openedDigest: PhoneFileEditorDrafts.digest(of: Self.savedText), for: kind)
+        let hub = makeHub(drafts: drafts)
+
+        await hub.open(from: .reader) { .success(self.document(kind, notice: "Keep the chapter lines.", desk: desk)) }
+
+        let screen = try XCTUnwrap(hub.screen)
+        XCTAssertEqual(screen.openingText, Self.editedText)
+        XCTAssertEqual(screen.document.text, Self.savedText)
+        XCTAssertEqual(screen.notice, SentenceWording.joined([PhoneFileEditorWording.draftRestored, "Keep the chapter lines."]))
+        XCTAssertTrue(screen.hasChanges(in: screen.openingText))
+
+        await screen.cancel(text: screen.openingText)
+        XCTAssertTrue(screen.isAskingToDiscard, "Cancel threw the draft away without asking")
+        screen.isAskingToDiscard = false
+        await screen.save(screen.openingText)
+
+        XCTAssertEqual(desk.saved, [Self.editedText])
+        XCTAssertNil(hub.screen)
+        let draft = await drafts.draft(for: kind)
+        XCTAssertNil(draft)
+    }
+
+    /// When what is saved is no longer the text the draft's changes were
+    /// made to, the screen says that too, since Save will replace it.
+    func testADraftOverTextChangedSinceSaysSaveReplacesIt() async throws {
+        let drafts = try makeDrafts()
+        let desk = Desk()
+        drafts.keep(Self.editedText, openedDigest: PhoneFileEditorDrafts.digest(of: "An older saved text."), for: .interfaceText)
+        let hub = makeHub(drafts: drafts)
+
+        await hub.open(from: .settings) { .success(self.document(.interfaceText, desk: desk)) }
+
+        let screen = try XCTUnwrap(hub.screen)
+        XCTAssertEqual(screen.openingText, Self.editedText)
+        XCTAssertEqual(
+            screen.notice,
+            SentenceWording.joined([PhoneFileEditorWording.draftRestored, PhoneFileEditorWording.draftOverChangedText])
+        )
+    }
+
+    /// A draft that holds exactly what is saved is nothing unsaved: the
+    /// editor opens as it always does, and the draft is removed. With no
+    /// draft at all the editor opens the same way.
+    func testADraftOfTheSavedTextIsDroppedAndNothingIsSaid() async throws {
+        let drafts = try makeDrafts()
+        let desk = Desk()
+        drafts.keep(Self.savedText, openedDigest: "a1", for: .interfaceText)
+        let hub = makeHub(drafts: drafts)
+
+        await hub.open(from: .settings) { .success(self.document(.interfaceText, desk: desk)) }
+
+        let screen = try XCTUnwrap(hub.screen)
+        XCTAssertEqual(screen.openingText, Self.savedText)
+        XCTAssertNil(screen.notice)
+        XCTAssertFalse(screen.hasChanges(in: screen.openingText))
+        let draft = await drafts.draft(for: .interfaceText)
+        XCTAssertNil(draft, "the draft of the saved text was left")
+        await screen.cancel(text: screen.openingText)
+        XCTAssertNil(hub.screen, "Cancel asked about changes that were not there")
+    }
+
+    /// The draft of one book's text is never offered to another book's
+    /// editor, nor to the same book's manifest.
+    func testADraftIsOfferedOnlyToItsOwnText() async throws {
+        let drafts = try makeDrafts()
+        let desk = Desk()
+        let bookID = UUID()
+        drafts.keep(Self.editedText, openedDigest: "a1", for: .bookText(bookID))
+        let hub = makeHub(drafts: drafts)
+
+        await hub.open(from: .library) { .success(self.document(.manifest(bookID), desk: desk)) }
+
+        let screen = try XCTUnwrap(hub.screen)
+        XCTAssertEqual(screen.openingText, Self.savedText)
+        XCTAssertNil(screen.notice)
+    }
+}

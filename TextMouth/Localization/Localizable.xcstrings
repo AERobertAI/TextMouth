@@ -556381,6 +556381,318 @@
         }
       }
     },
+    "phoneFileEditor.draftOverChangedText" : {
+      "comment" : "Shown in the iPhone's editor after the sentence about unsaved changes from last time, when the saved text was changed meanwhile (by another device, for example). Save is the editor's button; use the word this language uses for it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "تغيّر ما هو محفوظ منذ ذلك الحين، و«حفظ» يستبدله بهذا النص."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "যা সংরক্ষিত আছে তা এর মধ্যে বদলে গেছে, আর “সংরক্ষণ করুন” সেটিকে এই টেক্সট দিয়ে প্রতিস্থাপন করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Gesicherte hat sich seitdem geändert, und „Sichern“ ersetzt es durch diesen Text."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "What is saved has changed since then, and Save replaces it with this text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Lo guardado ha cambiado desde entonces, y Guardar lo sustituye por este texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آنچه ذخیره شده از آن زمان تغییر کرده است و «ذخیره» آن را با این متن جایگزین می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce qui est enregistré a changé depuis, et Enregistrer le remplace par ce texte."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מה שנשמר השתנה מאז, ו״שמור״ מחליף אותו בטקסט הזה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "जो सहेजा हुआ है वह तब से बदल गया है, और “सहेजें” उसे इस टेक्स्ट से बदल देता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Yang tersimpan telah berubah sejak saat itu, dan Simpan menggantinya dengan teks ini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ciò che è salvato è cambiato da allora, e Salva lo sostituisce con questo testo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "保存されている内容はその後変更されており、「保存」するとこのテキストに置き換わります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저장된 내용이 그 뒤로 바뀌었으며, ‘저장’하면 이 텍스트로 대치됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wat bewaard is, is sindsdien veranderd, en Bewaar vervangt het door deze tekst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "To, co zachowane, zmieniło się od tamtej pory, a Zachowaj zastępuje to tym tekstem."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O que está salvo mudou desde então, e Salvar o substitui por este texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Сохранённое с тех пор изменилось, и «Сохранить» заменит его этим текстом."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Det som är sparat har ändrats sedan dess, och Spara ersätter det med den här texten."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "สิ่งที่บันทึกไว้มีการเปลี่ยนแปลงตั้งแต่ตอนนั้น และ “บันทึก” จะแทนที่ด้วยข้อความนี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kayıtlı olan o zamandan beri değişti ve Kaydet onu bu metinle değiştirir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Збережене відтоді змінилося, і «Зберегти» замінить його цим текстом."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جو محفوظ ہے وہ تب سے بدل چکا ہے، اور ”محفوظ کریں“ اسے اس متن سے بدل دیتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Nội dung đã lưu đã thay đổi kể từ đó, và Lưu thay nó bằng văn bản này."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已存储的内容此后有了变化，“存储”会用此文本替换它。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "已儲存的內容此後有了變化，「儲存」會以此文字取代它。"
+          }
+        }
+      }
+    },
+    "phoneFileEditor.draftRestored" : {
+      "comment" : "Shown above the text in the iPhone's editor when it opens on changes the person made earlier and never saved, because the app was closed by the system meanwhile. Save and Cancel are the editor's two buttons; use the words this language uses for those buttons.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يتضمن هذا النص تغييراتك من المرة السابقة، وهي لم تُحفظ. «حفظ» يُبقيها، و«إلغاء» يتجاهلها."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই টেক্সটে আপনার আগের বারের পরিবর্তনগুলো আছে, যেগুলো সংরক্ষণ করা হয়নি। “সংরক্ষণ করুন” সেগুলো রেখে দেয়, আর “বাতিল করুন” সেগুলো বর্জন করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieser Text enthält Ihre Änderungen vom letzten Mal, die nicht gesichert wurden. „Sichern“ behält sie, und „Abbrechen“ verwirft sie."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This text has your changes from last time, which were not saved. Save keeps them, and Cancel discards them."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este texto contiene tus cambios de la última vez, que no se guardaron. Guardar los conserva y Cancelar los descarta."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این متن تغییرات دفعهٔ قبل شما را دارد که ذخیره نشده بودند. «ذخیره» آن‌ها را نگه می‌دارد و «لغو» آن‌ها را دور می‌اندازد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce texte contient vos modifications de la dernière fois, qui n’ont pas été enregistrées. Enregistrer les conserve, et Annuler les abandonne."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הטקסט הזה כולל את השינויים שלך מהפעם הקודמת, שלא נשמרו. ״שמור״ שומר אותם, ו״ביטול״ משליך אותם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस टेक्स्ट में पिछली बार के आपके बदलाव हैं, जो सहेजे नहीं गए थे। “सहेजें” उन्हें रखता है, और “रद्द करें” उन्हें त्याग देता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Teks ini berisi perubahan Anda dari kali terakhir, yang belum disimpan. Simpan mempertahankannya, dan Batal membuangnya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo testo contiene le tue modifiche dell’ultima volta, che non sono state salvate. Salva le conserva e Annulla le scarta."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このテキストには、前回保存されなかった変更が含まれています。「保存」で変更を残し、「キャンセル」で破棄します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 텍스트에는 지난번에 저장되지 않은 변경 사항이 들어 있습니다. ‘저장’은 변경 사항을 유지하고, ‘취소’는 폐기합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Deze tekst bevat je wijzigingen van de vorige keer, die niet zijn bewaard. Bewaar behoudt ze, en Annuleer gooit ze weg."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ten tekst zawiera Twoje zmiany z ostatniego razu, które nie zostały zachowane. Zachowaj je zatrzymuje, a Anuluj je odrzuca."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este texto contém as suas alterações da última vez, que não foram salvas. Salvar as mantém, e Cancelar as descarta."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "В этом тексте ваши изменения с прошлого раза, которые не были сохранены. «Сохранить» оставляет их, а «Отменить» отбрасывает."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här texten innehåller dina ändringar från förra gången, som inte sparades. Spara behåller dem, och Avbryt kasserar dem."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ข้อความนี้มีการเปลี่ยนแปลงของคุณจากครั้งที่แล้วซึ่งยังไม่ได้บันทึก “บันทึก” จะเก็บการเปลี่ยนแปลงไว้ และ “ยกเลิก” จะทิ้งการเปลี่ยนแปลง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu metinde, geçen seferden kalan ve kaydedilmemiş değişiklikleriniz var. Kaydet onları korur, Vazgeç ise atar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "У цьому тексті ваші зміни з минулого разу, які не було збережено. «Зберегти» залишає їх, а «Скасувати» відхиляє."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اس متن میں پچھلی بار کی آپ کی تبدیلیاں ہیں جو محفوظ نہیں ہوئی تھیں۔ ”محفوظ کریں“ انہیں رکھتا ہے، اور ”منسوخ کریں“ انہیں ترک کر دیتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Văn bản này có các thay đổi của bạn từ lần trước, chưa được lưu. Lưu giữ lại chúng, còn Hủy bỏ chúng đi."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此文本包含您上次未存储的更改。“存储”会保留这些更改，“取消”会放弃这些更改。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此文字包含您上次未儲存的變更。「儲存」會保留這些變更，「取消」會捨棄這些變更。"
+          }
+        }
+      }
+    },
     "phoneFileEditor.editInterfaceTextHint" : {
       "comment" : "VoiceOver hint of the Edit Interface Text button in the iPhone's Settings. The file is interface_text.json, which holds the person's own wording of TextMouth's interface; it opens in TextMouth's own editor.",
       "extractionState" : "manual",

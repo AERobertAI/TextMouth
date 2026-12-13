@@ -63,6 +63,23 @@ enum PhoneFileEditorWording {
         InterfaceText.line("phoneFileEditor.discardTitle", "Discard your changes?")
     }
 
+    // MARK: Unsaved Changes Kept
+
+    /// What the screen says above the text when it opens on changes kept
+    /// from an editor that never closed, because iOS ended TextMouth
+    /// (`PhoneFileEditorDrafts`).
+    static var draftRestored: String {
+        // Translators: Shown above the text in the iPhone's editor when it opens on changes the person made earlier and never saved, because the app was closed by the system meanwhile. Save and Cancel are the editor's two buttons; use the words this language uses for those buttons.
+        InterfaceText.line("phoneFileEditor.draftRestored", "This text has your changes from last time, which were not saved. Save keeps them, and Cancel discards them.")
+    }
+
+    /// Said after `draftRestored` when what is saved is no longer the text
+    /// those changes were made to: another device, or a rebuild, changed it.
+    static var draftOverChangedText: String {
+        // Translators: Shown in the iPhone's editor after the sentence about unsaved changes from last time, when the saved text was changed meanwhile (by another device, for example). Save is the editor's button; use the word this language uses for it.
+        InterfaceText.line("phoneFileEditor.draftOverChangedText", "What is saved has changed since then, and Save replaces it with this text.")
+    }
+
     // MARK: Why the Editor Did Not Open
 
     /// Why a text is not opened: it is larger than the editor takes. Said

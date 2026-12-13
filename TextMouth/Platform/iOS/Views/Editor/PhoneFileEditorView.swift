@@ -32,12 +32,15 @@ struct PhoneFileEditorView: View {
                     noticeArea(notice)
                 }
                 PhoneEditableTextArea(
-                    text: model.document.text,
+                    text: model.openingText,
                     label: PhoneFileEditorWording.textLabel,
-                    box: textBox
+                    box: textBox,
+                    changed: { model.textChanged() }
                 )
                 .accessibilityIdentifier(PhoneFileEditorView.textIdentifier)
             }
+            // The model asks for the text whenever it keeps the unsaved changes (`PhoneFileEditorDrafts`).
+            .onAppear { model.currentText = { [textBox] in textBox.text } }
             .navigationTitle(model.document.title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -85,9 +88,10 @@ struct PhoneFileEditorView: View {
     }
 
     /// Cancel: the model closes the editor, or asks first when the text
-    /// holds changes. With no text view yet there is nothing to lose.
+    /// holds changes. With no text view yet, the text is the one the editor
+    /// opened on, which holds changes when it is a draft's.
     private func cancel() {
-        let text = textBox.text ?? model.document.text
+        let text = textBox.text ?? model.openingText
         Task { await model.cancel(text: text) }
     }
 }
@@ -122,18 +126,44 @@ struct PhoneEditableTextArea: UIViewRepresentable {
     let label: String
     /// Where the screen reads the text from.
     let box: PhoneEditableTextBox
+    /// Told of each change of the text, by typing, braille, dictation, or
+    /// paste, so the screen's model keeps the unsaved changes.
+    let changed: @MainActor () -> Void
 
     func makeUIView(context: Context) -> UITextView {
         let view = PhoneEditorTextView.make(text: text, usingTextKit2: PhoneFileEditorLimits.usesTextKit2)
         view.accessibilityLabel = label
+        view.delegate = context.coordinator
         box.view = view
         return view
     }
 
-    /// Keeps the label current through a change of the interface language;
-    /// the text is the person's from the moment the view is made.
+    /// Keeps the label and the listener current through a redraw; the text
+    /// is the person's from the moment the view is made.
     func updateUIView(_ view: UITextView, context: Context) {
         view.accessibilityLabel = label
+        context.coordinator.changed = changed
+    }
+
+    func makeCoordinator() -> ChangeListener {
+        ChangeListener(changed: changed)
+    }
+
+    /// The text view's delegate, which passes each change on.
+    @MainActor
+    final class ChangeListener: NSObject, UITextViewDelegate {
+        /// Told of each change.
+        var changed: @MainActor () -> Void
+
+        /// A listener that tells `changed`.
+        init(changed: @escaping @MainActor () -> Void) {
+            self.changed = changed
+        }
+
+        /// The text changed under the person's hands.
+        func textViewDidChange(_ textView: UITextView) {
+            changed()
+        }
     }
 }
 
