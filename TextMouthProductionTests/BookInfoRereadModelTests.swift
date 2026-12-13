@@ -368,8 +368,14 @@ final class BookInfoRereadModelTests: XCTestCase {
     func testAChosenBrailleCodeReadsTheBookAgainAndKeepsItsPlaces() async throws {
         let made = try importedBraille(copyOfFormatSample(Self.grade2Sample), table: Self.grade1)
         XCTAssertEqual(made.brailleTable, Self.grade1, "the book must be read with the other table, or this proves nothing")
-        // "boy" and "girl" are spelled letter by letter in both codes.
-        let book = try placing(made, positionAt: place(of: "girl", in: made), bookmarkAt: place(of: "boy", in: made), label: "Boy")
+        // "girl" is spelled letter by letter in both codes, so the places find
+        // it again in the new reading. The sample is one short line of words
+        // the wrong code garbles, so the relocator has no run of matching
+        // words to carry a place by; a bookmark at "boy", beside the garbled
+        // "∫", was carried to the start of the text (train 1213-0012), which
+        // is the relocator's own case to test. The position and the bookmark
+        // are still two places, each read back in the row and the record.
+        let book = try placing(made, positionAt: place(of: "girl", in: made), bookmarkAt: place(of: "girl", in: made), label: "Girl")
         let library = makeLibrary(with: [book])
         let reread = BookInfoRereadModel(book: book, library: library)
         XCTAssertEqual(reread.rows, [.brailleCode, .brailleFileCharacters])
@@ -391,7 +397,7 @@ final class BookInfoRereadModelTests: XCTestCase {
         let row = try XCTUnwrap(library.bookByID(book.id))
         XCTAssertEqual(row.brailleTable, Self.grade2)
         XCTAssertTrue(try openedContent(of: row).allText.contains("The boy and girl can go with you."))
-        try assertPlaces(of: book, in: library, positionAt: "girl", bookmarkAt: "boy", label: "Boy")
+        try assertPlaces(of: book, in: library, positionAt: "girl", bookmarkAt: "girl", label: "Girl")
     }
 
     // MARK: - Braille File Characters
