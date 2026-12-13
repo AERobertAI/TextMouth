@@ -445,6 +445,9 @@ final class LogContentPolicyTests: XCTestCase {
         // The FFmpeg helper's decoder refused packets or frames of a damaged file it converted all the same
         // (FMT50), with how many of each.
         "AUDIO_DECODER_REFUSED",
+        // The copy the iPhone's FFmpeg reads in place of an IMA4 or iLBC CAF file afconvert wrote could not be made
+        // (FMT55, `FFmpegAudioConverter.readableCopy(of:as:)`), with the file's name and an error's domain and code.
+        "AUDIO_READABLE_COPY_FAILED",
         // A C library's call in the iPhone app abandoned past its time (DR34, `InProcessEngine`), after
         // which its engine refuses every call until TextMouth is closed and opened again.
         "IN_PROCESS_CALL_ABANDONED",

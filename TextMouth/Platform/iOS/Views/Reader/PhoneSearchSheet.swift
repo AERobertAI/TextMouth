@@ -2,13 +2,14 @@ import SwiftUI
 import TextMouthSearch
 
 /// The phone's Search in Book sheet: the title, Back to Book, the search
-/// field, what the search found so far, the regular-expression switch, then a
-/// row for each result, in the Mac's words and over the Mac's search
-/// (`BookSearchModel`, `BookSearchEngine`).
+/// field, what the search found so far, the Match Case and regular-expression
+/// switches, then a row for each result, in the Mac's words and over the Mac's
+/// search (`BookSearchModel`, `BookSearchEngine`).
 ///
 /// VoiceOver's order is the title, Back to Book, the field, the status line,
-/// the switch, the "Search results" heading, and the results in the order they
-/// lie in the book. Focus lands in the field a moment after the sheet opens,
+/// Match Case, Use regular expression, the "Search results" heading, and the
+/// results in the order they lie in the book, the Mac's order. Each switch is
+/// one element that reads its name and whether it is on (DR01). Focus lands in the field a moment after the sheet opens,
 /// as it does in every sheet with one field. Each completed search says its
 /// status once with low priority (`PhoneAnnouncer`), so typing is never cut
 /// off; the status line holds the same words for anyone who flicks to it.
@@ -89,10 +90,11 @@ struct PhoneSearchSheet: View {
         }
     }
 
-    // MARK: The field, the status, and the switch
+    // MARK: The field, the status, and the switches
 
-    /// The field, the line that says what the search found, and the switch
-    /// that makes the text a regular expression, in that order.
+    /// The field, the line that says what the search found, the switch that
+    /// makes a match need the text's capital and small letters, and the one
+    /// that makes the text a regular expression, in that order: the Mac's.
     @ViewBuilder
     private var searchControls: some View {
         Section {
@@ -111,6 +113,11 @@ struct PhoneSearchSheet: View {
             // place; each completed search also says it (`PhoneAnnouncer`).
             Text(model.status.text)
                 .phoneSecondaryText()
+            // The Mac's checkbox, as a switch (DR01): off unless turned on,
+            // and each change searches again, as the Mac's does.
+            Toggle(BookSearchWording.matchCaseLabel, isOn: $model.matchCase)
+                .accessibilityHint(BookSearchWording.matchCaseHint)
+                .phonePrimaryText()
             Toggle(BookSearchWording.regexLabel, isOn: $model.useRegex)
                 .accessibilityHint(BookSearchWording.regexHint)
                 .phonePrimaryText()

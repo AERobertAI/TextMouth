@@ -28,7 +28,8 @@ enum PhoneLibraryFocus: Hashable, Sendable {
 /// top of the Folders view, a folder, or any other view, one view over a
 /// `LibraryLocation`.
 ///
-/// VoiceOver's order: the title, the search field, the Continue row, Library
+/// VoiceOver's order: the title, Search Library (the text of every book,
+/// DR01), the search field (titles and authors), the Continue row, Library
 /// view (not in a folder), the folders under "Folders", the books under the
 /// Mac's "Books (743)" and, in a long Title or Author sort, under letters,
 /// the summary, then the bottom bar: Settings (not in a folder), New Folder
@@ -222,6 +223,14 @@ struct PhoneLibraryView: View {
         .navigationTitle(PhoneRowWording.screenTitle(for: rows.location))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // Search Library, in the navigation bar beside the title, on
+            // every Library screen (DR01): the first control after the title,
+            // just before the field that searches titles, so the two
+            // searches are found together. Not in the bottom bar, whose four
+            // buttons are all that fit at the largest text sizes (B41).
+            ToolbarItem(placement: .topBarTrailing) {
+                searchLibraryButton
+            }
             ToolbarItemGroup(placement: .bottomBar) {
                 bottomBar
             }
@@ -343,6 +352,23 @@ struct PhoneLibraryView: View {
             )
             .equatable()
         }
+    }
+
+    // MARK: - Search Library
+
+    /// The button that opens Search Library's screen, a `Label` shown as its
+    /// icon, as the bottom bar's buttons are (B41): VoiceOver, braille, and
+    /// the Large Content Viewer read its title, the Mac's "Search Library".
+    /// The keyboard is put down first, keeping what the field holds.
+    private var searchLibraryButton: some View {
+        Button {
+            searchFieldFocused = false
+            model.path.append(.librarySearch)
+        } label: {
+            Label(PhoneLibrarySearchVocabulary.title, systemImage: "text.magnifyingglass")
+        }
+        .accessibilityLabel(PhoneLibrarySearchVocabulary.title)
+        .accessibilityHint(PhoneLibrarySearchVocabulary.buttonHint)
     }
 
     // MARK: - The Bottom Bar
