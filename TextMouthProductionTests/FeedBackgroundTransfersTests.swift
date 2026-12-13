@@ -29,12 +29,23 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         let request: URLRequest?
         /// The resume data the task was made from, if any.
         let resumeData: Data?
+        /// Whether the task's request may use cellular data: the request's
+        /// own, for a task made for one; otherwise the one given, as the
+        /// request held by an earlier run's task or by resume data says it.
+        let requestAllowsCellular: Bool?
         private let state = OSAllocatedUnfairLock(initialState: State())
 
-        init(identifier: Int, request: URLRequest? = nil, resumeData: Data? = nil, description: String? = nil) {
+        init(
+            identifier: Int,
+            request: URLRequest? = nil,
+            resumeData: Data? = nil,
+            description: String? = nil,
+            allowsCellular: Bool? = false
+        ) {
             transferIdentifier = identifier
             self.request = request
             self.resumeData = resumeData
+            requestAllowsCellular = request.map(\.allowsCellularAccess) ?? allowsCellular
             state.withLock { $0.description = description }
         }
 
@@ -58,6 +69,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
             var left: [FakeTask]
             var made: [FakeTask] = []
             var nextIdentifier = 100
+            var resumeDataAllowingCellular: Set<Data> = []
         }
 
         private let state: OSAllocatedUnfairLock<State>
@@ -68,6 +80,14 @@ final class FeedBackgroundTransfersTests: XCTestCase {
 
         /// The tasks made since the session began, in order.
         var made: [FakeTask] { state.withLock { $0.made } }
+
+        /// The resume data whose request allows cellular data, as resume
+        /// data made while Download on cellular was on holds it; any other
+        /// resume data's request does not.
+        var resumeDataAllowingCellular: Set<Data> {
+            get { state.withLock { $0.resumeDataAllowingCellular } }
+            set { state.withLock { $0.resumeDataAllowingCellular = newValue } }
+        }
 
         func makeTask(for request: URLRequest) -> any FeedTransferTask {
             make(request: request, resumeData: nil)
@@ -83,7 +103,13 @@ final class FeedBackgroundTransfersTests: XCTestCase {
 
         private func make(request: URLRequest?, resumeData: Data?) -> FakeTask {
             state.withLock { state in
-                let task = FakeTask(identifier: state.nextIdentifier, request: request, resumeData: resumeData)
+                let allowsCellular = resumeData.map(state.resumeDataAllowingCellular.contains) ?? false
+                let task = FakeTask(
+                    identifier: state.nextIdentifier,
+                    request: request,
+                    resumeData: resumeData,
+                    allowsCellular: allowsCellular
+                )
                 state.nextIdentifier += 1
                 state.made.append(task)
                 return task
@@ -137,9 +163,16 @@ final class FeedBackgroundTransfersTests: XCTestCase {
     private let feedID = UUID()
 
     /// A world whose session lists `left` as an earlier run's tasks, running
-    /// `aheadLimit` transfers at once at most. `activating` begins it and
-    /// waits until the earlier run's transfers are found.
-    private func makeWorld(left: [FakeTask] = [], aheadLimit: Int = 4, activating: Bool = true) async throws -> World {
+    /// `aheadLimit` transfers at once at most, with Download on cellular read
+    /// from `allowsCellular`, or from the world's notes when none is given.
+    /// `activating` begins it and waits until the earlier run's transfers
+    /// are found.
+    private func makeWorld(
+        left: [FakeTask] = [],
+        aheadLimit: Int = 4,
+        allowsCellular: (@MainActor () -> Bool)? = nil,
+        activating: Bool = true
+    ) async throws -> World {
         let sandbox = try makeSandboxDirectory("FeedBackgroundTransfers")
         let notes = Notes()
         let network = notes.network
@@ -153,7 +186,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
             ),
             arrivedFolder: arrivedFolder,
             resumeFolder: resumeFolder,
-            allowsCellular: { notes.allowsCellular },
+            allowsCellular: allowsCellular ?? { notes.allowsCellular },
             aheadLimit: aheadLimit,
             makeSession: { _ in session }
         ))
@@ -669,6 +702,151 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         XCTAssertEqual(world.session.made.count, 0)
     }
 
+    // MARK: - Download on Cellular
+
+    /// Turning Download on cellular off reaches the transfers under way:
+    /// each the listener asked for, whose request allows cellular data, is
+    /// stopped and started over with a request that does not, the download
+    /// waiting for it waiting on for the new task; the stopped task's end,
+    /// which follows, ends nothing. A transfer nobody asked for never
+    /// allowed cellular data, even with the switch on, and goes on as it was.
+    func testTurningCellularOffStartsOverEachTransferThatMayUseIt() async throws {
+        let world = try await makeWorld()
+        world.notes.allowsCellular = true
+        let awaited = try ticket("1")
+        let ahead = try ticket("2")
+        let rules = try ticket("3", origin: .window)
+        let download = beginDownload(awaited, in: world)
+        await until("the download waits for its task") { world.transfers.awaitedKeys == [awaited.key] }
+        world.transfers.keep([awaited, ahead, rules])
+        let before = world.session.made
+        XCTAssertEqual(before.map(\.requestAllowsCellular), [true, true, false], "the rule's download may use cellular data")
+
+        world.notes.allowsCellular = false
+        world.transfers.cellularChoiceChanged()
+
+        XCTAssertEqual(before.map(\.isCancelled), [true, true, false])
+        let after = Array(world.session.made.dropFirst(before.count))
+        XCTAssertEqual(Set(after.compactMap { FeedTransferName(taskDescription: $0.transferDescription)?.key }), [awaited.key, ahead.key])
+        XCTAssertEqual(Set(after.compactMap(\.request?.url)), [awaited.url, ahead.url])
+        XCTAssertTrue(after.allSatisfy { $0.isResumed && $0.resumeData == nil }, "a transfer did not start over from the beginning")
+        XCTAssertEqual(after.map(\.requestAllowsCellular), [false, false])
+        XCTAssertEqual(world.transfers.runningKeys, [awaited.key, ahead.key, rules.key])
+
+        world.transfers.taskEnded(FeedTransferEnd(
+            taskIdentifier: before[0].transferIdentifier,
+            name: awaited.name,
+            result: .failed(.cancelled, resumeData: nil, endedBySystem: false)
+        ))
+        XCTAssertEqual(world.transfers.awaitedKeys, [awaited.key], "the stopped task's end ended the download")
+        let replacement = try XCTUnwrap(after.first { FeedTransferName(taskDescription: $0.transferDescription) == awaited.name })
+        let arrived = try arrive("1", task: replacement.transferIdentifier, in: world)
+        world.transfers.taskEnded(FeedTransferEnd(taskIdentifier: replacement.transferIdentifier, name: awaited.name, result: .arrived(arrived)))
+        let file = try await download.work.value
+        XCTAssertEqual(file.file, download.destination)
+        world.transfers.keep([])
+    }
+
+    /// Turning Download on cellular on reaches the transfers under way too:
+    /// one the listener asked for, held for Wi-Fi by a request that does not
+    /// allow cellular data, starts over with one that does. One nobody asked
+    /// for waits for Wi-Fi still, as the switch's hint says, and nothing
+    /// starts over while the choice stays as it is.
+    func testTurningCellularOnStartsOverTheListenersTransfersHeldForWiFi() async throws {
+        let world = try await makeWorld()
+        let listeners = try ticket("1")
+        let rules = try ticket("2", origin: .window)
+        world.transfers.keep([listeners, rules])
+        let before = world.session.made
+        XCTAssertEqual(before.map(\.requestAllowsCellular), [false, false])
+
+        world.notes.allowsCellular = true
+        world.transfers.cellularChoiceChanged()
+
+        XCTAssertEqual(before.map(\.isCancelled), [true, false])
+        let after = Array(world.session.made.dropFirst(before.count))
+        XCTAssertEqual(after.map { FeedTransferName(taskDescription: $0.transferDescription) }, [listeners.name])
+        XCTAssertEqual(after.map(\.requestAllowsCellular), [true])
+        XCTAssertEqual(after.map(\.isResumed), [true])
+
+        world.transfers.cellularChoiceChanged()
+        XCTAssertEqual(world.session.made.count, before.count + after.count, "a transfer started over though the choice was unchanged")
+        world.transfers.keep([])
+    }
+
+    /// Resume data holds the request its transfer first sent, cellular
+    /// choice and all, so resume data made while Download on cellular said
+    /// otherwise is not gone on from: its task is cancelled before it
+    /// starts, which lets the system remove the partial file the resume
+    /// data names, the item's resume data goes, and the download starts
+    /// over under the choice in force.
+    func testResumeDataMadeUnderAnotherCellularChoiceIsNotGoneOnFrom() async throws {
+        let world = try await makeWorld()
+        let ticket = try ticket("1")
+        let resumeData = Data("made while cellular data was allowed".utf8)
+        world.session.resumeDataAllowingCellular = [resumeData]
+        let file = FeedDownloadManager.resumeDataFile(for: ticket.key, in: world.resumeFolder)
+        try FileManager.default.createDirectory(at: world.resumeFolder, withIntermediateDirectories: true)
+        try resumeData.write(to: file)
+
+        let download = beginDownload(ticket, in: world, resumingFrom: resumeData)
+        await until("the download waits for its task") { world.transfers.awaitedKeys == [ticket.key] }
+
+        let made = world.session.made
+        XCTAssertEqual(made.count, 2)
+        XCTAssertEqual(made.first?.resumeData, resumeData)
+        XCTAssertEqual(made.first?.isCancelled, true, "the task that would send the old request was not cancelled")
+        XCTAssertEqual(made.first?.isResumed, false, "the task that would send the old request was started")
+        XCTAssertNil(made.last?.resumeData)
+        XCTAssertEqual(made.last?.request?.allowsCellularAccess, false)
+        XCTAssertEqual(made.last?.isResumed, true)
+        XCTAssertEqual(FeedTransferName(taskDescription: made.last?.transferDescription), ticket.name)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "resume data that is not gone on from was kept")
+        await end(download)
+    }
+
+    /// A transfer from before the launch whose request says otherwise than
+    /// Download on cellular says now starts over once the manager asks for
+    /// its item again.
+    func testATransferFromBeforeTheLaunchFollowsTheSwitch() async throws {
+        let before = FakeTask(identifier: 3, description: name("1").taskDescription, allowsCellular: true)
+        let world = try await makeWorld(left: [before], activating: false)
+        let ticket = try ticket("1")
+        let transfers = world.transfers
+        transfers.activate { names in
+            world.notes.adopted += names
+            transfers.keep([ticket])
+        }
+        await until("the earlier run's transfers are found") { transfers.isReady }
+
+        XCTAssertEqual(world.notes.adopted, [ticket.name])
+        XCTAssertTrue(before.isCancelled, "a transfer from before the launch may still use cellular data with Download on cellular off")
+        XCTAssertEqual(world.session.made.map(\.requestAllowsCellular), [false])
+        XCTAssertEqual(world.session.made.map { FeedTransferName(taskDescription: $0.transferDescription) }, [ticket.name])
+        XCTAssertEqual(transfers.runningKeys, [ticket.key])
+        transfers.keep([])
+    }
+
+    /// The switch in Settings reaches the transfers under way as it is
+    /// changed: the transport watches the preference the switch is kept in.
+    func testTheSwitchInSettingsReachesTheTransfersUnderWay() async throws {
+        let preferences = makeSandboxedPreferences("FeedBackgroundTransfersCellular")
+        PhoneDefaults.setDownloadsFeedsOnCellular(true, in: preferences)
+        let world = try await makeWorld(allowsCellular: { PhoneDefaults.downloadsFeedsOnCellular(in: preferences) })
+        world.transfers.watchCellularChoice(in: preferences)
+        let ticket = try ticket("1")
+        world.transfers.keep([ticket])
+        let first = try XCTUnwrap(world.session.made.first)
+        XCTAssertEqual(first.requestAllowsCellular, true)
+
+        PhoneDefaults.setDownloadsFeedsOnCellular(false, in: preferences)
+        await until("the transfer starts over") { world.session.made.count == 2 }
+
+        XCTAssertTrue(first.isCancelled)
+        XCTAssertEqual(world.session.made.last?.requestAllowsCellular, false)
+        world.transfers.keep([])
+    }
+
     // MARK: - Ahead of the Manager
 
     /// The files of the episodes waiting in the manager's queue are started
@@ -713,6 +891,30 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         XCTAssertEqual(world.transfers.runningKeys, [])
         XCTAssertEqual(world.transfers.arrivedKeys, [])
         XCTAssertEqual(FeedTransferArrivals.parked(in: world.arrivedFolder), [])
+    }
+
+    /// A task started ahead from an item's resume data takes over the partial
+    /// file the resume data names. Stopped because the manager no longer
+    /// wants the item, as when the queue no longer leaves room for it, the
+    /// task takes that file with it, so the resume data goes too: a later
+    /// download of the item starts over rather than going on from a file
+    /// that is gone.
+    func testATaskStoppedTakesItsItemsResumeDataWithIt() async throws {
+        let world = try await makeWorld()
+        let ticket = try ticket("1")
+        let resumeData = Data("where it stopped".utf8)
+        let file = FeedDownloadManager.resumeDataFile(for: ticket.key, in: world.resumeFolder)
+        try FileManager.default.createDirectory(at: world.resumeFolder, withIntermediateDirectories: true)
+        try resumeData.write(to: file)
+
+        world.transfers.keep([ticket])
+        let task = try XCTUnwrap(world.session.made.first)
+        XCTAssertEqual(task.resumeData, resumeData, "the task started ahead did not go on from the item's resume data")
+
+        world.transfers.keep([])
+
+        XCTAssertTrue(task.isCancelled)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "the resume data outlived the task that took its partial file")
     }
 
     /// A transfer started ahead that fails is not started again by itself:

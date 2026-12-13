@@ -61,15 +61,19 @@ extension FeedBackgroundTransfers {
         guard FeedEpisodeTransportChoice.app == .backgroundSession else { return nil }
         let network = FeedNetwork.app
         let arrivedFolder = MachineLocalPaths.feedArrivals
-        return FeedBackgroundTransfers(environment: Environment(
+        let preferences = TextMouthRuntime.current.preferences
+        let transfers = FeedBackgroundTransfers(environment: Environment(
             network: network,
             arrivedFolder: arrivedFolder,
             resumeFolder: MachineLocalPaths.feedResumeData,
-            // Settings' Download on cellular, read as each download begins.
-            allowsCellular: { PhoneDefaults.downloadsFeedsOnCellular(in: TextMouthRuntime.current.preferences) },
+            // Settings' Download on cellular, read as each transfer begins,
+            // and watched below, so a change reaches the transfers under way.
+            allowsCellular: { PhoneDefaults.downloadsFeedsOnCellular(in: preferences) },
             makeSession: { events in
                 FeedBackgroundSession(arrivedFolder: arrivedFolder, hostWaits: network.hostWaits, events: events)
             }
         ))
+        transfers.watchCellularChoice(in: preferences)
+        return transfers
     }()
 }

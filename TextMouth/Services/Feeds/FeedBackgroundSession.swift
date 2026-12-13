@@ -204,9 +204,16 @@ protocol FeedTransferTask: AnyObject, Sendable {
     var transferIdentifier: Int { get }
     /// The name the task carries through the system.
     var transferDescription: String? { get set }
+    /// Whether the request the task sends may go over cellular data, as the
+    /// request itself says (`URLRequest.allowsCellularAccess`); nil for a
+    /// task that holds no request. A task made from resume data holds the
+    /// request the resume data was made with, so this says the cellular
+    /// choice in force when its transfer first began.
+    var requestAllowsCellular: Bool? { get }
     /// Starts the task.
     func resume()
-    /// Stops the task; the system forgets what it downloaded.
+    /// Stops the task; the system forgets what it downloaded, the partial
+    /// file of resume data the task was made from included.
     func cancel()
 }
 
@@ -216,6 +223,12 @@ extension URLSessionDownloadTask: FeedTransferTask {
     var transferDescription: String? {
         get { taskDescription }
         set { taskDescription = newValue }
+    }
+
+    /// The request the task sends now, after any redirect, or the one it was
+    /// made with.
+    var requestAllowsCellular: Bool? {
+        (currentRequest ?? originalRequest)?.allowsCellularAccess
     }
 }
 

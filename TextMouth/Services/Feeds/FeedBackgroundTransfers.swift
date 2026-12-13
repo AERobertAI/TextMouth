@@ -37,9 +37,11 @@ import TextMouthParsers
 ///   goes on from its resume data.
 /// - **Networks.** A download the listener asked for uses cellular data only
 ///   when Settings' Download on cellular allows; otherwise the system holds
-///   it until Wi-Fi. One nobody asked for is not handed to the system at all
-///   on a network with data limits, since the system would hold it rather
-///   than refuse it, and the manager's queue behind it with it.
+///   it until Wi-Fi. A change of the switch reaches the transfers under way
+///   too (`followTheCellularChoice()`). One nobody asked for never uses
+///   cellular data, and is not handed to the system at all on a network
+///   with data limits, since the system would hold it rather than refuse
+///   it, and the manager's queue behind it with it.
 ///
 /// Everything here runs on the main actor; the session's delegate, on the
 /// session's own queue, only moves each finished file to safety before it
@@ -55,8 +57,9 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
         var arrivedFolder: URL
         /// This device's folder for resume data, the download manager's own.
         var resumeFolder: URL
-        /// Whether a download may use cellular data now (Settings' Download
-        /// on cellular).
+        /// Whether a download the listener asked for may use cellular data
+        /// now (Settings' Download on cellular), read as each transfer
+        /// begins and whenever the switch changes (`cellularChoiceChanged()`).
         var allowsCellular: @MainActor () -> Bool
         /// How many transfers run at once at most. A guess, not a measured
         /// limit: enough that the queue keeps moving while the app is
@@ -79,6 +82,9 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
         /// Tells this wait from an earlier one for the same item, so the
         /// cancellation of that one, arriving late, never ends this one.
         let id: Int
+        /// The episode's file the download is of, from which a task that
+        /// must start over is made again (`followTheCellularChoice()`).
+        let ticket: FeedTransferTicket
         /// The wait, resumed once.
         let continuation: FeedOnceContinuation<FeedDownloadedFile>
         /// Where the manager wants the file.
@@ -125,6 +131,9 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
     private var earlyEnds: [FeedTransferEnd] = []
     /// How many waits there have been, which numbers each (`Waiter.id`).
     private var waitCount = 0
+    /// Hears Download on cellular change, once `watchCellularChoice(in:)`
+    /// has begun watching it.
+    private var cellularWatch: PreferenceObserver?
 
     /// Transfers working with `environment`, idle until `activate(adopting:)`.
     init(environment: Environment, events: FeedBackgroundEvents = FeedBackgroundEvents()) {
@@ -247,6 +256,7 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
             try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<FeedDownloadedFile, Error>) in
                 waiters[key] = Waiter(
                     id: waitID,
+                    ticket: ticket,
                     continuation: FeedOnceContinuation(continuation),
                     destination: destination,
                     progress: progress
@@ -268,11 +278,24 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
     /// download of the item waiting in its place, is left alone.
     private func cancelAwaited(_ key: FeedTransferKey, wait: Int) {
         guard waiters[key]?.id == wait, let waiter = waiters.removeValue(forKey: key) else { return }
-        running.removeValue(forKey: key)?.task.cancel()
+        stopTask(of: key)
         // The manager still names the item as wanted until its download has
         // ended: no task is started for it ahead meanwhile.
         failedAhead.insert(key)
         waiter.continuation.resume(throwing: FeedTransferFailure(error: .cancelled, resumeData: nil))
+    }
+
+    /// Stops the task under way of `key`'s item, if there is one, so the
+    /// system forgets what it downloaded, and removes the item's resume data
+    /// with it. A task made from resume data takes over the partial file the
+    /// resume data names, and cancelling it removes that file (Apple's DTS
+    /// engineer, developer forums thread 792482), so resume data kept after
+    /// its task stopped would name a file that is gone, and the next
+    /// download of the item, going on from it, would fail.
+    private func stopTask(of key: FeedTransferKey) {
+        guard let stopped = running.removeValue(forKey: key) else { return }
+        stopped.task.cancel()
+        try? FileManager.default.removeItem(at: resumeDataFile(for: key))
     }
 
     /// Starts the task of `ticket`, going on from `resumeData` when given,
@@ -302,18 +325,53 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
         if ticket.isDiscretionary, let path = network.reachability.latestPath(), path.isExpensive || path.isConstrained {
             throw FeedTransferFailure(error: .constrainedNetwork, resumeData: resumeData)
         }
-        let task: any FeedTransferTask
-        if let resumeData {
-            // Resume data carries its first request, cellular choice and all.
-            task = session.makeTask(resumingFrom: resumeData)
-        } else {
-            var request = network.request(for: ticket.url, discretionary: ticket.isDiscretionary)
-            request.allowsCellularAccess = environment.allowsCellular()
-            task = session.makeTask(for: request)
+        launch(ticket, resumingFrom: resumeData, in: session)
+    }
+
+    /// Makes the task of `ticket` in `session`, names it by its item, and
+    /// starts it: from `resumeData` when that was made under the cellular
+    /// choice in force, and from the beginning otherwise.
+    ///
+    /// Resume data holds the request its transfer first sent, and a task made
+    /// from it sends that request again, cellular choice and all. Resume data
+    /// made while Download on cellular said otherwise, or by the app's own
+    /// session before phase F3, whose requests always allow cellular data,
+    /// would not follow the switch; so its task is cancelled before it
+    /// starts, which removes the partial file the resume data names (Apple's
+    /// DTS engineer, developer forums thread 792482), the resume data goes
+    /// with it, and the item starts over.
+    private func launch(_ ticket: FeedTransferTicket, resumingFrom resumeData: Data?, in session: any FeedTransferSession) {
+        let allowsCellular = allowsCellular(for: ticket.name)
+        var task = resumeData.map { session.makeTask(resumingFrom: $0) }
+        if let resumed = task, resumed.requestAllowsCellular != allowsCellular {
+            resumed.cancel()
+            try? FileManager.default.removeItem(at: resumeDataFile(for: ticket.key))
+            task = nil
+            DiagnosticLog.event(.feeds, "FEED_TRANSFER_STARTS_OVER: resume data made under another cellular choice is not used")
         }
-        task.transferDescription = ticket.name.taskDescription
-        running[ticket.key] = Running(task: task, name: ticket.name)
-        task.resume()
+        let started = task ?? session.makeTask(for: request(for: ticket, allowsCellular: allowsCellular))
+        started.transferDescription = ticket.name.taskDescription
+        running[ticket.key] = Running(task: started, name: ticket.name)
+        started.resume()
+    }
+
+    /// The request for `ticket`'s file: the feed network's, using cellular
+    /// data only when `allowsCellular`.
+    private func request(for ticket: FeedTransferTicket, allowsCellular: Bool) -> URLRequest {
+        var request = environment.network.request(for: ticket.url, discretionary: ticket.isDiscretionary)
+        request.allowsCellularAccess = allowsCellular
+        return request
+    }
+
+    /// Whether the transfer of `name`'s item may use cellular data now: one
+    /// the listener asked for when Download on cellular is on; one nobody
+    /// asked for never, as the switch's hint promises. The request of a
+    /// download nobody asked for already stays off expensive networks
+    /// (`FeedNetwork.request(for:discretionary:)`), but iOS counts most
+    /// cellular networks as expensive, not all (Apple's documentation of
+    /// `allowsExpensiveNetworkAccess`).
+    private func allowsCellular(for name: FeedTransferName) -> Bool {
+        !name.isDiscretionary && environment.allowsCellular()
     }
 
     /// Hands the arrived file `file` to the manager at `destination`. Its
@@ -436,15 +494,16 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
 
     /// Brings what runs and what is kept in line with what the manager
     /// wants: every task and arrived file of an item it no longer wants
-    /// goes, and the first of the wanted files not yet under way are
-    /// started, `aheadLimit` at once at most. Nothing is done before the
-    /// earlier run's transfers are found, or while the manager is being
-    /// told of them.
+    /// goes, its resume data with its task (`stopTask(of:)`), and the first
+    /// of the wanted files not yet under way are started, `aheadLimit` at
+    /// once at most. Nothing is done before the earlier run's transfers are
+    /// found, or while the manager is being told of them.
     private func reconcile() {
         guard isReady, !isAdopting else { return }
         for key in Array(running.keys) where !isWanted(key) {
-            running.removeValue(forKey: key)?.task.cancel()
+            stopTask(of: key)
         }
+        followTheCellularChoice()
         for key in Array(arrived.keys) where !isWanted(key) {
             if let file = arrived.removeValue(forKey: key) {
                 FeedTransferArrivals.discard(file)
@@ -461,6 +520,55 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
             try? start(ticket, resumingFrom: try? Data(contentsOf: resumeDataFile(for: key)))
         }
         events.reconsider()
+    }
+
+    // MARK: Download on Cellular
+
+    /// Begins watching Download on cellular in `preferences`, the store the
+    /// environment's `allowsCellular` reads, so that a change of the switch
+    /// reaches the transfers under way as it is made.
+    func watchCellularChoice(in preferences: UserDefaults) {
+        cellularWatch = PreferenceObserver(keys: [PhoneDefaults.downloadsFeedsOnCellularKey], in: preferences) { [weak self] _ in
+            self?.cellularChoiceChanged()
+        }
+    }
+
+    /// Download on cellular changed: every transfer under way whose request
+    /// says otherwise starts over under the new choice.
+    func cellularChoiceChanged() {
+        reconcile()
+    }
+
+    /// Starts over each transfer under way whose request no longer says what
+    /// Download on cellular says (`allowsCellular(for:)`): one started while
+    /// the switch said otherwise, or before this launch, or made from resume
+    /// data under another choice. A task's request is fixed for its life,
+    /// and the session's own `allowsCellularAccess` can only narrow it, so
+    /// the task is stopped, its resume data with it (`stopTask(of:)`), and a
+    /// new one asked for in its place, from the beginning: going on from
+    /// what it had downloaded would send the old request again. Turning the
+    /// switch off keeps every transfer off cellular data from then on, at
+    /// the cost of what each had downloaded; turning it on lets a transfer
+    /// held for Wi-Fi go on over cellular data.
+    ///
+    /// The new task skips `start(_:resumingFrom:)`'s checks, which the
+    /// transfer it replaces passed: it is the same download, and one that
+    /// cannot go on now, as while offline, waits in the session as its task
+    /// did. A download waiting for the item waits on, for the new task.
+    private func followTheCellularChoice() {
+        guard let session else { return }
+        let stale = running.filter { $0.value.task.requestAllowsCellular != allowsCellular(for: $0.value.name) }
+        for key in stale.keys {
+            stopTask(of: key)
+            // Every task under way is of an item the manager wants or awaits
+            // (`reconcile()` stops the others first), so its ticket is known.
+            if let ticket = waiters[key]?.ticket ?? wanted.first(where: { $0.key == key }) {
+                launch(ticket, resumingFrom: nil, in: session)
+            }
+        }
+        if !stale.isEmpty {
+            DiagnosticLog.event(.feeds, "FEED_TRANSFERS_FOLLOW_CELLULAR: \(stale.count) transfer(s) started over under Download on cellular's new choice")
+        }
     }
 
     // MARK: Resume Data

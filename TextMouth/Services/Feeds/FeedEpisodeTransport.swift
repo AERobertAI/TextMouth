@@ -62,6 +62,11 @@ struct FeedTransferName: Codable, Hashable, Sendable {
     var key: FeedTransferKey {
         FeedTransferKey(feedID: feedID, itemID: itemID)
     }
+
+    /// Whether nobody asked for the download: the newest-N rule's, which
+    /// stays off networks with data limits (`FeedNetwork.request(for:discretionary:)`),
+    /// cellular data among them.
+    var isDiscretionary: Bool { origin == .window }
 }
 
 /// One episode's file to bring: its name, and the address it is at.
@@ -74,9 +79,8 @@ struct FeedTransferTicket: Equatable, Sendable {
     /// The item the ticket is for.
     var key: FeedTransferKey { name.key }
 
-    /// Whether nobody asked for the download: the newest-N rule's, which
-    /// stays off networks with data limits (`FeedNetwork.request(for:discretionary:)`).
-    var isDiscretionary: Bool { name.origin == .window }
+    /// Whether nobody asked for the download (`FeedTransferName.isDiscretionary`).
+    var isDiscretionary: Bool { name.isDiscretionary }
 }
 
 // MARK: - Bringing an Episode's File
