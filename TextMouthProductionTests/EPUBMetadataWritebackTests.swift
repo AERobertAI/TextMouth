@@ -351,6 +351,31 @@ final class EPUBMetadataWritebackTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: book.bookFileURL), fileBefore)
     }
 
+    /// A book whose file was only in the cloud when the iPhone's sheet
+    /// opened is not written: the sheet stays with the Mac's sentence, and
+    /// nothing is saved. With the choice off, the same book saves to the
+    /// library.
+    func testTheiPhonesSaveRefusesToWriteAFileOnlyInTheCloud() throws {
+        let book = try makePackagedEPUB()
+        let library = makeLibrary(with: book)
+        let fileBefore = try Data(contentsOf: book.bookFileURL)
+        let edited = try editedMetadata(of: book)
+        let opened = try openedMetadata(of: book)
+
+        let refused = PhoneEPUBDetailsSave.save(edited, openedAs: opened, for: book, in: library, writingToFile: true, isCloudOnly: true)
+
+        XCTAssertEqual(refused, .refused(
+            message: "The book's EPUB file is only in the cloud, so it can't be written until the book is downloaded. "
+                + "Turn off writing to the file, or download the book first."
+        ))
+        XCTAssertEqual(try agreedMetadata(of: book, in: library), SavedMetadata(book))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), fileBefore)
+
+        let saved = PhoneEPUBDetailsSave.save(edited, openedAs: opened, for: book, in: library, writingToFile: false, isCloudOnly: true)
+        XCTAssertEqual(saved, .saved(announcement: "Metadata updated"))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), fileBefore)
+    }
+
     /// The two writers agree on what a saved file reads as: the Mac's, which
     /// rebuilds the package from Foundation's tree, and the iPhone's, which
     /// keeps its bytes.

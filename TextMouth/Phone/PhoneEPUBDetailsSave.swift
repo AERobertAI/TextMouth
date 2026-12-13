@@ -22,9 +22,11 @@ enum PhoneEPUBDetailsSave {
     ///
     /// A save to the library alone says the Mac's "Metadata updated", as the
     /// sheet always has. A save that wrote the file says so, naming the
-    /// file, in the Mac's words. A refusal (the book has left the library,
-    /// or the file could not be written, which leaves the file and the
-    /// library as they were) is in the Mac's words too.
+    /// file, in the Mac's words. A refusal is in the Mac's words too: the
+    /// book has left the library, the file could not be written (which
+    /// leaves the file and the library as they were), or the file was only
+    /// in the cloud when the sheet opened, since writing it would download
+    /// it first while the interface waited (`LibraryBookInfo.writeRefusal`).
     ///
     /// - Parameters:
     ///   - edited: The metadata as typed.
@@ -33,6 +35,8 @@ enum PhoneEPUBDetailsSave {
     ///   - book: The book, as the sheet knows it.
     ///   - library: The library that saves.
     ///   - writingToFile: Whether the choice is on.
+    ///   - isCloudOnly: Whether the book's file was only in the cloud when
+    ///     the sheet opened.
     ///   - writer: Writes the file; tests pass one that fails.
     static func save(
         _ edited: EPUBMetadata,
@@ -40,8 +44,12 @@ enum PhoneEPUBDetailsSave {
         for book: Book,
         in library: LibraryViewModel,
         writingToFile: Bool,
+        isCloudOnly: Bool = false,
         writer: EPUBMetadataWriter = .system
     ) -> Outcome {
+        if let refusal = LibraryBookInfo.writeRefusal(isCloudOnly: isCloudOnly, writesToFile: writingToFile) {
+            return .refused(message: refusal)
+        }
         let save = library.saveEPUBMetadata(edited, openedAs: opened, for: book, writingToFile: writingToFile, writer: writer)
         guard save.outcome.succeeded else {
             return .refused(message: save.message)

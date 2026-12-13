@@ -25,8 +25,8 @@ struct PhoneBookInfoSheet: View {
 
     var body: some View {
         switch info {
-        case .epub(let metadata, _):
-            PhoneEPUBBookInfo(book: book, library: library, metadata: metadata)
+        case .epub(let metadata, let isCloudOnly):
+            PhoneEPUBBookInfo(book: book, library: library, metadata: metadata, isCloudOnly: isCloudOnly)
         case .audio(let metadata, _):
             PhoneAudioBookInfo(book: book, library: library, metadata: metadata)
         case .simple:
@@ -100,10 +100,14 @@ private struct PhoneEPUBBookInfo: View {
     /// Why the last Save saved nothing, shown under the switch so it can be
     /// read again; nil before any refusal.
     @State private var refusal: String?
+    /// Whether the book's file was only in the cloud when the sheet opened,
+    /// which refuses a save into the file, as on the Mac.
+    private let isCloudOnly: Bool
 
-    init(book: Book, library: LibraryViewModel, metadata: EPUBMetadata) {
+    init(book: Book, library: LibraryViewModel, metadata: EPUBMetadata, isCloudOnly: Bool) {
         self.book = book
         self.library = library
+        self.isCloudOnly = isCloudOnly
         _edited = State(initialValue: metadata)
         _opened = State(initialValue: metadata)
     }
@@ -135,10 +139,14 @@ private struct PhoneEPUBBookInfo: View {
     /// library and, with the switch on, into the library's copy of the EPUB
     /// file (`PhoneEPUBDetailsSave`). Once it succeeds the sheet closes and
     /// what was saved is said; a refusal, such as a book no longer in the
-    /// library or a file that could not be written, is said at once and
-    /// shown under the switch, and the sheet stays with what was typed.
+    /// library, a file that could not be written, or a file only in the
+    /// cloud, is said at once and shown under the switch, and the sheet
+    /// stays with what was typed.
     private func save(_ close: @escaping @MainActor () -> Void) {
-        switch PhoneEPUBDetailsSave.save(edited, openedAs: opened, for: book, in: library, writingToFile: writesToFile) {
+        let outcome = PhoneEPUBDetailsSave.save(
+            edited, openedAs: opened, for: book, in: library, writingToFile: writesToFile, isCloudOnly: isCloudOnly
+        )
+        switch outcome {
         case .saved(let announcement):
             close()
             PhoneBookInfoSave.say(announcement)
