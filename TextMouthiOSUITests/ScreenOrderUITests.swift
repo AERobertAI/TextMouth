@@ -67,14 +67,21 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Book content height", "Hide skip buttons from VoiceOver",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
             // The Feeds section (FR53, phases F2 and F3), the Mac's Feeds tab and the iPhone's own Download on cellular:
-            // its switches and its choice row. Its three steppers are left out, as every stepper of this screen is.
-            "Refresh every feed when TextMouth opens", "Only at launch and when I ask",
-            "List and download",
-            "Never delete played downloads", "Download on cellular",
+            // its switches, its choice row, and its three steppers, each in its place (their values are checked below).
+            "Refresh every feed when TextMouth opens", "Refresh feeds every", "Only at launch and when I ask",
+            "List and download", "How many of the newest",
+            "Delete downloads after playing", "Never delete played downloads", "Download on cellular",
             "Confirm before removing a book",
             "Reading Statistics",
             "Version", "Share Logs…",
         ], in: elements)
+        // Each Feeds stepper is one element that says its value, the defaults here (`SteppedAdjustment`): a stepper read
+        // as its words and two buttons, as SwiftUI's own is, would say none.
+        let steppers = [("Refresh feeds every", "1 hour"), ("How many of the newest", "5 items"), ("Delete downloads after playing", "1 day")]
+        for (label, value) in steppers {
+            let stepper = elements.first { $0.label == label }
+            XCTAssertEqual(stepper?.value, value, "\(label) does not say its value: \(Self.describe(elements))")
+        }
     }
 
     /// Settings passes Apple's audit, as it first appears, scrolled to the top.
