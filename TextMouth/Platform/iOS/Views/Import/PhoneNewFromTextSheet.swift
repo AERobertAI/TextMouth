@@ -24,15 +24,16 @@ struct PhoneNewFromTextSheet: View {
     /// The screen's fields.
     @ObservedObject var model: PhoneNewFromTextModel
     /// Called on Add to Library; the owner closes the screen and makes the book.
-    let onAdd: () -> Void
+    let onAdd: @MainActor () -> Void
     /// Called on Cancel; the owner closes the screen.
-    let onCancel: () -> Void
+    let onCancel: @MainActor () -> Void
 
     /// Whether VoiceOver's focus is on the Title field, where it lands.
     @AccessibilityFocusState private var isTitleFocused: Bool
 
     /// The least height of the text area, in points: room for several lines
-    /// at the default text size, and it grows no shorter at a larger one.
+    /// at the default text size. The form scrolls, so a longer text is
+    /// reached inside the area and the rows under it stay in reach.
     private static let textAreaMinHeight: CGFloat = 220
 
     /// The accessibility identifier of the screen's Add to Library button, which VoiceOver never says: the Library
