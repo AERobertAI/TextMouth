@@ -804,6 +804,11 @@ final class CompletionGenerationTests: XCTestCase {
 
         playback.seek(to: 1.95)
         playback.setFileAfterCurrent(second)
+        // The load, the seek and the naming share one turn of the main
+        // thread, so the length cannot be known yet: the file is queued now,
+        // and only the length's arrival can take it off.
+        XCTAssertEqual(player.items().count, 2, "The file was not queued while the length was unknown")
+        XCTAssertEqual(player.actionAtItemEnd, .advance)
 
         XCTAssertTrue(
             eventually { playback.duration > 0 && player.items().count == 1 && player.actionAtItemEnd == .pause },
