@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthParsers
+import UniformTypeIdentifiers
 
 /// What an import of a pronunciation lexicon did to the rules (FMT08).
 struct LexiconImportReport: Equatable {
@@ -58,14 +59,34 @@ struct LexiconFileOutcome: Equatable {
 /// The file side of lexicon import and export, apart from the panels that
 /// choose the file, so a test can run it on a file of its own.
 enum LexiconFileActions {
+    /// The file types of a pronunciation lexicon, for the panel or picker
+    /// that chooses one: its own extension first, then any XML file, as
+    /// lexicons are often saved as .xml.
+    static var fileTypes: [UTType] {
+        [UTType(filenameExtension: "pls"), .xml].compactMap { $0 }
+    }
+
     /// Reads the lexicon at `url` and adds its rules to `service`.
     /// - Returns: What to tell the reader: the rules added, or why the file
     ///   could not be read (the rules are untouched then).
     @MainActor
     static func importLexicon(at url: URL, into service: TextSubstitutionService) -> LexiconFileOutcome {
-        let name = url.lastPathComponent
+        importLexicon(named: url.lastPathComponent, into: service) { try PronunciationLexicon.read(from: url) }
+    }
+
+    /// Adds to `service` the rules of the lexicon that `read` gives, which
+    /// came from the file named `name`: the Mac reads the file where it is,
+    /// and the iPhone hands over the bytes it read off the main thread.
+    /// - Returns: What to tell the reader: the rules added, or why `read`
+    ///   failed (the rules are untouched then).
+    @MainActor
+    static func importLexicon(
+        named name: String,
+        into service: TextSubstitutionService,
+        reading read: () throws -> PronunciationLexicon
+    ) -> LexiconFileOutcome {
         do {
-            let lexicon = try PronunciationLexicon.read(from: url)
+            let lexicon = try read()
             let report = service.importLexicon(lexicon)
             return LexiconFileOutcome(
                 title: PronunciationLexiconWording.importedTitle,
@@ -93,25 +114,60 @@ enum LexiconFileActions {
     /// - Returns: What to tell the reader.
     @MainActor
     static func exportLexicon(from service: TextSubstitutionService, to url: URL) -> LexiconFileOutcome {
+        guard let export = preparedExport(from: service) else { return nothingToExport }
         let name = url.lastPathComponent
-        let export = service.exportedLexicon()
-        guard export.written > 0 else {
-            return LexiconFileOutcome(
-                title: PronunciationLexiconWording.exportFailedTitle,
-                message: PronunciationLexiconWording.nothingToExport
-            )
-        }
         do {
-            try export.lexicon.xmlData().write(to: url, options: .atomic)
+            try export.data.write(to: url, options: .atomic)
         } catch {
-            return LexiconFileOutcome(
-                title: PronunciationLexiconWording.exportFailedTitle,
-                message: PronunciationLexiconWording.exportWriteFailure(fileName: name)
+            return writeFailure(fileName: name)
+        }
+        return export.outcome(fileName: name)
+    }
+
+    /// A lexicon ready to be written: its bytes, and the counts its alert
+    /// gives. The Mac writes the bytes itself; the iPhone hands them to the
+    /// system's file exporter, and words the alert once that has saved them.
+    struct PreparedExport: Equatable {
+        /// The lexicon's XML.
+        let data: Data
+        /// How many rules it holds.
+        let written: Int
+        /// How many rules were left out of it.
+        let leftOut: Int
+
+        /// What to tell the reader once the bytes are in the file named
+        /// `fileName`.
+        func outcome(fileName: String) -> LexiconFileOutcome {
+            LexiconFileOutcome(
+                title: PronunciationLexiconWording.exportedTitle,
+                message: PronunciationLexiconWording.exported(fileName: fileName, written: written, leftOut: leftOut)
             )
         }
-        return LexiconFileOutcome(
-            title: PronunciationLexiconWording.exportedTitle,
-            message: PronunciationLexiconWording.exported(fileName: name, written: export.written, leftOut: export.leftOut)
+    }
+
+    /// `service`'s rules as a lexicon ready to be written, or nil when no
+    /// rule can be written in one (`nothingToExport` says so).
+    @MainActor
+    static func preparedExport(from service: TextSubstitutionService) -> PreparedExport? {
+        let export = service.exportedLexicon()
+        guard export.written > 0 else { return nil }
+        return PreparedExport(data: export.lexicon.xmlData(), written: export.written, leftOut: export.leftOut)
+    }
+
+    /// What Export Rules… tells the reader when no rule can be written.
+    static var nothingToExport: LexiconFileOutcome {
+        LexiconFileOutcome(
+            title: PronunciationLexiconWording.exportFailedTitle,
+            message: PronunciationLexiconWording.nothingToExport
+        )
+    }
+
+    /// What Export Rules… tells the reader when the file named `fileName`
+    /// could not be saved.
+    static func writeFailure(fileName: String) -> LexiconFileOutcome {
+        LexiconFileOutcome(
+            title: PronunciationLexiconWording.exportFailedTitle,
+            message: PronunciationLexiconWording.exportWriteFailure(fileName: fileName)
         )
     }
 }

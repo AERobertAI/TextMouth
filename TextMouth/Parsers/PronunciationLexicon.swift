@@ -93,9 +93,18 @@ package struct PronunciationLexicon: Equatable {
     /// Reads the lexicon file at `url`, checking its size before reading it.
     /// - Throws: `ReadError`, or the error of reading the file.
     package static func read(from url: URL) throws -> PronunciationLexicon {
+        try parse(bytes(of: url))
+    }
+
+    /// The bytes of the lexicon file at `url`, its size checked before it is
+    /// read, so a huge file is refused unread. Apart from `parse`, so the
+    /// iPhone can read a file picked in Files off the main thread and parse
+    /// what it read on it.
+    /// - Throws: `ReadError.tooLarge`, or the error of reading the file.
+    package static func bytes(of url: URL) throws -> Data {
         let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
         guard size <= byteLimit else { throw ReadError.tooLarge }
-        return try parse(Data(contentsOf: url))
+        return try Data(contentsOf: url)
     }
 
     // MARK: - Rules From a Lexicon
