@@ -107,6 +107,7 @@ It is merged without a suite as a Markdown-only merge and recorded in the TODO w
 After each docs merge, run `python3 -I .claude/skills/doc-library/scripts/doclib.py lint --update-baseline`.
 When main's docs changed under a branch, run it with `--rebuild-baseline` instead, which only the orchestrator runs because it can raise a count.
 `Scripts/agents/merge-chain.sh` also runs the issue tracker's check on each merged tree before it commits, as a ratchet by file: it fails only on a problem that is new and in a file the merge changed ([When an issue file stops a merge](#when-an-issue-file-stops-a-merge)).
+It runs the layering check and the error-text check (`make lint-layers`, `make lint-error-text`) on each merged tree too, aborting the merge on `LAYERS_CHECK_FAILED` or `ERROR_TEXT_CHECK_FAILED`.
 It runs the interface-text lint (`scan.py lint --base HEAD`) too, aborting the merge on `L10N_LINT_FAILED`, and on success lowers `Scripts/l10n/scan-baseline.json` into the merge itself ([The scanner's lint](../developer/localization.md#the-scanners-lint)).
 
 ## The end of a campaign

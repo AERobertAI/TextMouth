@@ -46,6 +46,11 @@
 # merged tree has no check (a tree from before the libraries); on
 # LAYERS_CHECK_FAILED the merge is aborted and the chain stops.
 #
+# Then, in the same way, the error-text check (Scripts/test/error-text-lint.py,
+# `make lint-error-text`): a library error type with no text of its own prints
+# as TypeName(rawValue: N) in a failing test. The log gets ERROR_TEXT_CHECK_OK,
+# ERROR_TEXT_CHECK_SKIPPED, or ERROR_TEXT_CHECK_FAILED, which aborts the merge.
+#
 # Then, when the merged tree has the localization scanner (Scripts/l10n/scan.py),
 # its lint runs on the merged tree (scan.py lint --base HEAD), since a branch
 # that adds interface text that is not localized must not reach main. On
@@ -70,6 +75,7 @@ WRAPPER=.claude/skills/agent-bbs/scripts/build-slot-with-bbs.sh
 DOCLIB=.claude/skills/doc-library/scripts/doclib.py
 ISSUELIB=.claude/skills/issue-library/scripts/issuelib.py
 LAYERS_CHECK=Scripts/layers/check_layers.py
+ERROR_TEXT_CHECK=Scripts/test/error-text-lint.py
 L10N_SCAN=Scripts/l10n/scan.py
 L10N_BASELINE=Scripts/l10n/scan-baseline.json
 mkdir -p "$LOG_DIR"
@@ -179,31 +185,42 @@ check_issues() {
   return 1
 }
 
-# check_layers: run the layering check on the merged, uncommitted tree: no
-# Swift file of a lower layer of TextMouth/ may name a declaration of a higher
-# layer, a peer, or the app (make lint-layers runs the same script). It reads the
-# working tree, so it sees the merge as it will be committed. Logs
-# LAYERS_CHECK_OK, LAYERS_CHECK_SKIPPED (no check in the merged tree), or
-# LAYERS_CHECK_FAILED, which aborts the merge and returns 1.
-check_layers() {
-  local log="$1" check_output status
-  if [ ! -f "$LAYERS_CHECK" ]; then
-    echo LAYERS_CHECK_SKIPPED >> "$log"
+# run_ratchet: run one Python ratchet check (script $2) on the merged,
+# uncommitted tree, and log its verdict with the prefix $3: $3_OK, $3_SKIPPED (no
+# script in the merged tree), or $3_FAILED, which aborts the merge and returns 1.
+# The checks read the working tree, so they see the merge as it will be committed.
+run_ratchet() {
+  local log="$1" script="$2" prefix="$3" check_output status
+  if [ ! -f "$script" ]; then
+    echo "${prefix}_SKIPPED" >> "$log"
     return 0
   fi
   # -B: no bytecode next to the check, where a forced git add would pick it up.
-  check_output=$(python3 -I -B "$LAYERS_CHECK" 2>&1)
+  check_output=$(python3 -I -B "$script" 2>&1)
   status=$?
   echo "$check_output" >> "$log"
   if [ "$status" = 0 ]; then
-    echo LAYERS_CHECK_OK >> "$log"
+    echo "${prefix}_OK" >> "$log"
     return 0
   fi
-  echo LAYERS_CHECK_FAILED >> "$log"
-  # Say which names cross a layer; the whole output is in the log.
+  echo "${prefix}_FAILED" >> "$log"
+  # Say what the check found; the whole output is in the log.
   echo "$check_output" | head -20
   git merge --abort
   return 1
+}
+
+# check_layers: the layering check: no Swift file of a lower layer of TextMouth/
+# may name a declaration of a higher layer, a peer, or the app (make lint-layers
+# runs the same script).
+check_layers() {
+  run_ratchet "$1" "$LAYERS_CHECK" LAYERS_CHECK
+}
+
+# check_error_text: the error-text check: no library error type may lack text of
+# its own beyond its baseline (make lint-error-text runs the same script).
+check_error_text() {
+  run_ratchet "$1" "$ERROR_TEXT_CHECK" ERROR_TEXT_CHECK
 }
 
 # lint_l10n: run the unlocalized-text lint on the merged, uncommitted tree, then
@@ -265,6 +282,10 @@ merge_and_test() {
     return 1
   fi
   if ! check_layers "$log"; then
+    summarize "$slug" "$log"
+    return 1
+  fi
+  if ! check_error_text "$log"; then
     summarize "$slug" "$log"
     return 1
   fi
