@@ -236,6 +236,10 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             choice.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
         }
         XCTAssertEqual(choice.value as? String, "1", "The choice did not turn on:\n\(app.debugDescription)")
+        // The choice is the sheet's last row, so the warning comes in under
+        // the bottom of the screen, where a list has made no row yet (train
+        // 1213-0129): the list is moved up until both show.
+        try scrollToTheRun(from: choice, through: warning, in: app)
         XCTAssertTrue(warning.appears(within: Self.patience), "No warning under the choice once it is on:\n\(app.debugDescription)")
 
         app.buttons["Save"].tap()
