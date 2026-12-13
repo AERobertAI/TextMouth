@@ -43,6 +43,8 @@ It is the main area of the screen, about twelve lines by default (see Settings f
   Neither opens a sheet of the reader's.
   Edit Audio… closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
   See [Editing audio](editing-audio.md).
+- Speak Info and Speak Full Info end the menu, for every book, and are also actions of the Book Actions button: swipe up or down on it to one of them, then double tap.
+  Each says the book's summary while the book goes on playing, and opens nothing (see Speak Info on the iPhone in [Letter keys and Speak Info](library-typing-and-speak-info.md)).
 - While a timer runs, the Sleep Timer shows after Skip forward with the time left.
   Double tap it to open the Sleep Timer sheet, or choose one of its actions first:
   - Reset Timer starts it again at its full length and plays the book, and VoiceOver's focus stays on the control;
