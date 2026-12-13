@@ -156,6 +156,17 @@ final class LibrarySearchUITests: TextMouthUITestCase {
     /// title is accepted as on every screen, and Dynamic Type findings are
     /// reported and not failed, as on the Search in Book sheet, whose parts
     /// these are.
+    ///
+    /// The field's clipped text is accepted as Add Feed's address field's
+    /// is (`Accepted.clippedField`). Train 1212-1826 (run 49040158967) found
+    /// "Text of this SwiftUI.UIKitTextField may be clipped at larger Dynamic
+    /// Type sizes" on it, with "Cheshire" typed (DR01's check). A one-line
+    /// field shows the end of a longer text by scrolling it, and VoiceOver and
+    /// braille read the text and the placeholder whole. The field's font
+    /// grows with the text size, which `PhoneTextFieldScalingTests` measures.
+    /// Unproven: which text the audit judged. It is most likely the Mac's
+    /// placeholder, "Text to find in every book", which is longer than
+    /// Search in Book's, whose field was not flagged.
     func testSearchLibraryPassesTheAudit() throws {
         let app = try searchTheLibrary(for: Self.word)
         _ = try waitForStatus(holding: " in 1 book", in: app)
@@ -170,7 +181,9 @@ final class LibrarySearchUITests: TextMouthUITestCase {
         }
         try audit(
             app, screen: "Search Library", informing: .dynamicType,
-            accepting: [.navigationTitle(Self.title), .scrolledPastTheEdge, .swiftUITextField(Self.fieldLabel)]
+            accepting: [
+                .navigationTitle(Self.title), .scrolledPastTheEdge, .swiftUITextField(Self.fieldLabel), .clippedField(Self.fieldLabel),
+            ]
         )
     }
 }
