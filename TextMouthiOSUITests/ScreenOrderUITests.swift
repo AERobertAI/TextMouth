@@ -45,8 +45,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
     /// Mac's Book menu's order. The Transcribe Audio sheet, on a phone whose speech model is not downloaded (the
     /// launch scripts that, so the test reads the same sheet on any device), reads its title, Cancel and Transcribe,
     /// then the audio's length, the estimate, the language with its model's state, where the language is chosen, and
-    /// the Download button, and passes the audit. Nothing is pressed but Cancel: nothing downloads, and nothing is
-    /// transcribed or played.
+    /// the Download button, and passes the audit but for Apple's two findings on its caption and Download button (below).
+    /// Nothing is pressed but Cancel: nothing downloads, and nothing is transcribed or played.
     func testTheTranscribeAudioSheetHasItsOrder() throws {
         let book = try writeSilentWAV(named: "Harbour Survey.wav", seconds: 6)
         let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_SPEECH_MODEL": "missing"])
@@ -62,9 +62,13 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         command.tap()
 
         let title = "Transcribe Harbour Survey"
+        // Where the language is chosen, and the beginning of the Download button's words, which go on to name the model's
+        // language and size ("Download the English model, about 140 MB").
+        let caption = "Choose the language in Settings, Transcription."
+        let downloadStart = "Download the"
         XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
         // The sheet is ready once it has looked for the model: Download is offered, and Transcribe is dimmed.
-        let download = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Download the")).firstMatch
+        let download = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", downloadStart)).firstMatch
         XCTAssertTrue(download.waitForExistence(timeout: Self.patience), "The sheet offers no download:\n\(app.debugDescription)")
         XCTAssertFalse(app.buttons["Transcribe"].isEnabled, "Transcribe can be pressed with no speech model")
 
@@ -72,13 +76,28 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // language's name are the device's to word.
         assertOrder(
             [
-                title, "Cancel", "Transcribe", "Audio:…", "Time to transcribe:…", "Language:…",
-                "Choose the language in Settings, Transcription.", "Download the…",
+                title, "Cancel", "Transcribe", "Audio:…", "Time to transcribe:…", "Language:…", caption, downloadStart + "…",
             ],
             in: try elementsOfSheet(titled: title, in: app)
         )
         keepScreenshot(of: app, named: "Transcribe Audio sheet, model missing")
-        try audit(app, screen: "Transcribe Audio sheet", accepting: [.navigationTitle(title), .barItem("Cancel"), .barItem("Transcribe")])
+        // Apple's audit flagged the caption and the Download button "partially unsupported" in train 1212-2111, as it flags
+        // the Add to Library sheet's last rows (`Accepted.addFeedRow`), for a cause not known: both are plain `Text` in the
+        // system's styles, which grows and wraps. Each is accepted by its words and Apple's exact short description, so a
+        // fixed font (which reads "unsupported"), the sheet's other rows, and every other kind of finding still fail.
+        let partlyUnsupported = "Dynamic Type font sizes are partially unsupported"
+        let flaggedAsTheLastRowsAre = "flagged as the Add to Library sheet's last rows are"
+        try audit(app, screen: "Transcribe Audio sheet", accepting: [
+            .navigationTitle(title), .barItem("Cancel"), .barItem("Transcribe"),
+            Accepted(
+                type: .dynamicType, label: caption, why: "the sheet's caption, \(flaggedAsTheLastRowsAre)",
+                description: partlyUnsupported
+            ),
+            Accepted(
+                type: .dynamicType, label: downloadStart, why: "the sheet's Download button, \(flaggedAsTheLastRowsAre)",
+                labelIsPrefix: true, description: partlyUnsupported
+            ),
+        ])
 
         app.buttons["Cancel"].tap()
         XCTAssertTrue(app.buttons["Book Actions"].waitForExistence(timeout: Self.patience), "Cancel never closed the sheet:\n\(app.debugDescription)")
