@@ -345,6 +345,51 @@ final class PhoneSyncSettingsTests: XCTestCase {
         XCTAssertEqual(SyncWording.keptState, "Kept on all devices")
     }
 
+    // MARK: - The Reading List's Keep Switch (FU08)
+
+    /// The switch shows only while sync is on (R1: nothing is added before a folder is chosen).
+    func testTheKeepSwitchShowsOnlyWhileSyncIsOn() {
+        XCTAssertFalse(PhoneKeepReadingListBooks.isShown(syncIsOn: false))
+        XCTAssertTrue(PhoneKeepReadingListBooks.isShown(syncIsOn: true))
+    }
+
+    /// Its words name the reading list and the iPhone, since it stands in Settings, not above the list; the Mac's stay as they
+    /// were, and name no iPhone.
+    func testTheKeepSwitchNamesTheListAndTheIPhone() {
+        XCTAssertEqual(ReadingListWording.keepBooksLabel(isPhone: true), "Keep the reading list's books on this iPhone")
+        XCTAssertEqual(
+            ReadingListWording.keepBooksHint(isPhone: true),
+            "Keeps the reading list's books downloaded on this iPhone; each device chooses for itself. Turning it off removes no download."
+        )
+        XCTAssertEqual(ReadingListWording.keepBooksLabel(isPhone: false), ReadingListWording.keepBooksLabel)
+        XCTAssertEqual(ReadingListWording.keepBooksHint(isPhone: false), ReadingListWording.keepBooksHint)
+        XCTAssertFalse(ReadingListWording.keepBooksLabel(isPhone: true).contains("Mac"))
+        XCTAssertFalse(ReadingListWording.keepBooksHint(isPhone: true).contains("Mac"))
+        XCTAssertFalse(ReadingListWording.keepBooksLabel(isPhone: false).contains("iPhone"))
+    }
+
+    /// The switch reads and sets the device's own choice, on until it is turned off: off, a book on the list is no longer
+    /// kept for the list; on again, it is. The books kept are the test's own, in memory, and the library's commands are over
+    /// them, so nothing is saved, downloaded, or read from the user's library.
+    func testTheKeepSwitchSetsTheDevicesOwnChoice() {
+        let listed = PhoneLibraryFixture.book("Dune")
+        let model = PhoneLibraryFixture.model(books: [listed])
+        let kept = KeptBooks(file: nil)
+        model.cloudCommands = LibraryCloudCommands(states: BookCloudStates(), kept: kept)
+        kept.setReadingListBooks([listed.id])
+
+        XCTAssertTrue(PhoneKeepReadingListBooks.isOn(in: model), "the choice does not start on")
+        XCTAssertTrue(kept.isKeptForReadingList(listed.id))
+
+        PhoneKeepReadingListBooks.set(false, in: model)
+        XCTAssertFalse(PhoneKeepReadingListBooks.isOn(in: model))
+        XCTAssertFalse(kept.isKeptForReadingList(listed.id))
+
+        PhoneKeepReadingListBooks.set(true, in: model)
+        XCTAssertTrue(PhoneKeepReadingListBooks.isOn(in: model))
+        XCTAssertTrue(kept.isKeptForReadingList(listed.id))
+    }
+
     // MARK: - The Section in Settings
 
     /// The Sync section comes after About, with its own heading.
