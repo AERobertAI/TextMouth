@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthExport
 @testable import TextMouthParsers
 
 /// Writing Book Info's details into an EPUB file with the writer that keeps
@@ -9,12 +10,32 @@ import ZIPFoundation
 /// document keeps its bytes and its place, the package document changes only
 /// in the values typed, and a write that fails leaves the file as it was.
 /// The iPhone's unit bundle shares this file, since this is the writer the
-/// iPhone uses.
+/// iPhone uses. What the two writers share, the ZIP step, is tried with each
+/// writer the platform has (`writers`).
 final class EPUBMetadataKeptBytesTests: XCTestCase {
     /// The Alice fixture's package document, by its path in the archive.
     private static let alicePackagePath = "OEBPS/content.opf"
 
+    /// The writers this platform has: the one that keeps the package's
+    /// bytes, and on the Mac the one that rebuilds it from Foundation's tree.
+    private static var writers: [EPUBPackageWriter] {
+#if os(macOS)
+        [.keepingBytes, .rebuildingTree]
+#else
+        [.keepingBytes]
+#endif
+    }
+
     // MARK: - Helpers
+
+    /// The container of an EPUB made here, whose package document is
+    /// `OPS/package.opf`.
+    private static let container = """
+        <?xml version="1.0"?>
+        <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
+          <rootfiles><rootfile full-path="OPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles>
+        </container>
+        """
 
     /// One entry of a ZIP archive: where it is, how it is stored, and what
     /// it holds.
@@ -56,21 +77,16 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
 
     /// An EPUB, alone in a folder of its own, whose package document is
     /// `package`: `mimetype` first and stored, then the container, the
-    /// package document, and one chapter, each deflated.
-    private func makeEPUB(package: String) throws -> URL {
+    /// package document (deflated, or stored when `packageMethod` says so),
+    /// and one chapter, each deflated.
+    private func makeEPUB(package: String, packageMethod: CompressionMethod = .deflate) throws -> URL {
         let url = try makeFolder().appendingPathComponent("book.epub")
         let archive = try Archive(url: url, accessMode: .create)
-        let container = """
-            <?xml version="1.0"?>
-            <container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">
-              <rootfiles><rootfile full-path="OPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles>
-            </container>
-            """
         let chapter = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1>One</h1><p>The kiln was lit at dawn.</p></body></html>"
         let entries: [(path: String, text: String, method: CompressionMethod)] = [
             ("mimetype", "application/epub+zip", .none),
-            ("META-INF/container.xml", container, .deflate),
-            ("OPS/package.opf", package, .deflate),
+            ("META-INF/container.xml", Self.container, .deflate),
+            ("OPS/package.opf", package, packageMethod),
             ("OPS/nav.xhtml", chapter, .deflate),
         ]
         for entry in entries {
@@ -164,6 +180,73 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         XCTAssertEqual(hash, try ContentChecksum.md5Hash(of: file))
     }
 
+    /// Each writer leaves `mimetype` first and stored and every entry but
+    /// the package document with its bytes, its checksum, its compressed
+    /// size, and its place, and writes the package document last, deflated
+    /// when the book's maker deflated it and stored when they stored it. (It
+    /// was always stored before FR90.)
+    func testEachWriterKeepsTheOtherEntriesAndHowThePackageWasStored() throws {
+        for writer in Self.writers {
+            for method in [CompressionMethod.deflate, .none] {
+                let file = try makeEPUB(package: EPUBPackageEditorTests.epub3, packageMethod: method)
+                let before = try members(of: file)
+                var metadata = try EPUBParser.readMetadata(url: file)
+                metadata.title = "Kartritarna i Lund"
+                metadata.publisher = "Kvarn & Co"
+
+                _ = try EPUBParser.writeMetadata(metadata, to: file, packageWriter: writer)
+
+                let what = "\(writer), package \(method == .deflate ? "deflated" : "stored")"
+                let after = try members(of: file)
+                XCTAssertEqual(after.map(\.path), ["mimetype", "META-INF/container.xml", "OPS/nav.xhtml", "OPS/package.opf"], what)
+                XCTAssertEqual(after.first?.isCompressed, false, "mimetype must stay stored: \(what)")
+                XCTAssertEqual(Array(after.prefix(3)), before.filter { $0.path != "OPS/package.opf" }, what)
+                XCTAssertEqual(after.last?.isCompressed, method == .deflate, what)
+                let read = try EPUBParser.readMetadata(url: file)
+                XCTAssertEqual([read.title, read.author, read.publisher], ["Kartritarna i Lund", "Oskar Lindqvist", "Kvarn & Co"], what)
+            }
+        }
+    }
+
+    /// Saving into a large EPUB, 48 MB made here, keeps every other entry and
+    /// reads back, and says how long the save took: it runs on the main
+    /// thread on both apps, so the time is how long the sheet stands still.
+    /// The time is printed for the run's log (`FR90-SAVE-TIMING`), never
+    /// compared: a runner's speed is not the app's.
+    func testSavingIntoALargeEPUBKeepsItAndSaysHowLongItTook() throws {
+        let megabyte = 1 << 20
+        let chunks = 6
+        let chunk = Data(count: 8 * megabyte)
+        var entries = [
+            TestZIPEntry("mimetype", Data("application/epub+zip".utf8)),
+            TestZIPEntry("META-INF/container.xml", Data(Self.container.utf8)),
+            TestZIPEntry("OPS/package.opf", Data(EPUBPackageEditorTests.epub3.utf8)),
+        ]
+        entries += (1...chunks).map { TestZIPEntry("OPS/audio/part-\($0).bin", chunk) }
+        let file = try makeTemporaryZip(prefix: "KeptBytesLarge", orderedEntries: entries)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        // Each entry by its path, its checksum, and its size, without
+        // holding 48 MB twice.
+        func summary(of url: URL) throws -> [String] {
+            try Archive(url: url, accessMode: .read).map { "\($0.path) \($0.checksum) \($0.uncompressedSize)" }
+        }
+        let before = try summary(of: file)
+        var metadata = try EPUBParser.readMetadata(url: file)
+        metadata.title = "Kartritarna i Lund"
+
+        let clock = ContinuousClock()
+        let took = try clock.measure {
+            _ = try EPUBParser.writeMetadata(metadata, to: file, packageWriter: .keepingBytes)
+        }
+
+        let seconds = Double(took.components.seconds) + Double(took.components.attoseconds) / 1e18
+        print("FR90-SAVE-TIMING | \(chunks * 8) MB | \(String(format: "%.3f", seconds)) s")
+        let after = try summary(of: file)
+        XCTAssertEqual(after.first, before.first)
+        XCTAssertEqual(Set(after.dropLast()), Set(before.filter { !$0.hasPrefix("OPS/package.opf ") }))
+        XCTAssertEqual(try EPUBParser.readMetadata(url: file).title, "Kartritarna i Lund")
+    }
+
     // MARK: - A Write That Fails
 
     /// A write refused at its last step, the replacement, leaves the file
@@ -201,85 +284,78 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
     }
 
     /// A crafted EPUB that records one of its files as 2^63 bytes or more is
-    /// refused before the archive is rewritten, by either writer, and the
+    /// refused before the archive is rewritten, by each writer, and the
     /// file stays as it was: ZIPFoundation 0.9.20 trapped copying such an
-    /// entry (B65), which ended the app.
+    /// entry (B65), which ended the app. The sizes are B65's own case, a
+    /// compressed size of 2^63 (b61check's B10), with one just under it and
+    /// the largest a ZIP can record.
     func testAnEntryRecordingASizeNear2To63IsRefusedNeverCopied() throws {
         try TestMachine.skipUnlessGitHubRunner("ZIPFoundation's copy of such an entry would trap the host")
         let metadata = EPUBMetadata(
             title: "Kiln", author: "Dagny Holt", publisher: "", publicationDate: "",
             isbn: "", language: "", identifier: "", epubVersion: ""
         )
-        let container = "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles>"
-            + "<rootfile full-path=\"OPS/package.opf\"/></rootfiles></container>"
-        for recorded: UInt64 in [UInt64(Int64.max) - 1_000, 1 << 63, .max] {
-            let file = try makeTemporaryZip(
-                prefix: "KeptBytes",
-                orderedEntries: [
-                    TestZIPEntry("mimetype", Data("application/epub+zip".utf8)),
-                    TestZIPEntry("META-INF/container.xml", Data(container.utf8)),
-                    TestZIPEntry("OPS/package.opf", Data(EPUBPackageEditorTests.epub3.utf8)),
-                    TestZIPEntry("OPS/huge.bin", Data(count: 10)),
-                ],
-                compressionMethod: .deflate
-            )
-            addTeardownBlock { try? FileManager.default.removeItem(at: file) }
-            try setRecordedZIP64Sizes([:], compressed: ["OPS/huge.bin": recorded], in: file)
-            let bytesBefore = try Data(contentsOf: file)
+        for writer in Self.writers {
+            for recorded: UInt64 in [UInt64(Int64.max) - 1_000, 1 << 63, .max] {
+                let what = "\(writer), \(recorded)"
+                let file = try makeTemporaryZip(
+                    prefix: "KeptBytes",
+                    orderedEntries: [
+                        TestZIPEntry("mimetype", Data("application/epub+zip".utf8)),
+                        TestZIPEntry("META-INF/container.xml", Data(Self.container.utf8)),
+                        TestZIPEntry("OPS/package.opf", Data(EPUBPackageEditorTests.epub3.utf8)),
+                        TestZIPEntry("OPS/huge.bin", Data(count: 10)),
+                    ],
+                    compressionMethod: .deflate
+                )
+                addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+                try setRecordedZIP64Sizes([:], compressed: ["OPS/huge.bin": recorded], in: file)
+                let bytesBefore = try Data(contentsOf: file)
 
-            XCTAssertThrowsError(try EPUBParser.writeMetadata(metadata, to: file, packageWriter: .keepingBytes), "\(recorded)") { error in
-                guard case EPUBParserError.damagedFile(let member, _) = error else {
-                    return XCTFail("Expected a damaged file for \(recorded), got \(error)")
+                XCTAssertThrowsError(try EPUBParser.writeMetadata(metadata, to: file, packageWriter: writer), what) { error in
+                    guard case EPUBParserError.damagedFile(let member, _) = error else {
+                        return XCTFail("Expected a damaged file for \(what), got \(error)")
+                    }
+                    XCTAssertEqual(member, "OPS/huge.bin")
                 }
-                XCTAssertEqual(member, "OPS/huge.bin")
+                XCTAssertEqual(try Data(contentsOf: file), bytesBefore, what)
             }
-            XCTAssertEqual(try Data(contentsOf: file), bytesBefore, "\(recorded)")
         }
     }
 
-    // MARK: - Foundation's Reading (the Mac)
+    // MARK: - EPUB's Validator (the Mac)
 
 #if os(macOS)
-    /// Every node Foundation's `XMLDocument` reads from `data`, in document
-    /// order, as one line each: an element by its name and attributes, any
-    /// other node by its kind and text.
-    private func nodes(of data: Data) throws -> [String] {
-        let document = try Foundation.XMLDocument(data: data, options: [.nodeLoadExternalEntitiesNever, .nodePreserveWhitespace])
-        var lines: [String] = []
-        // The nodes still to visit, last first, so they come off in order.
-        var stack: [Foundation.XMLNode] = (document.children ?? []).reversed()
-        while let node = stack.popLast() {
-            if let element = node as? Foundation.XMLElement {
-                let attributes = (element.attributes ?? []).map { "\($0.name ?? "")=\($0.stringValue ?? "")" }
-                lines.append("<\(element.name ?? "") \(attributes.joined(separator: " "))>")
-                stack += (element.children ?? []).reversed()
-            } else {
-                lines.append("\(node.kind.rawValue): \(node.stringValue ?? "")")
-            }
-        }
-        return lines
-    }
+    /// A book TextMouth exported, which EPUB's validator accepts, still
+    /// opens in TextMouth and still passes the validator after each writer
+    /// has saved a title, an author, a publisher, and a date into it, with
+    /// `&`, `<`, quotes, and a character outside the Basic Multilingual
+    /// Plane among them. Where `epubcheck` is not installed, the book is
+    /// still opened and read.
+    func testASavedExportStillOpensAndPassesEPUBCheck() throws {
+        for writer in Self.writers {
+            let folder = try makeFolder()
+            let file = try EPUBRoundTrip.export(
+                "# One\n\nThe kiln was lit at dawn.", title: "Harbour Notes", in: folder, writer: EPUBExportWriterTests.writer()
+            )
+            var metadata = try EPUBParser.readMetadata(url: file)
+            metadata.title = "Harbour & \"Kiln\" <Notes> \u{1F3FA}"
+            metadata.author = "Dagny Holt"
+            metadata.publisher = "Fen & Co"
+            metadata.publicationDate = "2021-03-04"
 
-    /// Foundation's own tree reads the edited package as the original, node
-    /// for node (elements, attributes, comments, processing instructions,
-    /// and white space), except the four values typed.
-    func testFoundationReadsTheEditedPackageAsTheOriginalButForTheValuesTyped() throws {
-        let original = Data(EPUBPackageEditorTests.epub2.utf8)
-        var typed = try EPUBParser.parseMetadata(EPUBPackageEditorTests.epub2, file: "content.opf")
-        typed.title = "Salt & \"Iron\" <Revised>"
-        typed.author = "T. Brandt"
-        typed.publisher = "Fenwick & Sons"
-        typed.publicationDate = "2001"
+            _ = try EPUBParser.writeMetadata(metadata, to: file, packageWriter: writer)
 
-        let result = try EPUBPackageEditor.edited(original, file: "content.opf", taking: typed)
-
-        let before = try nodes(of: original)
-        let after = try nodes(of: result)
-        XCTAssertEqual(after.count, before.count)
-        let changed = zip(before, after).filter { $0 != $1 }.map(\.1)
-        XCTAssertEqual(changed.count, 4, "\(changed)")
-        for value in [typed.title, typed.author, typed.publisher, typed.publicationDate] {
-            XCTAssertTrue(changed.contains { $0.hasSuffix(": \(value)") }, "\(value) is not among \(changed)")
+            let read = try EPUBParser.readMetadata(url: file)
+            XCTAssertEqual(
+                [read.title, read.author, read.publisher, read.publicationDate],
+                [metadata.title, metadata.author, metadata.publisher, metadata.publicationDate],
+                "\(writer)"
+            )
+            let content = try EPUBParser.parse(url: file)
+            XCTAssertTrue(content.chapters.contains { $0.text.contains("The kiln was lit at dawn.") }, "\(writer): the saved book lost its text")
+            let verdict = EPUBCheck.run(on: file, in: folder)
+            XCTAssertTrue(verdict.isAcceptable, "\(writer): epubcheck: \(verdict.summary)")
         }
     }
 #endif
