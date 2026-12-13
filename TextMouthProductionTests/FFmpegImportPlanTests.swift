@@ -246,11 +246,17 @@ final class FFmpegImportPlanTests: XCTestCase {
         XCTAssertEqual(FFmpegImportWording.kindName(of: URL(fileURLWithPath: "/a/Talk"), container: .matroska), "Matroska")
         XCTAssertEqual(FFmpegImportWording.kindName(of: URL(fileURLWithPath: "/a/Talk.xyz"), container: nil), "XYZ")
         XCTAssertEqual(FFmpegImportWording.kindName(of: URL(fileURLWithPath: "/a/Talk"), container: nil), "this format")
-        let containers = FFmpegContainer.allCases.map { "\($0.rawValue): \(FFmpegImportWording.kindName(of: $0))" }
+        // The containers only FFmpeg reads; those of the audio the Mac hands to afconvert (FMT55) are named in
+        // AppleConvertedContainerTests.
+        let containers = FFmpegContainer.allCases.filter { !$0.isAppleConverted }
+            .map { "\($0.rawValue): \(FFmpegImportWording.kindName(of: $0))" }
         XCTAssertEqual(containers, [
             "asf: Windows Media", "matroska: Matroska", "flv: Flash video", "avi: AVI video", "realMedia: RealMedia",
             "musepack7: Musepack", "musepack8: Musepack", "oggSpeex: Speex", "ogg: Ogg",
         ])
+        // A file of one of those is named by its container, since its extension is none of FFmpeg's own.
+        XCTAssertEqual(FFmpegImportWording.kindName(of: URL(fileURLWithPath: "/a/Talk.caf"), container: .caf), "CAF")
+        XCTAssertEqual(FFmpegImportWording.kindName(of: URL(fileURLWithPath: "/a/Talk.mp3"), container: .mpegAudio), "MPEG audio")
     }
 
     /// The notice of the tracks a book of several left out (review9 finding
