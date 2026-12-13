@@ -313,6 +313,16 @@ package enum EPUBParser {
 #endif
         }
 
+        // Rewriting the archive copies every other entry by the size the
+        // archive records for it, and ZIPFoundation 0.9.20 traps on a
+        // recorded size near 2^63 or more (B65), which only a crafted file
+        // has: such a book is refused before anything is copied.
+        if let oversized = archive.first(where: recordsSizeTooLargeToCopy) {
+            throw EPUBParserError.damagedFile(
+                file: oversized.path, reason: "the size the archive records for it is too large to copy" // l10n: no (a parser's damage reason)
+            )
+        }
+
         // We need to create a new archive with the updated OPF
         let tempURL = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".epub")
         defer { try? FileManager.default.removeItem(at: tempURL) }
@@ -374,6 +384,16 @@ package enum EPUBParser {
         }
         try replace(url, tempURL)
         return newHash
+    }
+
+    /// Whether the archive records a size for `entry` that ZIPFoundation
+    /// 0.9.20's `Archive.remove` cannot copy: it adds the entry's headers,
+    /// at most a few hundred kilobytes, to the size and turns the sum into
+    /// an `Int64` behind a guard that never refuses (B65), so a size within
+    /// a mebibyte of 2^63, or past it, would trap.
+    private static func recordsSizeTooLargeToCopy(_ entry: Entry) -> Bool {
+        let most = UInt64(Int64.max) - (1 << 20)
+        return entry.compressedSize > most || entry.uncompressedSize > most
     }
 
 #if os(macOS)

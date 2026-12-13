@@ -200,6 +200,43 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: file.deletingLastPathComponent()), ["book.epub"])
     }
 
+    /// A crafted EPUB that records one of its files as 2^63 bytes or more is
+    /// refused before the archive is rewritten, by either writer, and the
+    /// file stays as it was: ZIPFoundation 0.9.20 trapped copying such an
+    /// entry (B65), which ended the app.
+    func testAnEntryRecordingASizeNear2To63IsRefusedNeverCopied() throws {
+        try TestMachine.skipUnlessGitHubRunner("ZIPFoundation's copy of such an entry would trap the host")
+        let metadata = EPUBMetadata(
+            title: "Kiln", author: "Dagny Holt", publisher: "", publicationDate: "",
+            isbn: "", language: "", identifier: "", epubVersion: ""
+        )
+        let container = "<container xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\"><rootfiles>"
+            + "<rootfile full-path=\"OPS/package.opf\"/></rootfiles></container>"
+        for recorded: UInt64 in [UInt64(Int64.max) - 1_000, 1 << 63, .max] {
+            let file = try makeTemporaryZip(
+                prefix: "KeptBytes",
+                orderedEntries: [
+                    TestZIPEntry("mimetype", Data("application/epub+zip".utf8)),
+                    TestZIPEntry("META-INF/container.xml", Data(container.utf8)),
+                    TestZIPEntry("OPS/package.opf", Data(EPUBPackageEditorTests.epub3.utf8)),
+                    TestZIPEntry("OPS/huge.bin", Data(count: 10)),
+                ],
+                compressionMethod: .deflate
+            )
+            addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+            try setRecordedZIP64Sizes([:], compressed: ["OPS/huge.bin": recorded], in: file)
+            let bytesBefore = try Data(contentsOf: file)
+
+            XCTAssertThrowsError(try EPUBParser.writeMetadata(metadata, to: file, packageWriter: .keepingBytes), "\(recorded)") { error in
+                guard case EPUBParserError.damagedFile(let member, _) = error else {
+                    return XCTFail("Expected a damaged file for \(recorded), got \(error)")
+                }
+                XCTAssertEqual(member, "OPS/huge.bin")
+            }
+            XCTAssertEqual(try Data(contentsOf: file), bytesBefore, "\(recorded)")
+        }
+    }
+
     // MARK: - Foundation's Reading (the Mac)
 
 #if os(macOS)
