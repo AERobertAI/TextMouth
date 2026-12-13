@@ -85,11 +85,13 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
         sampler.start()
         let began = ProcessInfo.processInfo.systemUptime
         autoreleasepool {
-            let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+            // In a window of the test host's scene, as the editor's is; in a plain view when the host has no scene.
+            let window = Self.makeWindow()
+            let host: UIView = window ?? UIView(frame: Self.screen)
             let view = PhoneEditorTextView.make(text: text, usingTextKit2: usingTextKit2)
-            view.frame = window.bounds
-            window.addSubview(view)
-            window.isHidden = false
+            view.frame = host.bounds
+            host.addSubview(view)
+            window?.isHidden = false
             view.layoutIfNeeded()
             // The end of the text, as a person reaches it: every line before it is placed or estimated on the way.
             let length = (text as NSString).length
@@ -97,10 +99,22 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             view.layoutIfNeeded()
             // Save reads the whole text back from the view.
             XCTAssertEqual(view.text.utf8.count, text.utf8.count, "the text view gave back another text")
-            window.isHidden = true
+            window?.isHidden = true
         }
         let seconds = ProcessInfo.processInfo.systemUptime - began
         return Measurement(peak: sampler.stop(), seconds: seconds)
+    }
+
+    /// The size of a phone's screen, in points, which the text view is given.
+    private static let screen = CGRect(x: 0, y: 0, width: 390, height: 844)
+
+    /// A window the size of a phone's screen in the test host's scene, never
+    /// made key; nil when the host has no window scene.
+    private static func makeWindow() -> UIWindow? {
+        guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else { return nil }
+        let window = UIWindow(windowScene: scene)
+        window.frame = screen
+        return window
     }
 
     /// A content.md of about `bytes` bytes: chapters of forty paragraphs of
