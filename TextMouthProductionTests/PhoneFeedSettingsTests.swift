@@ -19,8 +19,9 @@ final class PhoneFeedSettingsTests: XCTestCase {
         let sections = PhoneSettingsSection.allCases
         let feeds = try XCTUnwrap(sections.firstIndex(of: .feeds))
         XCTAssertEqual(PhoneSettingsSection.feeds.title, "Feeds")
-        XCTAssertEqual(sections[feeds - 1], .transcription)
-        XCTAssertEqual(sections[feeds + 1], .removalBehavior)
+        // Read through slices, which a section moved to either end makes empty, never out of range.
+        XCTAssertEqual(sections.prefix(feeds).last, .transcription)
+        XCTAssertEqual(sections.dropFirst(feeds + 1).first, .removalBehavior)
     }
 
     /// The "List and download" row is called what the Mac's pop-up menu is,
