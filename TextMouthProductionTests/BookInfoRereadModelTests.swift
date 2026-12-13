@@ -682,4 +682,227 @@ final class BookInfoRereadModelTests: XCTestCase {
 
         XCTAssertEqual(events, ["begin", "end, read as koi8-r"])
     }
+
+    // MARK: - A Re-read Stopped Half-way (FR33's review)
+
+    /// Stops the next re-reads at `stage`, as iOS ends an app that left the
+    /// screen. The test's end lets re-reads run again and removes what a
+    /// stop of `book` left on this device.
+    private func stopRereads(of book: Book, at stage: RereadJournal.Stage) {
+        RereadJournal.stopForTesting { $0 == stage }
+        let bookID = book.id
+        addTeardownBlock {
+            RereadJournal.stopForTesting(nil)
+            RereadJournal.forgetJournalsInUse()
+            PlaceSnapshot.forgetCopiesInUse()
+            RereadJournal.leftovers().filter { $0.record.bookID == bookID }.forEach { $0.finish() }
+            PlaceSnapshot.leftovers().filter { $0.record.bookID == bookID }.forEach { $0.discard() }
+        }
+    }
+
+    /// Stands for the next launch after a stop: no stage stops any more, and
+    /// every journal and every copy of an old text that the stop left is a
+    /// leftover of an app that ended.
+    private func relaunchAfterAStop() {
+        RereadJournal.stopForTesting(nil)
+        RereadJournal.forgetJournalsInUse()
+        PlaceSnapshot.forgetCopiesInUse()
+    }
+
+    /// How many journals a stop left of `book`.
+    private func journalCount(of book: Book) -> Int {
+        RereadJournal.leftovers().filter { $0.record.bookID == book.id }.count
+    }
+
+    /// The bytes of the content index in `book`'s package.
+    private func indexBytes(of book: Book) throws -> Data {
+        try Data(contentsOf: TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+    }
+
+    /// Fails unless the record of `book` describes the content.md in its
+    /// package: its fingerprint has the text's digest and its stamp, so no
+    /// launch takes the text for one changed by hand.
+    private func assertTheRecordDescribesTheText(of book: Book, file: StaticString = #filePath, line: UInt = #line) throws {
+        let cacheURL = MarkdownCacheService.cacheURL(for: book)
+        let recorded = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).state.textCacheFingerprint, file: file, line: line)
+        XCTAssertEqual(recorded.cache.digest, try FingerprintHasher.md5.digestOfFile(cacheURL), file: file, line: line)
+        XCTAssertEqual(recorded.cache.stamp, FileStamp(of: cacheURL), file: file, line: line)
+    }
+
+    /// A re-read in another encoding that is stopped once the new text is
+    /// written, and before the record is, leaves new text beside the old
+    /// record. The next launch puts the text and its index back, bytes and
+    /// dates, so the record describes them again; the reading position and
+    /// the bookmark stand where they stood; nothing of the stop is left on
+    /// the device; and the book can then be read again as chosen.
+    func testARereadStoppedBeforeItsRecordIsPutBackAtTheNextLaunch() async throws {
+        let made = try makeRussianTextBook()
+        let book = try placing(
+            made, positionAt: place(of: "timetable", in: made), bookmarkAt: place(of: "harbour", in: made), label: "Harbour"
+        )
+        let library = makeLibrary(with: [book])
+        let cacheURL = MarkdownCacheService.cacheURL(for: book)
+        let textBefore = try contentMD(of: book)
+        let stampBefore = try XCTUnwrap(FileStamp(of: cacheURL))
+        let indexBefore = try indexBytes(of: book)
+        let recordBefore = try recordBytes(of: book)
+        try assertTheRecordDescribesTheText(of: book)
+
+        stopRereads(of: book, at: .textWritten)
+        let stopped = await library.readTextAgain(bookID: book.id, choosing: .textEncoding(.encoding("koi8-r")))
+
+        // Half-way: the new text is there, and the record never heard of it.
+        XCTAssertNotEqual(try contentMD(of: book), textBefore, "the stop must fall after the new text, or this proves nothing")
+        XCTAssertEqual(try recordBytes(of: book), recordBefore)
+        if case .success = stopped { XCTFail("a stopped re-read reports no success") }
+        // The commit writes the index before the record: a stop between the two leaves a new index too.
+        try Data("{}".utf8).write(to: TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+        relaunchAfterAStop()
+        XCTAssertEqual(journalCount(of: book), 1, "the journal outlives the stop")
+
+        XCTAssertEqual(library.settleStoppedRereads(), [.putBack])
+
+        XCTAssertEqual(try contentMD(of: book), textBefore)
+        XCTAssertEqual(FileStamp(of: cacheURL), stampBefore, "the text has its date back, by which the record knows it")
+        XCTAssertEqual(try indexBytes(of: book), indexBefore)
+        XCTAssertEqual(try recordBytes(of: book), recordBefore)
+        try assertTheRecordDescribesTheText(of: book)
+        XCTAssertEqual(journalCount(of: book), 0, "the journal is gone")
+        XCTAssertFalse(
+            PlaceSnapshot.leftovers().contains { $0.record.bookID == book.id },
+            "no copy of the old text is left to move the places to a text that is gone")
+        XCTAssertEqual(library.bookByID(book.id)?.textEncodingRecord, book.textEncodingRecord)
+        try assertPlaces(of: book, in: library, positionAt: "timetable", bookmarkAt: "harbour", label: "Harbour")
+        XCTAssertEqual(library.settleStoppedRereads(), [], "a second launch finds nothing to settle")
+
+        // The book is as it was, so the same choice reads it again, whole.
+        var outcome: OperationOutcome?
+        let said = await heard { outcome = await library.readTextAgain(bookID: book.id, choosing: .textEncoding(.encoding("koi8-r"))) }
+        XCTAssertEqual(said, ["“\(book.title)” is now read as KOI8-R (Russian), chosen."])
+        if case .failure(let why) = outcome { XCTFail("the re-read after the recovery failed: \(why)") }
+        XCTAssertEqual(library.bookByID(book.id)?.textEncodingRecord, TextEncodingRecord(identifier: "koi8-r", source: .chosen))
+        try assertTheRecordDescribesTheText(of: book)
+        try assertPlaces(of: book, in: library, positionAt: "timetable", bookmarkAt: "harbour", label: "Harbour")
+        XCTAssertEqual(journalCount(of: book), 0, "a re-read that ends leaves no journal")
+    }
+
+    /// A braille book's re-read with another braille code, stopped half-way,
+    /// is put back the same way: the text reads as the old code read it, the
+    /// record still names the old code, and the places stand at their words.
+    func testABrailleCodeRereadStoppedHalfWayLeavesTheBookAsItWas() async throws {
+        let made = try importedBraille(copyOfFormatSample(Self.grade2Sample), table: Self.grade1)
+        let book = try placing(made, positionAt: place(of: "girl", in: made), bookmarkAt: place(of: "boy", in: made), label: "Boy")
+        let library = makeLibrary(with: [book])
+        let textBefore = try contentMD(of: book)
+        let recordBefore = try recordBytes(of: book)
+        let contracted = try XCTUnwrap(BrailleTableCatalog.table(withID: Self.grade2))
+
+        stopRereads(of: book, at: .textWritten)
+        _ = await library.readTextAgain(bookID: book.id, choosing: .brailleTable(contracted))
+        XCTAssertNotEqual(try contentMD(of: book), textBefore, "the stop must fall after the new text, or this proves nothing")
+        relaunchAfterAStop()
+
+        XCTAssertEqual(library.settleStoppedRereads(), [.putBack])
+
+        XCTAssertEqual(try contentMD(of: book), textBefore)
+        XCTAssertEqual(try recordBytes(of: book), recordBefore)
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).metadata.brailleTable, Self.grade1)
+        XCTAssertEqual(library.bookByID(book.id)?.brailleTable, Self.grade1)
+        try assertPlaces(of: book, in: library, positionAt: "girl", bookmarkAt: "boy", label: "Boy")
+        XCTAssertEqual(journalCount(of: book), 0)
+    }
+
+    /// A re-read stopped once its record is written is whole: the next
+    /// launch keeps the new text and the record's choice, and only the
+    /// journal goes.
+    func testARereadStoppedAfterItsRecordKeepsTheNewReading() async throws {
+        let book = try makeRussianTextBook()
+        let library = makeLibrary(with: [book])
+        let textBefore = try contentMD(of: book)
+
+        stopRereads(of: book, at: .committed)
+        _ = await library.readTextAgain(bookID: book.id, choosing: .textEncoding(.encoding("koi8-r")))
+        let textRead = try contentMD(of: book)
+        let recordRead = try recordBytes(of: book)
+        XCTAssertNotEqual(textRead, textBefore)
+        XCTAssertEqual(
+            try BookInfo.load(from: book.tmbDirectory).metadata.textEncoding, "koi8-r", "the stop must fall after the record, or this proves nothing")
+        relaunchAfterAStop()
+        XCTAssertEqual(journalCount(of: book), 1)
+
+        XCTAssertEqual(library.settleStoppedRereads(), [.whole])
+
+        XCTAssertEqual(try contentMD(of: book), textRead)
+        XCTAssertEqual(try recordBytes(of: book), recordRead)
+        try assertTheRecordDescribesTheText(of: book)
+        XCTAssertEqual(journalCount(of: book), 0)
+    }
+
+    /// A re-read under way is never a leftover, and a journal of a book
+    /// this library does not hold is left for the library that does.
+    func testARereadUnderWayIsLeftAloneAndAJournalWaitsForItsOwnLibrary() async throws {
+        let book = try makeRussianTextBook()
+        let library = makeLibrary(with: [book])
+        let textBefore = try contentMD(of: book)
+
+        stopRereads(of: book, at: .textWritten)
+        _ = await library.readTextAgain(bookID: book.id, choosing: .textEncoding(.encoding("koi8-r")))
+        let textRead = try contentMD(of: book)
+        RereadJournal.stopForTesting(nil)
+
+        // Still this run's own: a recovery now, as when another library opens, leaves the book alone.
+        XCTAssertEqual(library.settleStoppedRereads(), [])
+        XCTAssertEqual(try contentMD(of: book), textRead)
+
+        relaunchAfterAStop()
+        // Another library, without the book.
+        XCTAssertEqual(makeLibrary(with: []).settleStoppedRereads(), [])
+        XCTAssertEqual(journalCount(of: book), 1)
+        XCTAssertEqual(try contentMD(of: book), textRead)
+
+        XCTAssertEqual(library.settleStoppedRereads(), [.putBack])
+        XCTAssertEqual(try contentMD(of: book), textBefore)
+    }
+
+    /// A file kept aside comes back as it was after any write over it, its
+    /// bytes and its date; one that was not there is removed again; and
+    /// putting back twice is harmless.
+    func testAFileKeptAsideIsPutBackWithItsBytesAndItsDate() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("kept-aside-\(UUID().uuidString)", isDirectory: true)
+        let aside = folder.appendingPathComponent("aside", isDirectory: true)
+        try FileManager.default.createDirectory(at: aside, withIntermediateDirectories: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let present = folder.appendingPathComponent("content.md")
+        let absent = folder.appendingPathComponent("contentIndex.json")
+        try Data("as it was".utf8).write(to: present)
+        let stampBefore = try XCTUnwrap(FileStamp(of: present))
+
+        let keptPresent = try PackageFileBeforeInstall(present).keepAside(in: aside)
+        let keptAbsent = try PackageFileBeforeInstall(absent).keepAside(in: aside)
+        XCTAssertTrue(keptPresent.hadFile)
+        XCTAssertFalse(keptAbsent.hadFile)
+        // Through its stored form, as a later launch reads it.
+        let stored = try JSONDecoder().decode(
+            [PackageFileBeforeInstall.Aside].self, from: JSONEncoder().encode([keptPresent, keptAbsent]))
+        XCTAssertEqual(stored, [keptPresent, keptAbsent])
+        let wasPresent = try PackageFileBeforeInstall(present, from: stored[0], in: aside)
+        let wasAbsent = try PackageFileBeforeInstall(absent, from: stored[1], in: aside)
+        XCTAssertTrue(wasPresent.isAsItWas)
+        XCTAssertTrue(wasAbsent.isAsItWas)
+
+        try Data("a longer reading that was never committed".utf8).write(to: present)
+        try Data("{}".utf8).write(to: absent)
+        XCTAssertFalse(wasPresent.isAsItWas)
+        XCTAssertFalse(wasAbsent.isAsItWas)
+        try wasPresent.putBackWhateverIsThere()
+        try wasAbsent.putBackWhateverIsThere()
+
+        XCTAssertEqual(try Data(contentsOf: present), Data("as it was".utf8))
+        XCTAssertEqual(FileStamp(of: present), stampBefore)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: absent.path))
+        // Twice is harmless.
+        try wasPresent.putBackWhateverIsThere()
+        try wasAbsent.putBackWhateverIsThere()
+        XCTAssertEqual(FileStamp(of: present), stampBefore)
+    }
 }

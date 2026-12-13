@@ -373,6 +373,12 @@ extension LibraryViewModel {
                 return .refused(TextEncodingWording.editNotKeptRefusal(bookTitle: book.title))
             } catch is CommitDropped {
                 return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
+            } catch is RereadJournal.NotBegun {
+                // What the book holds could not be kept through a stop, so nothing was replaced.
+                return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
+            } catch is RereadJournal.Stopped {
+                // A test's stop, worded as any failure: the test reads the files, not this.
+                return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: nil))
             } catch {
                 return .refused(TextEncodingWording.failedRefusal(bookTitle: book.title, reason: error.localizedDescription))
             }
@@ -393,6 +399,12 @@ extension LibraryViewModel {
     /// before bookInfo.json failed (`BookInfo.saveRecord(to:)` writes the
     /// index first), so the package keeps a text and an index that match
     /// (review of October 25, item 4).
+    ///
+    /// A stop, where nothing more runs (iOS ending the app once it left the
+    /// screen, a power cut), is covered by a journal of both files as they
+    /// were, on disk from before content.md is replaced until the record is
+    /// written (`RereadJournal`): the next launch puts the book back as it
+    /// was unless its record holds the new reading (FR33's review).
     /// - Throws: why the book was not read again; `CommitDropped` when the
     ///   record took nothing (`LibraryPersistenceService.saveContentAnalysis`).
     private nonisolated static func rereadFiles(
@@ -451,6 +463,24 @@ extension LibraryViewModel {
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let textBefore = PackageFileBeforeInstall(cacheURL)
         let indexBefore = PackageFileBeforeInstall(TextMouthPaths.contentIndexPath(in: book.tmbDirectory))
+        // Both are kept on disk too, from now until the record holds the new
+        // reading or everything is put back, so a stop in between (iOS
+        // ending the app, a power cut) leaves a book the next launch puts
+        // back as it was (`RereadJournal`), never new text beside the old
+        // record. A book whose files can't be kept so is not read again.
+        let journal: RereadJournal
+        do {
+            journal = try RereadJournal.begin(for: book, text: textBefore, index: indexBefore)
+        } catch {
+            reloaded?.putBack()
+            throw error
+        }
+        // The journal ends on every way out of this function. Only a test's
+        // stop leaves it, as an ended app would (`RereadJournal.Stopped`).
+        var journalStays = false
+        defer {
+            if !journalStays { journal.finish() }
+        }
         let generated: MarkdownCacheService.GeneratedCache
         do {
             guard let made = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
@@ -465,6 +495,10 @@ extension LibraryViewModel {
             throw error
         }
         let textWritten = generated.content.contentIndex.textCacheFingerprint?.cache.stamp ?? FileStamp(of: cacheURL)
+        if RereadJournal.stops(at: .textWritten) {
+            journalStays = true
+            throw RereadJournal.Stopped()
+        }
         do {
             // What the record takes as decided, with the analysis: the
             // encoding and who decided it, or the braille file characters.
@@ -521,6 +555,10 @@ extension LibraryViewModel {
                 brailleTable: decidedTable,
                 htmlReading: decidedReading
             ) else { throw CommitDropped() }
+            if RereadJournal.stops(at: .committed) {
+                journalStays = true
+                throw RereadJournal.Stopped()
+            }
             // Which readers have the book open is asked now, at the commit,
             // as the batch asks it (`updateTextCache`): a reader opened while
             // the book was read is given the new text too, so its checkpoints
@@ -561,6 +599,9 @@ extension LibraryViewModel {
             // The commit stands: the file the reload replaced goes.
             reloaded?.finish()
             return .readAgain(update, reading: reading, keptCopy: lastKept)
+        } catch let stopped as RereadJournal.Stopped {
+            // A test's stop: nothing is put back, as when the app is ended.
+            throw stopped
         } catch {
             // The places' copy of the old text stays with the places, for
             // the launch's place recovery, which moves nothing to the same
