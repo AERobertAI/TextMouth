@@ -1,3 +1,4 @@
+import Combine
 import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
@@ -162,6 +163,105 @@ final class PhoneFeedsHubTests: XCTestCase {
             XCTAssertNil(hub.presenter.notice)
             XCTAssertEqual(try FeedOPML.subscriptions(in: OPMLExportDocument(export).data).count, subscribed)
         }
+    }
+
+    /// A file written into the test's own temporary folder, removed when the test ends.
+    private func temporaryFile(named name: String, holding contents: Data) throws -> URL {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("PhoneFeedsHubTests-\(UUID().uuidString)-\(name)")
+        try contents.write(to: file)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        return file
+    }
+
+    /// On the iPhone as on the Mac, a file that is no list of subscriptions, an empty one, and one far too large each
+    /// open no sheet and say why in the alert, in the Mac's words; the large one, 64 MB long and sparse, is never read
+    /// whole. An importer closed with no file chosen says nothing, and one that fails says the system's reason.
+    func testFilesThatAreNoListAreRefusedInTheMacsWords() async throws {
+        let hub = PhoneFeedsHub(presenter: LibraryFeedsPresenter())
+        let context = hub.context(in: library(folders: []))
+        let before = VoiceOverAnnouncer.recordedAnnouncements.count
+
+        let notAList = try temporaryFile(named: "feed.xml", holding: Data("<rss version=\"2.0\"><channel/></rss>".utf8))
+        await hub.presenter.opmlFileChosen(.success(notAList), in: context, parentPath: "")?.value
+        XCTAssertEqual(hub.presenter.notice?.title, FeedWording.importFailedTitle)
+        XCTAssertEqual(hub.presenter.notice?.message, OPMLReadError.notOPML.message)
+
+        hub.presenter.notice = nil
+        let empty = try temporaryFile(named: "empty.opml", holding: Data())
+        await hub.presenter.opmlFileChosen(.success(empty), in: context, parentPath: "")?.value
+        XCTAssertEqual(hub.presenter.notice?.message, OPMLReadError.empty.message)
+
+        hub.presenter.notice = nil
+        let large = try temporaryFile(named: "large.opml", holding: Data("<opml version=\"2.0\"><body>".utf8))
+        let handle = try FileHandle(forWritingTo: large)
+        try handle.truncate(atOffset: 64 * 1_024 * 1_024)
+        try handle.close()
+        XCTAssertEqual(FeedOPML.boundedContents(ofFileAt: large)?.count, FeedOPML.maximumBytes + 1, "a large file was read whole")
+        await hub.presenter.opmlFileChosen(.success(large), in: context, parentPath: "")?.value
+        XCTAssertEqual(
+            hub.presenter.notice?.message,
+            OPMLReadError.damaged(problem: "the file is larger than TextMouth reads", line: 1).message
+        )
+
+        hub.presenter.notice = nil
+        XCTAssertNil(hub.presenter.opmlFileChosen(.failure(CocoaError(.userCancelled)), in: context, parentPath: ""))
+        XCTAssertNil(hub.presenter.notice, "a cancelled importer was shown as a failure")
+        let failure = CocoaError(.fileReadNoPermission)
+        XCTAssertNil(hub.presenter.opmlFileChosen(.failure(failure), in: context, parentPath: ""))
+        XCTAssertEqual(hub.presenter.notice?.message, failure.localizedDescription)
+
+        XCTAssertNil(hub.presenter.opmlImport, "a refused file opened the Import sheet")
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before, "an alert's words were announced too")
+    }
+
+    /// Once the file exporter has saved the subscriptions, VoiceOver hears how many went into which file, in the Mac's
+    /// words, through the phone's announcer, after its own speech. An exporter closed with nothing saved says nothing,
+    /// and one that fails says why in an alert, which speaks for itself.
+    func testWhatAnExportSaysGoesThroughThePhonesAnnouncer() {
+        let hub = PhoneFeedsHub(presenter: LibraryFeedsPresenter())
+        let context = hub.context(in: library(folders: []))
+        let previous = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = previous }
+        let before = VoiceOverAnnouncer.recordedAnnouncements.count
+        let export = OPMLExport(data: Data("<opml version=\"2.0\"/>".utf8), count: 2, unsubscribedCount: 1)
+
+        hub.presenter.opmlExportEnded(.failure(CocoaError(.userCancelled)), export, in: context)
+        XCTAssertNil(hub.presenter.notice, "a cancelled exporter was shown as a failure")
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before, "a cancelled exporter said something")
+
+        hub.presenter.opmlExportEnded(.success(URL(fileURLWithPath: "/Files/My feeds.opml")), export, in: context)
+        let said = Array(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before))
+        XCTAssertEqual(said.map(\.message), [FeedWording.exported(count: 2, fileName: "My feeds.opml", unsubscribedCount: 1)])
+        XCTAssertEqual(said.first?.priority, .low, "the export's words interrupted VoiceOver")
+        XCTAssertNil(hub.presenter.notice)
+
+        let failure = CocoaError(.fileWriteOutOfSpace)
+        hub.presenter.opmlExportEnded(.failure(failure), export, in: context)
+        XCTAssertEqual(hub.presenter.notice?.title, FeedWording.exportFailedTitle)
+        XCTAssertEqual(hub.presenter.notice?.message, FeedWording.exportFailed(failure.localizedDescription))
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before + 1, "the alert's words were announced too")
+    }
+
+    // MARK: - Move to Library…'s Sheet (Phase F4)
+
+    /// The hub tells the Library screens of each closing of Move to Library…'s sheet once, and whether the sheet moved
+    /// anything: a sheet that did its work and then closed says so, and the next one, cancelled, says it moved nothing.
+    /// Focus follows the moved row on this word, the sheet's own closing, and never on a delay.
+    func testEachClosingOfMoveToLibrarysSheetIsToldOnceWithWhetherItMoved() {
+        let hub = PhoneFeedsHub(presenter: LibraryFeedsPresenter())
+        var closings: [Bool] = []
+        let listening = hub.moveToLibrarySheetClosings.sink { closings.append($0) }
+        defer { listening.cancel() }
+        XCTAssertFalse(hub.isMovingToLibrary)
+
+        hub.moveToLibrarySheetMoved()
+        XCTAssertEqual(closings, [], "the closing was told before the sheet had closed")
+        hub.moveToLibrarySheetClosed()
+        XCTAssertEqual(closings, [true])
+
+        hub.moveToLibrarySheetClosed()
+        XCTAssertEqual(closings, [true, false], "a cancelled sheet was told as a move")
     }
 
     /// The document the file exporter writes holds the export's bytes as they are, as an OPML file.
