@@ -65,7 +65,7 @@ A choice made in System Settings reaches TextMouth the next time it opens, and t
 The picker and System Settings do not change the language of the voice, which speaks a book in the voice's own language, the transcription language (see [Transcribing an audiobook](transcribing.md)), or the braille language (see the Braille tab).
 
 ## Your own words for the interface
-<!-- id: interface-own-lines; keys: interface_text.json, own lines, Edit Interface Text, Export Interface Text, change a word, ignored lines, Miscellaneous tab; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceTextOverridesWording.swift, TextMouth/Platform/macOS/Services/InterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/InterfaceTextOverrides.swift -->
+<!-- id: interface-own-lines; keys: interface_text.json, own lines, Edit Interface Text, Export Interface Text, change a word, ignored lines, Miscellaneous tab; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceTextOverridesWording.swift, TextMouth/Platform/macOS/Services/InterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/InterfaceTextOverrides.swift, TextMouth/Phone/PhoneInterfaceTextEditing.swift -->
 
 You can change any of TextMouth's words for the language you use, in a file named interface_text.json in the data folder (see [interface_text.json](data-directory-files.md#interface_textjson-your-own-interface-lines)).
 Your line wins over TextMouth's for that line, in that language, and TextMouth reads a change when you save the file, with no restart.
@@ -78,10 +78,15 @@ Under the Interface Language pop-up on the Mac, and under its row on the iPhone,
   They are in your file."
 - A problem with the whole file is one sentence, "Problem with your file of own lines." and its reason.
 Each is plain text, so VoiceOver and a braille display read it where it is.
-The Mac's group has two buttons, and the iPhone's has the second:
-- Edit Interface Text… fills the file with every line of the interface language as it reads now, when the file does not exist or has no lines for that language, and opens it in your editor.
-  A file that already has the language is opened as it is, and a file whose version TextMouth does not know is left alone, which VoiceOver says.
+The group has two buttons on both the Mac and the iPhone:
+- Edit Interface Text… fills the file with every line of the interface language as it reads now, when the file does not exist or has no lines for that language, and opens it.
+  A file that already has the language is opened as it is, and a file whose version TextMouth does not know is left alone, which VoiceOver says on the Mac and the editor says above the text on the iPhone.
   If the file cannot be made or opened, VoiceOver says so.
+  - The Mac opens it in your editor.
+  - The iPhone opens it in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)), under the title "Interface Text", since no other app reaches the iPhone's data folder.
+    Save checks the text first.
+    A text with a problem of the whole file is not saved: "Problem with your file of own lines." and its reason stand above the text, VoiceOver says them once, and the lines in use stay.
+    A text that passes is saved and read at once, and as the editor closes VoiceOver says "Your own lines in use:" and the number, then "Your own lines ignored:" and the number when any line is ignored.
 - Export Interface Text… saves every line of the interface language as it reads now, with your own lines marked, to a file you choose, named "interface_text-" and the language's code.
   The Mac asks where in a save panel and the iPhone in the system's file exporter.
   VoiceOver says "Exported the interface text to" and the file's name, or that it could not be exported, which the iPhone also shows as an alert.

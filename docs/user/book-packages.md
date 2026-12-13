@@ -139,7 +139,7 @@ Each is kept or replaced by the same rules, so your place follows its words and 
 <!-- id: new-books-edit-text-transcribed; keys: new book, your own editor, transcript text; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Services/TranscriptTextLoader.swift -->
 
 A book you add, or whose text is rebuilt for another reason, gains its pages as its text is read.
-Edit Text opens it in your own editor, and TextMouth takes what you save while it's open (see [Editing a book's text](editing-book-text.md)).
+Edit Text opens it in your own editor on the Mac, and in TextMouth's own editor on the iPhone, and TextMouth takes what you save while it's open (see [Editing a book's text](editing-book-text.md)).
 A transcribed audiobook's content.md holds its transcript's text instead (see transcript.json, below).
 
 ### Braille, plain text, EPUB, and HTML books read again

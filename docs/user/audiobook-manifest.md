@@ -161,7 +161,7 @@ The import checks:
   To change a book you have already imported, edit its manifest with Edit Manifest in Default Editor, or edit it in Finder (both below); there is no need to import it again.
 
 ## Editing an imported book's manifest
-<!-- id: manifest-edit-imported; keys: Edit Manifest in Default Editor, Edit Manifest With…, Manifest updated, Manifest not updated, Show Package Contents, .tmb package, Go to Folder; src: TextMouth/Models/BookManifestEditWording.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Platform/macOS/Services/BookManifestEditor.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift, TextMouth/ViewModels/ReaderViewModel+ManifestEdit.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/Services/BookManifestEditor+iOS.swift; status: incomplete; issues: DR33, FR84 -->
+<!-- id: manifest-edit-imported; keys: Edit Manifest in Default Editor, Edit Manifest With…, Manifest updated, Manifest not updated, Show Package Contents, .tmb package, Go to Folder; src: TextMouth/Models/BookManifestEditWording.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Platform/macOS/Services/BookManifestEditor.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift, TextMouth/ViewModels/ReaderViewModel+ManifestEdit.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/iOS/Services/BookManifestEditor+iOS.swift, TextMouth/Phone/PhoneBookManifestEditing.swift; status: incomplete; issues: DR33 -->
 
 - An audiobook imported from a ZIP, a folder of tracks, or a playlist keeps its tracks and its manifest in its package; a playlist's import writes the manifest, with the playlist's order and titles.
   To change its order, titles, groups, or pauses, choose Edit Manifest in Default Editor or Edit Manifest With… from its reader's Book menu, or from its row's context menu in the Library window.
@@ -172,7 +172,10 @@ The import checks:
   A mistake changes nothing: VoiceOver says "Manifest not updated" and the mistake, in the import's words, and the book keeps its headings until you save again.
   A good manifest rearranges the book, and VoiceOver says "Manifest updated", or says it when you come back to TextMouth.
 - Your place, bookmarks, and skipped headings stay on their tracks, at the same time into each; titles and group headings change only the headings.
-- The iPhone has no Edit Manifest yet, for the reason it has no Edit Text (see [Editing a book's text](editing-book-text.md)).
+- On the iPhone, the command is Edit Manifest…, in the reader's Book Actions menu, and the manifest opens in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
+  Save in the editor is the save: a good manifest closes the editor and rearranges the book, and a mistake stays in the editor with "Manifest not updated" and the mistake above it.
+  Closing the editor after a mistake puts the manifest back as TextMouth last took it.
+  The explanation stands above the manifest the first time, and there is no Edit Manifest With….
 - A book open in a reader shows its new headings at once.
   One that is playing plays on without a break, then goes on to the next track in the new order.
 - The manifest's title and author are the book's: an edited manifest's become the book's, and a title or author you change in Book Info is written into the manifest at once.
