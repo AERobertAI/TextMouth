@@ -260,14 +260,18 @@ final class PhoneFeedsHubTests: XCTestCase {
         let before = VoiceOverAnnouncer.recordedAnnouncements.count
         let sentence = "Moved “Episode 1” into Keepers. It's a library book now, and its feed lists it In Library."
         XCTAssertFalse(hub.isMovingToLibrary)
+        /// The announcements of the move's sentence so far: its own alone, since the app hosting the tests may say other things.
+        func saidOfTheMove() -> [VoiceOverAnnouncement] {
+            VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before).filter { $0.message == sentence }
+        }
 
         hub.moveToLibrarySheetMoved(saying: sentence)
         XCTAssertEqual(closings, [], "the closing was told before the sheet had closed")
-        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before, "the move was said under its sheet")
+        XCTAssertEqual(saidOfTheMove().count, 0, "the move was said under its sheet")
 
         hub.moveToLibrarySheetClosed()
         XCTAssertEqual(closings, [true])
-        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before, "the move was said with the closing, before focus could move")
+        XCTAssertEqual(saidOfTheMove().count, 0, "the move was said with the closing, before focus could move")
 
         // A cancelled sheet, closed at once after: told as no move, with nothing to say.
         hub.moveToLibrarySheetClosed()
@@ -278,9 +282,8 @@ final class PhoneFeedsHubTests: XCTestCase {
         let waited = expectation(description: "the moment after the sheet closed has passed")
         DispatchQueue.main.asyncAfter(deadline: .now() + VoiceOverAnnouncer.afterSheetDelay + 0.5) { waited.fulfill() } // lint-ok: one block, so fulfilled once
         wait(for: [waited], timeout: 10)
-        let said = Array(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before))
-        XCTAssertEqual(said.map(\.message), [sentence], "the move was not said once")
-        XCTAssertEqual(said.first?.priority, .low, "the move's words interrupted VoiceOver")
+        XCTAssertEqual(saidOfTheMove().count, 1, "the move was not said once")
+        XCTAssertEqual(saidOfTheMove().first?.priority, .low, "the move's words interrupted VoiceOver")
     }
 
     /// The document the file exporter writes holds the export's bytes as they are, as an OPML file.
