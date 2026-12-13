@@ -283,43 +283,64 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         XCTAssertEqual(namesOfFiles(in: file.deletingLastPathComponent()), ["book.epub"])
     }
 
-    /// A crafted EPUB that records one of its files as 2^63 bytes or more is
-    /// refused before the archive is rewritten, by each writer, and the
-    /// file stays as it was: ZIPFoundation 0.9.20 trapped copying such an
-    /// entry (B65), which ended the app. The sizes are B65's own case, a
-    /// compressed size of 2^63 (b61check's B10), with one just under it and
-    /// the largest a ZIP can record.
-    func testAnEntryRecordingASizeNear2To63IsRefusedNeverCopied() throws {
-        try TestMachine.skipUnlessGitHubRunner("ZIPFoundation's copy of such an entry would trap the host")
+    /// Checks that each writer refuses, as damage in `OPS/huge.bin`, to save
+    /// into a crafted EPUB whose archive records `recorded(fileBytes)` as
+    /// that entry's compressed size, where `fileBytes` is the size of the
+    /// whole file, and that the file stays as it was.
+    private func assertEachWriterRefuses(
+        compressedSize recorded: (UInt64) -> UInt64, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
         let metadata = EPUBMetadata(
             title: "Kiln", author: "Dagny Holt", publisher: "", publicationDate: "",
             isbn: "", language: "", identifier: "", epubVersion: ""
         )
         for writer in Self.writers {
-            for recorded: UInt64 in [UInt64(Int64.max) - 1_000, 1 << 63, .max] {
-                let what = "\(writer), \(recorded)"
-                let file = try makeTemporaryZip(
-                    prefix: "KeptBytes",
-                    orderedEntries: [
-                        TestZIPEntry("mimetype", Data("application/epub+zip".utf8)),
-                        TestZIPEntry("META-INF/container.xml", Data(Self.container.utf8)),
-                        TestZIPEntry("OPS/package.opf", Data(EPUBPackageEditorTests.epub3.utf8)),
-                        TestZIPEntry("OPS/huge.bin", Data(count: 10)),
-                    ],
-                    compressionMethod: .deflate
-                )
-                addTeardownBlock { try? FileManager.default.removeItem(at: file) }
-                try setRecordedZIP64Sizes([:], compressed: ["OPS/huge.bin": recorded], in: file)
-                let bytesBefore = try Data(contentsOf: file)
+            let book = try makeTemporaryZip(
+                prefix: "KeptBytes",
+                orderedEntries: [
+                    TestZIPEntry("mimetype", Data("application/epub+zip".utf8)),
+                    TestZIPEntry("META-INF/container.xml", Data(Self.container.utf8)),
+                    TestZIPEntry("OPS/package.opf", Data(EPUBPackageEditorTests.epub3.utf8)),
+                    TestZIPEntry("OPS/huge.bin", Data(count: 10)),
+                ],
+                compressionMethod: .deflate
+            )
+            addTeardownBlock { try? FileManager.default.removeItem(at: book) }
+            // The helper adds 20 bytes to the file, which only widens the lie.
+            let size = recorded(UInt64(try Data(contentsOf: book).count) + 20)
+            try setRecordedZIP64Sizes([:], compressed: ["OPS/huge.bin": size], in: book)
+            let bytesBefore = try Data(contentsOf: book)
+            let what = "\(writer), \(size)"
 
-                XCTAssertThrowsError(try EPUBParser.writeMetadata(metadata, to: file, packageWriter: writer), what) { error in
-                    guard case EPUBParserError.damagedFile(let member, _) = error else {
-                        return XCTFail("Expected a damaged file for \(what), got \(error)")
-                    }
-                    XCTAssertEqual(member, "OPS/huge.bin")
+            XCTAssertThrowsError(try EPUBParser.writeMetadata(metadata, to: book, packageWriter: writer), what, file: file, line: line) { error in
+                guard case EPUBParserError.damagedFile(let member, _) = error else {
+                    return XCTFail("Expected a damaged file for \(what), got \(error)", file: file, line: line)
                 }
-                XCTAssertEqual(try Data(contentsOf: file), bytesBefore, what)
+                XCTAssertEqual(member, "OPS/huge.bin", file: file, line: line)
             }
+            XCTAssertEqual(try Data(contentsOf: book), bytesBefore, what, file: file, line: line)
+        }
+    }
+
+    /// A crafted EPUB that records more for one of its files than the whole
+    /// book holds, here by one byte, is refused before the archive is
+    /// rewritten, by each writer, and the file stays as it was. Without the
+    /// refusal this size is copied, harmlessly, so the test runs everywhere;
+    /// the sizes that stop or end the app are tried below, on GitHub only.
+    func testAnEntryRecordingMoreThanTheFileHoldsIsRefusedNeverCopied() throws {
+        try assertEachWriterRefuses(compressedSize: { $0 + 1 })
+    }
+
+    /// The same for the sizes that did harm: ZIPFoundation 0.9.20 copies an
+    /// entry by its recorded size in steps that read nothing past the end of
+    /// the file, so 2^44 kept the save, and the interface with it, going for
+    /// about two minutes and 2^62 for good; and it trapped on a size of 2^63
+    /// or more (B65's own case, b61check's B10), on one just under it, and
+    /// on the largest a ZIP can record, which ended the app.
+    func testAnEntryRecordingASizeNear2To63IsRefusedNeverCopied() throws {
+        try TestMachine.skipUnlessGitHubRunner("ZIPFoundation's copy of such an entry would stop or trap the host")
+        for recorded: UInt64 in [1 << 44, 1 << 62, UInt64(Int64.max) - 1_000, 1 << 63, .max] {
+            try assertEachWriterRefuses(compressedSize: { _ in recorded })
         }
     }
 

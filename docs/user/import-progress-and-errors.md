@@ -141,7 +141,7 @@ How books are added is in [Adding books](adding-books.md).
   Get a fresh copy of the book, then import it again."
 - A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
 - Left (B65): until TextMouth takes in ZIPFoundation 0.9.21, a ZIP recording a file's start as 2^63 bytes or more can crash an import.
-  A Book Information save with "Also write to the library's copy of the EPUB file" on, for an EPUB holding a file recorded as nearly 2^63 bytes or more, is refused as damaged and changes nothing.
+  A Book Information save with "Also write to the library's copy of the EPUB file" on, for an EPUB that records one of its files as larger than the whole book, is refused as damaged and changes nothing: copying such a file could stop TextMouth for minutes or for good, or crash it.
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
 
 ### Documents TextMouth's own readers can't read

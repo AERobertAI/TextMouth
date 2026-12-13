@@ -314,10 +314,13 @@ package enum EPUBParser {
         }
 
         // Rewriting the archive copies every other entry by the size the
-        // archive records for it, and ZIPFoundation 0.9.20 traps on a
-        // recorded size near 2^63 or more (B65), which only a crafted file
-        // has: such a book is refused before anything is copied.
-        if let oversized = archive.first(where: recordsSizeTooLargeToCopy) {
+        // archive records for it, which only a crafted file records wrongly:
+        // a book recording more for an entry than its whole file holds is
+        // refused before anything is copied (`recordsMoreThanFits`).
+        guard let fileBytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+            throw EPUBParserError.writeFailed("Could not read the size of the file") // l10n: no (a parser's damage reason)
+        }
+        if let oversized = archive.first(where: { recordsMoreThanFits($0, inFileOf: UInt64(fileBytes)) }) {
             throw EPUBParserError.damagedFile(
                 file: oversized.path, reason: "the size the archive records for it is too large to copy" // l10n: no (a parser's damage reason)
             )
@@ -386,14 +389,23 @@ package enum EPUBParser {
         return newHash
     }
 
-    /// Whether the archive records a size for `entry` that ZIPFoundation
-    /// 0.9.20's `Archive.remove` cannot copy: it adds the entry's headers,
-    /// at most a few hundred kilobytes, to the size and turns the sum into
-    /// an `Int64` behind a guard that never refuses (B65), so a size within
-    /// a mebibyte of 2^63, or past it, would trap.
-    private static func recordsSizeTooLargeToCopy(_ entry: Entry) -> Bool {
-        let most = UInt64(Int64.max) - (1 << 20)
-        return entry.compressedSize > most || entry.uncompressedSize > most
+    /// Whether the archive records more bytes for `entry` than its whole
+    /// file, `fileBytes` long, holds: its compressed size, or its own size
+    /// when it is stored. No honest entry does, and ZIPFoundation 0.9.20's
+    /// `Archive.remove` copies an entry by that size without asking whether
+    /// the file has ended:
+    /// - past the end it goes on in 16 KiB steps that read nothing. A
+    ///   recorded size of 2^34 took 0.1 s on a Mac, which makes 2^44 about
+    ///   two minutes and 2^62 longer than anyone waits, with the interface
+    ///   stopped throughout, since the save runs on the main thread;
+    /// - it adds the entry's headers to the size and turns the sum into an
+    ///   `Int64` behind a guard that never refuses (B65), so a size near
+    ///   2^63 or past it would trap.
+    ///
+    /// An entry that fits can step past the end no more times than the file
+    /// has 16 KiB pieces.
+    private static func recordsMoreThanFits(_ entry: Entry, inFileOf fileBytes: UInt64) -> Bool {
+        (entry.isCompressed ? entry.compressedSize : entry.uncompressedSize) > fileBytes
     }
 
 #if os(macOS)

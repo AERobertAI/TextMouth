@@ -219,7 +219,8 @@ The iPhone's is `.keepingBytes`, `EPUBPackageEditor`, since iOS has no tree that
 
 A save that changes nothing returns the document itself, and `writeMetadata` then leaves the file untouched.
 Both writers share the ZIP step: the package entry is removed and added again at the end, deflated if it was, in a copy beside the file that then replaces it, so `mimetype` stays first and stored and every other entry keeps its bytes.
-An archive recording a size near 2^63 is refused before the copy ([B65's case](shared-helpers.md)).
+An archive recording more for an entry than its whole file holds is refused before the copy (`recordsMoreThanFits`).
+ZIPFoundation 0.9.20 would copy such an entry past the file's end for minutes or for good, with the interface stopped, and trap near 2^63 ([B65's case](shared-helpers.md)).
 The iPhone's sheet saves through `PhoneEPUBDetailsSave`, which the Mac's tests run.
 `EPUBPackageEditorTests` names the exact text each edit may change and compares whole documents, and `EPUBMetadataKeptBytesTests` compares every entry of a real EPUB; both run on the Mac and in the iPhone's unit bundle.
 `PackageShapes` crosses six ways of naming elements with the ways a package holds each field, about 3,000 cases with its eight edits; on the Mac each result is compared with `updateOPFMetadata`'s, as the app reads it and node for node.
