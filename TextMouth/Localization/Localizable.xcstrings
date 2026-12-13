@@ -94105,6 +94105,18 @@
         }
       }
     },
+    "bookManifestEdit.explanation.inApp" : {
+      "comment" : "First sentence of the Edit Manifest explanation on the iPhone, shown above the manifest in TextMouth's own editor. manifest.json is a file name and stays as written.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is the book's manifest.json."
+          }
+        }
+      }
+    },
     "bookManifestEdit.explanation.quotation" : {
       "comment" : "Third sentence of the Edit Manifest explanation. TextEdit is the Mac's text editor; Smart Quotes, Edit and Substitutions are its menu names, so use the words macOS shows for them.",
       "extractionState" : "manual",
@@ -106221,6 +106233,18 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "每個 <!-- page: … --> 標示一頁的開頭。"
+          }
+        }
+      }
+    },
+    "bookTextEdit.explanation.inApp" : {
+      "comment" : "First sentence of the Edit Text explanation on the iPhone, shown above the text in TextMouth's own editor. Markdown is the name of a text format.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This is the book's text, as Markdown."
           }
         }
       }
@@ -555597,6 +555621,114 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "iPhone 目前可用記憶體不足，無法轉換這本書。請關閉其他 App，然後再次輸出。"
+          }
+        }
+      }
+    },
+    "phoneFileEditor.discardTitle" : {
+      "comment" : "Title of the alert the iPhone's editor shows when Cancel is pressed and the text has changes that were not saved. Its buttons are Discard and Cancel.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Discard your changes?"
+          }
+        }
+      }
+    },
+    "phoneFileEditor.editInterfaceTextHint" : {
+      "comment" : "VoiceOver hint of the Edit Interface Text button in the iPhone's Settings. The file is interface_text.json, which holds the person's own wording of TextMouth's interface; it opens in TextMouth's own editor.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens the file of your own lines to edit here. If it has none for this language, it first fills in every line as it reads now."
+          }
+        }
+      }
+    },
+    "phoneFileEditor.editManifest" : {
+      "comment" : "Command on the iPhone, in the reader's Book Actions menu and on a book's row in the Library. It opens the manifest of an audiobook made of tracks (the file manifest.json, which lists the tracks in order) in TextMouth's own editor. The ellipsis shows that a screen follows.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Manifest…"
+          }
+        }
+      }
+    },
+    "phoneFileEditor.editText" : {
+      "comment" : "Command on the iPhone, in the reader's Book Actions menu and on a book's row in the Library. It opens the book's text in TextMouth's own editor. The ellipsis shows that a screen follows.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Edit Text…"
+          }
+        }
+      }
+    },
+    "phoneFileEditor.interfaceTextTitle" : {
+      "comment" : "Title of the iPhone's editor screen while it shows the file of the person's own wording of TextMouth's interface.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Interface Text"
+          }
+        }
+      }
+    },
+    "phoneFileEditor.manifestTitle" : {
+      "comment" : "Title of the iPhone's editor screen while it shows the manifest of an audiobook made of tracks (the file that lists its tracks in order). %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Manifest of %@"
+          }
+        }
+      }
+    },
+    "phoneFileEditor.textLabel" : {
+      "comment" : "VoiceOver label of the large text field of the iPhone's editor screen, which holds the text being edited.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text"
+          }
+        }
+      }
+    },
+    "phoneFileEditor.textTitle" : {
+      "comment" : "Title of the iPhone's editor screen while it shows a book's text. %@ is the book's title.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Text of %@"
+          }
+        }
+      }
+    },
+    "phoneFileEditor.tooLarge" : {
+      "comment" : "Why the iPhone's editor did not open a text, said after a sentence that names the text. The first %@ is the text's size, such as \"9 MB\"; the second is the largest size the editor opens.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "It is %@, and the editor on iPhone takes up to %@."
           }
         }
       }
