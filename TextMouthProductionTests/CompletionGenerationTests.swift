@@ -720,6 +720,20 @@ final class CompletionGenerationTests: XCTestCase {
         XCTAssertTrue(leavesTime(at: 9.99, speed: 0))
     }
 
+    /// The length the lead is measured against is the item's once the item
+    /// knows it, and until then the one learned from the file's asset,
+    /// which can arrive first. Read from the item alone, a file named in
+    /// that gap was judged with no length at all, and queued however close
+    /// to the end (B67).
+    func testTheLengthForTheLeadIsTheItemsOrElseTheOneLearnedFromTheFile() {
+        let twoSeconds = CMTime(seconds: 2, preferredTimescale: 600)
+        XCTAssertEqual(AudioFollowingFilePolicy.knownLength(itemDuration: twoSeconds, learnedDuration: 0), 2)
+        XCTAssertEqual(AudioFollowingFilePolicy.knownLength(itemDuration: twoSeconds, learnedDuration: 3), 2)
+        XCTAssertEqual(AudioFollowingFilePolicy.knownLength(itemDuration: .indefinite, learnedDuration: 3), 3)
+        XCTAssertNil(AudioFollowingFilePolicy.knownLength(itemDuration: .indefinite, learnedDuration: 0))
+        XCTAssertNil(AudioFollowingFilePolicy.knownLength(itemDuration: .invalid, learnedDuration: .nan))
+    }
+
     /// A file named to follow in the loaded file's last moments is not
     /// queued, and the player still stops at the loaded file's end (B67: on
     /// GitHub's runner the player's queue lost a file queued 7 milliseconds

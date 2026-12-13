@@ -293,6 +293,17 @@ enum AudioFollowingFilePolicy {
     /// one change of file.
     static let shortestLead: TimeInterval = 0.1
 
+    /// The loaded file's length, in seconds, as far as it is known: its
+    /// item's once the item reports it, or else the length learned from the
+    /// file's asset (`learnedDuration`, 0 while unknown), which can arrive
+    /// first; nil while neither is known.
+    static func knownLength(itemDuration: CMTime, learnedDuration: TimeInterval) -> TimeInterval? {
+        if itemDuration.isNumeric {
+            return CMTimeGetSeconds(itemDuration)
+        }
+        return learnedDuration.isFinite && learnedDuration > 0 ? learnedDuration : nil
+    }
+
     /// Whether the loaded file leaves time to queue a file behind it.
     ///
     /// - Parameters:
@@ -1329,15 +1340,14 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// left.
     ///
     /// - Parameter fileDuration: The loaded file's length when the caller
-    ///   has just learned it; otherwise its item's, once known.
+    ///   has just learned it; otherwise as far as it is known, from its item
+    ///   or its asset (`AudioFollowingFilePolicy.knownLength`).
     private func leavesTimeToQueueAFollowingFile(fileDuration: TimeInterval? = nil) -> Bool {
         guard let playerItem else { return false }
         let playhead = seekGate.isSeeking ? playStartFileTime : CMTimeGetSeconds(playerItem.currentTime())
-        return AudioFollowingFilePolicy.leavesTimeToQueue(
-            playhead: playhead,
-            fileDuration: fileDuration ?? loadedFileDuration,
-            speed: playbackSpeed
-        )
+        let length = fileDuration
+            ?? AudioFollowingFilePolicy.knownLength(itemDuration: playerItem.duration, learnedDuration: duration)
+        return AudioFollowingFilePolicy.leavesTimeToQueue(playhead: playhead, fileDuration: length, speed: playbackSpeed)
     }
 
     /// Take the file named to follow off the queue when the loaded file,
