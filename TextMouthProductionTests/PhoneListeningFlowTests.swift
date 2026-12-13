@@ -688,6 +688,34 @@ final class PhoneListeningFlowTests: XCTestCase {
         XCTAssertEqual(GlobalAction(notification: notification), .openBookWindow(flow.third.id))
     }
 
+    /// After the system's media services are reset, the book heard is closed
+    /// and opened again: one read from the Reading List is read from it
+    /// again, so the list's choices go on applying, and one read as any book
+    /// stays so. With no book open, nothing opens.
+    func testABookReopenedAfterAResetIsReadAsItWas() throws {
+        let flow = try makeFlow("PhoneListReset")
+        flow.list([flow.first, flow.second])
+        XCTAssertNil(flow.session.reopenBookHeard(readingListRequests: flow.requests))
+
+        let fromList = try XCTUnwrap(flow.open(flow.first, in: .readingList))
+        waitForReaderToLoad(fromList)
+        let again = try XCTUnwrap(flow.session.reopenBookHeard(readingListRequests: flow.requests))
+
+        XCTAssertFalse(again === fromList, "The reader was not made anew")
+        XCTAssertTrue(fromList.hasClosed)
+        XCTAssertEqual(again.book.id, flow.first.id)
+        XCTAssertTrue(again.isOpenedFromReadingList, "The book is no longer read from the list")
+        XCTAssertEqual(flow.session.snapshot?.isReadFromReadingList, true)
+        XCTAssertFalse(flow.requests.hasRequest(for: flow.first.id), "A request was left behind")
+
+        flow.session.closeReader()
+        let plain = try XCTUnwrap(flow.open(flow.second, in: .allItems))
+        waitForReaderToLoad(plain)
+        let plainAgain = try XCTUnwrap(flow.session.reopenBookHeard(readingListRequests: flow.requests))
+        XCTAssertFalse(plainAgain.isOpenedFromReadingList, "A book read as any book became the list's")
+        XCTAssertFalse(flow.requests.hasRequest(for: flow.second.id))
+    }
+
     // MARK: - Support
 
     /// A world of three silent audiobooks in one folder, "A Volume", "B

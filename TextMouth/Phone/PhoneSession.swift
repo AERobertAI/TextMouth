@@ -301,15 +301,11 @@ final class PhoneSession: ObservableObject {
 
     /// Opens `book` from a Library screen showing `location`, by its row. At
     /// the Reading List the book's reader is asked first to read it from the
-    /// list (FR09, FR88), by the Mac's own request
-    /// (`ReadingListOpenRequests.open(_:shownIn:libraryIsMoving:with:)`), so
-    /// the list's choices decide what its end does and Next in Reading List
-    /// goes through the list; anywhere else it opens as any book, even one in
-    /// the list, as it does from the Continue row.
-    ///
-    /// A reader already open for the book claims the request as it is made,
-    /// and one made here claims it as it is made. A book the session refuses
-    /// leaves no request behind for a later reader of it to claim.
+    /// list (FR09, FR88), by the Mac's own rule for a Library window
+    /// (`ReadingListOpenRequests.marksOpens(in:libraryIsMoving:)`), so the
+    /// list's choices decide what its end does and Next in Reading List goes
+    /// through the list; anywhere else it opens as any book, even one in the
+    /// list, as it does from the Continue row.
     ///
     /// - Parameters:
     ///   - book: The book whose row was opened.
@@ -323,16 +319,60 @@ final class PhoneSession: ObservableObject {
         shownAt location: LibraryLocation,
         readingListRequests: ReadingListOpenRequests = .shared
     ) -> ReaderViewModel? {
-        var opened: ReaderViewModel?
-        readingListRequests.open(
+        open(
             book,
-            shownIn: location.category,
-            libraryIsMoving: library.dataDirectoryMove != nil
-        ) { opened = open($0) }
+            readFromReadingList: ReadingListOpenRequests.marksOpens(
+                in: location.category, libraryIsMoving: library.dataDirectoryMove != nil
+            ),
+            readingListRequests: readingListRequests
+        )
+    }
+
+    /// Opens `book` on screen (`open(_:)`), asked first to be read from the
+    /// Reading List when `readFromReadingList`: the one way the phone opens
+    /// a book from the list, by its row there, at launch for a book that
+    /// was read from it, and after the system's media services were reset.
+    ///
+    /// A reader already open for the book claims the request as it is made,
+    /// and one made here claims it as it is made. A book the session refuses
+    /// leaves no request behind for a later reader of it to claim.
+    ///
+    /// - Returns: The book's reader, or nil when the book was refused.
+    @discardableResult
+    func open(
+        _ book: Book,
+        readFromReadingList: Bool,
+        readingListRequests: ReadingListOpenRequests = .shared
+    ) -> ReaderViewModel? {
+        if readFromReadingList {
+            readingListRequests.request(for: book.id)
+        }
+        let opened = open(book)
         if opened == nil {
             readingListRequests.discard(for: book.id)
         }
         return opened
+    }
+
+    /// Closes every open book and opens again, paused at its place, the one
+    /// heard: the book going on behind the screen when there is one, else
+    /// the one on screen. For the system's media services having been reset,
+    /// after which a reader's players are dead (`PhoneAudioSession`).
+    ///
+    /// A book that was read from the Reading List is read from it again
+    /// (FR88): its new reader would otherwise read it as any book, and the
+    /// list's When a book ends, its Remove books when finished, and Next in
+    /// Reading List would stop applying without a word.
+    ///
+    /// - Returns: The book's new reader, or nil when no book was open or the
+    ///   book has left the library.
+    @discardableResult
+    func reopenBookHeard(readingListRequests: ReadingListOpenRequests = .shared) -> ReaderViewModel? {
+        guard let heard = listening ?? current else { return nil }
+        let book = heard.reader.book
+        let wasReadFromReadingList = heard.reader.isOpenedFromReadingList
+        closeReader()
+        return open(book, readFromReadingList: wasReadFromReadingList, readingListRequests: readingListRequests)
     }
 
     /// Goes on from the book `previous` to the book `bookID`, as a finished
