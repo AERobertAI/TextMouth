@@ -86,7 +86,7 @@ Tests that act as a person does find what tests of the parts miss.
   - Each test launches the app with a library of its own and, usually, a public-domain book sent to it: Alice's Adventures in Wonderland, Project Gutenberg #11, from `TestData/alice.epub` (see PhoneLaunchRequest in [The two apps and the platform folders](../architecture/platforms.md)).
   - `ReaderUITests` (7 tests): the reader's order, its first values, Book content as one element and the main area, Show text as's three ways (see [Tests of the formatted Book content](testing-formatted-text.md)), Book Actions' menu, 44-point controls, and its audit.
   - `LibraryUITests` (4 tests): the Library's words and order, empty and with a book, and the audit of each.
-  - `ScreenOrderUITests` (12 tests): the order of the Add to Library sheet, Settings, Bookmarks, Headings, Go To, Sleep Timer, the Voice sheet, Book Information and its rows that read a book again, and the navigation unit's choice, with the audit of each but those rows'.
+  - `ScreenOrderUITests` (10 tests): the order of the Add to Library sheet, Settings, Bookmarks, Headings, Go To, Sleep Timer, the Voice sheet, Book Information, and the navigation unit's choice, with each one's audit; `BookInfoRereadUITests` (2 tests) holds the rows that read a book again.
   - `LargeTextUITests` (4 tests): see [LargeTextUITests](testing-iphone-audit.md#largetextuitests).
   - `SearchUITests` (7 tests, 0.4.4; typed; see [SearchUITests](testing-iphone-audit.md#searchuitests)).
   - `PlaybackUITests` (6 tests): see [PlaybackUITests](testing-iphone-audit.md#playbackuitests).
