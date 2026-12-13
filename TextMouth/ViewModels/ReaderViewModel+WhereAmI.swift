@@ -900,6 +900,15 @@ extension ReaderViewModel {
         postAnnouncement(message, priority: .medium)
     }
 
+    /// Post a VoiceOver announcement with low priority, which VoiceOver
+    /// queues and speaks once it has finished what it is saying, and
+    /// remember it in `lastAnnouncement` for tests: for words that follow a
+    /// change of screen on the iPhone, where VoiceOver reads the new screen
+    /// first and anything stronger would cut that off.
+    func announceToVoiceOverWhenQuiet(_ message: String) {
+        postAnnouncement(message, priority: .low)
+    }
+
     /// Post `message` from the key (or main) window at `priority`, and
     /// remember it in `lastAnnouncement`.
     private func postAnnouncement(_ message: String, priority: NSAccessibilityPriorityLevel) {

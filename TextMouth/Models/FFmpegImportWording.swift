@@ -117,6 +117,9 @@ enum FFmpegImportWording {
     }
 
     /// The name of the format whose container is `container`, as people say it.
+    /// The containers of the audio the Mac hands to Apple's converter
+    /// (`FFmpegContainer.isAppleConverted`, FMT55) are named as the formats
+    /// list names them, each a proper noun no language translates.
     static func kindName(of container: FFmpegContainer) -> String {
         switch container {
         case .asf: return windowsMedia
@@ -127,6 +130,19 @@ enum FFmpegImportWording {
         case .musepack7, .musepack8: return musepack
         case .oggSpeex: return speex
         case .ogg: return ogg
+        case .ac3: return "AC-3" // l10n: no (a format's name)
+        case .eac3: return "Enhanced AC-3" // l10n: no (a format's name)
+        case .mpegAudio: return "MPEG audio" // l10n: no (a format's name)
+        case .amr: return "AMR" // l10n: no (a format's name)
+        case .threeGPP: return "3GPP" // l10n: no (a format's name)
+        case .mpeg4: return "MPEG-4" // l10n: no (a format's name)
+        case .au: return "AU" // l10n: no (a format's name)
+        case .aiff: return "AIFF" // l10n: no (a format's name)
+        case .caf: return "CAF" // l10n: no (a format's name)
+        case .wave64: return "Wave64" // l10n: no (a format's name)
+        case .wave: return "WAVE" // l10n: no (a format's name)
+        case .flac: return "FLAC" // l10n: no (a format's name)
+        case .adts: return "AAC" // l10n: no (a format's name)
         }
     }
 

@@ -86,9 +86,11 @@ final class FFmpegImportSnifferTests: XCTestCase {
         XCTAssertNil(FFmpegContainer.of(joinedBytes(Array("RIFF".utf8), [1, 2, 3, 4], Array("WAVEfmt ".utf8))))
     }
 
-    /// Each container names the demuxer ffmpeg knows it by.
+    /// Each container only ffmpeg reads names the demuxer ffmpeg knows it by
+    /// (those of the audio the Mac hands to afconvert, FMT55, name theirs in
+    /// AppleConvertedContainerTests).
     func testEachContainerNamesItsDemuxer() {
-        let demuxers = Dictionary(uniqueKeysWithValues: FFmpegContainer.allCases.map { ($0, $0.demuxer) })
+        let demuxers = Dictionary(uniqueKeysWithValues: FFmpegContainer.allCases.filter { !$0.isAppleConverted }.map { ($0, $0.demuxer) })
         XCTAssertEqual(demuxers, [
             .asf: "asf", .matroska: "matroska", .flv: "flv", .avi: "avi", .realMedia: "rm",
             .musepack7: "mpc", .musepack8: "mpc8", .oggSpeex: "ogg", .ogg: "ogg",

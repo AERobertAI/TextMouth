@@ -109,7 +109,7 @@ Details: [DAISY and braille books](reads-daisy-and-braille.md).
 - The iPhone reads braille books with the table chosen in the Braille section of its Settings, and has no Braille Code pop-up yet, and a book that needs one of a Mac's own tables the iPhone lacks is refused there (see [DAISY and braille books](reads-daisy-and-braille.md)).
 
 ## Audiobooks and other sound
-<!-- id: formats-list-audio; keys: MP3, M4B, M4A, WAV, FLAC, Ogg, MP4, converted audio; src: TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift; status: incomplete; issues: FMT55, Q13 -->
+<!-- id: formats-list-audio; keys: MP3, M4B, M4A, WAV, FLAC, Ogg, MP4, converted audio; src: TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/FFmpegContainer.swift; status: incomplete; issues: Q13 -->
 
 Details: [Audiobooks](reads-audiobooks.md).
 Audio gets its title, author, and duration from its tags, and its chapters, where the file has them, as headings.
@@ -121,9 +121,9 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
 - AIFF (.aiff, .aif) and FLAC (.flac): sound only; iPhone: yes; Tested with made samples.
 - AAC stream (.aac) and Apple Lossless (.alac): sound only; iPhone: yes; Basic.
 - Video (.mp4, .m4v, .mov): the sound alone, with chapters; a file whose sound is not AAC, Apple Lossless, or MP3 is converted first; iPhone: yes; Tested with made samples.
-- Ogg (.ogg, .oga, .opus), holding Vorbis, Opus, or FLAC: converted to .m4a at import, and never played through Apple's players; iPhone: no; Tested with made samples.
-- AC-3 (.ac3), E-AC-3 (.ec3, .eac3), MP2 (.mp2), AMR (.amr), 3GPP audio (.3gp), NeXT/Sun audio (.au), AIFC (.aifc), CAF (.caf), and Wave64 (.w64): converted to .m4a at import by afconvert; iPhone: no; Tested with made samples.
-- MP1 (.mp1) and the alternative extensions .mpa, .snd, .awb, .3g2, and .3ga: converted the same way; iPhone: no; Basic.
+- Ogg (.ogg, .oga, .opus), holding Vorbis, Opus, or FLAC: converted to .m4a at import, and never played through Apple's players; iPhone: yes, converted by the app's own converter; Tested with made samples.
+- AC-3 (.ac3), E-AC-3 (.ec3, .eac3), MP2 (.mp2), AMR (.amr), 3GPP audio (.3gp), NeXT/Sun audio (.au), AIFC (.aifc), CAF (.caf), and Wave64 (.w64): converted to .m4a at import, by Apple's afconvert on the Mac and by the app's own converter on the iPhone; iPhone: yes; Tested with made samples.
+- MP1 (.mp1) and the alternative extensions .mpa, .snd, .awb, .3g2, and .3ga: converted the same way; iPhone: yes; Basic.
 - TTA (.tta), WavPack (.wv, with a .wvc correction file beside it), and Monkey's Audio (.ape, version 3.99 and later): read by TextMouth's own decoders and written as Apple Lossless in .m4a, with their tags; iPhone: yes; Tested with made samples.
 - WMA (.wma, .asf), Speex (.spx), Musepack (.mpc, .mp+), WebM and Matroska audio (.webm, .weba, .mka), RealAudio (.ra, .rm, .rmvb), and the sound of .wmv, .avi, .flv, and .mkv videos: converted by the app's converter, keeping tags and chapters; iPhone: yes; Tested with made samples, not Musepack.
 - Nothing needs installing for those: TextMouth carries the converter.
@@ -195,7 +195,7 @@ Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md),
 - Export writes no .docx, OpenDocument, PDF, or Kindle file.
 
 ## What TextMouth refuses
-<!-- id: formats-list-refusals; keys: unsupported file format, refused, advice, Attach Transcript, protected, 64 MB, empty file; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift; status: incomplete; issues: FMT55 -->
+<!-- id: formats-list-refusals; keys: unsupported file format, refused, advice, Attach Transcript, protected, 64 MB, empty file; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift -->
 
 Each refusal names the file and says what to do next (see [Adding books](import-progress-and-errors.md) for the sentences).
 
@@ -208,4 +208,4 @@ Each refusal names the file and says what to do next (see [Adding books](import-
 - A Word 1 or Word 2 document, and a password-protected Word 97-2003 or OpenDocument file.
   A PDF, a Word (.docx) document, or a ZIP-based book with a password is added locked and asks for its password when opened ([Adding books](import-progress-and-errors.md)).
 - A document, web archive, SSML file, DTBook, or Kindle book of more than 64 MB.
-- On the iPhone, Ogg and the other converted audio, and a Word document older than Word 6.
+- On the iPhone, a Word document older than Word 6, and audio whose sound only Apple's converter decodes, such as APAC in a CAF file.

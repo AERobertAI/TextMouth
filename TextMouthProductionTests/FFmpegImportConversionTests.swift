@@ -653,10 +653,11 @@ final class FFmpegImportConversionTests: XCTestCase {
 
     // MARK: - The iPhone
 
-    /// The iPhone refuses no file only FFmpeg reads, which it converts in the
-    /// app itself (FMT54): the refusal of what it can't convert lets WMA,
-    /// Speex in Ogg (whatever its name), and the other formats by, and
-    /// refuses an Ogg Vorbis file among them, naming Ogg.
+    /// The iPhone refuses no file for its format before the conversion: not
+    /// one only FFmpeg reads, which it converts in the app itself (FMT54),
+    /// WMA, Speex in Ogg (whatever its name), and the others; and, since
+    /// FMT55, not an Ogg Vorbis file among them, which the same FFmpeg
+    /// converts in place of the Mac's afconvert.
     func testTheIPhoneRefusesNoFFmpegFormat() throws {
         let ffmpegFiles = [
             try source(), try source("spx/tones.spx", named: "Notes.ogg"), try source("mkv/three-tones-flac.mkv", named: "Lecture.mkv"),
@@ -665,15 +666,12 @@ final class FFmpegImportConversionTests: XCTestCase {
         ]
         XCTAssertNoThrow(try PhoneImportRefusal.refuseConversion(of: ffmpegFiles))
         let ogg = URL(fileURLWithPath: "/nonexistent/Radio Drama.ogg")
-        XCTAssertThrowsError(try PhoneImportRefusal.refuseConversion(of: ffmpegFiles + [ogg])) { error in
-            XCTAssertEqual(error as? PhoneImportRefusal, .convertedAudio(kind: "Ogg"))
-        }
+        XCTAssertNoThrow(try PhoneImportRefusal.refuseConversion(of: ffmpegFiles + [ogg]))
     }
 
     /// On the iPhone a copy-protected Windows Media file is told as such
-    /// first, in the Mac's own words, before any conversion and before the
-    /// iPhone refuses another file and sends the person to the Mac, which
-    /// could not convert it either (FU-FFMPEG).
+    /// first, in the Mac's own words, before any conversion, whatever other
+    /// files the book holds: no Mac could convert it either (FU-FFMPEG).
     func testTheIPhoneTellsACopyProtectedFileFirst() throws {
         let folder = try makeSandboxDirectory("FFmpegProtectedPhone")
         let locked = folder.appendingPathComponent("Locked.wma")

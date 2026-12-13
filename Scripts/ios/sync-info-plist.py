@@ -16,9 +16,12 @@ What iOS leaves out, and why. iOS goes by the types a document type names
 (`LSItemContentTypes`) and the extensions that the declarations of those types
 tag (`UTImportedTypeDeclarations`), not by `CFBundleTypeExtensions`, so a type
 is left out by name, with the declaration of any type nothing else names:
-- "Ogg Audio" and "Audio Converted at Import": the import converts that audio
-  with Apple's afconvert program (ImportAudioConverter), and iOS lets an app
-  start no program.
+- (Until December 12, 2026, also "Ogg Audio" and "Audio Converted at Import",
+  which the Mac converts with Apple's afconvert program (ImportAudioConverter),
+  and "ALAC Audio", whose one type, `com.apple.coreaudio-format`, is the
+  system's type for `.caf` files too, converted the same way; iOS lets an app
+  start no program. Since FMT55 the iPhone converts that audio with the FFmpeg
+  session in the app itself, so the three are offered as on the Mac.)
 - (Until November 17, 2026, also "Audio and Video Converted with ffmpeg"
   (WMA, WebM, Matroska, AVI, and the rest of FFmpegAudioConverter), which the
   Mac converts with the FFmpeg helper it carries. Since FMT54 the iPhone runs
@@ -29,11 +32,6 @@ is left out by name, with the declaration of any type nothing else names:
   TextMouth's own readers decode them inside the app, so nothing stopped the
   iPhone but its import's refusal of every converted format. Since that refusal
   lets them by, they are offered as on the Mac.)
-- "ALAC Audio": the one type it names, `com.apple.coreaudio-format`, is the
-  system's type for `.caf` files too (the system types `tones-*.caf` so), which
-  are converted at import with afconvert. Leaving the type in would offer every
-  `.caf`; leaving it out leaves `.alac` unoffered on iOS, which is the lesser
-  harm.
 - "NLS BARD Braille Package" (`.bopf`, FMT56): the iPhone copies only the
   file it is handed, and a package file alone would arrive without the BRF
   volumes it lists. A BARD download is a ZIP, which the iPhone does import,
@@ -74,9 +72,6 @@ IOS_PLIST = Path("TextMouth/Platform/iOS/Info.plist")
 
 # The document types iOS refuses, by the name the Mac's plist gives them.
 REFUSED = {
-    "Ogg Audio",
-    "Audio Converted at Import",
-    "ALAC Audio",
     "NLS BARD Braille Package",
 }
 
