@@ -5,7 +5,9 @@ import TextMouthParsers
 // The decisions of the iPhone's Text screen (DR32), in plain types the Mac's
 // test host can run: what the Settings row says, what a file picked for
 // Import Rules… comes to, what Export Rules… hands the system's file exporter
-// and says afterwards, and what Reset to Defaults does and announces. The
+// and says afterwards, what Reset to Defaults does and announces, where
+// VoiceOver goes when a rule is deleted, and when the words that follow a
+// closed sheet or question are said. The
 // rules themselves, their checks, their words, and their moves are the Mac's
 // (`TextSubstitutionService`, `SubstitutionRule`, `SubstitutionsWording`,
 // `LexiconFileActions`); `PhoneTextRulesView`, on iOS, only draws them.
@@ -43,6 +45,64 @@ enum PhoneTextRulesModel {
         service.toggleRule(id: rule.id)
         guard let now = service.rules.first(where: { $0.id == rule.id }) else { return nil }
         return SentenceWording.commaJoined([now.displayName, SubstitutionsWording.stateValue(isOn: now.isEnabled)])
+    }
+
+    // MARK: - Delete
+
+    /// What deleting a rule leaves for VoiceOver.
+    struct Deletion: Equatable {
+        /// The rule whose row VoiceOver's focus goes to, since the row it was
+        /// on is gone: the rule after the deleted one, else the one before
+        /// it (the Mac's rule, as the bookmarks sheet follows it); nil when
+        /// no rule is left, and focus goes to Add Rule.
+        let focus: UUID?
+        /// The Mac's words for the delete, such as "Dr. deleted", to say
+        /// once focus has landed (`sayOnceFocusIsBack`).
+        let words: [String]
+    }
+
+    /// Deletes `rule` from `service`, as the Mac's Delete does, keeping the
+    /// Mac's announcement back instead of posting it: said as the row goes,
+    /// VoiceOver's reading of the row it lands on would cut it off.
+    ///
+    /// - Returns: Where focus goes and what to say; nil when the list no
+    ///   longer holds the rule, and nothing changed.
+    static func delete(_ rule: SubstitutionRule, from service: TextSubstitutionService) -> Deletion? {
+        let before = service.rules.map(\.id)
+        guard before.contains(rule.id) else { return nil }
+        let said = VoiceOverAnnouncer.collectingAnnouncements {
+            SubstitutionsSettingsView.delete(rule, from: service)
+        }
+        let focus = PhoneListFocus.fallback(forGone: rule.id, oldRows: before, newRows: service.rules.map(\.id), otherwise: nil)
+        return Deletion(focus: focus, words: said.map(\.message))
+    }
+
+    // MARK: - Words After Focus Returns
+
+    /// Waits for what was over the screen to close, then runs its work.
+    typealias WaitForClose = @MainActor (@escaping @MainActor () -> Void) -> Void
+
+    /// Says `words`, as one announcement, once a sheet, a question, or a
+    /// deleted row has gone and VoiceOver is back on a control of the
+    /// screen: after the Mac's moment for a closing sheet
+    /// (`VoiceOverAnnouncer.afterSheetCloses`), and queued behind VoiceOver's
+    /// own speech (`PhoneAnnouncer.say`, iOS's low priority).
+    ///
+    /// Focus is asked back to a control a moment after the close
+    /// (`PhoneListFocus.settleDelay`), and VoiceOver then reads that
+    /// control. Words posted at the ordinary priority are "interruptible if
+    /// a new speech utterance is started" (Apple's
+    /// `UIAccessibilityConstants.h`), so that reading would cut them off;
+    /// queued, they follow it. Unverified on a phone.
+    ///
+    /// - Parameters:
+    ///   - words: What to say; nothing is said when all are empty.
+    ///   - wait: Waits for the close; a test's own runs its work at once.
+    static func sayOnceFocusIsBack(
+        _ words: [String],
+        after wait: WaitForClose = { VoiceOverAnnouncer.afterSheetCloses($0) }
+    ) {
+        wait { PhoneAnnouncer.say(inOrder: words) }
     }
 
     // MARK: - Import Rules…

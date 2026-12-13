@@ -19,11 +19,15 @@ import UniformTypeIdentifiers
 /// says whether the rule is on. Its other commands are its actions: Disable
 /// or Enable, Move Up and Move Down where the rule can move, and Delete.
 /// Each of them is spoken as it is done: a move and a delete in the Mac's
-/// words, and a rule turned off or on by its name and its new state. The two headings, Rules and Repeated Symbols, are headings
-/// for the rotor. An import's, an export's, and a reset's result is an
-/// alert, which VoiceOver reads once, and focus then comes back to the
-/// button that was pressed; nothing else moves it. Nothing here has run on
-/// a phone.
+/// words, and a rule turned off or on by its name and its new state. A
+/// deleted rule's row is gone, so focus goes to the rule after it, else the
+/// one before it, else Add Rule, and the delete is said once focus is there.
+/// The two headings, Rules and Repeated Symbols, are headings for the rotor.
+/// An import's and an export's result is an alert, which VoiceOver reads
+/// once, and focus then comes back to the button that was pressed; the new
+/// count after Add or Reset is said once focus is back
+/// (`PhoneTextRulesModel.sayOnceFocusIsBack`). Nothing else moves focus.
+/// Nothing here has run on a phone.
 struct PhoneTextRulesView: View {
     /// The rules this screen shows and changes.
     @ObservedObject private var service: TextSubstitutionService
@@ -44,7 +48,11 @@ struct PhoneTextRulesView: View {
     /// The control whose press opened what is over the screen, which focus
     /// returns to when that closes.
     @State private var pressed: Target?
-    /// VoiceOver's focus, set only on a return from what a control opened.
+    /// What to say once the editor has closed and focus is back: the new
+    /// count, after a rule was added.
+    @State private var wordsAfterEditor: [String] = []
+    /// VoiceOver's focus, set only on a return from what a control opened,
+    /// and after a delete.
     @AccessibilityFocusState private var focus: Target?
 
     /// The parts of the screen that take VoiceOver's focus.
@@ -85,7 +93,7 @@ struct PhoneTextRulesView: View {
         }
         .navigationTitle(SettingsWording.textTab)
         .navigationBarTitleDisplayMode(.inline)
-        .sheet(item: $editing, onDismiss: returnFocusToPressed) { edit in
+        .sheet(item: $editing, onDismiss: editorClosed) { edit in
             PhoneTextRuleEditorView(edit) { save($0, isNew: edit.isNew) }
         }
         // Asks first, naming what it replaces, as the Mac does. Cancel is first, so the safe choice is the one VoiceOver
@@ -231,7 +239,10 @@ struct PhoneTextRulesView: View {
             guard let direction = command.moveDirection else { return }
             SubstitutionsSettingsView.move(rule, direction, in: service)
         case .delete:
-            SubstitutionsSettingsView.delete(rule, from: service)
+            // The row VoiceOver was on goes with the rule: focus is asked to its neighbor, and the Mac's words follow.
+            guard let deletion = PhoneTextRulesModel.delete(rule, from: service) else { return }
+            PhoneListFocus.focus(deletion.focus.map(Target.rule) ?? .addRule, state: $focus)
+            PhoneTextRulesModel.sayOnceFocusIsBack(deletion.words)
         }
     }
 
@@ -243,21 +254,31 @@ struct PhoneTextRulesView: View {
     }
 
     /// Takes the editor's rule: a new one joins the end of the list, and the
-    /// count is said once the sheet has closed, since focus comes back to
-    /// Add Rule, far from the list; a changed one takes its old place.
+    /// count is kept to say once the sheet has closed (`editorClosed`),
+    /// since focus comes back to Add Rule, far from the list; a changed one
+    /// takes its old place.
     private func save(_ rule: SubstitutionRule, isNew: Bool) {
         guard isNew else {
             service.updateRule(rule)
             return
         }
         service.addRule(rule)
-        VoiceOverAnnouncer.announceAfterSheetCloses(PhoneTextRulesModel.summary(of: service), from: nil)
+        wordsAfterEditor = [PhoneTextRulesModel.summary(of: service)]
+    }
+
+    /// The editor has closed: focus is asked back to the control that
+    /// opened it, and what the editor left to say follows.
+    private func editorClosed() {
+        returnFocusToPressed()
+        PhoneTextRulesModel.sayOnceFocusIsBack(wordsAfterEditor)
+        wordsAfterEditor = []
     }
 
     /// Reset to Defaults, confirmed: replaces the rules, and says how many
-    /// there now are once the question has closed.
+    /// there now are once the question has closed and focus is back on the
+    /// button (the question's closing asks it back, `closing`).
     private func reset() {
-        VoiceOverAnnouncer.announceAfterSheetCloses(PhoneTextRulesModel.resetToDefaults(service), from: nil)
+        PhoneTextRulesModel.sayOnceFocusIsBack([PhoneTextRulesModel.resetToDefaults(service)])
     }
 
     /// Import Rules…: opens the system's file picker on lexicon files.

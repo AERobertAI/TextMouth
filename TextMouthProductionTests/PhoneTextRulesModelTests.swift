@@ -11,8 +11,10 @@ import XCTest
 /// a row says; Reset to Defaults' question and count; the reader's speech
 /// applying a rule added here; Import Rules… and Export Rules… with the Mac's
 /// counts, the 5000-rule and 8 MB limits, and the file name first offered;
-/// the refusal of a lexicon added as a book; and the Repeated Symbols
-/// threshold's steps.
+/// the refusal of a lexicon added as a book; the Repeated Symbols
+/// threshold's steps; where VoiceOver goes after a delete and when the words
+/// after a closed sheet are said; and that the rules file is outside what
+/// sync carries.
 ///
 /// The class runs in the Mac's bundle and the iPhone's. Every service is a
 /// test's own, saving to the hosted test root's rules file, which each test
@@ -76,8 +78,8 @@ final class PhoneTextRulesModelTests: XCTestCase {
     func testTheTextSectionFollowsPunctuationPauses() throws {
         let sections = PhoneSettingsSection.allCases
         let pauses = try XCTUnwrap(sections.firstIndex(of: .punctuationPauses))
-        XCTAssertEqual(sections[pauses + 1], .text)
-        XCTAssertEqual(sections[pauses + 2], .endOfBook)
+        // Read as a slice, so a list cut short fails here and never traps.
+        XCTAssertEqual(Array(sections.dropFirst(pauses).prefix(3)), [.punctuationPauses, .text, .endOfBook])
         XCTAssertEqual(PhoneSettingsSection.text.title, "Text")
     }
 
@@ -228,6 +230,91 @@ final class PhoneTextRulesModelTests: XCTestCase {
         XCTAssertEqual(SubstitutionRuleCommand.available(at: 1, of: 3).map(\.title), ["Edit", "Move Up", "Move Down", "Delete"])
         XCTAssertEqual(SubstitutionRuleCommand.available(at: 2, of: 3).map(\.title), ["Edit", "Move Up", "Delete"])
         XCTAssertEqual(SubstitutionRuleCommand.available(at: 0, of: 1).map(\.title), ["Edit", "Delete"])
+    }
+
+    // MARK: - Delete, and the Words After Focus Returns
+
+    /// Deleting a rule removes it and saves, sends VoiceOver to the rule
+    /// after it, else the one before it, else (nil) Add Rule, and keeps the
+    /// Mac's words back to say once focus is there: nothing is posted as
+    /// the row goes. A rule the list no longer holds changes nothing.
+    func testDeletingARuleSendsFocusToItsNeighborAndKeepsTheWords() throws {
+        let sandbox = try SubstitutionFileSandbox.capture()
+        defer { sandbox.restore() }
+        let rules = threeRules()
+        let service = TextSubstitutionService(rules: rules.all)
+
+        var middle: PhoneTextRulesModel.Deletion?
+        let posted = VoiceOverAnnouncer.collectingAnnouncements {
+            middle = PhoneTextRulesModel.delete(rules.saint, from: service)
+        }
+        XCTAssertEqual(middle, PhoneTextRulesModel.Deletion(focus: rules.notes.id, words: ["St. deleted"]))
+        XCTAssertEqual(posted, [], "the delete's words wait for focus to land")
+        XCTAssertEqual(service.rules, [rules.doctor, rules.notes])
+        XCTAssertEqual(try sandbox.savedRules(), service.rules)
+
+        // The last rule has none after it: the one before it.
+        XCTAssertEqual(
+            PhoneTextRulesModel.delete(rules.notes, from: service),
+            PhoneTextRulesModel.Deletion(focus: rules.doctor.id, words: ["Notes deleted"])
+        )
+        // The only rule: no rule is left, so focus goes to Add Rule.
+        XCTAssertEqual(
+            PhoneTextRulesModel.delete(rules.doctor, from: service),
+            PhoneTextRulesModel.Deletion(focus: nil, words: ["Dr. deleted"])
+        )
+        XCTAssertTrue(service.rules.isEmpty)
+        XCTAssertNil(PhoneTextRulesModel.delete(rules.doctor, from: service), "a rule already gone")
+    }
+
+    /// The words that follow a closed sheet, question, or deleted row wait
+    /// for the close, then go as one announcement queued behind VoiceOver's
+    /// own speech (low priority), so its reading of the control focus came
+    /// back to never cuts them off. Nothing is said when there are no words.
+    func testWordsAfterAReturnWaitForTheCloseAndAreQueued() {
+        let previous = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = previous }
+
+        // The wait's work, kept instead of run: the close has not happened yet.
+        var waiting: [@MainActor () -> Void] = []
+        let beforeTheClose = VoiceOverAnnouncer.collectingAnnouncements {
+            PhoneTextRulesModel.sayOnceFocusIsBack(["16 rules (16 enabled)"]) { waiting.append($0) }
+        }
+        XCTAssertEqual(beforeTheClose, [], "the words wait for the sheet to close")
+        XCTAssertEqual(waiting.count, 1)
+
+        let afterTheClose = VoiceOverAnnouncer.collectingAnnouncements {
+            waiting.forEach { $0() }
+        }
+        XCTAssertEqual(afterTheClose, [VoiceOverAnnouncement(message: "16 rules (16 enabled)", priority: .low)])
+
+        let nothing = VoiceOverAnnouncer.collectingAnnouncements {
+            PhoneTextRulesModel.sayOnceFocusIsBack([]) { $0() }
+        }
+        XCTAssertEqual(nothing, [])
+    }
+
+    // MARK: - Where the Rules Are Kept
+
+    /// Text rules stay on each device: the rules file is in the data
+    /// directory itself, outside the folder of this device's sync files,
+    /// and outside the library folder. On the iPhone the data directory is
+    /// in Application Support, which the Files app and iCloud Drive never
+    /// show.
+    func testTheRulesFileIsOutsideWhatSyncCarries() {
+        let rules = TextMouthPaths.substitutionsFile.standardizedFileURL
+        XCTAssertEqual(rules.deletingLastPathComponent().path, TextMouthPaths.root.standardizedFileURL.path)
+        for folder in [TextMouthPaths.syncDir, TextMouthPaths.libraryDir] {
+            XCTAssertFalse(
+                rules.path.hasPrefix(folder.standardizedFileURL.path + "/"),
+                "the rules file is inside \(folder.lastPathComponent)"
+            )
+        }
+        #if os(iOS)
+        let home = URL(fileURLWithPath: "/Users/reader", isDirectory: true)
+        XCTAssertEqual(TextMouthPaths.defaultRoot(in: home).path, "/Users/reader/Library/Application Support/.TextMouth")
+        #endif
     }
 
     // MARK: - Reset to Defaults
