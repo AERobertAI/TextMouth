@@ -8,7 +8,7 @@ Transcribing an audiobook needs macOS 26 or later, or an iPhone, which runs iOS 
 In a sentence quoted below, DATE stands for a day as the app writes it: the month's name, the day, and the year.
 
 ## On the iPhone
-<!-- id: transcribing-on-iphone; keys: iPhone, iOS, Book Actions, Live Activity, continued processing, Library card, parity; src: TextMouth/Phone/PhoneTranscriptionHub.swift, TextMouth/Phone/PhoneTranscriptionWording.swift, TextMouth/Platform/iOS/App/PhoneTranscriptionPresentations.swift, TextMouth/Platform/iOS/Views/Transcription/PhoneTranscribeSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneTranscriptionProgressCard.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderState.swift; status: incomplete; issues: DR27 -->
+<!-- id: transcribing-on-iphone; keys: iPhone, iOS, Book Actions, Live Activity, continued processing, Library card, parity; src: TextMouth/Phone/PhoneTranscriptionHub.swift, TextMouth/Phone/PhoneTranscriptionWording.swift, TextMouth/Platform/iOS/App/PhoneTranscriptionPresentations.swift, TextMouth/Platform/iOS/Views/Transcription/PhoneTranscribeSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneTranscriptionProgressCard.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderState.swift; status: incomplete; issues: FR96 -->
 
 The iPhone transcribes with the recognizer the Mac uses and saves the same transcript, so a synced library carries it either way.
 - **Where the commands are.**
