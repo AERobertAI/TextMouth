@@ -1278,6 +1278,65 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         XCTAssertEqual(world.notes.adopted, [name])
     }
 
+    /// At launch the manager asks again for the download under way when the
+    /// person closed the app from the app switcher, having read the item's
+    /// resume data before the transfers were ready, when there was none yet.
+    /// The system's word that it ended that transfer, told as the session is
+    /// made, has its resume data kept as the transfers are found, and the
+    /// download goes on from it, not from the beginning.
+    func testADownloadAskedForAgainGoesOnFromResumeDataKeptAsTheTransfersAreFound() async throws {
+        let world = try await makeWorld(activating: false)
+        let ticket = try ticket("1")
+        let transfers = world.transfers
+        let resumeData = Data("what the system kept".utf8)
+        transfers.keep([ticket])
+        transfers.activate { world.notes.adopted += $0 }
+        // Told before the session's tasks are listed, on a later turn of the
+        // main actor; the download, begun meanwhile, read no resume data.
+        transfers.taskEnded(FeedTransferEnd(
+            taskIdentifier: 3,
+            name: ticket.name,
+            result: .failed(.cancelled, resumeData: resumeData, endedBySystem: true)
+        ))
+        let download = beginDownload(ticket, in: world)
+
+        await transfers.ready()
+        await afterMainActorRan("the download started its transfer") { world.session.made.count == 1 }
+        XCTAssertEqual(world.session.made.first?.resumeData, resumeData, "the download started over, leaving what the system kept")
+        XCTAssertEqual(world.session.made.first?.isResumed, true)
+        await end(download)
+    }
+
+    /// The system's word that it ended a transfer of an earlier run can come
+    /// after another transfer of the item has started. That one goes on, and
+    /// the partial file the earlier one's resume data names, which nothing
+    /// will go on from, is let go: a task is made from the data and
+    /// cancelled before it starts.
+    func testResumeDataOfAnEarlierTransferToldLateHasItsPartialFileReleased() async throws {
+        let world = try await makeWorld()
+        let ticket = try ticket("1")
+        world.transfers.keep([ticket])
+        let running = try XCTUnwrap(world.session.made.first, "keeping a ticket started no transfer")
+        let resumeData = Data("what the system kept".utf8)
+
+        world.transfers.taskEnded(FeedTransferEnd(
+            taskIdentifier: 3,
+            name: ticket.name,
+            result: .failed(.cancelled, resumeData: resumeData, endedBySystem: true)
+        ))
+
+        let made = world.session.made
+        guard made.count == 2, let release = made.last else {
+            return XCTFail("the earlier transfer's partial file was not let go: \(made.count) task(s) made")
+        }
+        XCTAssertEqual(release.resumeData, resumeData)
+        XCTAssertTrue(release.isCancelled)
+        XCTAssertFalse(release.isResumed, "the earlier transfer was started again")
+        XCTAssertFalse(running.isCancelled, "the transfer under way was stopped")
+        XCTAssertEqual(world.transfers.runningKeys, [ticket.key])
+        world.transfers.keep([])
+    }
+
     // MARK: - The Completion Handler and the Transport
 
     /// The system's handler waits while a file that arrived is still being

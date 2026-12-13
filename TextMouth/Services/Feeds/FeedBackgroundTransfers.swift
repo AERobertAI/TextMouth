@@ -249,7 +249,13 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
             return try hand(file, to: destination, original: ticket.url)
         }
         if running[key] == nil {
-            try start(ticket, resumingFrom: resumeData)
+            // The item's resume data is read again now the transfers are
+            // ready: that of a transfer the system ended in an earlier run,
+            // as it ends every one when the person closes the app from the
+            // app switcher, is kept as the transfers are found
+            // (`becomeReady(tasks:leftBehind:)`), which can be after the
+            // manager read the item's resume data for this download.
+            try start(ticket, resumingFrom: (try? Data(contentsOf: resumeDataFile(for: key))) ?? resumeData)
         }
         waitCount += 1
         let waitID = waitCount
@@ -428,9 +434,16 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
         let key = name.key
         if let current = running[key] {
             guard current.task.transferIdentifier == end.taskIdentifier else {
-                // The end of an earlier task of the item, stopped since: the
-                // one under way now is the item's.
+                // The end of an earlier task of the item, stopped since, or
+                // ended by the system in an earlier run and told after
+                // another task of the item began: the one under way now is
+                // the item's. Nothing will go on from what the earlier one
+                // left, so its file goes, and the partial file its resume
+                // data names is let go.
                 discardFile(of: end)
+                if case .failed(_, let resumeData?, _) = end.result {
+                    releasePartialFile(of: resumeData)
+                }
                 return []
             }
             running[key] = nil
@@ -584,10 +597,18 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
     /// before the earlier run's transfers are found, any of which could be
     /// such a transfer. Then the file stays in the system's care.
     func releasePartialFile(ofResumeDataAt file: URL) {
-        guard isReady, let session else { return }
+        guard isReady else { return }
         let stem = file.deletingPathExtension().lastPathComponent
         guard !running.keys.contains(where: { $0.fileStem == stem }), let resumeData = try? Data(contentsOf: file) else { return }
-        session.makeTask(resumingFrom: resumeData).cancel()
+        releasePartialFile(of: resumeData)
+    }
+
+    /// Lets the system remove the partial file `resumeData` names, which
+    /// nothing will go on from: a task made from it takes the file over, and
+    /// is cancelled before it starts. The task carries no name of this
+    /// app's, so its end is nobody's.
+    private func releasePartialFile(of resumeData: Data) {
+        session?.makeTask(resumingFrom: resumeData).cancel()
     }
 
     /// Where the resume data of `key`'s item is kept: the download manager's
