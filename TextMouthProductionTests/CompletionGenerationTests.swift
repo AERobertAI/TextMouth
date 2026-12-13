@@ -766,9 +766,9 @@ final class CompletionGenerationTests: XCTestCase {
         let events = PlaybackEvents(observing: playback)
         var finishedCount = 0
         var nextFileStarted = false
-        playback.onPlaybackFinished = { [unowned playback] in
+        playback.onPlaybackFinished = { [weak playback] in
             finishedCount += 1
-            guard finishedCount == 1 else { return }
+            guard finishedCount == 1, let playback else { return }
             nextFileStarted = playback.load(url: second) && playback.play(fromTime: 0)
         }
         XCTAssertTrue(playback.load(url: first))
