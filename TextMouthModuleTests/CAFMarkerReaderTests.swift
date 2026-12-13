@@ -64,9 +64,11 @@ final class CAFMarkerReaderTests: XCTestCase {
             return chunk("strg", table + text)
         }
 
-        /// A `pakt` chunk giving `validFrames`, with no packet descriptions.
-        static func packets(validFrames: Int64) -> [UInt8] {
-            chunk("pakt", big(Int64(0)) + big(validFrames) + big(Int32(0)) + big(Int32(0)))
+        /// A `pakt` chunk giving `validFrames`, with no packet descriptions,
+        /// stating `count` packets (none unless told: afconvert's form for
+        /// audio of one packet size).
+        static func packets(validFrames: Int64, count: Int64 = 0) -> [UInt8] {
+            chunk("pakt", big(count) + big(validFrames) + big(Int32(0)) + big(Int32(0)))
         }
 
         /// A whole file: the header, then `chunks`.
@@ -228,6 +230,39 @@ final class CAFMarkerReaderTests: XCTestCase {
         )))
         XCTAssertEqual(toTheEnd.frames, 500)
         XCTAssertEqual(toTheEnd.markers.count, 1)
+    }
+
+    // MARK: - The Packet Count
+
+    /// A packet table that states no packets of audio of one packet size, as
+    /// afconvert writes IMA4 and iLBC, leaves out the count its data chunk's
+    /// whole packets give, which a reader that trusts the table needs (FMT55):
+    /// the reader says where the count's 8 bytes are and what they should be.
+    /// A table that states a count, audio whose packets vary in size, a file
+    /// with no table, and less audio than one packet leave nothing out.
+    func testAPacketCountTheTableLeavesOutIsTheDataChunks() throws {
+        // IMA4's shape: 34 bytes and 64 frames to a packet; 10 whole packets, then half of one.
+        let oneSize = CAF.description(rate: 22_050, bytesPerPacket: 34, framesPerPacket: 64)
+        let unstated = try XCTUnwrap(CAFMarkerReader.read(at: write(CAF.file(
+            oneSize, CAF.packets(validFrames: 640), CAF.data(bytes: 357)
+        ))))
+        // The header (8 bytes) and the desc chunk (12 and 32) come first, then the pakt chunk's own header (12).
+        XCTAssertEqual(unstated.unstatedPacketCount, CAFMarkerReader.PacketCount(offset: 64, packets: 10))
+        XCTAssertEqual(unstated.frames, 640, "the table's valid frames are still the length")
+
+        let cases: [String: [UInt8]] = [
+            "a stated count": CAF.file(oneSize, CAF.packets(validFrames: 640, count: 10), CAF.data(bytes: 357)),
+            "packets that vary": CAF.file(
+                CAF.description(rate: 44_100, bytesPerPacket: 0, framesPerPacket: 1_024),
+                CAF.packets(validFrames: 44_100), CAF.data(bytes: 500)
+            ),
+            "no table": CAF.file(oneSize, CAF.data(bytes: 357)),
+            "less than a packet": CAF.file(oneSize, CAF.packets(validFrames: 0), CAF.data(bytes: 33)),
+        ]
+        for (name, bytes) in cases {
+            let read = try XCTUnwrap(CAFMarkerReader.read(at: write(bytes)), name)
+            XCTAssertNil(read.unstatedPacketCount, name)
+        }
     }
 
     // MARK: - Damage

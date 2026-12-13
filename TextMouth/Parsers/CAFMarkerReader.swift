@@ -5,7 +5,8 @@ import Foundation
 /// `mark` chunk's markers, each named by the `strg` chunk's string of the
 /// same ID, the sample rate from the `desc` chunk, and the length in frames
 /// from the `pakt` chunk, or from the `data` chunk's size for audio of a
-/// fixed packet size.
+/// fixed packet size; and the packet count afconvert leaves out of the
+/// `pakt` chunk of such audio (`Contents.unstatedPacketCount`).
 ///
 /// No Apple audio API is used: the chunks are walked by their headers on a
 /// `FileHandle`, never reading the audio, so a CAF from outside, which the
@@ -28,6 +29,13 @@ package enum CAFMarkerReader {
         /// The markers, in the chunk's order, each named by its string
         /// (empty without one); none without a `mark` chunk.
         package let markers: [AudioMarkerList.Marker]
+        /// The count of packets the `pakt` chunk leaves out, for audio whose
+        /// packets are all of one size: afconvert states none there for IMA4
+        /// and iLBC (it describes no packet of such audio), and afinfo counts
+        /// them by the `data` chunk's bytes. nil when the chunk states a
+        /// count, when the packets vary in size, and with no `pakt` chunk or
+        /// no whole packet of audio.
+        package let unstatedPacketCount: PacketCount?
 
         /// The audio's length in seconds, or 0 when it isn't known (a length
         /// `NeroChapterReader.bookChapters(from:fileDuration:)` makes no
@@ -35,6 +43,15 @@ package enum CAFMarkerReader {
         package var duration: TimeInterval {
             frames.map { $0 / sampleRate } ?? 0
         }
+    }
+
+    /// A `pakt` chunk's count of packets as the `data` chunk holds them.
+    package struct PacketCount: Equatable, Sendable {
+        /// Where the chunk's count is: the offset of its 8 big-endian bytes
+        /// from the file's start.
+        package let offset: UInt64
+        /// The whole packets the `data` chunk's audio holds.
+        package let packets: Int64
     }
 
     // MARK: - Limits
@@ -104,6 +121,8 @@ package enum CAFMarkerReader {
         var bytesPerPacket: UInt32 = 0
         var framesPerPacket: UInt32 = 0
         var validFrames: Int64?
+        // Where the packet table's count of packets is, and the count it states.
+        var statedPackets: (offset: UInt64, count: Int64)?
         var audioBytes: UInt64?
         // The mark chunk's first bytes (`maxMarkChunkLength` at most) and
         // its whole length, which says how many markers it may hold.
@@ -139,6 +158,7 @@ package enum CAFMarkerReader {
             case ChunkType.packetTable:
                 if length >= UInt64(packetTableHeaderLength),
                    let chunk = handle.exactBytes(at: body, count: packetTableHeaderLength) {
+                    statedPackets = (body, Int64(bitPattern: BigEndianBytes.uint64(chunk, at: 0)))
                     validFrames = Int64(bitPattern: BigEndianBytes.uint64(chunk, at: 8))
                 }
             case ChunkType.data:
@@ -171,7 +191,15 @@ package enum CAFMarkerReader {
         } else if let audioBytes, bytesPerPacket > 0, framesPerPacket > 0 {
             frames = Double(audioBytes / UInt64(bytesPerPacket)) * Double(framesPerPacket)
         }
-        return Contents(sampleRate: sampleRate, frames: frames, markers: markers)
+        // A table that states no packets of audio of one packet size leaves
+        // out the count its data chunk's bytes give.
+        var unstatedPacketCount: PacketCount?
+        if let statedPackets, statedPackets.count == 0, let audioBytes, bytesPerPacket > 0, framesPerPacket > 0,
+           audioBytes >= UInt64(bytesPerPacket) {
+            unstatedPacketCount = PacketCount(
+                offset: statedPackets.offset, packets: Int64(clamping: audioBytes / UInt64(bytesPerPacket)))
+        }
+        return Contents(sampleRate: sampleRate, frames: frames, markers: markers, unstatedPacketCount: unstatedPacketCount)
     }
 
     // MARK: - Reading the chunks

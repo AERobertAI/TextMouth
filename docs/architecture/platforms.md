@@ -44,14 +44,11 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
 - The iOS app has one Info.plist, an Info.plist of its own, `TextMouth/Platform/iOS/Info.plist`, which project.yml names in `INFOPLIST_FILE` and Xcode merges into the plist it generates (`GENERATE_INFOPLIST_FILE`).
   XcodeGen would pick the first `Info.plist` among a target's sources, even an excluded one, so project.yml names the iOS file.
   `Scripts/ios/sync-info-plist.py` writes the iOS file from the Mac's, `TextMouth/Resources/Info.plist`, so the two cannot drift, and `make check-ios-plist` (`--check`) exits 1 when the iOS file is stale:
-  - It leaves out the document types iOS cannot import, with the declaration of any type nothing else names:
-    - "Ogg Audio" and "Audio Converted at Import" (the import converts that audio with `afconvert`, which iOS cannot start);
-    - "ALAC Audio" (its one type, `com.apple.coreaudio-format`, is also the system's `.caf` type, converted the same way);
-    - and "NLS BARD Braille Package" (`.bopf`, FMT56), since the iPhone copies only the file it is handed, and a package file alone would arrive without its BRF volumes.
-      A BARD ZIP, or a folder chosen with Import Folder…, imports there.
-      `FileImportService.supportedTypes` names the type only under `#if os(macOS)`; `IOSInfoPlistTests` pins both.
+  - It leaves out the one document type iOS cannot import, with the declaration of its type: "NLS BARD Braille Package" (`.bopf`, FMT56), since the iPhone copies only the file it is handed, and a package file alone would arrive without its BRF volumes.
+    A BARD ZIP, or a folder chosen with Import Folder…, imports there.
+    `FileImportService.supportedTypes` names the type only under `#if os(macOS)`; `IOSInfoPlistTests` pins both.
     The BRF, BRL, PEF, and eBraille types stay (DR34, FMT40), since the iPhone reads them in the app.
-    "Audio and Video Converted with ffmpeg" stays, since the app converts it (FMT54), and so does "Lossless Audio Read by TextMouth".
+    Every audio type stays, since the app converts it: "Audio and Video Converted with ffmpeg" (FMT54), "Ogg Audio", "Audio Converted at Import", and "ALAC Audio" (FMT55, whose types are the system's own), and "Lossless Audio Read by TextMouth".
   - It leaves out the keys `LSMinimumSystemVersion` and `NSAppleEventsUsageDescription`, which are macOS's.
     The Mac's own list names `.azw3` (FMT48), so the Kindle type is the Mac's.
   - It adds the keys that only iOS has (`IOS_ONLY_KEYS` in the script):
@@ -126,7 +123,7 @@ Each of the four closures is a one-line default or argument made into a closure 
   Mark it `@MainActor` where its Mac twin is.
 - `IOSUnavailable` (`Platform/iOS/Parsers/`) is what a stand-in throws for work the iPhone app cannot do, and the log writes its English (`LogDescribing`).
   - Its own refusals are typed cases, each a whole localized sentence (2d38de070): `convertingThisKindOfFile`, `editingInAnotherApp`, `showingLogsInFinder`.
-  - `feature(_:)` takes an English phrase that completes "… is not available on iPhone yet", for the callers that have not converted (ImportAudioConverter and three more).
+  - `feature(_:)` takes an English phrase that completes "… is not available on iPhone yet", for the two callers that have not converted (`EPUBParser` and the library's migration).
 - The stand-ins phase 1 inherits, by what they stand in for:
   - Helper programs: WatchedProcess throws `IOSUnavailable` from `run`, `runCapturingOutput`, and `runStreaming` and has no memory reading; OrphanedConversionSweep does nothing.
     The only document reading that needs textutil, and so a helper, is a compound-file Word document older than Word 6, which iOS refuses (`PhoneImportRefusal.wordSixOrNinetyFive`, DR36).

@@ -1564,6 +1564,10 @@ targets:
         type: folder
         buildPhase: resources
       # Mac test files the iPhone's unit tests share by path (one file serves both bundles; see docs/developer/testing.md).
+      - TextMouthModuleTests/AIFFMarkerReaderTests.swift
+      - TextMouthProductionTests/AppleConvertedContainerTests.swift
+      - TextMouthProductionTests/AppleConvertedImportTests.swift
+      - TextMouthProductionTests/AppleConvertedSamples.swift
       - TextMouthProductionTests/ArchiveBudgetTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
       - TextMouthProductionTests/AudioPitchTapReading.swift
@@ -1705,6 +1709,7 @@ targets:
       - TextMouthProductionTests/LibraryLifecycleTests.swift
       - TextMouthProductionTests/LibraryMoveTransactionTests.swift
       - TextMouthProductionTests/LibrarySearchEngineTests.swift
+      - TextMouthProductionTests/LibrarySearchModelTests.swift
       - TextMouthProductionTests/LibrarySearchPrefilterTests.swift
       - TextMouthProductionTests/LibrarySearchSpecialsTests.swift
       - TextMouthProductionTests/LibrarySearchTextStoreTests.swift
@@ -1772,6 +1777,7 @@ targets:
       - TextMouthProductionTests/PhoneLibraryChoicesTests.swift
       - TextMouthProductionTests/PhoneLibraryOfferTests.swift
       - TextMouthProductionTests/PhoneLibraryRowsTests.swift
+      - TextMouthProductionTests/PhoneLibrarySearchTests.swift
       - TextMouthProductionTests/PhoneLibrarySectionsTests.swift
       - TextMouthProductionTests/PhoneLogExportTests.swift
       - TextMouthProductionTests/PhoneMemoryPolicyTests.swift

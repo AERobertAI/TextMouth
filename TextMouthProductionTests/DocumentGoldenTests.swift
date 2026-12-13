@@ -222,7 +222,7 @@ final class DocumentGoldenTests: XCTestCase {
             // A PDF's golden made on another major version of macOS is not
             // compared (and is replaced when recording).
             if !Self.isRecording, let macOSVersion, let recorded = golden.flatMap(DocumentDump.macOSMajorVersion(inGolden:)),
-               recorded != Int(macOSVersion.split(separator: ".").first ?? "") {
+               recorded != DocumentDump.majorVersion(of: macOSVersion) {
                 skipped.append(name)
                 continue
             }
