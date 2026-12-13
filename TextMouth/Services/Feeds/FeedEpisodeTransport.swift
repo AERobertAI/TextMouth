@@ -126,6 +126,12 @@ protocol FeedEpisodeTransport: AnyObject {
     /// is told the app has handled what it woke it for once nothing more is
     /// being imported (`FeedBackgroundEvents`).
     func settled(_ key: FeedTransferKey)
+
+    /// Says the resume data at `file` is about to be removed for good, as
+    /// Cancel removes it (FR14), so the session that made it may remove the
+    /// partial file it names, which that session keeps where the app does
+    /// not (`FeedPartialDownloads` removes the app's own session's).
+    func releasePartialFile(ofResumeDataAt file: URL)
 }
 
 // MARK: - Which Session Downloads Episodes

@@ -573,6 +573,22 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
 
     // MARK: Resume Data
 
+    /// Lets the system remove the partial file the resume data at `file`
+    /// names, as the manager removes that resume data for good: a task made
+    /// from resume data takes over that file, and cancelling it removes it
+    /// (Apple's DTS engineer, developer forums thread 792482), so a task is
+    /// made from it and cancelled before it starts. Nothing is done while a
+    /// transfer of the same item is under way, which may have been made from
+    /// this very resume data and own the file, and is stopped on its own; nor
+    /// before the earlier run's transfers are found, any of which could be
+    /// such a transfer. Then the file stays in the system's care.
+    func releasePartialFile(ofResumeDataAt file: URL) {
+        guard isReady, let session else { return }
+        let stem = file.deletingPathExtension().lastPathComponent
+        guard !running.keys.contains(where: { $0.fileStem == stem }), let resumeData = try? Data(contentsOf: file) else { return }
+        session.makeTask(resumingFrom: resumeData).cancel()
+    }
+
     /// Where the resume data of `key`'s item is kept: the download manager's
     /// own file for it (`FeedDownloadManager.resumeDataFile(for:of:)`).
     private func resumeDataFile(for key: FeedTransferKey) -> URL {

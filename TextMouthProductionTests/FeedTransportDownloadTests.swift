@@ -67,6 +67,14 @@ final class FeedTransportDownloadTests: XCTestCase {
             settledKeys.append(key)
         }
 
+        /// The resume data files the manager said it was removing, each with
+        /// whether it was still there to be read when the transport was told.
+        private(set) var released: [(file: URL, wasThere: Bool)] = []
+
+        func releasePartialFile(ofResumeDataAt file: URL) {
+            released.append((file, FileManager.default.fileExists(atPath: file.path)))
+        }
+
         /// Whether the download of `itemID` waits to be released.
         func isWaiting(_ itemID: FeedItem.ID) -> Bool {
             releases[itemID] != nil
@@ -270,6 +278,34 @@ final class FeedTransportDownloadTests: XCTestCase {
 
         XCTAssertEqual(center.store.record(of: feed.id)?.item("guid:ep-1")?.downloadOrigin, .window)
         XCTAssertEqual(transport.downloads.map(\.name.origin), [.window])
+    }
+
+    // MARK: - Cancel and the Partial Files
+
+    /// Cancel, and Cancel for every download, remove an item's resume data
+    /// for good (FR14), and the transport hears of each file first, while it
+    /// can still read it, so its session may remove the partial file the
+    /// resume data names, which that session keeps where the app does not.
+    func testRemovedResumeDataIsHandedToTheTransportFirst() async throws {
+        let world = try FeedTestWorld(self, label: "FeedTransportRelease")
+        let transport = FakeTransport()
+        let center = await makeEngine(world, transport: transport)
+        let feed = try await subscribe(center, in: world, episodes: 2, transport: transport)
+        let files = ["guid:ep-1", "guid:ep-2"].map { center.downloads.resumeDataFile(for: $0, of: feed.id) }
+        try FileManager.default.createDirectory(at: world.resumeFolder, withIntermediateDirectories: true)
+        for file in files {
+            try Data("where it stopped".utf8).write(to: file)
+        }
+
+        XCTAssertEqual(center.cancelDownload("guid:ep-1", of: feed.id), .stopped)
+        XCTAssertEqual(transport.released.map(\.file), [files[0]])
+        XCTAssertEqual(transport.released.map(\.wasThere), [true], "the transport was told once the resume data was gone")
+        XCTAssertFalse(FileManager.default.fileExists(atPath: files[0].path))
+
+        center.cancelEveryDownload()
+        XCTAssertEqual(transport.released.map(\.file), files)
+        XCTAssertEqual(transport.released.map(\.wasThere), [true, true])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: files[1].path))
     }
 
     // MARK: - The List of Downloads Asked For

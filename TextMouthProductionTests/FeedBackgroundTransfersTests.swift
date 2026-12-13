@@ -961,6 +961,55 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "the resume data outlived the task that took its partial file")
     }
 
+    /// Resume data the manager removes for good, of an item with no transfer
+    /// under way, has a task made from it and cancelled before it starts, so
+    /// the system removes the partial file it names; while a transfer of the
+    /// item is under way, which may own that file, nothing is made.
+    func testRemovedResumeDataHasItsPartialFileReleased() async throws {
+        let world = try await makeWorld()
+        let ticket = try ticket("1")
+        let resumeData = Data("where it stopped".utf8)
+        let file = FeedDownloadManager.resumeDataFile(for: ticket.key, in: world.resumeFolder)
+        try FileManager.default.createDirectory(at: world.resumeFolder, withIntermediateDirectories: true)
+        try resumeData.write(to: file)
+
+        world.transfers.keep([ticket])
+        let underWay = try XCTUnwrap(world.session.made.first)
+        world.transfers.releasePartialFile(ofResumeDataAt: file)
+        XCTAssertEqual(world.session.made.count, 1, "a task was made from resume data a transfer under way may own")
+        XCTAssertFalse(underWay.isCancelled)
+
+        world.transfers.keep([])
+        try resumeData.write(to: file)
+        world.transfers.releasePartialFile(ofResumeDataAt: file)
+        let release = try XCTUnwrap(world.session.made.last)
+        XCTAssertEqual(world.session.made.count, 2)
+        XCTAssertEqual(release.resumeData, resumeData)
+        XCTAssertTrue(release.isCancelled)
+        XCTAssertFalse(release.isResumed, "the task made to release the partial file was started")
+    }
+
+    /// Before the earlier run's transfers are found, any of which may own
+    /// the partial file, resume data's partial file is left alone.
+    func testNoPartialFileIsReleasedBeforeTheEarlierTransfersAreFound() async throws {
+        let world = try await makeWorld(activating: false)
+        let file = FeedDownloadManager.resumeDataFile(for: try ticket("1").key, in: world.resumeFolder)
+        try FileManager.default.createDirectory(at: world.resumeFolder, withIntermediateDirectories: true)
+        try Data("where it stopped".utf8).write(to: file)
+        let transfers = world.transfers
+
+        // The session's tasks are listed on a later turn of the main actor,
+        // so the transfers are not ready while this goes on.
+        transfers.activate { world.notes.adopted += $0 }
+        XCTAssertFalse(transfers.isReady)
+        transfers.releasePartialFile(ofResumeDataAt: file)
+        XCTAssertEqual(world.session.made.count, 0, "a task was made from resume data an earlier run's transfer may own")
+
+        await until("the earlier run's transfers are found") { transfers.isReady }
+        transfers.releasePartialFile(ofResumeDataAt: file)
+        XCTAssertEqual(world.session.made.map(\.isCancelled), [true])
+    }
+
     /// A transfer started ahead that fails is not started again by itself:
     /// the manager hears why when it reaches the item and asks itself.
     func testATransferThatFailedAheadIsNotStartedAgainByItself() async throws {

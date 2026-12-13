@@ -393,7 +393,7 @@ final class FeedDownloadManager {
                 }
             }
         }
-        FeedPartialDownloads.discard(resumeDataAt: resumeDataFile(for: itemID, of: feedID))
+        discardResumeData(for: itemID, of: feedID)
         return .stopped
     }
 
@@ -463,7 +463,7 @@ final class FeedDownloadManager {
             markNotDownloaded(itemIDs, of: feedID)
         }
         announceCancelled(dropped)
-        FeedPartialDownloads.discardAll(in: environment.resumeFolder)
+        discardAllResumeData()
         if finishing == nil {
             removeFilesWaitingForImport()
         }
@@ -595,7 +595,7 @@ final class FeedDownloadManager {
             currentTask?.cancel()
         }
         // Each resume data file's name begins with its feed's ID.
-        FeedPartialDownloads.discardAll(in: environment.resumeFolder, prefix: feedID.uuidString + "-")
+        discardAllResumeData(prefix: feedID.uuidString + "-")
     }
 
     /// Lets the items of the feed `feedID` be asked for again, once Delete
@@ -1347,6 +1347,29 @@ final class FeedDownloadManager {
     nonisolated private static func saveResumeData(_ data: Data, to file: URL) {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         try? data.write(to: file, options: .atomic)
+    }
+
+    /// Removes the resume data of the item `itemID` of the feed `feedID` for
+    /// good, with the partial file it names (FR14), wherever the session
+    /// that made it keeps that file: the transport's session is told first
+    /// (`FeedEpisodeTransport.releasePartialFile(ofResumeDataAt:)`), and the
+    /// app's own session's is removed from this process's temporary folder
+    /// (`FeedPartialDownloads`).
+    private func discardResumeData(for itemID: FeedItem.ID, of feedID: UUID) {
+        let file = resumeDataFile(for: itemID, of: feedID)
+        environment.transfers?.releasePartialFile(ofResumeDataAt: file)
+        FeedPartialDownloads.discard(resumeDataAt: file)
+    }
+
+    /// Removes every resume data file whose name begins with `prefix`, every
+    /// one for "", as `discardResumeData(for:of:)` removes one.
+    private func discardAllResumeData(prefix: String = "") {
+        if let transfers = environment.transfers {
+            for file in FeedPartialDownloads.resumeDataFiles(in: environment.resumeFolder, prefix: prefix) {
+                transfers.releasePartialFile(ofResumeDataAt: file)
+            }
+        }
+        FeedPartialDownloads.discardAll(in: environment.resumeFolder, prefix: prefix)
     }
 
     /// Removes what interrupted downloads left: every finished download
