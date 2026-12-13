@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// What the feed reader presents over every iPhone screen (FR53, phase F1):
-/// the Add Feed sheet, Feed Info, an item's description, the question asked
-/// before a command that can't be undone, and the notice after a command.
+/// What the feed reader presents over every iPhone screen (FR53, phases F1
+/// and F4): the Add Feed sheet, Feed Info, an item's description, Move to
+/// Library…, the question asked before a command that can't be undone, and
+/// the notice after a command.
 /// The Mac's Library window shows the same on itself
 /// (`LibraryFeedsWindowSupport`); the phone has one window, so the root shows
 /// them for every Library screen stacked in it, and the Library's rows only
@@ -71,6 +72,11 @@ struct PhoneFeedPresentations: ViewModifier {
                 PhoneFeedItemDescriptionSheet(description: description) {
                     presenter.itemDescription = nil
                 }
+            }
+            // Move to Library… (FR53, phase F4): the phone's folder sheet over the Mac's request, which says what the move did
+            // once it has closed. The feed's folder then lists the item "In Library", and focus follows it there.
+            .sheet(item: $presenter.moveToLibrary) { request in
+                PhoneFolderSheet(library: library, movingToLibrary: request) { _ in }
             }
     }
 

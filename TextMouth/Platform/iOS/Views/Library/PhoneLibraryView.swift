@@ -636,19 +636,13 @@ struct PhoneLibraryView: View {
 
     /// Runs a feed item's command from its own row or its downloaded book's,
     /// `row`. A command that takes the row away or gives it another identity
-    /// (Delete Download makes a book's row the item's; Delete Episode… takes
-    /// it out of the list) first asks that focus follow it to the row in its
-    /// place (`feedRowsChanged(to:)`).
+    /// (Delete Download and Move to Library… make a book's row the item's;
+    /// Delete Episode… takes it out of the list) first asks that focus follow
+    /// it to the row in its place (`feedRowsChanged(to:)`).
     private func perform(_ action: PhoneLibraryOffer.Action, onItem itemID: String, of feedID: UUID, from row: PhoneRowID) {
         guard case .feedItem(let command) = action else { return }
-        // Any other command forgets a request a cancelled question, or a refused deletion, left behind.
-        feedFocus = command == .deleteDownload || command == .deleteItem
-            ? PhoneFeedFocusRequest(
-                row: row,
-                successor: command == .deleteDownload ? .feedItem(feedID: feedID, itemID: itemID) : nil,
-                oldRows: rows.rowIDs
-            )
-            : nil
+        // Any other command forgets a request a cancelled question or sheet, or a refused deletion, left behind.
+        feedFocus = PhoneFeedFocusRequest.following(command, feedID: feedID, itemID: itemID, from: row, among: rows.rowIDs)
         PhoneFeedsHub.shared.perform(command, feedID: feedID, itemID: itemID, in: library)
         rows.rebuild()
     }

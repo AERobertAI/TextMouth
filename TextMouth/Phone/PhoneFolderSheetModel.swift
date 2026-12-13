@@ -16,6 +16,10 @@ enum PhoneFolderSheetTask {
     case moveFolder(BookFolder)
     /// Move to Folder, moving these books into another folder.
     case moveBooks([Book])
+    /// Move to Library… (FR53, phase F4), moving a feed's downloaded episodes
+    /// and articles into a library folder as books of the library's own, as
+    /// the Mac's sheet does (`MoveToLibraryRequest`).
+    case moveToLibrary(MoveToLibraryRequest)
     /// Move to Folder's New Folder..., making a folder that becomes the
     /// books' destination, as the Mac's folder picker makes one.
     case newFolderForMove
@@ -86,6 +90,10 @@ struct PhoneFolderOperations {
     var moveFolder: @MainActor (_ folder: BookFolder, _ parentPath: String) async -> OperationOutcome
     /// Moves `books` into the folder at `path`.
     var moveBooks: @MainActor (_ books: [Book], _ path: String) async -> OperationOutcome
+    /// Moves what `request` names, a feed's downloads, into the library
+    /// folder at `path`; a success carries what the move did, to say once
+    /// the sheet has closed (`MoveToLibraryRequest.move(toFolder:in:)`).
+    var moveToLibrary: @MainActor (_ request: MoveToLibraryRequest, _ path: String) async -> OperationOutcome
     /// Moves `folder`'s contents to the folder at `path`, then deletes it.
     var removeFolderMovingContents: @MainActor (_ folder: BookFolder, _ path: String) async -> OperationOutcome
     /// Deletes `folder` and everything in it. The library's own error alert
@@ -100,6 +108,7 @@ struct PhoneFolderOperations {
             renameFolder: { await library.renameFolderReturningOutcome($0, to: $1) },
             moveFolder: { await library.moveFolderReturningOutcome($0, toParent: $1) },
             moveBooks: { await library.moveBooksReturningOutcome($0, toFolder: $1) },
+            moveToLibrary: { await $0.move(toFolder: $1, in: library) },
             removeFolderMovingContents: { await library.removeFolderMovingContentsReturningOutcome($0, toPath: $1) },
             removeFolderAndEverything: { library.removeFolderAndEverything($0) }
         )
@@ -188,6 +197,7 @@ final class PhoneFolderSheetModel: ObservableObject {
         case .renameFolder: return PhoneFolderVocabulary.renameFolderTitle
         case .moveFolder(let folder): return PhoneFolderVocabulary.moveFolderTitle(folderName: folder.name)
         case .moveBooks(let books): return PhoneFolderVocabulary.moveBooksTitle(titles: books.map(\.title))
+        case .moveToLibrary(let request): return request.heading
         case .deleteFolder: return PhoneFolderVocabulary.deleteFolderTitle
         }
     }
@@ -198,7 +208,7 @@ final class PhoneFolderSheetModel: ObservableObject {
         switch task {
         case .newFolder, .newFolderForMove: return PhoneFolderVocabulary.create
         case .renameFolder: return PhoneFolderVocabulary.rename
-        case .moveFolder, .moveBooks: return PhoneFolderVocabulary.move
+        case .moveFolder, .moveBooks, .moveToLibrary: return PhoneFolderVocabulary.move
         case .deleteFolder: return PhoneFolderVocabulary.moveContentsAndDelete
         }
     }
@@ -211,6 +221,7 @@ final class PhoneFolderSheetModel: ObservableObject {
         case .renameFolder: return PhoneFolderVocabulary.renamingFolder
         case .moveFolder: return PhoneFolderVocabulary.movingFolder
         case .moveBooks(let books): return PhoneFolderVocabulary.movingBooks(count: books.count)
+        case .moveToLibrary(let request): return PhoneFolderVocabulary.movingBooks(count: request.books.count)
         case .deleteFolder: return PhoneFolderVocabulary.movingContents
         }
     }
@@ -222,8 +233,17 @@ final class PhoneFolderSheetModel: ObservableObject {
         switch task {
         case .newFolder: return PhoneFolderVocabulary.folderName
         case .renameFolder, .newFolderForMove: return PhoneFolderVocabulary.newFolderName
-        case .moveFolder, .moveBooks, .deleteFolder: return nil
+        case .moveFolder, .moveBooks, .moveToLibrary, .deleteFolder: return nil
         }
+    }
+
+    /// What the sheet is for, read first in its form, where the Mac's sheet
+    /// says it under its heading: Move to Library…'s "Moves this episode into
+    /// a library folder as a book you can edit; it leaves the feed"; nil for
+    /// the other sheets, whose titles say it.
+    var explanation: String? {
+        if case .moveToLibrary(let request) = task { return request.hint }
+        return nil
     }
 
     /// Where VoiceOver's focus lands as the form arrives: the name field
@@ -248,7 +268,7 @@ final class PhoneFolderSheetModel: ObservableObject {
         case .newFolder, .newFolderForMove: return PhoneFolderVocabulary.parentFolder
         case .renameFolder: return nil
         case .moveFolder: return PhoneFolderVocabulary.newParentFolder
-        case .moveBooks: return PhoneFolderVocabulary.destination
+        case .moveBooks, .moveToLibrary: return PhoneFolderVocabulary.destination
         case .deleteFolder: return PhoneFolderVocabulary.moveContentsTo
         }
     }
@@ -261,7 +281,7 @@ final class PhoneFolderSheetModel: ObservableObject {
         case .newFolderForMove: return PhoneFolderVocabulary.parentFolderForNewFolder
         case .renameFolder: return nil
         case .moveFolder: return PhoneFolderVocabulary.destinationParentFolder
-        case .moveBooks: return PhoneFolderVocabulary.destinationFolder
+        case .moveBooks, .moveToLibrary: return PhoneFolderVocabulary.destinationFolder
         case .deleteFolder: return PhoneFolderVocabulary.destinationForContents
         }
     }
@@ -283,10 +303,13 @@ final class PhoneFolderSheetModel: ObservableObject {
     }
 
     /// Whether the sheet offers New Folder..., making a folder to move the
-    /// books into, as the Mac's Move to Folder does below its folders.
+    /// books into, as the Mac's Move to Folder and Move to Library… do below
+    /// their folders.
     var offersNewFolder: Bool {
-        if case .moveBooks = task { return true }
-        return false
+        switch task {
+        case .moveBooks, .moveToLibrary: return true
+        case .newFolder, .renameFolder, .moveFolder, .newFolderForMove, .deleteFolder: return false
+        }
     }
 
     /// The model of Move to Folder's New Folder..., over the same library,
@@ -341,7 +364,7 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// - New Folder: a folder a new one may go in, one above the deepest level.
     /// - Move Folder: the same, less the folder itself and the folders inside
     ///   it, which can't hold it.
-    /// - Move to Folder: every folder.
+    /// - Move to Folder, and Move to Library…: every folder.
     /// - Delete Folder: every folder but the one deleted and those inside it.
     /// - Rename Folder: none.
     var destinationOptions: [LibraryFolderOption] {
@@ -356,7 +379,7 @@ final class PhoneFolderSheetModel: ObservableObject {
             return LibraryFolderOption.options(in: folders) {
                 $0.depth < BookFolder.maxDepth && !Self.isFolder($0.fullPath, atOrInside: moving)
             }
-        case .moveBooks:
+        case .moveBooks, .moveToLibrary:
             return LibraryFolderOption.options(in: folders)
         case .deleteFolder(let folder):
             let deleting = currentPath(of: folder)
@@ -387,7 +410,8 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// - New Folder: a name that can be a folder's.
     /// - Rename Folder: such a name, other than the folder's own.
     /// - Move Folder: a parent other than the folder's own.
-    /// - Move to Folder, and Delete Folder's Move Contents: always.
+    /// - Move to Folder, Move to Library…, and Delete Folder's Move Contents:
+    ///   always.
     var canConfirm: Bool {
         guard !isWorking else { return false }
         switch task {
@@ -398,7 +422,7 @@ final class PhoneFolderSheetModel: ObservableObject {
             return typed != folder.name
         case .moveFolder(let folder):
             return destination != folder.parentPath
-        case .moveBooks, .deleteFolder:
+        case .moveBooks, .moveToLibrary, .deleteFolder:
             return true
         }
     }
@@ -478,9 +502,13 @@ final class PhoneFolderSheetModel: ObservableObject {
             return (outcome, .movedFolder(id: folder.id, path: currentPath(of: folder)))
         case .moveBooks(let books):
             let outcome = await operations.moveBooks(books, destination)
-            // A feed's item never moves (FR11); the phone has no feeds yet.
+            // A feed's item never moves this way (FR11): Move to Library… is what moves one.
             let moved = books.filter { !$0.isFeedItem }.map(\.id)
             return (outcome, .movedBooks(ids: moved, path: destination))
+        case .moveToLibrary(let request):
+            // The books keep their identities as they become the library's own.
+            let outcome = await operations.moveToLibrary(request, destination)
+            return (outcome, .movedBooks(ids: request.books.map(\.id), path: destination))
         case .deleteFolder(let folder):
             let outcome = await operations.removeFolderMovingContents(folder, destination)
             return (outcome, .deletedFolder(id: folder.id, contentsMovedTo: destination))
@@ -490,7 +518,8 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// The sentence said once the sheet has closed after `outcome`, as the
     /// Mac says it: New Folder's "Folder Q3 created in Reports.", Move to
     /// Folder's New Folder...'s "Folder Q3 created. Destination folder:
-    /// Reports/Q3.", and what Move to Folder left where it was, if anything.
+    /// Reports/Q3.", what Move to Folder left where it was, if anything, and
+    /// what Move to Library… did ("Moved “Ep. 368” into Podcasts/Keepers. …").
     /// The other sheets say nothing on the Mac, where the list shows the
     /// change.
     private func sentenceAfter(_ outcome: OperationOutcome) -> String? {
@@ -505,7 +534,7 @@ final class PhoneFolderSheetModel: ObservableObject {
                 pickerLabel: PhoneFolderVocabulary.destinationFolder,
                 chosen: createdPath(named: made)
             )
-        case .moveBooks:
+        case .moveBooks, .moveToLibrary:
             return outcome.message
         case .renameFolder, .moveFolder, .deleteFolder:
             return nil
@@ -542,8 +571,8 @@ final class PhoneFolderSheetModel: ObservableObject {
     /// The folder a sheet starts with chosen, as the Mac's sheets choose it:
     /// - New Folder: the folder the Library shows.
     /// - Move Folder, and Delete Folder's Move Contents: the folder's parent.
-    /// - Move to Folder: the folder books were last moved to, while it's still
-    ///   in the library, or else the top level.
+    /// - Move to Folder, and Move to Library…: the folder books were last moved
+    ///   to, while it's still in the library, or else the top level.
     private static func initialDestination(for task: PhoneFolderSheetTask, in library: LibraryViewModel) -> String {
         switch task {
         case .newFolder(let parentPath):
@@ -552,7 +581,7 @@ final class PhoneFolderSheetModel: ObservableObject {
             return ""
         case .moveFolder(let folder), .deleteFolder(let folder):
             return folder.parentPath
-        case .moveBooks:
+        case .moveBooks, .moveToLibrary:
             let last = library.lastMovedFolderPath
             let offered = LibraryFolderOption.options(in: library.library).contains { $0.path == last }
             return offered ? last : ""

@@ -13,6 +13,29 @@ struct PhoneFeedFocusRequest: Equatable, Sendable {
     let successor: PhoneRowID?
     /// The list's rows when the command was run.
     let oldRows: [PhoneRowID]
+
+    /// The request for focus to follow `row` once the item command `command`, run from it for the item `itemID` of the
+    /// feed `feedID`, has taken it away, with the list's rows as they are now, `rows`; nil for a command that leaves
+    /// its row where it is.
+    /// - Delete Download and Move to Library… (FR53, phase F4) turn a downloaded item's book row into the item's own,
+    ///   which says "Not Downloaded" or "In Library": focus goes to that row.
+    /// - Delete Episode… takes the row out of the list: focus goes to the row after it, or before it.
+    static func following(
+        _ command: FeedItemCommand,
+        feedID: UUID,
+        itemID: FeedItem.ID,
+        from row: PhoneRowID,
+        among rows: [PhoneRowID]
+    ) -> PhoneFeedFocusRequest? {
+        switch command {
+        case .deleteDownload, .moveToLibrary:
+            return PhoneFeedFocusRequest(row: row, successor: .feedItem(feedID: feedID, itemID: itemID), oldRows: rows)
+        case .deleteItem:
+            return PhoneFeedFocusRequest(row: row, successor: nil, oldRows: rows)
+        case .open, .download, .cancelDownload, .markPlayed, .markUnplayed, .showDescription, .showInFinder:
+            return nil
+        }
+    }
 }
 
 /// The rows of feeds on the iPhone's Library (FR53, phase F1): a feed's row in
@@ -27,13 +50,16 @@ struct PhoneFeedFocusRequest: Equatable, Sendable {
 enum PhoneFeedRows {
     // MARK: - Which Commands the Phone Offers
 
-    /// Whether the phone offers the feed item command `command` in this
-    /// phase: not Show in Finder, which is the Mac's, and not Move to
-    /// Library…, whose sheet the phone has yet to have.
+    /// Whether the phone offers the feed item command `command`: every one
+    /// of the Mac's but Show in Finder, since the iPhone has no Finder and a
+    /// download's package is not a file the Files app shows. Move to
+    /// Library… came with phase F4, in a sheet of the phone's own
+    /// (`PhoneFolderSheetTask.moveToLibrary`).
     nonisolated static func offers(_ command: FeedItemCommand) -> Bool {
         switch command {
-        case .showInFinder, .moveToLibrary: false
-        case .open, .download, .cancelDownload, .deleteDownload, .markPlayed, .markUnplayed, .showDescription, .deleteItem: true
+        case .showInFinder: false
+        case .open, .download, .cancelDownload, .deleteDownload, .markPlayed, .markUnplayed, .showDescription, .moveToLibrary,
+             .deleteItem: true
         }
     }
 
