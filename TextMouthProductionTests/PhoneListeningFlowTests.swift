@@ -16,6 +16,10 @@ import XCTest
 final class PhoneListeningFlowTests: XCTestCase {
     /// Subscriptions a test keeps until it ends.
     private var subscriptions = Set<AnyCancellable>()
+    /// What a phone's reader model posted, oldest first.
+    private var posted: [VoiceOverAnnouncement] = []
+    /// The delays that model asked to wait before posting.
+    private var delays: [TimeInterval] = []
 
     // MARK: - Opening from the Reading List
 
@@ -382,17 +386,15 @@ final class PhoneListeningFlowTests: XCTestCase {
         let flow = try makeFlow("PhoneMoveButton")
         let reader = try XCTUnwrap(flow.open(flow.second, in: .folders))
         waitForReaderToLoad(reader)
-        var posted: [VoiceOverAnnouncement] = []
-        var delays: [TimeInterval] = []
         let session = flow.session
         let model = PhoneReaderModel(
             currentReader: { [weak session] in session?.reader },
             readers: Empty<ReaderViewModel?, Never>().eraseToAnyPublisher(),
             playOrPause: {},
             preferences: makeSandboxedPreferences("PhoneMoveButton"),
-            post: { posted.append($0) },
-            schedule: { delay, work in
-                delays.append(delay)
+            post: { [weak self] in self?.posted.append($0) },
+            schedule: { [weak self] delay, work in
+                self?.delays.append(delay)
                 work()
             }
         )
