@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SwiftUI
 import XCTest
 @testable import TextMouth
@@ -483,6 +484,41 @@ final class PhoneTextRulesModelTests: XCTestCase {
         let inMemory = await PhoneTextRulesModel.importPicked(.success([file]), into: service) { _ in tooMany }
         XCTAssertEqual(inMemory, refusal)
         XCTAssertTrue(service.rules.isEmpty)
+    }
+
+    /// A picked file whose size on record is over the limit is refused
+    /// before the coordinated read, which for a file still in iCloud Drive
+    /// is what would download it; a file within the limit is read through
+    /// the coordinator.
+    func testAFileOverTheLimitIsRefusedBeforeTheReadThatWouldDownloadIt() async throws {
+        let folder = try makeFolder()
+        let huge = folder.appendingPathComponent("huge.pls")
+        try Data(count: PronunciationLexicon.byteLimit + 1).write(to: huge)
+        let small = folder.appendingPathComponent("small.pls")
+        let bytes = lexiconXML("<lexeme><grapheme>a</grapheme><alias>b</alias></lexeme>")
+        try bytes.write(to: small)
+        XCTAssertTrue(PronunciationLexicon.isKnownTooLarge(huge))
+        XCTAssertFalse(PronunciationLexicon.isKnownTooLarge(small))
+        XCTAssertFalse(PronunciationLexicon.isKnownTooLarge(folder.appendingPathComponent("missing.pls")), "a size that can't be told")
+
+        // Counts the coordinated reads, and runs each body on the file as it is.
+        let reads = OSAllocatedUnfairLock(initialState: 0)
+        let counting: PhoneTextRulesModel.CoordinatedRead = { url, body in
+            reads.withLock { $0 += 1 }
+            return try body(url)
+        }
+
+        do {
+            _ = try await PhoneTextRulesModel.readPicked(huge, coordinating: counting)
+            XCTFail("a file over the limit was read")
+        } catch {
+            XCTAssertEqual(error as? PronunciationLexicon.ReadError, .tooLarge)
+        }
+        XCTAssertEqual(reads.withLock { $0 }, 0, "the file was coordinated, which would download it")
+
+        let read = try await PhoneTextRulesModel.readPicked(small, coordinating: counting)
+        XCTAssertEqual(read, bytes)
+        XCTAssertEqual(reads.withLock { $0 }, 1)
     }
 
     // MARK: - Export Rules…

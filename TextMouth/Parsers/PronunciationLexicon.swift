@@ -107,6 +107,16 @@ package struct PronunciationLexicon: Equatable {
         return try Data(contentsOf: url)
     }
 
+    /// Whether the file at `url` is larger than a lexicon may be, by the
+    /// size its folder has on record: known for a file still in iCloud
+    /// Drive too, so the iPhone refuses such a file before the read that
+    /// would download it. False when the size cannot be told; `bytes(of:)`
+    /// then decides.
+    package static func isKnownTooLarge(_ url: URL) -> Bool {
+        guard let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { return false }
+        return size > byteLimit
+    }
+
     // MARK: - Rules From a Lexicon
 
     /// The rules the lexicon's alias lexemes make: one per grapheme, the

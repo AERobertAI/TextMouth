@@ -123,7 +123,7 @@ enum PhoneTextRulesModel {
     static func importPicked(
         _ result: Result<[URL], Error>,
         into service: TextSubstitutionService,
-        read: ReadPicked = PhoneTextRulesModel.readPicked
+        read: ReadPicked = { try await PhoneTextRulesModel.readPicked($0) }
     ) async -> LexiconFileOutcome? {
         switch result {
         case .failure(let error):
@@ -153,13 +153,33 @@ enum PhoneTextRulesModel {
     /// its own, and given up after the app's limit for a coordinated call
     /// (`SyncFolderIO.coordinationLimit`), so a file that never arrives
     /// holds neither the main thread nor the Import button for good.
-    nonisolated static func readPicked(_ url: URL) async throws -> Data {
+    ///
+    /// A file still in iCloud Drive is downloaded by the coordinated read
+    /// itself: Apple's `NSFileCoordinator.h` says a read waits for "any
+    /// downloading of contents" unless it asks for the metadata alone. So a
+    /// file whose size on record is already over the limit is refused
+    /// before that read, and never downloaded.
+    ///
+    /// - Parameters:
+    ///   - url: The file picked.
+    ///   - coordinate: Runs a body with the file coordinated for reading:
+    ///     the app's (`SyncFolderIO.coordinated(reading:)`), unless a test
+    ///     passes its own.
+    nonisolated static func readPicked(
+        _ url: URL,
+        coordinating coordinate: @escaping CoordinatedRead = { try SyncFolderIO.coordinated(reading: $0, $1) }
+    ) async throws -> Data {
         let opened = url.startAccessingSecurityScopedResource()
         defer { if opened { url.stopAccessingSecurityScopedResource() } }
         return try await SyncFolderIO.awaitDetached {
-            try SyncFolderIO.coordinated(reading: url) { try PronunciationLexicon.bytes(of: $0) }
+            guard !PronunciationLexicon.isKnownTooLarge(url) else { throw PronunciationLexicon.ReadError.tooLarge }
+            return try coordinate(url) { try PronunciationLexicon.bytes(of: $0) }
         }
     }
+
+    /// Runs a body with a file coordinated for reading, and gives back what
+    /// the body read.
+    typealias CoordinatedRead = @Sendable (URL, @escaping @Sendable (URL) throws -> Data) throws -> Data
 
     // MARK: - Export Rules…
 
