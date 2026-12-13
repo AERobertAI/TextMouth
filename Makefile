@@ -158,7 +158,7 @@ help:
 	@echo "  make issues-merge-driver - Define, once, the merge driver .gitattributes names for Issues/*.md (in the repository's config)"
 	@echo "  make l10n-merge-driver - Define, once, the merge driver .gitattributes names for *.xcstrings (in the repository's config)"
 	@echo "  make test-area AREAS=\"feeds bookmarks\" - Run only the hosted tests of some areas, in one build, with a short result"
-	@echo "  make lint-tests - Check the test lines this branch adds for traps, and list what it did to existing tests"
+	@echo "  make lint-tests - Check the test lines this branch adds for traps and for interface-test loops that go on querying the app, and list what it did to existing tests"
 	@echo "  make lint-a11y  - Check the SwiftUI lines this branch adds for accessibility mistakes"
 	@echo "  make lint-ogg   - Check the app lines this branch adds for audio readers that must refuse Ogg first"
 	@echo "  make lint-layers - Check that no lower layer of TextMouth/ (Scripts/layers/layers.conf) names a higher layer's or the app's declarations beyond Scripts/layers/baseline.json (LAYERS_ARGS=--list prints them all)"
@@ -370,6 +370,7 @@ check-selftest:
 	@python3 Scripts/test/test-diff.py --selftest
 	@python3 Scripts/test/test-logs.py --selftest
 	@python3 Scripts/test/ogg-lint.py --selftest
+	@python3 Scripts/test/ui-loop-lint.py --selftest
 	@python3 Scripts/test/make-corpus.py --selftest
 	@python3 -I -B Scripts/vendor/swiftsoup/test_make_vendor.py
 	@python3 -I -B Scripts/vendor/swiftcmark/test_make_vendor.py
@@ -435,10 +436,13 @@ test-area:
 
 ## Check the lines this branch added to the hosted tests (since LINT_BASE) for
 ## what can crash a test host, play sound aloud, record, or touch the real
-## library, then list what it did to tests that already existed: removed or
-## changed assertions, skips, raised timeouts. No building.
+## library, and the lines it added to the interface tests for a search loop that
+## goes on querying the app after it has succeeded (Q64), then list what it did
+## to tests that already existed: removed or changed assertions, skips, raised
+## timeouts. No building.
 lint-tests:
 	@python3 Scripts/test/trap-lint.py --base $(LINT_BASE)
+	@python3 Scripts/test/ui-loop-lint.py --base $(LINT_BASE)
 	@python3 Scripts/test/test-diff.py --base $(LINT_BASE)
 
 ## Check the SwiftUI lines this branch added (since LINT_BASE) for accessibility
