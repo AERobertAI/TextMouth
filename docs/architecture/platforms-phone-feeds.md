@@ -56,6 +56,10 @@ The Mac gives each Library window a `LibraryFeedsPresenter`; the phone has one w
   Delete Download and Move to Library… turn a downloaded item's book row into the item's own (`PhoneFeedFocusRequest.following`).
   `feedRowsChanged(to:)` acts once the row is gone, sending focus to the successor, else the row after it, else before it (`PhoneListFocus.fallback`).
   A row still there, because the command was cancelled or changed only its words, keeps focus.
+- Move to Library… changes the list while its sheet still covers it, where focus can't be sent, so its request waits (`awaitsSheet`, `PhoneFeedFocusRequest.resolution(in:)`).
+  The root tells `PhoneFeedsHub` from the sheet's `onDismiss` (`moveToLibrarySheetClosed()`), and the hub tells every Library screen through `moveToLibrarySheetClosings`, with whether the sheet moved anything.
+  The screen whose row asked then reads its rows again and sends focus; a cancelled sheet forgets the request (`afterSheetClosed(moved:)`).
+  The wait is on the sheet's closing, never on a delay.
 - Opening a feed pushes its folder's screen, and Back returns focus to its row; a feed whose folder is gone says so (`FeedWording.folderMissing`).
 - `PhoneFeedsHub.listen(to:)` hears the engine's events once, and `PhoneFeedAnnouncements.words(for:in:opening:)` says the end of a download the listener asked for, in the item row's words: "Downloaded" or "Download Failed" with the reason.
   The start is said by the command, so a download is spoken twice and no more.
