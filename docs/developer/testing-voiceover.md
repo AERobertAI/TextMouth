@@ -15,7 +15,7 @@ Each test skips unless `TEXTMOUTH_VOICEOVER_PROBE` is 1.
 A test also leaves VoiceOver alone when it is on already, and turns it off in a teardown added before it turns it on.
 
 ## What works on a runner
-<!-- id: voiceover-tests-what-works; keys: VoiceOverProbeUITests, VoiceOverMacProbeUITests, Navigation Style, XCTDaemonErrorDomain, FR78; src: TextMouthiOSUITests/VoiceOverProbeUITests.swift, TextMouthiOSUITests/VoiceOverProbeRecord.swift, Scripts/agents/probes/VoiceOverMacProbeUITests.swift, Scripts/agents/probes/voiceover-mac/VoiceOverMacProbe.yml, Scripts/agents/probes/voiceover-service-probe.swift; status: incomplete; issues: FR78 -->
+<!-- id: voiceover-tests-what-works; keys: VoiceOverProbeUITests, VoiceOverMacProbeUITests, Navigation Style, XCTDaemonErrorDomain, FR78; src: TextMouthiOSUITests/VoiceOverProbeUITests.swift, TextMouthiOSUITests/VoiceOverProbeRecord.swift, Scripts/agents/probes/VoiceOverMacProbeUITests.swift, Scripts/agents/probes/voiceover-mac/VoiceOverMacProbe.yml, Scripts/agents/probes/voiceover-service-probe.swift; status: incomplete; issues: FU42 -->
 
 - On the iPhone (the simulator, iOS 27.2), `VoiceOverProbeUITests` has two tests.
   VoiceOver starts in 7.5 to 8.6 s, a move takes about 0.5 s (the first 1.3 to 2.1 s), `currentSpeech` is immediate, and the words come with their hints ("Play Button adjustable ...").
@@ -29,7 +29,7 @@ A test also leaves VoiceOver alone when it is on already, and turns it off in a 
   `moveIn` and `moveOut` work there.
 - Every call is written as it returns, on a line that begins `VOPROBE` in `ios-ui.log` or the Mac job's log, and is bounded by a budget, so a call that never returns still leaves its record.
 
-Not done: a Mac test with a book open, so that VoiceOver starts in the book, and the rest of FR78's focus tests.
+Not done: a Mac test with a book open, so that VoiceOver starts in the book, and the rest of Formatted Text's focus tests.
 The research page holds the runs and the times.
 
 ## The formatted text tests
