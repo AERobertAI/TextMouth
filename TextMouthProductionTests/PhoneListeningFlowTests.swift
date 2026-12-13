@@ -688,6 +688,29 @@ final class PhoneListeningFlowTests: XCTestCase {
         XCTAssertEqual(GlobalAction(notification: notification), .openBookWindow(flow.third.id))
     }
 
+    /// The Mac's Open the next book in has no effect on the iPhone, which
+    /// has one reader's screen and no windows: set to A New Window, a move
+    /// and a book's end still show the next book in the place of the book
+    /// left, which closes, with no book left open behind the screen.
+    func testOpenTheNextBookInANewWindowStillShowsTheBookInPlace() throws {
+        let flow = try makeFlow("PhoneMoveNewWindow")
+        flow.world.settings.nextBookWindow = .newWindow
+        let reader = try XCTUnwrap(flow.open(flow.first, in: .folders))
+        waitForReaderToLoad(reader)
+
+        reader.goThroughFolder(.down)
+        XCTAssertTrue(eventually(within: 30) { flow.session.reader?.book.id == flow.second.id }, "The move never showed its book")
+        XCTAssertTrue(reader.hasClosed, "The book left stayed open, as a Mac window would")
+        XCTAssertNil(flow.session.listeningReader)
+
+        let second = try XCTUnwrap(flow.session.reader)
+        waitForReaderToLoad(second)
+        second.handleEndOfBook()
+        XCTAssertTrue(eventually(within: 30) { flow.session.reader?.book.id == flow.third.id }, "The end never showed the next book")
+        XCTAssertTrue(second.hasClosed, "The finished book stayed open, as a Mac window would")
+        XCTAssertNil(flow.session.listeningReader)
+    }
+
     /// After the system's media services are reset, the book heard is closed
     /// and opened again: one read from the Reading List is read from it
     /// again, so the list's choices go on applying, and one read as any book
