@@ -10,6 +10,8 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case continueRow
     /// The Library view row.
     case libraryView
+    /// The Reading List Options row, at the Reading List (FR88).
+    case readingListOptions
     /// Settings, in the bottom bar.
     case settings
     /// New Folder, in the bottom bar.
@@ -27,7 +29,8 @@ enum PhoneLibraryFocus: Hashable, Sendable {
 /// `LibraryLocation`.
 ///
 /// VoiceOver's order: the title, the search field, the Continue row, Library
-/// view (not in a folder), the folders under "Folders", the books under the
+/// view (not in a folder), Reading List Options (at the Reading List alone,
+/// FR88), the folders under "Folders", the books under the
 /// Mac's "Books (743)" and, in a long Title or Author sort, under letters,
 /// the summary, then the bottom bar: Settings (not in a folder), New Folder
 /// (Folders only), Sort, and Add to Library.
@@ -154,6 +157,11 @@ struct PhoneLibraryView: View {
                     }
                     if !isFolderScreen && !showsEmptyLibrary {
                         libraryViewRow
+                    }
+                    // The Reading List's own options, where the Mac shows
+                    // them: above the list, after the choice of view (FR88).
+                    if PhoneReadingListOptions.areOffered(at: rows.location) {
+                        readingListOptionsRow
                     }
                 }
                 ForEach(rows.sections) { section in
@@ -283,6 +291,32 @@ struct PhoneLibraryView: View {
         .id(PhoneLibraryFocus.libraryView)
     }
 
+    /// The Reading List Options row (FR88): its label, its value what a
+    /// book opened from the list does when it ends, opening the sheet of the
+    /// list's three choices. One element, drawn as the Library view row is.
+    private var readingListOptionsRow: some View {
+        let value = PhoneReadingListOptions.value(for: library.readingList)
+        return Button {
+            open(.readingListOptions, from: .readingListOptions)
+        } label: {
+            // The system's label colors, not the button's tint, as the
+            // Library view row has them.
+            LabeledContent {
+                Text(value)
+                    .phoneSecondaryText()
+            } label: {
+                Text(PhoneReadingListOptions.title)
+                    .fontWeight(.semibold)
+                    .phonePrimaryText()
+            }
+        }
+        .accessibilityLabel(PhoneReadingListOptions.title)
+        .accessibilityValue(value)
+        .accessibilityHint(PhoneReadingListOptions.hint)
+        .accessibilityFocused($focus, equals: .readingListOptions)
+        .id(PhoneLibraryFocus.readingListOptions)
+    }
+
     /// The view of `row`, by its kind.
     @ViewBuilder
     private func rowView(_ row: PhoneRowValue) -> some View {
@@ -402,6 +436,9 @@ struct PhoneLibraryView: View {
                 selected: PhoneLibraryChoices.currentSortChoice(at: rows.location, sort: sort),
                 onChoose: { chooseSort($0) }
             )
+        case .readingListOptions:
+            // Each choice is saved as it is made; Done closes the sheet.
+            PhoneReadingListOptionsSheet(library: library)
         case .bookInfo(let bookID):
             // It says "Metadata updated" itself, once the save is done.
             if let book = library.bookByID(bookID) {
@@ -514,10 +551,12 @@ struct PhoneLibraryView: View {
 
     /// Opens the book `bookID` in the session, without stopping the one that
     /// plays, and pushes the reader's screen. Back returns focus to its row.
+    /// At the Reading List the book is read from the list, as on the Mac
+    /// (`PhoneSession.open(_:shownAt:readingListRequests:)`, FR88).
     private func openBook(_ bookID: UUID) {
         guard let book = library.bookByID(bookID) else { return }
         leaveRow(.book(bookID))
-        guard model.session.open(book) != nil else { return }
+        guard model.session.open(book, shownAt: rows.location) != nil else { return }
         model.showReader()
     }
 

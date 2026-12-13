@@ -565729,6 +565729,66 @@
         }
       }
     },
+    "phoneReadingList.keepBooksHint" : {
+      "comment" : "VoiceOver hint of the iPhone's switch that keeps the reading list's books downloaded: a choice of this iPhone's alone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps the reading list's books downloaded on this iPhone; each device chooses for itself. Turning it off removes no download."
+          }
+        }
+      }
+    },
+    "phoneReadingList.keepBooksLabel" : {
+      "comment" : "Switch of the iPhone's Sync settings, shown while sync is on: keep the reading list's books downloaded on this iPhone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep the reading list's books on this iPhone"
+          }
+        }
+      }
+    },
+    "phoneReadingList.optionsHint" : {
+      "comment" : "VoiceOver hint of the iPhone Reading List's Reading List Options row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chooses what a book opened from the list does when it ends, and whether finished books are skipped or removed."
+          }
+        }
+      }
+    },
+    "phoneReadingList.optionsTitle" : {
+      "comment" : "Label of the iPhone Reading List's row that opens its options, and the title of the sheet it opens. Title case.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading List Options"
+          }
+        }
+      }
+    },
+    "phoneReadingList.removeFinishedHint" : {
+      "comment" : "VoiceOver hint of the iPhone Reading List's Remove books when finished switch. The reader is the screen that reads a book.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Takes each finished book off the list when its reader moves on or closes. Books finished before you turn it on stay."
+          }
+        }
+      }
+    },
     "phoneRow.emptyFolder" : {
       "comment" : "The only row of a folder in the iPhone Library that holds no book and no folder.",
       "extractionState" : "manual",
