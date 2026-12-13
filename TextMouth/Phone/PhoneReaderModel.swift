@@ -52,6 +52,10 @@ final class PhoneReaderModel {
     /// Tells the session the book has been engaged, at its first move, so a
     /// mistaken double-tap on a row leaves New and Unopened as they were.
     private let noteEngaged: @MainActor () -> Void
+    /// Tells the session that a move to another book began from the screen's
+    /// book, so a press of Play that waited for its load is dropped
+    /// (`PhoneSession.noteMoveBegan()`).
+    private let noteMoveBegan: @MainActor () -> Void
 
     // MARK: - What It Holds
 
@@ -84,6 +88,8 @@ final class PhoneReaderModel {
     ///   - schedule: Waits; by default as `PhoneAnnouncer` does.
     ///   - noteEngaged: Tells the session of a first move on the screen's
     ///     book.
+    ///   - noteMoveBegan: Tells the session that a move to another book
+    ///     began from the screen's book.
     init(
         currentReader: @escaping @MainActor () -> ReaderViewModel?,
         readers: AnyPublisher<ReaderViewModel?, Never>,
@@ -93,7 +99,8 @@ final class PhoneReaderModel {
         collect: @escaping Collector = { body in VoiceOverAnnouncer.collectingAnnouncements(during: body) },
         post: @escaping @MainActor (VoiceOverAnnouncement) -> Void = PhoneReaderModel.postThroughAnnouncer,
         schedule: @escaping Scheduler = { delay, work in PhoneAnnouncer.schedule(delay, work) },
-        noteEngaged: @escaping @MainActor () -> Void = {}
+        noteEngaged: @escaping @MainActor () -> Void = {},
+        noteMoveBegan: @escaping @MainActor () -> Void = {}
     ) {
         self.currentReader = currentReader
         self.playOrPause = playOrPause
@@ -103,6 +110,7 @@ final class PhoneReaderModel {
         self.post = post
         self.schedule = schedule
         self.noteEngaged = noteEngaged
+        self.noteMoveBegan = noteMoveBegan
         readerSubscription = readers
             .receive(on: DispatchQueue.main)
             .sink { [weak self] reader in
@@ -127,7 +135,8 @@ final class PhoneReaderModel {
             readers: session.$reader.merge(with: session.$listeningReader).eraseToAnyPublisher(),
             playOrPause: { [weak session] in session?.togglePlayPause() },
             play: { [weak session] in session?.play() },
-            noteEngaged: { [weak session] in session?.noteBookEngaged() }
+            noteEngaged: { [weak session] in session?.noteBookEngaged() },
+            noteMoveBegan: { [weak session] in session?.noteMoveBegan() }
         )
     }
 
@@ -569,14 +578,24 @@ final class PhoneReaderModel {
     /// the button pressed.
     ///
     /// Play's value after a paused move is forgotten: it was said of the
-    /// book being left.
+    /// book being left. And when the command found a book to move to, the
+    /// session is told (`noteMoveBegan`), so a press of Play that waited for
+    /// this book's load does not play it in the half second before the next
+    /// is asked for. The reader counts each move it begins
+    /// (`pendingMoveGeneration`), and a command that found no book that way
+    /// begins none, so that press still plays this book.
     func go(_ move: PhoneBookMove) {
+        guard let reader else { return }
         moveWords = nil
+        let movesBefore = reader.pendingMoveGeneration
         answer { reader in
             switch move.route {
             case .folder: reader.goThroughFolder(move.direction)
             case .readingList: reader.goThroughReadingList(move.direction)
             }
+        }
+        if reader.pendingMoveGeneration != movesBefore {
+            noteMoveBegan()
         }
     }
 

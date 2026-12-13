@@ -444,6 +444,16 @@ final class PhoneSession: ObservableObject {
         playWhenLoaded || autoplayRequests.hasRequest(for: opened.bookID)
     }
 
+    /// A move to another book began from the book on screen (Next or
+    /// Previous in Folder or in Reading List, FR88): a press of Play that
+    /// waited for this book's load is dropped, since the listener has moved
+    /// on from it. Otherwise a load ending in the half second before the
+    /// book moved to is asked for would play this book over VoiceOver's
+    /// "Opening: Dune".
+    func noteMoveBegan() {
+        playWhenLoaded = false
+    }
+
     /// Saves and closes every open book: the one on screen and the one behind
     /// it. A closed reader is finished and never plays again, which is why
     /// nothing calls this from a view's disappearing.

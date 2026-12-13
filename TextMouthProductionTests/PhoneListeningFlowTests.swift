@@ -602,6 +602,42 @@ final class PhoneListeningFlowTests: XCTestCase {
         XCTAssertFalse(played().contains("B Volume"), "The book passed through played")
     }
 
+    /// A press of Play that waited for a book's load is dropped when the
+    /// listener moves on from that book before it has loaded: the load's end
+    /// then plays nothing, so the book left is never heard over "Opening: B
+    /// Volume", and the book moved to opens without playing. A command that
+    /// finds no book that way leaves the press waiting.
+    func testAMoveDropsAPressOfPlayThatWaitedForTheBookLeft() throws {
+        let flow = try makeFlow("PhoneMoveWaitingPlay")
+        let loads = holdLoads()
+        flow.loads.queue = loads.queue
+        let reader = try XCTUnwrap(flow.open(flow.first, in: .folders))
+        XCTAssertTrue(reader.isLoading, "The load was not held")
+        let session = flow.session
+        let model = makeModel(for: session, "PhoneMoveWaitingPlay")
+        session.togglePlayPause()
+        XCTAssertTrue(session.playWhenLoaded)
+        let played = recordPlaying(of: session)
+
+        // At the folder's start nothing moves, and the press still waits.
+        model.go(try XCTUnwrap(PhoneReaderControl.previousInFolder.bookMove))
+        XCTAssertTrue(session.playWhenLoaded, "A command that moved nowhere dropped the press")
+
+        model.go(try XCTUnwrap(PhoneReaderControl.nextInFolder.bookMove))
+        XCTAssertFalse(session.playWhenLoaded, "The press still waits for the book left")
+        // The book left loads before the next is asked for, half a second
+        // after the command.
+        loads.letReadAndHandOver()
+        XCTAssertTrue(eventually(within: 30) { session.reader?.book.id == flow.second.id }, "The next book never took the screen")
+        let next = try XCTUnwrap(session.reader)
+        waitForReaderToLoad(next)
+        waitForMainQueueTurn()
+
+        XCTAssertEqual(posted.map(\.message), ["No more books in folder.", "Opening: B Volume"])
+        XCTAssertEqual(played(), [], "A book played though the listener had moved on from the press")
+        XCTAssertFalse(next.isPlaybackUnderWay)
+    }
+
     /// The button on a book that plays says "Starting", once, through the
     /// phone's model, and nothing else is announced as the book left closes
     /// and the next loads and plays.
@@ -769,7 +805,8 @@ final class PhoneListeningFlowTests: XCTestCase {
             schedule: { [weak self] delay, work in
                 self?.delays.append(delay)
                 work()
-            }
+            },
+            noteMoveBegan: { [weak session] in session?.noteMoveBegan() }
         )
     }
 
