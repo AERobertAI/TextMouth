@@ -1564,6 +1564,10 @@ targets:
         type: folder
         buildPhase: resources
       # Mac test files the iPhone's unit tests share by path (one file serves both bundles; see docs/developer/testing.md).
+      - TextMouthModuleTests/AIFFMarkerReaderTests.swift
+      - TextMouthProductionTests/AppleConvertedContainerTests.swift
+      - TextMouthProductionTests/AppleConvertedImportTests.swift
+      - TextMouthProductionTests/AppleConvertedSamples.swift
       - TextMouthProductionTests/ArchiveBudgetTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
       - TextMouthProductionTests/AudioPitchTapReading.swift

@@ -1,0 +1,180 @@
+import Foundation
+
+/// Samples the tests of FMT55 build, which the repository's own lack: an
+/// AIFF-C file and a CAF file with markers, a CAF file whose sound is in a
+/// codec TextMouth's FFmpeg does not decode, a CAF file with the chunks of
+/// an HE-AAC file, and damaged copies of a sample.
+/// Each is built by hand from its format's specification, with no Core Audio
+/// call, so the iPhone's unit bundle shares the file.
+enum AppleConvertedSamples {
+    /// `value`'s bytes, most significant first, as AIFF and CAF store numbers.
+    static func big<Value: FixedWidthInteger>(_ value: Value) -> [UInt8] {
+        (0..<(Value.bitWidth / 8)).reversed().map { UInt8(truncatingIfNeeded: value >> ($0 * 8)) }
+    }
+
+    // MARK: - CAF
+
+    /// A CAF chunk: its four-letter type, its size, then `body`.
+    private static func cafChunk(_ type: String, _ body: [UInt8]) -> [UInt8] {
+        Array(type.utf8) + big(Int64(body.count)) + body
+    }
+
+    /// The sample rate of the CAF files built here, in hertz: the samples' own.
+    static let cafSampleRate: Double = 22_050
+
+    /// A CAF file's header and its `desc` chunk, of mono sound at `rate`
+    /// (`cafSampleRate` unless given) in the codec `format`, with packets of
+    /// `bytesPerPacket` bytes (0: each its own size) and `framesPerPacket`
+    /// frames, and `bits` bits a sample.
+    private static func cafStart(
+        format: String, bytesPerPacket: UInt32, framesPerPacket: UInt32, bits: UInt32, rate: Double = cafSampleRate
+    ) -> [UInt8] {
+        // "caff", version 1, no flags; then the rate, the codec, no format flags (big-endian
+        // whole numbers, for linear PCM), the packet's bytes and frames, one channel, and the bits.
+        let description = big(rate.bitPattern) + Array(format.utf8) + big(UInt32(0))
+            + big(bytesPerPacket) + big(framesPerPacket) + big(UInt32(1)) + big(bits)
+        return Array("caff".utf8) + big(UInt16(1)) + big(UInt16(0)) + cafChunk("desc", description)
+    }
+
+    /// A CAF file's `data` chunk: no edits, then `bytes`.
+    private static func cafData(_ bytes: [UInt8]) -> [UInt8] {
+        cafChunk("data", big(UInt32(0)) + bytes)
+    }
+
+    /// The markers `markedCAF(in:)` writes: a name, and a place in sample
+    /// frames at `cafSampleRate` (the second at a second and a half).
+    static let cafMarkers: [(name: String, frame: Double)] = [("Arrival", 0), ("Départ", 33_075)]
+
+    /// "Harbour Talk.caf" in `folder`: three seconds of 16-bit mono PCM at
+    /// `cafSampleRate` (a square wave of 441 Hz, so it is sound and not silence), with
+    /// a `mark` chunk of `cafMarkers` and the `strg` chunk that names them
+    /// before the audio: what an audio editor writes.
+    static func markedCAF(in folder: URL) throws -> URL {
+        var marks = big(UInt32(0)) + big(UInt32(cafMarkers.count))
+        var table = big(UInt32(cafMarkers.count))
+        var names: [UInt8] = []
+        for (index, marker) in cafMarkers.enumerated() {
+            // A generic marker: its type, its frame, its ID, no SMPTE time (8 bytes), and its channel.
+            marks += big(UInt32(0)) + big(marker.frame.bitPattern) + big(UInt32(index + 1))
+            marks += [UInt8](repeating: 0, count: 8) + big(UInt32(0))
+            // The string of the same ID, by its offset among the strings, ended by a zero byte.
+            table += big(UInt32(index + 1)) + big(Int64(names.count))
+            names += Array(marker.name.utf8) + [0]
+        }
+        // 25 frames up, 25 down: 441 Hz, at an eighth of full scale, for three seconds.
+        var samples: [UInt8] = []
+        samples.reserveCapacity(132_300)
+        for frame in 0..<66_150 {
+            samples += big(Int16(frame / 25 % 2 == 0 ? 4_096 : -4_096))
+        }
+        let bytes = cafStart(format: "lpcm", bytesPerPacket: 2, framesPerPacket: 1, bits: 16)
+            + cafChunk("mark", marks) + cafChunk("strg", table + names) + cafData(samples)
+        return try write(bytes, named: "Harbour Talk.caf", in: folder)
+    }
+
+    /// "Clip.caf" in `folder`: a CAF file that says its sound is Apple's
+    /// positional audio codec ("apac"), which Apple's converter decodes and
+    /// TextMouth's FFmpeg does not; its packets are zeros, which nothing
+    /// decodes here.
+    static func undecodedCAF(in folder: URL) throws -> URL {
+        let bytes = cafStart(format: "apac", bytesPerPacket: 1_024, framesPerPacket: 1_024, bits: 0)
+            + cafData([UInt8](repeating: 0, count: 4_096))
+        return try write(bytes, named: "Clip.caf", in: folder)
+    }
+
+    /// The packets and frames of the HE-AAC file `heAACShapedCAF(in:)`
+    /// copies the chunks of: three seconds of mono at 22,050 Hz, which
+    /// afconvert (`-f caff -d aach`, macOS 27.2) wrote on December 12, 2026
+    /// as 35 packets of 1,024 frames at the 11,025 Hz its `desc` chunk
+    /// states, the AAC core's rate: 33,075 valid frames, after 2,112 of
+    /// priming and before 653 of remainder (afinfo: "33075 valid frames +
+    /// 2112 priming + 653 remainder = 35840", "estimated duration: 3.000000
+    /// sec").
+    static let heAAC = (packets: 35, validFrames: 33_075, priming: 2_112, remainder: 653, rate: 11_025.0)
+
+    /// "Talk.caf" in `folder`: a CAF file with the chunks of an HE-AAC file
+    /// afconvert wrote (`heAAC`): a `desc` chunk of AAC at the core's rate,
+    /// packets of 1,024 frames each of its own size, and, unless
+    /// `withPacketTable` is false, the `pakt` chunk that counts its valid
+    /// frames (its header, then each packet's size, 100 bytes); then the
+    /// packets, zeros, which no decoder reads here. Without the packet table
+    /// nothing in the file says how long it lasts.
+    static func heAACShapedCAF(in folder: URL, withPacketTable: Bool = true) throws -> URL {
+        let packetBytes = 100
+        var bytes = cafStart(format: "aac ", bytesPerPacket: 0, framesPerPacket: 1_024, bits: 0, rate: heAAC.rate)
+        if withPacketTable {
+            // The packets, the valid frames (64-bit), the priming and remainder frames (32-bit), then each
+            // packet's size as a variable-length number (one byte below 128).
+            let header = big(Int64(heAAC.packets)) + big(Int64(heAAC.validFrames))
+                + big(Int32(heAAC.priming)) + big(Int32(heAAC.remainder))
+            bytes += cafChunk("pakt", header + [UInt8](repeating: UInt8(packetBytes), count: heAAC.packets))
+        }
+        bytes += cafData([UInt8](repeating: 0, count: heAAC.packets * packetBytes))
+        return try write(bytes, named: "Talk.caf", in: folder)
+    }
+
+    // MARK: - AIFF-C
+
+    /// The markers `markedAIFC(in:)` writes: a name, and a place in sample
+    /// frames of the 8,000 Hz sample. The second name is not ASCII, and of
+    /// an odd count of bytes where the third's is even, so both paddings of
+    /// a Pascal string are written.
+    static let aifcMarkers: [(name: String, frame: UInt32)] = [("Arrival", 0), ("Départ", 12_000), ("Return", 20_000)]
+
+    /// "Harbour Notes.aifc" in `folder`: the mu-law AIFF-C sample (three
+    /// seconds at 8,000 Hz), with a `MARK` chunk of `aifcMarkers` added at
+    /// its end and its FORM size made to count it: what an audio editor
+    /// writes.
+    static func markedAIFC(in folder: URL) throws -> URL {
+        var marks = big(UInt16(aifcMarkers.count))
+        for (index, marker) in aifcMarkers.enumerated() {
+            let name = Array(marker.name.utf8)
+            // The ID, the place, then a Pascal string (its length byte and its text) padded to an even count of bytes.
+            marks += big(UInt16(index + 1)) + big(marker.frame) + [UInt8(name.count)] + name + (name.count % 2 == 0 ? [0] : [])
+        }
+        var bytes = [UInt8](try Data(contentsOf: try requireFile("format-samples/aifc/tones-ulaw.aifc")))
+        bytes += Array("MARK".utf8) + big(UInt32(marks.count)) + marks + (marks.count % 2 == 0 ? [] : [0])
+        bytes.replaceSubrange(4..<8, with: big(UInt32(bytes.count - 8)))
+        return try write(bytes, named: "Harbour Notes.aifc", in: folder)
+    }
+
+    // MARK: - Damage
+
+    /// One way a file is damaged.
+    enum Damage: String, CaseIterable {
+        /// Cut off after its first 200 bytes: a header, and little or no sound.
+        case cutShort
+        /// Its second half replaced by 0xFF bytes: a good start, then no sound a decoder knows.
+        case overwritten
+        /// Every byte after the first 16 made random-looking: only its signature is left.
+        case scrambled
+    }
+
+    /// `bytes`, a whole sample's, damaged as `damage` says. The scramble is
+    /// the same every run (a multiplier and an increment, never a random
+    /// number), so a failure can be repeated.
+    static func damaged(_ bytes: [UInt8], _ damage: Damage) -> [UInt8] {
+        switch damage {
+        case .cutShort:
+            return Array(bytes.prefix(200))
+        case .overwritten:
+            return Array(bytes.prefix(bytes.count / 2)) + [UInt8](repeating: 0xFF, count: bytes.count - bytes.count / 2)
+        case .scrambled:
+            var state: UInt32 = 0x1234_5678
+            return bytes.enumerated().map { index, byte in
+                guard index >= 16 else { return byte }
+                state = state &* 1_664_525 &+ 1_013_904_223
+                return UInt8(truncatingIfNeeded: state >> 24)
+            }
+        }
+    }
+
+    // MARK: - Writing
+
+    /// Writes `bytes` as the file named `name` in `folder`, and gives its address.
+    static func write(_ bytes: [UInt8], named name: String, in folder: URL) throws -> URL {
+        let file = folder.appendingPathComponent(name)
+        try Data(bytes).write(to: file)
+        return file
+    }
+}
