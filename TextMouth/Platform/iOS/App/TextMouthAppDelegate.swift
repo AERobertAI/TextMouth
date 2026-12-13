@@ -82,7 +82,9 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     ///   skips take the phone's one move path before the reader's screen has
     ///   ever been shown;
     /// - the audio editor's hub (FR53), with the session's readers, the audio
-    ///   session, and the life cycle's holds.
+    ///   session, and the life cycle's holds;
+    /// - transcription's hub (DR27), with the system's continued task and the
+    ///   life cycle's holds and moments.
     private func joinTheSlices(on model: PhoneAppModel) {
         PhoneBackgroundWork.deactivateAudioIfIdle = {
             PhoneAudioSession.shared.deactivateIfIdle()
@@ -97,6 +99,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         _ = PhoneReaderModel.attached(to: model.session)
         PhoneAudioEditorWiring.install(on: model)
         PhoneFileEditorWiring.install(on: model)
+        PhoneTranscriptionWiring.install(on: model)
     }
 
     /// Names `TextMouthSceneDelegate` for every scene, in code. The iOS

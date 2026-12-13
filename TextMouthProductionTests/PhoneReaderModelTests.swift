@@ -571,36 +571,47 @@ final class PhoneReaderModelTests: XCTestCase {
     }
 
     /// An audiobook with no transcript text doesn't open the sheet, and says
-    /// why without telling anyone to transcribe: the phone has no Transcribe
-    /// Audio, and an imported audiobook is in a package of its own, which on
-    /// the Mac makes the command available and the words name it.
-    func testSearchInBookForAnUntranscribedAudiobookSaysWhyWithoutTranscribing() {
+    /// why and how to make one: an imported audiobook is in a package of its
+    /// own, so the phone's Book Actions offer Transcribe Audio… for it (DR27),
+    /// and the words say where that is, even in this test on the Mac.
+    func testSearchInBookForAnUntranscribedAudiobookSaysToTranscribeItInBookActions() {
         let (model, reader) = makeModel(format: .audio, packaged: true)
-        XCTAssertTrue(LibraryAudioCommand.isTranscribable(reader.book), "The test's book isn't one the Mac could transcribe")
+        XCTAssertTrue(LibraryAudioCommand.isTranscribable(reader.book), "The test's book isn't one the phone could transcribe")
+        XCTAssertTrue(PhoneBookActionCommand.commands(for: reader.book).contains(.transcribe), "Book Actions don't offer Transcribe Audio…")
 
         XCTAssertFalse(model.openSearch())
 
-        XCTAssertEqual(posted.map(\.message), ["Weather Notes has no transcript to search."])
-        XCTAssertFalse(posted.contains { $0.message.contains("ranscribe") }, "The phone told the listener to transcribe")
+        XCTAssertEqual(
+            posted.map(\.message),
+            ["Weather Notes has no transcript to search. Transcribe it first, with Transcribe Audio in Book Actions."]
+        )
     }
 
-    /// The Mac's words for the same book name the command, so the phone's
-    /// differ on purpose; and a stale transcript's tell no one to transcribe
-    /// again where nothing can.
-    func testTheMacsSearchWordsStillNameTranscribingAndThePhonesDoNot() {
-        XCTAssertEqual(
-            BookSearchWording.noTextToSearch(bookTitle: "Weather Notes", canTranscribe: true, hasTranscript: false, withheld: nil),
-            "Weather Notes has no transcript to search. Transcribe it first, with Transcribe Audio."
-        )
-        let stale = { (offers: Bool) in
+    /// The Mac's words for a book with no transcript name the command, and
+    /// the phone's say where its command is; a book that can't be
+    /// transcribed is told of none; and a stale transcript is to be made
+    /// again on either, since both now can (DR27).
+    func testTheMacsAndThePhonesSearchWordsEachNameTranscribing() {
+        let none = { (isPhone: Bool, canTranscribe: Bool) in
             BookSearchWording.noTextToSearch(
-                bookTitle: "Weather Notes", canTranscribe: true, hasTranscript: true,
-                withheld: .audioChanged, offersTranscription: offers
+                bookTitle: "Weather Notes", canTranscribe: canTranscribe, hasTranscript: false, withheld: nil, isPhone: isPhone
             )
         }
-        XCTAssertTrue(stale(true).hasSuffix("Transcribe it again, then search the new transcript."), stale(true))
-        XCTAssertFalse(stale(false).contains("ranscribe it"), stale(false))
-        XCTAssertTrue(stale(false).hasPrefix("Weather Notes has no transcript text to search now, because "), stale(false))
+        XCTAssertEqual(none(false, true), "Weather Notes has no transcript to search. Transcribe it first, with Transcribe Audio.")
+        XCTAssertEqual(
+            none(true, true),
+            "Weather Notes has no transcript to search. Transcribe it first, with Transcribe Audio in Book Actions."
+        )
+        XCTAssertEqual(none(false, false), "Weather Notes has no transcript to search.")
+        XCTAssertEqual(none(true, false), "Weather Notes has no transcript to search.")
+
+        for isPhone in [false, true] {
+            let stale = BookSearchWording.noTextToSearch(
+                bookTitle: "Weather Notes", canTranscribe: true, hasTranscript: true, withheld: .audioChanged, isPhone: isPhone
+            )
+            XCTAssertTrue(stale.hasPrefix("Weather Notes has no transcript text to search now, because "), stale)
+            XCTAssertTrue(stale.hasSuffix("Transcribe it again, then search the new transcript."), stale)
+        }
     }
 
     /// With no book open, the button does nothing and says nothing.

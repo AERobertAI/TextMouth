@@ -483,7 +483,10 @@ final class TranscriptionServiceTests: XCTestCase {
 /// An engine that hears nothing: for each file, by its name, it says the
 /// sentences a script gives, one after another with `pause` between them,
 /// reporting each sentence's end as progress, and refuses what it is told
-/// to refuse. It records every call, in order.
+/// to refuse. Given a `gate`, it stops after each file's first sentence
+/// until the test opens the gate, so a transcription stays under way for as
+/// long as the test needs, never for a time guessed beforehand. It records
+/// every call, in order.
 struct ScriptedTranscriptionEngine: TranscriptionEngine {
     /// The model it names for every language it prepares.
     static let model = TranscriptSpeechModel(engine: "Scripted", assetStatus: "installed", systemVersion: "test")
@@ -492,6 +495,8 @@ struct ScriptedTranscriptionEngine: TranscriptionEngine {
     var sentences: [String: [TranscriptSentence]]
     /// How long it takes to say each sentence.
     var pause: Duration = .zero
+    /// Where it waits after each file's first sentence, or nil to go straight on.
+    var gate: TranscriptionGate?
     /// What preparing any language throws, if anything.
     var refusal: TranscriptionError?
     /// The languages, as BCP 47 identifiers, it does not support.
@@ -516,14 +521,56 @@ struct ScriptedTranscriptionEngine: TranscriptionEngine {
     ) async throws -> [TranscriptSentence] {
         await calls.note("transcribe \(url.lastPathComponent)")
         let script = sentences[url.lastPathComponent] ?? []
-        for sentence in script {
+        for (index, sentence) in script.enumerated() {
             if pause > .zero {
                 try await Task.sleep(for: pause)
             }
             try Task.checkCancellation()
             progress(Transcript.seconds(sentence.endMilliseconds))
+            // The first sentence is reported, so a center that shows every report is seen to move, and then it waits
+            // for the test.
+            if index == 0, let gate {
+                try await gate.wait(limit: TranscriptionGate.limit)
+            }
         }
         return script
+    }
+}
+
+/// A gate the test opens (`ScriptedTranscriptionEngine.gate`): a transcription waiting at it stays under way, with its
+/// first sentence's progress reported (a center shows it only with no gap between showings: `makeScriptedCenter`'s
+/// `progressGap`), until `open()`, or until it is cancelled, which ends the wait at once, as the system's
+/// recognizer stops when its task is cancelled. Under the user's rule a test that passes only on a retry is a bug, so a
+/// test that needs a transcription still running when it cancels waits on this, never on the recognizer being slow
+/// enough. The wait gives up after `limit`, failing the transcription, so a test that never opens it ends rather than
+/// hangs. Once open, it stays open.
+final class TranscriptionGate: Sendable {
+    /// Why a transcription stopped at a gate nobody opened.
+    struct NeverOpened: Error {}
+
+    /// The longest a transcription waits at the gate.
+    static let limit: Duration = .seconds(30)
+    /// How often a waiting transcription looks at the gate again.
+    private static let interval: Duration = .milliseconds(5)
+
+    /// Whether the test has opened it.
+    private let opened = OSAllocatedUnfairLock(initialState: false)
+
+    /// Opens the gate: a transcription waiting at it goes on, and every later one passes straight through.
+    func open() {
+        opened.withLock { $0 = true }
+    }
+
+    /// Waits until the gate is open. A cancel ends the wait at once by throwing `CancellationError`, and a gate still
+    /// shut after `limit` throws `NeverOpened`.
+    func wait(limit: Duration = TranscriptionGate.limit) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now + limit
+        while !opened.withLock({ $0 }) {
+            guard clock.now < deadline else { throw NeverOpened() }
+            // Throws `CancellationError` once the transcription's task is cancelled.
+            try await Task.sleep(for: Self.interval)
+        }
     }
 }
 

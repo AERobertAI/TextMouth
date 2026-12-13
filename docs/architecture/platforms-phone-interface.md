@@ -261,7 +261,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
     It plays on from the result if Auto-play after navigation is on.
   - Back to Book, and the sheet disappearing any other way, stop a search still running (`cancelSearch()`), so nothing is said for a sheet that is gone.
 - `offersTranscription` is a parameter of `BookSearchWording.noTextToSearch` and `ReaderViewModel.announceNoTextToSearch`, true by default.
-  The phone cannot transcribe, so `openSearch()` passes false.
+  The Mac's words name its Book menu, which the phone has not (its Transcribe Audio… is in Book Actions), so `openSearch()` passes false.
   - An audiobook with no transcript hears "TITLE has no transcript to search." and not the Mac's "Transcribe it first, with Transcribe Audio."
   - A stale transcript hears its reason without "Transcribe it again, then search the new transcript."
   - Two tests in `PhoneReaderModelTests` pin it: a packaged audiobook that `isTranscribable` must not mention "ranscribe" on the phone, and the Mac's words must still name the command.

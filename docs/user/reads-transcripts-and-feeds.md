@@ -7,7 +7,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 ## Transcripts of audiobooks, on macOS 26 and later
 <!-- id: transcripts-audiobooks-macos-26-later; keys: SpeechAnalyzer, speech recognizer, macOS 26, transcript, Where Am I; src: TextMouth/Services/TranscriptionService.swift, TextMouth/Services/TranscriptionEngine.swift, TextMouth/Services/TranscriptionAvailability.swift -->
 
-The iPhone can't transcribe yet (see [On the iPhone](transcribing.md#on-the-iphone)).
+The iPhone transcribes too (see [On the iPhone](transcribing.md#on-the-iphone)).
 
 ### Transcribing an audiobook
 <!-- id: reads-transcribing-audiobook; keys: Transcribe Audio, SpeechAnalyzer, sentence, Edit Text, Where Am I?; src: TextMouth/Services/TranscriptionService.swift, TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/ReaderViewModel+Transcript.swift -->

@@ -199,7 +199,7 @@ Replace Existing makes the new copy the same book as the existing one, under the
 <!-- id: offer-transcribe-after-importing; keys: Offer to transcribe, Playback tab, No Thanks, Not Now; src: TextMouth/ViewModels/TranscriptionOffers.swift, TextMouth/Models/TranscriptionWording.swift -->
 
 - With Offer to transcribe after importing an audiobook on, in the Playback tab of Settings, TextMouth asks after each audiobook it imports, on a Mac that can transcribe, whether to transcribe it, after that import's other questions (see [Transcribing an audiobook](transcribing.md)).
-- The iPhone never asks, since it can't transcribe yet.
+- The iPhone asks too, once the switch is on in its Settings, Transcription.
 
 ## Questions about imports wait their turn
 <!-- id: questions-about-imports-wait-their; keys: queue of questions, ImportDecisionQueue, Return, Escape, Duplicate Book Found 2 of 5; src: TextMouth/Models/ImportDecisionQueue.swift, TextMouth/Models/ImportDecision.swift -->

@@ -384,9 +384,11 @@ final class PhoneSpeechModelDownloadTests: XCTestCase {
     func testTheSectionsWords() {
         XCTAssertEqual(PhoneSettingsSection.transcription.title, "Transcription")
         XCTAssertEqual(TranscriptionWording.languageLabel, "Transcription language")
+        // Both uses of the model: Transcribe Audio… (DR27) and the naming of chapters at import (FU54).
         XCTAssertEqual(
             PhoneSettingsWording.speechModelFooter,
-            "TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language. "
+            "Transcribe Audio uses the speech model of the language chosen here. "
+                + "TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language. "
                 + "Nothing downloads until you press Download."
         )
         XCTAssertEqual(

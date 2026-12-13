@@ -59,7 +59,10 @@ final class TranscriptAttachments: ObservableObject {
 
     /// The kinds of file the Open panel offers: WebVTT and SubRip, each by
     /// its extension (`TimedTextFormat.cueFileFormats`), as the system
-    /// knows it or as a type of its own when it knows none.
+    /// knows it or as a type of its own when it knows none. On the Mac,
+    /// SubRip's is such a type, made up from the extension; the iPhone's
+    /// app declares both (Scripts/ios/sync-info-plist.py, DR27), since the
+    /// Files app's picker offers a file by its declared type.
     static var fileTypes: [UTType] {
         TimedTextFormat.cueFileFormats.compactMap { UTType(filenameExtension: $0.fileExtension) }
     }

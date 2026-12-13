@@ -50,14 +50,24 @@ enum TranscriptionError: LocalizedError, LogDescribing, Equatable {
             // Translators: Error shown when transcription is tried on a Mac whose system is too old.
             return InterfaceText.line("transcriptionError.needsNewerSystem", "Transcription needs macOS 26 or later.")
         case .unavailableOnThisMac:
+            // The iPhone's own sentence, which names the iPhone (DR27).
+            #if os(iOS)
+            return PhoneSettingsWording.speechModelUnavailable
+            #else
             // Translators: Error shown when transcription is tried on a Mac whose hardware cannot run the speech model.
             return InterfaceText.line("transcriptionError.unavailableOnThisMac", "This Mac can't run the speech model that transcription uses.")
+            #endif
         case .unsupportedLanguage(let language):
             // Translators: Error shown when the chosen transcription language cannot be transcribed. %@ is the language's name.
             return InterfaceText.line("transcriptionError.unsupportedLanguage", "Transcription doesn't support \(language).")
         case .modelNotInstalled(let language):
+            // The iPhone's own sentence, which names the iPhone (DR27).
+            #if os(iOS)
+            return PhoneTranscriptionWording.modelNotInstalled(language: language)
+            #else
             // Translators: Error shown when transcription is tried before the language's speech model is downloaded. %@ is the language's name.
             return InterfaceText.line("transcriptionError.modelNotInstalled", "The speech model for \(language) isn't on this Mac yet. Download it first.")
+            #endif
         case .busy(let title):
             // Translators: Error shown when a transcription is started while another runs. %@ is the title of the audiobook being transcribed.
             return InterfaceText.line("transcriptionError.busy", "TextMouth is already transcribing \(title). Try again when that finishes.")

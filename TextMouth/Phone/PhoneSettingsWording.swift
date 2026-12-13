@@ -95,13 +95,18 @@ enum PhoneSettingsWording {
         // Translators: VoiceOver hint of the button in iPhone Settings that downloads a language's speech model. iOS is Apple's system name; keep it.
         InterfaceText.line("phoneSettings.speechModelDownloadHint", "Downloads the speech model from Apple, kept and shared by iOS. Nothing else is downloaded, and the book's audio never leaves this iPhone.")
     }
-    /// The sentence under the Transcription section: what the model is for, and that nothing downloads by itself.
+    /// The caption under the Transcription section: what the model is for, Transcribe Audio… in the language the section
+    /// chooses (DR27) and the naming of a talking book's chapters at import (FU54), and that nothing downloads by itself.
     static var speechModelFooter: String {
-        // Translators: The caption at the end of the Transcription section in iPhone Settings. A talking book is an audiobook whose chapters are numbered placeholders such as "Section 3"; Download is the name of a button.
-        InterfaceText.line("phoneSettings.speechModelFooter", "TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language. Nothing downloads until you press Download.")
+        SentenceWording.joined([
+            // Translators: The first sentence of the caption at the end of the Transcription section in iPhone Settings. Transcribe Audio is the name of a command; "here" is this section, whose Transcription language row chooses the language.
+            InterfaceText.line("phoneSettings.speechModelFooterTranscribe", "Transcribe Audio uses the speech model of the language chosen here."),
+            // Translators: The caption at the end of the Transcription section in iPhone Settings, after the sentence on Transcribe Audio. A talking book is an audiobook whose chapters are numbered placeholders such as "Section 3"; Download is the name of a button.
+            InterfaceText.line("phoneSettings.speechModelFooter", "TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language. Nothing downloads until you press Download."),
+        ])
     }
     /// What VoiceOver hears once a speech model has downloaded: the first sentence of the Mac sheet's
-    /// (`TranscriptionWording.downloaded`), whose second says the book can be transcribed, which the iPhone cannot do.
+    /// (`TranscriptionWording.downloaded`), whose second says the book can be transcribed, and Settings has no book.
     static func speechModelDownloaded(languageName: String) -> String {
         // Translators: What VoiceOver hears in iPhone Settings when a language's speech model has finished downloading. %@ is the language's name, such as "English".
         InterfaceText.line("phoneSettings.speechModelDownloaded", "The \(languageName) model is downloaded.")

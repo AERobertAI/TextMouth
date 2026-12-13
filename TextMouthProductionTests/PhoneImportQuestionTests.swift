@@ -114,9 +114,9 @@ final class PhoneImportQuestionTests: XCTestCase {
 
     // MARK: - Answered by the Phone
 
-    /// An original file's question and an offer to transcribe are never
-    /// shown: the phone keeps its own scratch copy, and can't transcribe yet.
-    func testOriginalFileAndTranscriptionAreAnsweredAtOnce() {
+    /// An original file's question is never shown: the phone keeps its own
+    /// scratch copy. An offer to transcribe is shown, as on the Mac (DR27).
+    func testAnOriginalFileIsAnsweredAtOnceAndAnOfferToTranscribeIsAsked() throws {
         let original = ImportDecision(
             kind: .originalFile(.init(url: URL(fileURLWithPath: "/tmp/PhoneImport/C/Dune.epub"), bookID: UUID())),
             request: ImportRequest()
@@ -127,12 +127,25 @@ final class PhoneImportQuestionTests: XCTestCase {
         )
 
         XCTAssertNil(PhoneImportQuestion(decision: original, wording: wording(original)))
-        XCTAssertNil(PhoneImportQuestion(decision: offer, wording: wording(offer)))
         XCTAssertEqual(PhoneImportQuestion.automaticAnswer(for: original.kind), .cancel)
-        XCTAssertEqual(PhoneImportQuestion.automaticAnswer(for: offer.kind), .cancel)
-        // Both answers are ones those questions take, so the queue moves on.
+        // The answer is one that question takes, so the queue moves on.
         XCTAssertTrue(ImportDecisionAnswer.cancel.fits(original.kind))
-        XCTAssertTrue(ImportDecisionAnswer.cancel.fits(offer.kind))
+
+        // The offer to transcribe is asked, now that the iPhone transcribes (DR27): the Mac's title and question, then
+        // Transcribe and Not Now, each answering as the Mac's button does, and never answered by the phone itself.
+        let asked = try XCTUnwrap(PhoneImportQuestion(decision: offer, wording: wording(offer)))
+        XCTAssertNil(PhoneImportQuestion.automaticAnswer(for: offer.kind))
+        XCTAssertEqual(asked.title, "Transcribe the Audiobook?")
+        XCTAssertEqual(asked.message, wording(offer).message)
+        XCTAssertEqual(asked.choices.map(\.words.title), ["Transcribe", "Not Now"])
+        XCTAssertEqual(asked.choices.map { $0.answer(folderName: "") }, [.transcribe, .cancel])
+        XCTAssertTrue(asked.choices.allSatisfy { $0.answer(folderName: "").fits(offer.kind) })
+        XCTAssertNil(asked.suggestedFolderName)
+        XCTAssertNil(asked.duplicateTitle)
+        // Transcribe's hint is the iPhone's, since the Mac's names the Mac; Not Now's is the Mac's own.
+        XCTAssertEqual(asked.choices.first?.words.hint, PhoneTranscriptionWording.offerTranscribeHint)
+        XCTAssertFalse(PhoneTranscriptionWording.offerTranscribeHint.contains("Mac"))
+        XCTAssertEqual(asked.choices.last?.words, .notNow)
     }
 
     /// The questions the sheet asks are never answered by the phone.
