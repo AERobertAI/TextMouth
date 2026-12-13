@@ -1350,6 +1350,13 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
             return
         }
         let (item, asset) = Self.makeItem(playing: url)
+        // The file's check reaches the disk, which a slow or just-woken
+        // volume can hold up past the shortest lead, so the time left is
+        // measured again just before the insert.
+        guard leavesTimeToQueueAFollowingFile(fileDuration: fileDuration) else {
+            DiagnosticLog.trace(.playback, "audio: the loaded file came to its end while the file named to follow was checked; it is not queued")
+            return
+        }
         guard player.canInsert(item, after: playerItem) else { return }
         player.insert(item, after: playerItem)
         player.actionAtItemEnd = .advance
