@@ -16,7 +16,8 @@ import TextMouthParsers
 /// **Applying.** A change in the lines in force reaches the open windows as a switch of language does
 /// (`InterfaceLanguage.refresh`): SwiftUI bodies read their lines again, and the menus and window titles follow.
 ///
-/// **Writing.** This type never writes the file. Only Edit Interface Text… (`fillFileForEditing`, the Mac) and the person do.
+/// **Writing.** Only the person's own requests write the file: Edit Interface Text… (`fillFileForEditing` on both apps, and
+/// `saveEdited`, the Save of the iPhone's editor) and, on the Mac, the person's own editor.
 /// No launch, sync, or move of the data directory writes it, so a data directory in the cloud sees no write at launch.
 ///
 /// **The log.** One `INTERFACE_TEXT_LOADED` line for each change of what the file comes to (counts), and one
@@ -363,6 +364,62 @@ final class InterfaceTextOverrides: ObservableObject {
             return .failed(describe(error))
         }
         return .written
+    }
+
+    // MARK: - The iPhone's Edit Interface Text… (FR84)
+
+    /// What saving the text of the iPhone's editor as the file came to.
+    enum SaveResult: Equatable, Sendable {
+        /// The file was written, and this is what its lines come to.
+        case saved(InterfaceTextOverridesOutcome)
+        /// The text has a problem of the whole file, so nothing was written: the file, and the lines in force, stay.
+        case refused(InterfaceTextFileProblem)
+        /// The file could not be checked or written; the reason, in English, for the log.
+        case failed(String)
+    }
+
+    /// The file's bytes, for the iPhone's editor to show: read on a background queue as every read here is, with a
+    /// bound, and never downloaded from the cloud. Nil when the file can't be read or is larger than any file of lines.
+    func fileDataForEditing() async -> Data? {
+        let url = fileURL()
+        return await OffMainWork.run { (try? Self.bytes(at: url)) ?? nil }
+    }
+
+    /// Saves `data`, the text of the iPhone's editor, as the file, on the person's request only. The Mac's editor is
+    /// another app, which writes whatever the person saves, and a file with a problem is then ignored whole; the iPhone's
+    /// editor is the only way to the file there, so a text with a problem of the whole file (`InterfaceTextFileProblem`:
+    /// not JSON, not the file's shape, a version not known, too large) is not written, and the lines in force stay.
+    /// Lines ignored one by one are written with the rest, and Settings lists them, as on the Mac. A file written is read
+    /// again at once, so its lines take effect as a save in the Mac's editor does. The checking and the writing run on a
+    /// background queue.
+    func saveEdited(_ data: Data) async -> SaveResult {
+        guard !isUnavailable() else { return .failed("the data directory is not available") } // l10n: no (debug log text)
+        let url = fileURL()
+        let engine = engine
+        let result = await OffMainWork.run { Self.saveEdited(data, to: url, engine: engine) }
+        if case .saved = result {
+            watcher.rearm()
+            reload()
+        }
+        return result
+    }
+
+    /// The work of `saveEdited(_:)`, off the main thread.
+    private nonisolated static func saveEdited(_ data: Data, to url: URL, engine: InterfaceTextEngine) -> SaveResult {
+        // Never written over: a folder, a pipe, or a link (to nothing too) is not a file TextMouth made or may replace.
+        if kind(of: url) == .other { return .failed("what the file's name holds is not a regular file") } // l10n: no (debug log text)
+        // Checked as every read checks the file, against the pack's English.
+        guard let reference = engine.reference(language: "en", withNotes: false) else {
+            return .failed("there is no pack to check the lines against") // l10n: no (debug log text)
+        }
+        let checked = InterfaceTextOverridesFile.read(data, reference: reference)
+        if let problem = checked.fileProblem { return .refused(problem) }
+        do {
+            try data.write(to: url, options: .atomic)
+        } catch {
+            return .failed(describe(error))
+        }
+        return .saved(checked)
     }
 
     // MARK: - Export Interface Text…
