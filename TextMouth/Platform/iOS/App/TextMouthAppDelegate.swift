@@ -96,6 +96,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         PhoneSyncLifeCycle.install(on: model.lifeCycle, launchedInBackground: UIApplication.shared.applicationState == .background)
         _ = PhoneReaderModel.attached(to: model.session)
         PhoneAudioEditorWiring.install(on: model)
+        PhoneFileEditorWiring.install(on: model)
     }
 
     /// Names `TextMouthSceneDelegate` for every scene, in code. The iOS

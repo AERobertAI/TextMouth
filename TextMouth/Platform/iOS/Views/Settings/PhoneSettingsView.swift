@@ -364,6 +364,8 @@ struct PhoneSettingsView: View {
         ForEach(Array(summary.details.enumerated()), id: \.offset) { _, sentence in
             readableCaption(sentence)
         }
+        // Edit Interface Text…, the Mac's button, before its Export: it opens the person's lines in the editor (FR84).
+        PhoneEditInterfaceTextButton()
         let row = PhoneSettingsRow.exportInterfaceText
         PhoneActionButton(title: row.title, action: exportInterfaceText)
             .accessibilityHint(row.hint ?? "")

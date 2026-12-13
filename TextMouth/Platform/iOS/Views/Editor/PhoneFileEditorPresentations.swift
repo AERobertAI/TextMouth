@@ -1,0 +1,122 @@
+import Combine
+import SwiftUI
+import UIKit
+
+/// What the iPhone's editor presents over every screen (FR84): its one
+/// screen, which covers everything until Save takes the text or Cancel
+/// closes it. The Mac opens the text in another app; the phone has one
+/// window, so the root shows the screen the hub publishes
+/// (`PhoneFileEditorHub`), as it shows the audio editor's, and a menu only
+/// hands its book to the hub.
+struct PhoneFileEditorPresentations: ViewModifier {
+    /// What is presented.
+    @ObservedObject private var hub: PhoneFileEditorHub
+
+    /// The presentations of the app's hub.
+    init() {
+        hub = PhoneFileEditorHub.shared
+    }
+
+    func body(content: Content) -> some View {
+        content
+            // The editor. It is closed only by its own Save and Cancel, which asks about changes first: the binding
+            // never closes it.
+            .fullScreenCover(item: editorScreen) { model in
+                PhoneFileEditorView(model: model)
+            }
+    }
+
+    /// The editor's screen, to read: the hub alone opens and closes it.
+    private var editorScreen: Binding<PhoneFileEditorModel?> {
+        Binding(get: { hub.screen }, set: { _ in })
+    }
+}
+
+extension View {
+    /// The editor's presentations, over this view.
+    func phoneFileEditorPresentations() -> some View {
+        modifier(PhoneFileEditorPresentations())
+    }
+}
+
+// MARK: - Joining the Hub to the App
+
+/// Gives the editor's hub what the iPhone app has for it, once, at launch
+/// (FR84): the session's readers, to pause the book that plays, and the
+/// reader's focus registry, to give VoiceOver's focus back to Book Actions.
+@MainActor
+enum PhoneFileEditorWiring {
+    /// The subscription to the editors that close, kept for the app's life.
+    private static var closings: AnyCancellable?
+
+    /// Joins the app's hub to `model`.
+    static func install(on model: PhoneAppModel) {
+        let hub = PhoneFileEditorHub.shared
+        let session = model.session
+        // Paused and left paused: nobody types while a book speaks, and an edit taken would start its speech again.
+        hub.pausePlayingBook = { [weak session] in _ = session?.pauseBookForPreview() }
+        // An editor asked for in the reader's Book Actions gives focus back to Book Actions: covers don't return focus
+        // by themselves, and the menu's item is no longer on screen. The Library's rows and Settings take their own.
+        closings = hub.closed
+            .filter { $0.origin == .reader }
+            .sink { _ in
+                PhoneFocusRegistry.shared.requestFocus(on: .bookActions, after: PhoneFocusPolicy.screenChangedDelay)
+            }
+    }
+}
+
+// MARK: - The Reader's Book Actions
+
+extension PhoneBookEditCommand {
+    /// The items the reader's Book Actions menu shows for `reader`'s book
+    /// (FR84): Edit Text… and Edit Manifest…, each only for a book the Mac
+    /// offers its command for, and each opening the editor over the reader.
+    @MainActor
+    static func menuItems(for reader: ReaderViewModel) -> [UIMenuElement] {
+        commands(for: reader).map { command in
+            UIAction(title: command.title) { _ in
+                // On the next turn, once the menu has begun to close.
+                Task { @MainActor in
+                    let library = reader.libraryViewModel
+                    let book = library.bookByID(reader.book.id) ?? reader.book
+                    await PhoneFileEditorHub.shared.perform(command, on: book, in: library, from: .reader)
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Settings
+
+/// The Edit Interface Text… button of the iPhone's Settings (FR84), beside
+/// Export Interface Text…: the Mac's button, under the Mac's name. It opens
+/// the person's own lines in the editor, and takes VoiceOver's focus back
+/// as the editor closes.
+struct PhoneEditInterfaceTextButton: View {
+    /// Whether the button has VoiceOver's focus.
+    @AccessibilityFocusState private var isFocused: Bool
+
+    var body: some View {
+        PhoneActionButton(title: InterfaceTextOverridesWording.editTitle) {
+            Task { await PhoneFileEditorHub.shared.editInterfaceText() }
+        }
+        .accessibilityHint(PhoneFileEditorWording.editInterfaceTextHint)
+        .accessibilityFocused($isFocused)
+        .onReceive(PhoneFileEditorHub.shared.closed) { closing in
+            guard closing.kind == .interfaceText else { return }
+            returnFocus()
+        }
+    }
+
+    /// Asks for VoiceOver's focus once the editor's screen has gone: a
+    /// request made at once is lost, so it waits as every return of focus
+    /// on the phone does, then sets the state off and on.
+    private func returnFocus() {
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(PhoneFocusPolicy.screenChangedDelay))
+            isFocused = false
+            await Task.yield()
+            isFocused = true
+        }
+    }
+}
