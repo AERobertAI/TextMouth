@@ -461,8 +461,9 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         XCTAssertEqual(calls, 1)
     }
 
-    /// The handler is never kept past the limit: the system allows the app
-    /// only seconds, and an import cut off goes on when the app next runs.
+    /// The handler is never kept past the limit after the events were
+    /// delivered: the system allows the app only so long, and an import cut
+    /// off goes on when the app next runs.
     func testTheHandlerIsCalledAtTheLimit() async {
         let gate = AsyncStream<Void>.makeStream()
         let events = FeedBackgroundEvents(limit: .seconds(20), wait: { limit in
@@ -491,30 +492,73 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         XCTAssertEqual(calls, 0, "an earlier wake's events ended a later wake")
     }
 
-    /// A handler still kept when the system gives another is called first,
-    /// and the limit of the first never calls the second.
-    func testANewHandlerCallsTheOneBeforeIt() async {
-        let first = AsyncStream<Void>.makeStream()
-        let waits = Box(0)
-        let events = FeedBackgroundEvents(wait: { _ in
-            waits.value += 1
-            if waits.value == 1 {
-                for await _ in first.stream {}
-            } else {
-                await Self.forever()
-            }
+    /// No limit runs before the events are delivered, however long the
+    /// handler has been kept: Apple's rule is to call it once they are, and
+    /// not before. The limit begins as they are delivered.
+    func testTheLimitBeginsOnlyOnceTheEventsAreDelivered() async {
+        let limits = Box<[Duration]>([])
+        let limitBegan = expectation(description: "the limit begins")
+        let events = FeedBackgroundEvents(limit: .seconds(20), wait: { limit in
+            limits.value.append(limit)
+            limitBegan.fulfill()
         })
+        events.isBusy = { true }
+        let called = expectation(description: "the handler is called at the limit")
+        events.hold { called.fulfill() }
+        // Whatever `hold` set going on the main actor runs before this test
+        // goes on: the main actor runs its work in the order it was given.
+        await Task.yield()
+        XCTAssertEqual(limits.value, [], "a limit began before the events were delivered")
+        XCTAssertTrue(events.isHolding)
+
+        events.sessionFinishedEvents()
+        await fulfillment(of: [limitBegan, called], timeout: 10, enforceOrder: true)
+        XCTAssertEqual(limits.value, [.seconds(20)])
+        XCTAssertFalse(events.isHolding)
+    }
+
+    /// A handler still kept when the system gives another, its events
+    /// delivered and an import going on, is called first; the limit begun for
+    /// it never calls the second, which waits for its own events.
+    func testANewHandlerCallsTheOneWhoseEventsWereDelivered() async {
+        let first = AsyncStream<Void>.makeStream()
+        let firstLimitBegan = expectation(description: "the first limit begins")
+        let firstLimitEnded = expectation(description: "the first limit ends")
+        let events = FeedBackgroundEvents(wait: { _ in
+            firstLimitBegan.fulfill()
+            for await _ in first.stream {}
+            // The limit's own task looks at what it may call as soon as this
+            // returns, before the test, waiting on the main actor, goes on.
+            firstLimitEnded.fulfill()
+        })
+        events.isBusy = { true }
         var calls: [String] = []
         events.hold { calls.append("first") }
-        await until("the first limit is being waited for") { waits.value == 1 }
+        events.sessionFinishedEvents()
+        await fulfillment(of: [firstLimitBegan], timeout: 10)
+        XCTAssertEqual(calls, [], "the handler was called while a file was being imported")
+
         events.hold { calls.append("second") }
         XCTAssertEqual(calls, ["first"])
 
         first.continuation.finish()
-        await until("the second limit is being waited for") { waits.value == 2 }
-        for _ in 0..<20 { await Task.yield() }
+        await fulfillment(of: [firstLimitEnded], timeout: 10)
         XCTAssertEqual(calls, ["first"], "the first handler's limit called the second")
         XCTAssertTrue(events.isHolding)
+    }
+
+    /// Handlers whose events are not delivered yet are kept together, and
+    /// called in the order given once the events are.
+    func testHandlersWaitingForTheirEventsAreCalledTogether() {
+        let events = FeedBackgroundEvents(wait: { _ in await Self.forever() })
+        var calls: [String] = []
+        events.hold { calls.append("first") }
+        events.hold { calls.append("second") }
+        XCTAssertEqual(calls, [], "a handler was called before its events were delivered")
+
+        events.sessionFinishedEvents()
+        XCTAssertEqual(calls, ["first", "second"])
+        XCTAssertFalse(events.isHolding)
     }
 
     /// A wait that outlasts any test, ended when its task is cancelled or
