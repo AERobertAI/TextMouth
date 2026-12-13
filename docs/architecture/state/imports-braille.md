@@ -94,7 +94,7 @@ The three rebuild paths of MarkdownCacheService and BookContentAnalysisService u
    A BRL has no pages, and its book is read again with the other braille books when braille gains its page reader (PageReaderVersions, in [Text caches](text-caches.md)).
 
 ### The table
-<!-- id: table; keys: braille table setting, stored value, liblouis table, Braille Code pop-up, mac prefix, table choice; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift; status: incomplete; issues: FR33 -->
+<!-- id: table; keys: braille table setting, stored value, liblouis table, Braille Code pop-up, mac prefix, table choice; src: TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Models/Book.swift, TextMouth/Models/BookInfo.swift, TextMouth/Models/RemovedFromLibraryMarker.swift, TextMouth/Services/FileImportService.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift -->
 
 The table: Book.brailleTable, a stored value (BrailleTableSource) such as "en-ueb-g2.ctb" for a bundled table or "mac:fr-bfu-g2.ctb" for one of this Mac's, which names the "mac:" prefix in one place, in the row and in BookMetadata.brailleTable, is the table the book was imported with.
 FileImportService.importFileWithReport stamps the table that FileImportService.brailleReading(ofImported:) decides: BraillePreferences.importTable(), the Braille setting at that import.
@@ -104,7 +104,8 @@ Only the listener's own choice changes it later: Book Information's Braille Code
 Nil reads as BrailleTableCatalog.defaultTableID.
 On the iPhone the same reading runs inside the app (see [The translator on the iPhone](imports-braille-tables.md#the-translator-on-the-iphone)): BrailleBookReader.markdown first refuses a stored "mac:" table whose file name the iPhone's pack lacks (PhoneImportRefusal.refuseMacBrailleTable).
 It reads any other with the pack's table of that name.
-The iPhone's setting is chosen in its Settings, and it has no pop-up that changes a book's table (FR33).
+The iPhone's setting is chosen in its Settings, and its Book Info has the Braille Code row, which lists only the pack's tables (BrailleTableCatalog.offeredTables has no Mac table there).
+A stored "mac:" table the pack lacks is the row's last item, selected, worded by BrailleTableCatalog.description(ofUnreadStored:hasMacTables:), with BrailleCodeChoiceModel.macOwnTableNote under it; a table chosen there is stored by its bare name, which a Mac reads too.
 A platform never rewrites a stored value it reads (see [Stored values on each platform](braille-table-pack.md#stored-values-on-each-platform)).
 The record keeps it (see [Package records](package-records.md)), and so does the removal marker (Retirement markers, in [The library index](library-index.md)).
 
