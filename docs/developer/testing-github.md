@@ -278,12 +278,12 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`); th
 <!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py -->
 
 These failed on the runner in some runs and not others, and nobody found the cause.
-Xcode runs a failing Mac test again, up to three tries in all (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`, for the suite and the trains), and the run passes when one try does.
-The result lists each test that needed a second try as RETRIED (`test_tries.py` reads the log), so one that fails now and then stays visible.
-A try counts by its STARTED line too, so a result line cut by a log splice hides none: the cut try counts as failed, and the line says so.
-The skip list's tests are left out there; others are expected now and then; one twice in a row on a quiet change deserves a look on this Mac.
+Xcode runs a failing Mac test again, up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`, for the suite and the trains), and the run passes when one try does.
+The result lists each test that needed a second try as RETRIED (`test_tries.py`), so one that sometimes fails stays visible.
+A try counts by its STARTED line's Iteration number, so a cut result or STARTED line hides none: one with no result counts as failed, and the line says so.
+The skip list's tests are left out there; others are expected now and then; one twice in a row on a quiet change merits a look on this Mac.
 To prove a flaky test fixed, a request's `test_iterations` (2 to 100) runs every test that many times, on both, with no retry, so a second try hides no failure (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
-A run with `test_iterations` is told from a retry run (a try 2 or later right after a pass): no RETRIED lines, one ITERATIONS line, every try counted, and a test fails when any try failed.
+A `test_iterations` run is told from a retry run (a try 2 or later right after a pass): no RETRIED lines, one ITERATIONS line that a shard merge keeps, every try counted, and any failed try fails its test.
 
 - Rebalanced shards change which classes share a test host, which brings out order dependencies a fixed order hid.
 - **Left out, cause not found:**
