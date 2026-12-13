@@ -62,19 +62,22 @@ extension FeedBackgroundTransfers {
         guard FeedEpisodeTransportChoice.app == .backgroundSession else { return nil }
         let network = FeedNetwork.app
         let arrivedFolder = MachineLocalPaths.feedArrivals
-        let preferences = TextMouthRuntime.current.preferences
         let transfers = FeedBackgroundTransfers(environment: Environment(
             network: network,
             arrivedFolder: arrivedFolder,
             resumeFolder: MachineLocalPaths.feedResumeData,
             // Settings' Download on cellular, read as each transfer begins,
             // and watched below, so a change reaches the transfers under way.
-            allowsCellular: { PhoneDefaults.downloadsFeedsOnCellular(in: preferences) },
+            // The store is read afresh for each: one store held by both the
+            // main actor's closure and the observer, which keeps it for any
+            // thread, is a data race to Swift's checker (`UserDefaults` is not
+            // `Sendable`).
+            allowsCellular: { PhoneDefaults.downloadsFeedsOnCellular(in: TextMouthRuntime.current.preferences) },
             makeSession: { events in
                 FeedBackgroundSession(arrivedFolder: arrivedFolder, hostWaits: network.hostWaits, events: events)
             }
         ))
-        transfers.watchCellularChoice(PhoneDefaults.downloadsFeedsOnCellularKey, in: preferences)
+        transfers.watchCellularChoice(PhoneDefaults.downloadsFeedsOnCellularKey, in: TextMouthRuntime.current.preferences)
         return transfers
         #else
         // A Mac's episodes download in its network's own session: the switch
