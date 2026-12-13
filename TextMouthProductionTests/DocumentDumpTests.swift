@@ -192,6 +192,52 @@ final class DocumentDumpTests: XCTestCase {
         ])
     }
 
+    /// A golden holds for every minor version of the macOS it was recorded
+    /// on: a dump made on 27.2 matches its golden from 27.0 when nothing else
+    /// differs, in either direction. (make check on macOS 27.2 failed all 32
+    /// goldens recorded on GitHub's 27.0 on the macOS line alone.)
+    func testAnotherMinorVersionOfTheSameMacOSIsNoDifference() {
+        var recorded = sampleDump()
+        recorded.macOSVersion = "27.0"
+        var now = recorded
+        now.macOSVersion = "27.2"
+        XCTAssertEqual(differences(from: recorded, to: now), [])
+        XCTAssertEqual(differences(from: now, to: recorded), [])
+    }
+
+    /// Within one macOS major version, a real change is still named, and the
+    /// macOS line is not named beside it.
+    func testAChangeMadeOnAnotherMinorVersionNamesOnlyTheChange() {
+        var recorded = sampleDump()
+        recorded.macOSVersion = "27.0"
+        var now = recorded
+        now.macOSVersion = "27.2"
+        now.title = "Alice's Adventures"
+        XCTAssertEqual(differences(from: recorded, to: now), [
+            "title: golden is \"Alice\", now \"Alice's Adventures\"",
+        ])
+    }
+
+    /// The major version is the number before the first dot, and a version
+    /// that does not begin with a number has none.
+    func testTheMajorVersionIsTheNumberBeforeTheFirstDot() {
+        XCTAssertEqual(DocumentDump.majorVersion(of: "27.2"), 27)
+        XCTAssertEqual(DocumentDump.majorVersion(of: "26.3"), 26)
+        XCTAssertEqual(DocumentDump.majorVersion(of: "27"), 27)
+        XCTAssertNil(DocumentDump.majorVersion(of: ""))
+        XCTAssertNil(DocumentDump.majorVersion(of: "beta.1"))
+    }
+
+    /// A macOS line that holds no number is compared as written, so a golden
+    /// damaged there is named.
+    func testAMacOSLineWithoutANumberIsComparedAsWritten() {
+        var recorded = sampleDump()
+        recorded.macOSVersion = "unknown"
+        var now = recorded
+        now.macOSVersion = "27.2"
+        XCTAssertEqual(differences(from: recorded, to: now), ["macOS: golden is \"unknown\", now \"27.2\""])
+    }
+
     /// A key the golden lacks is named, and so is one only the golden has.
     func testAMissingKeyInTheGoldenIsNamed() {
         let golden = sampleDump().rendered().replacingOccurrences(of: "author: Lewis Carroll\n", with: "")
