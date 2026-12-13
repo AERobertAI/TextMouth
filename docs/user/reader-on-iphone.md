@@ -33,10 +33,13 @@ A book opened from the Reading List also has Previous in Reading List and Next i
 - VoiceOver says which book, once: "Starting: Dune" from a book that was playing, which then plays, or "Opening: Dune" from one that wasn't.
 - With no book that way nothing changes, and VoiceOver says why, as in "No more books in folder." or "No next book in the reading list."
 - The book you leave is saved at its place and closed, and its row in the Library shows that place.
-- Back, pressed before the book moved to has played or been moved in, closes that book too, and the Continue row names the book you left.
 - A running sleep timer goes on with the move, as on the Mac.
+- Back, pressed before the book moved to has played or been moved in, closes that book too, and the Continue row names the book you left.
+  Two books stay open through Back all the same: one that VoiceOver said is starting, which plays once it has loaded, and one that a running sleep timer went to, since closing it would stop the timer.
+- A press of Play made while a book still loads is dropped when you move on from that book before it has loaded.
 
-A feed's or folder's own Open the next book in has no effect on the iPhone: its one reader's screen always shows the next book in place.
+The iPhone has no Open the next book in, and the Mac's choices, the Playback tab's and a feed's or folder's own, have no effect there.
+An iPhone app shows one reader's screen and has no windows to choose between, so the next book always shows in place.
 
 ## Book content
 <!-- id: iphone-reader-book-content; keys: text area, highlight, follow, scroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift -->

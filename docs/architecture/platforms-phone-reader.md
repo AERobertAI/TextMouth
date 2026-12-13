@@ -28,7 +28,8 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
   - `MagicTapWindow.motionEnded` takes the shake wherever a book is open and the app is in front; UIKit tells no app in the background, and nothing polls the motion sensors.
   - Settings' "Shake to restart the timer" turns it off, and it is on by default.
 - Book content's height is Settings' Short, Medium, or Tall (`PhoneBookContentHeight`: 6, 12, or 18 lines, Medium by default), never more than `PhoneReaderControls.bookContentShareOfScreen` of the screen, so Play shows below it.
-- Show text as (FR78) is the last control, `PhoneReaderControl.showTextAs`, in a fourth row of its own after Book Actions, so no other control moved to make room; its value is `BookContentWording.value(for:)` of `PhoneReaderState.textShownAs` (Plain text for an audiobook), its hint `showTextAsHint`.
+- Show text as (FR78) is the last control, `PhoneReaderControl.showTextAs`, in the grid's last row, a row of its own after the moves to another book (below), so no other control moved to make room.
+  Its value is `BookContentWording.value(for:)` of `PhoneReaderState.textShownAs` (Plain text for an audiobook), its hint `showTextAsHint`.
   - `PhoneReaderModel.showTextTheNextWay` sets `SettingsViewModel.bookContentMode` to `BookContentMode.next` and says the new name a moment later, since VoiceOver reads nothing after an activation; an audiobook's stays plain, and it says "Plain text".
   - `PhoneReaderControl.screen(timerRuns:textHidden:)` leaves Book content out while the text is hidden, and the button stays, so VoiceOver stays on it.
   - `PhoneReaderControls.textShown` turns formatted into plain while the book loads or is locked: the web view would show nothing, and a locked book's password panel needs no empty page under it.
@@ -41,3 +42,51 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
   - At any other time it is `togglePlayPauseFromAnywhere()`: it pauses what is audible, or plays the book on screen or the book in reach.
   - Only the gesture asks, since it is made wherever VoiceOver is; the remote commands, the lock screen, and the Library's Play button play as before.
 - Go To's value is the page at the place and the time there (`goToValue`: "Page 112 of 300, 1:02:03"), read when VoiceOver asks and never announced as it changes.
+
+## Moves to another book
+<!-- id: phone-reader-book-moves; keys: FR88, Next in Folder, Previous in Folder, Next in Reading List, PhoneBookMove, gridRows, readFromReadingList, noteMoveBegan; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneReaderSnapshot.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/ReaderViewModel+BookMoves.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneListeningFlowTests.swift, TextMouthiOSUITests/ListeningFlowUITests.swift -->
+
+- The grid under Play is `PhoneReaderControl.gridRows(readFromReadingList:)`, row by row:
+  - Where Am I?, Navigation unit, Speed;
+  - Add bookmark, Bookmarks, Headings;
+  - Go To, Return, Book Actions;
+  - Previous in Folder, Next in Folder;
+  - Previous in Reading List, Next in Reading List, only for a book read from the Reading List;
+  - Show text as.
+- `grid(readFromReadingList:)` is the rows' concatenation, so VoiceOver's order is the same at the largest text sizes, where `PhoneReaderView` draws one control to a row.
+- The folder's pair is there for every book, so its two buttons never change place or name.
+  The list's pair comes and goes with `PhoneReaderSnapshot.isReadFromReadingList`, where the Mac's Navigate menu dims its two commands.
+  A book that leaves the list while VoiceOver is on one of that pair is the one case where a move's button goes from under VoiceOver's focus.
+- Each of the four is a `PhoneBookMove` (`PhoneReaderControl.bookMove`), a route and a direction.
+  Its label is the Mac command's title (`ShortcutAction`), it has no hint, and the list's two say `ReadingListReaderWording.place` as their value.
+- `PhoneReaderModel.go(_:)` runs the Mac's command, `ReaderViewModel.goThroughFolder(_:)` or `goThroughReadingList(_:)`.
+  - What the command says at once ("Starting: Dune", "Opening: Dune", or why nothing moved) is collected and posted once, `PhoneAnnouncer.delay` later, as every answer of the model is.
+  - A command that began a move raised `ReaderViewModel.pendingMoveGeneration`, and `go` then calls `PhoneSession.noteMoveBegan()`, which drops a press of Play that waited for the book's load.
+    Otherwise a load that ended before the next book was asked for, half a second after the command, would play the book being left over VoiceOver's words.
+    A command that found no book began no move, and the press still plays the book.
+- `PhoneReaderView` keeps its controls from one reader to the next, so VoiceOver's focus stays on the button pressed.
+  What the session does with the book asked for is under The session's move to another book in place, below.
+- `PhoneReaderControlsTests` pin the rows, the words, and which button makes which command; `PhoneListeningFlowTests` run the moves over real readers; `ListeningFlowUITests` read the screen of a book opened from the Reading List.
+
+## The session's move to another book in place
+<!-- id: phone-session-move-in-place; keys: FR88, goOn, previousBookID, openBookWindow, Reading List, leaveReader, reopenBookHeard, isAboutToPlay; src: TextMouth/Phone/PhoneSession.swift, TextMouth/ViewModels/ReaderViewModel+FolderNavigation.swift, TextMouth/Services/ReaderAutoplayRequests.swift, TextMouth/Services/ReadingListOpenRequests.swift, TextMouth/Phone/PhoneLifeCycle+Reopening.swift, TextMouth/Platform/iOS/Services/PhoneAudioSession.swift, TextMouthProductionTests/PhoneListeningFlowTests.swift, TextMouthProductionTests/PhoneSessionTests.swift -->
+
+- An iPhone reader has no window switcher, so every move from one book to another ends in a notification, which `PhoneSession` hears as the Mac's `LibraryWindowRouter` does: `.continueToNextBook` for a book that plays, and `.openBookWindow` for one that only opens.
+  Both name the book moved from, under `Notification.ContinueToNextBookKey.previousBookID` (`Notification.previousBookID`).
+  - A command's `.openBookWindow` carries it since FR88 (`ReaderViewModel.postOpenOfBookMovedTo(_:)`); the Mac's router reads the book to open and nothing else, which `LibraryWindowRouterTests` pins.
+  - An open that names no book moved from, as an import's does, opens over the book on screen (`open(_:)`).
+- `goOn(to:after:)` puts the book asked for in the place of the book moved from, on screen or behind the screen.
+  - The new reader is made first and given its Now Playing item, then the old one closes, which saves its place: the old reader was paused by the command, or had ended, so the two are never heard together.
+  - A book that is already the one on screen stays; one that goes on behind the screen comes forward when the book on screen asked for it.
+  - The new reader claims the request to play, if one waits, as its load ends, and a request to be read from the Reading List as it is made, so the list's two buttons never leave the screen during a move through the list.
+- A book is opened from the Reading List in one way, `open(_:readFromReadingList:readingListRequests:)`.
+  - A row at the Reading List asks by the Mac's rule (`ReadingListOpenRequests.marksOpens(in:libraryIsMoving:)`, through `open(_:shownAt:readingListRequests:)`).
+  - The reopening at launch asks for a book that was read from the list when the app left.
+  - `reopenBookHeard(readingListRequests:)` asks after the system's media services were reset, when `PhoneAudioSession` has the book heard closed and opened again.
+  - A book the session refuses leaves no request behind.
+- `leaveReader()`, Back, closes a book that has not played, moved, or been read, as one opened by mistake.
+  Two such books stay open:
+  - one about to play (`isAboutToPlay(_:)`): a press of Play waits for its load, or a request to play it waits, as after "Starting: Dune";
+  - one a running sleep timer goes with (`ReaderViewModel.carriesSleepTimerOnAMove`), since closing the reader that owns the phone's one timer stops it without a word.
+- A feed's or folder's Open the next book in, and the global one, change nothing here: for a reader that cannot switch its window, `NextBookWindowRule.action` always answers `.openANewWindow`, which is the notification, and the session shows the book in place.
+- `PhoneListeningFlowTests` cover each of these on the Mac's test host, with a load a test can hold for the cases that turn on a book still loading.
