@@ -171,6 +171,10 @@ private struct PhoneEPUBBookInfo: View {
             }
             PhoneEPUBWriteBack(writesToFile: $writesToFile, refusal: refusal)
         }
+        // A reason that no longer applies is never read beside new input, as
+        // in the Mac's editor: it goes when the switch or a field changes.
+        .clearingFailure($refusal, whenChanged: writesToFile)
+        .clearingFailure($refusal, whenChanged: [edited.title, edited.author, edited.publisher, edited.publicationDate])
     }
 
     /// Saves through the Mac's EPUB path while the sheet is open, to the
@@ -197,7 +201,9 @@ private struct PhoneEPUBBookInfo: View {
 
 /// The Mac's choice to write the edits into the library's copy of the EPUB
 /// file too (FR90): one switch, whose label and hint say which file that is,
-/// then the Mac's warning while it is on, and why the last Save was refused.
+/// then the Mac's warning while it is on, and why the last Save was refused,
+/// which VoiceOver reads as "Error: " and the sentence, as it does on the Mac
+/// and for every other refusal in the iPhone's sheets (`OperationFailureNotice`).
 /// The rows under the switch come and go without moving VoiceOver.
 private struct PhoneEPUBWriteBack: View {
     /// Whether Save also writes the file.
@@ -214,9 +220,7 @@ private struct PhoneEPUBWriteBack: View {
             if writesToFile {
                 Text(EPUBMetadataSaveWording.writeBackNote).phoneSecondaryText()
             }
-            if let refusal {
-                Text(refusal).phonePrimaryText()
-            }
+            OperationFailureNotice(message: refusal)
         }
     }
 }
