@@ -47,6 +47,8 @@ final class ReaderChapterPauseTests: XCTestCase {
         XCTAssertEqual(reader.pauseAfterChapter(1), 0)
 
         reader.play()
+        // A file named before the first track's length is known would wait for it (B67).
+        XCTAssertTrue(eventually { service.duration > 0 }, "The first track's length was never learned")
         XCTAssertEqual(service.queuedFilePaths, [files[0]], "A file was named to follow a track a pause follows")
         XCTAssertTrue(eventually(within: 10) { reader.isWaitingOutChapterPause }, "The pause never began")
 
@@ -79,6 +81,8 @@ final class ReaderChapterPauseTests: XCTestCase {
 
             XCTAssertEqual(reader.pauseAfterChapter(0), 0, String(describing: manifest))
             reader.play()
+            // A file named before the first track's length is known waits for it (B67).
+            XCTAssertTrue(eventually { service.duration > 0 }, "The first track's length was never learned")
             XCTAssertEqual(service.queuedFilePaths, files, "The next track was not queued: \(String(describing: manifest))")
             reader.stop()
         }
@@ -101,6 +105,8 @@ final class ReaderChapterPauseTests: XCTestCase {
         defer { reader.stop() }
         XCTAssertEqual([0, 1, 2].map(reader.pauseAfterChapter), [0, 0.3, 0])
         reader.play()
+        // A file named before the first track's length is known waits for it (B67).
+        XCTAssertTrue(eventually { reader.audioPlaybackService.duration > 0 }, "The first track's length was never learned")
         XCTAssertEqual(
             reader.audioPlaybackService.queuedFilePaths,
             reader.audioChapterFiles.prefix(2).map(resolvedPath),

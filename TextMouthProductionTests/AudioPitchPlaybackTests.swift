@@ -70,6 +70,8 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertTrue(playback.play())
         playback.setFileAfterCurrent(try silentFile(named: "04.wav", lasting: 3))
         let player = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+        // A file named before the first file's length is known waits for it (B67).
+        XCTAssertTrue(eventually { playback.duration > 0 }, "The first file's length was never learned")
         let items = player.items()
         XCTAssertEqual(items.count, 2)
         let firstTap = try XCTUnwrap(items.first.flatMap(playback._pitchTapForTesting(of:)))
@@ -551,6 +553,8 @@ final class AudioPitchPlaybackTests: XCTestCase {
         playback.setPitch(1.5)
         XCTAssertTrue(playback.load(url: try silentFile(named: "09.wav", lasting: 2)))
         playback.setFileAfterCurrent(try silentFile(named: "10.wav", lasting: 2))
+        // A file named before the first file's length is known waits for it (B67).
+        XCTAssertTrue(eventually { playback.duration > 0 }, "The first file's length was never learned")
         let items = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer).items()
         XCTAssertEqual(items.count, 2)
         let taps = items.compactMap(playback._pitchTapForTesting(of:))
@@ -579,6 +583,8 @@ final class AudioPitchPlaybackTests: XCTestCase {
         let following = try silentFile(named: "13.wav", lasting: 2)
         playback.setFileAfterCurrent(following)
         let queue = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+        // A file named before the first file's length is known waits for it (B67).
+        XCTAssertTrue(eventually { playback.duration > 0 }, "The first file's length was never learned")
         // The test keeps the report alone, never the item taken off, so
         // nothing but the service can keep its tap.
         let report = try autoreleasepool {

@@ -46,6 +46,8 @@ final class ReaderNextChapterFileTests: XCTestCase {
         defer { reader.stop() }
 
         reader.play()
+        // A file named before the first chapter's length is known waits for it (B67).
+        XCTAssertTrue(eventually { service.duration > 0 }, "The first chapter's length was never learned")
         XCTAssertEqual(service.queuedFilePaths, [files[0], files[1]], "The second chapter's file was not queued")
         let player = try XCTUnwrap(service._playerForTesting)
         XCTAssertTrue(eventually(within: 10) { reader.currentChapterIndex == 1 }, "The second chapter never began")
@@ -82,11 +84,15 @@ final class ReaderNextChapterFileTests: XCTestCase {
         defer { reader.stop() }
 
         reader.play()
+        // A file named before the first chapter's length is known waits for it (B67).
+        XCTAssertTrue(eventually { service.duration > 0 }, "The first chapter's length was never learned")
         XCTAssertEqual(service.queuedFilePaths, files, "The last chapter's file was not named to follow the first's")
         reader.navigateTo(chapterIndex: 1, characterOffset: 0)
         let reports = PlayerReportLog(observing: service)
         defer { service._reportHandledForTesting = nil }
 
+        // A file named before the last chapter's length is known would wait for it (B67).
+        XCTAssertTrue(eventually { service.duration > 0 }, "The last chapter's length was never learned")
         XCTAssertEqual(service.queuedFilePaths, [files[1]], "A file was named to follow the last chapter")
         XCTAssertTrue(eventually(within: 10) { !reader.isCurrentlyPlaying }, "The last chapter never ended")
         XCTAssertEqual(reports.endOfFileOutcomes, [.endedPlay])
@@ -116,6 +122,8 @@ final class ReaderNextChapterFileTests: XCTestCase {
         reader.startSleepTimer(duration: .endOfHeading)
         reader.play()
         XCTAssertTrue(service.isPlaying, "The first chapter did not play")
+        // A file named before the first chapter's length is known would wait for it (B67).
+        XCTAssertTrue(eventually { service.duration > 0 }, "The first chapter's length was never learned")
         XCTAssertEqual(service.queuedFilePaths, firstFile, "A file was named to follow under an end-of-heading timer")
 
         reader.cancelSleepTimer()

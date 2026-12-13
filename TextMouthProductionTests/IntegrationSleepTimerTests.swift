@@ -130,6 +130,8 @@ final class IntegrationSleepTimerTests: XCTestCase {
             reader.startSleepTimer(duration: .endOfHeading)
             reader.play()
             XCTAssertTrue(service.isPlaying, "The first chapter did not play")
+            // A file named before the first chapter's length is known would wait for it (B67).
+            XCTAssertTrue(eventually { service.duration > 0 }, "The first chapter's length was never learned")
             XCTAssertEqual(service.queuedFilePaths, firstChapterFile, "The next chapter's file was named to follow")
             XCTAssertTrue(eventually(within: 10) { reader.currentChapterIndex == 1 }, "The first heading never ended")
             XCTAssertFalse(service.isPlaying, "The next heading played")
@@ -376,6 +378,8 @@ final class IntegrationSleepTimerTests: XCTestCase {
             let recorder = recordingAnnouncements {
                 reader.startSleepTimer(duration: .endOfBook)
                 reader.play()
+                // A file named before the first chapter's length is known waits for it (B67).
+                XCTAssertTrue(eventually { service.duration > 0 }, "\(behavior): the first chapter's length was never learned")
                 XCTAssertEqual(service.queuedFilePaths, files, "\(behavior): the last chapter's file was not named to follow")
                 XCTAssertTrue(eventually(within: 10) { reader.currentChapterIndex == 1 }, "\(behavior): the first chapter never ended")
                 XCTAssertTrue(service.isPlaying, "\(behavior): the timer stopped playback before the last chapter")
