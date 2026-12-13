@@ -70,7 +70,8 @@ final class ListeningFlowUITests: TextMouthUITestCase {
             "Stop isn't marked selected after it was chosen:\n\(app.debugDescription)"
         )
         XCTAssertFalse(app.buttons["Play the book below"].isSelected, "Two choices are selected")
-        tap(app.buttons["Done"], until: options, in: app, what: "Done")
+        // The row beneath the sheet is there before Done is pressed, so Done is tapped once outright and the sheet's going waited for.
+        app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: Self.patience), "Done never closed the sheet")
         XCTAssertEqual(options.value as? String, "Stop", "The row does not say the choice made")
     }
