@@ -135,4 +135,16 @@ final class PhoneFeedsHub {
         }
         presenter.perform(action, in: context(in: library))
     }
+
+    // MARK: - Every Feed
+
+    /// Refreshes every feed of `library` now, because the person asked (FR53, phase F4): the Mac's own Refresh All Feeds,
+    /// which says that it started and, once done, what came, each once and after VoiceOver's own speech, through the
+    /// presenter's announcer. A refresh nobody asked for, at launch, on the interval, or in the background, never comes
+    /// this way, and says nothing (`PhoneFeedAnnouncements`).
+    /// - Returns: The refresh, which the row that asked for it awaits.
+    @discardableResult
+    func refreshAll(in library: LibraryViewModel) -> Task<Void, Never> {
+        presenter.refreshAll(in: context(in: library))
+    }
 }

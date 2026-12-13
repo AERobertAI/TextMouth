@@ -29,6 +29,16 @@ import TextMouthParsers
 /// screen locked, say nothing aloud, by the iPhone spec's rule that the book
 /// is the feedback. The row says how the download ended when it is next read.
 ///
+/// The end of a refresh of every feed (`FeedEvent.refreshedAll`) says nothing
+/// here, whoever asked for it (FR53, phase F4). A refresh the listener asked
+/// for, with Refresh All Feeds Now, is said by the Mac's own runner, once as
+/// it starts and once with what came (`PhoneFeedsHub.refreshAll(in:)`), so
+/// saying it here too would say it twice. A refresh TextMouth made by itself,
+/// at launch, on the interval, or in the background, says nothing aloud at
+/// all: the feed's rows say what came when they are next read. The Mac's
+/// alert and notification for such a refresh (`FeedArrivals`) are not on the
+/// iPhone.
+///
 /// A plain type that compiles on both apps, so the Mac's test host tests it.
 enum PhoneFeedAnnouncements {
     /// An item of a feed, as the engine names it.

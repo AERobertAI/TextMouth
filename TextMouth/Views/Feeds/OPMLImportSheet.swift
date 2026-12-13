@@ -132,6 +132,17 @@ final class OPMLImportModel: ObservableObject, Identifiable {
         progress != nil
     }
 
+    /// Whether the import has ended, by itself or stopped: its summary shows.
+    var hasEnded: Bool {
+        summary != nil
+    }
+
+    /// Whether the import can still be started, and its folder still chosen:
+    /// it neither runs nor has ended.
+    var canStart: Bool {
+        !isRunning && !hasEnded
+    }
+
     /// Subscribes to each subscription in turn, skipping those subscribed
     /// already, and those in the library already that the listener
     /// unsubscribed from, which stay unsubscribed and are named (REV11,
@@ -275,7 +286,7 @@ struct OPMLImportSheet: View {
                 accessibilityLabel: FeedWording.importFolderLabel,
                 onCreateFolder: onCreateFolder,
                 failureMessage: $folderFailure,
-                isDisabled: model.isRunning || model.summary != nil,
+                isDisabled: !model.canStart,
                 isMakingFolder: $isMakingFolder
             )
 
@@ -336,12 +347,59 @@ enum OPMLFileType {
     }
 }
 
+/// The subscriptions an export writes (FR03): the OPML document's bytes, how
+/// many feeds it lists, and how many feeds the listener unsubscribed from it
+/// leaves out. Both apps build it the same way (`OPMLExport.of(_:)`): the Mac
+/// writes its bytes to the file its Save panel chose, and the iPhone hands
+/// them to the system's file exporter (FR53, phase F4).
+struct OPMLExport: Equatable, Sendable {
+    /// The OPML document.
+    let data: Data
+    /// How many subscriptions the document lists.
+    let count: Int
+    /// How many feeds the listener unsubscribed from were left out, as no
+    /// subscription, so another reader importing the file never subscribes
+    /// to one again (REV11, board #1814).
+    let unsubscribedCount: Int
+
+    /// Every subscription of `center`, as an OPML document dated now.
+    @MainActor
+    static func of(_ center: FeedCenter) -> OPMLExport {
+        let feeds = center.feeds.filter(\.isSubscribed)
+        return OPMLExport(
+            data: FeedOPML.document(listing: feeds, title: FeedWording.exportDocumentTitle, date: center.environment.now()),
+            count: feeds.count,
+            unsubscribedCount: center.feeds.count - feeds.count
+        )
+    }
+}
+
+/// The file Import OPML… waits for while the iPhone's file importer shows
+/// (FR53, phase F4): where the feeds' folders first go once it is chosen.
+struct OPMLFileRequest: Identifiable, Equatable {
+    /// Tells two requests apart.
+    let id = UUID()
+    /// The path of the folder the Import OPML sheet first offers to put the
+    /// feeds' folders in; "" for the top level.
+    let parentPath: String
+}
+
+/// Import OPML… and Export OPML… (FR03), as one seam both apps call:
+/// `chooseOPMLFile(in:parentPath:)` and `chooseOPMLDestination(in:)`. Only
+/// the asking differs. The Mac asks for the file in an Open or a Save panel
+/// on the window. The iPhone has no panel to open from here, so it keeps
+/// what it asks for (`opmlFileRequest`, `opmlExportRequest`), which the
+/// system's file importer and exporter show from the row that was pressed
+/// (FR53, phase F4, `PhoneFeedCommandRows`). What is read, refused, written,
+/// and said is the same code: `opmlFileChosen`, `readOPMLFile`,
+/// `canExportOPML`, and `opmlExportEnded`.
 extension LibraryFeedsPresenter {
     // MARK: Import OPML…
 
-    /// Library > Import OPML…: asks for an OPML file in an Open panel on
-    /// the window, reads it off the main thread, and opens the Import OPML
-    /// sheet with its subscriptions, or says why it can't be read.
+    /// Import OPML…: asks for an OPML file, in an Open panel on the window
+    /// on the Mac and in the system's file importer on the iPhone, reads it
+    /// off the main thread, and opens the Import OPML sheet with its
+    /// subscriptions, or says why it can't be read.
     func chooseOPMLFile(in context: FeedCommandContext, parentPath: String) {
         #if os(macOS)
         let panel = NSOpenPanel()
@@ -359,8 +417,27 @@ extension LibraryFeedsPresenter {
             panel.begin(completionHandler: finish)
         }
         #else
-        // Phase 0: iOS has no Open panel, so choosing a file does nothing yet; phase 1 uses a file importer.
-    #endif
+        opmlFileRequest = OPMLFileRequest(parentPath: parentPath)
+        #endif
+    }
+
+    /// Takes what a file importer returned for Import OPML… (the iPhone's
+    /// `fileImporter`, FR53, phase F4): the file chosen is read as the Mac's
+    /// Open panel's is (`readOPMLFile`); a failure of the importer itself is
+    /// shown in the alert a file that can't be read is shown in, and an
+    /// importer closed with no file chosen says nothing.
+    /// - Returns: The reading, which tests await; nil when no file came.
+    @discardableResult
+    func opmlFileChosen(_ result: Result<URL, Error>, in context: FeedCommandContext, parentPath: String) -> Task<Void, Never>? {
+        switch result {
+        case .success(let url):
+            return readOPMLFile(url, in: context, parentPath: parentPath)
+        case .failure(let error):
+            if !error.isUserCancellation {
+                notice = FeedNotice(title: FeedWording.importFailedTitle, message: error.localizedDescription)
+            }
+            return nil
+        }
     }
 
     /// Reads the OPML file at `url` off the main thread, then opens the
@@ -372,6 +449,12 @@ extension LibraryFeedsPresenter {
     func readOPMLFile(_ url: URL, in context: FeedCommandContext, parentPath: String) -> Task<Void, Never> {
         Task {
             let read = await OffMainWork.run(on: .global(qos: .userInitiated)) { () -> Result<[OPMLSubscription], OPMLReadError> in
+                // A file the iPhone's importer chose in another app's folder is read inside its security scope; a file
+                // of the Mac's Open panel has none, and the call then says so and changes nothing.
+                let isScoped = url.startAccessingSecurityScopedResource()
+                defer {
+                    if isScoped { url.stopAccessingSecurityScopedResource() }
+                }
                 guard let data = try? Data(contentsOf: url) else { return .failure(.empty) }
                 do throws(OPMLReadError) {
                     return .success(try FeedOPML.subscriptions(in: data))
@@ -395,18 +478,27 @@ extension LibraryFeedsPresenter {
 
     // MARK: Export OPML…
 
-    /// Library > Export OPML…: asks where to save the subscriptions in a
-    /// Save panel on the window, and writes them there, or shows in an alert
-    /// that there are none to export: no feed at all, or only feeds the
-    /// listener unsubscribed from, which an export leaves out (REV11, board
-    /// #1814). VoiceOver reads the alert as it appears (REV14 feeds 6).
-    func chooseOPMLDestination(in context: FeedCommandContext) {
-        #if os(macOS)
+    /// Whether Export OPML… has a subscription to export. When it has none,
+    /// it shows so in an alert, which VoiceOver reads as it appears (REV14
+    /// feeds 6): no feed at all, or only feeds the listener unsubscribed
+    /// from, which an export leaves out (REV11, board #1814). Both apps ask
+    /// this before they ask where to save.
+    func canExportOPML(in context: FeedCommandContext) -> Bool {
         guard context.center.feeds.contains(where: \.isSubscribed) else {
             let message = context.center.feeds.isEmpty ? FeedWording.nothingToExport : FeedWording.nothingSubscribedToExport
             notice = FeedNotice(title: FeedWording.exportFailedTitle, message: message)
-            return
+            return false
         }
+        return true
+    }
+
+    /// Export OPML…: asks where to save the subscriptions, in a Save panel
+    /// on the window on the Mac and in the system's file exporter on the
+    /// iPhone, and writes them there, or shows in an alert that there are
+    /// none to export (`canExportOPML(in:)`).
+    func chooseOPMLDestination(in context: FeedCommandContext) {
+        guard canExportOPML(in: context) else { return }
+        #if os(macOS)
         let panel = NSSavePanel()
         panel.allowedContentTypes = [OPMLFileType.written]
         panel.nameFieldStringValue = FeedWording.exportFileName
@@ -421,26 +513,48 @@ extension LibraryFeedsPresenter {
             panel.begin(completionHandler: finish)
         }
         #else
-        // Phase 0: iOS has no Save panel, so choosing a destination does nothing yet; phase 1 uses a file exporter.
-    #endif
+        // The exporter writes the subscriptions as they are when it is asked for.
+        opmlExportRequest = OPMLExport.of(context.center)
+        #endif
     }
 
     /// Writes every subscription to the OPML file `url`, and says how many
-    /// went where, or shows in an alert why it couldn't be written. A
-    /// feed the listener unsubscribed from is left out, as no
-    /// subscription, so another reader importing the file never
-    /// subscribes to it again, and the words say how many were left out
-    /// (REV11, board #1814).
+    /// went where, or shows in an alert why it couldn't be written
+    /// (`opmlExportEnded`). A feed the listener unsubscribed from is left
+    /// out, and the words say how many were (`OPMLExport`).
     func exportOPML(to url: URL, in context: FeedCommandContext) {
-        let feeds = context.center.feeds.filter(\.isSubscribed)
-        let leftOut = context.center.feeds.count - feeds.count
-        let data = FeedOPML.document(listing: feeds, title: FeedWording.exportDocumentTitle, date: context.center.environment.now())
-        do {
-            try data.write(to: url, options: .atomic)
-            announce(FeedWording.exported(count: feeds.count, fileName: url.lastPathComponent, unsubscribedCount: leftOut), context.window)
-        } catch {
+        let export = OPMLExport.of(context.center)
+        let written = Result { () -> URL in
+            try export.data.write(to: url, options: .atomic)
+            return url
+        }
+        opmlExportEnded(written, export, in: context)
+    }
+
+    /// Says how an export ended, wherever it was written: once `export` is
+    /// in the file a Save panel or a file exporter named, VoiceOver hears
+    /// how many subscriptions went where, with how many feeds the listener
+    /// unsubscribed from were left out; a failure shows why in an alert,
+    /// and an exporter closed with nothing saved says nothing.
+    func opmlExportEnded(_ result: Result<URL, Error>, _ export: OPMLExport, in context: FeedCommandContext) {
+        switch result {
+        case .success(let url):
+            let said = FeedWording.exported(count: export.count, fileName: url.lastPathComponent, unsubscribedCount: export.unsubscribedCount)
+            announce(said, context.window)
+        case .failure(let error):
+            guard !error.isUserCancellation else { return }
             notice = FeedNotice(title: FeedWording.exportFailedTitle, message: FeedWording.exportFailed(error.localizedDescription))
         }
+    }
+}
+
+extension Error {
+    /// Whether this is the system's word that the person closed a file panel,
+    /// importer, or exporter without choosing anything
+    /// (`CocoaError.userCancelled`), which is no failure to tell them of.
+    var isUserCancellation: Bool {
+        let error = self as NSError
+        return error.domain == NSCocoaErrorDomain && error.code == CocoaError.userCancelled.rawValue
     }
 }
 

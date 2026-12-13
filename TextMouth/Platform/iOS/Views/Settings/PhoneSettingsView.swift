@@ -25,6 +25,9 @@ struct PhoneSettingsView: View {
     private let pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook?
     /// Asks whether the audio session may be active, before a preview speaks.
     private let audioMayStart: PhoneSettingsVoicePreview.AudioMayStart?
+    /// The library whose feeds the Feeds section's commands work on (FR53, phase F4): Refresh All Feeds Now, Import
+    /// OPML…, and Export OPML…. Nil where Settings is shown with no library, which leaves the commands out.
+    private let library: LibraryViewModel?
 
     /// The row whose sheet is open.
     @State private var openRow: PhoneSettingsRow?
@@ -80,16 +83,20 @@ struct PhoneSettingsView: View {
     ///   - audioMayStart: Asks, before a preview speaks, whether the app's
     ///     audio session may be active, as a reader's Play does. With none,
     ///     the preview asks nothing.
+    ///   - library: The library whose feeds the Feeds section's commands
+    ///     work on. With none, the section has no commands.
     init(
         settings: SettingsViewModel,
         removal: RemovalPreferencesModel = .shared,
         pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook? = nil,
-        audioMayStart: PhoneSettingsVoicePreview.AudioMayStart? = nil
+        audioMayStart: PhoneSettingsVoicePreview.AudioMayStart? = nil,
+        library: LibraryViewModel? = nil
     ) {
         _settings = ObservedObject(wrappedValue: settings)
         _removal = ObservedObject(wrappedValue: removal)
         self.pauseBookForPreview = pauseBookForPreview
         self.audioMayStart = audioMayStart
+        self.library = library
     }
 
     var body: some View {
@@ -352,7 +359,15 @@ struct PhoneSettingsView: View {
             rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
             value: noted(settings.feedSetting(\.deleteDownloadsDaysAfterPlayed))
         )
+        // The Mac's note under these settings, which names the two a feed may have of its own, in its Feed Info: true on
+        // the iPhone since phase F4 gave its Feed Info the feed's settings.
+        readableCaption(FeedSettingsWording.perFeedNote)
         switchRow(.downloadFeedsOnCellular, isOn: downloadsFeedsOnCellular)
+        // The commands on every feed, last (FR53, phase F4): Refresh All Feeds Now, Import OPML…, and Export OPML…, which
+        // the Mac has in its Library menu. Their file pickers, the Import sheet, and the focus they return are their own.
+        if let library {
+            PhoneFeedCommandRows(library: library)
+        }
     }
 
     /// A feed number setting with an off value, as the phone draws the Mac's (`FeedThresholdControl`): the stepper for

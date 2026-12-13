@@ -1,3 +1,4 @@
+import UniformTypeIdentifiers
 import XCTest
 @testable import TextMouth
 @testable import TextMouthFeeds
@@ -91,6 +92,85 @@ final class PhoneFeedsHubTests: XCTestCase {
         XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before)
         XCTAssertNil(hub.presenter.feedInfo)
         XCTAssertNil(hub.presenter.confirmation)
+    }
+
+    // MARK: - Every Feed (Phase F4)
+
+    /// Refresh All Feeds Now, which the person asked for, is said through the phone's announcer, after VoiceOver's own
+    /// speech: first that it started, then what came, each once. The engine here is the test host's own, which reaches
+    /// no network.
+    func testARefreshAskedForIsSaidThroughThePhonesAnnouncer() async {
+        let model = library(folders: [])
+        let hub = PhoneFeedsHub(presenter: LibraryFeedsPresenter())
+        let previous = PhoneAnnouncer.schedule
+        PhoneAnnouncer.schedule = { _, work in work() }
+        defer { PhoneAnnouncer.schedule = previous }
+        let before = VoiceOverAnnouncer.recordedAnnouncements.count
+
+        await hub.refreshAll(in: model).value
+
+        let said = Array(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before))
+        XCTAssertEqual(said.count, 2, "\(said.map(\.message))")
+        XCTAssertEqual(said.first?.message, FeedSettingsWording.refreshing)
+        XCTAssertTrue(said.allSatisfy { $0.priority == .low }, "a refresh's words interrupted VoiceOver")
+    }
+
+    // MARK: - Import OPML… and Export OPML… (Phase F4)
+
+    /// On the iPhone, Import OPML… opens no panel: the presenter keeps the request, with the folder to offer first,
+    /// for the system's file importer to show, and the file that comes back opens the Import sheet, as the Mac's does.
+    func testImportOPMLAsksThroughThePresenterAndReadsTheFileThatComesBack() async throws {
+        let model = library(folders: ["Podcasts"])
+        let hub = PhoneFeedsHub(presenter: LibraryFeedsPresenter())
+        let context = hub.context(in: model)
+
+        hub.presenter.chooseOPMLFile(in: context, parentPath: "Podcasts")
+
+        XCTAssertEqual(hub.presenter.opmlFileRequest?.parentPath, "Podcasts")
+        XCTAssertNil(hub.presenter.opmlImport, "the sheet opened before a file was chosen")
+
+        // A list written by the app's own writer, as another reader's export.
+        let feedURL = try XCTUnwrap(URL(string: "https://feeds.textmouth.test/atlas.xml"))
+        var feed = Feed(feedURL: feedURL, folderID: UUID(), subscribedDate: Date())
+        feed.title = "The Tactile Atlas"
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("PhoneFeedsHubTests-\(UUID().uuidString).opml")
+        try FeedOPML.document(listing: [feed], title: "Mine", date: Date()).write(to: file)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+
+        await hub.presenter.opmlFileChosen(.success(file), in: context, parentPath: "Podcasts")?.value
+
+        XCTAssertEqual(hub.presenter.opmlImport?.subscriptions.map(\.title), ["The Tactile Atlas"])
+        XCTAssertEqual(hub.presenter.opmlImport?.parentPath, "Podcasts")
+        XCTAssertNil(hub.presenter.notice)
+    }
+
+    /// On the iPhone, Export OPML… either hands the presenter the subscriptions for the system's file exporter, or,
+    /// with none to export, shows the Mac's alert and asks for no exporter: never both, and never neither.
+    func testExportOPMLHandsOverTheSubscriptionsOrSaysThereAreNone() throws {
+        let model = library(folders: [])
+        let hub = PhoneFeedsHub(presenter: LibraryFeedsPresenter())
+        let subscribed = model.feeds.feeds.filter(\.isSubscribed).count
+
+        hub.presenter.chooseOPMLDestination(in: hub.context(in: model))
+
+        if subscribed == 0 {
+            XCTAssertNil(hub.presenter.opmlExportRequest, "an exporter was asked for with nothing to export")
+            XCTAssertEqual(hub.presenter.notice?.title, FeedWording.exportFailedTitle)
+        } else {
+            let export = try XCTUnwrap(hub.presenter.opmlExportRequest)
+            XCTAssertEqual(export.count, subscribed)
+            XCTAssertNil(hub.presenter.notice)
+            XCTAssertEqual(try FeedOPML.subscriptions(in: OPMLExportDocument(export).data).count, subscribed)
+        }
+    }
+
+    /// The document the file exporter writes holds the export's bytes as they are, as an OPML file.
+    func testTheExportDocumentHoldsTheExportsBytes() {
+        let bytes = Data("<opml version=\"2.0\"/>".utf8)
+        let document = OPMLExportDocument(OPMLExport(data: bytes, count: 0, unsubscribedCount: 0))
+
+        XCTAssertEqual(document.data, bytes)
+        XCTAssertEqual(OPMLExportDocument.readableContentTypes, [OPMLFileType.written])
     }
 
     // The stand-in feed server is a debug build's alone.
