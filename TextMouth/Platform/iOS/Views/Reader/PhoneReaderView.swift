@@ -366,10 +366,11 @@ struct PhoneReaderView: View {
         let model = model
         return PhoneSpeakInfo.details.map { detail in
             UIAction(title: PhoneSpeakInfo.title(of: detail)) { _ in
-                // On the next turn, once the menu has begun to close; the
-                // words then wait behind VoiceOver's reading of Book
-                // Actions, where its focus returns.
-                Task { @MainActor in _ = model.speakInfo(detail) }
+                // On the next turn, once the menu has begun to close; with
+                // VoiceOver on, the words then wait for its focus to return
+                // to Book Actions and for it to read the button (the repo's
+                // afterSheetDelay): unverified on a device.
+                Task { @MainActor in _ = model.speakInfo(detail, afterMenu: true) }
             }
         }
     }

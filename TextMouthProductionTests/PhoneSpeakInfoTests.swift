@@ -315,6 +315,39 @@ final class PhoneSpeakInfoTests: XCTestCase {
         XCTAssertEqual(Set(announced.map(\.priority)), [.low])
     }
 
+    /// A press made from a menu, which closes as it is pressed, waits the
+    /// repo's moment for words that must outlast a menu closing
+    /// (`VoiceOverAnnouncer.afterSheetDelay`, 0.6 seconds), not the usual
+    /// 0.15: VoiceOver returns its focus to the menu's button about 0.35
+    /// seconds after the menu closes, and reads it over a summary already
+    /// begun. Said still once, at the low priority; a press from a rotor
+    /// action keeps the usual moment. Unverified on a device.
+    func testAPressFromAMenuWaitsOutVoiceOversReturnToTheButton() throws {
+        let book = PhoneLibraryFixture.book("Emma", by: "Jane Austen")
+        let model = PhoneLibraryFixture.model(books: [book])
+        let speaker = PhoneSpeakInfo()
+        let found = try subject(.brief, ofRow: .book(book.id), in: model)
+
+        speaker.press(.brief, about: found.id, subject: found.subject, voice: nil, wordsPerMinute: Self.wordsPerMinute, now: Self.now, afterMenu: true)
+        speaker.press(.brief, about: found.id, subject: found.subject, voice: nil, wordsPerMinute: Self.wordsPerMinute, now: Self.now)
+
+        XCTAssertEqual(delays, [VoiceOverAnnouncer.afterSheetDelay, PhoneAnnouncer.delay])
+        XCTAssertGreaterThan(VoiceOverAnnouncer.afterSheetDelay, 0.35, "later than the focus's return to the button")
+        XCTAssertEqual(Set(announced.map(\.priority)), [.low])
+        XCTAssertEqual(announced.count, 2)
+    }
+
+    /// The Library row's context menu performs the two commands in their
+    /// menu form, which waits; the row's VoiceOver actions perform them as
+    /// they are. Every other command is the same in both.
+    func testTheContextMenuPerformsTheTwoCommandsInTheirMenuForm() {
+        XCTAssertEqual(PhoneLibraryOffer.Action.spokenInfo(.brief).inMenu, .spokenInfoFromMenu(.brief))
+        XCTAssertEqual(PhoneLibraryOffer.Action.spokenInfo(.full).inMenu, .spokenInfoFromMenu(.full))
+        XCTAssertEqual(PhoneLibraryOffer.Action.bookInfo.inMenu, .bookInfo)
+        XCTAssertEqual(PhoneLibraryOffer.Action.remove.inMenu, .remove)
+        XCTAssertFalse(PhoneLibraryOffer.speakInfoCommands.map(\.action).contains(.spokenInfoFromMenu(.brief)), "no row offers the menu form")
+    }
+
     // MARK: - Helpers
 
     /// The row `id` of `model`'s list at `location`, as the iPhone builds it.

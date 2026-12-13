@@ -240,7 +240,7 @@ extension View {
             .contextMenu {
                 ForEach(commands) { command in
                     Button(command.title, role: command.isDestructive ? .destructive : nil) {
-                        perform(command.action)
+                        perform(command.action.inMenu)
                     }
                 }
             }

@@ -69,17 +69,27 @@ final class PhoneSpeakInfo {
 
     /// Says a summary behind VoiceOver's own speech.
     private let say: @MainActor (String) -> Void
+    /// Says a summary behind VoiceOver's own speech after a menu has closed:
+    /// later, since VoiceOver returns its focus to the menu's button and
+    /// reads it a moment after the menu closes, which would cut off words
+    /// already begun.
+    private let sayAfterMenu: @MainActor (String) -> Void
     /// Speaks a summary with the app's own voice, while VoiceOver is off.
     private let speaker: LibraryInfoSpeaker
 
     /// A speaker saying through `say` with VoiceOver on, `PhoneAnnouncer`'s
-    /// waiting announcement unless a test listens in, and speaking through
-    /// `speaker` with it off.
+    /// waiting announcement unless a test listens in, through `sayAfterMenu`
+    /// for a press made from a menu, and speaking through `speaker` with it
+    /// off.
     init(
         say: @escaping @MainActor (String) -> Void = { PhoneAnnouncer.say($0) },
+        sayAfterMenu: @escaping @MainActor (String) -> Void = {
+            PhoneAnnouncer.say($0, after: VoiceOverAnnouncer.afterSheetDelay)
+        },
         speaker: LibraryInfoSpeaker = LibraryInfoSpeaker()
     ) {
         self.say = say
+        self.sayAfterMenu = sayAfterMenu
         self.speaker = speaker
         speaker.onEnded = { [weak self] in self?.summaryEnded() }
     }
@@ -113,6 +123,9 @@ final class PhoneSpeakInfo {
     ///   - voice: The app's voice, for speech with VoiceOver off.
     ///   - wordsPerMinute: The app's speed, for the same.
     ///   - now: The moment the summary's dates are worded as of.
+    ///   - afterMenu: Whether a menu's item was pressed, which closes the
+    ///     menu: with VoiceOver on, the words then wait out the return of
+    ///     VoiceOver's focus to the menu's button.
     /// - Returns: The words said, or nil when the press stopped a summary
     ///   speaking, or the audio session refused the app's voice.
     @discardableResult
@@ -122,7 +135,8 @@ final class PhoneSpeakInfo {
         subject: LibraryInfoSubject,
         voice: AVSpeechSynthesisVoice?,
         wordsPerMinute: Double,
-        now: Date = Date()
+        now: Date = Date(),
+        afterMenu: Bool = false
     ) -> String? {
         let subject = Self.onPhone(subject)
         if voiceOverRuns() {
@@ -130,7 +144,7 @@ final class PhoneSpeakInfo {
             // on would talk over the announcement.
             speaker.stop()
             let words = LibraryInfoSpeaker.text(for: subject, detail: detail, now: now)
-            say(words)
+            (afterMenu ? sayAfterMenu : say)(words)
             return words
         }
         // A press that stops a summary needs no audio; one that would speak
@@ -159,7 +173,8 @@ final class PhoneSpeakInfo {
         onRow row: PhoneRowValue,
         in library: LibraryViewModel,
         settings: SettingsViewModel,
-        now: Date = Date()
+        now: Date = Date(),
+        afterMenu: Bool = false
     ) -> String? {
         guard let found = Self.subject(
             of: row,
@@ -175,7 +190,8 @@ final class PhoneSpeakInfo {
             subject: found.subject,
             voice: settings.selectedVoice,
             wordsPerMinute: settings.wordsPerMinute,
-            now: now
+            now: now,
+            afterMenu: afterMenu
         )
     }
 

@@ -56,6 +56,17 @@ enum PhoneLibraryOffer {
         /// Says the row's information, briefly for Speak Info and in full for Speak Full Info (FR86), in the Mac's
         /// words (`PhoneSpeakInfo`): every row's last two commands.
         case spokenInfo(SummaryDetail)
+        /// The same, picked from the row's context menu, which closes as it is
+        /// picked: with VoiceOver on, the words wait out the return of its
+        /// focus. Only the menu's buttons make it (`inMenu`); no row offers it.
+        case spokenInfoFromMenu(SummaryDetail)
+
+        /// This action as the context menu performs it: Speak Info's and
+        /// Speak Full Info's become their menu form, any other is unchanged.
+        var inMenu: Action {
+            guard case .spokenInfo(let detail) = self else { return self }
+            return .spokenInfoFromMenu(detail)
+        }
     }
 
     /// One command a row offers: what it does, and its name.

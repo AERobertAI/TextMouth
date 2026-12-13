@@ -693,6 +693,23 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertFalse(said.contains(LibraryInfoWording.openInWindowNote), said)
     }
 
+    /// An item of the Book Actions menu, which closes as it is pressed, says
+    /// its summary the way a menu's press does, after the wait for
+    /// VoiceOver's focus to return to the button; the same press from the
+    /// rotor does not wait that long.
+    func testTheMenusPressWaitsAndTheRotorsDoesNot() {
+        let (model, reader) = makeModel()
+        var afterMenu: [String] = []
+        var direct: [String] = []
+        model.infoSpeaker = PhoneSpeakInfo(say: { direct.append($0) }, sayAfterMenu: { afterMenu.append($0) })
+
+        model.speakInfo(.brief, now: Self.infoMoment, afterMenu: true)
+        model.speakInfo(.brief, now: Self.infoMoment)
+
+        XCTAssertEqual(afterMenu, [macInfoWords(.brief, of: reader)])
+        XCTAssertEqual(direct, [macInfoWords(.brief, of: reader)])
+    }
+
     /// Book Actions' two actions on the Actions rotor reach the same words:
     /// the brief summary, then the full one, each said once.
     func testBookActionsActionsSayTheSummaries() {

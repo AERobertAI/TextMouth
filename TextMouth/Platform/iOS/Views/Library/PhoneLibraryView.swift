@@ -321,8 +321,14 @@ struct PhoneLibraryView: View {
         _ own: @escaping (PhoneLibraryOffer.Action) -> Void
     ) -> (PhoneLibraryOffer.Action) -> Void {
         { action in
-            guard case .spokenInfo(let detail) = action else { return own(action) }
-            PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings)
+            switch action {
+            case .spokenInfo(let detail):
+                PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings)
+            case .spokenInfoFromMenu(let detail):
+                PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings, afterMenu: true)
+            default:
+                own(action)
+            }
         }
     }
 
@@ -791,7 +797,7 @@ struct PhoneLibraryView: View {
             // The commands of the feed item the book was downloaded from (FR53).
             guard let link = book.feedLink else { return }
             perform(action, onItem: link.itemID, of: link.feedID, from: .book(bookID))
-        case .renameFolder, .moveFolder, .deleteFolder, .exportFolder, .feed, .spokenInfo:
+        case .renameFolder, .moveFolder, .deleteFolder, .exportFolder, .feed, .spokenInfo, .spokenInfoFromMenu:
             // A folder's and a feed's commands, and the two every row shares (`performing(on:_:)`).
             break
         }

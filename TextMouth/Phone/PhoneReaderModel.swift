@@ -544,10 +544,13 @@ final class PhoneReaderModel {
     /// ends, as Where Am I? does. With VoiceOver on the book keeps playing, as
     /// on the Mac, and nothing moves.
     ///
+    /// - Parameter afterMenu: Whether the Book Actions menu's item was
+    ///   pressed, which closes the menu: with VoiceOver on, the words wait
+    ///   out the return of its focus to the button (`PhoneSpeakInfo`).
     /// - Returns: The words said, or nil when nothing was (no book is open,
     ///   or the press stopped the app's voice).
     @discardableResult
-    func speakInfo(_ detail: SummaryDetail, now: Date = Date()) -> String? {
+    func speakInfo(_ detail: SummaryDetail, now: Date = Date(), afterMenu: Bool = false) -> String? {
         guard let reader else { return nil }
         let settings = reader.settingsViewModel
         return infoSpeaker.press(
@@ -556,7 +559,8 @@ final class PhoneReaderModel {
             subject: reader.infoSubject(detail, now: now),
             voice: settings.selectedVoice,
             wordsPerMinute: settings.wordsPerMinute,
-            now: now
+            now: now,
+            afterMenu: afterMenu
         )
     }
 
