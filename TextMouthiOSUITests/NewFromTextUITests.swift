@@ -47,8 +47,8 @@ final class NewFromTextUITests: TextMouthUITestCase {
         )
     }
 
-    /// The button whose label begins with `start`: a book's row says more than its title.
-    private func button(beginning start: String, in app: XCUIApplication) -> XCUIElement {
+    /// The button whose label begins with `start`: a book's row says more than its title. Named apart from `FeedUITestSupport`'s `button(beginning:in:)`, which a branch merged beside this one puts on every UI test class.
+    private func newBookButton(beginning start: String, in app: XCUIApplication) -> XCUIElement {
         app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
     }
 
@@ -96,7 +96,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
         // The Library stays in the tree under a sheet, so only the screen going shows that Cancel closed it.
         XCTAssertTrue(app.textViews[Self.textAreaLabel].waitForNonExistence(timeout: Self.patience), "Cancel did not close the screen:\n\(app.debugDescription)")
         XCTAssertTrue(app.navigationBars["Library"].exists, "Cancel did not return to the Library:\n\(app.debugDescription)")
-        XCTAssertFalse(button(beginning: "Paste 20", in: app).exists, "Cancel made a book")
+        XCTAssertFalse(newBookButton(beginning: "Paste 20", in: app).exists, "Cancel made a book")
     }
 
     /// Text typed into the text area becomes a book: Add to Library closes the screen, and the Library lists the book
@@ -115,7 +115,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
         XCTAssertTrue(app.textViews[Self.textAreaLabel].waitForNonExistence(timeout: Self.patience), "Add to Library did not close the screen:\n\(app.debugDescription)")
         XCTAssertTrue(app.navigationBars["Library"].exists, "Add to Library did not return to the Library:\n\(app.debugDescription)")
         XCTAssertTrue(
-            button(beginning: "Paste 20", in: app).waitForExistence(timeout: Self.patience),
+            newBookButton(beginning: "Paste 20", in: app).waitForExistence(timeout: Self.patience),
             "The Library lists no book made from the text:\n\(app.debugDescription)"
         )
     }
