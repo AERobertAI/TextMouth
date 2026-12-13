@@ -1,0 +1,127 @@
+import XCTest
+
+/// The iPhone's editor (FR84), which Edit Text…, Edit Manifest…, and Edit
+/// Interface Text… share: Book Actions' Edit Text… opens it over the reader
+/// with its elements in order (the title, which names the book; Cancel;
+/// Save; the text), Cancel without changes
+/// closes it back to the reader, Cancel with changes asks first, and
+/// Settings' Edit Interface Text… opens it over Settings.
+///
+/// The app runs in a sandbox of its own (TEXTMOUTH_UI_TEST). Only the test
+/// that types makes sound (the keyboard's clicks), and it skips where sound
+/// isn't allowed. Nothing here saves: what a save does to a book is the
+/// shared tests' (`PhoneBookTextEditingTests`).
+@MainActor
+final class FileEditorUITests: TextMouthUITestCase {
+    /// The command's name in Book Actions, in English.
+    private static let editText = "Edit Text…"
+    /// The beginning of the editor's title over a book's text.
+    private static let textTitlePrefix = "Text of "
+    /// The text view's label.
+    private static let textLabel = "Text"
+
+    /// The editor's text view.
+    private func textView(in app: XCUIApplication) -> XCUIElement {
+        app.textViews[Self.textLabel]
+    }
+
+    /// Opens the reader's Book Actions menu and chooses Edit Text…, waiting
+    /// for the editor's text view.
+    private func openTheTextEditor(in app: XCUIApplication) {
+        let command = app.buttons[Self.editText]
+        if !command.exists {
+            tap(app.buttons["Book Actions"], until: command, in: app, what: "the Book Actions menu")
+        }
+        tap(command, until: textView(in: app), in: app, what: "the Edit Text command")
+    }
+
+    /// The editor's elements in order, from its title on: the last element
+    /// that begins as the title does and is no button.
+    private func elementsOfTheEditor(in app: XCUIApplication) throws -> [Element] {
+        let elements = try elementsInOrder(of: app)
+        guard let start = elements.lastIndex(where: { $0.label.hasPrefix(Self.textTitlePrefix) && $0.type != .button }) else {
+            XCTFail("No editor titled \"\(Self.textTitlePrefix)…\" in: \(Self.describe(elements))")
+            return []
+        }
+        return Array(elements[start...])
+    }
+
+    /// Edit Text… opens the editor over the reader, its elements in the
+    /// order VoiceOver reads them, and Cancel, with nothing changed, closes
+    /// it back to the reader without a question.
+    func testEditTextOpensTheEditorInItsOrderAndCancelClosesIt() throws {
+        let app = try launchIntoTheReader()
+
+        openTheTextEditor(in: app)
+
+        let elements = try elementsOfTheEditor(in: app)
+        // The first-use explanation, which stands between Save and the text, is not asked for: a run that follows
+        // another on the same simulator has shown it already.
+        assertOrder(["Text of …", "Cancel", "Save", Self.textLabel], in: elements)
+        let text = try XCTUnwrap(textView(in: app).value as? String, "the text view has no text")
+        XCTAssertFalse(text.isEmpty, "the editor opened with no text")
+
+        app.buttons["Cancel"].tap()
+
+        XCTAssertTrue(textView(in: app).waitForNonExistence(timeout: Self.patience), "Cancel left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor:\n\(app.debugDescription)")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "Cancel asked about changes when there were none")
+    }
+
+    /// Cancel with changes asks before it throws them away: its question's
+    /// Cancel keeps the editor open with the text typed, and Discard closes
+    /// it back to the reader.
+    func testCancelWithChangesAsksBeforeItDiscardsThem() throws {
+        try requireSound("Typing")
+        let app = try launchIntoTheReader()
+        openTheTextEditor(in: app)
+        let area = textView(in: app)
+        area.tap()
+        dismissKeyboardIntroduction(in: app)
+        area.typeText("x")
+
+        app.buttons["Cancel"].tap()
+
+        let question = app.alerts["Discard your changes?"]
+        XCTAssertTrue(question.appears(within: Self.patience), "Cancel asked nothing with a change typed:\n\(app.debugDescription)")
+        question.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "The question stayed up")
+        XCTAssertTrue(area.exists, "The question's Cancel closed the editor")
+        XCTAssertTrue((area.value as? String)?.contains("x") == true, "The text typed was lost")
+
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(question.appears(within: Self.patience), "Cancel did not ask again")
+        question.buttons["Discard"].tap()
+
+        XCTAssertTrue(area.waitForNonExistence(timeout: Self.patience), "Discard left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor")
+    }
+
+    /// Settings has Edit Interface Text… above Export Interface Text…; it
+    /// opens the editor on the person's own lines, and Cancel closes it back
+    /// to Settings with the button still there.
+    func testEditInterfaceTextOpensTheEditorOverSettings() throws {
+        let app = try launch(sendingTheBook: false)
+        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
+        let edit = app.buttons["Edit Interface Text…"]
+        let export = app.buttons["Export Interface Text…"]
+        for _ in 0..<10 where !(edit.exists && edit.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(edit.exists && edit.isHittable, "No Edit Interface Text… button in Settings:\n\(app.debugDescription)")
+        XCTAssertTrue(export.exists, "Export Interface Text… is not beside it")
+        XCTAssertLessThan(edit.frame.minY, export.frame.minY, "Edit Interface Text… is not above Export Interface Text…")
+
+        tap(edit, until: app.navigationBars["Interface Text"], in: app, what: "the Edit Interface Text button")
+
+        // The file is filled with every line of the language before it opens, so the text view holds it.
+        XCTAssertTrue(textView(in: app).appears(within: Self.patience), "The editor has no text view")
+        XCTAssertTrue(app.buttons["Save"].exists, "The editor has no Save")
+
+        app.buttons["Cancel"].tap()
+
+        XCTAssertTrue(app.navigationBars["Interface Text"].waitForNonExistence(timeout: Self.patience), "Cancel left the editor open")
+        XCTAssertTrue(app.navigationBars["Settings"].exists, "Settings is not under the editor")
+        XCTAssertTrue(edit.exists, "The button is gone after the editor closed")
+    }
+}
