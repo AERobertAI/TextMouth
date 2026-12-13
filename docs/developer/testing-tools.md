@@ -153,6 +153,7 @@ They compare against `main`; `LINT_BASE=REF` on the `make` line compares against
 - `make lint-ogg` runs `ogg-lint.py`, which flags new calls that open audio with an Apple reader (`AVURLAsset`, `AVAssetReader`, `AVAudioFile`, an `AVPlayer`, or `AudioFileOpenURL`).
   Each must refuse every format the import converts first (`ImportAudioConverter.isNeverDecodedInApp`; see [Reading a source's audio facts](../architecture/state/imports-audio.md#reading-a-sources-audio-facts)), and a new call of `isOgg(` is flagged too, since a guard of that name refuses Ogg alone.
   The lint's own selftest runs with the others in `make check-selftest`.
+- `make lint-error-text` runs `error-text-lint.py`, which fails when a library error type writes no text of its own, beyond the types listed in `Scripts/test/error-text-baseline.json`, since a test that throws one then prints `TypeName(rawValue: N)` and not its case and reason; `ERROR_TEXT_ARGS=--list` prints the types still without text.
 - `trap-lint.py`, `a11y-lint.py`, and `ogg-lint.py` report each finding as an error, which fails the run, or as one to review, which a person judges and which fails the run only with `--strict`; `test-diff.py` fails only with `--strict`, when it has any finding.
   A line already reviewed ends with `// lint-ok: <the reason>`, and the linters pass it; a `lint-ok` with no reason is not accepted.
   On those three linters, `--all` audits every line of the tree instead and exits 0, `--counts` with it prints only the counts, and `--rule NAME` shows one rule's hits.
