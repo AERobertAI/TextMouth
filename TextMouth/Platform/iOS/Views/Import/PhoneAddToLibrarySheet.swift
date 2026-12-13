@@ -3,8 +3,8 @@ import UniformTypeIdentifiers
 
 /// The iPhone's Add to Library sheet (the spec's "Adding a book"), rebuilt
 /// for the phone over the Mac's words: its title, a Cancel button, then
-/// "Open Book…", "Import Folder…", "New from Text…" (FR85), "New
-/// Recording…", "Add Feed…", and "Add from URL…" (FR67), in the
+/// "Open Book…", "Import Folder…", "New Recording…", "Add Feed…", and "Add
+/// from URL…" (FR67), in the
 /// Mac's order and each with the Mac's summary as its hint, and last a note
 /// naming what only the Mac has for now (FR53). Focus lands on Open Book.
 ///
@@ -12,8 +12,9 @@ import UniformTypeIdentifiers
 /// does, since a sheet the choice opens would be refused while this one is
 /// still closing (`PhoneFeedsHub.requestAddFeed(parentPath:)`). New
 /// Recording… opens the New Recording screen the same way
-/// (`RecordingWindowController.requestNewRecording(inFolder:)`), and New
-/// from Text… the New Book from Text screen
+/// (`RecordingWindowController.requestNewRecording(inFolder:)`). "New from
+/// Text…" (FR85), third as on the Mac, between Import Folder… and New
+/// Recording…, opens the New Book from Text screen the same way
 /// (`PhoneNewFromTextHub.request(folderPath:)`).
 ///
 /// One `fileImporter` serves both rows, set by which row was chosen: books,
