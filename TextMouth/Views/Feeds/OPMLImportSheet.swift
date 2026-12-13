@@ -455,7 +455,8 @@ extension LibraryFeedsPresenter {
                 defer {
                     if isScoped { url.stopAccessingSecurityScopedResource() }
                 }
-                guard let data = try? Data(contentsOf: url) else { return .failure(.empty) }
+                // No more of the file than the reader takes: a file far larger, chosen by mistake, is refused unread.
+                guard let data = FeedOPML.boundedContents(ofFileAt: url) else { return .failure(.empty) }
                 do throws(OPMLReadError) {
                     return .success(try FeedOPML.subscriptions(in: data))
                 } catch {

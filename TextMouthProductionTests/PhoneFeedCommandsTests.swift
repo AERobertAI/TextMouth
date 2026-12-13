@@ -75,6 +75,41 @@ final class PhoneFeedCommandsTests: XCTestCase {
         XCTAssertEqual(heard.words, [], "the alert's words were announced too")
     }
 
+    /// An empty file is refused as empty. A file far larger than any list of subscriptions is refused in the words the
+    /// Mac has for it, and only as much of it is read as it takes to say so: never the whole file, which an iPhone
+    /// could not hold. The large file here is sparse, 64 MB long with 27 bytes written.
+    func testAnEmptyFileAndAFileTooLargeAreRefusedAndTheLargeOneIsNotReadWhole() async throws {
+        let world = try FeedTestWorld(self, label: "PhoneFeedCommandsSizes")
+        let heard = Heard()
+        let (presenter, context) = makePresenter(in: world, heard: heard)
+        let folder = try makeSandboxDirectory("PhoneFeedCommandsSizesFiles")
+
+        let empty = folder.appendingPathComponent("Empty.opml")
+        try Data().write(to: empty)
+        XCTAssertEqual(FeedOPML.boundedContents(ofFileAt: empty), Data())
+        await presenter.opmlFileChosen(.success(empty), in: context, parentPath: "")?.value
+        XCTAssertEqual(presenter.notice?.message, "That file is empty.")
+        XCTAssertNil(presenter.opmlImport)
+
+        presenter.notice = nil
+        let large = folder.appendingPathComponent("Large.opml")
+        try Data("<opml version=\"2.0\"><body>".utf8).write(to: large)
+        let handle = try FileHandle(forWritingTo: large)
+        try handle.truncate(atOffset: 64 * 1_024 * 1_024)
+        try handle.close()
+        XCTAssertEqual(FeedOPML.boundedContents(ofFileAt: large)?.count, FeedOPML.maximumBytes + 1, "more of a large file was read than says it is too large")
+        await presenter.opmlFileChosen(.success(large), in: context, parentPath: "")?.value
+        XCTAssertEqual(presenter.notice?.title, "Couldn't Import Subscriptions")
+        XCTAssertEqual(presenter.notice?.message, "That OPML file is damaged at line 1: the file is larger than TextMouth reads.")
+        XCTAssertNil(presenter.opmlImport)
+
+        // A file within the limit is read whole, and one that isn't there gives nothing.
+        let whole = try requireFile("feeds/opml-subscriptions.opml")
+        XCTAssertEqual(FeedOPML.boundedContents(ofFileAt: whole), try Data(contentsOf: whole))
+        XCTAssertNil(FeedOPML.boundedContents(ofFileAt: folder.appendingPathComponent("gone.opml")))
+        XCTAssertEqual(heard.words, [], "the alerts' words were announced too")
+    }
+
     /// An importer closed with no file chosen reads nothing and says nothing; an importer that fails says why in the
     /// alert a file that can't be read is refused in.
     func testACancelledImporterSaysNothingAndAFailedOneSaysWhy() throws {

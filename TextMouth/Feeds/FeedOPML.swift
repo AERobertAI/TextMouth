@@ -79,6 +79,31 @@ package enum FeedOPML {
 
     // MARK: Reading
 
+    /// The bytes of the file at `url` that `subscriptions(in:)` needs: the
+    /// whole of a file it reads, and of a larger one only its first
+    /// `maximumBytes` and one more, which is enough for it to say the file
+    /// is larger than TextMouth reads. So a file of any size, chosen by
+    /// mistake in a panel or the iPhone's Files, is never held whole in
+    /// memory, where an iPhone has little to spare.
+    /// - Returns: The bytes; nil when the file can't be opened or read.
+    package static func boundedContents(ofFileAt url: URL) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        let limit = maximumBytes + 1
+        var contents = Data()
+        // One read may bring fewer bytes than asked for (a file another app provides), so read until the limit or the
+        // file's end, where `read(upToCount:)` gives nil or nothing.
+        do {
+            while contents.count < limit {
+                guard let more = try handle.read(upToCount: limit - contents.count), !more.isEmpty else { break }
+                contents.append(more)
+            }
+        } catch {
+            return nil
+        }
+        return contents
+    }
+
     /// The subscriptions the OPML document `data` lists.
     /// - Throws: `OPMLReadError`.
     package static func subscriptions(in data: Data) throws(OPMLReadError) -> [OPMLSubscription] {
