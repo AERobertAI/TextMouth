@@ -8,10 +8,12 @@ import TextMouthBase
 ///
 /// - The style is a row that opens a sheet of the three styles, each saying
 ///   what it does at the current threshold, as the Mac's pop-up does.
-/// - The threshold is a stepper alone: the Mac's number field beside it sets
-///   the same number, and one control for one setting is the app's rule. For
-///   VoiceOver it is one adjustable element whose flick moves one symbol.
-///   It is dimmed while Never collapse is on.
+/// - The threshold is the Mac's pair: a number field to type it in, and a
+///   stepper beside it that moves it by one. A text field beside a stepper
+///   is the pair the app's one-control rule allows, as the sleep timer's
+///   custom minutes are. For VoiceOver the field says its number, and the
+///   stepper is one adjustable element whose flick moves one symbol. Both
+///   are dimmed while Never collapse is on.
 /// - Never collapse is a switch, and the symbols are a field with its Reset
 ///   to Default button, saved as the Mac's field is.
 ///
@@ -22,8 +24,8 @@ import TextMouthBase
 struct PhoneTextRepeatedSymbolsRows: View {
     /// The service keeping the settings, which speech preparation reads.
     @ObservedObject private var service: TextSubstitutionService
-    /// The threshold the stepper shows while Never collapse is on, and the
-    /// one turning it off restores.
+    /// The threshold the field and stepper show while Never collapse is on,
+    /// and the one turning it off restores.
     @State private var lastCollapsingThreshold: Int
     /// The symbols as typed (`RepeatedSymbolsDraftSaving`).
     @State private var symbolsDraft: String
@@ -52,7 +54,7 @@ struct PhoneTextRepeatedSymbolsRows: View {
 
     var body: some View {
         styleRow
-        thresholdStepper
+        thresholdRow
         Toggle(isOn: Mac.neverCollapseBinding(for: service, remembering: lastCollapsingThreshold)) {
             Text(Mac.neverCollapseLabel).phoneWholeWords()
         }
@@ -102,31 +104,54 @@ struct PhoneTextRepeatedSymbolsRows: View {
         }
     }
 
-    /// The threshold as a stepper, dimmed while Never collapse is on. For
-    /// VoiceOver it is one adjustable element: its label, its value in
-    /// symbols, and its hint, and a flick up or down moves one symbol,
-    /// set before the action returns so the value read is the new one.
-    private var thresholdStepper: some View {
+    /// The threshold as the Mac shows it: its caption, then a number field,
+    /// the unit, and a stepper, all dimmed while Never collapse is on.
+    ///
+    /// The caption and the unit are for the eye; VoiceOver hears the
+    /// caption as each control's label. The field takes a number typed and
+    /// sets it when Done is pressed or the field is left, validated as a
+    /// stored threshold is. The stepper is one adjustable element: its
+    /// label, its value in symbols, and its hint, and a flick up or down
+    /// moves one symbol, set before the action returns so the value read is
+    /// the new one.
+    private var thresholdRow: some View {
         let threshold = Mac.thresholdBinding(for: service, remembering: $lastCollapsingThreshold)
         let neverCollapses = Mac.neverCollapses(service.repeatedSymbolThreshold)
-        let value = Mac.thresholdValue(threshold.wrappedValue)
-        return Stepper(value: threshold, in: SettingsPolicy.repeatedSymbolThreshold.range) {
-            PhoneValueRow(name: Mac.thresholdLabel, value: value)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Mac.thresholdLabel)
-        .accessibilityValue(value)
-        .accessibilityHint(Mac.thresholdStepperHint)
-        .accessibilityAdjustableAction { direction in
-            // Dimmed, it doesn't move, even by an action `.disabled` isn't documented to stop.
-            guard !neverCollapses else { return }
-            switch direction {
-            case .increment:
-                threshold.wrappedValue = Mac.threshold(threshold.wrappedValue, movedBy: 1)
-            case .decrement:
-                threshold.wrappedValue = Mac.threshold(threshold.wrappedValue, movedBy: -1)
-            @unknown default:
-                break
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(Mac.thresholdLabel)
+                .phonePrimaryText()
+                .phoneWholeWords()
+                .accessibilityHidden(true)
+            HStack(spacing: 8) {
+                // The keyboard with digits and a Done key: the number pad has no key that ends the typing.
+                TextField(Mac.thresholdLabel, value: threshold, format: .number)
+                    .keyboardType(.numbersAndPunctuation)
+                    .submitLabel(.done)
+                    .accessibilityLabel(Mac.thresholdLabel)
+                    .accessibilityHint(Mac.thresholdFieldHint)
+                Text(Mac.thresholdUnit)
+                    .phoneSecondaryText()
+                    .accessibilityHidden(true)
+                Stepper(value: threshold, in: SettingsPolicy.repeatedSymbolThreshold.range) {
+                    EmptyView()
+                }
+                .labelsHidden()
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Mac.thresholdLabel)
+                .accessibilityValue(Mac.thresholdValue(threshold.wrappedValue))
+                .accessibilityHint(Mac.thresholdStepperHint)
+                .accessibilityAdjustableAction { direction in
+                    // Dimmed, it doesn't move, even by an action `.disabled` isn't documented to stop.
+                    guard !neverCollapses else { return }
+                    switch direction {
+                    case .increment:
+                        threshold.wrappedValue = Mac.threshold(threshold.wrappedValue, movedBy: 1)
+                    case .decrement:
+                        threshold.wrappedValue = Mac.threshold(threshold.wrappedValue, movedBy: -1)
+                    @unknown default:
+                        break
+                    }
+                }
             }
         }
         .disabled(neverCollapses)
