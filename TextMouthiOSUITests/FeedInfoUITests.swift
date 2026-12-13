@@ -34,6 +34,21 @@ final class FeedInfoUITests: TextMouthUITestCase {
     /// The switch that makes the feed follow the global days before a played download is deleted, naming the standard ones.
     private static let followsGlobalDays = "Use the global setting (Delete downloads after playing: 1 day)"
 
+    /// The sheet's elements as they stand, from its title's bar on. Feed Info shows the feed's title again further down, as
+    /// the value of the folder row (a folder is named for its feed), and `elementsOfSheet` begins at the last element so
+    /// titled, which cut every row above that one away (train 1213-1423: the order began at the folder's caption). So the
+    /// sheet begins at the last title before its first "Address" row, the first row it has, when that is in the read; and
+    /// where the read has scrolled past it, as `elementsOfSheet` says. The whole read is printed first, so that a read
+    /// that fails again shows where the title stood.
+    private func elementsOfFeedInfo(titled title: String, in app: XCUIApplication) throws -> [Element] {
+        let everything = try elementsInOrder(of: app)
+        print("Feed Info's read: \(Self.describe(everything))")
+        guard let address = everything.firstIndex(where: { $0.label.hasPrefix("Address, ") }),
+              let start = everything[..<address].lastIndex(where: { $0.label == title && $0.type != .button })
+        else { return try elementsOfSheet(titled: title, in: app) }
+        return Array(everything[start...])
+    }
+
     /// Every element of the sheet titled `title`, which is longer than the display: the sheet as it stands, then moved
     /// on a quarter of the screen at a time until a move moves nothing, which is the sheet's end, at most `limit`
     /// times. A form makes its rows lazily, so one snapshot holds only the rows near the screen. Each new element
@@ -47,7 +62,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
     private func elementsOfLongSheet(titled title: String, in app: XCUIApplication, limit: Int = 40) throws -> [Element] {
         /// What tells two elements apart, by kind and label: a moved sheet shows most of its rows in the next read too.
         func key(_ element: Element) -> String { "\(element.type.rawValue)|\(element.label)" }
-        var all = try elementsOfSheet(titled: title, in: app)
+        var all = try elementsOfFeedInfo(titled: title, in: app)
         var met = Set(all.map(key))
         // From 70% of the screen's height to 45%, as `scrollToTheRun` drags.
         let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
@@ -58,7 +73,7 @@ final class FeedInfoUITests: TextMouthUITestCase {
             let moved = try waitUntilStill(app)
             if moved == still { break }
             still = moved
-            all.append(contentsOf: try elementsOfSheet(titled: title, in: app).filter { met.insert(key($0)).inserted })
+            all.append(contentsOf: try elementsOfFeedInfo(titled: title, in: app).filter { met.insert(key($0)).inserted })
         }
         return all
     }
