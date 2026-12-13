@@ -48,6 +48,18 @@ final class FileEditorUITests: TextMouthUITestCase {
         tap(command, until: textView(in: app), in: app, what: "the Edit Text command")
     }
 
+    /// Opens Settings and brings its Edit Interface Text… button onto the
+    /// screen, and returns the button.
+    private func editInterfaceTextButton(in app: XCUIApplication) -> XCUIElement {
+        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
+        let edit = app.buttons["Edit Interface Text…"]
+        for _ in 0..<10 where !(edit.exists && edit.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(edit.exists && edit.isHittable, "No Edit Interface Text… button in Settings:\n\(app.debugDescription)")
+        return edit
+    }
+
     /// The editor's elements in order, from its title on: the last element
     /// that begins as the title does and is no button.
     private func elementsOfTheEditor(in app: XCUIApplication) throws -> [Element] {
@@ -144,11 +156,7 @@ final class FileEditorUITests: TextMouthUITestCase {
     func testARefusedSaveKeepsTheEditorOpenWithItsReasonAboveTheText() throws {
         try requireSound("Typing")
         let app = try launch(sendingTheBook: false)
-        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
-        let edit = app.buttons["Edit Interface Text…"]
-        for _ in 0..<10 where !(edit.exists && edit.isHittable) {
-            app.swipeUp()
-        }
+        let edit = editInterfaceTextButton(in: app)
         tap(edit, until: app.navigationBars["Interface Text"], in: app, what: "the Edit Interface Text button")
         let area = textView(in: app)
         XCTAssertTrue(area.appears(within: Self.patience), "The editor has no text view")
@@ -183,13 +191,8 @@ final class FileEditorUITests: TextMouthUITestCase {
     /// to Settings with the button still there.
     func testEditInterfaceTextOpensTheEditorOverSettings() throws {
         let app = try launch(sendingTheBook: false)
-        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
-        let edit = app.buttons["Edit Interface Text…"]
+        let edit = editInterfaceTextButton(in: app)
         let export = app.buttons["Export Interface Text…"]
-        for _ in 0..<10 where !(edit.exists && edit.isHittable) {
-            app.swipeUp()
-        }
-        XCTAssertTrue(edit.exists && edit.isHittable, "No Edit Interface Text… button in Settings:\n\(app.debugDescription)")
         XCTAssertTrue(export.exists, "Export Interface Text… is not beside it")
         XCTAssertLessThan(edit.frame.minY, export.frame.minY, "Edit Interface Text… is not above Export Interface Text…")
 
