@@ -82,7 +82,7 @@ final class PhoneBookTextEditingTests: XCTestCase {
         let document = try await open(fixture)
 
         XCTAssertEqual(document.kind, .bookText(book.id))
-        XCTAssertEqual(document.title, "Text of Harbour Pilots")
+        XCTAssertEqual(document.title, PhoneFileEditorWording.textTitle(bookTitle: book.title))
         XCTAssertEqual(document.text, before)
         XCTAssertTrue(fixture.sessions.isEditing(book.id), "no session began")
         let edited = before.replacingOccurrences(of: "Buoys mark the channel.", with: "A pilot boat waits at the outer mark.\n\nBuoys mark the channel.")
@@ -147,7 +147,7 @@ final class PhoneBookTextEditingTests: XCTestCase {
         guard case .refused(let words) = refused else {
             return XCTFail("a text with no chapter was taken: \(refused)")
         }
-        XCTAssertTrue(words.hasPrefix(BookTextEditWording.refused(.noChapters, bookTitle: "Harbour Pilots")), words)
+        XCTAssertTrue(words.hasPrefix(BookTextEditWording.refused(.noChapters, bookTitle: book.title)), words)
         XCTAssertEqual(try contentMarkdown(of: book), "   \n", "the refused text is the person's until the editor closes")
         XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).state.textCacheFingerprint, fingerprintBefore, "the record took a refused edit")
         XCTAssertTrue(fixture.sessions.isEditing(book.id), "the session ended with a refusal")
@@ -222,7 +222,7 @@ final class PhoneBookTextEditingTests: XCTestCase {
 
         fixture.editing.endBecauseBookWasReplaced(book.id, title: book.title)
 
-        let stopped = BookTextEditWording.stoppedBookReplaced(bookTitle: "Harbour Pilots")
+        let stopped = BookTextEditWording.stoppedBookReplaced(bookTitle: book.title)
         XCTAssertEqual(fixture.said.words, [stopped])
         XCTAssertFalse(fixture.sessions.isEditing(book.id))
         let outcome = await document.save(document.text + "\nMore.\n")
@@ -240,7 +240,7 @@ final class PhoneBookTextEditingTests: XCTestCase {
         fixture.world.library.library.removeBook(id: fixture.book.id)
 
         let outcome = await document.save(document.text + "\nMore.\n")
-        XCTAssertEqual(outcome, .refused(BookTextEditWording.stoppedBookGone(bookTitle: "Harbour Pilots")))
+        XCTAssertEqual(outcome, .refused(BookTextEditWording.stoppedBookGone(bookTitle: fixture.book.title)))
         await document.close()
     }
 

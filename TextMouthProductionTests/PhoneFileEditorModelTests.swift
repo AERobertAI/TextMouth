@@ -346,6 +346,11 @@ final class PhoneFileEditorModelTests: XCTestCase {
         }
         XCTAssertEqual(PhoneBookEditCommand.editText.title, "Edit Text…")
         XCTAssertEqual(PhoneBookEditCommand.editManifest.title, "Edit Manifest…")
+        // The screen's titles name what is edited.
+        XCTAssertEqual(PhoneFileEditorWording.textTitle(bookTitle: "Emma"), "Text of Emma")
+        XCTAssertEqual(PhoneFileEditorWording.manifestTitle(bookTitle: "Harbour Pilots"), "Manifest of Harbour Pilots")
+        XCTAssertEqual(PhoneFileEditorWording.interfaceTextTitle, "Interface Text")
+        XCTAssertEqual(PhoneFileEditorWording.discardTitle, "Discard your changes?")
     }
 
     /// A Library row offers the edit commands in the Mac's place, after
