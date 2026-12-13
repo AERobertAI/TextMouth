@@ -66,14 +66,20 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Ask before opening web links", "Use the book's style",
             "Book content height", "Hide skip buttons from VoiceOver",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
-            // The Feeds section (FR53, phases F2 and F3), the Mac's Feeds tab and the iPhone's own Download on cellular:
-            // its switches, its choice row, and its three steppers, each in its place (their values are checked below).
+            "Confirm before removing a book",
+            "Reading Statistics",
+            "Version", "Share Logs…",
+        ], in: elements)
+        // The Feeds section (FR53, phases F2 and F3), the Mac's Feeds tab and the iPhone's own Download on cellular,
+        // after the braille rows and before the removal setting: its switches, its choice row, and its three steppers,
+        // each in its place. Checked in a list of its own: a section added between the braille rows and Feeds goes in
+        // the list above.
+        assertOrder([
+            "Guess the braille code of new books",
             "Refresh every feed when TextMouth opens", "Refresh feeds every", "Only at launch and when I ask",
             "List and download", "How many of the newest",
             "Delete downloads after playing", "Never delete played downloads", "Download on cellular",
             "Confirm before removing a book",
-            "Reading Statistics",
-            "Version", "Share Logs…",
         ], in: elements)
         // Each Feeds stepper is one element that says its value, the defaults here (`SteppedAdjustment`): a stepper read
         // as its words and two buttons, as SwiftUI's own is, would say none.
