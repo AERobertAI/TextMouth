@@ -25,12 +25,22 @@ import XCTest
 ///   was measured to hold for each byte (`ReadingTextCache`), and 64 MB for
 ///   the rest. With the iPhone's 16 MB that is 416 MB, under the Mac's
 ///   measured 527 MB;
-/// - a search of prepared books: 160 MB, a guess with room over the Mac's
-///   measured 103 MB, since a search holds one chapter for each worker and
-///   the simulator has other cores than the Mac the figure was measured on.
+/// - a search of prepared books: the preparing budget, 16 MB. Such a search
+///   parses nothing, and the test drops each book's results as the engine
+///   reports them, so the peak is the engine's own.
 ///
-/// Runs only on GitHub: it fills hundreds of megabytes. Nothing here plays,
-/// types, or speaks.
+/// Train 1212-1826 measured these peaks on GitHub's simulator (run
+/// 49040158967, December 12, 2026, DR01's check):
+/// - the search that prepares: 14.4 MB, in 2 seconds;
+/// - the prepared, Match Case, and regular-expression searches: 16 KB,
+///   16 KB, and 64 KB, in 0.12 to 0.15 seconds.
+///
+/// The prepared bound was a 160 MB guess before that run. 16 MB stays far
+/// past any change from run to run. A search that held every book's text at
+/// once (41 MB of Markdown here) would fail it, where it passed the guess.
+///
+/// Runs only on GitHub: its bounds allow hundreds of megabytes. Nothing
+/// here plays, types, or speaks.
 final class PhoneLibrarySearchMemoryTests: XCTestCase {
     /// How many books the library holds.
     private let bookCount = 150
@@ -42,9 +52,11 @@ final class PhoneLibrarySearchMemoryTests: XCTestCase {
     /// How many chapters each book's text is spread over.
     private let chaptersPerBook = 12
 
-    /// What is allowed above a prepared search's chapters: see the class's
-    /// comment (a guess).
-    private let preparedSearchLimit: UInt64 = 160 << 20
+    /// The most a search of prepared books may hold: the preparing budget,
+    /// far past the peaks measured (see the class's comment).
+    private var preparedSearchLimit: UInt64 {
+        UInt64(LibrarySearchEngine.preparingBudget)
+    }
 
     /// The most a search that prepares may hold: see the class's comment.
     private var preparingSearchLimit: UInt64 {
@@ -57,7 +69,7 @@ final class PhoneLibrarySearchMemoryTests: XCTestCase {
     /// prepared texts and stay under the prepared bound; and each finds
     /// what the first found, or fewer with Match Case.
     func testASearchOfALargeLibraryStaysWithinTheMacsMemory() throws {
-        try TestMachine.skipUnlessGitHubRunner("it fills hundreds of megabytes of memory")
+        try TestMachine.skipUnlessGitHubRunner("its bounds allow hundreds of megabytes of memory")
         XCTAssertLessThanOrEqual(
             LibrarySearchEngine.preparingBudget, 16 * 1_048_576,
             "The iPhone lets more be parsed at once than the background preparation's 16 MB"
