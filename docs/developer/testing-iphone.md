@@ -98,12 +98,19 @@ Tests that act as a person does find what tests of the parts miss.
   A test run has the shape `xcodebuild test -project TextMouth.xcodeproj -scheme TextMouthiOS -destination 'platform=iOS Simulator,name=iPhone 17' -derivedDataPath build/DerivedData-ios.noindex`, and `-only-testing:TextMouthiOSTests` or `-only-testing:TextMouthiOSUITests` runs one bundle.
 
 ## Tests of feeds and the reader's round 2
-<!-- id: iphone-feed-reader-tests; keys: FR53, FR54, FR55, PhoneFeedRowsTests, PhoneFeedsHubTests, FeedUITests, stand-in server; src: TextMouthProductionTests/PhoneFeedRowsTests.swift, TextMouthiOSTests/PhoneFeedsHubTests.swift, TextMouthiOSUITests/FeedUITests.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
+<!-- id: iphone-feed-reader-tests; keys: FR53, FR54, FR55, PhoneFeedRowsTests, PhoneFeedsHubTests, FeedUITests, FeedInfoUITests, stand-in server; src: TextMouthProductionTests/PhoneFeedRowsTests.swift, TextMouthProductionTests/PhoneFeedCommandsTests.swift, TextMouthProductionTests/PhoneFeedInfoTests.swift, TextMouthProductionTests/PhoneFolderSheetModelTests.swift, TextMouthiOSTests/PhoneFeedsHubTests.swift, TextMouthiOSUITests/FeedUITests.swift, TextMouthiOSUITests/FeedInfoUITests.swift, TextMouthiOSUITests/FeedUITestSupport.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
 
 Feeds on the iPhone (FR53, see [Feeds on the iPhone](../architecture/platforms-phone-feeds.md)):
-- `PhoneFeedRowsTests` (18 tests, the Mac's host): the rows, the commands offered, the Mac's words reused, "this iPhone" in every sentence that names the device, and Delete Feed…'s question without Move to Library….
-- `PhoneFeedsHubTests` (8 tests, `TextMouthiOSTests`): that Add Feed… opens its sheet once the Add to Library sheet has closed, with the feed's folder going in the folder the Library showed, and the debug-only stand-in server.
+- `PhoneFeedRowsTests` (20 tests, the Mac's host): the rows, the commands offered, the Mac's words reused, "this iPhone" in every sentence that names the device, Delete Feed…'s question naming Move to Library…, and the focus request of a command that takes its row away.
+- `PhoneFeedCommandsTests` (10 tests, the Mac's host): the OPML seam, a refresh asked for said twice and one nobody asked for never, and Move to Library… through the phone's folder sheet model.
+  The seam's cases are a chosen file, a damaged one, one that is no list, a cancelled picker, a file of feeds subscribed to already, and what an export holds and says.
+- `PhoneFeedInfoTests` (7 tests, the Mac's host): the switches that name the global setting, the feed's own choices and number worded for its items, the folder row, and what each control does to `FeedInfoModel`.
+  `PhoneFolderSheetModelTests` has Move to Library…'s words and its move.
+- `PhoneFeedsHubTests` (12 tests, `TextMouthiOSTests`): that Add Feed… opens its sheet once the Add to Library sheet has closed, with the feed's folder going in the folder the Library showed.
+  It also has the iPhone's halves of Refresh All Feeds Now, Import OPML…, and Export OPML…, and the debug-only stand-in server.
 - `FeedUITests` (2 tests, `TextMouthiOSUITests`): the Add Feed sheet's order and audit, and a subscription to the stand-in feed that lists its two episodes, downloads one, opens it in the reader, and plays.
+- `FeedInfoUITests` (2 tests, `TextMouthiOSUITests`): Feed Info's order, values, audit, and list of folders, after a subscription to the stand-in feed; and the three commands that end Settings' Feeds section, with Export OPML…'s alert while there is nothing to export.
+  No test opens the system's file picker or exporter, which belong to another process.
   - The app answers `https://feeds.textmouth.test/atlas.xml` and serves every episode as the silent file the launch names in `TEXTMOUTH_UI_FEED_EPISODE`, so no test reaches the network.
   - The test that types and plays runs only where sound is allowed (see In the simulator, below).
 
