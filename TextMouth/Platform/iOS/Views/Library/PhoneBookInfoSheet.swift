@@ -14,7 +14,14 @@ import TextMouthParsers
 /// of the EPUB file" (FR90, `PhoneEPUBWriteBack`). The Mac's own sheets
 /// can't be shown: their buttons are in their bodies and they don't scroll.
 ///
-/// Nothing here has run on iOS.
+/// A text book from the listener's own file has the Mac's Text Encoding row
+/// (FR89), and a braille book its Braille Code and Braille File Characters
+/// rows (FR33), after the rows every book has (`PhoneBookRereadSection`).
+/// They are the Mac's own model (`BookInfoRereadModel`), which the sheet
+/// owns, above the form, so a row scrolled out of sight keeps its work. While
+/// a book is read again the sheet stays open, as the Mac's does: Cancel and
+/// Save are dimmed and a swipe down does not close it, so the sheet is there
+/// to say what the reading came to.
 struct PhoneBookInfoSheet: View {
     /// The book, as the library held it when the sheet opened.
     let book: Book
@@ -22,15 +29,38 @@ struct PhoneBookInfoSheet: View {
     let library: LibraryViewModel
     /// What was read of the book's file for the sheet.
     let info: LibraryBookInfo
+    /// The book's re-read rows: Braille Code, Braille File Characters, and
+    /// Text Encoding, for a book that has them.
+    @StateObject private var reread: BookInfoRereadModel
+
+    /// The sheet of `book`, in `library`, showing what `info` read of its file.
+    init(book: Book, library: LibraryViewModel, info: LibraryBookInfo) {
+        self.book = book
+        self.library = library
+        self.info = info
+        _reread = StateObject(wrappedValue: BookInfoRereadModel(book: book, library: library))
+    }
 
     var body: some View {
+        kind
+            // What each re-read row shown needs, read off the main actor, so
+            // the sheet never waits on a large file.
+            .task { await reread.load() }
+            // A swipe down does not close the sheet while the book is read again.
+            .interactiveDismissDisabled(reread.isReadingAgain)
+    }
+
+    /// The form of the book's kind: an EPUB's, an audiobook's, or the title
+    /// and author every book has.
+    @ViewBuilder
+    private var kind: some View {
         switch info {
         case .epub(let metadata, let isCloudOnly):
-            PhoneEPUBBookInfo(book: book, library: library, metadata: metadata, isCloudOnly: isCloudOnly)
+            PhoneEPUBBookInfo(book: book, library: library, reread: reread, metadata: metadata, isCloudOnly: isCloudOnly)
         case .audio(let metadata, _):
-            PhoneAudioBookInfo(book: book, library: library, metadata: metadata)
+            PhoneAudioBookInfo(book: book, library: library, reread: reread, metadata: metadata)
         case .simple:
-            PhoneSimpleBookInfo(book: book, library: library)
+            PhoneSimpleBookInfo(book: book, library: library, reread: reread)
         }
     }
 }
@@ -42,6 +72,8 @@ struct PhoneBookInfoSheet: View {
 private struct PhoneSimpleBookInfo: View {
     let book: Book
     let library: LibraryViewModel
+    /// The book's re-read rows, which the sheet owns.
+    @ObservedObject var reread: BookInfoRereadModel
     /// The title typed.
     @State private var title: String
     /// The author typed.
@@ -49,19 +81,20 @@ private struct PhoneSimpleBookInfo: View {
     /// The title and author the sheet opened with, as Save stores them.
     @State private var opened: Book.MetadataValues
 
-    init(book: Book, library: LibraryViewModel) {
+    init(book: Book, library: LibraryViewModel, reread: BookInfoRereadModel) {
         self.book = book
         self.library = library
+        self.reread = reread
         _title = State(initialValue: book.title)
         _author = State(initialValue: book.author)
         _opened = State(initialValue: LibraryBookInfoSheet.values(title: book.title, author: book.author))
     }
 
     var body: some View {
-        PhoneBookInfoForm(canSave: edit != nil, save: { save($0) }) {
+        PhoneBookInfoForm(canSave: edit != nil, isReadingAgain: reread.isReadingAgain, save: { save($0) }) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $title)
             PhoneBookInfoField(PhoneLibraryVocabulary.authorField, label: PhoneLibraryVocabulary.authorFieldLabel, field: .author, of: book, text: $author)
-            PhoneBookInfoFacts(book: book, library: library)
+            PhoneBookInfoFacts(book: book, library: library, reread: reread)
         }
     }
 
@@ -90,6 +123,8 @@ private struct PhoneSimpleBookInfo: View {
 private struct PhoneEPUBBookInfo: View {
     let book: Book
     let library: LibraryViewModel
+    /// The book's re-read rows, which the sheet owns.
+    @ObservedObject var reread: BookInfoRereadModel
     /// The metadata as edited.
     @State private var edited: EPUBMetadata
     /// The metadata the sheet opened with, which Save compares with.
@@ -104,16 +139,19 @@ private struct PhoneEPUBBookInfo: View {
     /// which refuses a save into the file, as on the Mac.
     private let isCloudOnly: Bool
 
-    init(book: Book, library: LibraryViewModel, metadata: EPUBMetadata, isCloudOnly: Bool) {
+    init(book: Book, library: LibraryViewModel, reread: BookInfoRereadModel, metadata: EPUBMetadata, isCloudOnly: Bool) {
         self.book = book
         self.library = library
+        self.reread = reread
         self.isCloudOnly = isCloudOnly
         _edited = State(initialValue: metadata)
         _opened = State(initialValue: metadata)
     }
 
     var body: some View {
-        PhoneBookInfoForm(canSave: PhoneBookInfoSave.hasTitle(edited.title), save: { save($0) }) {
+        PhoneBookInfoForm(
+            canSave: PhoneBookInfoSave.hasTitle(edited.title), isReadingAgain: reread.isReadingAgain, save: { save($0) }
+        ) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $edited.title)
             PhoneBookInfoField(PhoneLibraryVocabulary.authorField, label: PhoneLibraryVocabulary.authorField, field: .author, of: book, text: $edited.author)
             PhoneBookInfoField(PhoneLibraryVocabulary.publisherField, label: PhoneLibraryVocabulary.publisherField, field: .publisher, of: book, text: $edited.publisher)
@@ -124,7 +162,7 @@ private struct PhoneEPUBBookInfo: View {
                 of: book,
                 text: $edited.publicationDate
             )
-            PhoneBookInfoFacts(book: book, library: library)
+            PhoneBookInfoFacts(book: book, library: library, reread: reread)
             Section {
                 PhoneBookInfoRow(PhoneLibraryVocabulary.isbnRow, value: edited.isbn)
                 PhoneBookInfoRow(PhoneLibraryVocabulary.languageRow, value: edited.language)
@@ -188,26 +226,31 @@ private struct PhoneEPUBWriteBack: View {
 private struct PhoneAudioBookInfo: View {
     let book: Book
     let library: LibraryViewModel
+    /// The book's re-read rows, which the sheet owns.
+    @ObservedObject var reread: BookInfoRereadModel
     /// The metadata as edited.
     @State private var edited: AudioMetadata
     /// The metadata the sheet opened with, which Save compares with.
     @State private var opened: AudioMetadata
 
-    init(book: Book, library: LibraryViewModel, metadata: AudioMetadata) {
+    init(book: Book, library: LibraryViewModel, reread: BookInfoRereadModel, metadata: AudioMetadata) {
         self.book = book
         self.library = library
+        self.reread = reread
         _edited = State(initialValue: metadata)
         _opened = State(initialValue: metadata)
     }
 
     var body: some View {
-        PhoneBookInfoForm(canSave: PhoneBookInfoSave.hasTitle(edited.title), save: { save($0) }) {
+        PhoneBookInfoForm(
+            canSave: PhoneBookInfoSave.hasTitle(edited.title), isReadingAgain: reread.isReadingAgain, save: { save($0) }
+        ) {
             PhoneBookInfoField(PhoneLibraryVocabulary.titleField, label: PhoneLibraryVocabulary.titleFieldLabel, field: .title, of: book, text: $edited.title)
             PhoneBookInfoField(PhoneLibraryVocabulary.artistField, label: PhoneLibraryVocabulary.artistFieldLabel, field: .author, of: book, text: $edited.artist)
             PhoneBookInfoField(PhoneLibraryVocabulary.albumField, label: PhoneLibraryVocabulary.albumFieldLabel, field: .audioAlbum, of: book, text: $edited.album)
             PhoneBookInfoField(PhoneLibraryVocabulary.genreField, label: PhoneLibraryVocabulary.genreField, field: .audioGenre, of: book, text: $edited.genre)
             PhoneBookInfoField(PhoneLibraryVocabulary.yearField, label: PhoneLibraryVocabulary.yearField, field: .audioYear, of: book, text: $edited.year)
-            PhoneBookInfoFacts(book: book, library: library)
+            PhoneBookInfoFacts(book: book, library: library, reread: reread)
             Section {
                 PhoneBookInfoRow(PhoneLibraryVocabulary.durationRow, value: edited.duration)
             }
@@ -236,6 +279,10 @@ private struct PhoneAudioBookInfo: View {
 private struct PhoneBookInfoForm<Fields: View>: View {
     /// Whether Save can be chosen: not while the title is blank, as on the Mac.
     let canSave: Bool
+    /// Whether the book is being read again from one of the re-read rows,
+    /// which dims Cancel and Save until it ends, as on the Mac: the sheet
+    /// stays to say what the reading came to.
+    let isReadingAgain: Bool
     /// Saves, handed what closes the sheet, to call when the save says so.
     let save: @MainActor (@escaping @MainActor () -> Void) -> Void
     /// The kind's fields and rows.
@@ -253,8 +300,8 @@ private struct PhoneBookInfoForm<Fields: View>: View {
             .toolbar {
                 // In this order, so VoiceOver reads the title, then Cancel,
                 // then Save (the spec).
-                PhoneSheetButton(title: PhoneAppWording.cancel) { dismiss() }
-                PhoneSheetButton(title: PhoneAppWording.save, isEnabled: canSave) {
+                PhoneSheetButton(title: PhoneAppWording.cancel, isEnabled: !isReadingAgain) { dismiss() }
+                PhoneSheetButton(title: PhoneAppWording.save, isEnabled: canSave && !isReadingAgain) {
                     save { dismiss() }
                 }
             }
@@ -320,11 +367,15 @@ private struct PhoneBookInfoField: View {
 }
 
 /// The read-only rows every book has: Format, Added, Last Opened, and Word
-/// Count, each one element.
+/// Count, each one element; then the rows only some books have, in the Mac's
+/// order: the re-read rows (Braille Code, Braille File Characters, Text
+/// Encoding), the web rows, and Kept on all devices.
 private struct PhoneBookInfoFacts: View {
     let book: Book
     /// The library, whose cloud commands run Remove Download (FR46).
     let library: LibraryViewModel
+    /// The book's re-read rows, which the sheet owns.
+    let reread: BookInfoRereadModel
 
     var body: some View {
         Section {
@@ -347,6 +398,10 @@ private struct PhoneBookInfoFacts: View {
                 PhoneBookInfoRow(PhoneLibraryVocabulary.wordCountRow, value: "\(words)")
             }
         }
+        // A braille book's Braille Code and Braille File Characters, and a
+        // text book's Text Encoding, which read the book again with another
+        // choice (FR33, FR89), before the web rows, as on the Mac.
+        PhoneBookRereadSection(reread: reread)
         // An HTML book's Reading pop-up, and the web address and Reload from
         // Web of a book added from one (FR67), as on the Mac.
         if BookWebRows.hasRows(for: book) {

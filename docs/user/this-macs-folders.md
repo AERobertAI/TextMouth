@@ -49,6 +49,13 @@ A punch-in's take, recorded in the audio editor, leaves once its edit holds it, 
 Feed Downloads: episodes downloaded and not yet imported, for a moment each.
 Whatever an interrupted download left here is removed at the next launch.
 
+### Reread Journals
+<!-- id: reread-journals; keys: re-read, text encoding, braille code, interrupted, power cut; src: TextMouth/Services/RereadJournal.swift, TextMouth/Base/MachineLocalPaths.swift -->
+
+Reread Journals: a book's text, as it was, kept from just before Book Information reads the book again (in another text encoding or braille code) until the new reading is saved.
+If the system ended TextMouth or the power failed in between, the next launch puts the book back as it was, with its text, place, and bookmarks.
+A folder is there only while a re-read runs or after one was cut off.
+
 ### Kept Books.json
 <!-- id: kept-books-json; keys: Keep on This Mac, Download Now, cloud, local choice; src: TextMouth/Models/CloudStorageContract.swift, TextMouth/Services/KeptBooks.swift -->
 

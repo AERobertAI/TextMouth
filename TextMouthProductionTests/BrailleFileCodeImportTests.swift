@@ -290,26 +290,10 @@ final class BrailleFileCodeImportTests: XCTestCase {
     }
 }
 
-// MARK: - A Braille Sample in Another Code
+// MARK: - A Record as Another TextMouth Leaves It
+// (`copyOfBrailleSample(_:writtenIn:)` is in BrailleSampleInAnotherCode.swift, which the iPhone's unit bundle shares.)
 
 extension XCTestCase {
-    /// A copy of the BRF or BRL sample at `relativePath` inside
-    /// `TestData/format-samples`, a North American Braille ASCII file, with
-    /// its cells written in `code` instead (`BrailleFileCodeSampleTests
-    /// .bytes(_:writtenIn:)`), named as the sample is, in a new folder of
-    /// this test's own. No sample was written in another code by the
-    /// software of a country that uses it, so a book of such a copy proves
-    /// round trips, not real use. Shared by the tests of the import and of
-    /// the re-read in other braille file characters.
-    func copyOfBrailleSample(_ relativePath: String, writtenIn code: BrailleFileCode) throws -> URL {
-        let copy = try copyOfFormatSample(relativePath)
-        let bytes = try [UInt8](Data(contentsOf: copy))
-        // Written atomically, in place of the copy, whatever the copy's
-        // permissions: the samples' folder itself is never written.
-        try Data(BrailleFileCodeSampleTests.bytes(bytes, writtenIn: code)).write(to: copy, options: .atomic)
-        return copy
-    }
-
     /// `book` as an earlier TextMouth leaves it after saving it, which drops
     /// the keys it does not know from both copies (the review of October 30,
     /// finding 1): its row without a braille file code, and the record in

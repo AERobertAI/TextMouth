@@ -96,7 +96,7 @@ Book.takeMovedPlaces(original:moved:) guards them: it compares each place as sto
 It guards each place on its own, except the skip lists, which move as one because the relocator merges skips.
 That save deletes the copy.
 Library rows take them through ContentAnalysisSummary, which narrows them with MovedPlaces.taken(by:), and the reader in showLoadedContent by takeMovedPlaces(_:), in order with the moves of the next bullet.
-The launch's recovery, finishLeftoverPlaceMoves, runs first in updateContentCachesAndStatistics and commits through saveMovedPlaces.
+The launch's recovery, finishLeftoverPlaceMoves, runs in updateContentCachesAndStatistics right after settleStoppedRereads, which puts back the book of a re-read a stop left half-way (see [Kept texts, re-reads, and edited text](text-caches-rereads-edits.md)), and commits through saveMovedPlaces.
 PlaceSnapshot lists the copies this run is still using, and the recovery skips them, so it never sweeps or takes one a reader's rebuild is still using (the test seam forgetCopiesInUse() empties the list, as a quit does).
 A skipped heading the new text no longer has waits: Book.waitingSkippedHeadings and BookState.waitingSkippedHeadings hold it, a list of its own that no reader of skippedHeadingIDs sees, so it skips nothing (older builds drop the list, so for them the section plays).
 It names a heading again only where that heading stands exactly as it was skipped, with saved words.

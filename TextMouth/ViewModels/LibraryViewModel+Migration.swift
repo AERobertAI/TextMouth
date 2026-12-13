@@ -595,7 +595,11 @@ extension LibraryViewModel {
         }
     }
 
-    /// Bring every book's row and text up to date, each pass on a
+    /// Bring every book's row and text up to date. Before anything else, on
+    /// the calling thread, each re-read from Book Information that a stop
+    /// left half-way has its book put back as it was, unless its record
+    /// already holds the new reading (`settleStoppedRereads(access:)`,
+    /// `RereadJournal`). Then each pass on a
     /// background queue: first, once for each library, the titles and
     /// authors edited by hand before FR17 kept in their books' manifests,
     /// queued at once on the manifest sessions' queue, so it comes before
@@ -619,6 +623,9 @@ extension LibraryViewModel {
         access: MaintenanceFileAccess = .live,
         then completion: (@MainActor @Sendable () -> Void)? = nil
     ) {
+        // A re-read a stop left half-way is settled first, here and now,
+        // before any pass or reader looks at its book's text (FR33's review).
+        settleStoppedRereads(access: access)
         keepHandEditedTitlesInManifestsOnce(access: access)
         // Ogg audio is converted to AAC beside the other passes, a book at a
         // time, since a large book takes minutes (B06).
