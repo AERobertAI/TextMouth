@@ -252,21 +252,27 @@ class TextMouthUITestCase: XCTestCase {
         )
     }
 
-    /// Types `text` into the text field labeled `label`, as a person does: the
-    /// field is tapped to hold the keyboard if it does not hold it yet, then
-    /// the keys are pressed. A second call finds the keyboard up and does not
-    /// tap again, which could move the insertion point (at large text sizes
-    /// the tap lands inside the text). Skips the test where sound isn't
-    /// allowed (the keyboard clicks).
-    func type(_ text: String, intoFieldLabeled label: String, in app: XCUIApplication) throws {
+    /// Types `text` into `field`, any element that takes the keyboard (a text
+    /// field, or the editor's text view), `name` being what a failure calls
+    /// it, as a person does: the field is tapped to hold the keyboard if it
+    /// does not hold it yet, then the keys are pressed. A second call finds
+    /// the keyboard up and does not tap again, which could move the insertion
+    /// point (at large text sizes the tap lands inside the text). Skips the
+    /// test where sound isn't allowed (the keyboard clicks).
+    func type(_ text: String, into field: XCUIElement, named name: String, in app: XCUIApplication) throws {
         try requireSound("Typing")
-        let field = app.textFields[label]
-        XCTAssertTrue(field.appears(within: Self.patience), "No field labeled \"\(label)\":\n\(app.debugDescription)")
+        XCTAssertTrue(field.appears(within: Self.patience), "No \(name):\n\(app.debugDescription)")
         if !app.keyboards.firstMatch.exists {
             field.tap()
         }
         dismissKeyboardIntroduction(in: app)
         field.typeText(text)
+    }
+
+    /// Types `text` into the text field labeled `label`
+    /// (`type(_:into:named:in:)`).
+    func type(_ text: String, intoFieldLabeled label: String, in app: XCUIApplication) throws {
+        try type(text, into: app.textFields[label], named: "field labeled \"\(label)\"", in: app)
     }
 
     /// Presses Continue on the keyboard's one-time page about sliding a finger

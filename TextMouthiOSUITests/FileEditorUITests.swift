@@ -84,9 +84,7 @@ final class FileEditorUITests: TextMouthUITestCase {
         let app = try launchIntoTheReader()
         openTheTextEditor(in: app)
         let area = textView(in: app)
-        area.tap()
-        dismissKeyboardIntroduction(in: app)
-        area.typeText(Self.typed)
+        try type(Self.typed, into: area, named: "editor's text view", in: app)
 
         app.buttons["Cancel"].tap()
 
