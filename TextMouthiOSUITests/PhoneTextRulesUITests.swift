@@ -101,7 +101,12 @@ final class PhoneTextRulesUITests: TextMouthUITestCase {
         XCTAssertEqual(style.value, "Say how many: runs of 4 or more are read as a count")
         // The threshold is two controls under one label, the Mac's pair: a field holding the number, to type it,
         // then a stepper that says it with its unit, to move it by one.
-        let thresholds = elements.filter { $0.label == Self.threshold }
+        // The visible caption under the same label is hidden from VoiceOver in the app. Train 1213-0012's log shows
+        // a third, valueless element there but not its type, so this says the guess out loud: the caption is the one
+        // static text under the label, and a failure here names every element's type.
+        let kinds = elements.filter { $0.label == Self.threshold }.map { "\($0.type.rawValue):\($0.value ?? "nil")" }
+        XCTAssertEqual(elements.filter { $0.label == Self.threshold && $0.type == .staticText }.count, 1, "Types and values under the threshold label: \(kinds)")
+        let thresholds = elements.filter { $0.label == Self.threshold && $0.type != .staticText }
         XCTAssertEqual(thresholds.map(\.value), ["4", "4 symbols"], Self.describe(elements))
         XCTAssertEqual(thresholds.first?.type, .textField, "The threshold has no number field: \(Self.describe(elements))")
 
