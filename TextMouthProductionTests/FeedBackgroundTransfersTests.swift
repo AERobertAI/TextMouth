@@ -594,13 +594,20 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         })
         events.isBusy = { true }
         let called = expectation(description: "the handler is called at the limit")
-        events.hold { called.fulfill() }
+        // A second call is counted, not left to abort the test host.
+        called.assertForOverFulfill = false
+        let calls = Box(0)
+        events.hold {
+            calls.value += 1
+            called.fulfill()
+        }
         events.sessionFinishedEvents()
         XCTAssertTrue(events.isHolding)
 
         gate.continuation.finish()
         await fulfillment(of: [called], timeout: 10)
         XCTAssertFalse(events.isHolding)
+        XCTAssertEqual(calls.value, 1, "the handler was called more than once")
     }
 
     /// Events delivered while no handler is kept, as when the app ran all
@@ -620,13 +627,20 @@ final class FeedBackgroundTransfersTests: XCTestCase {
     func testTheLimitBeginsOnlyOnceTheEventsAreDelivered() async {
         let limits = Box<[Duration]>([])
         let limitBegan = expectation(description: "the limit begins")
+        let called = expectation(description: "the handler is called at the limit")
+        // A second limit or call is counted, not left to abort the test host.
+        limitBegan.assertForOverFulfill = false
+        called.assertForOverFulfill = false
         let events = FeedBackgroundEvents(limit: .seconds(20), wait: { limit in
             limits.value.append(limit)
             limitBegan.fulfill()
         })
         events.isBusy = { true }
-        let called = expectation(description: "the handler is called at the limit")
-        events.hold { called.fulfill() }
+        let calls = Box(0)
+        events.hold {
+            calls.value += 1
+            called.fulfill()
+        }
         // Whatever `hold` set going on the main actor runs before this.
         await mainActorRan()
         XCTAssertEqual(limits.value, [], "a limit began before the events were delivered")
@@ -636,6 +650,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         await fulfillment(of: [limitBegan, called], timeout: 10, enforceOrder: true)
         XCTAssertEqual(limits.value, [.seconds(20)])
         XCTAssertFalse(events.isHolding)
+        XCTAssertEqual(calls.value, 1, "the handler was called more than once")
     }
 
     /// A handler still kept when the system gives another, its events
@@ -645,6 +660,10 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         let first = AsyncStream<Void>.makeStream()
         let firstLimitBegan = expectation(description: "the first limit begins")
         let firstLimitEnded = expectation(description: "the first limit ends")
+        // A limit begun for the second handler too, which would be a fault, fails the asserts below rather than aborting
+        // the test host.
+        firstLimitBegan.assertForOverFulfill = false
+        firstLimitEnded.assertForOverFulfill = false
         let events = FeedBackgroundEvents(wait: { _ in
             firstLimitBegan.fulfill()
             for await _ in first.stream {}
@@ -1023,11 +1042,13 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         let tickets = try ["1", "2", "3"].map { try ticket($0) }
 
         world.transfers.keep(tickets)
-        XCTAssertEqual(world.session.made.count, 2, "more transfers were started at once than the limit")
-        XCTAssertEqual(world.session.made.map { FeedTransferName(taskDescription: $0.transferDescription) }, [tickets[0].name, tickets[1].name])
+        let made = world.session.made
+        guard made.count == 2, let second = made.last, tickets.count == 3 else {
+            return XCTFail("more or fewer transfers were started at once than the limit: \(made.count)")
+        }
+        XCTAssertEqual(made.map { FeedTransferName(taskDescription: $0.transferDescription) }, [tickets[0].name, tickets[1].name])
 
         // The second file arrives first, while the manager awaits the first.
-        let second = world.session.made[1]
         let arrived = try arrive("2", task: second.transferIdentifier, in: world)
         world.transfers.taskEnded(FeedTransferEnd(taskIdentifier: second.transferIdentifier, name: tickets[1].name, result: .arrived(arrived)))
         XCTAssertEqual(world.transfers.arrivedKeys, [tickets[1].key])
@@ -1046,13 +1067,16 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         let world = try await makeWorld()
         let tickets = try ["1", "2"].map { try ticket($0) }
         world.transfers.keep(tickets)
-        let second = world.session.made[1]
+        let made = world.session.made
+        guard made.count == 2, let first = made.first, let second = made.last, let secondTicket = tickets.last else {
+            return XCTFail("keeping two tickets started \(made.count) transfers")
+        }
         let arrived = try arrive("2", task: second.transferIdentifier, in: world)
-        world.transfers.taskEnded(FeedTransferEnd(taskIdentifier: second.transferIdentifier, name: tickets[1].name, result: .arrived(arrived)))
+        world.transfers.taskEnded(FeedTransferEnd(taskIdentifier: second.transferIdentifier, name: secondTicket.name, result: .arrived(arrived)))
 
         world.transfers.keep([])
 
-        XCTAssertTrue(world.session.made[0].isCancelled)
+        XCTAssertTrue(first.isCancelled)
         XCTAssertEqual(world.transfers.runningKeys, [])
         XCTAssertEqual(world.transfers.arrivedKeys, [])
         XCTAssertEqual(FeedTransferArrivals.parked(in: world.arrivedFolder), [])
@@ -1137,7 +1161,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         let world = try await makeWorld()
         let ticket = try ticket("1")
         world.transfers.keep([ticket])
-        let task = world.session.made[0]
+        let task = try XCTUnwrap(world.session.made.first, "keeping a ticket started no transfer")
 
         world.transfers.taskEnded(FeedTransferEnd(
             taskIdentifier: task.transferIdentifier,

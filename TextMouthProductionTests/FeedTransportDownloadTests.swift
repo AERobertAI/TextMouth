@@ -291,21 +291,22 @@ final class FeedTransportDownloadTests: XCTestCase {
         let transport = FakeTransport()
         let center = await makeEngine(world, transport: transport)
         let feed = try await subscribe(center, in: world, episodes: 2, transport: transport)
-        let files = ["guid:ep-1", "guid:ep-2"].map { center.downloads.resumeDataFile(for: $0, of: feed.id) }
+        let first = center.downloads.resumeDataFile(for: "guid:ep-1", of: feed.id)
+        let second = center.downloads.resumeDataFile(for: "guid:ep-2", of: feed.id)
         try FileManager.default.createDirectory(at: world.resumeFolder, withIntermediateDirectories: true)
-        for file in files {
+        for file in [first, second] {
             try Data("where it stopped".utf8).write(to: file)
         }
 
         XCTAssertEqual(center.cancelDownload("guid:ep-1", of: feed.id), .stopped)
-        XCTAssertEqual(transport.released.map(\.file), [files[0]])
+        XCTAssertEqual(transport.released.map(\.file), [first])
         XCTAssertEqual(transport.released.map(\.wasThere), [true], "the transport was told once the resume data was gone")
-        XCTAssertFalse(FileManager.default.fileExists(atPath: files[0].path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: first.path))
 
         center.cancelEveryDownload()
-        XCTAssertEqual(transport.released.map(\.file), files)
+        XCTAssertEqual(transport.released.map(\.file), [first, second])
         XCTAssertEqual(transport.released.map(\.wasThere), [true, true])
-        XCTAssertFalse(FileManager.default.fileExists(atPath: files[1].path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: second.path))
     }
 
     // MARK: - The List of Downloads Asked For

@@ -203,10 +203,12 @@ final class PhoneFeedRefreshTests: XCTestCase {
         let task = FakeTask()
         let gate = Gate()
         let cut = expectation(description: "the refresh is cut short")
+        // A second cut is a fault the ends below show; it must not abort the test host.
+        cut.assertForOverFulfill = false
         let work = PhoneFeedRefresh.run(
             task,
             reschedule: {},
-            refresh: { await gate.wait() },
+            refresh: { await gate.wait() }, // lint-ok: the test opens the gate before it awaits the refresh's end
             cutShort: {
                 cut.fulfill()
                 // Cut short, the engine's refresh returns.
@@ -218,6 +220,8 @@ final class PhoneFeedRefreshTests: XCTestCase {
         task.expire()
         XCTAssertEqual(task.ends, [false], "the end was not told on the system's own thread, at once")
         await fulfillment(of: [cut], timeout: 5)
+        // Opened here too, so a refresh the expiry never cut short still ends and the test can't hang.
+        gate.open()
         await work.value
         XCTAssertEqual(task.ends, [false], "the refresh's own end was told after the expiry's")
     }
