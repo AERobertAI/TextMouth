@@ -540,7 +540,9 @@ final class PhoneReaderModel {
     /// (`ReaderViewModel.infoSubject(_:now:)`), gathered at the press, and
     /// they are said as a Library row's are (`PhoneSpeakInfo`): once, behind
     /// VoiceOver's own speech, or with the app's voice while VoiceOver is
-    /// off. The book keeps playing, as on the Mac, and nothing moves.
+    /// off, when a playing book is paused for the summary and plays on as it
+    /// ends, as Where Am I? does. With VoiceOver on the book keeps playing, as
+    /// on the Mac, and nothing moves.
     ///
     /// - Returns: The words said, or nil when nothing was (no book is open,
     ///   or the press stopped the app's voice).

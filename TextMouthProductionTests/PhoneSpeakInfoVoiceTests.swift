@@ -118,6 +118,66 @@ final class PhoneSpeakInfoVoiceTests: XCTestCase {
         XCTAssertEqual(said.words.count, 1)
     }
 
+    /// With VoiceOver off, a playing book is paused before the app's voice
+    /// speaks, once for a run of summaries, and plays on once the last one
+    /// ends, as Where Am I? and Preview Voice do: the two voices are never
+    /// heard together. A press that only stops the summary resumes it too.
+    func testWithVoiceOverOffAPlayingBookIsPausedAndResumedOnce() throws {
+        let recorder = InfoSynthesizerRecorder()
+        let infoSpeaker = LibraryInfoSpeaker(synthesizer: recorder)
+        let speaker = PhoneSpeakInfo(say: { _ in }, speaker: infoSpeaker)
+        speaker.voiceOverRuns = { false }
+        var events: [String] = []
+        speaker.pauseBook = {
+            events.append("pause")
+            return { events.append("resume") }
+        }
+
+        speaker.press(.brief, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now)
+        XCTAssertEqual(events, ["pause"], "the book is paused as the summary begins")
+        speaker.press(.full, about: UUID(), subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now)
+        XCTAssertEqual(events, ["pause"], "a summary in place of one speaking pauses nothing more, and resumes nothing")
+
+        let last = try XCTUnwrap(recorder.utterances.last)
+        infoSpeaker.synthesizerFinished(ReportedUtterance(utterance: last))
+        XCTAssertEqual(events, ["pause", "resume"], "the book plays on as the last summary ends")
+
+        // A second run, ended by a press that stops it.
+        speaker.press(.brief, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now)
+        speaker.press(.brief, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now)
+        XCTAssertEqual(events, ["pause", "resume", "pause", "resume"])
+    }
+
+    /// With VoiceOver on, no book is paused: the announcement waits behind
+    /// VoiceOver's speech and the book plays on.
+    func testWithVoiceOverOnTheBookIsNotPaused() {
+        let (speaker, _, _) = makeSpeaker(voiceOverRuns: true)
+        var pauses = 0
+        speaker.pauseBook = {
+            pauses += 1
+            return nil
+        }
+
+        speaker.press(.brief, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now)
+
+        XCTAssertEqual(pauses, 0)
+    }
+
+    /// A refused audio session pauses no book: nothing is spoken.
+    func testARefusedAudioSessionPausesNoBook() {
+        let (speaker, _, _) = makeSpeaker(voiceOverRuns: false)
+        var pauses = 0
+        speaker.pauseBook = {
+            pauses += 1
+            return nil
+        }
+        speaker.audioMayStart = { false }
+
+        speaker.press(.brief, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now)
+
+        XCTAssertEqual(pauses, 0)
+    }
+
     // MARK: - Helpers
 
     /// What a speaker under test said through its announcement.

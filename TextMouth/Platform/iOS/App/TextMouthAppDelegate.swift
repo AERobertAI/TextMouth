@@ -78,7 +78,8 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     ///   over, so a file sent at a cold launch is copied under its scope
     ///   rather than imported directly;
     /// - Speak Info's speaker (FR86), with whether VoiceOver runs, which
-    ///   decides how a summary is said, and the audio session's answer;
+    ///   decides how a summary is said, the audio session's answer, and what
+    ///   pauses a playing book while the app's voice speaks;
     /// - the sync's moments (FR43): each activation, and the move to the background;
     /// - the reader's model (Slice 4), so the AirPods' and the lock screen's
     ///   skips take the phone's one move path before the reader's screen has
@@ -95,6 +96,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         PhoneBackgroundWork.install(on: model)
         PhoneSpeakInfo.shared.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
         PhoneSpeakInfo.shared.audioMayStart = { PhoneAudioSession.shared.audioMayStart() }
+        PhoneSpeakInfo.shared.pauseBook = { [session = model.session] in session.pauseBookForPreview() }
         PhoneImportCopier.shared.install()
         // A launch with no screen (a remote Play) has no foreground yet: its first opening is a moment of its own.
         PhoneSyncLifeCycle.install(on: model.lifeCycle, launchedInBackground: UIApplication.shared.applicationState == .background)

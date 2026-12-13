@@ -52,6 +52,15 @@ final class PhoneSpeakInfo {
     /// answers (`PhoneAudioSession.audioMayStart()`).
     var audioMayStart: @MainActor () -> Bool = { true }
 
+    /// Pauses the book that plays, if one does, and returns what resumes it
+    /// (nil when nothing played): `PhoneSession.pauseBookForPreview`, as
+    /// Preview Voice and Where Am I? pause it, so the app's voice never
+    /// talks over a book. Nothing plays in a process that sets none.
+    var pauseBook: PhoneSettingsVoicePreview.PauseBook = { nil }
+
+    /// What resumes the book the summary being spoken paused, once it ends.
+    private var resumeBook: (@MainActor () -> Void)?
+
     /// Says a summary behind VoiceOver's own speech.
     private let say: @MainActor (String) -> Void
     /// Speaks a summary with the app's own voice, while VoiceOver is off.
@@ -66,6 +75,21 @@ final class PhoneSpeakInfo {
     ) {
         self.say = say
         self.speaker = speaker
+        speaker.onEnded = { [weak self] in self?.summaryEnded() }
+    }
+
+    /// Stops the summary the app's own voice is speaking, if one is, which
+    /// resumes the book it paused.
+    func stopSpeaking() {
+        speaker.stop()
+    }
+
+    /// The summary the app's voice spoke has ended, stopped or finished:
+    /// the book it paused plays on, once.
+    private func summaryEnded() {
+        let resume = resumeBook
+        resumeBook = nil
+        resume?()
     }
 
     // MARK: - A Press
@@ -104,6 +128,12 @@ final class PhoneSpeakInfo {
         // A press that stops a summary needs no audio; one that would speak
         // asks for the session first, as a reader's Play does.
         guard speaker.isSpeaking || audioMayStart() else { return nil }
+        // The book is paused by the first summary of a run only, as Preview
+        // Voice does: one that takes the place of another speaks on, and
+        // the book resumes when the last summary ends.
+        if !speaker.isSpeaking {
+            resumeBook = pauseBook()
+        }
         return speaker.press(detail, about: subjectID, voice: voice, wordsPerMinute: wordsPerMinute, now: now) { _ in subject }
     }
 
