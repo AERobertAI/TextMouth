@@ -174,23 +174,32 @@ final class PhoneSpeakInfoTests: XCTestCase {
         )
     }
 
-    /// A row with nothing left to describe has no facts, so a press says
-    /// nothing: a sentence's row, and the rows of a book, a folder, and a
-    /// feed that have gone since the row was drawn.
-    func testARowWithNothingToDescribeSaysNothing() {
+    /// A sentence's row describes nothing, so a press says nothing: it is
+    /// pressed, not only asked for its facts, and nothing is announced.
+    func testASentencesRowSaysNothing() {
         let model = PhoneLibraryFixture.model(books: [])
-        let gone: [PhoneRowID] = [.note(.emptyLibrary), .book(UUID()), .folder(UUID()), .feed(UUID())]
+        let row = PhoneRowValue.note(.emptyLibrary)
+
+        let said = PhoneSpeakInfo().press(.brief, onRow: row, in: model, settings: SettingsViewModel(initializeServices: false), now: Self.now)
+
+        XCTAssertNil(said)
+        XCTAssertEqual(announced, [])
+    }
+
+    /// The row of a book, a folder, or a feed that has gone since the row
+    /// was drawn says its own words, as the Mac's feed row falls back on the
+    /// row's own facts, rather than leave a VoiceOver user with silence.
+    func testARowWhoseRecordHasGoneSaysItsOwnWords() {
+        let model = PhoneLibraryFixture.model(books: [])
+        let gone: [PhoneRowID] = [.book(UUID()), .folder(UUID()), .feed(UUID())]
 
         for id in gone {
-            let row = PhoneRowValue(id: id, label: "Gone", title: "Gone", detail: nil, commands: [])
-            XCTAssertNil(
-                PhoneSpeakInfo.subject(
-                    of: row, detail: .brief, in: model, wordsPerMinute: Self.wordsPerMinute, defaultAudioSpeed: AudioSpeed.normal, now: Self.now
-                )?.id,
-                "\(id)"
-            )
+            let row = PhoneRowValue(id: id, label: "Emma, By Jane Austen, 42 percent", title: "Emma", detail: nil, commands: [])
+            let said = PhoneSpeakInfo().press(.brief, onRow: row, in: model, settings: SettingsViewModel(initializeServices: false), now: Self.now)
+
+            XCTAssertEqual(said, "Emma, By Jane Austen, 42 percent.", "\(id)")
         }
-        XCTAssertEqual(announced, [])
+        XCTAssertEqual(announced.map(\.message), Array(repeating: "Emma, By Jane Austen, 42 percent.", count: 3))
     }
 
     /// The iPhone leaves out the two notes of a book's full summary that

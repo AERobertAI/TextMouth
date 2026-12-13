@@ -114,8 +114,8 @@ final class PhoneSpeakInfoVoiceTests: XCTestCase {
         XCTAssertEqual(recorder.utterances.count, 0)
 
         let gone = PhoneRowValue(id: .book(UUID()), label: "Gone", title: "Gone", detail: nil, commands: [])
-        XCTAssertNil(speaker.press(.brief, onRow: gone, in: model, settings: settings, now: Self.now), "a row whose book has gone says nothing")
-        XCTAssertEqual(said.words.count, 1)
+        XCTAssertEqual(speaker.press(.brief, onRow: gone, in: model, settings: settings, now: Self.now), "Gone.", "a row whose book has gone says its own words")
+        XCTAssertEqual(said.words, [LibraryInfoWording.brief(mac), "Gone."])
     }
 
     /// With VoiceOver off, a playing book is paused before the app's voice

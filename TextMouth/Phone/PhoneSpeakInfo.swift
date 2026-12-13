@@ -149,9 +149,10 @@ final class PhoneSpeakInfo {
     /// `row`, whose facts are gathered now from `library`, as the Mac
     /// gathers its selected row's, at `settings`' speeds and in its voice.
     /// A row whose book, folder, or feed has gone since it was drawn says
-    /// nothing.
+    /// its own words (its VoiceOver label), never nothing.
     ///
-    /// - Returns: The words said, or nil when nothing was.
+    /// - Returns: The words said, or nil when nothing was (a sentence's row,
+    ///   or a press that stopped the summary speaking).
     @discardableResult
     func press(
         _ detail: SummaryDetail,
@@ -195,9 +196,9 @@ final class PhoneSpeakInfo {
     /// the identity its summary is tied to: the Mac's own facts for a book,
     /// a folder (a feed's folder is its feed's), and a feed, and for a
     /// feed's item what its row says and does, as the Mac's item row gives
-    /// them (`FeedItemInfoFacts.init(_:feedTitle:)`). Nil for a row that
-    /// describes nothing (a sentence), or whose book, folder, or feed has
-    /// gone.
+    /// them (`FeedItemInfoFacts.init(_:feedTitle:)`). A row whose book,
+    /// folder, or feed has gone since it was drawn has its own label as its
+    /// facts. Nil for a row that describes nothing (a sentence).
     ///
     /// - Parameters:
     ///   - detail: The summary the facts are for: only the full one says a
@@ -228,14 +229,20 @@ final class PhoneSpeakInfo {
             )
             return (id: infoRow.id, subject: subject)
         }
+        /// What a row whose record has gone since it was drawn says: the
+        /// row's own words, as the Mac says a feed's row's own facts then
+        /// (`FeedInfoFacts.init(_:)`), never silence.
+        func ownWords(_ id: UUID) -> (id: UUID, subject: LibraryInfoSubject) {
+            (id: id, subject: .feedItem(FeedItemInfoFacts(rowLabel: row.label, opening: "", feedTitle: nil)))
+        }
         switch row.id {
         case .book(let bookID):
-            return library.bookByID(bookID).map { macFacts(of: .book($0)) }
+            return library.bookByID(bookID).map { macFacts(of: .book($0)) } ?? ownWords(bookID)
         case .folder(let folderID):
-            return library.library.folders.first(where: { $0.id == folderID }).map { macFacts(of: .folder($0)) }
+            return library.library.folders.first(where: { $0.id == folderID }).map { macFacts(of: .folder($0)) } ?? ownWords(folderID)
         case .feed(let feedID):
             return FeedInfoFacts.of(feedID: feedID, center: feedFolders.center, now: now)
-                .map { (id: feedID, subject: LibraryInfoSubject.feed($0)) }
+                .map { (id: feedID, subject: LibraryInfoSubject.feed($0)) } ?? ownWords(feedID)
         case .feedItem(let feedID, let itemID):
             let facts = FeedItemInfoFacts(
                 rowLabel: row.label,
