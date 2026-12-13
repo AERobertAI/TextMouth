@@ -44,9 +44,14 @@ struct PhoneNewFromTextSheet: View {
         NavigationStack {
             Form {
                 Section {
-                    field(TextInputWording.titleCaption, named: MetadataEditorWording.titleField, text: $model.title)
-                        .accessibilityFocused($isTitleFocused)
-                    field(TextInputWording.authorCaption, named: MetadataEditorWording.authorField, text: $model.author)
+                    captioned(TextInputWording.titleCaption) {
+                        // On the field itself, not the caption's stack around it, which is no element of VoiceOver's.
+                        field(named: MetadataEditorWording.titleField, text: $model.title)
+                            .accessibilityFocused($isTitleFocused)
+                    }
+                    captioned(TextInputWording.authorCaption) {
+                        field(named: MetadataEditorWording.authorField, text: $model.author)
+                    }
                 }
                 Section {
                     PhoneActionButton(title: TextInputWording.pasteFromClipboard) {
@@ -86,15 +91,20 @@ struct PhoneNewFromTextSheet: View {
         }
     }
 
-    /// One of the two one-line fields: the Mac's caption over it, which
-    /// VoiceOver skips, and the field, which VoiceOver calls `name`.
-    private func field(_ caption: String, named name: String, text: Binding<String>) -> some View {
+    /// A one-line field under the Mac's caption for it, which VoiceOver
+    /// skips: the field has its own label.
+    private func captioned(_ caption: String, @ViewBuilder field: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             PhoneReadableCaption(caption)
                 .accessibilityHidden(true)
-            TextField(name, text: text)
-                .accessibilityLabel(name)
+            field()
         }
+    }
+
+    /// One of the two one-line fields, which VoiceOver calls `name`.
+    private func field(named name: String, text: Binding<String>) -> some View {
+        TextField(name, text: text)
+            .accessibilityLabel(name)
     }
 }
 
@@ -105,7 +115,13 @@ struct PhoneNewFromTextPresentation: ViewModifier {
     /// The library the new book goes in.
     let library: LibraryViewModel
     /// What is presented.
-    @ObservedObject private var hub = PhoneNewFromTextHub.shared
+    @ObservedObject private var hub: PhoneNewFromTextHub
+
+    /// The presentation of the app's hub, whose books go in `library`.
+    init(library: LibraryViewModel) {
+        self.library = library
+        hub = PhoneNewFromTextHub.shared
+    }
 
     func body(content: Content) -> some View {
         content.sheet(item: $hub.model, onDismiss: { hub.screenClosed(in: library) }) { shown in
