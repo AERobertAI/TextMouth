@@ -270,6 +270,28 @@ final class PhoneFileEditorModelTests: XCTestCase {
         XCTAssertTrue(again)
     }
 
+    /// The hub's own words (why nothing opened, why a save was refused)
+    /// are said as the iPhone says its words: after a moment and behind
+    /// VoiceOver's own speech, never at once over it.
+    func testTheHubsOwnWordsWaitBehindVoiceOversSpeech() {
+        let previous = PhoneAnnouncer.schedule
+        var delays: [TimeInterval] = []
+        PhoneAnnouncer.schedule = { delay, work in
+            delays.append(delay)
+            work()
+        }
+        defer { PhoneAnnouncer.schedule = previous }
+        let hub = PhoneFileEditorHub()
+
+        let recorder = recordingAnnouncements {
+            hub.announce("Text not updated: it holds no chapter.")
+        }
+
+        XCTAssertEqual(delays, [PhoneAnnouncer.delay])
+        XCTAssertEqual(recorder.announcements.map(\.message), ["Text not updated: it holds no chapter."])
+        XCTAssertEqual(recorder.announcements.map(\.priority), [.low])
+    }
+
     // MARK: - The Size Limit
 
     /// A text at the limit opens; one byte more is refused with both sizes,

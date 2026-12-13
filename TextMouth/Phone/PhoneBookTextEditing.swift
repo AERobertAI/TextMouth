@@ -72,7 +72,7 @@ final class PhoneBookTextEditing {
     /// unless a test passes its own.
     init(
         preferences: UserDefaults = TextMouthRuntime.current.preferences,
-        announce: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0, priority: .low) }
+        announce: @escaping @MainActor (String) -> Void = { PhoneAnnouncer.say($0) }
     ) {
         self.preferences = preferences
         self.announce = announce

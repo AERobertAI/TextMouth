@@ -376,8 +376,13 @@ final class PhoneFileEditorHub: ObservableObject {
     /// a book speaks, and an edit taken would start its speech again. Set
     /// by the app at launch.
     var pausePlayingBook: @MainActor () -> Void = {}
-    /// Says a sentence now.
-    var announce: @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0) }
+    /// Says a sentence, why nothing opened or why a save was refused, as
+    /// the iPhone says its own words (`PhoneAnnouncer.say`): a moment later
+    /// and behind VoiceOver's own speech. Each follows a press (a menu's
+    /// item, Save), after which VoiceOver speaks of what the press changed;
+    /// words said at once, at the default priority, would cut that off or be
+    /// cut off by it, and a reason that is heard in part is not said once.
+    var announce: @MainActor (String) -> Void = { PhoneAnnouncer.say($0) }
     /// Says a sentence once the editor's screen has gone.
     var announceAfterClosing: @MainActor (String) -> Void = { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) }
 
