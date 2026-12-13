@@ -131,7 +131,7 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
     private var earlyEnds: [FeedTransferEnd] = []
     /// How many waits there have been, which numbers each (`Waiter.id`).
     private var waitCount = 0
-    /// Hears Download on cellular change, once `watchCellularChoice(in:)`
+    /// Hears Download on cellular change, once `watchCellularChoice(_:in:)`
     /// has begun watching it.
     private var cellularWatch: PreferenceObserver?
 
@@ -538,11 +538,13 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
 
     // MARK: Download on Cellular
 
-    /// Begins watching Download on cellular in `preferences`, the store the
-    /// environment's `allowsCellular` reads, so that a change of the switch
-    /// reaches the transfers under way as it is made.
-    func watchCellularChoice(in preferences: UserDefaults) {
-        cellularWatch = PreferenceObserver(keys: [PhoneDefaults.downloadsFeedsOnCellularKey], in: preferences) { [weak self] _ in
+    /// Begins watching Download on cellular, kept under `key` in
+    /// `preferences`, the store the environment's `allowsCellular` reads, so
+    /// that a change of the switch reaches the transfers under way as it is
+    /// made. The caller names the key: it is the iPhone's own preference,
+    /// which a file outside the iPhone's folders names only in an iOS branch.
+    func watchCellularChoice(_ key: String, in preferences: UserDefaults) {
+        cellularWatch = PreferenceObserver(keys: [key], in: preferences) { [weak self] _ in
             self?.cellularChoiceChanged()
         }
     }

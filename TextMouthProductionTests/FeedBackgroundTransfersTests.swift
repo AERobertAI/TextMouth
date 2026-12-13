@@ -1017,7 +1017,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         let preferences = makeSandboxedPreferences("FeedBackgroundTransfersCellular")
         PhoneDefaults.setDownloadsFeedsOnCellular(true, in: preferences)
         let world = try await makeWorld(allowsCellular: { PhoneDefaults.downloadsFeedsOnCellular(in: preferences) })
-        world.transfers.watchCellularChoice(in: preferences)
+        world.transfers.watchCellularChoice(PhoneDefaults.downloadsFeedsOnCellularKey, in: preferences)
         let ticket = try ticket("1")
         world.transfers.keep([ticket])
         let first = try XCTUnwrap(world.session.made.first)

@@ -420,7 +420,7 @@ struct PhoneSettingsView: View {
     }
 
     /// Download on cellular (FR53, phase F3), as kept in `PhoneDefaults`: read as each episode's download begins, and
-    /// followed by the downloads under way (`FeedBackgroundTransfers.watchCellularChoice(in:)`).
+    /// followed by the downloads under way (`FeedBackgroundTransfers.watchCellularChoice(_:in:)`).
     private var downloadsFeedsOnCellular: Binding<Bool> {
         phonePreference(
             get: { PhoneDefaults.downloadsFeedsOnCellular(in: $0) },

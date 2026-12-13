@@ -54,10 +54,11 @@ extension FeedEpisodeTransportChoice {
 extension FeedBackgroundTransfers {
     /// The app's transport of episodes: the iPhone's, through the system's
     /// one background session, or nil where the app's network downloads them
-    /// in its own session (`FeedEpisodeTransportChoice.app`). The session
-    /// itself is made as the feed engine starts
+    /// in its own session (`FeedEpisodeTransportChoice.app`), as on the Mac.
+    /// The session itself is made as the feed engine starts
     /// (`FeedDownloadManager.adoptTransfers()`), not here.
     static let app: FeedBackgroundTransfers? = {
+        #if os(iOS)
         guard FeedEpisodeTransportChoice.app == .backgroundSession else { return nil }
         let network = FeedNetwork.app
         let arrivedFolder = MachineLocalPaths.feedArrivals
@@ -73,7 +74,13 @@ extension FeedBackgroundTransfers {
                 FeedBackgroundSession(arrivedFolder: arrivedFolder, hostWaits: network.hostWaits, events: events)
             }
         ))
-        transfers.watchCellularChoice(in: preferences)
+        transfers.watchCellularChoice(PhoneDefaults.downloadsFeedsOnCellularKey, in: preferences)
         return transfers
+        #else
+        // A Mac's episodes download in its network's own session: the switch
+        // above is the iPhone's, and the iPhone's types are named only in an
+        // iOS branch outside the iPhone's folders.
+        return nil
+        #endif
     }()
 }
