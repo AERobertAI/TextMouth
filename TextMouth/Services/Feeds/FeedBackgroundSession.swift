@@ -328,7 +328,12 @@ final class FeedBackgroundSession: FeedTransferSession {
 /// Every stored property is a constant: what a finished task's file came to
 /// is kept behind an unfair lock between the two calls the session makes for
 /// it, both on its own queue.
-private final class FeedBackgroundSessionDelegate: NSObject, URLSessionDownloadDelegate {
+///
+/// Each method the session calls hands what it reads of its task, plain
+/// values, to a method of the delegate's own (`wrote`, `received`,
+/// `completed`, `eventsDelivered`), which a test calls without a session or
+/// a transfer.
+final class FeedBackgroundSessionDelegate: NSObject, URLSessionDownloadDelegate {
     /// Where finished files are kept.
     private let arrivedFolder: URL
     /// Notes a 429's Retry-After for the requests that follow (FU19).
@@ -337,7 +342,7 @@ private final class FeedBackgroundSessionDelegate: NSObject, URLSessionDownloadD
     private let events: FeedTransferEvents
     /// What each finished task's file came to, by the task's identifier,
     /// until the task's end is told.
-    private let received = OSAllocatedUnfairLock<[Int: Result<FeedArrivedFile, FeedFetchError>]>(initialState: [:])
+    private let outcomes = OSAllocatedUnfairLock<[Int: Result<FeedArrivedFile, FeedFetchError>]>(initialState: [:])
 
     /// A delegate keeping files in `arrivedFolder` and telling `events`.
     init(arrivedFolder: URL, hostWaits: FeedHostWaits, events: FeedTransferEvents) {
@@ -346,7 +351,9 @@ private final class FeedBackgroundSessionDelegate: NSObject, URLSessionDownloadD
         self.events = events
     }
 
-    /// Passes the bytes written so far on.
+    // MARK: What the Session Calls
+
+    /// Passes the bytes written so far on (`wrote`).
     func urlSession(
         _ session: URLSession,
         downloadTask: URLSessionDownloadTask,
@@ -354,39 +361,81 @@ private final class FeedBackgroundSessionDelegate: NSObject, URLSessionDownloadD
         totalBytesWritten: Int64,
         totalBytesExpectedToWrite: Int64
     ) {
-        let identifier = downloadTask.taskIdentifier
-        onMain { $0.progressed(identifier, totalBytesWritten, totalBytesExpectedToWrite) }
+        wrote(totalBytesWritten, of: totalBytesExpectedToWrite, taskIdentifier: downloadTask.taskIdentifier)
     }
 
-    /// Moves the finished file into the folder of arrived downloads, which
-    /// must happen before this returns, unless it is no file of its item's
-    /// (`FeedTransferArrivals.refusal(of:)`). The file of a task that
-    /// carries no name of this app's is left for the system to delete.
+    /// Keeps the finished file at `location` (`received`), before this
+    /// returns, after which the system deletes it.
     func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask, didFinishDownloadingTo location: URL) {
-        guard let name = FeedTransferName(taskDescription: downloadTask.taskDescription) else { return }
-        let response = downloadTask.response as? HTTPURLResponse
+        received(
+            location,
+            taskIdentifier: downloadTask.taskIdentifier,
+            taskDescription: downloadTask.taskDescription,
+            response: downloadTask.response as? HTTPURLResponse,
+            originalURL: downloadTask.originalRequest?.url
+        )
+    }
+
+    /// Tells how the task ended (`completed`).
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        completed(
+            taskIdentifier: task.taskIdentifier,
+            taskDescription: task.taskDescription,
+            originalURL: task.originalRequest?.url,
+            error: error
+        )
+    }
+
+    /// Passes on that every event the system woke the app for was delivered
+    /// (`eventsDelivered`).
+    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+        eventsDelivered()
+    }
+
+    // MARK: What the Delegate Does
+
+    /// Passes on that the task `taskIdentifier` has written `written` bytes
+    /// of the `expected` (-1 when unknown).
+    func wrote(_ written: Int64, of expected: Int64, taskIdentifier: Int) {
+        onMain { $0.progressed(taskIdentifier, written, expected) }
+    }
+
+    /// Moves the finished file at `location` into the folder of arrived
+    /// downloads, which must happen before the session's call returns,
+    /// unless it is no file of its item's (`FeedTransferArrivals.refusal(of:)`),
+    /// and keeps what it came to for the task's end. The file of a task that
+    /// carries no name of this app's (`taskDescription`) is left for the
+    /// system to delete.
+    func received(
+        _ location: URL,
+        taskIdentifier: Int,
+        taskDescription: String?,
+        response: HTTPURLResponse?,
+        originalURL: URL?
+    ) {
+        guard let name = FeedTransferName(taskDescription: taskDescription) else { return }
         let answer = FeedTransferAnswer(
             status: response?.statusCode ?? 0,
             mimeType: response?.mimeType,
-            originalURL: downloadTask.originalRequest?.url,
+            originalURL: originalURL,
             finalURL: response?.url,
             retryAfter: response.flatMap { hostWaits.note($0) }
         )
         let outcome = FeedTransferArrivals.receive(
             location,
             name: name,
-            taskIdentifier: downloadTask.taskIdentifier,
+            taskIdentifier: taskIdentifier,
             answer: answer,
             into: arrivedFolder
         )
-        received.withLock { $0[downloadTask.taskIdentifier] = outcome }
+        outcomes.withLock { $0[taskIdentifier] = outcome }
     }
 
-    /// Tells how the task ended: with its file, or why it failed and what a
-    /// later transfer can go on from.
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        let outcome = received.withLock { $0.removeValue(forKey: task.taskIdentifier) }
-        let host = task.originalRequest?.url.map(FeedHost.of) ?? FeedHost.serverName
+    /// Tells how the task `taskIdentifier` ended: with its file, or why it
+    /// failed and what a later transfer can go on from.
+    func completed(taskIdentifier: Int, taskDescription: String?, originalURL: URL?, error: Error?) {
+        let outcome = outcomes.withLock { $0.removeValue(forKey: taskIdentifier) }
+        let host = originalURL.map(FeedHost.of) ?? FeedHost.serverName
         let result: FeedTransferResult
         if let error {
             let details = (error as NSError).userInfo
@@ -417,15 +466,15 @@ private final class FeedBackgroundSessionDelegate: NSObject, URLSessionDownloadD
             FeedTransferArrivals.discard(arrived)
         }
         let end = FeedTransferEnd(
-            taskIdentifier: task.taskIdentifier,
-            name: FeedTransferName(taskDescription: task.taskDescription),
+            taskIdentifier: taskIdentifier,
+            name: FeedTransferName(taskDescription: taskDescription),
             result: result
         )
         onMain { $0.ended(end) }
     }
 
     /// Passes on that every event the system woke the app for was delivered.
-    func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
+    func eventsDelivered() {
         onMain { $0.finishedEvents() }
     }
 

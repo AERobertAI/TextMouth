@@ -217,8 +217,9 @@ final class FeedBackgroundTransfers: FeedEpisodeTransport {
     }
 
     /// Returns once the earlier run's transfers have been found again,
-    /// beginning without the manager's word when it never gave it.
-    private func ready() async {
+    /// beginning without the manager's word when it never gave it. A test
+    /// awaits it rather than a guessed time.
+    func ready() async {
         if session == nil {
             activate(adopting: adopt ?? { _ in })
         }

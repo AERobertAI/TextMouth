@@ -8,8 +8,9 @@ import XCTest
 /// how a task names its item, what becomes of a finished file, the system's
 /// completion handler, and the transport itself over a stand-in session whose
 /// tasks the test ends as the system would. Nothing here makes a URL session,
-/// reaches the network, or waits a guessed time: each wait is for a state the
-/// transport reaches, with a limit.
+/// reaches the network, or waits a guessed time: each wait is for the work it
+/// waits on, the transfers' readiness (`FeedBackgroundTransfers.ready()`),
+/// the main actor's turn (`mainActorRan()`), or an expectation.
 @MainActor
 final class FeedBackgroundTransfersTests: XCTestCase {
 
@@ -200,7 +201,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         )
         if activating {
             transfers.activate { notes.adopted += $0 }
-            await until("the earlier run's transfers are found") { transfers.isReady }
+            await transfers.ready()
         }
         return world
     }
@@ -215,17 +216,24 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         FeedTransferTicket(name: name(item, origin: origin), url: try XCTUnwrap(URL(string: "https://show.example/audio/\(item).mp3")))
     }
 
-    /// Waits, letting the main actor run, until `condition` holds, failing
-    /// the test after ten seconds.
-    private func until(_ what: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async {
-        let deadline = Date().addingTimeInterval(10)
-        while !condition() {
-            guard Date() < deadline else {
-                XCTFail("timed out waiting until \(what)", file: file, line: line)
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(5))
+    /// Returns once the main actor has run everything set going on it before
+    /// now: the main queue, which runs the main actor's work, runs it in the
+    /// order it was given. A download begun on ready transfers
+    /// (`beginDownload`) makes its task and waits for it in its first turn,
+    /// since nothing in it suspends before then; and the session's delegate
+    /// passes what it hears on through the main queue.
+    private func mainActorRan() async {
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
         }
+    }
+
+    /// Lets the main actor run what was set going on it before now
+    /// (`mainActorRan()`), then fails unless `condition`, what that work
+    /// was to bring about, holds. No wait for a guessed time.
+    private func afterMainActorRan(_ what: String, file: StaticString = #filePath, line: UInt = #line, _ condition: () -> Bool) async {
+        await mainActorRan()
+        XCTAssertTrue(condition(), "it is not so that \(what)", file: file, line: line)
     }
 
     /// A file of `text` as the system leaves a finished download, in a
@@ -423,6 +431,120 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path).count, 2, "the file and its note")
     }
 
+    // MARK: - The Session's Delegate
+
+    /// What the session's delegate passed on to the main actor, in order.
+    @MainActor
+    private final class DelegateNotes {
+        /// Each thing heard, in words.
+        var log: [String] = []
+        /// The ends heard.
+        var ends: [FeedTransferEnd] = []
+    }
+
+    /// The background session's delegate, keeping files in `folder` and
+    /// telling `notes` what it hears, without a session.
+    private func makeDelegate(_ notes: DelegateNotes, into folder: URL) -> FeedBackgroundSessionDelegate {
+        FeedBackgroundSessionDelegate(
+            arrivedFolder: folder,
+            hostWaits: FeedHostWaits(),
+            events: FeedTransferEvents(
+                progressed: { identifier, written, expected in notes.log.append("progressed \(identifier) \(written)/\(expected)") },
+                ended: { end in
+                    notes.ends.append(end)
+                    notes.log.append("ended \(end.taskIdentifier)")
+                },
+                finishedEvents: { notes.log.append("finished") }
+            )
+        )
+    }
+
+    /// The delegate moves a finished file into the folder of arrived
+    /// downloads before its call returns, after which the system deletes
+    /// the file; the task's end, told after, carries the file kept.
+    func testTheDelegateKeepsAFinishedFileBeforeItReturns() async throws {
+        let folder = try makeSandboxDirectory("FeedBackgroundDelegate")
+        let notes = DelegateNotes()
+        let delegate = makeDelegate(notes, into: folder)
+        let location = try systemFile("1")
+        let url = try XCTUnwrap(URL(string: "https://show.example/audio/1.mp3"))
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "audio/mpeg"]))
+
+        delegate.received(location, taskIdentifier: 7, taskDescription: name("1").taskDescription, response: response, originalURL: url)
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: location.path), "the file was left where the system deletes it")
+        let kept = try XCTUnwrap(FeedTransferArrivals.parked(in: folder).first)
+        XCTAssertEqual(kept.name, name("1"))
+        XCTAssertEqual(try String(contentsOf: kept.file, encoding: .utf8), "1")
+        delegate.completed(taskIdentifier: 7, taskDescription: name("1").taskDescription, originalURL: url, error: nil)
+        await mainActorRan()
+        XCTAssertEqual(notes.ends, [FeedTransferEnd(taskIdentifier: 7, name: name("1"), result: .arrived(kept))])
+    }
+
+    /// The delegate tells why a transfer failed, with what a later transfer
+    /// can go on from, and whether the system ended it itself, as it ends
+    /// every transfer when the person closes the app from the app switcher;
+    /// a file that arrived for a task that then failed is no download.
+    func testTheDelegateTellsHowATransferFailed() async throws {
+        let folder = try makeSandboxDirectory("FeedBackgroundDelegateFailure")
+        let notes = DelegateNotes()
+        let delegate = makeDelegate(notes, into: folder)
+        let url = try XCTUnwrap(URL(string: "https://show.example/audio/1.mp3"))
+        let resumeData = Data("what the system kept".utf8)
+        let bySystem = NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled, userInfo: [
+            NSURLSessionDownloadTaskResumeData: resumeData,
+            NSURLErrorBackgroundTaskCancelledReasonKey: NSURLErrorCancelledReasonUserForceQuitApplication,
+        ])
+        let byTheApp = NSError(domain: NSURLErrorDomain, code: NSURLErrorCancelled)
+        let response = try XCTUnwrap(HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: nil))
+        delegate.received(try systemFile("2"), taskIdentifier: 9, taskDescription: name("2").taskDescription, response: response, originalURL: url)
+        XCTAssertEqual(FeedTransferArrivals.parked(in: folder).count, 1)
+
+        delegate.completed(taskIdentifier: 8, taskDescription: name("1").taskDescription, originalURL: url, error: bySystem)
+        delegate.completed(taskIdentifier: 9, taskDescription: name("2").taskDescription, originalURL: url, error: byTheApp)
+        await mainActorRan()
+
+        XCTAssertEqual(notes.ends, [
+            FeedTransferEnd(taskIdentifier: 8, name: name("1"), result: .failed(.cancelled, resumeData: resumeData, endedBySystem: true)),
+            FeedTransferEnd(taskIdentifier: 9, name: name("2"), result: .failed(.cancelled, resumeData: nil, endedBySystem: false)),
+        ])
+        XCTAssertEqual(FeedTransferArrivals.parked(in: folder), [], "the file of a task that failed was kept")
+    }
+
+    /// The file of a task without a name of this app's is left where the
+    /// system put it, for the system to delete.
+    func testTheDelegateLeavesAStrangersFile() throws {
+        let folder = try makeSandboxDirectory("FeedBackgroundDelegateStranger")
+        let delegate = makeDelegate(DelegateNotes(), into: folder)
+        let location = try systemFile()
+
+        delegate.received(location, taskIdentifier: 3, taskDescription: "not this app's", response: nil, originalURL: nil)
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: location.path))
+        XCTAssertEqual(FeedTransferArrivals.parked(in: folder), [])
+    }
+
+    /// What the delegate hears reaches the main actor in the session's
+    /// order: the bytes written, the end, and the word that every event was
+    /// delivered. A task that ended with neither a file nor an error failed,
+    /// and says so.
+    func testTheDelegatePassesOnWhatItHearsInOrder() async throws {
+        let notes = DelegateNotes()
+        let delegate = makeDelegate(notes, into: try makeSandboxDirectory("FeedBackgroundDelegateOrder"))
+
+        delegate.wrote(512, of: 2_048, taskIdentifier: 4)
+        delegate.completed(taskIdentifier: 4, taskDescription: name("1").taskDescription, originalURL: URL(string: "https://show.example/a.mp3"), error: nil)
+        delegate.eventsDelivered()
+        XCTAssertEqual(notes.log, [], "the delegate told the main actor at once, out of the main queue's order")
+        await mainActorRan()
+
+        XCTAssertEqual(notes.log, ["progressed 4 512/2048", "ended 4", "finished"])
+        XCTAssertEqual(
+            notes.ends.first?.result,
+            .failed(.connectionFailed(host: "show.example", reason: FeedFetchError.endedWithoutAFileReason), resumeData: nil, endedBySystem: false)
+        )
+    }
+
     // MARK: - The System's Completion Handler
 
     /// The handler is called once the session said every event was
@@ -505,9 +627,8 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         events.isBusy = { true }
         let called = expectation(description: "the handler is called at the limit")
         events.hold { called.fulfill() }
-        // Whatever `hold` set going on the main actor runs before this test
-        // goes on: the main actor runs its work in the order it was given.
-        await Task.yield()
+        // Whatever `hold` set going on the main actor runs before this.
+        await mainActorRan()
         XCTAssertEqual(limits.value, [], "a limit began before the events were delivered")
         XCTAssertTrue(events.isHolding)
 
@@ -578,7 +699,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         let ticket = try ticket("1")
 
         let download = beginDownload(ticket, in: world)
-        await until("the download waits for its task") { world.transfers.awaitedKeys == [ticket.key] }
+        await afterMainActorRan("the download waits for its task") { world.transfers.awaitedKeys == [ticket.key] }
 
         let task = try XCTUnwrap(world.session.made.first)
         XCTAssertEqual(world.session.made.count, 1)
@@ -609,10 +730,10 @@ final class FeedBackgroundTransfersTests: XCTestCase {
 
         world.notes.allowsCellular = true
         let allowed = beginDownload(try ticket("1"), in: world)
-        await until("the first task is made") { world.session.made.count == 1 }
+        await afterMainActorRan("the first task is made") { world.session.made.count == 1 }
         world.notes.allowsCellular = false
         let held = beginDownload(try ticket("2"), in: world)
-        await until("the second task is made") { world.session.made.count == 2 }
+        await afterMainActorRan("the second task is made") { world.session.made.count == 2 }
 
         XCTAssertEqual(world.session.made.map { $0.request?.allowsCellularAccess }, [true, false])
         await end(allowed, held)
@@ -638,11 +759,11 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         // The listener's own download is started there: the system holds it
         // until a network it may use, by the cellular switch.
         let listeners = beginDownload(try ticket("2"), in: world)
-        await until("the listener's task is made") { world.session.made.count == 1 }
+        await afterMainActorRan("the listener's task is made") { world.session.made.count == 1 }
 
         world.notes.network.path = NetworkPathReport(isSatisfied: true)
         let rulesOwn = beginDownload(rules, in: world)
-        await until("the rule's task is made") { world.session.made.count == 2 }
+        await afterMainActorRan("the rule's task is made") { world.session.made.count == 2 }
         XCTAssertEqual(world.session.made.last?.request?.allowsExpensiveNetworkAccess, false)
         XCTAssertEqual(world.session.made.last?.request?.allowsConstrainedNetworkAccess, false)
         await end(listeners, rulesOwn)
@@ -672,7 +793,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         let resumeData = Data("where it stopped".utf8)
 
         let download = beginDownload(ticket, in: world)
-        await until("the download waits") { world.transfers.awaitedKeys == [ticket.key] }
+        await afterMainActorRan("the download waits") { world.transfers.awaitedKeys == [ticket.key] }
         let task = try XCTUnwrap(world.session.made.first)
         world.transfers.taskEnded(FeedTransferEnd(
             taskIdentifier: task.transferIdentifier,
@@ -689,7 +810,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         }
 
         let again = beginDownload(ticket, in: world, resumingFrom: resumeData)
-        await until("the second task is made") { world.session.made.count == 2 }
+        await afterMainActorRan("the second task is made") { world.session.made.count == 2 }
         XCTAssertEqual(world.session.made.last?.resumeData, resumeData)
         XCTAssertEqual(FeedTransferName(taskDescription: world.session.made.last?.transferDescription), ticket.name)
         await end(again)
@@ -703,7 +824,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         let world = try await makeWorld()
         let ticket = try ticket("1")
         let download = beginDownload(ticket, in: world)
-        await until("the download waits") { world.transfers.awaitedKeys == [ticket.key] }
+        await afterMainActorRan("the download waits") { world.transfers.awaitedKeys == [ticket.key] }
         let task = try XCTUnwrap(world.session.made.first)
 
         download.work.cancel()
@@ -761,7 +882,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         let ahead = try ticket("2")
         let rules = try ticket("3", origin: .window)
         let download = beginDownload(awaited, in: world)
-        await until("the download waits for its task") { world.transfers.awaitedKeys == [awaited.key] }
+        await afterMainActorRan("the download waits for its task") { world.transfers.awaitedKeys == [awaited.key] }
         world.transfers.keep([awaited, ahead, rules])
         let before = world.session.made
         XCTAssertEqual(before.map(\.requestAllowsCellular), [true, true, false], "the rule's download may use cellular data")
@@ -834,7 +955,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         try resumeData.write(to: file)
 
         let download = beginDownload(ticket, in: world, resumingFrom: resumeData)
-        await until("the download waits for its task") { world.transfers.awaitedKeys == [ticket.key] }
+        await afterMainActorRan("the download waits for its task") { world.transfers.awaitedKeys == [ticket.key] }
 
         let made = world.session.made
         XCTAssertEqual(made.count, 2)
@@ -861,7 +982,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
             world.notes.adopted += names
             transfers.keep([ticket])
         }
-        await until("the earlier run's transfers are found") { transfers.isReady }
+        await transfers.ready()
 
         XCTAssertEqual(world.notes.adopted, [ticket.name])
         XCTAssertTrue(before.isCancelled, "a transfer from before the launch may still use cellular data with Download on cellular off")
@@ -884,7 +1005,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         XCTAssertEqual(first.requestAllowsCellular, true)
 
         PhoneDefaults.setDownloadsFeedsOnCellular(false, in: preferences)
-        await until("the transfer starts over") { world.session.made.count == 2 }
+        await afterMainActorRan("the transfer starts over") { world.session.made.count == 2 }
 
         XCTAssertTrue(first.isCancelled)
         XCTAssertEqual(world.session.made.last?.requestAllowsCellular, false)
@@ -1005,7 +1126,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         transfers.releasePartialFile(ofResumeDataAt: file)
         XCTAssertEqual(world.session.made.count, 0, "a task was made from resume data an earlier run's transfer may own")
 
-        await until("the earlier run's transfers are found") { transfers.isReady }
+        await transfers.ready()
         transfers.releasePartialFile(ofResumeDataAt: file)
         XCTAssertEqual(world.session.made.map(\.isCancelled), [true])
     }
@@ -1027,7 +1148,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         XCTAssertEqual(world.session.made.count, 1, "a failed transfer was started again and again")
 
         let managers = beginDownload(ticket, in: world)
-        await until("the manager's own download starts a task") { world.session.made.count == 2 }
+        await afterMainActorRan("the manager's own download starts a task") { world.session.made.count == 2 }
         await end(managers)
     }
 
@@ -1047,7 +1168,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
             world.notes.adopted += names
             transfers.keep([ticket])
         }
-        await until("the earlier run's transfers are found") { transfers.isReady }
+        await transfers.ready()
 
         XCTAssertEqual(world.notes.adopted, [ticket.name])
         XCTAssertTrue(stranger.isCancelled, "a task without a name of this app's was left running")
@@ -1055,7 +1176,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         XCTAssertEqual(transfers.runningKeys, [ticket.key])
 
         let download = beginDownload(ticket, in: world)
-        await until("the download waits for the earlier task") { transfers.awaitedKeys == [ticket.key] }
+        await afterMainActorRan("the download waits for the earlier task") { transfers.awaitedKeys == [ticket.key] }
         XCTAssertEqual(world.session.made.count, 0, "a second task was started for an item whose task was still running")
 
         let arrived = try arrive("1", task: 3, in: world, origin: .window)
@@ -1086,7 +1207,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
             world.notes.adopted += names
             transfers.keep([ticket])
         }
-        await until("the earlier run's transfers are found") { transfers.isReady }
+        await transfers.ready()
 
         XCTAssertEqual(world.notes.adopted, [ticket.name])
         XCTAssertEqual(transfers.arrivedKeys, [ticket.key])
@@ -1129,7 +1250,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         transfers.taskEnded(FeedTransferEnd(taskIdentifier: 5, name: name, result: .arrived(arrived)))
         XCTAssertEqual(world.notes.adopted, [], "the manager was told before the tasks were listed")
 
-        await until("the earlier run's transfers are found") { transfers.isReady }
+        await transfers.ready()
         XCTAssertEqual(world.notes.adopted, [name])
     }
 
@@ -1143,7 +1264,7 @@ final class FeedBackgroundTransfersTests: XCTestCase {
         var calls = 0
         world.transfers.events.hold { calls += 1 }
         let download = beginDownload(ticket, in: world)
-        await until("the download waits") { world.transfers.awaitedKeys == [ticket.key] }
+        await afterMainActorRan("the download waits") { world.transfers.awaitedKeys == [ticket.key] }
         let task = try XCTUnwrap(world.session.made.first)
         let arrived = try arrive("1", task: task.transferIdentifier, in: world)
         world.transfers.taskEnded(FeedTransferEnd(taskIdentifier: task.transferIdentifier, name: ticket.name, result: .arrived(arrived)))
