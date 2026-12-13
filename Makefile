@@ -366,11 +366,11 @@ check-selftest:
 	@python3 -I -B Scripts/layers/check_layers.py --selftest
 	@python3 Scripts/test/difflint.py --selftest
 	@python3 Scripts/test/trap-lint.py --selftest
+	@python3 Scripts/test/ui-loop-lint.py --selftest
 	@python3 Scripts/test/a11y-lint.py --selftest
 	@python3 Scripts/test/test-diff.py --selftest
 	@python3 Scripts/test/test-logs.py --selftest
 	@python3 Scripts/test/ogg-lint.py --selftest
-	@python3 Scripts/test/ui-loop-lint.py --selftest
 	@python3 Scripts/test/make-corpus.py --selftest
 	@python3 -I -B Scripts/vendor/swiftsoup/test_make_vendor.py
 	@python3 -I -B Scripts/vendor/swiftcmark/test_make_vendor.py
