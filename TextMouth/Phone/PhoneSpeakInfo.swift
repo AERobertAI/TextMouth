@@ -58,6 +58,12 @@ final class PhoneSpeakInfo {
     /// talks over a book. Nothing plays in a process that sets none.
     var pauseBook: PhoneSettingsVoicePreview.PauseBook = { nil }
 
+    /// Told when the app's voice has finished with the audio session, after
+    /// any book it paused has resumed: the app lets the session go unless a
+    /// book plays, so another app's music can go on
+    /// (`PhoneAudioSession.deactivateIfIdle()`), as the audio editor does.
+    var audioEnded: @MainActor () -> Void = {}
+
     /// What resumes the book the summary being spoken paused, once it ends.
     private var resumeBook: (@MainActor () -> Void)?
 
@@ -85,11 +91,13 @@ final class PhoneSpeakInfo {
     }
 
     /// The summary the app's voice spoke has ended, stopped or finished:
-    /// the book it paused plays on, once.
+    /// the book it paused plays on, once, and the audio session is let go
+    /// unless that book plays.
     private func summaryEnded() {
         let resume = resumeBook
         resumeBook = nil
         resume?()
+        audioEnded()
     }
 
     // MARK: - A Press

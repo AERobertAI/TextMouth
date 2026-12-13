@@ -88,6 +88,9 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     ///   session, and the life cycle's holds.
     private func joinTheSlices(on model: PhoneAppModel) {
         PhoneBackgroundWork.deactivateAudioIfIdle = {
+            // A summary the app's voice is speaking stops first: the session
+            // must not go from under a synthesizer still speaking.
+            PhoneSpeakInfo.shared.stopSpeaking()
             PhoneAudioSession.shared.deactivateIfIdle()
         }
         SpeechRenderCoordinator.shared.mayRenderAhead = {
@@ -96,6 +99,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         PhoneBackgroundWork.install(on: model)
         PhoneSpeakInfo.shared.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
         PhoneSpeakInfo.shared.audioMayStart = { PhoneAudioSession.shared.audioMayStart() }
+        PhoneSpeakInfo.shared.audioEnded = { PhoneAudioSession.shared.deactivateIfIdle() }
         PhoneSpeakInfo.shared.pauseBook = { [session = model.session] in session.pauseBookForPreview() }
         PhoneImportCopier.shared.install()
         // A launch with no screen (a remote Play) has no foreground yet: its first opening is a moment of its own.

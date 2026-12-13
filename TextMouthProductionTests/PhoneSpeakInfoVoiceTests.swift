@@ -148,6 +148,34 @@ final class PhoneSpeakInfoVoiceTests: XCTestCase {
         XCTAssertEqual(events, ["pause", "resume", "pause", "resume"])
     }
 
+    /// With VoiceOver off, the audio session is let go once the summary ends,
+    /// by itself or by a press that stops it, after the book it paused has
+    /// resumed, so another app's music goes on; it is let go once, and never
+    /// while a summary is still speaking or has only been replaced.
+    func testWithVoiceOverOffTheAudioSessionIsLetGoWhenTheSummaryEnds() throws {
+        let recorder = InfoSynthesizerRecorder()
+        let infoSpeaker = LibraryInfoSpeaker(synthesizer: recorder)
+        let speaker = PhoneSpeakInfo(say: { _ in }, speaker: infoSpeaker)
+        speaker.voiceOverRuns = { false }
+        var events: [String] = []
+        speaker.pauseBook = { { events.append("resume") } }
+        speaker.audioEnded = { events.append("released") }
+
+        speaker.press(.brief, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now)
+        speaker.press(.full, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now)
+        XCTAssertEqual(events, [], "a summary speaking, or taking the place of one, keeps the session")
+
+        infoSpeaker.synthesizerFinished(ReportedUtterance(utterance: try XCTUnwrap(recorder.utterances.last)))
+        XCTAssertEqual(events, ["resume", "released"], "the book resumes, then the session goes")
+
+        events = []
+        speaker.press(.brief, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now)
+        speaker.stopSpeaking()
+        XCTAssertEqual(events, ["resume", "released"], "going to the background stops the summary and lets go the same way")
+        speaker.stopSpeaking()
+        XCTAssertEqual(events, ["resume", "released"], "nothing speaking ends nothing")
+    }
+
     /// With VoiceOver on, no book is paused: the announcement waits behind
     /// VoiceOver's speech and the book plays on.
     func testWithVoiceOverOnTheBookIsNotPaused() {
