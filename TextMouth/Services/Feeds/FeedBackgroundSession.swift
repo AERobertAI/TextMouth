@@ -301,6 +301,8 @@ final class FeedBackgroundSession: FeedTransferSession {
         configuration.requestCachePolicy = .reloadIgnoringLocalCacheData
         configuration.httpCookieAcceptPolicy = .never
         configuration.httpShouldSetCookies = false
+        // A week, as long as resume data is kept, which is also Apple's own
+        // figure: "The default value is 7 days" (`timeoutIntervalForResource`).
         configuration.timeoutIntervalForResource = FeedDownloadManager.resumeDataLifetime
         return configuration
     }
