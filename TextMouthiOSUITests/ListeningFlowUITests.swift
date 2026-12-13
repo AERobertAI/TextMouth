@@ -132,13 +132,13 @@ final class ListeningFlowUITests: TextMouthUITestCase {
         let elements = try elementsInOrder(of: app)
         assertOrder(["Book Actions", "Previous in Folder", "Next in Folder", "Show text as"], in: elements)
         for move in Self.moves.prefix(2) {
-            let found = elements.filter { $0.label == move }
-            XCTAssertEqual(found.count, 1, "\(move) is not one element: \(Self.describe(elements))")
-            XCTAssertEqual(found.first?.type, .button, "\(move) is not a button")
+            // A button is read twice by XCUITest, as the button and as the text of its label, so the buttons alone are counted.
+            let found = elements.filter { $0.label == move && $0.type == .button }
+            XCTAssertEqual(found.count, 1, "\(move) is not one button: \(Self.describe(elements))")
         }
         // One to a row: Next in Folder starts below Previous in Folder.
-        let previous = try XCTUnwrap(elements.first { $0.label == "Previous in Folder" })
-        let next = try XCTUnwrap(elements.first { $0.label == "Next in Folder" })
+        let previous = try XCTUnwrap(elements.first { $0.label == "Previous in Folder" && $0.type == .button })
+        let next = try XCTUnwrap(elements.first { $0.label == "Next in Folder" && $0.type == .button })
         XCTAssertGreaterThanOrEqual(next.frame.minY, previous.frame.maxY, "The two share a row at the largest text size")
     }
 
@@ -149,5 +149,8 @@ final class ListeningFlowUITests: TextMouthUITestCase {
     private func showTheReadingList(in app: XCUIApplication) {
         tap(app.buttons["Library view"], until: app.buttons["Reading List"], in: app, what: "Library view")
         tap(app.buttons["Reading List"], until: app.buttons["Reading List Options"], in: app, what: "the Reading List choice")
+        // The Library view sheet is still leaving when the row beneath it is found, and a snapshot taken then reads the sheet's choices
+        // instead of the screen: the sheet is waited out first, by its All Items choice, which no other screen has as a button.
+        XCTAssertTrue(app.buttons["All Items"].waitForNonExistence(timeout: Self.patience), "The Library view sheet never closed:\n\(app.debugDescription)")
     }
 }
