@@ -22,20 +22,31 @@ final class FeedInfoUITests: TextMouthUITestCase {
     /// The switch that makes the feed follow the global days before a played download is deleted, naming the standard ones.
     private static let followsGlobalDays = "Use the global setting (Delete downloads after playing: 1 day)"
 
-    /// Every element of the sheet titled `title`, which is longer than the display: the sheet as it stands, then
-    /// swiped up a page at a time until a page adds nothing new, at most `limit` times. A form makes its rows lazily,
-    /// so one snapshot holds only the rows near the screen. Each new element joins at the end, so the whole is in the
-    /// order the sheet was met.
-    private func elementsOfLongSheet(titled title: String, in app: XCUIApplication, limit: Int = 10) throws -> [Element] {
+    /// Every element of the sheet titled `title`, which is longer than the display: the sheet as it stands, then moved
+    /// on a quarter of the screen at a time until a move moves nothing, which is the sheet's end, at most `limit`
+    /// times. A form makes its rows lazily, so one snapshot holds only the rows near the screen. Each new element
+    /// joins at the end, so the whole is in the order the sheet was met.
+    ///
+    /// Each move is a drag that carries no momentum (the press before it keeps it from flinging the form on, as in
+    /// `scrollToTheRun`), and shorter than the screen, so no row passes between two reads unread. A swipe's momentum
+    /// ends in a different place from run to run, and can carry a row past the screen before it is ever read, which
+    /// the order would then report as missing. The end is known by the screen standing still, never by a read that
+    /// adds nothing: a move across a tall row, the description, adds nothing and is not the end.
+    private func elementsOfLongSheet(titled title: String, in app: XCUIApplication, limit: Int = 40) throws -> [Element] {
+        /// What tells two elements apart, by kind and label: a moved sheet shows most of its rows in the next read too.
+        func key(_ element: Element) -> String { "\(element.type.rawValue)|\(element.label)" }
         var all = try elementsOfSheet(titled: title, in: app)
-        // What has been met, by kind and label: a scrolled sheet shows the same row twice at the edges.
-        var met = Set(all.map { "\($0.type.rawValue)|\($0.label)" })
+        var met = Set(all.map(key))
+        // From 70% of the screen's height to 45%, as `scrollToTheRun` drags.
+        let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
+        let to = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        var still = try waitUntilStill(app)
         for _ in 0..<limit {
-            app.swipeUp()
-            try waitUntilStill(app)
-            let fresh = try elementsOfSheet(titled: title, in: app).filter { met.insert("\($0.type.rawValue)|\($0.label)").inserted }
-            if fresh.isEmpty { break }
-            all.append(contentsOf: fresh)
+            from.press(forDuration: 0.1, thenDragTo: to)
+            let moved = try waitUntilStill(app)
+            if moved == still { break }
+            still = moved
+            all.append(contentsOf: try elementsOfSheet(titled: title, in: app).filter { met.insert(key($0)).inserted })
         }
         return all
     }
@@ -65,13 +76,16 @@ final class FeedInfoUITests: TextMouthUITestCase {
         try requireSound("Typing the feed's address")
         let app = try launchWithTheStandInFeed()
         try openFeedInfo(in: app)
-        // As it first appears, before anything is scrolled.
+        // As it first appears, before anything is scrolled. Accepted: only the two findings every sheet of the app is
+        // known to draw, each for the reason its helper gives (the bar's title, which iOS truncates and VoiceOver reads
+        // whole; the bar's Done, which iOS shows in the Large Content Viewer). Nothing else is accepted before a run
+        // has named it: a finding on a section header or on the row dimmed while the feed follows the global setting
+        // fails here with its element's label, type, and frame, and is then accepted, or fixed, for what it is.
         try audit(
             app,
             screen: "Feed Info",
             informing: .dynamicType,
-            accepting: [.navigationTitle(StandInFeed.title), .barItem("Done"), .dimmedButton("List and download")]
-                + Accepted.sectionHeader("Description") + Accepted.sectionHeader("This Feed's Settings")
+            accepting: [.navigationTitle(StandInFeed.title), .barItem("Done")]
         )
 
         let elements = try elementsOfLongSheet(titled: StandInFeed.title, in: app)
