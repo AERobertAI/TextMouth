@@ -529,7 +529,7 @@ struct ScriptedTranscriptionEngine: TranscriptionEngine {
             progress(Transcript.seconds(sentence.endMilliseconds))
             // The first sentence is reported, so the transcription is seen to move, and then it waits for the test.
             if index == 0, let gate {
-                try await gate.wait()
+                try await gate.wait(limit: TranscriptionGate.limit)
             }
         }
         return script

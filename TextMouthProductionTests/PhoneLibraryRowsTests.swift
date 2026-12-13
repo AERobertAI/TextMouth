@@ -493,7 +493,8 @@ final class PhoneLibraryRowsTests: XCTestCase {
         let transcribed = TranscribedBooks()
         let rows = PhoneLibraryFixture.rows(of: model, transcribedBooks: transcribed)
         drainMainQueue()
-        let book = audiobooks[250]
+        // An audiobook from the middle of the list, so the row is found among many.
+        let book = try XCTUnwrap(audiobooks.dropFirst(audiobooks.count / 2).first)
         /// The book's row as the list holds it now.
         func row() -> PhoneRowValue? { rows.sections.flatMap(\.rows).first { $0.id == .book(book.id) } }
         XCTAssertEqual(rows.sections.flatMap(\.rows).count, 1_000)
