@@ -251,7 +251,8 @@ A page file its book finds by a case-folded match is no book of its own.
   A damaged file could crash the helper, so they run on GitHub only (`TestMachine.skipUnlessGitHubRunner`; see [The hosted test suite](testing.md)).
 - `Scripts/vendor/ffmpeg/test_build.py`, in `make check-selftest`, tests the build script without downloading.
   It covers the pins and the second source, a release that matches no pin, the patches' order and place in the key, the configure line, and that no path of the building Mac is left in the result.
-- PhoneImportBranchTests pin that a book leaves out what only FFmpeg reads and can't be converted, before the iPhone refuses the rest of its converted audio; RefusedFormatAdviceTests pin the copy-protection sentence, with an .aax as its example.
+- PhoneImportBranchTests pin that a book of several tracks leaves out what only FFmpeg reads and can't be converted, and that the iPhone refuses no file for its audio format before the conversion (FMT55).
+  Its one refusal, for sound only Apple's converter decodes, comes from the conversion itself. RefusedFormatAdviceTests pin the copy-protection sentence, with an .aax as its example.
 - Not run anywhere yet: a real PlayReady file, and a Musepack sample (Q13), since no encoder made one, and the guard on the decoder's errors in a row, which no file can reach (see Confining and watching the helper in [Exports: audio only FFmpeg reads](../architecture/state/imports-audio-ffmpeg.md)).
 - The form-change and edge samples, each made on this Mac by a script that only makes the file (the import reads it with the app's own FFmpeg):
   - `mka/mp3-form-changes.mka` (`Scripts/make-form-change-sample.sh`, which needs an ffmpeg with LAME): three one-second MP3 stretches joined byte for byte, 22,050 Hz mono (440 Hz), 44,100 Hz stereo (880 Hz), and 22,050 Hz mono (660 Hz).
