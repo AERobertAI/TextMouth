@@ -246,8 +246,10 @@ class PlanShardsTests(unittest.TestCase):
     # 1201-0850 and 1201-0948.
     BOOT_MINUTES = 2
     # The minutes each interface run must have to spare past its need: train 1201-0948's first job, on a runner the simulator
-    # kept busy, ran its interface tests about 1.35 times as slowly as the train before.
-    SPARE_MINUTES = 5
+    # kept busy, ran its interface tests about 1.35 times as slowly as the train before. 10 since B70: the step's limit was
+    # raised to 67 minutes for it, from class times measured in trains 1213-0129 to 1213-0535 (run 49099092713's four steps
+    # took 44 to 54 minutes of 55).
+    SPARE_MINUTES = 10
 
     def test_every_iphone_job_of_a_full_suite_leaves_its_interface_run_minutes_to_spare_after_the_wait(self):
         # The tree's own recorded times (ios-class-times.json) and the runner's own figures: what the step leaves after the
@@ -268,6 +270,26 @@ class PlanShardsTests(unittest.TestCase):
                 self.assertGreaterEqual(room - need, self.SPARE_MINUTES,
                                         "the full suite's iPhone jobs no longer fit their step after the wait: split them "
                                         "finer or give the step more time")
+
+    def test_no_single_interface_class_by_its_measured_time_overfills_a_job(self):
+        # B70: ScreenOrderUITests was recorded at 194 s and took about 800, so a job planned with it overran its step. A job
+        # holds whole classes, so the slowest one alone, by its recorded time with the runner's margin and start-up, must
+        # leave SPARE_MINUTES of what the step leaves after the wait; a class recorded too slow for that fails here, and the
+        # total's test above says whether all of them fit in their jobs.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("run_ios_ui_tests_for_slowest", Path(plan_shards.__file__).with_name(
+            "run-ios-ui-tests.py"))
+        runner = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(runner)
+        room = runner.STEP_BUDGET_MINUTES - runner.KILL_GRACE_SECONDS / 60 - self.BOOT_MINUTES - runner.SETTLE_MINUTES
+        times = ios_ui_tests.load_times()
+        slowest = max(ios_ui_tests.ui_classes(), key=lambda name: times.get(name, 0))
+        need = runner.interface_need_seconds([slowest]) / 60
+        self.assertGreaterEqual(room - need, self.SPARE_MINUTES, f"{slowest}'s recorded time alone overfills a job")
+        # And every interface class has a measured time at all, since a class missing from the file counts as one second.
+        for name in ios_ui_tests.ui_classes():
+            with self.subTest(name=name):
+                self.assertIn(name, times, "an interface class has no measured time in ios-class-times.json")
 
     def test_a_request_with_no_iphone_tests_is_one_job_whatever_the_room(self):
         self.assertEqual(self.output({"classes": ["ChatterTests"], "shards": 1})["ios_shards"], "1")

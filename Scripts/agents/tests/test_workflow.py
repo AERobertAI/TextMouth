@@ -336,7 +336,7 @@ class JobsTests(unittest.TestCase):
         # before the runner stops the step; that budget and the kill's grace must fit in the step's limit.
         ui = self.scripts_constants()["run-ios-ui-tests.py"]
         step = self.step_limit(self.job("ios"), "Run the iPhone interface tests")
-        self.assertEqual(step, 55)
+        self.assertEqual(step, 67)
         self.assertLessEqual(ui.STEP_BUDGET_MINUTES + 1, step, "the budget and a minute's margin fit the step")
         self.assertEqual(ui.DEFAULT_LIMIT_MINUTES, 35)
         # The wait for the simulator's first minutes comes out of the same step, beside the tests' own limit: a unit run

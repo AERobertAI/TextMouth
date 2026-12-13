@@ -186,7 +186,8 @@ The wait has not been seen to find the app on a runner: in the first train that 
 The wait never takes the time the late runs need (their classes' recorded times times 1.25, and 4 minutes for each run's start-up), so a job whose interface tests fill its step waits less.
 Each run has its own limit (`DEFAULT_LIMIT_MINUTES`, 35) within what the step leaves it, so a unit run slowed by the first minutes takes nothing from the late run's.
 A run with interface tests splits the iPhone's work as finely as a phone-only run, into up to four jobs (`plan_shards.asks_interface_tests`, `MAX_SHARDS_WITH_ROOM`), and a full suite's Mac tests then take one shard.
-Each job's interface run needs 19 to 22 minutes, so the 55-minute step holds the whole wait with 5 minutes or more to spare.
+Each job's interface run needs 21 to 30 minutes by the classes' measured times (`ios-class-times.json`, from trains 1213-0129 to 1213-0535; B70), so the 67-minute step (the job's limit is 115) holds the whole wait with 10 minutes or more to spare.
+The 55-minute step it replaced ran 44 to 54 minutes in run 49099092713, and `ScreenOrderUITests`, recorded at 194 seconds, takes 466 to 727.
 The second run's start-up costs 2 to 2.7 minutes.
 `ios-ui.log` says when the boot began and ended (`SIMULATOR_BOOT`), how long the late run waited (`SETTLE`), and the runner's one-minute load each minute after the boot (`RUNNER_LOAD`).
 The interface run writes `ios-ui-result.xcresult` and the unit runs `ios-unit-result.xcresult`, which a failed job uploads as `ios-ui-result-bundle` and `ios-unit-result-bundle` (3 days).
