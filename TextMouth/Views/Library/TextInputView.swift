@@ -192,6 +192,18 @@ enum TextImportPolicy {
         ])
     }
 
+    /// The plain text on the system's clipboard, or nil when it holds none:
+    /// what Paste from Clipboard reads, on the Mac and on the iPhone (FR85).
+    static func clipboardText() -> String? {
+        #if os(macOS)
+        return NSPasteboard.general.string(forType: .string)
+        #else
+        // Asking whether there is text shows nothing; reading it is what iOS
+        // may ask the person to allow, so an empty clipboard is never read.
+        return UIPasteboard.general.hasStrings ? UIPasteboard.general.string : nil
+        #endif
+    }
+
     /// The text to put in the editor from the clipboard's text: nil when the
     /// clipboard holds none, or an empty string, which pastes nothing.
     static func pastedText(fromClipboard string: String?) -> String? {
@@ -405,13 +417,7 @@ struct TextInputView: View {
 
     private func pasteFromClipboard() {
         beginAction()
-        #if os(macOS)
-        let clipboardText = NSPasteboard.general.string(forType: .string)
-        #else
-        // iOS: the general pasteboard's plain text, when it holds any.
-        let clipboardText = UIPasteboard.general.string
-        #endif
-        if let pasted = TextImportPolicy.pastedText(fromClipboard: clipboardText) {
+        if let pasted = TextImportPolicy.pastedText(fromClipboard: TextImportPolicy.clipboardText()) {
             textContent = pasted
         } else {
             // Nothing changed, and nothing on the screen would say so.
