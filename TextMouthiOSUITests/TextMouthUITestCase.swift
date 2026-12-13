@@ -257,10 +257,12 @@ class TextMouthUITestCase: XCTestCase {
     /// the keys are pressed. A second call finds the keyboard up and does not
     /// tap again, which could move the insertion point (at large text sizes
     /// the tap lands inside the text). Skips the test where sound isn't
-    /// allowed (the keyboard clicks).
-    func type(_ text: String, intoFieldLabeled label: String, in app: XCUIApplication) throws {
+    /// allowed (the keyboard clicks). With `isTextArea`, the field is a text
+    /// area of several lines (New Book from Text's), which XCUITest lists
+    /// among the text views.
+    func type(_ text: String, intoFieldLabeled label: String, isTextArea: Bool = false, in app: XCUIApplication) throws {
         try requireSound("Typing")
-        let field = app.textFields[label]
+        let field = isTextArea ? app.textViews[label] : app.textFields[label]
         XCTAssertTrue(field.appears(within: Self.patience), "No field labeled \"\(label)\":\n\(app.debugDescription)")
         if !app.keyboards.firstMatch.exists {
             field.tap()

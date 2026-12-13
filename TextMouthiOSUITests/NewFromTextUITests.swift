@@ -91,10 +91,7 @@ final class NewFromTextUITests: TextMouthUITestCase {
         let app = try launch(sendingTheBook: false)
         openNewFromText(in: app)
 
-        let textArea = app.textViews[Self.textAreaLabel]
-        textArea.tap()
-        dismissKeyboardIntroduction(in: app)
-        textArea.typeText("Low water came forty minutes late.")
+        try type("Low water came forty minutes late.", intoFieldLabeled: Self.textAreaLabel, isTextArea: true, in: app)
         let add = app.buttons[Self.addButtonIdentifier]
         XCTAssertTrue(add.isEnabled, "Add to Library stayed dimmed with text typed:\n\(app.debugDescription)")
         add.tap()
