@@ -62,14 +62,26 @@ struct PhoneFileEditorDocument {
 /// The largest text the iPhone's editor opens, and which text system shows
 /// it (FR84).
 ///
-/// **Both figures are provisional guesses of the fr84 agent, not
-/// measurements.** `PhoneFileEditorMemoryTests`, in the iPhone's unit
-/// tests, measures on GitHub's simulator the most memory the app holds
-/// while a book's text is opened, edited, and saved through the Mac's own
-/// check, for texts of 2 MB, `largestTextBytes`, and twice that, with each
-/// text system, and logs one `PHONE_EDITOR_PEAK` line for each. Whoever
-/// reads the first run's lines sets both figures from them, and removes
-/// this paragraph.
+/// **Both figures come from a measurement.** `PhoneFileEditorMemoryTests`,
+/// in the iPhone's unit tests, measures on GitHub's simulator the most
+/// memory the app holds while a book's text is opened, edited, and saved
+/// through the Mac's own check. Train 1213-0012 (`PHONE_EDITOR_PEAK`) read,
+/// for texts of 2.1, 8.4, and 16.8 MB:
+/// - TextKit 2, with the save: peaks of 48, 196, and 411 MB, which is 22.9,
+///   23.3, and 24.5 times the text, the save holding the most (the text
+///   several times over, as the check needs it). A save of 8.4 MB took 6
+///   seconds, a save of 16.8 MB 12.
+/// - TextKit 1, opened and edited only: 8.6, 34, and 68 MB, within 1 MB of
+///   TextKit 2's open and edit figures (6.6/7.7, 26/34, 52/69 MB).
+///   The save does not depend on the text system, so TextKit 1 has no
+///   advantage that shows in the peak, and TextKit 2, the system's own,
+///   stays.
+///
+/// 8 MB stays the limit: at the worst factor measured (24.5) its peak is
+/// 205 MB, 51 MB (20%) under `memoryBudgetBytes`, a margin that the 7%
+/// spread of the factor across the three sizes does not use up. 10 MB
+/// would not fit (257 MB), and so is not the limit; the run's one
+/// measurement per size is all there is, so the margin is kept wide.
 ///
 /// The limit must stay above 2.2 MB: Edit Interface Text… fills the
 /// person's file with every line of one language, which measured 1.8 to

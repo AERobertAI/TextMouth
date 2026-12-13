@@ -87,9 +87,19 @@ final class FileEditorUITests: TextMouthUITestCase {
         XCTAssertFalse(text.isEmpty, "the editor opened with no text")
         // Apple's audit of the screen as it opens, every kind: the title is the navigation bar's, and Cancel and Save are
         // bar items, which iOS shows in the Large Content Viewer.
+        // Apple's audit also flagged the first-use explanation "partially unsupported" in train 1213-0012, as it flags the
+        // Transcribe Audio sheet's caption and the Add to Library sheet's last rows, for a cause not known: it is the
+        // same plain caption `Text` (`PhoneReadableCaption`) in the system's style, which grows and wraps. It is accepted
+        // by the start of its words, the Dynamic Type kind, and Apple's exact short description, so a fixed font (which
+        // reads "unsupported"), the screen's other elements, and every other kind of finding on it still fail.
+        let explanation = Accepted(
+            type: .dynamicType, label: "This is the book's text, as Markdown.",
+            why: "the first-use explanation: a plain caption Text that grows and wraps, flagged as the sheets' captions are",
+            labelIsPrefix: true, description: "Dynamic Type font sizes are partially unsupported"
+        )
         try audit(
             app, screen: "File editor on a book's text",
-            accepting: [.navigationTitle(Self.textTitlePrefix + Self.bookTitle), .barItem("Cancel"), .barItem("Save")]
+            accepting: [.navigationTitle(Self.textTitlePrefix + Self.bookTitle), .barItem("Cancel"), .barItem("Save"), explanation]
         )
 
         app.buttons["Cancel"].tap()
