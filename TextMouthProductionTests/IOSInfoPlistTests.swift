@@ -439,12 +439,14 @@ final class IOSInfoPlistTests: XCTestCase {
             let listed = Set(type["CFBundleTypeExtensions"] as? [String] ?? [])
             XCTAssertTrue(listed.isDisjoint(with: refusedExtensions), "\(name): \(listed.intersection(refusedExtensions))")
         }
-        // And the custom types left are declared, once each, and each declaration is named.
+        // And the custom types left are declared, once each, and each declaration is named, but for the transcript
+        // types only Attach Transcript…'s picker asks for, which no document type may name
+        // (`testTheTranscriptTypesAreDeclaredForIOSAlone`).
         let declarations = try imported(in: ios)
         for type in named where type.hasPrefix("com.textmouth.") && type != "com.textmouth.book-package" {
             XCTAssertNotNil(declarations[type], "\(type) is named but not declared")
         }
-        for type in declarations.keys {
+        for type in declarations.keys where Self.iOSOnlyDeclarations[type] == nil {
             XCTAssertTrue(named.contains(type), "\(type) is declared but no document type names it")
         }
     }
