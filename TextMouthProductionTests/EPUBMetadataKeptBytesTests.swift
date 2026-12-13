@@ -306,8 +306,10 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
                 compressionMethod: .deflate
             )
             addTeardownBlock { try? FileManager.default.removeItem(at: book) }
-            // The helper adds 20 bytes to the file, which only widens the lie.
-            let size = recorded(UInt64(try Data(contentsOf: book).count) + 20)
+            // The helper adds 20 bytes to the file, which are counted here
+            // so the size recorded is past the file as it will be.
+            let bookBytes = try Data(contentsOf: book).count
+            let size = recorded(UInt64(bookBytes) + 20)
             try setRecordedZIP64Sizes([:], compressed: ["OPS/huge.bin": size], in: book)
             let bytesBefore = try Data(contentsOf: book)
             let what = "\(writer), \(size)"

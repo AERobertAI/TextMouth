@@ -596,7 +596,7 @@ final class EPUBPackageEditorTests: XCTestCase {
 /// (`testEveryShapeOfPackageTakesEveryEditAsTheMacsWriterDoes`).
 enum PackageShapes {
     /// One package document.
-    struct Shape {
+    struct Shape: Sendable {
         /// What it is made of, for a failure's message.
         let name: String
         /// Whether one of its `creator` elements names the author.
@@ -605,10 +605,11 @@ enum PackageShapes {
         let source: String
     }
 
-    /// One edit of a package's metadata.
-    struct Edit {
+    /// One edit of a package's metadata. Its change captures nothing, so
+    /// the list of edits can be shared.
+    struct Edit: Sendable {
         let name: String
-        let change: (inout EPUBMetadata) -> Void
+        let change: @Sendable (inout EPUBMetadata) -> Void
     }
 
     /// One way a package holds a field: its name for a failure's message,
@@ -616,7 +617,7 @@ enum PackageShapes {
     private typealias Way = (name: String, lines: [String])
 
     /// How a package names its elements.
-    private struct Style {
+    private struct Style: Sendable {
         let name: String
         /// The prefix of a Dublin Core element, with its colon, or none.
         let dc: String
