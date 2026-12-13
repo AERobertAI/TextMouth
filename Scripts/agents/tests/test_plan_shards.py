@@ -123,7 +123,12 @@ class PlanShardsTests(unittest.TestCase):
                         {"shards": 1, "ios_shards": 99}, {"shards": 2, "ios_shards": 99}):
             with self.subTest(request=request):
                 out = self.output(request)
-                self.assertLessEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
+                # B70: a planned count for interface tests may pass the 5 (their jobs past it queue, see
+                # ios_ui_tests.MAX_SHARDS_INTERFACE); the Mac keeps its one shard and the count asked for stays within it.
+                if plan_shards.asks_interface_tests(request) and "ios_shards" not in request and out["ios"] == "true":
+                    self.assertLessEqual(int(out["ios_shards"]), ios_ui_tests.MAX_SHARDS_INTERFACE)
+                else:
+                    self.assertLessEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
                 self.assertGreaterEqual(int(out["shards"]), 1)
 
     @contextlib.contextmanager
@@ -184,8 +189,10 @@ class PlanShardsTests(unittest.TestCase):
             with self.subTest(size=size):
                 out = self.output({**self.FULL_SUITE, size: True})
                 self.assertEqual((out["shards"], out["ios_shards"], out["size"]), ("1", alone, "true"))
-                self.assertEqual(alone, str(ios_ui_tests.MAX_SHARDS_WITH_ROOM))
-                self.assertEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE + 1)
+                # B70: the full suite's measured interface times take 7 jobs, so the macOS jobs pass 6 and the jobs past the
+                # 5 at once queue for a free slot.
+                self.assertGreater(int(alone), ios_ui_tests.MAX_SHARDS_WITH_ROOM)
+                self.assertGreater(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
         # Asked for 3 iPhone jobs, the size job's slot comes out of the Mac's shards: 1, 3, and the size job make 5.
         out = self.output({**self.FULL_SUITE, "ios_shards": 3, "ios_size": True})
         self.assertEqual((out["shards"], out["ios_shards"]), ("1", "3"))
@@ -207,7 +214,8 @@ class PlanShardsTests(unittest.TestCase):
     def test_one_mac_shard_leaves_room_for_four_iphone_jobs(self):
         # 4,280 seconds of tests are 6 jobs at the plain target, so the most decides.
         full = {"full": True, "shards": 1}
-        self.assertEqual(self.planned_ios_jobs(full, 4280), ios_ui_tests.MAX_SHARDS_WITH_ROOM)
+        # B70: a request with interface tests may pass the room, up to MAX_SHARDS_INTERFACE; one without keeps to it.
+        self.assertEqual(self.planned_ios_jobs(full, 4280), ios_ui_tests.MAX_SHARDS_INTERFACE)
         self.assertEqual(self.planned_ios_jobs({"classes": [self.UNIT_CLASS], "shards": 2}, 4280), ios_ui_tests.MAX_SHARDS,
                          "two Mac shards leave 3 to a request without interface tests")
         out = self.output({**full, "ios_shards": 99})
@@ -232,10 +240,10 @@ class PlanShardsTests(unittest.TestCase):
     def test_a_request_with_interface_tests_is_split_as_finely_as_with_room_whatever_the_mac_wants(self):
         # The interface tests begin only after the simulator's first minutes (run-ios-ui-tests.py's SETTLE_MINUTES), so each
         # job's share must fit in what its step leaves after them: a full suite takes 4 iPhone jobs and the Mac 1 shard.
-        self.assertEqual(self.planned_ios_jobs(self.FULL_SUITE, 3757), ios_ui_tests.MAX_SHARDS_WITH_ROOM)
+        self.assertEqual(self.planned_ios_jobs(self.FULL_SUITE, 3757), 7)
         with self.counting_ios_as(3757):
             out = self.output(self.FULL_SUITE)
-        self.assertEqual((out["shards"], out["ios_shards"]), ("1", "4"))
+        self.assertEqual((out["shards"], out["ios_shards"]), ("1", "7"))
         # 1,300 seconds of interface tests beside three Mac shards: 3 jobs at the finer target, not 2 at the plain one.
         self.assertEqual(self.planned_ios_jobs({"classes": ["ReaderUITests"], "shards": 3}, 1300), 3)
         self.assertTrue(plan_shards.asks_interface_tests(self.FULL_SUITE))
