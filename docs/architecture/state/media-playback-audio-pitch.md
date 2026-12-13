@@ -23,7 +23,8 @@ The unit shifts the audio as it plays, at the player's speed, by the cents `Audi
   A player's clock first moves a moment after it is run, so the hold's own check, left to judge a run its join made in that check's last moments, would take the player for one that had stopped responding.
   A file whose track never loads is held until the watchdog's start check stops it as stalled (see [Media playback](media-playback.md#audio-playback-watchdog)).
   The following file's tap holds nothing: it joins as its track loads, 0.011 to 0.101 s after it is made (median 0.015 s, 1,080 plays on GitHub's runner, run 49016912905), normally while the file before it plays.
-  The queue reaches the file first only when its tap is made within the join's time of the end of the file before, as by a Play or a first pitch there, and then plays on as the tap joins, which can leave it out (below).
+  The queue reaches the file first only when its tap is made within the join's time of the end of the file before, as by a Play or a first pitch there, and the file then plays at its own pitch until the tap joins.
+  That join did not leave the tap out: in 755 plays on GitHub's runner whose tap joined from 0.59 s before the move into the file to 0.51 s after it (188 after), every tap was called and every clock ran on (run 49047071513), so no hold covers it.
 - The hold is there because a mix that joins a running player can leave its tap out: Apple's AudioQueue.h sets up a processing tap only on a stopped queue ("paused is not sufficient"), so AVFoundation stops and starts the player's audio again for it.
   A mix that joined 0.2 to 0.5 s after a play left the tap out of the file's start, and at 0.2 s out of all of it in 3 of 11 plays, the file playing at its own pitch (B62's harness on the Mac's own output).
   A first pitch set just after a play did the same on GitHub's runner before its hold (B63): in 4 of 13 train runs of B63's guard a tap was prepared and never called, 3 of them its play with the pitch set at once (the mix joining 0.021 to 0.038 s after the play).
@@ -83,6 +84,7 @@ Not checked: a route change such as an AirPods switch (read as restarting the un
   `testTheJoinThatRunsAHeldPlayerArmsTheStartCheckAgain`: the watchdog reads a clock standing still from the set until past the hold's check, and the tap joins half way to it, so only the run's own check, armed at the join, may judge the run.
   `testAPauseWhileTheTapIsJoiningHoldsThroughTheJoin`: a pause while held keeps the player paused through the join, and a pause and a resume while held leave it to the join.
   `testASpeedChangeAndASeekWhileTheTapIsJoiningWaitForTheJoin`: the join runs the player at the speed, and from the place, set while it was held.
+  With the hold's own check switched off the first failed 5 of 5 on GitHub, and with the join's switched off the second failed 5 of 5, the hold's check stopping the player as stopped responding; as committed, all four passed 5 of 5 (run 49047071513).
 - `testTheTapTellsAJumpInTheItemsTimeFromAudioThatFollowsOn` follows `AudioPitchTapTimeline` call by call: a jump, a call covering none of the item's time, and a call with no start or duration.
 - Should the player stop calling a tap, its time stops, the stall check stops playback after about 8 to 10 seconds, and the alert says "Playback stopped: the audio stopped responding.
   Press Play to try again; if it stops again, quit and reopen TextMouth."
