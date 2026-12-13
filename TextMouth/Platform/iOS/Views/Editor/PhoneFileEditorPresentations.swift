@@ -44,8 +44,10 @@ extension View {
 /// Gives the editor's hub what the iPhone app has for it, once, at launch
 /// (FR84): the session's readers, to pause the book that plays; the
 /// reader's focus registry, to give VoiceOver's focus back to Book Actions;
-/// and the device's drafts, with the moment TextMouth goes to the
-/// background, to keep an edit's unsaved changes through iOS ending the app.
+/// the device's drafts, with the moment TextMouth goes to the background, to
+/// keep an edit's unsaved changes through iOS ending the app; and, for a
+/// manifest edited elsewhere, whether TextMouth is active, so that what a
+/// look found is said only to someone there to hear it.
 @MainActor
 enum PhoneFileEditorWiring {
     /// The subscription to the editors that close, kept for the app's life.
@@ -61,6 +63,11 @@ enum PhoneFileEditorWiring {
         // it without a word: the scene delegate holds a background task around these handlers.
         hub.drafts = .shared
         model.lifeCycle.onDidEnterBackground { PhoneFileEditorHub.shared.keepDraftNow() }
+        // What a look at a manifest edited elsewhere found is said while TextMouth is active, and kept until then
+        // otherwise, as the Mac keeps it (`PackageFileEditing.announce`).
+        let manifests = PhoneBookManifestEditing.shared
+        manifests.isAppActive = { UIApplication.shared.applicationState == .active }
+        model.lifeCycle.onDidBecomeActive { manifests.announcePending() }
         // An editor asked for in the reader's Book Actions gives focus back to Book Actions: covers don't return focus
         // by themselves, and the menu's item is no longer on screen. The Library's rows and Settings take their own.
         closings = hub.closed

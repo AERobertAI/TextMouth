@@ -200,4 +200,35 @@ final class PhoneBookManifestEditingTests: XCTestCase {
         XCTAssertEqual(fixture.said.words.count, 2, "the same refused bytes were said twice, or never: \(fixture.said.words)")
         XCTAssertTrue(fixture.said.words.last?.hasPrefix("Manifest not updated:") == true, "\(fixture.said.words)")
     }
+
+    /// While TextMouth is not the active app (it can start in the
+    /// background on the iPhone), an edit a look finds is taken at once but
+    /// nothing is said, as on the Mac: the words wait, each sentence once,
+    /// and are said as one announcement when TextMouth becomes active, and
+    /// never again.
+    func testWhatALookFoundWaitsUntilTextMouthIsActive() async throws {
+        let fixture = try makeFixture("Phone Edit Manifest Inactive")
+        let book = fixture.book
+        let library = fixture.world.library
+        let manifest = AudioManifestLocation.forNewManifest(in: book.bookFileURL).url
+        var isActive = false
+        fixture.editing.isAppActive = { isActive }
+
+        try Data(#"{"title": "Tidal Pilots", "tracks": ["03.wav", "01.wav", "02.wav"]}"#.utf8).write(to: manifest, options: .atomic)
+        fixture.editing.handle(fixture.editing.sessions.look(at: try XCTUnwrap(library.bookByID(book.id))), for: book.id, in: library)
+        try Data(#"{"title": "Ebb Pilots", "tracks": ["02.wav", "01.wav", "03.wav"]}"#.utf8).write(to: manifest, options: .atomic)
+        fixture.editing.handle(fixture.editing.sessions.look(at: try XCTUnwrap(library.bookByID(book.id))), for: book.id, in: library)
+
+        // Both edits were taken, and nothing was said to nobody.
+        XCTAssertEqual(library.bookByID(book.id)?.title, "Ebb Pilots")
+        XCTAssertEqual(fixture.said.words, [], "words were said while TextMouth was not active")
+        XCTAssertEqual(fixture.editing.pendingAnnouncements, [BookManifestEditWording.updated], "the same sentence waits once")
+
+        isActive = true
+        fixture.editing.announcePending()
+        fixture.editing.announcePending()
+
+        XCTAssertEqual(fixture.said.words, [BookManifestEditWording.updated])
+        XCTAssertEqual(fixture.editing.pendingAnnouncements, [])
+    }
 }

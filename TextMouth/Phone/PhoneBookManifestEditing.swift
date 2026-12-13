@@ -24,6 +24,16 @@ import TextMouthParsers
 /// device, or was found as a book loaded, is given to the library and said,
 /// as on the Mac.
 ///
+/// **When it is said.** The looks run as TextMouth starts, as a book opens,
+/// and as TextMouth becomes active with a book open: never at the moment a
+/// sync brings a file. The Mac says "Manifest updated" at once while it is
+/// the active app, and otherwise keeps the words until it is
+/// (`PackageFileEditing.announce`), so they never talk over another app.
+/// The iPhone does the same (`say(_:)`, `announcePending()`): TextMouth can
+/// start in the background there, where nothing said is heard. The words
+/// are queued behind what VoiceOver is reading and never cut it off, since
+/// the listener did not ask for them.
+///
 /// Shared code, so the Mac's test host tests it; only the iPhone app opens
 /// an editor.
 @MainActor
@@ -58,6 +68,13 @@ final class PhoneBookManifestEditing {
     private let preferences: UserDefaults
     /// Says what a look outside the editor found.
     private let announce: @MainActor (String) -> Void
+    /// Whether TextMouth is the active app, so that someone is there to
+    /// hear what a look found. The iPhone app sets it at launch; the Mac's
+    /// test host, and a test, are always active.
+    var isAppActive: @MainActor () -> Bool = { true }
+    /// What the looks found while TextMouth was not active, oldest first,
+    /// each sentence once, to be said as it becomes active.
+    private(set) var pendingAnnouncements: [String] = []
 
     /// An Edit Manifest… over `sessions`, which remembers its explanation
     /// in `preferences` and says what a look found through `announce`: the
@@ -65,7 +82,7 @@ final class PhoneBookManifestEditing {
     init(
         sessions: BookManifestEditSessions = .shared,
         preferences: UserDefaults = TextMouthRuntime.current.preferences,
-        announce: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0) }
+        announce: @escaping @MainActor (String) -> Void = { VoiceOverAnnouncer.announce($0, priority: .low) }
     ) {
         self.sessions = sessions
         self.preferences = preferences
@@ -309,18 +326,41 @@ final class PhoneBookManifestEditing {
             edits[bookID]?.refusedDigest = nil
             library.commitManifestEdit(edit)
             if !isOpenInEditor {
-                announce(BookManifestEditWording.updated)
+                say(BookManifestEditWording.updated)
             }
         case .refused(let problem, let digest):
             edits[bookID]?.refusedDigest = digest
             if !isOpenInEditor, announcedRefusals[bookID] != digest {
                 announcedRefusals[bookID] = digest
-                announce(BookManifestEditWording.notTaken(problem: problem, bookTitle: library.bookByID(bookID)?.title ?? ""))
+                say(BookManifestEditWording.notTaken(problem: problem, bookTitle: library.bookByID(bookID)?.title ?? ""))
             }
         }
         if isOpenInEditor {
             results.record(found, for: bookID, isUnchanged: isUnchanged)
         }
+    }
+
+    // MARK: Saying What a Look Found
+
+    /// Says `sentence`, what a look outside the editor found, now while
+    /// TextMouth is active; otherwise keeps it, once, until it is.
+    private func say(_ sentence: String) {
+        guard isAppActive() else {
+            if !pendingAnnouncements.contains(sentence) {
+                pendingAnnouncements.append(sentence)
+            }
+            return
+        }
+        announce(sentence)
+    }
+
+    /// TextMouth became active: says what waited for it, as one
+    /// announcement, so no sentence cuts off the one before it.
+    func announcePending() {
+        guard !pendingAnnouncements.isEmpty else { return }
+        let sentences = pendingAnnouncements
+        pendingAnnouncements = []
+        announce(SentenceWording.joined(sentences))
     }
 
     /// Looks at `book`'s manifest for an edit made outside the editor, off
