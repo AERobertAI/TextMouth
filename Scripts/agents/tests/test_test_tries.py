@@ -180,6 +180,22 @@ class CutLinesAndIterationRunsTests(unittest.TestCase):
         found = test_tries.outcomes(log)["PitchTests.testPitch"]
         self.assertEqual((found.result, found.tries, found.unread), ("passed", 3, 2))
 
+    def test_a_first_try_lost_whole_still_counts_by_the_iteration_number(self):
+        # TL66's check, finding 1: try 1's STARTED line and its result line are both gone; "Iteration 2" remains.
+        log = self.started(2) + self.result("passed")
+        found = test_tries.outcomes(log)["PitchTests.testPitch"]
+        self.assertEqual((found.result, found.tries, found.unread, found.results), ("passed", 2, 1, ("failed", "passed")))
+        self.assertEqual(len(test_tries.retried(test_tries.outcomes(log))), 1)
+        # Tries 1 and 2 lost whole, try 3 failed: three tries, and no retry to report.
+        lost_two = test_tries.outcomes(self.started(3) + self.result("failed"))["PitchTests.testPitch"]
+        self.assertEqual((lost_two.result, lost_two.tries, lost_two.unread), ("failed", 3, 2))
+
+    def test_a_crashed_first_try_followed_by_a_fresh_first_try_is_no_retry(self):
+        # A start with no result (a crash), then the same name starting at Iteration 1 again: nothing was retried.
+        found = test_tries.outcomes(self.started(1) + self.started(1) + self.result("passed"))
+        self.assertEqual(tuple(found["PitchTests.testPitch"])[1:], ("passed", 1, 3, ("passed",), 0, False))
+        self.assertEqual(test_tries.retried(found), [])
+
     def test_a_last_try_with_no_result_is_not_invented(self):
         # A crash on the only try: the host restarts and the test has no result, as before.
         self.assertEqual(test_tries.outcomes(self.started(1)), {})

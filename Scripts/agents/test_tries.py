@@ -34,35 +34,36 @@ Outcome = namedtuple("Outcome", "name result tries allowed results unread iterat
 def outcomes(text):
     """{Class.test: Outcome} from a log's text, in the order each test first appeared.
 
-    Tries are counted by the STARTED lines as well as the result lines, because a log splice can cut the start
-    off a result line (train 1212-0856 lost the front of a failed try's line but kept `started (Iteration 2 of
-    3)`). When a test starts a try and its previous try has no result line, that previous try counts as failed:
-    a run only goes on to a second try after a failure.
+    Tries are counted by the STARTED lines' Iteration numbers as well as the result lines, because a log splice can
+    cut lines out (train 1212-0856 lost the front of a failed try's result line but kept `started (Iteration 2 of
+    3)`). A STARTED line numbered k says the test had k - 1 tries before it, so each of those the log shows no
+    result for counts as failed: a run only goes on to another try after a failure. That holds when the earlier
+    try's STARTED line is lost as well as its result.
 
-    A run is a deliberate iteration run when some test started try 2 or later straight after a pass (a retry never does). Its
-    tests are not retried: a test's outcome is failed if any try failed, so a later pass hides nothing.
+    A run is a deliberate iteration run when some test started try 2 or later straight after a pass (a retry never
+    does). Its tests are not retried: a test's outcome is failed if any try failed, so a later pass hides nothing.
     """
-    results, allowed, waiting, unread, iterated = {}, {}, set(), {}, False
+    results, allowed, unread, iterated = {}, {}, {}, False
     for line in text.splitlines():
         started = STARTED.search(line)
         if started:
-            name = f"{started.group(1)}.{started.group(2)}"
+            name, number = f"{started.group(1)}.{started.group(2)}", int(started.group(3))
             allowed[name] = int(started.group(4))
-            # A try numbered 2 or more that follows a pass is no retry: xcodebuild retries only after a failure.
-            # (A try numbered 1 after a pass is the same test in another shard's log, joined on.)
-            if int(started.group(3)) > 1 and results.get(name, [])[-1:] == ["passed"]:
-                iterated = True
-            if name in waiting:  # the previous try never showed a result: its line was cut out
-                results[name].append("failed")
-                unread[name] = unread.get(name, 0) + 1
-            waiting.add(name)
-            results.setdefault(name, [])
+            tries = results.setdefault(name, [])
+            # A try numbered 1 follows nothing: a start before it that showed no result was a crash, which is not
+            # tried again and has no result (or it is the same test in another shard's log, joined on).
+            if number > 1:
+                missing = number - 1 - len(tries)
+                if missing > 0:  # earlier tries whose result lines were cut out
+                    tries.extend(["failed"] * missing)
+                    unread[name] = unread.get(name, 0) + missing
+                elif tries[-1] == "passed":
+                    # Every earlier try is read and the last one passed: xcodebuild retries only after a failure.
+                    iterated = True
             continue
         found = RESULT.search(line)
         if found:
-            name = f"{found.group(1)}.{found.group(2)}"
-            results.setdefault(name, []).append(found.group(3))
-            waiting.discard(name)
+            results.setdefault(f"{found.group(1)}.{found.group(2)}", []).append(found.group(3))
     # A test whose only evidence is one STARTED line (a crash: it is not tried again) has no result and stays out.
     results = {name: tries for name, tries in results.items() if tries}
     return {name: Outcome(name, _outcome_of(tries, iterated), len(tries), allowed.get(name, 0), tuple(tries),
