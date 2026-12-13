@@ -191,7 +191,11 @@ struct RereadJournal: Sendable {
     /// the journal stays. Putting back is safe to do twice, so a stop during
     /// a recovery is finished by the next.
     func recover(_ book: Book, access: MaintenanceFileAccess) -> Recovery {
-        guard (try? access.requireOnThisMac(book, reading: [.textCache, .record])) != nil else { return .left }
+        do {
+            try access.requireOnThisMac(book, reading: [.textCache, .record])
+        } catch {
+            return .left
+        }
         let cacheURL = MarkdownCacheService.cacheURL(for: book)
         let recorded = (try? BookInfo.load(from: book.tmbDirectory))?.state.textCacheFingerprint?.cache.digest
         if let recorded, recorded == (try? access.read(cacheURL) { try access.hasher.digestOfFile(cacheURL) }) {

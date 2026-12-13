@@ -606,6 +606,10 @@ final class OnDiskContractTests: XCTestCase {
         // texts kept on it.
         XCTAssertEqual(PlaceSnapshot.textFileName, "content.md", Self.because("a place snapshot's text file", why))
         XCTAssertEqual(PlaceSnapshot.recordFileName, "places.json", Self.because("a place snapshot's record", why))
+        // What a re-read keeps on this device until its record is written: a
+        // journal an update could no longer read would leave a stopped
+        // re-read's book half read.
+        XCTAssertEqual(RereadJournal.recordFileName, "reread.json", Self.because("a re-read journal's record", why))
         XCTAssertEqual(
             ReadingTextCache.fileExtension,
             "readingtext",

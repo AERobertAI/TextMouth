@@ -895,8 +895,8 @@ final class BookInfoRereadModelTests: XCTestCase {
         let stored = try JSONDecoder().decode(
             [PackageFileBeforeInstall.Aside].self, from: JSONEncoder().encode([keptPresent, keptAbsent]))
         XCTAssertEqual(stored, [keptPresent, keptAbsent])
-        let wasPresent = try PackageFileBeforeInstall(present, from: stored[0], in: aside)
-        let wasAbsent = try PackageFileBeforeInstall(absent, from: stored[1], in: aside)
+        let wasPresent = try PackageFileBeforeInstall(present, from: XCTUnwrap(stored.first), in: aside)
+        let wasAbsent = try PackageFileBeforeInstall(absent, from: XCTUnwrap(stored.last), in: aside)
         XCTAssertTrue(wasPresent.isAsItWas)
         XCTAssertTrue(wasAbsent.isAsItWas)
 
