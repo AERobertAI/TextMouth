@@ -18,7 +18,8 @@ Part of [TextMouth's documentation](../../README.md).
   There is one, whichever window opened it.
   The search field takes the keyboard each time the window opens.
 - Closing the window keeps its query, its options, and its results, and opening it again shows them.
-  A search that closing cut off runs again when the window opens.
+  A search that closing cut off runs again when the window opens, keeping the books it had listed until it reaches each again.
+  Closing also stops a Show All under way; its row stays.
 - What VoiceOver reaches, in order:
   - The search field, "Search the library", with the hint "Type to search the text of every book in the library".
     Its placeholder is "Text to find in every book".
@@ -139,11 +140,11 @@ Part of [TextMouth's documentation](../../README.md).
   Back returns to Search Library, with VoiceOver on the match you opened and the results as they were.
 - VoiceOver's focus moves only after a step of yours:
   - opening the screen with nothing typed puts it in the field;
-  - Show All puts it on the first match it added;
-  - when a search ends while it is on Stop or "Search progress", which go, it moves to the status line.
-- Leaving the screen, by Back or for a book, stops a search under way; the search runs again when the screen shows.
+  - Show All puts it on the first match it added, unless you moved off its row meanwhile;
+  - when a search ends while it is on Stop or "Search progress", which go, it moves to the status line and reads it there, once.
+- Leaving the screen, by Back, for a book, or for another app or the Lock Screen, stops a search and a Show All under way; the search runs again when the screen shows, keeping its rows until it reaches each book.
   The text typed, the switches, and the results stay until TextMouth quits.
-- The iPhone makes its search texts only while this screen is open, never after a launch, so the first search after an update says "Preparing 120 of 737 books…" for longer than on the Mac.
+- The iPhone makes its search texts only while this screen is open and in front, never after a launch, so the first search after an update says "Preparing 120 of 737 books…" for longer than on the Mac.
   A book whose text is only in iCloud is not searched and not downloaded, and the status counts it, as on the Mac.
 
 ## What Search Library does not do

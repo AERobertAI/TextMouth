@@ -70,16 +70,18 @@ Library search requests (libsearch): the move to a match that Search Library ope
   - `LibrarySearchRotors` and `LibrarySearchRotorEntry` (Books and Matches);
   - `LibrarySearchSection.showAllRowID`;
   - `LibrarySearchModel.screenOpened(preparation:)` and `screenClosed(preparation:)`, which stop a search as the screen goes and run it again as it shows.
-    The view calls them from `onAppear` and `onDisappear`, so a book pushed over the screen stops the search too.
+    The view calls them from `onAppear` and `onDisappear`, so a book pushed over the screen stops the search too; `PhoneAppModel` calls them as the app leaves and returns (`PhoneRoute.showsLibrarySearch`).
+    `screenClosed` also stops a Show All, and a run again keeps the rows listed until it reaches each book (`keepsTheRowsListed`).
 - `PhoneLibrarySearchOpener.open(_:query:options:)` makes the `LibrarySearchJumpRequest`, opens the book in the session, counts it as opened (`PhoneSession.noteBookEngaged()`), and shows the reader.
   - A book the session refuses has its request discarded.
   - The book counts as opened so that Back to the results does not close it as one opened by mistake.
 - Focus is a `String?`: a control's name (`PhoneLibrarySearchElement`) or a row's ID, which the rotors and the scroller use too.
   `PhoneLibrarySearchRows` decides the row; the view moves focus in four cases only, each after the listener's own step (the view's comment lists them).
+  `focusReadsTheEnd`, `endsLeftToFocus` and `movedOffShowAll` keep it from saying an end twice or taking focus back to Show All.
 - The reader says a jump's words `ReaderViewModel.libraryJumpWordsDelay` after its claim: 0.6 seconds on the Mac, and on iOS 0.3 seconds after `PhoneFocusPolicy.layoutChangedDelay`, at low priority, so they follow VoiceOver's reading of the reader's screen.
   The 0.3 seconds is a guess until a phone is checked by hand.
 - `LibrarySearchPreparation` runs on iOS only while the screen shows (`onlyWhileSearchShows`), and a search's preparing budget there is 16 MB (see [Search Library's search texts](text-caches-rereads-edits.md)).
-- Tests: `PhoneLibrarySearchTests` and `LibrarySearchModelTests` (both bundles), `PhoneAppModelTests`, `PhoneRouteTests`, `LibrarySearchPreparationTests`, `PhoneLibrarySearchMemoryTests` (iPhone, GitHub only), and `LibrarySearchUITests`.
+- Tests: `PhoneLibrarySearchTests` and `LibrarySearchModelTests` (both bundles), `PhoneAppModelTests`, `PhoneRouteTests`, `LibrarySearchPreparationTests`, `PhoneLibrarySearchMemoryTests` (iPhone, GitHub only), `PhoneTextFieldScalingTests`, and `LibrarySearchUITests`.
 
 ## What follows a finished book
 <!-- id: what-follows-finished-book; keys: end of book, Continue to Next Book, next episode, EndOfBookBehavior, succession, predownload, FeedCenter; src: TextMouth/Models/EndOfBookRule.swift, TextMouth/Models/EndOfBookWording.swift, TextMouth/Models/ListNeighbors.swift, TextMouth/ViewModels/ReaderViewModel+GoingOn.swift, TextMouth/ViewModels/ReaderViewModel+EpisodeDownload.swift, TextMouth/ViewModels/ReaderViewModel+Predownload.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouth/ViewModels/ReaderViewModel+ReadingList.swift, TextMouth/ViewModels/ReaderViewModel.swift, TextMouth/ViewModels/LibraryViewModel+Succession.swift, TextMouth/ViewModels/LibraryViewModel+SortAndOrder.swift, TextMouth/Services/Feeds/FeedCenter.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Models/ReadingList.swift, TextMouth/Models/ListeningOptions.swift -->
