@@ -475,7 +475,7 @@ extension AudioMediaProblem {
         case .cannotDecode: return "cannotDecode"  // l10n: no (log text)
         case .endsEarly: return "endsEarly"  // l10n: no (log text)
         case .unsupportedSamples(let form):
-            return "unsupportedSamples(\(String(reflecting: AudioSampleForm.self))(bits: \(form.bits), isFloat: \(form.isFloat)))"  // l10n: no (log text)
+            return "unsupportedSamples(\(String(reflecting: form)))"  // l10n: no (log text)
         }
     }
 }
