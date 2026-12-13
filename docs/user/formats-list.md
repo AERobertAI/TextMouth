@@ -195,7 +195,7 @@ Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md),
 - Export writes no .docx, OpenDocument, PDF, or Kindle file.
 
 ## What TextMouth refuses
-<!-- id: formats-list-refusals; keys: unsupported file format, refused, advice, Attach Transcript, protected, 64 MB, empty file; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift; status: incomplete; issues: FMT55 -->
+<!-- id: formats-list-refusals; keys: unsupported file format, refused, advice, Attach Transcript, protected, 64 MB, empty file; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift -->
 
 Each refusal names the file and says what to do next (see [Adding books](import-progress-and-errors.md) for the sentences).
 
