@@ -99,8 +99,9 @@ package final class LibrarySearchPreparer: Sendable {
     package static let shared = LibrarySearchPreparer(store: .shared)
 
     /// The most content.md bytes being parsed at once: 16 MB, half a
-    /// search's (`LibrarySearchEngine.preparingBudget`), since parsing takes
-    /// 5 to 22 times its text while it runs; one larger book is parsed alone.
+    /// search's on the Mac and a search's own on the iPhone
+    /// (`LibrarySearchEngine.preparingBudget`), since parsing takes 5 to 22
+    /// times its text while it runs; one larger book is parsed alone.
     package static let preparingBudget = 16 * 1_048_576
 
     /// How many books are prepared at once.
@@ -326,19 +327,35 @@ package final class LibrarySearchPreparer: Sendable {
 /// - no pass runs in Low Power Mode or while the data directory moves: each
 ///   stops a pass under way, and a pass starts afresh once it is over.
 ///
-/// The app's (`shared`) prepares only in the Mac app, never in a process
-/// hosting tests, whose tests make their own, nor on the iPhone, which has
-/// no Search Library yet.
+/// The app's (`shared`) prepares in the Mac app and the iPhone app, never in
+/// a process hosting tests, whose tests make their own.
+///
+/// **On the iPhone it prepares only while the Search Library screen shows**
+/// (`onlyWhileSearchShows`, DR01): a pass starts as the screen opens and
+/// stops as it is left. Nothing is parsed after a launch there, where the
+/// work would spend the battery and hold memory behind a book that plays,
+/// for a search that may never come; the screen's opening is what says one
+/// is likely, and the time spent typing is the pass's head start.
 @MainActor
 package final class LibrarySearchPreparation {
     /// The app's.
-    package static let shared = LibrarySearchPreparation(preparer: .shared, isEnabled: preparesInThisProcess)
+    package static let shared = LibrarySearchPreparation(
+        preparer: .shared,
+        isEnabled: preparesInThisProcess,
+        onlyWhileSearchShows: preparesOnlyWhileSearchShows
+    )
 
-    /// Whether this process prepares Search Library's texts: the Mac app's,
+    /// Whether this process prepares Search Library's texts: either app's,
     /// unless it hosts tests.
     package nonisolated static var preparesInThisProcess: Bool {
-        #if os(macOS)
-        return !TextMouthRuntime.current.isHostedTest
+        !TextMouthRuntime.current.isHostedTest
+    }
+
+    /// Whether the app's preparation runs only while Search Library shows:
+    /// on the iPhone. The Mac's also runs after each launch.
+    package nonisolated static var preparesOnlyWhileSearchShows: Bool {
+        #if os(iOS)
+        return true
         #else
         return false
         #endif
@@ -348,6 +365,10 @@ package final class LibrarySearchPreparation {
     private let preparer: LibrarySearchPreparer
     /// Whether this one prepares at all.
     private let isEnabled: Bool
+    /// Whether passes run only while Search Library shows.
+    private let onlyWhileSearchShows: Bool
+    /// Whether Search Library's window or screen shows now.
+    package private(set) var isSearchShowing = false
     /// Whether Low Power Mode is on.
     private let isLowPowerMode: @Sendable () -> Bool
     /// Where the system says the power state changed.
@@ -363,25 +384,29 @@ package final class LibrarySearchPreparation {
     /// own notification center.
     private var powerObservation: NSObjectProtocol?
 
-    /// A coordinator of `preparer`, preparing when `isEnabled`, reading Low
+    /// A coordinator of `preparer`, preparing when `isEnabled`, and only
+    /// while Search Library shows when `onlyWhileSearchShows`, reading Low
     /// Power Mode with `isLowPowerMode` and hearing it change on
     /// `notificationCenter`. The app's is `shared`; tests make their own.
     package init(
         preparer: LibrarySearchPreparer,
         isEnabled: Bool,
+        onlyWhileSearchShows: Bool = false,
         isLowPowerMode: @escaping @Sendable () -> Bool = { ProcessInfo.processInfo.isLowPowerModeEnabled },
         notificationCenter: NotificationCenter = .default
     ) {
         self.preparer = preparer
         self.isEnabled = isEnabled
+        self.onlyWhileSearchShows = onlyWhileSearchShows
         self.isLowPowerMode = isLowPowerMode
         self.notificationCenter = notificationCenter
     }
 
     /// The library's startup maintenance has ended: its books, as `books`
     /// lists them each time, are prepared from now on, the first pass
-    /// starting now, and `moves` says when the data directory starts and
-    /// stops moving. Only the first call counts.
+    /// starting now (on the iPhone, only if Search Library shows already),
+    /// and `moves` says when the data directory starts and stops moving.
+    /// Only the first call counts.
     package func libraryIsReady(books: @escaping @MainActor () -> [LibrarySearchBook], moves: AnyPublisher<Bool, Never>) {
         guard isEnabled, self.books == nil else { return }
         self.books = books
@@ -398,20 +423,27 @@ package final class LibrarySearchPreparation {
         startPass()
     }
 
-    /// The Search Library window opened: the books are prepared at a raised
-    /// priority while it is open, a search being likely soon, and a pass
-    /// starts if none is under way, to prepare what changed since the last.
+    /// The Search Library window or screen opened: the books are prepared at
+    /// a raised priority while it shows, a search being likely soon, and a
+    /// pass starts if none is under way, to prepare what changed since the
+    /// last.
     package func searchWindowOpened() {
+        isSearchShowing = true
         preparer.setPriority(.raised)
         if !preparer.isRunning {
             startPass()
         }
     }
 
-    /// The Search Library window closed: the books are prepared in the
-    /// background again.
+    /// The Search Library window or screen closed: the books are prepared in
+    /// the background again, or, where passes run only while it shows, the
+    /// pass under way stops.
     package func searchWindowClosed() {
+        isSearchShowing = false
         preparer.setPriority(.background)
+        if onlyWhileSearchShows {
+            preparer.stop()
+        }
     }
 
     /// The data directory started or stopped moving: a move stops the pass,
@@ -440,9 +472,11 @@ package final class LibrarySearchPreparation {
     }
 
     /// Starts a pass over the library's books, unless the library is not
-    /// ready, the data directory moves, or Low Power Mode is on.
+    /// ready, the data directory moves, Low Power Mode is on, or passes run
+    /// only while Search Library shows and it does not.
     private func startPass() {
-        guard isEnabled, let books, !isLibraryMoving, !isLowPowerMode() else { return }
+        guard isEnabled, let books, !isLibraryMoving, !isLowPowerMode(),
+              isSearchShowing || !onlyWhileSearchShows else { return }
         preparer.start(books())
     }
 }

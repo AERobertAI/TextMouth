@@ -13,6 +13,10 @@ enum PhoneRoute: Hashable, Sendable {
     case reader
     /// Settings, pushed from the Library's root.
     case settings
+    /// Search Library, pushed from any Library screen (DR01). A result
+    /// pushes the reader over it, so Back from the book returns to the
+    /// results.
+    case librarySearch
 
     /// `path` with the reader's screen on top: pushed when it is not there,
     /// and otherwise everything above it taken away. The stack never holds it
@@ -33,5 +37,11 @@ enum PhoneRoute: Hashable, Sendable {
     /// Whether `path` shows the reader's screen, on top or under another.
     static func showsReader(_ path: [PhoneRoute]) -> Bool {
         path.contains(.reader)
+    }
+
+    /// Whether `path` has Search Library's screen on top, where the listener
+    /// is: not under the reader a result opened, which closed it.
+    static func showsLibrarySearch(_ path: [PhoneRoute]) -> Bool {
+        path.last == .librarySearch
     }
 }

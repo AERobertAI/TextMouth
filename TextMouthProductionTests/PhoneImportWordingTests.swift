@@ -75,12 +75,19 @@ final class PhoneImportWordingTests: XCTestCase {
 
     /// The refusals, each naming the file and the next step, as the spec's
     /// "What can't be imported" gives them. Braille has none since DR34: the
-    /// iPhone reads it.
+    /// iPhone reads it. Nor has a format of audio since FMT55: the iPhone
+    /// converts what the Mac converts, and refuses only sound in a codec its
+    /// FFmpeg does not decode, in the sentence every such file is told with
+    /// and the next step, naming the track itself and saying no "yet".
     func testRefusalSentences() {
+        let undecoded = PhoneImportRefusal.undecodedSound(fileName: "Clip.caf")
         XCTAssertEqual(
-            PhoneImportRefusal.convertedAudio(kind: "Ogg").sentence(naming: "Radio Drama"),
-            "“Radio Drama” is in Ogg, which TextMouth on iPhone can't play yet. Add it on your Mac, then send the book here."
+            undecoded.sentence(naming: "Radio Drama"),
+            "TextMouth can't convert the sound of “Clip.caf”: it is in a kind of audio it does not read. "
+                + "Add it on your Mac, then send the book here."
         )
+        XCTAssertEqual(undecoded.errorDescription, undecoded.sentence(naming: "Radio Drama"))
+        XCTAssertFalse(undecoded.sentence(naming: nil).contains("yet"))
         XCTAssertEqual(
             PhoneImportRefusal.wordSixOrNinetyFive.sentence(naming: "Notes"),
             "“Notes” is a Word 6 or Word 95 document, which TextMouth on iPhone can't read yet. Add it on your Mac, then send the book here."
@@ -118,46 +125,12 @@ final class PhoneImportWordingTests: XCTestCase {
         )
     }
 
-    /// The kind is named by the content first: Ogg named .m4a is Ogg, Ogg
-    /// named .opus is Opus, and the Mac's names are kept ("AC-3", "MP2").
-    func testAudioKindNames() {
-        XCTAssertEqual(PhoneImportRefusal.audioKindName(content: .ogg, fileExtension: "ogg"), "Ogg")
-        XCTAssertEqual(PhoneImportRefusal.audioKindName(content: .ogg, fileExtension: "m4a"), "Ogg")
-        XCTAssertEqual(PhoneImportRefusal.audioKindName(content: .ogg, fileExtension: "OPUS"), "Opus")
-        XCTAssertEqual(PhoneImportRefusal.audioKindName(content: .ac3, fileExtension: "mp3"), "AC-3")
-        XCTAssertEqual(PhoneImportRefusal.audioKindName(content: .amr, fileExtension: "amr"), "AMR")
-        XCTAssertEqual(PhoneImportRefusal.audioKindName(content: .mpegLayerII, fileExtension: "mp3"), "MP2")
-        XCTAssertEqual(PhoneImportRefusal.audioKindName(content: .caf, fileExtension: "caf"), "CAF")
-        // Content that doesn't settle it is named by the extension.
-        XCTAssertEqual(PhoneImportRefusal.audioKindName(content: .unknown, fileExtension: "ec3"), "AC-3")
-        XCTAssertEqual(PhoneImportRefusal.audioKindName(content: .mpeg4, fileExtension: "3gp"), "3GPP")
-        XCTAssertEqual(PhoneImportRefusal.audioKindName(content: .unknown, fileExtension: "wma"), "WMA")
-    }
-
-    /// Every extension the import converts is named among the Mac's names
-    /// of its formats, never by the capitals fallback, so no refusal says
-    /// "OGG" or "AIFC"; those only ffmpeg reads by their names (FMT31). The
-    /// formats of TextMouth's own readers are never refused, so have none.
-    func testEveryConvertedExtensionHasAName() {
-        let names: Set<String> = [
-            "Ogg", "Opus", "AC-3", "CAF", "AIFF-C", "AU", "Wave64", "AMR", "3GPP", "MP1", "MP2",
-            "WMA", "WMV video", "Windows Media", "Speex", "Musepack", "WebM", "Matroska", "AVI video", "Flash video",
-            "RealMedia",
-        ]
-        for ext in ImportAudioConverter.convertedExtensions.subtracting(ImportAudioConverter.ownReaderExtensions) {
-            let name = PhoneImportRefusal.audioKindName(content: .unknown, fileExtension: ext)
-            XCTAssertTrue(names.contains(name), "\(ext) is named \(name)")
-        }
-    }
-
-    /// A refusal is thrown only for files there are: none means the import
-    /// goes on.
-    func testRefuseConversionThrowsOnlyForFiles() throws {
+    /// The refusal before a conversion throws for no format (FMT55): not
+    /// for no files, and not for an Ogg file, which the iPhone converts.
+    func testRefuseConversionRefusesNoFormat() throws {
         XCTAssertNoThrow(try PhoneImportRefusal.refuseConversion(of: []))
         let ogg = URL(fileURLWithPath: "/nonexistent/Radio Drama.ogg")
-        XCTAssertThrowsError(try PhoneImportRefusal.refuseConversion(of: [ogg])) { error in
-            XCTAssertEqual(error as? PhoneImportRefusal, .convertedAudio(kind: "Ogg"))
-        }
+        XCTAssertNoThrow(try PhoneImportRefusal.refuseConversion(of: [ogg]))
     }
 
     // MARK: - The Progress Card

@@ -32,9 +32,6 @@ final class LibrarySearchWindowController: NSObject, NSWindowDelegate {
     private(set) var window: NSWindow?
     /// The searches and their results, kept while the window is closed.
     private(set) var model: LibrarySearchModel?
-    /// Whether closing the window cut a search off, to run again when the
-    /// window opens.
-    private var searchWasCutOff = false
     /// The observer of Search Library commands, once attached.
     private var commandObserver: NSObjectProtocol?
 
@@ -84,17 +81,13 @@ final class LibrarySearchWindowController: NSObject, NSWindowDelegate {
         self.window = window
         window.makeKeyAndOrderFront(nil)
         NSApp.activate()
-        // A search is likely soon: the background preparation of the
-        // library's texts is raised while the window is open, and starts
-        // over when none is under way, to prepare what changed since.
-        LibrarySearchPreparation.shared.searchWindowOpened()
         // The menu bar shows this window's menus: none of Library's or a
         // reader's.
         NotificationCenter.default.post(name: .refreshContextMenus, object: nil)
-        if searchWasCutOff {
-            searchWasCutOff = false
-            model.searchAgain()
-        }
+        // A search is likely soon, so the library's texts are prepared at a
+        // raised priority while the window is open, and a search the last
+        // closing cut off runs again (`LibrarySearchModel.screenOpened`).
+        model.screenOpened()
     }
 
     /// The model searching the attached library, announcing from this
@@ -118,14 +111,11 @@ final class LibrarySearchWindowController: NSObject, NSWindowDelegate {
     /// the window opens.
     func windowWillClose(_ notification: Notification) {
         guard (notification.object as? NSWindow) === window else { return }
-        if let model, model.status.isSearching {
-            model.cancelSearch()
-            searchWasCutOff = true
-        }
+        // The search stops, and the preparation goes back to the background
+        // (`LibrarySearchModel.screenClosed`).
+        model?.screenClosed()
         window?.delegate = nil
         window = nil
-        // The preparation goes back to the background.
-        LibrarySearchPreparation.shared.searchWindowClosed()
         NotificationCenter.default.post(name: .refreshContextMenus, object: nil)
     }
 }

@@ -18,7 +18,8 @@ Part of [TextMouth's documentation](../../README.md).
   There is one, whichever window opened it.
   The search field takes the keyboard each time the window opens.
 - Closing the window keeps its query, its options, and its results, and opening it again shows them.
-  A search that closing cut off runs again when the window opens.
+  A search that closing cut off runs again when the window opens, keeping the books it had listed until it reaches each again.
+  Closing also stops a Show All under way; its row stays.
 - What VoiceOver reaches, in order:
   - The search field, "Search the library", with the hint "Type to search the text of every book in the library".
     Its placeholder is "Text to find in every book".
@@ -44,6 +45,7 @@ Part of [TextMouth's documentation](../../README.md).
   Matches may cross line ends.
   A pattern that is not valid says so in the status line, as "Invalid regular expression:" and the reason.
 - Search in Book has the same Match Case checkbox, unchecked unless you check it, with the hint "When checked, matches must use the same upper and lower case".
+  On the iPhone both are switches, which VoiceOver reads with "on" or "off".
 
 ## What is searched
 <!-- id: library-search-what-searched; keys: Markdown marks, feed items, audiobook transcript, cloud books, unreadable books; src: TextMouth/Search/LibrarySearchText.swift, TextMouth/Search/LibrarySearchPreparer.swift, TextMouth/ViewModels/LibrarySearchModel.swift; status: incomplete; issues: DR03, DR06 -->
@@ -118,11 +120,37 @@ Part of [TextMouth's documentation](../../README.md).
   A search or a pass that finishes removes the texts of books no longer in the library, and of another data directory's books.
 - The debug log has one line for each background pass, LIBRARY_SEARCH_PREPARATION, with counts only (see [Where TextMouth keeps your library](this-macs-folders.md)).
 
-## What Search Library does not do
-<!-- id: library-search-limits; keys: not searched, iPhone, folder search, transcribed audiobook, limitations; src: TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift; status: incomplete; issues: DR01, DR02, DR04, DR05 -->
+## On the iPhone
+<!-- id: library-search-iphone; keys: Search Library button, iPhone screen, switches, Stop, Back, typing pause, focus; src: TextMouth/Platform/iOS/Views/Library/PhoneLibrarySearchView.swift, TextMouth/Phone/PhoneLibrarySearch.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/ViewModels/LibrarySearchModel.swift -->
 
-- It does not search a feed's articles or episodes, or the text of a book in the cloud that is not on this Mac.
-- On the iPhone, Search in Book has no Match Case checkbox yet, and there is no Search Library screen.
+- Search Library is a button at the top of every Library screen, right after the screen's title and before the field that searches titles and authors.
+  Its hint is "Opens a search of the text of every book in the library."
+- It opens a screen called "Search Library", which finds what the Mac's window finds: the same matches, in the same order, with the same limits and the same words.
+  What VoiceOver reaches, in order:
+  - Back, and the title.
+  - The search field, "Search the library".
+  - The status line.
+  - The switches Match Case and Regular Expression.
+  - While a search runs, "Search progress" and Stop.
+  - Each book's heading, which the Headings rotor reaches, then its matches, each a button, then "Show all 212 matches in The Long Road" when the list shows fewer.
+- Searching begins when you stop typing for a second, as in the iPhone's Search in Book, so a count is never said between letters.
+  VoiceOver says the status once when a search ends, after whatever it is saying, and nothing while results come in.
+- Double tap a match to open its book at the match.
+  The reader says "Moved to the match, Chapter 3." a moment after it appears.
+  Back returns to Search Library, with VoiceOver on the match you opened and the results as they were.
+- VoiceOver's focus moves only after a step of yours:
+  - opening the screen with nothing typed puts it in the field;
+  - Show All puts it on the first match it added, unless you moved off its row meanwhile;
+  - when a search ends while it is on Stop or "Search progress", which go, it moves to the status line and reads it there, once.
+- Leaving the screen, by Back, for a book, or for another app or the Lock Screen, stops a search and a Show All under way; the search runs again when the screen shows, keeping its rows until it reaches each book.
+  The text typed, the switches, and the results stay until TextMouth quits.
+- The iPhone makes its search texts only while this screen is open and in front, never after a launch, so the first search after an update says "Preparing 120 of 737 books…" for longer than on the Mac.
+  A book whose text is only in iCloud is not searched and not downloaded, and the status counts it, as on the Mac.
+
+## What Search Library does not do
+<!-- id: library-search-limits; keys: not searched, folder search, transcribed audiobook, limitations; src: TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/ViewModels/ReaderViewModel+LibrarySearch.swift; status: incomplete; issues: DR02, DR04, DR05 -->
+
+- It does not search a feed's articles or episodes, or the text of a book in the cloud that is not on this Mac or iPhone.
 - It searches the whole library; a search of one folder or view is not built.
 - A match in a transcribed audiobook is named by the transcript chapter's own title and gives no time, where Search in Book names the audio chapter and gives the time.
   Opening it moves the reader to the sentence that holds it, as Search in Book does.

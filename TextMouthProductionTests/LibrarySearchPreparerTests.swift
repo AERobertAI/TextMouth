@@ -430,10 +430,12 @@ final class LibrarySearchPreparationTests: XCTestCase {
         _ preparer: LibrarySearchPreparer,
         power: PowerSwitch = PowerSwitch(),
         center: NotificationCenter = NotificationCenter(),
-        isEnabled: Bool = true
+        isEnabled: Bool = true,
+        onlyWhileSearchShows: Bool = false
     ) -> LibrarySearchPreparation {
         LibrarySearchPreparation(
-            preparer: preparer, isEnabled: isEnabled, isLowPowerMode: { power.lowPowerMode }, notificationCenter: center
+            preparer: preparer, isEnabled: isEnabled, onlyWhileSearchShows: onlyWhileSearchShows,
+            isLowPowerMode: { power.lowPowerMode }, notificationCenter: center
         )
     }
 
@@ -460,8 +462,7 @@ final class LibrarySearchPreparationTests: XCTestCase {
     }
 
     /// A coordinator that is not enabled, as the app's is in a process
-    /// hosting tests and on the iPhone, prepares nothing; the app's says so
-    /// for this process.
+    /// hosting tests, prepares nothing; the app's says so for this process.
     func testADisabledCoordinatorPreparesNothing() throws {
         let library = try makePreparerLibrary(2)
         let preparer = makePreparer(library, reports: PassReports())
@@ -494,6 +495,62 @@ final class LibrarySearchPreparationTests: XCTestCase {
         XCTAssertEqual(reports.all.last?.progress.booksAlreadyPrepared, 3, "\(String(describing: reports.all.last))")
         coordinator.searchWindowClosed()
         XCTAssertEqual(preparer.priority, .background)
+    }
+
+    /// The iPhone's way (DR01): a coordinator that prepares only while
+    /// Search Library shows starts no pass as the library becomes ready, one
+    /// as the screen opens, stops it as the screen closes, and starts none
+    /// while it is closed, when Low Power Mode going off would start one on
+    /// the Mac. The screen opening again prepares the books.
+    func testACoordinatorThatPreparesOnlyWhileSearchShowsWaitsForTheScreen() throws {
+        let library = try makePreparerLibrary(3)
+        let reports = PassReports()
+        let power = PowerSwitch()
+        let center = NotificationCenter()
+        let preparer = makePreparer(library, power: power, reports: reports)
+        let coordinator = makeCoordinator(preparer, power: power, center: center, onlyWhileSearchShows: true)
+        // Nothing more is begun once the test ends.
+        defer { preparer.stop() }
+
+        coordinator.libraryIsReady(books: { library.books }, moves: Empty().eraseToAnyPublisher())
+        XCTAssertFalse(preparer.isRunning, "a pass started at launch, before Search Library showed")
+        XCTAssertEqual(preparer.progress.booksGiven, 0)
+
+        // Held by a pause, as a search holds it, so the pass is still under
+        // way when the screen closes.
+        preparer.pause()
+        coordinator.searchWindowOpened()
+        XCTAssertTrue(coordinator.isSearchShowing)
+        XCTAssertTrue(preparer.isRunning, "opening the screen started no pass")
+
+        coordinator.searchWindowClosed()
+        XCTAssertFalse(coordinator.isSearchShowing)
+        XCTAssertTrue(waitUntil(timeout: 5) { !preparer.isRunning }, "the pass ran on after the screen closed")
+        preparer.resume()
+        // The power state changing with Low Power Mode off starts a pass on
+        // the Mac; here the screen is closed, so none starts.
+        center.post(name: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil)
+        XCTAssertFalse(waitUntil(timeout: 0.3) { preparer.isRunning }, "a pass started with the screen closed")
+        XCTAssertFalse(library.books.contains(where: library.isKept), "a book was prepared with the screen closed")
+
+        coordinator.searchWindowOpened()
+        XCTAssertTrue(waitUntil(timeout: 30) { library.books.allSatisfy(library.isKept) }, "the screen opening again prepared nothing")
+    }
+
+    /// The screen opened before the library was ready: where passes run only
+    /// while it shows, the first starts as the library becomes ready.
+    func testTheScreenOpenedBeforeTheLibraryWasReadyStartsThePassThen() throws {
+        let library = try makePreparerLibrary(2)
+        let reports = PassReports()
+        let preparer = makePreparer(library, reports: reports)
+        let coordinator = makeCoordinator(preparer, onlyWhileSearchShows: true)
+
+        coordinator.searchWindowOpened()
+        XCTAssertFalse(preparer.isRunning, "a pass started before the library was ready")
+
+        coordinator.libraryIsReady(books: { library.books }, moves: Empty().eraseToAnyPublisher())
+        XCTAssertTrue(reports.wait(for: 1), "the pass never started once the library was ready")
+        XCTAssertEqual(reports.all.first?.progress.booksPrepared, 2)
     }
 
     /// A data-directory move stops the pass under way, no pass starts while
