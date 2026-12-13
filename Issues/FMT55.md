@@ -67,3 +67,25 @@ Built by fmt55 on `feature/fmt55-iphone-convert`; the train has not run yet, so 
 **Not built, and why.**
 - An MPEG-4 or QuickTime file under a played extension (.m4a, .mp4, .mov) whose codec the Mac converts, such as AC-3 or Opus: on the Mac afinfo says what it holds, and the iPhone has no afinfo, so it is left as it is. Asking FFmpeg instead would put every .m4a and .m4b import through its probe, which wants its own review. Opus in an .mp4 therefore still reaches the iPhone's own player: a finding for the orchestrator.
 - A cue sheet over one of these files is not measured before its conversion on the iPhone, but for Ogg.
+
+### 2026-12-12, fmt55check, 19 lines
+
+Checked by fmt55check on `feature/fmt55-iphone-convert-check`, from fmt55's 283daba61; READY at f98211e9e (main 0.6.8 merged).
+
+**Fixed, each with a test that failed without it.**
+- An HE-AAC (or HE-AAC v2) CAF failed its length check on the iPhone: FFmpeg 9.0.2 states half its length (1.5 seconds of 3, measured with the iPhone's FFmpeg built for the Mac), and the .m4a was held to that. Afconvert's recipe now takes a CAF's length from its own chunks (`Recipe.statedLength(of:as:reported:)`, CAFMarkerReader), afinfo's length on the Mac. Commits 58f6c9549, 3830f870b; tests `AppleConvertedContainerTests.testACAFStatesTheLengthOfItsOwnChunks`, `AppleConvertedInAppTests.testARawStreamIsMeasuredAndAStatedLengthIsHeldTo`.
+- An IMA4 or iLBC CAF as afconvert writes it was refused on the iPhone as "TextMouth can't read “NAME” as CAF. It may be damaged, or named for another format.": FFmpeg 9.0.2's CAF demuxer refuses its packet table (0 packets, with remainder frames; FFmpeg 7.1.1 read it). The iPhone now reads such a file through a hidden clone beside it whose table states the data's packet count (`FFmpegAudioConverter.readableCopy(of:as:)`, `CAFMarkerReader.Contents.unstatedPacketCount`, suffix `.audio-readable.caf`, removed after and by the leftover sweep); the copy reads as 3.000000 seconds, afinfo's length. New samples `caf/tones-ima4.caf` and `caf/tones-ilbc.caf`. Commits 7661af3b7, 861742a09; tests `CAFMarkerReaderTests.testAPacketCountTheTableLeavesOutIsTheDataChunks`, `AppleConvertedContainerTests.testACAFWhoseTableStatesNoPacketsIsReadThroughACopy` and `testACopyThatCannotBeWrittenRefusesTheFile`, and both samples in `AppleConvertedImportTests`' table.
+- build.py's comment said iLBC served AIFF-C: FFmpeg's AIFF demuxer refuses an iLBC AIFF-C file (1acf1d55b, a comment; the build key is unchanged).
+- Lean: one helper builds the three hidden names beside a source (6e376ca29); AUDIO_READABLE_COPY_FAILED joins LogContentPolicyTests' tags (4440fa3e4).
+
+**Trains.**
+- fmt55's, 1212-1826 at 283daba6: Mac passed; the iPhone's one failure was DR01's `LibrarySearchUITests`, a file only its branch has. iPhone app 21,004,029 bytes.
+- Mine, 1212-1941 at f98211e9e: every FMT55 class passed on the Mac and the iPhone, the damaged copies of the two new samples included. The failures were FR53 F2/F3's, a branch in the same train (`IOSBranchTests`: FeedNetwork+App.swift names PhoneDefaults; `PhoneSpeechModelDownloadTests.testTheSectionComesAfterPictures`). xcodebuild stopped iPhone job 3 before its unit tests ran ("Invalid parameter not satisfying: devicePair"); 73 of those 74 classes are on this branch, and all 73 passed in fmt55's train (the 74th is FR53's). iPhone app 21,093,664 bytes; libFFmpegSession.a in the executable grew from 1,708,109 to 1,963,700 bytes.
+- `IOSInfoPlistTests.testTheAudioTheMacHandsToAfconvertIsOfferedAsOnTheMac` passed on the iPhone simulator, so iOS 27.2 declares `org.xiph.ogg-audio` and the other system types.
+
+**Left, my judgement.**
+- An iLBC AIFF-C file is refused on the iPhone with the damaged-file words, where the Mac converts it; `undecodedSound` would be the right refusal. Rare.
+- Mono HE-AAC (in CAF or 3GPP) becomes a stereo .m4a on the iPhone: FFmpeg's AAC decoder gives two channels; the Mac's is mono.
+- A file of more than two channels that names no layout is mixed on the iPhone as FFmpeg's default layout, where the Mac refuses it, as fmt55 wrote; AIFF's own order for six channels differs from that default.
+- Lean: AIFFMarkerReader repeats CAFMarkerReader's bounded chunk walk (about 30 lines); a CAF conversion on the iPhone walks the CAF's chunks three times, a few small reads each.
+- Docs for the documentation pass: `docs/user/import-progress-and-errors.md` line 130 (a CAF on the iPhone "isn't available on iPhone yet"), `docs/user/formats-list.md` line 211, `docs/developer/testing-formats.md` line 253, and this issue's "with QuickTime's IMA ADPCM and iLBC for AIFF-C and CAF" (IMA4 for both; iLBC for CAF alone).
