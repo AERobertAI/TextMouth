@@ -1,26 +1,27 @@
 import SwiftUI
 
-/// What transcription presents over every iPhone screen (DR27): the Transcribe Audio sheet, the Clean Up sheet, the
-/// file picker of Attach Transcript…, and one alert for the question before Delete Transcript, the question before a
-/// file's transcript replaces the book's own, and the notice saying why a command did nothing. The Mac's windows show
-/// the same on themselves (`TranscriptionPresentation`); the phone has one window, so the root shows them for every
-/// screen, and the Library's rows and the reader's Book Actions only hand their commands to the hub
-/// (`PhoneTranscriptionHub`).
+/// What transcription presents over every iPhone screen (DR27): the Transcribe Audio sheet, and one alert for the
+/// question before Delete Transcript, the question before a file's transcript replaces the book's own, and the notice
+/// saying why a command did nothing. The Mac's windows show the same on themselves (`TranscriptionPresentation`); the
+/// phone has one window, so the root shows them for every screen, and the Library's rows and the reader's Book Actions
+/// only hand their commands to the hub (`PhoneTranscriptionHub`).
 ///
 /// One alert modifier serves the three, as the Library's own does (`PhoneLibraryAlert`), so the root holds as few
-/// presentations as it can.
+/// presentations as it can. Attach Transcript…'s file picker is not among them: the reader, the one screen that offers
+/// the command, holds it (`PhoneTranscriptAttachPicker`), since a system file dialog at the root would sit above every
+/// other screen's own (Settings' Sync and Export Interface Text…), and SwiftUI is not known to keep two of them working
+/// in one view hierarchy.
 struct PhoneTranscriptionPresentations: ViewModifier {
     /// The app's model, whose library the commands work on.
     let model: PhoneAppModel
     /// What is presented, shared with every screen.
     @ObservedObject private var presenter: TranscriptionPresenter
-    /// The hub, whose file picker's book is observed.
-    @ObservedObject private var hub: PhoneTranscriptionHub
+    /// The hub, told when what it showed has closed. Not observed: its card's progress changes nothing here.
+    private let hub = PhoneTranscriptionHub.shared
 
     /// The presentations over `model`.
     init(model: PhoneAppModel) {
         self.model = model
-        hub = PhoneTranscriptionHub.shared
         presenter = PhoneTranscriptionHub.shared.presenter
     }
 
@@ -31,14 +32,6 @@ struct PhoneTranscriptionPresentations: ViewModifier {
             .sheet(item: $presenter.sheet, onDismiss: { sheetClosed() }, content: { sheet in
                 PhoneTranscribeSheet(model: sheet)
             })
-            // Attach Transcript…: the Files app's picker, for the Mac's kinds of file.
-            .fileImporter(
-                isPresented: isChoosingFile,
-                allowedContentTypes: TranscriptAttachments.fileTypes,
-                allowsMultipleSelection: false
-            ) { result in
-                fileChosen(result)
-            }
             .alert(alert?.title ?? "", isPresented: isShowingAlert, presenting: alert) { shown in
                 switch shown {
                 case .deletion(let request):
@@ -87,7 +80,7 @@ struct PhoneTranscriptionPresentations: ViewModifier {
         )
     }
 
-    // MARK: - The Sheets and the Picker
+    // MARK: - The Sheet
 
     /// A sheet of the hub's has closed: focus returns to its book's row or control, an import question that waited
     /// behind it is offered again, and an offer accepted meanwhile opens its sheet.
@@ -95,6 +88,42 @@ struct PhoneTranscriptionPresentations: ViewModifier {
         hub.presentationClosed()
         PhoneImportCopier.shared.presentQuestionAgain()
         hub.showAcceptedOffer(in: model.library, questionWaiting: PhoneImportCopier.shared.question != nil)
+    }
+}
+
+extension View {
+    /// Transcription's presentations, over this view.
+    func phoneTranscriptionPresentations(_ model: PhoneAppModel) -> some View {
+        modifier(PhoneTranscriptionPresentations(model: model))
+    }
+}
+
+// MARK: - Attach Transcript's Picker
+
+/// Attach Transcript…'s file picker (DR27): the Files app's picker, for the Mac's kinds of transcript file, shown while
+/// the hub names a book for it (`PhoneTranscriptionHub.attachChoice`). The file chosen is attached through the Mac's
+/// presenter, whose questions and notices the root shows.
+///
+/// It hangs on the reader, the one screen whose Book Actions offer the command, on an element of its own, apart from
+/// the reader's sheets and alerts, as Settings hangs Sync's picker apart from its file exporter: SwiftUI is not known
+/// to keep two of the system's file dialogs working on one view, or in one view hierarchy.
+struct PhoneTranscriptAttachPicker: ViewModifier {
+    /// The library the file's transcript is saved into.
+    let library: LibraryViewModel
+    /// The hub, whose picker's book is observed.
+    @ObservedObject private var hub = PhoneTranscriptionHub.shared
+
+    func body(content: Content) -> some View {
+        content.background {
+            Color.clear
+                .fileImporter(
+                    isPresented: isChoosingFile,
+                    allowedContentTypes: TranscriptAttachments.fileTypes,
+                    allowsMultipleSelection: false
+                ) { result in
+                    fileChosen(result)
+                }
+        }
     }
 
     /// Whether the file picker shows; closing it forgets the book it was for, once the file it gave has been taken.
@@ -119,11 +148,11 @@ struct PhoneTranscriptionPresentations: ViewModifier {
         case .success(let urls):
             guard let url = urls.first else { return }
             Task {
-                await hub.attach(fileAt: url, to: book, in: model.library)
+                await hub.attach(fileAt: url, to: book, in: library)
                 hub.presentationClosed()
             }
         case .failure(let error):
-            presenter.notice = TranscriptionNotice(
+            hub.presenter.notice = TranscriptionNotice(
                 title: TranscriptionWording.attachNoticeTitle,
                 message: error.localizedDescription
             )
@@ -132,9 +161,9 @@ struct PhoneTranscriptionPresentations: ViewModifier {
 }
 
 extension View {
-    /// Transcription's presentations, over this view.
-    func phoneTranscriptionPresentations(_ model: PhoneAppModel) -> some View {
-        modifier(PhoneTranscriptionPresentations(model: model))
+    /// Attach Transcript…'s file picker, on this view, attaching into `library`.
+    func phoneTranscriptAttachPicker(library: LibraryViewModel) -> some View {
+        modifier(PhoneTranscriptAttachPicker(library: library))
     }
 }
 

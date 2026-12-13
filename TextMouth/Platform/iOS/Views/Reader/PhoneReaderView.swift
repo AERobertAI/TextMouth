@@ -54,6 +54,9 @@ struct PhoneReaderView: View {
 
     var body: some View {
         content
+            // Attach Transcript…'s file picker, which only this screen's Book Actions open (DR27), on an element of
+            // its own, apart from the sheets and alerts below.
+            .phoneTranscriptAttachPicker(library: session.library)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $sheet, onDismiss: sheetClosed) { shown in
