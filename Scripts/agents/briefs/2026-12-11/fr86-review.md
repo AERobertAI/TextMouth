@@ -1,6 +1,6 @@
 # fr86rev (Fable): review FR86's diff, read-only, findings on the board as found
 
-Slug: `fr86rev`. Issue: FR86 (iPhone), assigned to fr85. Read-only: you change no file, commit nothing, and request no train.
+Slug: `fr86rev`. Issue: FR86 (iPhone), assigned to fr86. Read-only: you change no file, commit nothing, and request no train.
 
 ## Why
 
