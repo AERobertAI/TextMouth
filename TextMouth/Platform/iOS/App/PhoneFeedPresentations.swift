@@ -57,6 +57,7 @@ struct PhoneFeedPresentations: ViewModifier {
             .sheet(item: $presenter.feedInfo) { info in
                 PhoneFeedInfoSheet(
                     model: info,
+                    feedFolders: LibraryFeedFolders.shared,
                     requestUnsubscribe: { presenter.requestUnsubscribe(info.feedID, in: context) },
                     // Confirmed in Feed Info's own alert: deletes only what that question named.
                     onUnsubscribe: { confirmation in presenter.confirm(confirmation, in: context) },
