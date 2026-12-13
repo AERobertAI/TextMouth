@@ -314149,6 +314149,162 @@
         }
       }
     },
+    "fileImportError.transcriptPhone" : {
+      "comment" : "Advice on the iPhone after the refusal of a transcript file chosen as a book. %@ is the file's extension without its dot. \"Attach Transcript…\" is a command in Book Actions, a button of the iPhone's reader: keep both names the same as the command's and the button's.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ملف .%@ هو نسخة نصية وليس كتابًا. لاستخدامه، استورد صوته، وافتح الكتاب، ثم اختر “إرفاق نسخة نصية…” في “إجراءات الكتاب”."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : ".%@ ফাইল একটি ট্রান্সক্রিপ্ট, বই নয়। এটি ব্যবহার করতে এর অডিও আমদানি করুন, বইটি খুলুন এবং “বইয়ের কাজ” থেকে “ট্রান্সক্রিপ্ট সংযুক্ত করুন…” বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eine .%@-Datei ist ein Transkript, kein Buch. Importiere dazu das Audio, öffne das Buch und wähle in „Buchaktionen“ den Befehl „Transkript anhängen…“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A .%@ file is a transcript, not a book. To use it, import its audio, open the book, and choose Attach Transcript… in Book Actions."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un archivo .%@ es una transcripción, no un libro. Para usarlo, importa su audio, abre el libro y elige Adjuntar transcripción… en Acciones del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل .%@ رونوشت است، نه کتاب. برای استفاده از آن، صدایش را وارد کنید، کتاب را باز کنید و از «کارهای کتاب»، «پیوست رونوشت…» را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un fichier .%@ est une transcription, pas un livre. Pour l’utiliser, importez son audio, ouvrez le livre, puis choisissez Joindre la transcription… dans Actions du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובץ .%@ הוא תמליל, לא ספר. כדי להשתמש בו, ייבא את השמע שלו, פתח את הספר ובחר “צרף תמליל…” ב“פעולות ספר”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : ".%@ फ़ाइल एक ट्रांसक्रिप्ट है, पुस्तक नहीं। इसका उपयोग करने के लिए इसका ऑडियो आयात करें, पुस्तक खोलें, और “पुस्तक के कार्य” से “ट्रांसक्रिप्ट संलग्न करें…” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File .%@ adalah transkrip, bukan buku. Untuk memakainya, impor audionya, buka bukunya, lalu pilih Lampirkan Transkrip… di Tindakan Buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un file .%@ è una trascrizione, non un libro. Per usarlo, importa il suo audio, apri il libro e scegli Allega trascrizione… in Azioni libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : ".%@ファイルはブックではなく文字起こしです。使用するには、そのオーディオを読み込み、ブックを開いて、「ブックの操作」の「文字起こしを添付…」を選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "확장자가 .%@인 파일은 대본이며 책이 아닙니다. 사용하려면 오디오를 가져오고 책을 연 다음 책 동작에서 “대본 첨부…” 항목을 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een .%@-bestand is een transcriptie, geen boek. Om het te gebruiken, importeer je de audio, open je het boek en kies je Voeg transcriptie bij… in Boekacties."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Plik .%@ to transkrypcja, a nie książka. Aby go użyć, zaimportuj jej dźwięk, otwórz książkę i wybierz Dołącz transkrypcję… z menu Działania książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um arquivo .%@ é uma transcrição, não um livro. Para usá-lo, importe o áudio, abra o livro e escolha Anexar transcrição… em Ações do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл .%@ — это расшифровка, а не книга. Чтобы использовать его, импортируйте его аудио, откройте книгу и выберите «Прикрепить расшифровку…» в меню «Действия с книгой»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En .%@-fil är en transkription, inte en bok. Om du vill använda den importerar du dess ljud, öppnar boken och väljer Bifoga transkription… i Bokåtgärder."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์ .%@ เป็นข้อความถอดเสียง ไม่ใช่หนังสือ หากต้องการใช้ ให้นำเข้าไฟล์เสียงของไฟล์นั้น เปิดหนังสือ แล้วเลือก แนบข้อความถอดเสียง… ใน การทำงานกับหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bir .%@ dosyası kitap değil, transkripttir. Kullanmak için sesini içe aktarın, kitabı açın ve Kitap İşlemleri’nden Transkript Ekle… komutunu seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл .%@ — це транскрипція, а не книга. Щоб ним скористатися, імпортуйте його аудіо, відкрийте книгу й виберіть «Прикріпити транскрипцію…» у меню «Дії з книгою»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ایکسٹینشن والی فائل ٹرانسکرپٹ ہے، کتاب نہیں۔ اسے استعمال کرنے کے لیے اس کا آڈیو درآمد کریں، کتاب کھولیں، اور “کتاب کے اقدامات” سے “ٹرانسکرپٹ منسلک کریں…” منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp .%@ là bản chép lời, không phải sách. Để dùng nó, hãy nhập âm thanh của sách, mở sách, rồi chọn Đính kèm bản chép lời… trong Tác vụ sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : ".%@ 文件是文字稿，不是图书。要使用它，请导入其音频，打开该图书，然后从“图书操作”中选取“附加文字稿…”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「.%@」檔案是逐字稿，不是書籍。若要使用，請輸入其音訊、打開該書籍，然後從「書籍動作」選擇「附加逐字稿…」。"
+          }
+        }
+      }
+    },
     "fileImportError.unreadableArchive" : {
       "comment" : "Why an archive was refused at import: it could not be read as a ZIP archive.",
       "extractionState" : "manual",
@@ -804741,6 +804897,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "若要使用，請打開這本書，並從「書籍」選單中選擇「%@」。"
+          }
+        }
+      }
+    },
+    "transcription.broughtTranscriptNotUsed.phone" : {
+      "comment" : "Last sentence of a notice after an import on the iPhone, saying how to attach the transcript file by hand. %@ is the name of the Attach Transcript command, which is in Book Actions, a button of the iPhone's reader: keep that name the same as the button's.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لاستخدامه، افتح الكتاب واختر %@ في “إجراءات الكتاب”."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এটি ব্যবহার করতে বইটি খুলুন এবং “বইয়ের কাজ” থেকে %@ বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um es zu verwenden, öffne das Buch und wähle in „Buchaktionen“ den Befehl „%@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To use it, open the book and choose %@ in Book Actions."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para usarla, abre el libro y elige %@ en Acciones del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای استفاده از آن، کتاب را باز کنید و از «کارهای کتاب» %@ را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pour l’utiliser, ouvrez le livre et choisissez %@ dans Actions du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כדי להשתמש בו, פתח את הספר ובחר “%@” ב“פעולות ספר”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इसका उपयोग करने के लिए, पुस्तक खोलें और “पुस्तक के कार्य” से “%@” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untuk memakainya, buka buku lalu pilih %@ di Tindakan Buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Per usarla, apri il libro e scegli %@ in Azioni libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使うには、ブックを開いて、「ブックの操作」から「%@」を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "사용하려면 책을 열고 책 동작에서 %@을(를) 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Om de transcriptie te gebruiken, open je het boek en kies je %@ in Boekacties."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aby jej użyć, otwórz książkę i wybierz %@ z menu Działania książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para usá-la, abra o livro e escolha %@ em Ações do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Чтобы использовать её, откройте книгу и выберите «%@» в меню «Действия с книгой»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Om du vill använda den öppnar du boken och väljer %@ i Bokåtgärder."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หากต้องการใช้ ให้เปิดหนังสือและเลือก %@ ใน การทำงานกับหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bunu kullanmak için kitabı açın ve Kitap İşlemleri’nden “%@” öğesini seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Щоб скористатися нею, відкрийте книгу й виберіть «%@» у меню «Дії з книгою»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسے استعمال کرنے کے لیے کتاب کھولیں اور “کتاب کے اقدامات” سے %@ منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Để dùng, hãy mở sách và chọn %@ trong Tác vụ sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要使用它，请打开此图书，并从“图书操作”中选取“%@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "若要使用，請打開這本書，並從「書籍動作」中選擇「%@」。"
           }
         }
       }
