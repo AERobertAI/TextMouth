@@ -293,6 +293,8 @@ struct PhoneReaderView: View {
     /// for a book it applies to (`PhoneBookActionCommand.commands(for:)`):
     /// Edit Audio… for an audiobook whose audio can be edited (FR61), and
     /// Describe Pictures… for a book whose pictures TextMouth can describe.
+    /// Speak Info and Speak Full Info end the menu, for every book (FR86),
+    /// in the Mac's order.
     private func bookActionsMenu() -> [UIMenuElement] {
         let model = model
         var items: [UIMenuElement] = PhoneReaderControl.bookActionItems.compactMap { item in
@@ -315,6 +317,14 @@ struct PhoneReaderView: View {
                 UIAction(title: command.title) { _ in
                     // On the next turn, once the menu has begun to close.
                     Task { @MainActor in await Self.perform(command, in: reader, model: model) }
+                }
+            }
+            items += PhoneSpeakInfo.details.map { detail in
+                UIAction(title: PhoneSpeakInfo.title(of: detail)) { _ in
+                    // On the next turn, once the menu has begun to close; the
+                    // words then wait behind VoiceOver's reading of Book
+                    // Actions, where its focus returns.
+                    Task { @MainActor in _ = model.speakInfo(detail) }
                 }
             }
         }

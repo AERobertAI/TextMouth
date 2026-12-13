@@ -52,6 +52,8 @@ final class PhoneReaderModel {
     /// Tells the session the book has been engaged, at its first move, so a
     /// mistaken double-tap on a row leaves New and Unopened as they were.
     private let noteEngaged: @MainActor () -> Void
+    /// Says the book's information for Speak Info and Speak Full Info (FR86).
+    private let infoSpeaker: PhoneSpeakInfo
 
     // MARK: - What It Holds
 
@@ -84,6 +86,8 @@ final class PhoneReaderModel {
     ///   - schedule: Waits; by default as `PhoneAnnouncer` does.
     ///   - noteEngaged: Tells the session of a first move on the screen's
     ///     book.
+    ///   - infoSpeaker: Says the book's information; by default the app's
+    ///     one speaker, which the Library's rows speak through too.
     init(
         currentReader: @escaping @MainActor () -> ReaderViewModel?,
         readers: AnyPublisher<ReaderViewModel?, Never>,
@@ -93,8 +97,10 @@ final class PhoneReaderModel {
         collect: @escaping Collector = { body in VoiceOverAnnouncer.collectingAnnouncements(during: body) },
         post: @escaping @MainActor (VoiceOverAnnouncement) -> Void = PhoneReaderModel.postThroughAnnouncer,
         schedule: @escaping Scheduler = { delay, work in PhoneAnnouncer.schedule(delay, work) },
-        noteEngaged: @escaping @MainActor () -> Void = {}
+        noteEngaged: @escaping @MainActor () -> Void = {},
+        infoSpeaker: PhoneSpeakInfo? = nil
     ) {
+        self.infoSpeaker = infoSpeaker ?? .shared
         self.currentReader = currentReader
         self.playOrPause = playOrPause
         self.play = play
@@ -419,6 +425,7 @@ final class PhoneReaderModel {
         switch action {
         case .whereAmIFullSummary: whereAmIFullSummary()
         case .copyReadingPosition: copyReadingPosition()
+        case .spokenInfo(let detail): speakInfo(detail)
         case .resetSleepTimer: restartSleepTimer()
         case .cancelSleepTimer: cancelSleepTimer()
         // The audio editor's commands are on its own screen's controls,
@@ -526,6 +533,30 @@ final class PhoneReaderModel {
     /// Copies the reading position, saying so: Where Am I?'s second action.
     func copyReadingPosition() {
         answer { $0.copyReadingPosition() }
+    }
+
+    /// Says the screen's book's information, in the words the Library says
+    /// for the book's row: the brief summary for Speak Info, the full one
+    /// for Speak Full Info (FR86). The facts are the Mac's reader's own
+    /// (`ReaderViewModel.infoSubject(_:now:)`), gathered at the press, and
+    /// they are said as a Library row's are (`PhoneSpeakInfo`): once, behind
+    /// VoiceOver's own speech, or with the app's voice while VoiceOver is
+    /// off. The book keeps playing, as on the Mac, and nothing moves.
+    ///
+    /// - Returns: The words said, or nil when nothing was (no book is open,
+    ///   or the press stopped the app's voice).
+    @discardableResult
+    func speakInfo(_ detail: SummaryDetail, now: Date = Date()) -> String? {
+        guard let reader else { return nil }
+        let settings = reader.settingsViewModel
+        return infoSpeaker.press(
+            detail,
+            about: reader.book.id,
+            subject: reader.infoSubject(detail, now: now),
+            voice: settings.selectedVoice,
+            wordsPerMinute: settings.wordsPerMinute,
+            now: now
+        )
     }
 
     /// The bookmark at the place that has a note, which Add bookmark asks

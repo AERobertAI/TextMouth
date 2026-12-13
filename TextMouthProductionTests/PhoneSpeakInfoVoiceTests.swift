@@ -1,0 +1,158 @@
+import AVFoundation
+import XCTest
+@testable import TextMouth
+
+/// Speak Info and Speak Full Info on the iPhone with VoiceOver off (FR86):
+/// the summary is spoken with the app's own voice, as the Mac's Library
+/// speaks it, once, and never announced; a second press stops it, and a press
+/// about something else speaks that in its place (`SummaryPress`); and
+/// nothing is spoken when the audio session refuses.
+///
+/// The Mac's test host alone runs these: they name the speech synthesizer,
+/// which the iPhone's unit bundle takes no file for. Every summary goes to a
+/// recorder (`InfoSynthesizerRecorder`), so nothing is heard.
+@MainActor
+final class PhoneSpeakInfoVoiceTests: XCTestCase {
+    /// The moment every summary is worded as of.
+    private static let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// The facts of a folder, which word the same at any moment.
+    private let classics = LibraryInfoSubject.folder(
+        FolderInfoFacts(name: "Classics", bookCount: 2, unopenedCount: 1, feedCount: 0, subfolderCount: 0, timeRemaining: nil)
+    )
+    /// The identity the folder's summary is tied to.
+    private let classicsID = UUID()
+
+    /// With VoiceOver off, a summary is one utterance of the app's voice, at
+    /// the app's speed, and nothing is announced.
+    func testWithVoiceOverOffASummaryIsSpokenOnceInTheAppsVoice() {
+        let (speaker, recorder, said) = makeSpeaker(voiceOverRuns: false)
+
+        let words = speaker.press(.brief, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 240, now: Self.now)
+
+        XCTAssertEqual(words, "Classics. Folder. 2 books, 1 unopened.")
+        XCTAssertEqual(recorder.spoken, ["Classics. Folder. 2 books, 1 unopened."])
+        XCTAssertEqual(recorder.utterances.first?.rate, SpeechService.rateForWPM(240))
+        XCTAssertEqual(said.words, [], "the app's voice speaks it; nothing is announced too")
+    }
+
+    /// With VoiceOver off, a press follows the Mac's rule: a second brief
+    /// press stops the summary, a full press takes over from the brief one,
+    /// and a press about something else speaks that in its place.
+    func testWithVoiceOverOffAPressFollowsTheMacsRule() {
+        let (speaker, recorder, _) = makeSpeaker(voiceOverRuns: false)
+        /// Presses for `detail` about the folder under the identity `id`.
+        func press(_ detail: SummaryDetail, _ id: UUID) -> String? {
+            speaker.press(detail, about: id, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now)
+        }
+
+        XCTAssertNotNil(press(.brief, classicsID))
+        XCTAssertNil(press(.brief, classicsID), "a second press stops the summary speaking")
+        XCTAssertEqual(recorder.utterances.count, 1)
+
+        XCTAssertNotNil(press(.brief, classicsID))
+        XCTAssertNotNil(press(.full, classicsID), "the full summary takes over from the brief one")
+        XCTAssertNotNil(press(.full, UUID()), "a press about another row speaks that row's summary")
+        XCTAssertEqual(recorder.utterances.count, 4)
+    }
+
+    /// With VoiceOver off, a summary that would speak asks for the audio
+    /// session first, and says nothing when it is refused, as during a call;
+    /// a press that only stops a summary asks nothing.
+    func testWithVoiceOverOffARefusedAudioSessionSpeaksNothing() {
+        let (speaker, recorder, said) = makeSpeaker(voiceOverRuns: false)
+        let session = AudioSessionStandIn()
+        speaker.audioMayStart = { session.answer() }
+
+        XCTAssertNil(speaker.press(.brief, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now))
+        XCTAssertEqual(recorder.utterances.count, 0)
+        XCTAssertEqual(said.words, [])
+        XCTAssertEqual(session.asked, 1)
+
+        session.mayStart = true
+        XCTAssertNotNil(speaker.press(.brief, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now))
+        session.mayStart = false
+        XCTAssertNil(speaker.press(.brief, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now))
+        XCTAssertEqual(session.asked, 2, "the press that stopped the summary asked nothing")
+        XCTAssertEqual(recorder.utterances.count, 1)
+    }
+
+    /// With VoiceOver on, the app's voice is never reached: the summary is
+    /// said through the announcement alone, and a summary the app's voice
+    /// began before VoiceOver was turned on is stopped, not talked over.
+    func testWithVoiceOverOnTheAppsVoiceIsNeverReached() {
+        let (speaker, recorder, said) = makeSpeaker(voiceOverRuns: false)
+        speaker.press(.full, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now)
+        let stopsBefore = recorder.stops
+
+        speaker.voiceOverRuns = { true }
+        let words = speaker.press(.brief, about: classicsID, subject: classics, voice: nil, wordsPerMinute: 200, now: Self.now)
+
+        XCTAssertEqual(said.words, ["Classics. Folder. 2 books, 1 unopened."])
+        XCTAssertEqual(words, said.words.first)
+        XCTAssertEqual(recorder.utterances.count, 1, "only the summary from before VoiceOver was on")
+        XCTAssertGreaterThan(recorder.stops, stopsBefore, "the app's voice was not silenced for the announcement")
+    }
+
+    /// A press on a Library row gathers the row's facts from the library at
+    /// the settings' speeds and says them: the Mac's words for the book.
+    func testAPressOnARowSaysTheRowsFactsAtTheSettingsSpeeds() throws {
+        let book = PhoneLibraryFixture.book("Emma", by: "Jane Austen")
+        let model = PhoneLibraryFixture.model(books: [book])
+        let settings = SettingsViewModel(initializeServices: false)
+        let row = try XCTUnwrap(PhoneLibraryFixture.rows(of: model).sections.flatMap(\.rows).first { $0.id == .book(book.id) })
+        let (speaker, recorder, said) = makeSpeaker(voiceOverRuns: true)
+
+        let words = speaker.press(.brief, onRow: row, in: model, settings: settings, now: Self.now)
+
+        let mac = LibraryInfoSubject(
+            .book(book), library: model, feedFolders: .following(model.feeds), wordsPerMinute: settings.wordsPerMinute,
+            defaultAudioSpeed: settings.defaultAudioSpeed, cloudStates: .shared, keptBooks: .shared, measuresFileSize: false, now: Self.now
+        )
+        XCTAssertEqual(words, LibraryInfoWording.brief(mac))
+        XCTAssertEqual(said.words, [LibraryInfoWording.brief(mac)])
+        XCTAssertEqual(recorder.utterances.count, 0)
+
+        let gone = PhoneRowValue(id: .book(UUID()), label: "Gone", title: "Gone", detail: nil, commands: [])
+        XCTAssertNil(speaker.press(.brief, onRow: gone, in: model, settings: settings, now: Self.now), "a row whose book has gone says nothing")
+        XCTAssertEqual(said.words.count, 1)
+    }
+
+    // MARK: - Helpers
+
+    /// What a speaker under test said through its announcement.
+    @MainActor
+    private final class Said {
+        /// The words, oldest first.
+        var words: [String] = []
+    }
+
+    /// Stands in for the audio session's answer to "may audio start?".
+    @MainActor
+    private final class AudioSessionStandIn {
+        /// What it answers.
+        var mayStart = false
+        /// How many times it was asked.
+        private(set) var asked = 0
+
+        /// Answers, counting the question.
+        func answer() -> Bool {
+            asked += 1
+            return mayStart
+        }
+    }
+
+    /// A speaker whose voice is a recorder, which plays nothing, and whose
+    /// announcements are kept, with VoiceOver on or off as `voiceOverRuns`
+    /// says.
+    private func makeSpeaker(voiceOverRuns: Bool) -> (PhoneSpeakInfo, InfoSynthesizerRecorder, Said) {
+        let recorder = InfoSynthesizerRecorder()
+        let said = Said()
+        let speaker = PhoneSpeakInfo(
+            say: { said.words.append($0) },
+            speaker: LibraryInfoSpeaker(synthesizer: recorder)
+        )
+        speaker.voiceOverRuns = { voiceOverRuns }
+        return (speaker, recorder, said)
+    }
+}

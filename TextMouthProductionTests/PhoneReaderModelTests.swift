@@ -21,6 +21,8 @@ final class PhoneReaderModelTests: XCTestCase {
     private var plays = 0
     /// The preferences the last model made reads, sandboxed.
     private var preferences: UserDefaults?
+    /// What the model's Speak Info said, oldest first (FR86).
+    private var infoSaid: [String] = []
 
     // MARK: - Moving While Paused
 
@@ -636,9 +638,76 @@ final class PhoneReaderModelTests: XCTestCase {
                 self?.delays.append(delay)
                 work()
             },
-            noteEngaged: { [weak self] in self?.engagements += 1 }
+            noteEngaged: { [weak self] in self?.engagements += 1 },
+            // VoiceOver counts as on, the speaker's start: a summary is said
+            // through this, and the app's own voice is never reached.
+            infoSpeaker: PhoneSpeakInfo(say: { [weak self] in self?.infoSaid.append($0) })
         )
         return (model, reader)
+    }
+
+    // MARK: - Speak Info and Speak Full Info (FR86)
+
+    /// The moment the reader's summaries are worded as of.
+    private static let infoMoment = Date(timeIntervalSince1970: 1_800_000_000)
+
+    /// What the Mac's reader says for `reader`'s book (`ReaderViewModel
+    /// .speakInfo(_:now:)`'s words), less the two notes only the Mac has.
+    private func macInfoWords(_ detail: SummaryDetail, of reader: ReaderViewModel) -> String {
+        let subject = PhoneSpeakInfo.onPhone(reader.infoSubject(detail, now: Self.infoMoment))
+        return LibraryInfoSpeaker.text(for: subject, detail: detail, now: Self.infoMoment)
+    }
+
+    /// Speak Info says the book's brief summary, in the words the Mac's
+    /// reader says, once, and nothing else is posted; the place stays.
+    func testSpeakInfoSaysTheMacsBriefSummaryOnce() {
+        let (model, reader) = makeModel()
+
+        let said = model.speakInfo(.brief, now: Self.infoMoment)
+
+        XCTAssertEqual(said, macInfoWords(.brief, of: reader))
+        XCTAssertEqual(infoSaid, [macInfoWords(.brief, of: reader)])
+        XCTAssertTrue(said?.hasPrefix("Weather Notes. Plain Text. Not in a folder. ") == true, said ?? "nothing")
+        XCTAssertEqual(posted, [], "the summary is said by Speak Info's speaker alone")
+        XCTAssertEqual(reader.currentChapterIndex, 0)
+        XCTAssertEqual(reader.currentCharacterOffset, 0)
+        XCTAssertEqual(engagements, 0, "hearing about a book is not reading it")
+        XCTAssertEqual(playPresses + plays, 0)
+    }
+
+    /// Speak Full Info says the full summary, which begins with the brief
+    /// one and adds when the book was added; on the iPhone it never says
+    /// "Open in a reader window", which the Mac's reader says of itself.
+    func testSpeakFullInfoSaysTheFullSummaryWithoutTheMacsWindowNote() throws {
+        let (model, reader) = makeModel()
+        reader.libraryViewModel.openBookIDs.insert(reader.book.id)
+        let onMac = LibraryInfoSpeaker.text(for: reader.infoSubject(.full, now: Self.infoMoment), detail: .full, now: Self.infoMoment)
+        XCTAssertTrue(onMac.contains(LibraryInfoWording.openInWindowNote), onMac)
+
+        let said = try XCTUnwrap(model.speakInfo(.full, now: Self.infoMoment))
+
+        XCTAssertEqual(said, macInfoWords(.full, of: reader))
+        XCTAssertEqual(infoSaid, [said])
+        XCTAssertTrue(said.hasPrefix(String(macInfoWords(.brief, of: reader).dropLast())), said)
+        XCTAssertTrue(said.contains(" Added "), said)
+        XCTAssertFalse(said.contains(LibraryInfoWording.openInWindowNote), said)
+    }
+
+    /// Book Actions' two actions on the Actions rotor reach the same words:
+    /// the brief summary, then the full one, each said once.
+    func testBookActionsActionsSayTheSummaries() {
+        let (model, reader) = makeModel()
+        let actions = model.description(of: .bookActions)?.actions ?? []
+        XCTAssertEqual(actions, [.spokenInfo(.brief), .spokenInfo(.full)])
+
+        actions.forEach(model.perform)
+
+        XCTAssertEqual(infoSaid.count, 2)
+        XCTAssertEqual(infoSaid.first, LibraryInfoSpeaker.text(
+            for: PhoneSpeakInfo.onPhone(reader.infoSubject(.brief)), detail: .brief, now: Date()
+        ))
+        XCTAssertTrue(infoSaid.last?.contains(" Added ") == true, infoSaid.last ?? "nothing")
+        XCTAssertEqual(posted, [])
     }
 
     /// A jump from the Headings, Bookmarks, or Go To sheet engages the book.

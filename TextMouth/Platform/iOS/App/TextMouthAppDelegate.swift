@@ -82,7 +82,9 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     ///   skips take the phone's one move path before the reader's screen has
     ///   ever been shown;
     /// - the audio editor's hub (FR53), with the session's readers, the audio
-    ///   session, and the life cycle's holds.
+    ///   session, and the life cycle's holds;
+    /// - Speak Info's speaker (FR86), with whether VoiceOver runs, which
+    ///   decides how a summary is said, and the audio session's answer.
     private func joinTheSlices(on model: PhoneAppModel) {
         PhoneBackgroundWork.deactivateAudioIfIdle = {
             PhoneAudioSession.shared.deactivateIfIdle()
@@ -96,6 +98,8 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         PhoneSyncLifeCycle.install(on: model.lifeCycle, launchedInBackground: UIApplication.shared.applicationState == .background)
         _ = PhoneReaderModel.attached(to: model.session)
         PhoneAudioEditorWiring.install(on: model)
+        PhoneSpeakInfo.shared.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
+        PhoneSpeakInfo.shared.audioMayStart = { PhoneAudioSession.shared.audioMayStart() }
     }
 
     /// Names `TextMouthSceneDelegate` for every scene, in code. The iOS

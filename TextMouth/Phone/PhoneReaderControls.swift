@@ -88,7 +88,11 @@ enum PhoneReaderControls {
             return PhoneControlDescription(
                 label: PhoneReaderWording.bookActions,
                 hint: PhoneReaderWording.bookActionsHint,
-                traits: .button
+                traits: .button,
+                // Speak Info and Speak Full Info, which end its menu, are
+                // also its actions (FR86): picked on the Actions rotor, they
+                // say the book's information with no menu to open.
+                actions: PhoneSpeakInfo.details.map(PhoneControlAction.spokenInfo)
             )
         case .sleepTimer:
             return PhoneControlDescription(
