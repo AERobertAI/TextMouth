@@ -145,8 +145,8 @@ struct PhoneTranscriptionClosing: Equatable, Sendable {
 /// there. iOS ending the task, by its expiry or by the person's Cancel there, cancels the transcription. Nothing of a
 /// transcription is kept until it is whole (`TranscriptionService` returns the transcript and writes nothing), so
 /// there is no part to go on from: the book is as it was, and the end says so (`PhoneTranscriptionWording
-/// .stoppedBySystem`), on a card that stays until the person closes it, since nobody hears an announcement made while
-/// the phone is locked.
+/// .stoppedBySystem`), in the center's one announcement of the end (`TranscriptionJobCenter.cancel(saying:)`) and on a
+/// card that stays until the person closes it, since nobody hears an announcement made while the phone is locked.
 ///
 /// A plain type that compiles on both apps, so the Mac's test host drives it with a task of its own making.
 @MainActor
@@ -164,8 +164,6 @@ final class PhoneTranscriptionHub: ObservableObject {
     /// Begins work the system must let finish should the app leave the screen, and returns what ends it: the life
     /// cycle's hold, which covers a transcription the system gave no continued task.
     var beginHold: @MainActor (_ name: String) -> (@MainActor () -> Void) = { _ in {} }
-    /// Says `message` after VoiceOver's own speech.
-    var say: @MainActor (String) -> Void = { PhoneAnnouncer.say($0) }
     /// Looks for the books' transcripts again (`TranscribedBooks.refresh`); a test counts the looks instead.
     var refreshTranscribed: @MainActor ([Book]) async -> Void = { await TranscribedBooks.shared.refresh($0) }
 
@@ -399,16 +397,18 @@ final class PhoneTranscriptionHub: ObservableObject {
     }
 
     /// iOS ended the task of the transcription `jobID`, by its expiry or by the person's Cancel in the Live Activity:
-    /// the transcription is cancelled, and its end says that iOS stopped it, which the person's own Cancel never does.
+    /// the transcription is cancelled, and its end says that iOS stopped it, which the person's own Cancel never does,
+    /// in the center's one announcement of the end rather than a second one after it.
     func stopBySystem(_ jobID: UUID) {
-        guard tracked?.id == jobID else { return }
+        guard let job = tracked, job.id == jobID else { return }
         stoppedBySystemJobID = jobID
-        center.cancel()
+        center.cancel(saying: PhoneTranscriptionWording.stoppedBySystem(bookTitle: job.bookTitle))
     }
 
     /// The transcription `event` names has ended: its task ends with it, a success only when its transcript was saved,
-    /// and its hold is let go. Its end stays on a card when a card showed it, when iOS stopped it, or when the app was
-    /// not on screen, so that it is read later; an end the open sheet shows by itself gets none.
+    /// and its hold is let go. Its end stays on a card, in the words VoiceOver heard, when a card showed it, when iOS
+    /// stopped it, or when the app was not on screen, so that it is read later; an end the open sheet shows by itself
+    /// gets none.
     private func transcriptionEnded(_ event: TranscriptionJobEndingEvent) {
         guard let job = tracked, job.id == event.job.id else { return }
         tracked = nil
@@ -420,19 +420,14 @@ final class PhoneTranscriptionHub: ObservableObject {
         handle = nil
         endHold?()
         endHold = nil
+        // iOS's stop, when it took effect: a transcription that finished first says so, and needs no card of iOS's.
         let bySystem = stoppedBySystemJobID == job.id && event.ending == .cancelled
         stoppedBySystemJobID = nil
-        var words = event.ending.announcement(bookTitle: job.bookTitle)
-        if bySystem {
-            // The center said "cancelled"; who cancelled is said after it.
-            words = PhoneTranscriptionWording.stoppedBySystem(bookTitle: job.bookTitle)
-            say(words)
-        }
         let hadCard = card != nil
         // A failure the open sheet shows, with its Close, needs no card too.
         let sheetShowsIt = isFailure && sheetBookID == job.bookID && isAppActive
         guard hadCard || bySystem || (!isAppActive && !sheetShowsIt) else { return }
-        card = .ended(job, saying: words)
+        card = .ended(job, saying: event.words)
         if hadCard { cardEvents.send(.ended) }
     }
 

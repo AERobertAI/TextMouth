@@ -33,10 +33,8 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         let notes: Notes
     }
 
-    /// What a hub said, held, and published, in order.
+    /// What a hub held and published, in order.
     private final class Notes {
-        /// What the hub said through the phone's announcer.
-        var said: [String] = []
         /// The holds begun, by name, and how many were ended.
         var holdsBegun: [String] = []
         var holdsEnded = 0
@@ -48,18 +46,19 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         var listening: Set<AnyCancellable> = []
     }
 
-    /// A scene whose recognizer follows `script`, saying each sentence after `pause`, and whose speech models are
+    /// A scene whose recognizer follows `script`, stopping after each file's first sentence until the test opens `gate`
+    /// when one is given (a transcription the test cancels never needs it opened), and whose speech models are
     /// `statuses` (US English installed unless given), downloaded by `installer` (a scripted one unless given).
     private func makeScene(
         _ label: String,
         script: [String: [TranscriptSentence]] = TranscriptionUIScripts.twoTracks,
-        pause: Duration = .zero,
+        gate: TranscriptionGate? = nil,
         statuses: ScriptedModelStatuses = ScriptedModelStatuses(["en-US": .installed(Locale(identifier: "en-US"))]),
         installer: ScriptedModelInstaller? = nil
     ) throws -> Scene {
         let world = try makeIntegrationWorld(label)
         let transcribedBooks = TranscribedBooks()
-        let center = makeScriptedCenter(script: script, pause: pause, transcribedBooks: transcribedBooks)
+        let center = makeScriptedCenter(script: script, gate: gate, transcribedBooks: transcribedBooks)
         // The Mac's test host says quarters; the iPhone's wiring turns them off, which the last test checks.
         let presenter = TranscriptionPresenter(services: {
             var services = self.makeSheetServices(statuses: statuses, installer: installer, center: center, transcribedBooks: transcribedBooks)
@@ -71,7 +70,6 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         let tasks = RecordedTasks()
         let notes = Notes()
         hub.tasking = tasks.tasking
-        hub.say = { notes.said.append($0) }
         hub.beginHold = { name in
             notes.holdsBegun.append(name)
             return { notes.holdsEnded += 1 }
@@ -129,7 +127,6 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         XCTAssertTrue(scene.tasks.task.updates.allSatisfy { $0.title == "Transcribing Harbour Bells" })
         XCTAssertNil(scene.hub.presenter.sheet, "the sheet stayed open after its transcription was saved")
         XCTAssertNil(scene.hub.card)
-        XCTAssertTrue(scene.notes.said.isEmpty, "the hub said something of its own at a plain end")
 
         // The transcript is the one the Mac's store saves, read back by the Mac's reader.
         guard case .found(let transcript) = TranscriptStore.read(from: book.tmbDirectory) else {
@@ -165,7 +162,7 @@ final class PhoneTranscriptionHubTests: XCTestCase {
     /// transcription: the book stays as it was, the task ends as no success, and the card says how it ended, with
     /// Close, which takes the card away.
     func testClosingTheSheetLeavesACardWhoseCancelStopsTheTranscription() async throws {
-        let scene = try makeScene("Phone Transcribe Card", script: TranscriptionUIScripts.longTrack, pause: .milliseconds(100))
+        let scene = try makeScene("Phone Transcribe Card", script: TranscriptionUIScripts.longTrack, gate: TranscriptionGate())
         let book = try scene.world.makeSilentAudioBook(title: "Tide Clock", trackDurations: [20])
         let sheet = try await openSheet(for: book, in: scene)
         sheet.transcribe()
@@ -205,7 +202,7 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         XCTAssertEqual(scene.notes.cardEvents.last, .ended)
         XCTAssertEqual(scene.tasks.task.finishes, [false])
         XCTAssertEqual(scene.notes.holdsEnded, 1)
-        XCTAssertTrue(scene.notes.said.isEmpty, "the person's own Cancel is not iOS's")
+        XCTAssertEqual(scene.center.lastEnding?.words, endedCard.status, "the person's own Cancel is not iOS's")
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .missing, "a cancelled transcription saved a transcript")
         XCTAssertFalse(scene.transcribedBooks.contains(book.id))
 
@@ -216,9 +213,11 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         XCTAssertEqual(scene.notes.cardEvents.last, .closed)
     }
 
-    /// A card still running can't be closed, and a new transcription takes the place of a card whose own has ended.
+    /// A card still running can't be closed; a transcription that finishes with its sheet closed leaves its card saying
+    /// so, with Close; and a new transcription takes the place of a card whose own has ended.
     func testACardStaysWhileItRunsAndGivesWayToTheNextTranscription() async throws {
-        let scene = try makeScene("Phone Transcribe Next", script: TranscriptionUIScripts.longTrack, pause: .milliseconds(100))
+        let gate = TranscriptionGate()
+        let scene = try makeScene("Phone Transcribe Next", script: TranscriptionUIScripts.longTrack, gate: gate)
         let book = try scene.world.makeSilentAudioBook(title: "Tide Clock", trackDurations: [20])
         let sheet = try await openSheet(for: book, in: scene)
         sheet.transcribe()
@@ -227,38 +226,54 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         scene.hub.closeCard()
         XCTAssertEqual(scene.hub.card?.isRunning, true, "Close took a running card away")
 
-        scene.hub.cancelFromCard()
-        _ = try await ending(in: scene)
-        XCTAssertEqual(scene.hub.card?.isRunning, false)
+        // The test lets the transcription go on, and it finishes with its sheet closed.
+        gate.open()
+        let finished = try await ending(in: scene)
+        guard case .finished = finished else { return XCTFail("it ended as \(finished)") }
+        let endedCard = try XCTUnwrap(scene.hub.card, "the card went before its end was read")
+        XCTAssertFalse(endedCard.isRunning)
+        XCTAssertEqual(endedCard.status, finished.announcement(bookTitle: "Tide Clock"))
+        XCTAssertEqual(scene.notes.cardEvents.last, .ended)
+        XCTAssertEqual(scene.tasks.task.finishes, [true])
 
         let again = try await openSheet(for: book, in: scene)
         again.transcribe()
         XCTAssertNil(scene.hub.card, "the ended card stayed beside the new transcription's sheet")
         XCTAssertEqual(scene.notes.cardEvents.last, .replaced)
         XCTAssertEqual(scene.tasks.begun.count, 2, "the second transcription asked for no task of its own")
+        // Cancelled before the test lets go of the main actor, so before its first sentence: the gate is open now.
         again.cancelTranscription()
-        _ = try await ending(in: scene)
+        let cancelled = try await ending(in: scene)
+        XCTAssertEqual(cancelled, .cancelled)
     }
 
     // MARK: - iOS Ending the Task
 
     /// iOS ending the task, by its expiry or by Cancel in the Live Activity, cancels the transcription. Nothing of a
     /// transcription is kept until it is whole, so the book is as it was, and the end says that iOS stopped it and
-    /// that transcribing again starts over: said once, and left on a card, even with the sheet open, since the phone
-    /// may be locked.
+    /// that transcribing again starts over: said once, in the center's one announcement of the end, never after a
+    /// "cancelled" of its own, and left on a card, even with the sheet open, since the phone may be locked. The
+    /// person's own Cancel of the next transcription says the center's words again.
     func testIOSEndingTheTaskCancelsTheTranscriptionAndSaysSo() async throws {
-        let scene = try makeScene("Phone Transcribe Expiry", script: TranscriptionUIScripts.longTrack, pause: .milliseconds(100))
+        let scene = try makeScene("Phone Transcribe Expiry", script: TranscriptionUIScripts.longTrack, gate: TranscriptionGate())
         let book = try scene.world.makeSilentAudioBook(title: "Tide Clock", trackDurations: [20])
-        let sheet = try await openSheet(for: book, in: scene)
-        sheet.transcribe()
-
-        scene.tasks.expire()
-        let ended = try await ending(in: scene)
+        var ended = TranscriptionJobEnding.finished(wordCount: 0, seconds: 0)
+        let heard = try await recordingAnnouncementsWhileAwaiting {
+            let sheet = try await openSheet(for: book, in: scene)
+            sheet.transcribe()
+            scene.tasks.expire()
+            ended = try await ending(in: scene)
+        }
 
         let words = PhoneTranscriptionWording.stoppedBySystem(bookTitle: "Tide Clock")
         XCTAssertEqual(ended, .cancelled)
-        XCTAssertEqual(scene.notes.said, [words])
+        // The start and the end, each said once: iOS's words are the end's.
+        XCTAssertEqual(
+            heard.announcements.map(\.message),
+            [TranscriptionWording.started(bookTitle: "Tide Clock", audioSeconds: book.audioDuration), words]
+        )
         let stopped = try XCTUnwrap(scene.center.lastEnding?.job)
+        XCTAssertEqual(scene.center.lastEnding?.words, words)
         XCTAssertEqual(scene.hub.card, .ended(stopped, saying: words))
         XCTAssertEqual(scene.tasks.task.finishes, [false])
         XCTAssertEqual(TranscriptStore.read(from: book.tmbDirectory), .missing, "the book is not as it was")
@@ -269,7 +284,13 @@ final class PhoneTranscriptionHubTests: XCTestCase {
         scene.tasks.expire()
         let again = try await openSheet(for: book, in: scene)
         XCTAssertTrue(again.canTranscribe, "the book can be transcribed again")
-        again.close()
+
+        // iOS's words went with the transcription they were for: the person's own Cancel says the center's.
+        again.transcribe()
+        again.cancelTranscription()
+        let cancelled = try await ending(in: scene)
+        XCTAssertEqual(cancelled, .cancelled)
+        XCTAssertEqual(scene.center.lastEnding?.words, TranscriptionJobEnding.cancelled.announcement(bookTitle: "Tide Clock"))
     }
 
     /// An end heard while the app is off the screen stays on a card, since its announcement reached nobody: here a
@@ -333,7 +354,7 @@ final class PhoneTranscriptionHubTests: XCTestCase {
     /// confirmed: the transcript goes, the row stops saying Transcribed, and focus is asked back to the row. While the
     /// book is being transcribed, a notice says to cancel first.
     func testDeleteTranscriptAsksThenDeletes() async throws {
-        let scene = try makeScene("Phone Delete Transcript", script: TranscriptionUIScripts.longTrack, pause: .milliseconds(100))
+        let scene = try makeScene("Phone Delete Transcript", script: TranscriptionUIScripts.longTrack, gate: TranscriptionGate())
         let book = try scene.world.makeSilentAudioBook(title: "Tide Clock", trackDurations: [20])
         _ = try TranscriptStore.install(TranscriptFixtures.transcript(of: book, sentences: TranscriptionUIScripts.longTrack), for: book)
         scene.transcribedBooks.record(book.id, isTranscribed: true)
@@ -407,7 +428,7 @@ final class PhoneTranscriptionHubTests: XCTestCase {
     /// A file of another kind is refused with the Mac's sentence and changes nothing; a book being transcribed opens
     /// no picker and says to wait; and a text book is offered no picker at all.
     func testAttachRefusesWhatTheMacRefuses() async throws {
-        let scene = try makeScene("Phone Attach Refusals", script: TranscriptionUIScripts.longTrack, pause: .milliseconds(100))
+        let scene = try makeScene("Phone Attach Refusals", script: TranscriptionUIScripts.longTrack, gate: TranscriptionGate())
         let book = try scene.world.makeSilentAudioBook(title: "Tide Clock", trackDurations: [20])
         let notes = try makeSandboxDirectory("PhoneAttachNotes").appendingPathComponent("notes.txt")
         try Data("Not a transcript.".utf8).write(to: notes)
