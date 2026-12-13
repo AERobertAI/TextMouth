@@ -690,6 +690,127 @@ final class CompletionGenerationTests: XCTestCase {
         XCTAssertNil(playback.loadedURL)
     }
 
+    // MARK: - A File Named In The Loaded File's Last Moments (B67)
+
+    /// A file is queued behind the loaded one only while the loaded one has
+    /// `shortestLead` of real time left to play: speed shortens what is
+    /// left, and an unknown length or playhead leaves the question open, to
+    /// be asked again once the length is known.
+    func testAFileIsQueuedOnlyWithTimeLeftBeforeTheEnd() {
+        let lead = AudioFollowingFilePolicy.shortestLead
+        /// The policy's answer for a 10-second file.
+        func leavesTime(at playhead: TimeInterval?, lasting duration: TimeInterval? = 10, speed: Double = 1) -> Bool {
+            AudioFollowingFilePolicy.leavesTimeToQueue(playhead: playhead, fileDuration: duration, speed: speed)
+        }
+        XCTAssertTrue(leavesTime(at: 0))
+        XCTAssertTrue(leavesTime(at: 10 - lead * 2))
+        XCTAssertFalse(leavesTime(at: 10 - lead / 2))
+        // The lead that lost a file on GitHub's runner, and the end itself.
+        XCTAssertFalse(leavesTime(at: 10 - 0.007))
+        XCTAssertFalse(leavesTime(at: 10))
+        XCTAssertFalse(leavesTime(at: 10.5), "A playhead past the end left time")
+        // At four times the speed, four times the audio is left as little time.
+        XCTAssertFalse(leavesTime(at: 10 - lead * 2, speed: 4))
+        XCTAssertTrue(leavesTime(at: 10 - lead * 2, speed: 0.5))
+        // Nothing known decides nothing.
+        XCTAssertTrue(leavesTime(at: nil))
+        XCTAssertTrue(leavesTime(at: Double.nan))
+        XCTAssertTrue(leavesTime(at: 9.99, lasting: nil))
+        XCTAssertTrue(leavesTime(at: 9.99, lasting: 0))
+        XCTAssertTrue(leavesTime(at: 9.99, speed: 0))
+    }
+
+    /// A file named to follow in the loaded file's last moments is not
+    /// queued, and the player still stops at the loaded file's end (B67: on
+    /// GitHub's runner the player's queue lost a file queued 7 milliseconds
+    /// before the end, and playback stopped between the two files). Nothing
+    /// plays here: the player is moved to the place while stopped.
+    func testAFileNamedInTheLastMomentsIsNotQueued() throws {
+        let first = try writeSilentFile(named: "first.wav", duration: 2)
+        let second = try writeSilentFile(named: "second.wav", duration: 0.5)
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        XCTAssertTrue(playback.load(url: first))
+        let player = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        XCTAssertTrue(eventually { item.duration.isNumeric }, "The file's length was never learned")
+        playback.seek(to: 2 - 0.007)
+        XCTAssertTrue(
+            eventually { CMTimeGetSeconds(item.currentTime()) > 1.99 },
+            "The player never landed in the file's last moments"
+        )
+
+        playback.setFileAfterCurrent(second)
+
+        XCTAssertEqual(player.items().count, 1, "A file named 7 ms before the end was queued")
+        XCTAssertEqual(player.actionAtItemEnd, .pause)
+
+        // With time to spare the same file is queued.
+        playback.seek(to: 0.5)
+        XCTAssertTrue(eventually { CMTimeGetSeconds(item.currentTime()) < 1 }, "The player never moved back")
+        playback.setFileAfterCurrent(second)
+        XCTAssertEqual(player.items().count, 2, "A file named 1.5 s before the end was not queued")
+        XCTAssertEqual(player.actionAtItemEnd, .advance)
+    }
+
+    /// A play begun in a file's last moments, with the next file named at
+    /// once, as the reader names it, plays on into that file the plain way
+    /// (B67): the first file's end is reported once with nothing queued, the
+    /// next file, loaded then and played, plays on a new player to an end of
+    /// its own, and nothing fails.
+    func testAPlayBegunInTheLastMomentsGoesOnIntoTheNextFileOnANewPlayer() throws {
+        let first = try writeSilentFile(named: "first.wav", duration: 0.5)
+        let second = try writeSilentFile(named: "second.wav", duration: 0.4)
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        let events = PlaybackEvents(observing: playback)
+        var finishedCount = 0
+        var nextFileStarted = false
+        playback.onPlaybackFinished = { [unowned playback] in
+            finishedCount += 1
+            guard finishedCount == 1 else { return }
+            nextFileStarted = playback.load(url: second) && playback.play(fromTime: 0)
+        }
+        XCTAssertTrue(playback.load(url: first))
+        let player = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        XCTAssertTrue(eventually { item.duration.isNumeric }, "The file's length was never learned")
+
+        // The play and the naming share one turn of the main thread, so the
+        // file's end cannot come between them.
+        XCTAssertTrue(playback.play(fromTime: 0.45))
+        playback.setFileAfterCurrent(second)
+        XCTAssertEqual(player.items().count, 1, "A file named 0.05 s before the end was queued")
+
+        XCTAssertTrue(eventually { finishedCount == 1 }, "The first file never finished")
+        XCTAssertTrue(nextFileStarted, "The next file did not load and play")
+        XCTAssertFalse(playback._playerForTesting === player, "The next file played on the first file's player")
+        XCTAssertEqual(playback.loadedURL?.lastPathComponent, "second.wav")
+        XCTAssertTrue(eventually { finishedCount == 2 }, "The next file never finished")
+        XCTAssertEqual(events.failures, [])
+    }
+
+    /// A file queued while the loaded file's length was still unknown, as a
+    /// play from a saved place near a file's end queues it just after the
+    /// load, is taken off the queue once the length shows the loaded file to
+    /// be in its last moments (B67). Nothing plays here.
+    func testAFileQueuedBeforeTheLengthWasKnownIsDroppedInTheLastMoments() throws {
+        let first = try writeSilentFile(named: "first.wav", duration: 2)
+        let second = try writeSilentFile(named: "second.wav", duration: 0.5)
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        XCTAssertTrue(playback.load(url: first))
+        let player = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+
+        playback.seek(to: 1.95)
+        playback.setFileAfterCurrent(second)
+
+        XCTAssertTrue(
+            eventually { playback.duration > 0 && player.items().count == 1 && player.actionAtItemEnd == .pause },
+            "The file queued 0.05 s before the end stayed queued once the length was known"
+        )
+    }
+
     // MARK: - The Speech Service's Synthesizer Callbacks
 
     /// An utterance a synthesizer callback holds for the main queue keeps its

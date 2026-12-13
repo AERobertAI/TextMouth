@@ -271,6 +271,46 @@ enum AudioStallPolicy {
     }
 }
 
+/// Decides whether a file named to follow the loaded one may still be queued
+/// behind it (B67).
+///
+/// Queueing a file changes the player's queue twice, an insert and the
+/// switch of what the player does at an item's end, and AVFoundation carries
+/// both out on its own schedule. Apple documents nothing for either one
+/// racing the playing item's end. On GitHub's runner, a file queued 7
+/// milliseconds before the playing file's end was reached by the player and
+/// then lost from its queue, once in 8 plays (December 12, 2026); no play
+/// queued 15 to 60 milliseconds before the end lost it. So a file named in
+/// the playing file's last moments is not queued at all: the playing file
+/// stops at its end as with none named, and the next file's own load plays
+/// it on a new player.
+enum AudioFollowingFilePolicy {
+    /// The least the loaded file must still have to play, in seconds of
+    /// real time, for a file to be queued behind it. A guess, not a measured
+    /// limit: over ten times the one lead seen to lose a file (0.007 s), and
+    /// past every lead measured clean (0.015 to 0.06 s). Its cost is the
+    /// quarter of a second of silence a new player takes to start, at that
+    /// one change of file.
+    static let shortestLead: TimeInterval = 0.1
+
+    /// Whether the loaded file leaves time to queue a file behind it.
+    ///
+    /// - Parameters:
+    ///   - playhead: Where the loaded file's play stands, in seconds into
+    ///     the file, or nil when it cannot be read.
+    ///   - fileDuration: How long the loaded file lasts, in seconds, or nil
+    ///     while unknown.
+    ///   - speed: The playback multiplier, which shortens what is left.
+    /// - Returns: False when less than `shortestLead` of real time is left.
+    ///   True while the file's length or the playhead is unknown, as just
+    ///   after a load: the service asks again once the length is known.
+    static func leavesTimeToQueue(playhead: TimeInterval?, fileDuration: TimeInterval?, speed: Double) -> Bool {
+        guard let playhead, playhead.isFinite, let fileDuration, fileDuration.isFinite, fileDuration > 0,
+              speed.isFinite, speed > 0 else { return true }
+        return (fileDuration - playhead) / speed >= shortestLead
+    }
+}
+
 // MARK: - Clip Chains
 
 /// The clips one chapter of a segmented audiobook plays, one after another,
@@ -831,6 +871,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                 let secs = CMTimeGetSeconds(dur)
                 if secs.isFinite && secs > 0 {
                     self.duration = secs
+                    self.dropFollowingFileQueuedTooLate(fileDuration: secs)
                 }
             }
         }
@@ -1231,7 +1272,10 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     ///
     /// The file is queued only while the loaded file plays on its own to its
     /// own end: not during a clip chain or with a clip end set, which end the
-    /// play elsewhere, and not when it cannot be read. Loading any file, a
+    /// play elsewhere, not when it cannot be read, and not in the loaded
+    /// file's last moments (`AudioFollowingFilePolicy`, B67), when the
+    /// player's queue cannot be trusted to take it: the loaded file then
+    /// stops at its end, and the next file's own load plays it. Loading any file, a
     /// clip end, a stop, or a failure forgets it. Once the loaded file has
     /// played to its end and the player is moving on into the named file, a
     /// new name changes nothing: the end about to be acted on carries
@@ -1245,6 +1289,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         guard !isMovingOnToFollowingFile else { return }
         dropFollowingFile()
         guard let url, let player, let playerItem, chained == nil, clipEndTime == nil else { return }
+        // In the loaded file's last moments the queue is left alone (B67).
+        guard leavesTimeToQueueAFollowingFile() else {
+            DiagnosticLog.trace(.playback, "audio: the loaded file is at its end; the file named to follow is not queued")
+            return
+        }
         let normalizedURL = url.standardizedFileURL
         // A file that cannot be played is left for its own load to report.
         guard Self.fileProblem(at: normalizedURL) == nil else {
@@ -1263,6 +1312,36 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                 self?.followingItemStatusDidChange(item)
             }
         }
+    }
+
+    /// Whether the loaded file leaves time to queue a file behind it, as
+    /// `AudioFollowingFilePolicy` decides (B67). A seek still on its way
+    /// counts as landed, since the player's clock may still read the time it
+    /// left.
+    ///
+    /// - Parameter fileDuration: The loaded file's length when the caller
+    ///   has just learned it; otherwise its item's, once known.
+    private func leavesTimeToQueueAFollowingFile(fileDuration: TimeInterval? = nil) -> Bool {
+        guard let playerItem else { return false }
+        let playhead = seekGate.isSeeking ? playStartFileTime : CMTimeGetSeconds(playerItem.currentTime())
+        return AudioFollowingFilePolicy.leavesTimeToQueue(
+            playhead: playhead,
+            fileDuration: fileDuration ?? loadedFileDuration,
+            speed: playbackSpeed
+        )
+    }
+
+    /// Take the file named to follow off the queue when the loaded file,
+    /// whose length (`fileDuration`) has just been learned, turns out to be
+    /// in its last moments (B67): it was queued while that length was
+    /// unknown, as a play from a saved place near a file's end queues it.
+    /// The loaded file then stops at its end as with none named. A player
+    /// already moving on into the named file is left to.
+    private func dropFollowingFileQueuedTooLate(fileDuration: TimeInterval) {
+        guard followingFile != nil, !isMovingOnToFollowingFile,
+              !leavesTimeToQueueAFollowingFile(fileDuration: fileDuration) else { return }
+        DiagnosticLog.trace(.playback, "audio: the loaded file was at its end when a file was queued to follow; dropped it")
+        dropFollowingFile()
     }
 
     /// Drop the following file's item from the queue when it fails before
