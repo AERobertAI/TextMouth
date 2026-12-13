@@ -481,7 +481,7 @@ final class PhoneLibraryRowsTests: XCTestCase {
     /// A transcribed audiobook's row says Transcribed after its title, as the Mac's does, and offers Retranscribe
     /// Audio… and Delete Transcript…; one being transcribed says Transcribing. Each change of the rows' store of
     /// transcribed books builds the rows afresh once, and a record that changes nothing builds nothing. The store is
-    /// the test's own, never the app's (`TranscribedBooks.shared`), which no test writes to.
+    /// the test's own, never the app's (`TranscribedBooks.shared`), which feed, import, and sync tests write to.
     ///
     /// Each build lists every row, so the library is a thousand books, held in memory and never read from a disk, and
     /// what each change cost is printed on a line starting "PHONE_ROWS_TIMING:", for the train's log: it is what a
