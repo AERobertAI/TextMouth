@@ -69,12 +69,23 @@ final class BrailleCodeChoiceModel: ObservableObject, BookRereadChoosing {
     /// The book's file, whose kind says which note a guessed code has
     /// (`guessNote`): a re-read changes the table, never the file.
     private let bookFile: URL
+    /// Whether this device has a Mac's own braille tables to read with
+    /// (`BrailleTableCatalog.hasMacTables`): where it has none, a book a Mac
+    /// read with one says so under its row (`macOwnTableNote`).
+    private let hasMacTables: Bool
 
     /// The pop-up of `book`, in `library`, showing the table the book's row
-    /// stores until `load()` has listed the offered tables.
-    init(book: Book, library: LibraryViewModel, access: MaintenanceFileAccess = .live) {
+    /// stores until `load()` has listed the offered tables. `hasMacTables` is
+    /// the platform's own, unless a test says otherwise.
+    init(
+        book: Book,
+        library: LibraryViewModel,
+        access: MaintenanceFileAccess = .live,
+        hasMacTables: Bool = BrailleTableCatalog.hasMacTables
+    ) {
         flow = RereadChoiceFlow(bookID: book.id, library: library, access: access)
         bookFile = book.bookFileURL
+        self.hasMacTables = hasMacTables
         storedTable = book.brailleTable
         storedOrigin = book.brailleTableOrigin
         flowChanges = flow.objectWillChange.sink { [weak self] _ in
@@ -291,6 +302,21 @@ final class BrailleCodeChoiceModel: ObservableObject, BookRereadChoosing {
     /// other book.
     var guessNote: String? {
         storedOrigin == .guessed ? BrailleCodeWording.guessedRecovery(forBookAt: bookFile) : nil
+    }
+
+    // MARK: A Mac's Own Table, Where There Is None (FR33)
+
+    /// The sentence under the row of a book a Mac read with one of its own
+    /// braille tables, on a device that has none of them (the iPhone, whose
+    /// tables are TextMouth's own pack): the row names the Mac's table
+    /// honestly, and this says why it is not among the choices and what to
+    /// do. Nil on a Mac, where such a table is one a macOS update removed;
+    /// nil for a Mac's table the pack has under the same file name, which
+    /// reads here; and nil until the tables are listed.
+    var macOwnTableNote: String? {
+        guard !hasMacTables, case .unavailable(let id) = selection,
+              BrailleTableSource.parse(id).source == .mac else { return nil }
+        return BrailleCodeWording.macOwnTableNote
     }
 
     /// The confirmation's title for `table`, naming the book as the library
