@@ -35,6 +35,8 @@ How a type is found (lexically; nothing is compiled):
 Its blind spots:
   * a `private` or `fileprivate` error is left out: it is thrown and caught
     inside its own file, as a way out of a loop, and never reaches a test;
+  * an extension of a type in another library than its own is not matched to it;
+  * a declaration inside a multi-line string literal is read as code;
   * a conformance that comes only through another protocol of the project, or
     through a typealias, is not seen;
   * a type nested in a function is named by indentation alone, so its printed
@@ -77,8 +79,9 @@ BASELINE_ABOUT = (
 # A type's declaration or an extension, with its indentation, its modifiers, its keyword, its name (dotted for an
 # extension of a nested type), and, when it has any, the protocols between its colon and its brace.
 DECLARATION = re.compile(
-    r"^(?P<indent>[ \t]*)(?P<modifiers>(?:(?:package|public|private|fileprivate|internal|open|final|indirect)\s+)*)"
-    r"(?P<keyword>enum|struct|class|actor|extension)\s+(?P<name>[A-Za-z_][\w.]*)\s*(?:<[^>{]*>)?"
+    r"^(?P<indent>[ \t]*)(?P<modifiers>(?:(?:@\w+(?:\([^)]*\))?|package|public|private|fileprivate|internal|open|final"
+    r"|indirect|nonisolated)\s+)*)"
+    r"(?P<keyword>enum|struct|class|actor|extension)\s+(?P<name>[A-Za-z_][\w.]*)\s*(?:<(?:[^<>{]|<[^<>{]*>)*>)?"
     r"\s*(?::(?P<protocols>[^{]*))?\{",
     re.M,
 )
@@ -112,7 +115,7 @@ def protocol_names(clause: str) -> Set[str]:
     """The protocols of an inheritance clause, without a `where` clause, attributes, or a module's name."""
     clause = clause.split(" where ")[0]
     names = set()
-    for part in clause.split(","):
+    for part in re.split(r"[,&]", clause):
         words = re.findall(r"[A-Za-z_][\w.]*", part)
         if words:
             # `@unchecked Sendable` names Sendable, and `Swift.Error` names Error.
@@ -120,12 +123,31 @@ def protocol_names(clause: str) -> Set[str]:
     return names
 
 
+def library_groups(root: Path) -> Dict[str, int]:
+    """Each library folder's group: the folders of one line of layers.conf are one library, in several folders."""
+    groups: Dict[str, int] = {}
+    number = 0
+    for line in (root / LAYERS_CONF).read_text(encoding="utf-8").splitlines():
+        if not line.strip().startswith("#"):
+            words = [word for word in line.split() if word != "+"]
+            for word in words:
+                groups[word] = number
+            number += 1 if words else 0
+    return groups
+
+
 def findings_in(root: Path) -> List[Finding]:
     """Every error type of the libraries that names no protocol giving it a text, in the order of its key."""
-    # What each type names, by library folder and qualified name: a declaration and its extensions add up.
-    protocols: Dict[str, Set[str]] = {}
-    # Where each type that is not private is declared.
+    groups = library_groups(root)
+    # What each declaration names itself, by its key (library folder and qualified name).
+    own: Dict[str, Set[str]] = {}
+    # What the extensions of a qualified name add, by (library group, qualified name): an extension may sit in another
+    # folder of its type's library, as the iPhone's does, so its folder is not part of the key.
+    extended: Dict[tuple, Set[str]] = {}
+    # Where each type that is not private is declared, and its group.
     declared: Dict[str, Finding] = {}
+    group_of: Dict[str, int] = {}
+    qualified: Dict[str, str] = {}
     for folder in library_folders(root):
         base = root / folder
         if not base.is_dir():
@@ -143,16 +165,24 @@ def findings_in(root: Path) -> List[Finding]:
                     name = enclosing[-1][1] + "." + name
                 enclosing.append((indent, name))
                 key = folder + "/" + name
-                protocols.setdefault(key, set()).update(protocol_names(match.group("protocols") or ""))
+                names = protocol_names(match.group("protocols") or "")
                 modifiers = match.group("modifiers").split()
-                is_hidden = "private" in modifiers or "fileprivate" in modifiers
-                if match.group("keyword") != "extension" and not is_hidden:
+                if match.group("keyword") == "extension":
+                    extended.setdefault((groups[folder], name), set()).update(names)
+                    continue
+                own.setdefault(key, set()).update(names)
+                if "private" not in modifiers and "fileprivate" not in modifiers:
                     line = source.count("\n", 0, match.start("keyword")) + 1
                     declared[key] = Finding(key, str(path.relative_to(root)), line)
-    return [
-        finding for key, finding in sorted(declared.items())
-        if protocols[key] & ERROR_PROTOCOLS and not protocols[key] & TEXT_PROTOCOLS
-    ]
+                    group_of[key] = groups[folder]
+                    qualified[key] = name
+    found = []
+    for key, finding in sorted(declared.items()):
+        # A type's protocols: its own, and its extensions' in its library.
+        names = own[key] | extended.get((group_of[key], qualified[key]), set())
+        if names & ERROR_PROTOCOLS and not names & TEXT_PROTOCOLS:
+            found.append(finding)
+    return found
 
 
 def read_baseline(path: Path) -> List[str]:
@@ -248,6 +278,25 @@ SELFTEST_FILES = {
         package enum MadeAnErrorLater { case one }
         extension MadeAnErrorLater: LocalizedError {}
     """,
+    # Declarations the first version of the rule could not read: an attribute or `nonisolated` before the modifiers, a
+    # composition of protocols, and a generic clause with another inside it.
+    "TextMouth/Base/Forms.swift": """
+        @frozen package enum AttrBare: Error { case one }
+        nonisolated package enum IsolatedBare: Error { case one }
+        package enum Composed: Error & Sendable { case one }
+        package enum Generic<T: Collection<Int>>: Error { case one }
+        package enum ComposedDescribed: Error & SelfDescribingCase { case one }
+    """,
+    # One library in two folders (a line of layers.conf): a conformance in the iPhone's folder counts for the type
+    # declared in the other, and one that makes a type an error there is seen as well.
+    "TextMouth/Parsers/Shared.swift": """
+        package enum Shared: Error { case one }
+        package enum LateError { case one }
+    """,
+    "TextMouth/Phone/Parsers/Shared.swift": """
+        extension Shared: SelfDescribingCase {}
+        extension LateError: Error {}
+    """,
     # The app is no library: its metadata is kept, and the rule does not read it.
     "TextMouth/Services/AppError.swift": """
         enum AppError: Error { case one }
@@ -255,8 +304,9 @@ SELFTEST_FILES = {
 }
 SELFTEST_CONF = "# The fixture's layers.\nTextMouth/Base\nTextMouth/Parsers + TextMouth/Phone/Parsers\n"
 SELFTEST_EXPECTED = [
-    "TextMouth/Base/Bare", "TextMouth/Base/Boxed", "TextMouth/Base/Localized", "TextMouth/Base/Logged",
-    "TextMouth/Base/Outer.Failure", "TextMouth/Parsers/MadeAnErrorLater",
+    "TextMouth/Base/AttrBare", "TextMouth/Base/Bare", "TextMouth/Base/Boxed", "TextMouth/Base/Composed",
+    "TextMouth/Base/Generic", "TextMouth/Base/IsolatedBare", "TextMouth/Base/Localized", "TextMouth/Base/Logged",
+    "TextMouth/Base/Outer.Failure", "TextMouth/Parsers/LateError", "TextMouth/Parsers/MadeAnErrorLater",
 ]
 
 
