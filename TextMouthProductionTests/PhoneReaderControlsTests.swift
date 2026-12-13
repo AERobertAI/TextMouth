@@ -529,16 +529,16 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(describe(.skipForward, in: state()).label, "Skip forward: Sentence")
     }
 
-    /// No control but Where Am I? and the Sleep Timer has actions (Play lost
-    /// its Sleep Timer action, FR55), so VoiceOver never says "Actions
-    /// available" after one that has none to offer; none but Play and Where
-    /// Am I? start a media session.
-    func testOnlyWhereAmIAndTheTimerHaveActionsAndOnlyPlayAndWhereAmIStartMedia() {
+    /// No control but Where Am I?, the Sleep Timer, and Book Actions (Speak
+    /// Info and Speak Full Info, FR86) has actions (Play lost its Sleep Timer
+    /// action, FR55), so VoiceOver never says "Actions available" after one
+    /// that has none to offer; none but Play and Where Am I? start a media
+    /// session.
+    func testOnlyWhereAmITheTimerAndBookActionsHaveActionsAndOnlyPlayAndWhereAmIStartMedia() {
+        let withActions: Set<PhoneReaderControl> = [.whereAmI, .sleepTimer, .bookActions]
         for control in PhoneReaderControl.allCases {
             let description = describe(control, in: state())
-            if control != .whereAmI && control != .sleepTimer {
-                XCTAssertEqual(description.actions, [], "\(control)")
-            }
+            XCTAssertEqual(description.actions.isEmpty, !withActions.contains(control), "\(control)")
             if control != .play && control != .whereAmI {
                 XCTAssertFalse(description.traits.contains(.startsMediaSession), "\(control)")
             }
