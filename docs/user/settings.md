@@ -231,12 +231,14 @@ VoiceOver reads it as "Text, 15 rules (15 enabled), button", and it opens the Te
 - Under the heading Rules, each rule is one button.
   VoiceOver reads the whole rule and then whether it is on, as in "Dr., Pattern: Dr., Replace with: Doctor, Whole word only, On", and a double tap opens its editor.
   Its actions are Disable or Enable, Move Up, Move Down, and Delete, and VoiceOver says what each did, as in "Dr., Off" or "Dr. moved to position 2 of 15".
+  After Delete, VoiceOver goes to the rule after the deleted one, else the one before it, else Add Rule, and then says the delete.
   A long press shows the same commands as a menu, and dragging a rule moves it too.
 - The editor is a sheet with the Mac editor's fields, switches, and Test button, and Test speaks its result.
   Add, or Save, is dimmed while the pattern is empty or is a regular expression that cannot be read; the reason is written under the fields.
   The pattern and the replacement are taken as typed: no capital is added and nothing is corrected.
-- After Add, VoiceOver says the new count; the new rule is the last in the list.
-- Under the heading Repeated Symbols, "Repeated symbol style" opens a list of the three styles, and "Collapse runs of at least" is a stepper with no number field beside it.
+- After Add, VoiceOver says the new count once it is back on Add Rule; the new rule is the last in the list.
+- Under the heading Repeated Symbols, "Repeated symbol style" opens a list of the three styles, and "Collapse runs of at least" is a number field with a stepper beside it, as on the Mac.
+- Import Rules… refuses a file over 8 MB that is still in iCloud Drive without downloading it.
 
 VoiceOver's focus comes back to the button or rule you pressed when an editor, an alert, or the Files app closes.
 The screen has been tried only in the simulator, not yet on an iPhone.
