@@ -101,6 +101,10 @@ final class FeedInfoUITests: TextMouthUITestCase {
             accepting: [.navigationTitle(StandInFeed.title), .barItem("Done"), Self.descriptionHeading]
         )
 
+        // The audit scrolls the form to reach what it measures, so the sheet no longer stands at its top (train 1213-0832:
+        // the order began at the folder's caption, and everything above it was never read). It is brought back to the top
+        // first, as Settings' tests do (`scrollThroughTheList`), so the read begins where a person's does.
+        try swipeThroughTheList(of: app, towardTheEnd: false)
         let elements = try elementsOfLongSheet(titled: StandInFeed.title, in: app)
         assertOrder([
             StandInFeed.title, "Done",
