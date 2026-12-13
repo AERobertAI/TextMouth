@@ -212,11 +212,15 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             XCTAssertNotEqual(edited, text, "nothing was typed into the text view")
             XCTAssertEqual(edited.utf8.count, text.utf8.count + 2 * Self.typed.utf8.count, "the text view gave back another text")
             try Data(edited.utf8).write(to: cacheURL, options: .atomic)
-            let checked = BookTextEditSessions.check(book, against: baseline, access: .live, readingTexts: readingTexts, placesFrom: oldText)
-            guard case .adopted = checked.found else {
+            // As the session checks a save: the bytes taken are kept aside for the next edit to move the places from.
+            let checked = BookTextEditSessions.check(
+                book, against: baseline, access: .live, readingTexts: readingTexts, keepingTextAside: true, placesFrom: oldText
+            )
+            guard case .adopted(let taken) = checked.found else {
                 _ = untilSaved.stop()
                 throw NotTaken(found: "\(checked.found)")
             }
+            defer { taken.textAside?.discard() }
             measured.save = untilSaved.stop()
             endStep()
         }
