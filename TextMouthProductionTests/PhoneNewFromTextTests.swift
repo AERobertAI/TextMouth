@@ -151,11 +151,11 @@ final class PhoneNewFromTextTests: XCTestCase {
         screen.text = "Text that is given up."
 
         hub.cancel()
-        hub.screenClosed(in: library)
+        let madeABook = hub.screenClosed(in: library)
 
         XCTAssertNil(hub.model)
-        XCTAssertFalse(library.isImporting)
-        XCTAssertTrue(library.library.books.isEmpty)
+        // What the hub decided: the import it would start changes the library only later.
+        XCTAssertFalse(madeABook, "Cancel made a book")
     }
 
     /// Add to Library with no text does nothing: the screen stays, and its
@@ -169,9 +169,7 @@ final class PhoneNewFromTextTests: XCTestCase {
 
         XCTAssertTrue(hub.model === screen, "The screen closed with no text to add")
         hub.cancel()
-        hub.screenClosed(in: library)
-        XCTAssertFalse(library.isImporting)
-        XCTAssertTrue(library.library.books.isEmpty)
+        XCTAssertFalse(hub.screenClosed(in: library), "A screen with no text made a book")
     }
 
     /// Add to Library with text closes the screen at once; the book is made

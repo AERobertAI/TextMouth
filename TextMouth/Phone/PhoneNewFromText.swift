@@ -110,8 +110,11 @@ final class PhoneNewFromTextHub: ObservableObject {
     /// is made in `library` from what was typed, through the Mac's path, so
     /// its duplicate question, its failures, and the words at its end are
     /// the Mac's. A screen closed any other way makes nothing.
-    func screenClosed(in library: LibraryViewModel) {
-        guard let fields = accepted else { return }
+    /// Returns whether a book was set going, so a test can tell what the hub
+    /// decided from what the library does only later.
+    @discardableResult
+    func screenClosed(in library: LibraryViewModel) -> Bool {
+        guard let fields = accepted else { return false }
         accepted = nil
         library.createBookFromText(
             title: fields.title,
@@ -119,5 +122,6 @@ final class PhoneNewFromTextHub: ObservableObject {
             text: fields.text,
             toFolder: fields.folderPath
         )
+        return true
     }
 }

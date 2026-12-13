@@ -68,7 +68,7 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         hub.add(screen)
         XCTAssertNil(hub.model, "Add to Library left the screen open")
         // The screen has gone: only now is the library handed the fields.
-        hub.screenClosed(in: library)
+        XCTAssertTrue(hub.screenClosed(in: library), "The closed screen set no book going")
     }
 
     /// The text the reader reads of `book`: its file's, as it was written.
