@@ -38,11 +38,9 @@ final class FeedInfoUITests: TextMouthUITestCase {
     /// the value of the folder row (a folder is named for its feed), and `elementsOfSheet` begins at the last element so
     /// titled, which cut every row above that one away (train 1213-1423: the order began at the folder's caption). So the
     /// sheet begins at the last title before its first "Address" row, the first row it has, when that is in the read; and
-    /// where the read has scrolled past it, as `elementsOfSheet` says. The whole read is printed first, so that a read
-    /// that fails again shows where the title stood.
+    /// where the read has scrolled past it, as `elementsOfSheet` says.
     private func elementsOfFeedInfo(titled title: String, in app: XCUIApplication) throws -> [Element] {
         let everything = try elementsInOrder(of: app)
-        print("Feed Info's read: \(Self.describe(everything))")
         guard let address = everything.firstIndex(where: { $0.label.hasPrefix("Address, ") }),
               let start = everything[..<address].lastIndex(where: { $0.label == title && $0.type != .button })
         else { return try elementsOfSheet(titled: title, in: app) }
