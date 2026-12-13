@@ -19,6 +19,16 @@ final class FeedInfoUITests: TextMouthUITestCase {
 
     /// The folder row's label, which also titles the list of folders it opens.
     private static let folderLabel = "Folder the feed's downloads go to"
+    /// The "Description" heading above the feed's own description: plain `.subheadline` text in the primary color on the
+    /// system's background (`FeedInfoSheet`), which the audit's pixel measure finds "nearly" high enough in contrast, as it
+    /// found Settings' first header and the Add Feed sheet's Search heading (train 1213-0535, the first run of this
+    /// screen's audit; its element named, "Description", the frame 370 by 40 points). The text's color is the system's own,
+    /// so nothing in the view can raise it; VoiceOver and braille read it as a heading. Only its contrast is accepted, by
+    /// its exact label: Dynamic Type is informed, as for every sheet.
+    private static let descriptionHeading = Accepted(
+        type: .contrast, label: "Description",
+        why: "the Description heading, primary-color text the audit measures as nearly high enough, as it did a section header in iOS's own style"
+    )
     /// The switch that makes the feed follow the global "List and download" choice, naming the standard one.
     private static let followsGlobalPolicy = "Use the global setting (Every item listed, newest 5 downloaded)"
     /// The switch that makes the feed follow the global days before a played download is deleted, naming the standard ones.
@@ -80,14 +90,15 @@ final class FeedInfoUITests: TextMouthUITestCase {
         try openFeedInfo(in: app)
         // As it first appears, before anything is scrolled. Accepted: only the two findings every sheet of the app is
         // known to draw, each for the reason its helper gives (the bar's title, which iOS truncates and VoiceOver reads
-        // whole; the bar's Done, which iOS shows in the Large Content Viewer). Nothing else is accepted before a run
+        // whole; the bar's Done, which iOS shows in the Large Content Viewer), and the Description heading, named by
+        // train 1213-0535's first run (see `descriptionHeading`). Nothing else is accepted before a run
         // has named it: a finding on a section header or on the row dimmed while the feed follows the global setting
         // fails here with its element's label, type, and frame, and is then accepted, or fixed, for what it is.
         try audit(
             app,
             screen: "Feed Info",
             informing: .dynamicType,
-            accepting: [.navigationTitle(StandInFeed.title), .barItem("Done")]
+            accepting: [.navigationTitle(StandInFeed.title), .barItem("Done"), Self.descriptionHeading]
         )
 
         let elements = try elementsOfLongSheet(titled: StandInFeed.title, in: app)
