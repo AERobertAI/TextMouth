@@ -80,7 +80,9 @@ final class NewFromTextUITests: TextMouthUITestCase {
         ])
 
         app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "Cancel did not return to the Library:\n\(app.debugDescription)")
+        // The Library stays in the tree under a sheet, so only the screen going shows that Cancel closed it.
+        XCTAssertTrue(app.textViews[Self.textAreaLabel].waitForNonExistence(timeout: Self.patience), "Cancel did not close the screen:\n\(app.debugDescription)")
+        XCTAssertTrue(app.navigationBars["Library"].exists, "Cancel did not return to the Library:\n\(app.debugDescription)")
         XCTAssertFalse(button(beginning: "Paste 20", in: app).exists, "Cancel made a book")
     }
 
@@ -96,11 +98,12 @@ final class NewFromTextUITests: TextMouthUITestCase {
         XCTAssertTrue(add.isEnabled, "Add to Library stayed dimmed with text typed:\n\(app.debugDescription)")
         add.tap()
 
-        XCTAssertTrue(app.navigationBars["Library"].waitForExistence(timeout: Self.patience), "Add to Library did not return to the Library:\n\(app.debugDescription)")
+        // The Library stays in the tree under a sheet, so the screen going is the state to wait on.
+        XCTAssertTrue(app.textViews[Self.textAreaLabel].waitForNonExistence(timeout: Self.patience), "Add to Library did not close the screen:\n\(app.debugDescription)")
+        XCTAssertTrue(app.navigationBars["Library"].exists, "Add to Library did not return to the Library:\n\(app.debugDescription)")
         XCTAssertTrue(
             button(beginning: "Paste 20", in: app).waitForExistence(timeout: Self.patience),
             "The Library lists no book made from the text:\n\(app.debugDescription)"
         )
-        XCTAssertFalse(app.textViews[Self.textAreaLabel].exists, "The screen stayed open:\n\(app.debugDescription)")
     }
 }
