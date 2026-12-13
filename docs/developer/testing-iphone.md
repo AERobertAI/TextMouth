@@ -113,7 +113,8 @@ Feeds on the iPhone (FR53, see [Feeds on the iPhone](../architecture/platforms-p
   It also has the iPhone's halves of Refresh All Feeds Now, Import OPML…, and Export OPML… (the refusals in the Mac's words, a cancelled and a failed picker, an export's words through `PhoneAnnouncer`), each closing of Move to Library…'s sheet, and the debug-only stand-in server.
 - No unit test runs the SwiftUI views themselves: the pickers' bindings in `PhoneFeedCommandRows`, `PhoneOPMLImportSheet`, `PhoneFeedInfoSheet`, and `PhoneSettingRows` are read only by the interface tests.
 - `FeedUITests` (2 tests, `TextMouthiOSUITests`): the Add Feed sheet's order and audit, and a subscription to the stand-in feed that lists its two episodes, downloads one, opens it in the reader, and plays.
-- `FeedInfoUITests` (2 tests, `TextMouthiOSUITests`): Feed Info's order, values, audit, and list of folders, after a subscription to the stand-in feed; and the three commands that end Settings' Feeds section, with Export OPML…'s alert while there is nothing to export.
+- `FeedInfoUITests` (3 tests, `TextMouthiOSUITests`): Feed Info's order, values, audit, and list of folders, after a subscription to the stand-in feed; Move to Library… from a downloaded episode's row, whose row then says In Library; and the three commands that end Settings' Feeds section, with Export OPML…'s alert while there is nothing to export.
+  Feed Info's audit accepts only the bar's title and Done, and its order is read by drags of a quarter of the screen, which carry no momentum.
   No test opens the system's file picker or exporter, which belong to another process.
   - The app answers `https://feeds.textmouth.test/atlas.xml` and serves every episode as the silent file the launch names in `TEXTMOUTH_UI_FEED_EPISODE`, so no test reaches the network.
   - The test that types and plays runs only where sound is allowed (see In the simulator, below).

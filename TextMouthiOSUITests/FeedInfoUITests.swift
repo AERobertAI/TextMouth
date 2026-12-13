@@ -1,17 +1,19 @@
 import XCTest
 
-/// Feed Info… and the commands on every feed on the iPhone, as XCUITest reads
-/// them in the simulator (FR53, phase F4): the order VoiceOver moves through
-/// Feed Info in, what each of its controls says, and the list of folders its
-/// folder row opens; and the three commands that end Settings' Feeds section,
-/// with what Export OPML… says while there is nothing to export.
+/// Feed Info…, Move to Library…, and the commands on every feed on the iPhone,
+/// as XCUITest reads them in the simulator (FR53, phase F4): the order
+/// VoiceOver moves through Feed Info in, what each of its controls says, and
+/// the list of folders its folder row opens; an episode moved into the library
+/// from its row; and the three commands that end Settings' Feeds section, with
+/// what Export OPML… says while there is nothing to export.
 ///
 /// **No network.** The feed is the app's own stand-in (`FeedUITestSupport.swift`).
 ///
-/// **Sound.** Subscribing types the feed's address, so the test of Feed Info
-/// runs only where nobody is listening (`requireSound`). The test of
-/// Settings types nothing and plays nothing. Neither opens the system's file
-/// picker, which belongs to another process.
+/// **Sound.** Subscribing types the feed's address, so the tests of Feed Info
+/// and of Move to Library… run only where nobody is listening
+/// (`requireSound`); neither presses Play. The test of Settings types nothing
+/// and plays nothing. None opens the system's file picker, which belongs to
+/// another process.
 final class FeedInfoUITests: TextMouthUITestCase {
     // MARK: - What Feed Info Says
 
@@ -138,6 +140,52 @@ final class FeedInfoUITests: TextMouthUITestCase {
             "Done left Feed Info open:\n\(app.debugDescription)"
         )
         XCTAssertTrue(button(beginning: "\(StandInFeed.title), Feed", in: app).exists, "Done took the feed away")
+    }
+
+    // MARK: - Move to Library…
+
+    /// An episode that is downloaded offers Move to Library… on its row. Its sheet is headed with the episode's title and
+    /// says first what moving does; Move closes it, and the episode's row in its feed's folder then says In Library,
+    /// while the other episode stays as it was. Opening the episode is what downloads it; Play is never pressed. What
+    /// VoiceOver's focus does after is not read here: XCUITest reads the screen, not the focus
+    /// (`PhoneFeedFocusTests` has the rule). Types the feed's address, so it runs only where nobody listens.
+    func testMoveToLibraryMovesADownloadedEpisodeAndItsRowSaysInLibrary() throws {
+        try requireSound("Typing the feed's address")
+        let app = try launchWithTheStandInFeed()
+        let feed = try subscribeToTheStandInFeed(in: app)
+        feed.tap()
+        let notDownloaded = button(beginning: "\(StandInFeed.newestEpisode), Not Downloaded", in: app)
+        XCTAssertTrue(notDownloaded.waitForExistence(timeout: Self.patience), "No row for the newest episode:\n\(app.debugDescription)")
+
+        // Opening the episode downloads it and opens the reader on it; Back returns to the feed's folder.
+        notDownloaded.tap()
+        XCTAssertTrue(app.buttons["Play"].waitForExistence(timeout: Self.patience), "The reader never opened on the episode:\n\(app.debugDescription)")
+        tap(app.navigationBars.buttons.element(boundBy: 0), until: app.navigationBars[StandInFeed.title], in: app, what: "Back")
+        XCTAssertTrue(notDownloaded.waitForNonExistence(timeout: Self.patience), "The episode's row still says Not Downloaded:\n\(app.debugDescription)")
+
+        // Its row, a downloaded book's now, offers the command, as a person holding the row down finds it.
+        let episode = button(beginning: StandInFeed.newestEpisode, in: app)
+        XCTAssertTrue(episode.waitForExistence(timeout: Self.patience), "No row for the downloaded episode:\n\(app.debugDescription)")
+        episode.press(forDuration: 1.5)
+        let command = app.buttons["Move to Library…"]
+        XCTAssertTrue(command.waitForExistence(timeout: Self.patience), "The downloaded episode's row has no Move to Library…:\n\(app.debugDescription)")
+        command.tap()
+
+        // The sheet: the Mac's heading and its line saying what moving does, then Move.
+        let heading = "Move “\(StandInFeed.newestEpisode)” to Library"
+        XCTAssertTrue(app.navigationBars[heading].waitForExistence(timeout: Self.patience), "Move to Library…'s sheet never opened:\n\(app.debugDescription)")
+        let sheet = try elementsOfSheet(titled: heading, in: app)
+        assertOrder([heading, "Moves this episode into a library folder as a book you can edit; it leaves the feed", "Destination folder"], in: sheet)
+        keepScreenshot(of: app, named: "Move to Library sheet")
+        app.buttons["Move"].tap()
+        XCTAssertTrue(app.navigationBars[heading].waitForNonExistence(timeout: Self.patience), "Move left the sheet open:\n\(app.debugDescription)")
+
+        // The feed's folder lists the episode as its own item again, In Library, and the other as it was.
+        XCTAssertTrue(
+            button(beginning: "\(StandInFeed.newestEpisode), In Library", in: app).waitForExistence(timeout: Self.patience),
+            "The moved episode's row does not say In Library:\n\(app.debugDescription)"
+        )
+        XCTAssertTrue(button(beginning: "Ridges and valleys, Not Downloaded", in: app).exists, "The other episode changed:\n\(app.debugDescription)")
     }
 
     // MARK: - Settings, Feeds: the Commands on Every Feed
