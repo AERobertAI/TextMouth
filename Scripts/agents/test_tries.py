@@ -41,9 +41,12 @@ def outcomes(text):
     try's STARTED line is lost as well as its result.
 
     A run is a deliberate iteration run when some test started try 2 or later straight after a pass (a retry never
-    does). Its tests are not retried: a test's outcome is failed if any try failed, so a later pass hides nothing.
+    does). The pass must be the try before, in the same run of that test: a pass from an earlier appearance of the
+    name, before a try whose result was cut, would turn a retry run into an iteration run and hide every retry. Its tests are not retried: a test's outcome is failed if any try failed, so a later pass hides nothing.
     """
-    results, allowed, unread, iterated = {}, {}, {}, False
+    # `fresh` is how many results a test had when its newest Iteration 1 started: a log can hold a test twice
+    # (two shards' logs joined, a bundle run again), and a try's number counts from that start.
+    results, allowed, unread, fresh, iterated = {}, {}, {}, {}, False
     for line in text.splitlines():
         started = STARTED.search(line)
         if started:
@@ -52,8 +55,10 @@ def outcomes(text):
             tries = results.setdefault(name, [])
             # A try numbered 1 follows nothing: a start before it that showed no result was a crash, which is not
             # tried again and has no result (or it is the same test in another shard's log, joined on).
-            if number > 1:
-                missing = number - 1 - len(tries)
+            if number == 1:
+                fresh[name] = len(tries)
+            else:
+                missing = fresh.get(name, 0) + number - 1 - len(tries)
                 if missing > 0:  # earlier tries whose result lines were cut out
                     tries.extend(["failed"] * missing)
                     unread[name] = unread.get(name, 0) + missing

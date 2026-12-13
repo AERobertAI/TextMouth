@@ -196,6 +196,24 @@ class CutLinesAndIterationRunsTests(unittest.TestCase):
         self.assertEqual(tuple(found["PitchTests.testPitch"])[1:], ("passed", 1, 3, ("passed",), 0, False))
         self.assertEqual(test_tries.retried(found), [])
 
+    def test_a_name_seen_twice_with_a_cut_line_does_not_turn_a_retry_run_into_an_iteration_run(self):
+        # TL66's check, finding 2: the test passed once, then the log holds it again (another shard's log joined
+        # on) with its first try's result cut. The earlier pass is not the try before Iteration 2.
+        other = self.PREFIX.replace("PitchTests testPitch", "OtherTests testOther")
+        log = (self.started(1) + self.result("passed") + self.started(1) + self.SPLICED + self.started(2)
+               + self.result("passed") + f"{other} started (Iteration 1 of 3).\n{other} failed (0.5 seconds).\n"
+               + f"{other} started (Iteration 2 of 3).\n{other} passed (0.5 seconds).\n")
+        found = test_tries.outcomes(log)
+        self.assertFalse(test_tries.is_iteration_run(found))
+        self.assertEqual((found["PitchTests.testPitch"].results, found["PitchTests.testPitch"].unread),
+                         (("passed", "failed", "passed"), 1))
+        self.assertEqual([o.name for o in test_tries.retried(found)], ["PitchTests.testPitch", "OtherTests.testOther"])
+        # The second appearance's first try lost whole, STARTED line and all, is still counted from its own start.
+        whole = test_tries.outcomes(self.started(1) + self.result("passed") + self.started(1) + self.started(3)
+                                    + self.result("passed"))["PitchTests.testPitch"]
+        self.assertEqual((whole.results, whole.unread, whole.iterated),
+                         (("passed", "failed", "failed", "passed"), 2, False))
+
     def test_a_last_try_with_no_result_is_not_invented(self):
         # A crash on the only try: the host restarts and the test has no result, as before.
         self.assertEqual(test_tries.outcomes(self.started(1)), {})
