@@ -4,10 +4,14 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift; status: incomplete; issues: DR01, FR87, FR88 -->
+<!-- id: library-window-iphone; keys: iPhone, iOS, Library screen, Actions rotor, Edit Mode, Folder Settings, parity; src: TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Library/PhoneReadingListOptionsSheet.swift; status: incomplete; issues: DR01, FR87 -->
 
 - The iPhone's Library lists folders and books by the view you choose, and each row's commands are on VoiceOver's Actions rotor and in its context menu, one row at a time.
-- Not built for the iPhone yet: Edit Mode, the Folder Settings sheet, the Reading List's options above the list, Go Forward, and [Search Library](search-library.md).
+- At the Reading List, the row after Library view is Reading List Options, whose value is the choice of When a book ends, as in "Reading List Options, Play the book below".
+  It opens a sheet with the list's three choices in the Mac's words (see The options above the list, below): When a book ends, as three rows with the one in force read as selected, then the switches Skip finished books and Remove books when finished.
+  Each choice is saved as you make it, the sheet stays until Done, and VoiceOver's focus returns to Reading List Options.
+  The choice to keep the list's books downloaded is in Settings (see [Syncing on the iPhone](syncing-on-iphone.md)).
+- Not built for the iPhone yet: Edit Mode, the Folder Settings sheet, Go Forward, and [Search Library](search-library.md).
 
 ## Choosing a view
 <!-- id: choosing-view; keys: View pop-up, Library view, view picker, categories, categoryPickerLabel; src: TextMouth/Models/LibraryViewPickerWording.swift, TextMouth/ViewModels/LibraryViewModel+Views.swift, TextMouth/Views/Library/LibraryView.swift -->
