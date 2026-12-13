@@ -134,7 +134,12 @@ final class PhoneListeningFlowTests: XCTestCase {
         reader.handleEndOfBook()
 
         XCTAssertTrue(eventually(within: 30) { flow.session.reader?.book.id == flow.second.id }, "The next book never opened")
-        spinMainRunLoop(for: 0.3)
+        // Everything that takes a finished book off the list has run by
+        // now: the list heard of the end a turn after it, and the reader
+        // let go of the book as it asked for the next, before the session
+        // showed it. One more turn of the main queue, and nothing waits.
+        XCTAssertTrue(reader.hasClosed, "The finished book's reader is still open")
+        waitForMainQueueTurn()
         XCTAssertEqual(flow.world.library.readingList.bookIDs, [flow.first.id, flow.second.id])
     }
 
@@ -227,7 +232,10 @@ final class PhoneListeningFlowTests: XCTestCase {
             XCTAssertTrue(shown().isEmpty, "\(direction): the navigation was asked to change")
             let moved = try XCTUnwrap(flow.session.reader)
             waitForReaderToLoad(moved)
-            spinMainRunLoop(for: 0.2)
+            // A request to play is claimed as the load ends, and none was
+            // made; what the load's end does is done a turn after it.
+            XCTAssertFalse(flow.world.autoplayRequests.hasRequest(for: expected.id), "\(direction): asked to play")
+            waitForMainQueueTurn()
             XCTAssertFalse(moved.isPlaybackUnderWay, "\(direction): a book that was not playing started the next")
             XCTAssertFalse(moved.isOpenedFromReadingList)
             flow.session.closeReader()
@@ -244,8 +252,7 @@ final class PhoneListeningFlowTests: XCTestCase {
             waitForReaderToLoad(reader)
 
             let recorder = recordingAnnouncements {
-                reader.goThroughFolder(direction)
-                spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2 + 0.3)
+                assertBeginsNoMove(from: reader, "\(direction)") { reader.goThroughFolder(direction) }
             }
 
             XCTAssertEqual(recorder.announcements.map(\.message), ["No more books in folder."], "\(direction)")
@@ -273,7 +280,12 @@ final class PhoneListeningFlowTests: XCTestCase {
         }
 
         XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: B Volume"])
+        // The book left is closed before the next can play, so the two are
+        // never heard together, and its place is in its row.
         XCTAssertTrue(reader.hasClosed)
+        XCTAssertFalse(reader.isPlaybackUnderWay, "The book left still plays under the next")
+        XCTAssertNil(flow.session.listeningReader, "The book left went on behind the screen")
+        XCTAssertNotNil(flow.world.library.bookByID(flow.first.id)?.readingPosition, "The place of the book left was not saved")
         XCTAssertTrue(eventually(within: 30) { flow.session.snapshot?.isPlaying == true }, "The next book never played")
         XCTAssertFalse(flow.world.autoplayRequests.hasRequest(for: flow.second.id), "The request to play was not claimed")
     }
@@ -366,8 +378,7 @@ final class PhoneListeningFlowTests: XCTestCase {
             waitForReaderToLoad(reader)
 
             let recorder = recordingAnnouncements {
-                reader.goThroughReadingList(direction)
-                spinMainRunLoop(for: ReaderViewModel.continueToNextBookDelay * 2 + 0.3)
+                assertBeginsNoMove(from: reader, "\(direction)") { reader.goThroughReadingList(direction) }
             }
 
             XCTAssertEqual(recorder.announcements.map(\.message), [words], "\(direction)")
@@ -387,30 +398,183 @@ final class PhoneListeningFlowTests: XCTestCase {
         let reader = try XCTUnwrap(flow.open(flow.second, in: .folders))
         waitForReaderToLoad(reader)
         let session = flow.session
-        let model = PhoneReaderModel(
-            currentReader: { [weak session] in session?.reader },
-            readers: Empty<ReaderViewModel?, Never>().eraseToAnyPublisher(),
-            playOrPause: {},
-            preferences: makeSandboxedPreferences("PhoneMoveButton"),
-            post: { [weak self] in self?.posted.append($0) },
-            schedule: { [weak self] delay, work in
-                self?.delays.append(delay)
-                work()
-            }
-        )
+        let model = makeModel(for: session, "PhoneMoveButton")
         let move = try XCTUnwrap(PhoneReaderControl.nextInFolder.bookMove)
 
         let recorder = recordingAnnouncements {
             model.go(move)
             XCTAssertTrue(eventually(within: 30) { session.reader?.book.id == flow.third.id }, "The book never took the screen")
             if let moved = session.reader { waitForReaderToLoad(moved) }
-            spinMainRunLoop(for: 0.3)
+            // What the load's end does is done a turn after it.
+            waitForMainQueueTurn()
         }
 
         XCTAssertEqual(posted.map(\.message), ["Opening: C Volume"])
         XCTAssertEqual(delays, [PhoneAnnouncer.delay])
         XCTAssertEqual(recorder.announcements.map(\.message), [], "Something else was announced as the book changed")
         XCTAssertEqual(model.state?.bookTitle, "C Volume")
+    }
+
+    // MARK: - The Book Left, and the Book Moved To (the FR88 Review)
+
+    /// A paused book, played to a place and paused there, is left at that
+    /// place: Next in Folder only opens the next ("Opening", not
+    /// "Starting"), which does not play, and the row of the book left holds
+    /// the chapter it was paused in.
+    func testAPausedBookIsLeftAtItsPlaceAndTheNextOnlyOpens() throws {
+        let flow = try makeFlow("PhoneMovePaused")
+        let reader = try XCTUnwrap(flow.open(flow.first, in: .folders))
+        waitForReaderToLoad(reader)
+        XCTAssertTrue(reader.navigatePreservingReturnPosition(chapterIndex: 1, characterOffset: 0), "The reader never moved")
+        flow.session.togglePlayPause()
+        XCTAssertTrue(eventually(within: 30) { flow.session.snapshot?.isPlaying == true }, "The first never played")
+        flow.session.togglePlayPause()
+        XCTAssertTrue(eventually(within: 30) { flow.session.snapshot?.isPlaying == false }, "The first never paused")
+
+        let recorder = recordingAnnouncements {
+            reader.goThroughFolder(.down)
+            XCTAssertTrue(
+                eventually(within: 30) { flow.session.reader?.book.id == flow.second.id },
+                "The next book never took the screen"
+            )
+        }
+
+        XCTAssertEqual(recorder.announcements.map(\.message), ["Opening: B Volume"])
+        XCTAssertTrue(reader.hasClosed)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertEqual(flow.world.library.bookByID(flow.first.id)?.readingPosition?.chapterIndex, 1, "The place was not saved")
+        let next = try XCTUnwrap(flow.session.reader)
+        waitForReaderToLoad(next)
+        XCTAssertFalse(flow.world.autoplayRequests.hasRequest(for: flow.second.id), "The next book was asked to play")
+        waitForMainQueueTurn()
+        XCTAssertFalse(next.isPlaybackUnderWay, "A paused book started the next")
+    }
+
+    /// A text book being spoken is left as an audiobook is: its speech has
+    /// stopped by the time the next book has its place, so nothing is spoken
+    /// over the next, which plays, read from the list as the first was.
+    func testATextBookBeingSpokenStopsAsTheNextTakesItsPlace() throws {
+        let flow = try makeFlow("PhoneMoveSpoken")
+        let text = try importMarkdown(
+            "# Tide Tables\n\nThe ferry leaves the slip at first light.\n\nGulls follow it past the breakwater.\n",
+            named: "Tide Tables.md",
+            into: flow.world
+        )
+        flow.list([text, flow.second])
+        let reader = try XCTUnwrap(flow.open(text, in: .readingList))
+        waitForReaderToLoad(reader)
+        XCTAssertFalse(reader.isAudioBook)
+        XCTAssertNil(reader.loadErrorMessage)
+        flow.session.togglePlayPause()
+        // Spoken, or about to be: what a move reads as a book that plays.
+        XCTAssertTrue(eventually(within: 30) { reader.isPlaybackUnderWay }, "The text book was never spoken")
+
+        let recorder = recordingAnnouncements {
+            reader.goThroughReadingList(.down)
+            XCTAssertTrue(
+                eventually(within: 30) { flow.session.reader?.book.id == flow.second.id },
+                "The next book never took the screen"
+            )
+        }
+
+        XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: B Volume"])
+        XCTAssertTrue(reader.hasClosed)
+        XCTAssertFalse(reader.speechService.isSpeaking, "The book left is still spoken under the next")
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+        XCTAssertNil(flow.session.listeningReader)
+        XCTAssertEqual(flow.session.reader?.isOpenedFromReadingList, true)
+        XCTAssertTrue(
+            eventually(within: 30) { flow.session.snapshot?.bookID == flow.second.id && flow.session.snapshot?.isPlaying == true },
+            "The next book never played"
+        )
+    }
+
+    /// A second move made while the first move's book still loads goes on
+    /// from it, and plays the book it ends at, since the first move was to
+    /// play: the book passed through closes without playing, and no request
+    /// to play it is left.
+    func testASecondMoveBeforeTheFirstsBookStartedPlaysTheBookItEndsAt() throws {
+        let flow = try makeFlow("PhoneMoveTwice")
+        let reader = try XCTUnwrap(flow.open(flow.first, in: .folders))
+        waitForReaderToLoad(reader)
+        flow.session.togglePlayPause()
+        XCTAssertTrue(eventually(within: 30) { flow.session.snapshot?.isPlaying == true }, "The first never played")
+        let loads = holdLoads()
+        flow.loads.queue = loads.queue
+        reader.goThroughFolder(.down)
+        XCTAssertTrue(eventually(within: 30) { flow.session.reader?.book.id == flow.second.id }, "The second never took the screen")
+        let passed = try XCTUnwrap(flow.session.reader)
+        XCTAssertTrue(passed.isLoading, "The load was not held")
+        let played = recordPlaying(of: flow.session)
+
+        let recorder = recordingAnnouncements {
+            passed.goThroughFolder(.down)
+            XCTAssertTrue(
+                eventually(within: 30) { flow.session.reader?.book.id == flow.third.id },
+                "The third never took the screen"
+            )
+        }
+
+        XCTAssertEqual(recorder.announcements.map(\.message), ["Starting: C Volume"])
+        XCTAssertTrue(passed.hasClosed, "The book passed through is still open")
+        XCTAssertNil(flow.session.listeningReader)
+        XCTAssertFalse(flow.world.autoplayRequests.hasRequest(for: flow.second.id), "A request to play the book passed through is left")
+        loads.letRead()
+        XCTAssertTrue(
+            eventually(within: 30) { flow.session.snapshot?.bookID == flow.third.id && flow.session.snapshot?.isPlaying == true },
+            "The book the moves ended at never played"
+        )
+        XCTAssertFalse(played().contains("B Volume"), "The book passed through played")
+    }
+
+    /// The button on a book that plays says "Starting", once, through the
+    /// phone's model, and nothing else is announced as the book left closes
+    /// and the next loads and plays.
+    func testAMoveButtonOnAPlayingBookSaysStartingOnce() throws {
+        let flow = try makeFlow("PhoneMoveButtonPlays")
+        let reader = try XCTUnwrap(flow.open(flow.first, in: .folders))
+        waitForReaderToLoad(reader)
+        let session = flow.session
+        session.togglePlayPause()
+        XCTAssertTrue(eventually(within: 30) { session.snapshot?.isPlaying == true }, "The first never played")
+        let model = makeModel(for: session, "PhoneMoveButtonPlays")
+        let move = try XCTUnwrap(PhoneReaderControl.nextInFolder.bookMove)
+
+        let recorder = recordingAnnouncements {
+            model.go(move)
+            XCTAssertTrue(
+                eventually(within: 30) { session.snapshot?.bookID == flow.second.id && session.snapshot?.isPlaying == true },
+                "The next book never played"
+            )
+        }
+
+        XCTAssertEqual(posted.map(\.message), ["Starting: B Volume"])
+        XCTAssertEqual(recorder.announcements.map(\.message), [], "Something else was announced as the book changed")
+        XCTAssertTrue(reader.hasClosed)
+        XCTAssertFalse(reader.isPlaybackUnderWay)
+    }
+
+    /// A command's open names the book it moved from, which the iPhone's
+    /// session reads to show the book in that book's place. The Mac's router
+    /// makes of the same notification what it always did: the open of the
+    /// book, and nothing else.
+    func testAMovesOpenNamesTheBookMovedFromForThePhoneAlone() throws {
+        let flow = try makeFlow("PhoneMoveNames")
+        var heard: [Notification] = []
+        flow.world.notifications.publisher(for: .openBookWindow)
+            .sink { heard.append($0) }
+            .store(in: &subscriptions)
+        let reader = try XCTUnwrap(flow.open(flow.second, in: .folders))
+        waitForReaderToLoad(reader)
+
+        reader.goThroughFolder(.down)
+        XCTAssertTrue(eventually(within: 30) { !heard.isEmpty }, "The move never asked for its book")
+
+        XCTAssertEqual(heard.count, 1)
+        let notification = try XCTUnwrap(heard.first)
+        XCTAssertEqual(notification.object as? UUID, flow.third.id)
+        XCTAssertEqual(notification.previousBookID, flow.second.id)
+        XCTAssertEqual(GlobalAction(notification: notification), .openBookWindow(flow.third.id))
     }
 
     // MARK: - Support
@@ -423,6 +587,9 @@ final class PhoneListeningFlowTests: XCTestCase {
         let world: IntegrationWorld
         let session: PhoneSession
         let requests: ReadingListOpenRequests
+        /// The queue the next reader made loads its book on, which a test
+        /// sets to hold a load (`holdLoads()`).
+        let loads: ReaderLoads
         let first: Book
         let second: Book
         let third: Book
@@ -475,6 +642,7 @@ final class PhoneListeningFlowTests: XCTestCase {
         world.settings.endOfBookBehavior = .continueNext
 
         let requests = ReadingListOpenRequests()
+        let loads = ReaderLoads()
         let media = NowPlayingService(installsSystemIntegrations: false, diagnosticSink: { _ in })
         let phoneTimer = SleepTimerService()
         let session = PhoneSession(
@@ -496,7 +664,11 @@ final class PhoneListeningFlowTests: XCTestCase {
                     autoplayRequests: world.autoplayRequests,
                     readingListRequests: requests,
                     notificationCenter: world.notifications,
+                    // A text book's speech is never rendered to audio: its
+                    // look-ahead waits in a queue nothing runs.
+                    renderScheduler: HeldRenderQueue(),
                     nowPlaying: media,
+                    loadQueue: loads.queue,
                     sleepTimer: phoneTimer
                 )
                 // Nothing a test plays is heard (B53).
@@ -505,7 +677,56 @@ final class PhoneListeningFlowTests: XCTestCase {
             }
         )
         addTeardownBlock { session.closeReader() }
-        return Flow(world: world, session: session, requests: requests, first: first, second: second, third: third)
+        return Flow(world: world, session: session, requests: requests, loads: loads, first: first, second: second, third: third)
+    }
+
+    /// A phone's reader model over `session`, as the app's is
+    /// (`PhoneReaderModel.init(session:)`), but posting to `posted` and
+    /// waiting no time, so nothing reaches VoiceOver and each delay asked
+    /// for is recorded.
+    private func makeModel(for session: PhoneSession, _ label: String) -> PhoneReaderModel {
+        PhoneReaderModel(
+            currentReader: { [weak session] in session?.reader },
+            readers: Empty<ReaderViewModel?, Never>().eraseToAnyPublisher(),
+            playOrPause: { [weak session] in session?.togglePlayPause() },
+            preferences: makeSandboxedPreferences(label),
+            post: { [weak self] in self?.posted.append($0) },
+            schedule: { [weak self] delay, work in
+                self?.delays.append(delay)
+                work()
+            }
+        )
+    }
+
+    /// Runs `command` on `reader`, and fails unless it began no move to
+    /// another book. A reader counts each move it begins
+    /// (`pendingMoveGeneration`) and asks for the move's book half a second
+    /// later; a command that begins none leaves nothing waiting, so the
+    /// check needs no wait for that half second, only the turn of the main
+    /// queue the session would act in.
+    private func assertBeginsNoMove(
+        from reader: ReaderViewModel,
+        _ context: String,
+        _ command: () -> Void,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let movesBefore = reader.pendingMoveGeneration
+        command()
+        XCTAssertEqual(reader.pendingMoveGeneration, movesBefore, "\(context): a move began", file: file, line: line)
+        waitForMainQueueTurn()
+    }
+
+    /// Records the title of the book on screen each time the session says
+    /// it plays, and returns the titles when called.
+    private func recordPlaying(of session: PhoneSession) -> () -> [String] {
+        var playing: [String] = []
+        session.$snapshot
+            .sink { snapshot in
+                if let snapshot, snapshot.isPlaying { playing.append(snapshot.title) }
+            }
+            .store(in: &subscriptions)
+        return { playing }
     }
 
     /// Records each request to show the reader's screen, and returns them
@@ -515,4 +736,12 @@ final class PhoneListeningFlowTests: XCTestCase {
         session.showReaderRequests.sink { requested.append($0) }.store(in: &subscriptions)
         return { requested }
     }
+}
+
+/// The queue a `Flow`'s session gives the next reader it makes for its
+/// loads: nil, the app's own, until a test sets one that holds them
+/// (`HeldLoads`), so the test chooses when a book finishes loading.
+@MainActor
+private final class ReaderLoads {
+    var queue: DispatchQueue?
 }
