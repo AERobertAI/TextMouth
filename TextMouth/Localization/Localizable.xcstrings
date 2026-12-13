@@ -570254,7 +570254,7 @@
       }
     },
     "phoneSettings.speechModelFooter" : {
-      "comment" : "The caption at the end of the Transcription section in iPhone Settings. A talking book is an audiobook whose chapters are numbered placeholders such as \"Section 3\"; Download is the name of a button.",
+      "comment" : "The caption at the end of the Transcription section in iPhone Settings, after the sentence on Transcribe Audio. A talking book is an audiobook whose chapters are numbered placeholders such as \"Section 3\"; Download is the name of a button.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -570405,6 +570405,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "TextMouth 會依據有聲書中有編號章節的音訊，使用該書語言的語音模型為這些章節命名。在你按下「下載」之前，不會下載任何內容。"
+          }
+        }
+      }
+    },
+    "phoneSettings.speechModelFooterTranscribe" : {
+      "comment" : "The first sentence of the caption at the end of the Transcription section in iPhone Settings. Transcribe Audio is the name of a command; \"here\" is this section, whose Transcription language row chooses the language.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يستخدم “تفريغ الصوت” نموذج الكلام للغة المختارة هنا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“অডিও ট্রান্সক্রাইব করুন” এখানে বেছে নেওয়া ভাষার স্পিচ মডেল ব্যবহার করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„Audio transkribieren“ verwendet das Sprachmodell der hier gewählten Sprache."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe Audio uses the speech model of the language chosen here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transcribir audio usa el modelo de voz del idioma elegido aquí."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«رونویسی صدا» از مدل گفتار زبانی که اینجا انتخاب شده استفاده می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transcrire l’audio utilise le modèle vocal de la langue choisie ici."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“תמלל שמע” משתמש במודל הדיבור של השפה שנבחרה כאן."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“ऑडियो ट्रांसक्राइब करें” यहाँ चुनी गई भाषा के स्पीच मॉडल का उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkripsikan Audio memakai model ucapan untuk bahasa yang dipilih di sini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trascrivi audio usa il modello vocale della lingua scelta qui."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「オーディオを文字起こし」は、ここで選択した言語の音声モデルを使います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "오디오 대본 만들기는 여기에서 선택한 언어의 음성 모델을 사용합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transcribeer audio gebruikt het spraakmodel van de taal die je hier kiest."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkrybuj dźwięk używa modelu mowy dla języka wybranego tutaj."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transcrever áudio usa o modelo de fala do idioma escolhido aqui."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«Расшифровать аудио» использует модель распознавания речи для языка, выбранного здесь."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkribera ljud använder talmodellen för språket som väljs här."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ถอดเสียงจากไฟล์เสียง ใช้โมเดลเสียงพูดของภาษาที่เลือกไว้ที่นี่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sesi Yazıya Dök, burada seçilen dilin konuşma modelini kullanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«Транскрибувати аудіо» використовує мовну модель для мови, вибраної тут."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“آڈیو ٹرانسکرائب کریں” یہاں منتخب کی گئی زبان کا اسپیچ ماڈل استعمال کرتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chép lời âm thanh dùng mô hình giọng nói của ngôn ngữ được chọn ở đây."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“转录音频”使用此处所选语言的语音模型。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「轉錄音訊」會使用此處所選語言的語音模型。"
           }
         }
       }
