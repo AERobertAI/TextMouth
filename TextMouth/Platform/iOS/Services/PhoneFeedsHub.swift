@@ -34,6 +34,13 @@ final class PhoneFeedsHub {
     /// Hears the engine's announcements, once `listen(to:)` has been called.
     private var eventSubscription: AnyCancellable?
 
+    /// Each closing of Move to Library…'s sheet (FR53, phase F4), once it has gone: true when it moved what it was
+    /// asked to, false when it was cancelled.
+    let moveToLibrarySheetClosings = PassthroughSubject<Bool, Never>()
+    /// What the Move to Library… sheet now open, or closing, did, kept to say once it has closed; none while it has
+    /// moved nothing.
+    private let afterMoveToLibrary = AnnouncementAfterSheet()
+
     /// A hub whose presenter says what it does through the phone's announcer.
     init(presenter: LibraryFeedsPresenter = LibraryFeedsPresenter()) {
         self.presenter = presenter
@@ -134,5 +141,40 @@ final class PhoneFeedsHub {
             opening.insert(PhoneFeedAnnouncements.ItemKey(feedID: feedID, itemID: itemID))
         }
         presenter.perform(action, in: context(in: library))
+    }
+
+    // MARK: - Move to Library…'s Sheet
+
+    /// Whether Move to Library…'s sheet is open, or was opened by the command just run: a row whose command opened none
+    /// (nothing of it was left to move, which the runner says) has no sheet to wait for.
+    var isMovingToLibrary: Bool {
+        presenter.moveToLibrary != nil
+    }
+
+    /// Keeps `sentence`, what Move to Library…'s sheet did, as the sheet starts to close after its move.
+    func moveToLibrarySheetMoved(saying sentence: String) {
+        afterMoveToLibrary.keep(sentence)
+    }
+
+    /// Once Move to Library…'s sheet has closed, which the root reports from the sheet's `onDismiss`:
+    /// - tells every Library screen, once, with whether the sheet moved anything, so the screen whose row asked sends
+    ///   VoiceOver's focus after the row (`PhoneFeedFocusRequest`): this closing is the state that focus waits on;
+    /// - then says what the move did, a moment later and queued after VoiceOver's own speech (`PhoneAnnouncer`), so
+    ///   the row focus lands on is read first and never cuts the sentence off. A cancelled sheet says nothing.
+    func moveToLibrarySheetClosed() {
+        moveToLibrarySheetClosings.send(afterMoveToLibrary.pending != nil)
+        afterMoveToLibrary.sheetDidClose { PhoneAnnouncer.say($0) }
+    }
+
+    // MARK: - Every Feed
+
+    /// Refreshes every feed of `library` now, because the person asked (FR53, phase F4): the Mac's own Refresh All Feeds,
+    /// which says that it started and, once done, what came, each once and after VoiceOver's own speech, through the
+    /// presenter's announcer. A refresh nobody asked for, at launch, on the interval, or in the background, never comes
+    /// this way, and says nothing (`PhoneFeedAnnouncements`).
+    /// - Returns: The refresh, which the row that asked for it awaits.
+    @discardableResult
+    func refreshAll(in library: LibraryViewModel) -> Task<Void, Never> {
+        presenter.refreshAll(in: context(in: library))
     }
 }

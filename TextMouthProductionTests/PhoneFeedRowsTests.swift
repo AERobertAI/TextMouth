@@ -57,23 +57,21 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertEqual(FeedDownloadWait.network.reason, "it downloads once this Mac is on a network without data limits")
     }
 
-    /// Delete Feed…'s question on the iPhone never sends the listener to Move
-    /// to Library…, which the phone's rows don't offer yet; the Mac's still
-    /// ends with it (checkfeedsf1).
-    func testDeleteFeedsQuestionOnTheIPhoneNamesNoMoveToLibrary() {
-        /// The question's words for a feed with two downloads, on the iPhone or the Mac.
-        func message(isPhone: Bool) -> String {
-            FeedWording.deleteFeedMessage(
-                downloads: 2, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas",
-                mode: .deletePermanently, isPhone: isPhone
-            )
-        }
+    /// Delete Feed…'s question sends the listener to Move to Library… for a
+    /// download to keep, on the iPhone as on the Mac, since the phone's rows
+    /// offer it too (FR53, phase F4; checkfeedsf1 had it left out while they
+    /// did not). A feed with no download has nothing to keep, and says none.
+    func testDeleteFeedsQuestionNamesMoveToLibraryWhichThePhoneOffers() {
+        let message = FeedWording.deleteFeedMessage(
+            downloads: 2, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas", mode: .deletePermanently
+        )
         let move = FeedWording.title(of: .moveToLibrary, isArticle: false)
-        XCTAssertFalse(PhoneFeedRows.offers(.moveToLibrary), "the phone offers Move to Library…: say so in its question again")
-        XCTAssertFalse(message(isPhone: true).contains(move), message(isPhone: true))
-        XCTAssertTrue(message(isPhone: false).hasSuffix("To keep an episode, choose \(move) on its row first."), message(isPhone: false))
-        // The rest of the question is the Mac's, word for word.
-        XCTAssertTrue(message(isPhone: false).hasPrefix(message(isPhone: true)))
+        XCTAssertTrue(PhoneFeedRows.offers(.moveToLibrary), "the question names a command the phone's rows lack")
+        XCTAssertTrue(message.hasSuffix("To keep an episode, choose \(move) on its row first."), message)
+        let nothingToKeep = FeedWording.deleteFeedMessage(
+            downloads: 0, kept: 0, keptParts: [], noun: .episode, folderPath: "Podcasts/Atlas", mode: .deletePermanently
+        )
+        XCTAssertFalse(nothingToKeep.contains(move), nothingToKeep)
     }
 
     // MARK: - The Feeds Section
@@ -433,14 +431,16 @@ final class PhoneFeedRowsTests: XCTestCase {
         XCTAssertNil(PhoneFeedRows.feedAction(.resubscribe, feedID: feed.id, in: world.center), "a subscribed feed offers no Resubscribe")
     }
 
-    /// The phone leaves out Show in Finder, which is the Mac's, and Move to
-    /// Library…, whose sheet it has yet to have, and keeps the rest in the Mac's order.
-    func testThePhoneOffersTheItemCommandsItHasASheetFor() {
+    /// The phone leaves out Show in Finder alone, which is the Mac's, and keeps
+    /// the rest in the Mac's order, Move to Library… among them (FR53, phase F4).
+    func testThePhoneOffersEveryItemCommandButShowInFinder() {
         let all: [FeedItemCommand] = [
             .open, .download, .cancelDownload, .deleteDownload, .markPlayed, .markUnplayed, .showDescription, .moveToLibrary, .showInFinder, .deleteItem,
         ]
-        XCTAssertEqual(all.filter(PhoneFeedRows.offers), [.open, .download, .cancelDownload, .deleteDownload, .markPlayed, .markUnplayed, .showDescription, .deleteItem])
+        XCTAssertEqual(all.filter(PhoneFeedRows.offers), all.filter { $0 != .showInFinder })
     }
+
+    // Where focus goes once a command has taken its row away is `PhoneFeedFocusTests`, which the iPhone's bundle runs too.
 
     // MARK: - Helpers
 

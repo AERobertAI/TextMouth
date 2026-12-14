@@ -227,6 +227,10 @@ struct PhoneLibraryView: View {
         .onChange(of: rows.rowIDs) { _, now in
             feedRowsChanged(to: now)
         }
+        // Move to Library…'s sheet is the root's: once it has closed, focus follows the row it moved, which changed under it.
+        .onReceive(PhoneFeedsHub.shared.moveToLibrarySheetClosings) { moved in
+            moveToLibrarySheetClosed(moved: moved)
+        }
         .navigationTitle(PhoneRowWording.screenTitle(for: rows.location))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -755,20 +759,18 @@ struct PhoneLibraryView: View {
 
     /// Runs a feed item's command from its own row or its downloaded book's,
     /// `row`. A command that takes the row away or gives it another identity
-    /// (Delete Download makes a book's row the item's; Delete Episode… takes
-    /// it out of the list) first asks that focus follow it to the row in its
-    /// place (`feedRowsChanged(to:)`).
+    /// (Delete Download and Move to Library… make a book's row the item's;
+    /// Delete Episode… takes it out of the list) first asks that focus follow
+    /// it to the row in its place (`feedRowsChanged(to:)`).
     private func perform(_ action: PhoneLibraryOffer.Action, onItem itemID: String, of feedID: UUID, from row: PhoneRowID) {
         guard case .feedItem(let command) = action else { return }
-        // Any other command forgets a request a cancelled question, or a refused deletion, left behind.
-        feedFocus = command == .deleteDownload || command == .deleteItem
-            ? PhoneFeedFocusRequest(
-                row: row,
-                successor: command == .deleteDownload ? .feedItem(feedID: feedID, itemID: itemID) : nil,
-                oldRows: rows.rowIDs
-            )
-            : nil
+        // Any other command forgets a request a cancelled question or sheet, or a refused deletion, left behind.
+        feedFocus = PhoneFeedFocusRequest.following(command, feedID: feedID, itemID: itemID, from: row, among: rows.rowIDs)
         PhoneFeedsHub.shared.perform(command, feedID: feedID, itemID: itemID, in: library)
+        // A command that opened no sheet (nothing was left to move, which the runner says) has none to wait for.
+        if feedFocus?.awaitsSheet == true, !PhoneFeedsHub.shared.isMovingToLibrary {
+            feedFocus = nil
+        }
         rows.rebuild()
     }
 
@@ -776,15 +778,24 @@ struct PhoneLibraryView: View {
     /// the place of the one the command took away: the row that took its
     /// identity, else the one after it, or before it. A row still there
     /// leaves focus where VoiceOver has it (the command was cancelled, or
-    /// changed only the row's words).
+    /// changed only the row's words), and so does a command whose sheet has
+    /// yet to close (`PhoneFeedFocusRequest.resolution(in:)`).
     private func feedRowsChanged(to now: [PhoneRowID]) {
-        guard let request = feedFocus, !now.contains(request.row) else { return }
+        guard case .focus(let target) = feedFocus?.resolution(in: now) else { return }
         feedFocus = nil
-        let target = request.successor.flatMap { now.contains($0) ? $0 : nil }
-            ?? PhoneListFocus.fallback(forGone: request.row, oldRows: request.oldRows, newRows: now, otherwise: nil)
         if let target {
             requestFocus(.row(target))
         }
+    }
+
+    /// Once Move to Library…'s sheet has closed: a move that was made lets focus follow its row, which the list, read
+    /// again, now shows as the feed's item "In Library"; a cancelled one forgets the request. Only the screen whose
+    /// row asked holds a request that waits for the sheet, so the other Library screens under it do nothing.
+    private func moveToLibrarySheetClosed(moved: Bool) {
+        guard let request = feedFocus, request.awaitsSheet else { return }
+        feedFocus = request.afterSheetClosed(moved: moved)
+        rows.rebuild()
+        feedRowsChanged(to: rows.rowIDs)
     }
 
     // MARK: - Searching

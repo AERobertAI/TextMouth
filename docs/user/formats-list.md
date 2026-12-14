@@ -179,7 +179,7 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 - RSS 1.0: the same; iPhone: not checked; Tested with made samples.
 - JSON Feed 1.0 and 1.1: the same; iPhone: not checked; Tested with made samples.
 - A web page that names its feed: TextMouth finds the feed from it; iPhone: not checked; Tested with made samples.
-- OPML (.opml), another feed reader's list of subscriptions: each feed subscribed; iPhone: not checked; Tested with made samples.
+- OPML (.opml), another feed reader's list of subscriptions: each feed subscribed; iPhone: yes, from Settings under Feeds, but its Files picker is not tested; Tested with made samples.
 - A feed that is not well formed is repaired where it can be, and refused with a reason where it can't.
 
 ## What Export writes

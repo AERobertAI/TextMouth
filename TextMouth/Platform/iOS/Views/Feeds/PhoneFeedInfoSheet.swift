@@ -2,24 +2,44 @@ import SwiftUI
 import TextMouthBase
 import TextMouthParsers
 
-/// Feed Info… on the iPhone (FR53, phase F1), over the Mac's own
+/// Feed Info… on the iPhone (FR53, phases F1 and F4), over the Mac's own
 /// `FeedInfoModel` and in the Mac's words: what the feed says of itself and
 /// how TextMouth keeps it, each a row VoiceOver reads as one element; its
-/// description; and the two commands that end a subscription, Unsubscribe or
-/// Resubscribe, and Delete Feed…. The feed's own settings and the folder its
-/// downloads go to are phase F4's.
+/// description; the folder its downloads go to; its two exceptions to the
+/// feed settings; and the two commands that end a subscription, Unsubscribe
+/// or Resubscribe, and Delete Feed….
 ///
-/// VoiceOver's order: the feed's title (a heading), Done, the rows (address,
-/// web site, author, items, last check, subscription date, and a plain-http
-/// warning where it applies), the description's heading and text, then the
-/// subscription button and Delete Feed…. Each of those two asks first where
-/// the Mac's does, in an alert of the sheet's own, and what it did is said by
-/// the runner once the alert has closed.
+/// VoiceOver's order:
+/// - the feed's title (a heading), then Done;
+/// - the rows: address, web site, author, items, last check, subscription
+///   date, and a plain-http warning where it applies;
+/// - the description's heading and text;
+/// - "Downloads go to", a row that opens the list of folders, and the line
+///   saying what choosing another does;
+/// - under the heading "This Feed's Settings", the feed's two exceptions.
+///   Each starts with a switch that names the global setting it follows, "Use
+///   the global setting (Every item listed, newest 5 downloaded)", and the
+///   feed's own controls after it are dimmed while that switch is on: the
+///   "List and download" row and "How many of the newest", then "Delete
+///   downloads after playing" and "Never delete played downloads";
+/// - last, in a section of their own, the subscription button and Delete
+///   Feed…. Each asks first where the Mac's does, in an alert of the sheet's
+///   own, and what it did is said by the runner once the alert has closed.
+///
+/// Every change is kept as it is made, as on the Mac. Nothing moves
+/// VoiceOver's focus but a list of choices closing, which returns it to the
+/// row that opened the list (the spec, "Focus on arrival and return").
+///
+/// The Mac's Feed Info also has the feed's listening options (FR19). They
+/// come to the iPhone with a folder's (FR23): their words name the Mac and a
+/// pop-up the iPhone has not.
 struct PhoneFeedInfoSheet: View {
     /// What the sheet shows.
     @ObservedObject var model: FeedInfoModel
     /// The engine, observed so the items counted and the last check follow.
     @ObservedObject var center: FeedCenter
+    /// Which folders hold feeds, which are no place for this feed's downloads.
+    let feedFolders: LibraryFeedFolders
     /// Unsubscribes from the feed at once when that deletes nothing, or
     /// returns the question to ask first (FR14).
     let requestUnsubscribe: () -> FeedConfirmation?
@@ -37,10 +57,17 @@ struct PhoneFeedInfoSheet: View {
 
     /// The question showing, Unsubscribe's or Delete Feed's, if any.
     @State private var confirmation: FeedConfirmation?
+    /// The row whose list of choices is open, if any.
+    @State private var openChoice: PhoneFeedInfo.ChoiceRow?
+    /// The row whose list was last opened: `onDismiss` runs once `openChoice` is already nil, and focus returns here.
+    @State private var lastOpenedChoice: PhoneFeedInfo.ChoiceRow?
+    /// VoiceOver's focus, set only on return from a list of choices.
+    @AccessibilityFocusState private var focusedRow: PhoneFeedInfo.ChoiceRow?
 
-    /// A sheet for `model`, following `model.center`.
+    /// A sheet for `model`, following `model.center`; `feedFolders` says which folders other feeds hold.
     init(
         model: FeedInfoModel,
+        feedFolders: LibraryFeedFolders,
         requestUnsubscribe: @escaping () -> FeedConfirmation?,
         onUnsubscribe: @escaping (FeedConfirmation) -> Void,
         onResubscribe: @escaping () -> Void,
@@ -50,6 +77,7 @@ struct PhoneFeedInfoSheet: View {
     ) {
         _model = ObservedObject(wrappedValue: model)
         _center = ObservedObject(wrappedValue: model.center)
+        self.feedFolders = feedFolders
         self.requestUnsubscribe = requestUnsubscribe
         self.onUnsubscribe = onUnsubscribe
         self.onResubscribe = onResubscribe
@@ -65,6 +93,8 @@ struct PhoneFeedInfoSheet: View {
                     let counts = center.counts(of: feed.id)
                     details(of: feed, counts: counts)
                     description(of: feed)
+                    folder
+                    ownSettings(noun: counts.noun)
                     commands
                 } else {
                     Section {
@@ -87,6 +117,13 @@ struct PhoneFeedInfoSheet: View {
             } message: { asked in
                 Text(asked.message)
             }
+            // A list of choices is a sheet of the app's own, never a menu, which wouldn't return focus (the spec,
+            // "Choices"). Focus comes back to the row that opened it, which reads its new value.
+            .sheet(item: $openChoice, onDismiss: {
+                if let lastOpenedChoice { PhoneListFocus.focus(lastOpenedChoice, state: $focusedRow) }
+            }, content: { row in
+                choices(for: row)
+            })
         }
     }
 
@@ -134,6 +171,128 @@ struct PhoneFeedInfoSheet: View {
             }
         }
     }
+
+    // MARK: - The Folder
+
+    /// The folders the feed's downloads may go to: any but another feed's, with a stand-in while its own is gone.
+    private var folderOptions: [LibraryFolderOption] {
+        model.folderOptions(feedFolders: feedFolders)
+    }
+
+    /// "Downloads go to": the row naming the folder the feed's items are listed in, which opens the list of folders, and
+    /// the Mac's line saying what choosing another does, read where it stands.
+    private var folder: some View {
+        let value = PhoneFeedInfo.folderValue(path: model.folderPath, options: folderOptions)
+        return Section {
+            choiceRow(.folder, name: FeedWording.folderInfoCaption, label: FeedWording.folderInfoLabel, value: value)
+            PhoneReadableCaption(FeedWording.folderInfoHelp)
+        }
+    }
+
+    // MARK: - This Feed's Settings
+
+    /// The feed's two exceptions to the feed settings, under the Mac's heading, the first worded with `noun`, what the
+    /// feed's items are called. Each is a switch naming the global setting it follows, then the feed's own controls,
+    /// dimmed while the switch is on, as the Mac dims them.
+    private func ownSettings(noun: FeedWording.ItemNoun) -> some View {
+        let global = model.globalSettings
+        let policy = model.itemPolicy
+        let followsPolicy = model.usesGlobalItemPolicy
+        return Section {
+            PhoneSwitchRow(
+                item: PhoneFeedInfo.followsGlobalItemPolicy(global.itemPolicy),
+                isOn: Binding(get: { model.usesGlobalItemPolicy }, set: { model.usesGlobalItemPolicy = $0 })
+            )
+            choiceRow(
+                .itemPolicy,
+                name: FeedWording.listAndDownloadLabel,
+                label: FeedWording.listAndDownloadLabel,
+                value: FeedWording.itemPolicyTitle(policy, noun: noun),
+                hint: FeedWording.itemPolicyHint(policy.choice, count: policy.newestCount, noun: noun),
+                isEnabled: !followsPolicy
+            )
+            // Dimmed under "downloads by hand", which counts none, as on the Mac; the number is kept for the next choice.
+            PhoneStepperRow(
+                adjustment: .feedNewestCount(noun: noun),
+                value: Binding(
+                    get: { Double(model.itemPolicy.newestCount) },
+                    set: { model.itemPolicy.newestCount = Int($0.rounded()) }
+                ),
+                isEnabled: !followsPolicy && policy.usesNewestCount
+            )
+            // When a change takes effect, which nothing else says: left where VoiceOver and braille read it, as on the Mac.
+            PhoneReadableCaption(FeedWording.itemPolicyQuietNote)
+            PhoneSwitchRow(
+                item: PhoneFeedInfo.followsGlobalDeleteDays(global.deleteDownloadsDaysAfterPlayed),
+                isOn: Binding(get: { model.deletesAfterGlobalDays }, set: { model.deletesAfterGlobalDays = $0 })
+            )
+            PhoneThresholdRows(
+                adjustment: .feedDeleteDownloadsDays,
+                offSwitch: .neverDeletePlayedDownloads,
+                rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
+                value: Binding(get: { model.deleteDaysAfterPlaying }, set: { model.deleteDaysAfterPlaying = $0 }),
+                isEnabled: !model.deletesAfterGlobalDays
+            )
+        } header: {
+            Text(FeedWording.ownSettingsHeading)
+                .accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    // MARK: - Lists of Choices
+
+    /// A row that opens a list of choices, saying the current one as its value: one element, labelled `label`, with `hint`
+    /// while it can be opened. A row that can't stays in its place, dimmed, with no hint.
+    private func choiceRow(
+        _ row: PhoneFeedInfo.ChoiceRow,
+        name: String,
+        label: String,
+        value: String,
+        hint: String = "",
+        isEnabled: Bool = true
+    ) -> some View {
+        Button {
+            lastOpenedChoice = row
+            openChoice = row
+        } label: {
+            PhoneValueRow(name: name, value: value)
+        }
+        .disabled(!isEnabled)
+        .accessibilityLabel(label)
+        .accessibilityValue(value)
+        .accessibilityHint(isEnabled ? hint : "")
+        .accessibilityFocused($focusedRow, equals: row)
+    }
+
+    /// The list of choices `row` opens: the folders the feed's downloads may go to, or the three "List and download"
+    /// choices, each titled with the feed's own number and noun.
+    @ViewBuilder
+    private func choices(for row: PhoneFeedInfo.ChoiceRow) -> some View {
+        switch row {
+        case .folder:
+            PhoneChoiceSheet(
+                title: FeedWording.folderInfoLabel,
+                choices: PhoneFeedInfo.folderChoices(folderOptions),
+                selected: model.folderPath
+            ) { path in
+                model.chooseFolder(atPath: path)
+            }
+        case .itemPolicy:
+            let policy = model.itemPolicy
+            PhoneChoiceSheet(
+                title: FeedWording.listAndDownloadLabel,
+                choices: PhoneSettingsModel.feedItemPolicyChoices(
+                    newestCount: policy.newestCount,
+                    noun: center.counts(of: model.feedID).noun
+                ),
+                selected: policy.choice
+            ) { choice in
+                model.itemPolicy.choice = choice
+            }
+        }
+    }
+
+    // MARK: - Ending the Subscription
 
     /// Unsubscribe or Resubscribe by the feed's state, then Delete Feed…, each with the Mac's hint.
     private var commands: some View {

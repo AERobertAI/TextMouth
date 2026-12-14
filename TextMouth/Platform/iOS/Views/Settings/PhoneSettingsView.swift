@@ -25,6 +25,9 @@ struct PhoneSettingsView: View {
     private let pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook?
     /// Asks whether the audio session may be active, before a preview speaks.
     private let audioMayStart: PhoneSettingsVoicePreview.AudioMayStart?
+    /// The library whose feeds the Feeds section's commands work on (FR53, phase F4): Refresh All Feeds Now, Import
+    /// OPML…, and Export OPML…. Nil where Settings is shown with no library, which leaves the commands out.
+    private let library: LibraryViewModel?
 
     /// The row whose sheet is open.
     @State private var openRow: PhoneSettingsRow?
@@ -66,9 +69,6 @@ struct PhoneSettingsView: View {
     @State private var isExportingInterfaceText = false
     /// Whether the alert saying the interface text could not be exported is up.
     @State private var exportFailed = false
-    /// The number each feed setting with an off value had before its switch turned it off, by the setting's key, which
-    /// turning the switch off again restores (`PhoneFeedThreshold`).
-    @State private var feedNumbersBeforeOff: [String: Int] = [:]
     /// Why iOS runs no feed refresh in the background, as the Feeds section says it, or nil for nothing: read again at each
     /// moment it may change (`PhoneFeedBackgroundRefresh.refusalNoteChanges`), so the words never outlast what they say.
     @State private var backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote
@@ -83,16 +83,20 @@ struct PhoneSettingsView: View {
     ///   - audioMayStart: Asks, before a preview speaks, whether the app's
     ///     audio session may be active, as a reader's Play does. With none,
     ///     the preview asks nothing.
+    ///   - library: The library whose feeds the Feeds section's commands
+    ///     work on. With none, the section has no commands.
     init(
         settings: SettingsViewModel,
         removal: RemovalPreferencesModel = .shared,
         pauseBookForPreview: PhoneSettingsVoicePreview.PauseBook? = nil,
-        audioMayStart: PhoneSettingsVoicePreview.AudioMayStart? = nil
+        audioMayStart: PhoneSettingsVoicePreview.AudioMayStart? = nil,
+        library: LibraryViewModel? = nil
     ) {
         _settings = ObservedObject(wrappedValue: settings)
         _removal = ObservedObject(wrappedValue: removal)
         self.pauseBookForPreview = pauseBookForPreview
         self.audioMayStart = audioMayStart
+        self.library = library
     }
 
     var body: some View {
@@ -287,43 +291,25 @@ struct PhoneSettingsView: View {
             Slider(value: value, in: adjustment.range, step: adjustment.step) {
                 Text(adjustment.label)
             }
-            .modifier(SteppedAdjustment(adjustment: adjustment, value: value, isEnabled: true))
+            .modifier(PhoneSteppedAdjustment(adjustment: adjustment, value: value, isEnabled: true))
             caption(adjustment.hint)
         }
     }
 
     /// A stepper, showing its label and value, with its caption below for the
-    /// eye. VoiceOver hears each of those once, from the stepper itself.
+    /// eye. VoiceOver hears each of those once, from the stepper itself
+    /// (`PhoneStepperRow`, which Feed Info draws its numbers with too).
     private func stepperRow(
         _ adjustment: PhoneSettingsAdjustment,
         value: Binding<Double>,
         isEnabled: Bool = true
     ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Stepper(value: value, in: adjustment.range, step: adjustment.step) {
-                PhoneValueRow(name: adjustment.label, value: adjustment.words(value.wrappedValue))
-            }
-            .modifier(SteppedAdjustment(adjustment: adjustment, value: value, isEnabled: isEnabled))
-            caption(adjustment.hint)
-        }
-        .disabled(!isEnabled)
+        PhoneStepperRow(adjustment: adjustment, value: value, isEnabled: isEnabled)
     }
 
-    /// A switch, with its hint below it for the eye where the Mac shows one.
+    /// A switch, with its hint below it for the eye where the Mac shows one (`PhoneSwitchRow`).
     private func switchRow(_ item: PhoneSettingsSwitch, isOn: Binding<Bool>, isEnabled: Bool = true) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            // The label takes the height its words need at any text size, and a little more (`phoneWholeWords`).
-            Toggle(isOn: isOn) {
-                Text(item.title)
-                    .phoneWholeWords()
-            }
-            .accessibilityLabel(item.label)
-                .accessibilityHint(item.hint ?? "")
-            if item.showsHintAsCaption, let hint = item.hint {
-                caption(hint)
-            }
-        }
-        .disabled(!isEnabled)
+        PhoneSwitchRow(item: item, isOn: isOn, isEnabled: isEnabled)
     }
 
     /// Words in the small type of the Mac's captions that VoiceOver and braille read where they stand (a caption that is not a
@@ -375,41 +361,27 @@ struct PhoneSettingsView: View {
             rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
             value: noted(settings.feedSetting(\.deleteDownloadsDaysAfterPlayed))
         )
+        // The Mac's note under these settings, which names the two a feed may have of its own, in its Feed Info: true on
+        // the iPhone since phase F4 gave its Feed Info the feed's settings.
+        readableCaption(FeedSettingsWording.perFeedNote)
         switchRow(.downloadFeedsOnCellular, isOn: downloadsFeedsOnCellular)
+        // The commands on every feed, last (FR53, phase F4): Refresh All Feeds Now, Import OPML…, and Export OPML…, which
+        // the Mac has in its Library menu. Their file pickers, the Import sheet, and the focus they return are their own.
+        if let library {
+            PhoneFeedCommandRows(library: library)
+        }
     }
 
     /// A feed number setting with an off value, as the phone draws the Mac's (`FeedThresholdControl`): the stepper for
-    /// the number, dimmed while the setting is off, then the switch for its off value. The switch remembers the number
-    /// it turned off, and restores it.
-    @ViewBuilder
+    /// the number, dimmed while the setting is off, then the switch for its off value, which remembers the number it
+    /// turned off, and restores it (`PhoneThresholdRows`, which Feed Info draws a feed's own number with too).
     private func thresholdRows(
         _ adjustment: PhoneSettingsAdjustment,
         off offSwitch: PhoneSettingsSwitch,
         rule: ThresholdSettingRule,
         value: Binding<Int>
     ) -> some View {
-        let threshold = PhoneFeedThreshold(rule: rule)
-        let isOff = threshold.isOff(value.wrappedValue)
-        stepperRow(
-            adjustment,
-            value: Binding(
-                get: { threshold.shownNumber(value.wrappedValue, remembered: feedNumbersBeforeOff[rule.key]) },
-                set: { value.wrappedValue = threshold.value(forNumber: $0) }
-            ),
-            isEnabled: !isOff
-        )
-        switchRow(
-            offSwitch,
-            isOn: Binding(
-                get: { threshold.isOff(value.wrappedValue) },
-                set: { off in
-                    if off, !threshold.isOff(value.wrappedValue) {
-                        feedNumbersBeforeOff[rule.key] = value.wrappedValue
-                    }
-                    value.wrappedValue = threshold.value(off: off, remembered: feedNumbersBeforeOff[rule.key])
-                }
-            )
-        )
+        PhoneThresholdRows(adjustment: adjustment, offSwitch: offSwitch, rule: rule, value: value)
     }
 
     /// "How many of the newest", as the stepper's number: the policy validates what is set, so it never leaves its range.
@@ -811,46 +783,5 @@ struct PhoneSettingsView: View {
                 returnFocus(to: .shareLogs)
             }
         )
-    }
-}
-
-/// Makes a slider or a stepper one adjustable element for VoiceOver, saying
-/// its label, its value with its unit, and its caption as its hint, whose flick
-/// up or down moves one step of the Mac's.
-///
-/// Apple doesn't document how VoiceOver sees either control, or how far a flick
-/// moves a slider; flicks commonly move a slider 10 percent (REPORTED, AppleVis,
-/// in the spec's research). Hiding what's inside and giving one explicit action
-/// leaves nothing to chance: Apple's `AccessibilityChildBehavior.ignore` hides
-/// the children, and `accessibilityAdjustableAction` adds the adjustable trait,
-/// since SwiftUI's `AccessibilityTraits` has no way to name it in this SDK.
-/// The action sets the value before it returns, since a value set later can be
-/// read stale (REPORTED, in the same research).
-private struct SteppedAdjustment: ViewModifier {
-    /// The setting's words and steps.
-    let adjustment: PhoneSettingsAdjustment
-    /// The setting's value.
-    let value: Binding<Double>
-    /// False while the setting does nothing: dimmed, it doesn't move, even by
-    /// an action that `.disabled` isn't documented to stop.
-    let isEnabled: Bool
-
-    func body(content: Content) -> some View {
-        content
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(adjustment.label)
-            .accessibilityValue(adjustment.words(value.wrappedValue))
-            .accessibilityHint(adjustment.hint)
-            .accessibilityAdjustableAction { direction in
-                guard isEnabled else { return }
-                switch direction {
-                case .increment:
-                    value.wrappedValue = adjustment.value(after: value.wrappedValue, going: .up)
-                case .decrement:
-                    value.wrappedValue = adjustment.value(after: value.wrappedValue, going: .down)
-                @unknown default:
-                    break
-                }
-            }
     }
 }

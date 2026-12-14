@@ -556693,6 +556693,162 @@
         }
       }
     },
+    "phoneFeedInfo.followsGlobalHint" : {
+      "comment" : "VoiceOver hint of a switch in an iPhone feed's Feed Info that makes the feed follow the setting of the same name in TextMouth's Settings. %@ is the name of the Feeds section of Settings. It is the iPhone's wording of the Mac's hint \"When checked, this feed follows the setting in Settings, Feeds; uncheck it to give the feed its own\": a switch is on or off, not checked.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "عند التشغيل، يتبع هذا الموجز الإعداد الموجود في الإعدادات، %@؛ أوقف التشغيل ليكون للموجز إعداده الخاص"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "চালু থাকলে এই ফিড সেটিংসের %@-এর সেটিং অনুসরণ করে; ফিডকে নিজস্ব সেটিং দিতে এটি বন্ধ করতে হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wenn eingeschaltet, folgt dieser Feed der Einstellung unter „%@“ in den Einstellungen; schalte die Option aus, um dem Feed eine eigene zu geben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When on, this feed follows the setting in Settings, %@; turn it off to give the feed its own"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si está activado, este canal sigue el ajuste de Ajustes, %@; desactívalo para darle uno propio"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وقتی روشن باشد، این فید از تنظیم موجود در تنظیمات، %@، پیروی می‌کند؛ آن را خاموش کنید تا فید تنظیم خودش را داشته باشد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Si l’option est activée, ce flux suit le réglage de la section %@ des Réglages ; désactivez-la pour lui donner son propre réglage."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כשהאפשרות מופעלת, הערוץ הזה פועל לפי ההגדרה בהגדרות, “%@”; כבה אותה כדי לתת לערוץ הגדרה משלו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "चालू होने पर यह फ़ीड सेटिंग के %@ का पालन करता है; उसे अपनी सेटिंग देने के लिए इसे बंद करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Saat aktif, feed ini mengikuti pengaturan di Pengaturan, %@; nonaktifkan untuk memberi feed pengaturan sendiri."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Se l’opzione è attiva, questo feed segue l’impostazione in Impostazioni, %@; disattivala per dargli un’impostazione propria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "オンにすると、このフィードは設定の「%@」の設定に従います。オフにすると、このフィード独自の設定になります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "켜면 이 피드는 설정의 %@ 설정을 따릅니다. 끄면 피드에 자체 설정을 지정할 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Als dit aan staat, volgt deze feed de instelling in Instellingen, %@; zet het uit om de feed een eigen instelling te geven."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gdy włączone, ten kanał stosuje ustawienie w: Ustawienia, %@; wyłącz, aby kanał miał własne."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quando ativado, este feed segue o ajuste em Ajustes, %@; desative para dar ao feed um ajuste próprio."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Если включено, эта лента следует общей настройке в Настройках, %@; выключите, чтобы задать ленте собственную."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "När det är på följer det här flödet inställningen i Inställningar, %@; stäng av det för att ge flödet en egen."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เมื่อเปิด ฟีดนี้จะใช้ตามการตั้งค่าใน การตั้งค่า แล้วเลือก %@ ปิดเพื่อให้ฟีดมีการตั้งค่าของตัวเอง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Açıkken bu besleme Ayarlar'daki ayarı izler (%@); beslemeye kendine ait bir ayar vermek için kapatın."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Коли увімкнено, ця стрічка дотримується налаштування з розділу «%@» у налаштуваннях; вимкніть, щоб задати для стрічки власне."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "جب آن ہو تو یہ فیڈ ترتیبات، %@، کی ترتیب کی پیروی کرتی ہے؛ فیڈ کو اس کی اپنی ترتیب دینے کے لیے اسے بند کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Khi bật, nguồn cấp này theo cài đặt trong Cài đặt, %@; tắt để cho nguồn cấp này cài đặt riêng."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开后，此订阅源会遵循“设置”的“%@”中的设置；关闭可为该订阅源设置专属选项。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "開啟時，此訂閱源會依循「設定」中「%@」的設定；關閉即可為訂閱源指定自己的設定。"
+          }
+        }
+      }
+    },
     "phoneFileEditor.discardTitle" : {
       "comment" : "Title of the alert the iPhone's editor shows when Cancel is pressed and the text has changes that were not saved. Its buttons are Discard and Cancel.",
       "extractionState" : "manual",
