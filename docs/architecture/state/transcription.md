@@ -121,7 +121,9 @@ The iPhone's transcription (DR27): the Mac's presenter, center, service, and sto
 
 - Owner: `PhoneTranscriptionHub.shared`, on the main actor, in `TextMouth/Phone`, so the Mac's tests run it.
   It holds one `TranscriptionPresenter`, whose services say their words through `PhoneAnnouncer`.
-  `PhoneTranscriptionPresentations`, a modifier of the root view, shows the presenter's sheet (`PhoneTranscribeSheet`, over `TranscriptionSheetModel`), the Files picker of Attach Transcript…, and one alert for the Mac's three.
+  `PhoneTranscriptionPresentations`, a modifier of the root view, shows the presenter's sheet (`PhoneTranscribeSheet`, over `TranscriptionSheetModel`) and one alert for the Mac's three.
+  Attach Transcript…'s Files picker hangs on the reader, whose Book Actions alone offer it, on an element of its own (`PhoneTranscriptAttachPicker`), as Settings hangs Sync's: SwiftUI is not known to keep two of the system's file dialogs working in one view hierarchy.
+  `FilePickerUITests` opens and closes each picker in one run of the app.
   The alert is `PhoneTranscriptionAlert`: the notice first, then the deletion's question, then the replacement's.
 - Who may write it: a Library row's action and the reader's Book Actions, through `perform(_:in:from:)` and `chooseTranscriptFile(for:from:)`.
   `PhoneLibraryOffer.bookCommands` offers `LibraryAudioCommand.commands(for:isTranscribed:)` less Clean Up; `PhoneBookActionCommand` offers Transcribe or Retranscribe, Attach, and Delete in the Mac's Book menu's order.

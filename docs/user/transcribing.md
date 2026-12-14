@@ -33,7 +33,7 @@ The iPhone transcribes with the recognizer the Mac uses and saves the same trans
 - **Not on the iPhone:** Clean Up Transcript (Experimental)….
   Its rules are a file that TextMouth opens in your own text editor, which an iPhone app cannot do; TextMouth has no rules of its own, and the rules file does not sync.
   A transcript cleaned up on the Mac reads the same on the iPhone.
-- Whether the Files picker lets every .srt file be chosen, and how long iOS lets a continued task run, only an iPhone can show.
+- TextMouth declares the .vtt and .srt types for the Files picker; whether it offers every .srt file, as in iCloud Drive, and how long iOS lets a continued task run, only an iPhone can show.
 
 ## Transcribe Audio…
 <!-- id: transcribe-audio; keys: transcribe command, speech to text, Book menu, context menu; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/App/MenuCommands.swift -->
@@ -209,7 +209,9 @@ On the iPhone, Settings has a Transcription section, after Pictures, which choos
 - The download goes on when you leave Settings, and Settings shows it, with Cancel Download, when you come back.
 - Choosing another language stops a download under way, and VoiceOver says it was cancelled.
 - A download that TextMouth did not start, such as another app's, shows its progress line without Cancel Download.
-- The section ends with a sentence: TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language, and nothing downloads until you press Download.
+- The section ends with its caption: "Transcribe Audio uses the speech model of the language chosen here.
+  TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language.
+  Nothing downloads until you press Download."
 - A model is a system download that every app on the iPhone shares, so one that another app installed shows as installed.
 - Offer to transcribe after importing an audiobook, off by default, is the section's last row.
   On, each audiobook the iPhone imports asks "Transcribe the Audiobook?" with Transcribe and Not Now, as on the Mac, and Transcribe opens the sheet once the question has closed.
