@@ -281,23 +281,30 @@ class TextMouthUITestCase: XCTestCase {
         )
     }
 
-    /// Types `text` into the text field labeled `label`, as a person does: the
-    /// field is tapped to hold the keyboard if it does not hold it yet, then
-    /// the keys are pressed. A second call finds the keyboard up and does not
-    /// tap again, which could move the insertion point (at large text sizes
-    /// the tap lands inside the text). Skips the test where sound isn't
-    /// allowed (the keyboard clicks). With `isTextArea`, the field is a text
-    /// area of several lines (New Book from Text's), which XCUITest lists
-    /// among the text views.
-    func type(_ text: String, intoFieldLabeled label: String, isTextArea: Bool = false, in app: XCUIApplication) throws {
+    /// Types `text` into `field`, any element that takes the keyboard (a text
+    /// field, a text area, or the editor's text view), `name` being what a failure calls
+    /// it, as a person does: the field is tapped to hold the keyboard if it
+    /// does not hold it yet, then the keys are pressed. A second call finds
+    /// the keyboard up and does not tap again, which could move the insertion
+    /// point (at large text sizes the tap lands inside the text). Skips the
+    /// test where sound isn't allowed (the keyboard clicks).
+    func type(_ text: String, into field: XCUIElement, named name: String, in app: XCUIApplication) throws {
         try requireSound("Typing")
-        let field = isTextArea ? app.textViews[label] : app.textFields[label]
-        XCTAssertTrue(field.appears(within: Self.patience), "No field labeled \"\(label)\":\n\(app.debugDescription)")
+        XCTAssertTrue(field.appears(within: Self.patience), "No \(name):\n\(app.debugDescription)")
         if !app.keyboards.firstMatch.exists {
             field.tap()
         }
         dismissKeyboardIntroduction(in: app)
         field.typeText(text)
+    }
+
+    /// Types `text` into the text field labeled `label`
+    /// (`type(_:into:named:in:)`). With `isTextArea`, the field is a text
+    /// area of several lines (New Book from Text's), which XCUITest lists
+    /// among the text views.
+    func type(_ text: String, intoFieldLabeled label: String, isTextArea: Bool = false, in app: XCUIApplication) throws {
+        let field = isTextArea ? app.textViews[label] : app.textFields[label]
+        try type(text, into: field, named: "field labeled \"\(label)\"", in: app)
     }
 
     /// How long a switch is held when it is pressed: a quarter of a second, about a finger's tap, where XCUITest's own

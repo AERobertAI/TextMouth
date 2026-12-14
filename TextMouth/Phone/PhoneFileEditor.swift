@@ -1,0 +1,535 @@
+import Combine
+import Foundation
+import TextMouthBase
+
+// MARK: - What the Editor Is Given (FR84)
+
+/// What a save of the editor's text came to.
+enum PhoneFileEditorSaveOutcome: Equatable, Sendable {
+    /// The text was taken. `announcement` is what VoiceOver hears once the
+    /// editor has closed; nil for nothing.
+    case saved(announcement: String?)
+    /// The text was not taken, with why, a sentence. The editor stays open
+    /// with its text as the person left it.
+    case refused(String)
+}
+
+/// Why the editor did not open, in the words VoiceOver hears.
+struct PhoneFileEditorRefusal: Error, Equatable, Sendable {
+    /// The sentence to say.
+    let message: String
+
+    /// A refusal that says `message`.
+    init(_ message: String) {
+        self.message = message
+    }
+}
+
+/// One text open in the iPhone's editor (FR84): a book's text, a book's
+/// manifest.json, or the person's own interface lines. The Mac hands each
+/// of these to another app and reads the saved file back; no iPhone app
+/// edits another app's file and hands it back, so the iPhone edits them in
+/// a screen of its own, and each kind says here how its text is saved.
+struct PhoneFileEditorDocument {
+    /// What is edited.
+    enum Kind: Equatable, Sendable {
+        /// The text of the book with this ID (Edit Text…).
+        case bookText(UUID)
+        /// The manifest of the audiobook of tracks with this ID (Edit Manifest…).
+        case manifest(UUID)
+        /// The person's own interface lines (Edit Interface Text…).
+        case interfaceText
+    }
+
+    /// What is edited.
+    let kind: Kind
+    /// The screen's title, which names what is edited.
+    let title: String
+    /// The text as the editor opens.
+    let text: String
+    /// What the screen says above the text as it opens, if anything: the
+    /// explanation the Mac gives in an alert the first time.
+    var notice: String?
+    /// Saves the text given, and says what came of it.
+    let save: @MainActor (String) async -> PhoneFileEditorSaveOutcome
+    /// Called once as the editor closes, saved or not: ends what `save`
+    /// needed, and puts back whatever a refused save left behind.
+    let close: @MainActor () async -> Void
+}
+
+// MARK: - How Large a Text the Editor Takes
+
+/// The largest text the iPhone's editor opens, and which text system shows
+/// it (FR84).
+///
+/// **Both figures come from a measurement.** `PhoneFileEditorMemoryTests`,
+/// in the iPhone's unit tests, measures on GitHub's simulator the most
+/// memory the app holds while a book's text is opened, edited, and saved
+/// through the Mac's own check. Train 1213-0012 (`PHONE_EDITOR_PEAK`) read,
+/// for texts of 2.1, 8.4, and 16.8 MB:
+/// - TextKit 2, with the save: peaks of 48, 196, and 411 MB, which is 22.9,
+///   23.3, and 24.5 times the text, the save holding the most (the text
+///   several times over, as the check needs it). A save of 8.4 MB took 6
+///   seconds, a save of 16.8 MB 12.
+/// - TextKit 1, opened and edited only: 8.6, 34, and 68 MB, within 1 MB of
+///   TextKit 2's open and edit figures (6.6/7.7, 26/34, 52/69 MB).
+///   The save does not depend on the text system, so TextKit 1 has no
+///   advantage that shows in the peak, and TextKit 2, the system's own,
+///   stays.
+///
+/// 8 MB stays the limit: at the worst factor measured (24.5) its peak is
+/// 205 MB, 51 MB (20%) under `memoryBudgetBytes`, a margin that the 7%
+/// spread of the factor across the three sizes does not use up. 10 MB
+/// would not fit (257 MB), and so is not the limit; the run's one
+/// measurement per size is all there is, so the margin is kept wide.
+///
+/// The limit must stay above 2.2 MB: Edit Interface Text… fills the
+/// person's file with every line of one language, which measured 1.8 to
+/// 2.2 MB (`InterfaceTextOverridesFile.largestSize`).
+enum PhoneFileEditorLimits {
+    /// The largest text opened, in bytes of UTF-8: 8 MB.
+    static let largestTextBytes = 8 << 20
+
+    /// Whether the text view lays its text out with TextKit 2, the system's
+    /// default, or with TextKit 1 and its layout that skips what is off
+    /// screen.
+    static let usesTextKit2 = true
+
+    /// The most memory an edit of a text of `largestTextBytes` may hold at
+    /// its peak, from opening it to its save being taken, which the memory
+    /// test fails past: 256 MB, under the 300 MB a look-ahead render wants
+    /// left (`PhoneMemoryPolicy`).
+    static let memoryBudgetBytes: UInt64 = 256 << 20
+
+    /// How long after a change the editor keeps its text as a draft
+    /// (`PhoneFileEditorDrafts`), in seconds, every change until then being
+    /// kept by the same write. A choice of the review's, not a measurement:
+    /// short enough that a crash loses a sentence, long enough that typing
+    /// writes a text megabytes long a few times a minute at most. The write
+    /// as TextMouth goes to the background, which is what iOS ending the app
+    /// calls for, waits for nothing.
+    static let draftDelaySeconds: Double = 10
+
+    /// Why a file's bytes are not a text the editor shows.
+    enum TextFailure: Error, Equatable, Sendable {
+        /// The file is larger than the editor takes, with the sentence that
+        /// gives both sizes (`PhoneFileEditorWording.tooLarge`), said after
+        /// the caller's own sentence naming what could not be opened.
+        case tooLarge(String)
+        /// The bytes are not UTF-8 text; each caller has its own words.
+        case notText
+    }
+
+    /// The text of `data`, a file's bytes, for the editor to show, or why
+    /// the editor can't show it: it is larger than `limit`, or it is not
+    /// UTF-8 text.
+    static func text(from data: Data, limit: Int = largestTextBytes) -> Result<String, TextFailure> {
+        guard data.count <= limit else {
+            return .failure(.tooLarge(PhoneFileEditorWording.tooLarge(bytes: data.count, limit: limit)))
+        }
+        guard let text = String(data: withoutByteOrderMark(data), encoding: .utf8) else {
+            return .failure(.notText)
+        }
+        return .success(text)
+    }
+
+    /// `data` without a UTF-8 byte order mark at its start, which is no part
+    /// of the text a person edits.
+    private static func withoutByteOrderMark(_ data: Data) -> Data {
+        data.starts(with: [0xEF, 0xBB, 0xBF]) ? data.dropFirst(3) : data
+    }
+}
+
+// MARK: - The Editor's Screen
+
+/// The model of the iPhone's editor screen (FR84): the title, the text as
+/// it opened, Save, and Cancel, which asks before it throws changes away.
+///
+/// The text view holds the text being edited and gives it to `save(_:)` and
+/// `cancel(text:)`; the model never mirrors each keystroke of a text that
+/// can be megabytes long. A plain type, so the Mac's test host tests it.
+///
+/// **Unsaved changes are kept** (`PhoneFileEditorDrafts`), since iOS ends an
+/// app in the background without asking: a little after each change
+/// (`textChanged()`), and at once as TextMouth goes to the background
+/// (`keepDraftNow()`). An editor opened where a draft was kept opens on the
+/// draft's text (`openingText`) and says so above it, and its Save and
+/// Cancel still measure changes against the text that is saved
+/// (`document.text`), so Cancel asks before the draft is thrown away. The
+/// draft goes as the editor closes, by Save or by Discard.
+@MainActor
+final class PhoneFileEditorModel: ObservableObject, Identifiable {
+    /// What is edited.
+    let document: PhoneFileEditorDocument
+    /// The text the text view opens with: the draft kept from an editor
+    /// that never closed, or else the text that is saved.
+    let openingText: String
+    /// Gives the text view's text now, or nil before the view is made; set
+    /// by the screen, and asked whenever a draft is kept.
+    var currentText: @MainActor () -> String? = { nil }
+
+    /// What the screen says above the text: the explanation it opened with,
+    /// then why the last save was refused. Static text, so VoiceOver and a
+    /// braille display read it where it is, as often as wanted.
+    @Published private(set) var notice: String?
+    /// Whether a save is under way: Save and Cancel wait for it.
+    @Published private(set) var isSaving = false
+    /// Whether Cancel's question about the changes is up.
+    @Published var isAskingToDiscard = false
+
+    /// Whether the editor has closed: nothing is saved after that.
+    private(set) var isClosed = false
+    /// Whether a save has been handed to the document, so that the same
+    /// text as the editor opened with is still a text to save.
+    private var hasSaved = false
+    /// Says a refusal's words, once.
+    private let announce: @MainActor (String) -> Void
+    /// Told that the editor has closed, with what to say after it.
+    private let finished: @MainActor (PhoneFileEditorModel, String?) -> Void
+    /// Where unsaved changes are kept; nil keeps none.
+    private let drafts: PhoneFileEditorDrafts?
+    /// Waits `draftDelaySeconds` between a change and its draft; a test
+    /// passes a wait of its own.
+    private let waitToKeepDraft: @MainActor () async -> Void
+    /// Whether a change is waiting to be kept, so that a burst of typing
+    /// asks for one write.
+    private var isDraftWaiting = false
+    /// The digest of `document.text`, worked out once, when the first draft
+    /// is kept.
+    private lazy var openedDigest = PhoneFileEditorDrafts.digest(of: document.text)
+
+    /// A model of an editor on `document`, which says a refused save's
+    /// words through `announce` and tells `finished` as it closes, with the
+    /// words to say once the screen has gone, if any.
+    /// - Parameters:
+    ///   - draft: The unsaved changes kept from an editor on the same text
+    ///     that never closed, which this one opens on; nil for none.
+    ///   - drafts: Where this editor keeps its own unsaved changes; nil
+    ///     keeps none.
+    ///   - waitToKeepDraft: The wait between a change and its draft.
+    init(
+        document: PhoneFileEditorDocument,
+        draft: PhoneFileEditorDraft? = nil,
+        drafts: PhoneFileEditorDrafts? = nil,
+        waitToKeepDraft: @escaping @MainActor () async -> Void = {
+            try? await Task.sleep(for: .seconds(PhoneFileEditorLimits.draftDelaySeconds))
+        },
+        announce: @escaping @MainActor (String) -> Void,
+        finished: @escaping @MainActor (PhoneFileEditorModel, String?) -> Void
+    ) {
+        self.document = document
+        self.drafts = drafts
+        self.waitToKeepDraft = waitToKeepDraft
+        self.announce = announce
+        self.finished = finished
+        openingText = draft?.text ?? document.text
+        notice = Self.openingNotice(of: document, restoring: draft)
+    }
+
+    /// What the screen says above the text as it opens: that the text is a
+    /// draft's, when it is, with whether what was saved has changed since
+    /// the draft was begun, and then the document's own explanation.
+    private static func openingNotice(of document: PhoneFileEditorDocument, restoring draft: PhoneFileEditorDraft?) -> String? {
+        var sentences: [String] = []
+        if let draft {
+            sentences.append(PhoneFileEditorWording.draftRestored)
+            if let openedDigest = draft.openedDigest, openedDigest != PhoneFileEditorDrafts.digest(of: document.text) {
+                sentences.append(PhoneFileEditorWording.draftOverChangedText)
+            }
+        }
+        if let explanation = document.notice {
+            sentences.append(explanation)
+        }
+        return sentences.isEmpty ? nil : SentenceWording.joined(sentences)
+    }
+
+    // MARK: Keeping Unsaved Changes
+
+    /// The text view's text changed: its text is kept as a draft after a
+    /// short wait, with every change made meanwhile.
+    func textChanged() {
+        guard drafts != nil, !isClosed, !isDraftWaiting else { return }
+        isDraftWaiting = true
+        Task { [weak self] in
+            await self?.waitToKeepDraft()
+            guard let self else { return }
+            self.isDraftWaiting = false
+            self.keepDraft(waiting: false)
+        }
+    }
+
+    /// TextMouth is going to the background, where iOS may end it: the
+    /// text is kept as a draft before this returns.
+    func keepDraftNow() {
+        keepDraft(waiting: true)
+    }
+
+    /// Keeps the text view's text as this editor's draft, or removes the
+    /// draft when the text is what is saved, so nothing unsaved is left to
+    /// offer. Nothing once the editor has closed, which removed it, and
+    /// nothing before the text view exists. With `waiting`, the write is
+    /// done before this returns.
+    private func keepDraft(waiting: Bool) {
+        guard let drafts, !isClosed, let text = currentText() else { return }
+        guard hasChanges(in: text) else {
+            drafts.remove(document.kind)
+            return
+        }
+        if waiting {
+            drafts.keepNow(text, openedDigest: openedDigest, for: document.kind)
+        } else {
+            drafts.keep(text, openedDigest: openedDigest, for: document.kind)
+        }
+    }
+
+    /// Whether `text`, the text view's, holds changes that closing would
+    /// lose: it differs from the text the editor opened with.
+    func hasChanges(in text: String) -> Bool {
+        text != document.text
+    }
+
+    /// Save: hands `text` to the document. A text taken closes the editor;
+    /// one refused leaves it open with the text as it is, shows why above
+    /// the text, and says it once. A text the same as the editor opened
+    /// with, before any save, has nothing to save, and closes the editor.
+    func save(_ text: String) async {
+        guard !isClosed, !isSaving else { return }
+        guard hasSaved || hasChanges(in: text) else {
+            await close(saying: nil)
+            return
+        }
+        isSaving = true
+        hasSaved = true
+        let outcome = await document.save(text)
+        isSaving = false
+        switch outcome {
+        case .saved(let announcement):
+            await close(saying: announcement)
+        case .refused(let why):
+            notice = why
+            announce(why)
+        }
+    }
+
+    /// Cancel: closes the editor at once when `text` holds no changes, and
+    /// asks first when it does.
+    func cancel(text: String) async {
+        guard !isClosed, !isSaving else { return }
+        if hasChanges(in: text) {
+            isAskingToDiscard = true
+        } else {
+            await close(saying: nil)
+        }
+    }
+
+    /// The answer Discard to Cancel's question: closes the editor without
+    /// saving.
+    func discard() async {
+        guard !isClosed, !isSaving else { return }
+        isAskingToDiscard = false
+        await close(saying: nil)
+    }
+
+    /// Closes the editor, once: the draft goes, since its text was saved or
+    /// given up; the document ends what it began; and `finished` hears what
+    /// to say.
+    private func close(saying announcement: String?) async {
+        guard !isClosed else { return }
+        isClosed = true
+        drafts?.remove(document.kind)
+        await document.close()
+        finished(self, announcement)
+    }
+}
+
+// MARK: - The One Editor of the App
+
+/// Where the iPhone's editor was asked for, which is where VoiceOver's
+/// focus goes back to as it closes.
+enum PhoneFileEditorOrigin: Equatable, Sendable {
+    /// The reader's Book Actions menu.
+    case reader
+    /// A book's row in the Library.
+    case library
+    /// Settings.
+    case settings
+}
+
+/// An editor that has closed: what it edited, and where it was asked for.
+struct PhoneFileEditorClosing: Equatable, Sendable {
+    let kind: PhoneFileEditorDocument.Kind
+    let origin: PhoneFileEditorOrigin
+
+    /// The book whose Library row asked for the editor, which takes
+    /// VoiceOver's focus back; nil for an editor asked for anywhere else.
+    var libraryRowBookID: UUID? {
+        guard origin == .library else { return nil }
+        switch kind {
+        case .bookText(let bookID), .manifest(let bookID): return bookID
+        case .interfaceText: return nil
+        }
+    }
+}
+
+/// The iPhone's one editor (FR84), shared by Edit Text…, Edit Manifest…,
+/// and Edit Interface Text…: the root shows the screen this publishes over
+/// every other screen, as it shows the audio editor's (`PhoneAudioEditorHub`),
+/// and a menu only hands its book to `perform(_:on:in:from:)`.
+@MainActor
+final class PhoneFileEditorHub: ObservableObject {
+    /// The app's editor.
+    static let shared = PhoneFileEditorHub()
+
+    /// The editor on screen, or nil.
+    @Published private(set) var screen: PhoneFileEditorModel?
+    /// Each editor that closes, for the screen under it to take VoiceOver's
+    /// focus back: sheets and covers don't return it by themselves.
+    let closed = PassthroughSubject<PhoneFileEditorClosing, Never>()
+
+    /// Pauses the book that plays, and leaves it paused: nobody types while
+    /// a book speaks, and an edit taken would start its speech again. Set
+    /// by the app at launch.
+    var pausePlayingBook: @MainActor () -> Void = {}
+    /// Says a sentence, why nothing opened or why a save was refused, as
+    /// the iPhone says its own words (`PhoneAnnouncer.say`): a moment later
+    /// and behind VoiceOver's own speech. Each follows a press (a menu's
+    /// item, Save), after which VoiceOver speaks of what the press changed;
+    /// words said at once, at the default priority, would cut that off or be
+    /// cut off by it, and a reason that is heard in part is not said once.
+    var announce: @MainActor (String) -> Void = { PhoneAnnouncer.say($0) }
+    /// Says a sentence once the editor's screen has gone.
+    var announceAfterClosing: @MainActor (String) -> Void = { VoiceOverAnnouncer.announceAfterSheetCloses($0, from: nil) }
+
+    /// Where the editors keep their unsaved changes, and find the ones an
+    /// editor that never closed left (`PhoneFileEditorDrafts`). Nil keeps
+    /// and finds none; the app sets its own at launch.
+    var drafts: PhoneFileEditorDrafts?
+
+    /// Whether an editor is being opened, so a second request waits its turn
+    /// by doing nothing.
+    private var isOpening = false
+
+    /// An editor with nothing open. The app uses `shared`; tests make their
+    /// own.
+    init() {}
+
+    /// Opens the editor on what `load` gives, asked for from `origin`, or
+    /// says why it can't. Nothing opens while an editor is open or opening.
+    /// - Returns: Whether the editor opened.
+    @discardableResult
+    func open(
+        from origin: PhoneFileEditorOrigin,
+        _ load: @MainActor () async -> Result<PhoneFileEditorDocument, PhoneFileEditorRefusal>
+    ) async -> Bool {
+        guard screen == nil, !isOpening else { return false }
+        isOpening = true
+        defer { isOpening = false }
+        switch await load() {
+        case .failure(let refusal):
+            announce(refusal.message)
+            return false
+        case .success(let document):
+            let draft = await unsavedChanges(to: document)
+            pausePlayingBook()
+            screen = PhoneFileEditorModel(document: document, draft: draft, drafts: drafts, announce: announce) { [weak self] model, announcement in
+                self?.finished(model, origin: origin, saying: announcement)
+            }
+            return true
+        }
+    }
+
+    /// The draft an editor on `document`'s text left without closing, for
+    /// the new editor to open on. A draft that holds what is saved is
+    /// nothing unsaved: it is removed, and nil is the answer.
+    private func unsavedChanges(to document: PhoneFileEditorDocument) async -> PhoneFileEditorDraft? {
+        guard let drafts, let draft = await drafts.draft(for: document.kind) else { return nil }
+        guard draft.text != document.text else {
+            drafts.remove(document.kind)
+            return nil
+        }
+        return draft
+    }
+
+    /// TextMouth is going to the background: the editor on screen keeps its
+    /// unsaved changes before this returns.
+    func keepDraftNow() {
+        screen?.keepDraftNow()
+    }
+
+    /// Does `command` for `book` of `library`, asked for from `origin`:
+    /// opens its text or its manifest in the editor.
+    func perform(_ command: PhoneBookEditCommand, on book: Book, in library: LibraryViewModel, from origin: PhoneFileEditorOrigin) async {
+        switch command {
+        case .editText:
+            await open(from: origin) { await PhoneBookTextEditing.shared.open(book, in: library) }
+        case .editManifest:
+            await open(from: origin) { await PhoneBookManifestEditing.shared.open(book, in: library) }
+        }
+    }
+
+    /// Edit Interface Text…: opens the person's own interface lines.
+    func editInterfaceText() async {
+        await open(from: .settings) { await PhoneInterfaceTextEditing.open() }
+    }
+
+    /// The editor `model` has closed: its screen goes, the screen under it
+    /// hears of it, and `announcement` is said once the screen has gone.
+    private func finished(_ model: PhoneFileEditorModel, origin: PhoneFileEditorOrigin, saying announcement: String?) {
+        guard screen === model else { return }
+        screen = nil
+        closed.send(PhoneFileEditorClosing(kind: model.document.kind, origin: origin))
+        if let announcement {
+            announceAfterClosing(announcement)
+        }
+    }
+}
+
+// MARK: - The Checks of a Save
+
+/// What the checks of the books open in the editor found, kept so that a
+/// save can wait for the check of what it wrote and read what that check
+/// came to (FR84).
+///
+/// Edit Text's and Edit Manifest's sessions check a book on a serial queue
+/// and report what each check found from that queue
+/// (`BookTextEditSessions`, `BookManifestEditSessions`). The editor hops
+/// each report to the main queue, where it acts on it and records it here.
+/// `check(_:on:schedule:)` queues a check and then a marker behind it, on
+/// the same serial queue and then the main queue, both first in, first out:
+/// when the marker arrives, the check's report has been acted on.
+@MainActor
+final class PhoneEditCheckResults<Found: Sendable> {
+    /// What the checks since the last wait began found, by book.
+    private var latest: [UUID: Found] = [:]
+
+    /// Records what a check of the book `bookID` found. A check that found
+    /// nothing changed (`isUnchanged`) never replaces what an earlier one
+    /// found: a reader's check may take the save first, and the save's own
+    /// check then finds nothing left to take.
+    func record(_ found: Found, for bookID: UUID, isUnchanged: Bool) {
+        if isUnchanged, latest[bookID] != nil { return }
+        latest[bookID] = found
+    }
+
+    /// Forgets what was found for the book `bookID`, as its editor closes.
+    func forget(_ bookID: UUID) {
+        latest[bookID] = nil
+    }
+
+    /// Queues a check of the book `bookID` with `schedule`, which must queue
+    /// it on `queue`, waits until its report has been acted on, and returns
+    /// what was found; nil when no check reported, as for a book no session
+    /// edits.
+    func check(_ bookID: UUID, on queue: DispatchQueue, schedule: () -> Void) async -> Found? {
+        latest[bookID] = nil
+        schedule()
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            queue.async {
+                DispatchQueue.main.async {
+                    continuation.resume()
+                }
+            }
+        }
+        return latest[bookID]
+    }
+}

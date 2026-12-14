@@ -157,6 +157,18 @@ final class PhoneLibraryRows: ObservableObject {
                 }
             }
             .store(in: &subscriptions)
+        // Which audiobooks play a folder of tracks is found off the main thread (`TrackFolderBooks`), after the rows are
+        // first built: Edit Manifest… joins a row's commands once it is known (FR84).
+        TrackFolderBooks.shared.$bookIDs
+            .removeDuplicates()
+            .dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.rebuild()
+                }
+            }
+            .store(in: &subscriptions)
         // The keep commands and the kept state follow sync being on and the set kept (FR43); rows are built afresh when they change.
         // A book's cloud state changing (a download's progress, a book arriving) is read the same way.
         BookCloudStates.shared.$states
@@ -631,6 +643,12 @@ final class PhoneLibraryRows: ObservableObject {
                 isKeptOnAllDevices: isKept,
                 canDownload: cloudState?.canDownload == true,
                 canRemoveDownload: BookCloudStates.shared.canRemoveDownload(book),
+                // Edit Text… and Edit Manifest…, by the Mac's rules, as the app's stores know the book (FR84).
+                editCommands: PhoneBookEditCommand.commands(
+                    for: book,
+                    isTranscribed: transcribedBooks.contains(book.id),
+                    isTrackFolder: TrackFolderBooks.shared.contains(book.id)
+                ),
                 isTranscribed: transcriptionNote == .transcribed,
                 feedActions: feedActions
             )

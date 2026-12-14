@@ -53,6 +53,7 @@ struct PhoneRootView: View {
         .phoneFeedPresentations(model)
         .phoneRecordingPresentations(model)
         .phoneAudioEditorPresentations()
+        .phoneFileEditorPresentations()
         .phoneTranscriptionPresentations(model)
         .phoneReopening(model)
         .task {

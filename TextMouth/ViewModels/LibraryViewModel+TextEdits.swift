@@ -25,4 +25,40 @@ extension LibraryViewModel {
             bookUpdates.transcriptReplaced(bookID: edit.committed.id, with: text)
         }
     }
+
+    // MARK: Where an Edit Begins
+
+    /// The baseline of `book`'s text as it is now (`BookTextEditSessions.baseline(of:access:)`),
+    /// for Edit Text to begin from, on the Mac and on the iPhone: read off
+    /// the main actor once no re-read of the book in another encoding is
+    /// under way, since the re-read replaces the text a session would watch
+    /// (review of October 24, finding 3), and read again when one began, and
+    /// maybe ended, while it was read (`TextRereads.begun`): a session begun
+    /// from text a re-read then replaced would take the new reading for the
+    /// listener's edit (review of October 25, item 2).
+    /// - Returns: The baseline, or the words that say why the text can't be
+    ///   edited now: it is being read again (`readingAgainRefusal(of:)`), or
+    ///   it can't be read (`BookTextEditWording.cannotBegin`).
+    func textEditBaseline(of book: Book, access: MaintenanceFileAccess) async -> Result<BookTextBaseline, BookTextEditStartRefusal> {
+        while true {
+            if let refusal = readingAgainRefusal(of: book.id) {
+                return .failure(BookTextEditStartRefusal(message: refusal))
+            }
+            let begun = textRereads.begun
+            switch await OffMainWork.run({ BookTextEditSessions.baseline(of: book, access: access) }) {
+            case .failure(let failure):
+                return .failure(BookTextEditStartRefusal(message: BookTextEditWording.cannotBegin(failure, bookTitle: book.title)))
+            case .success(let baseline) where begun == textRereads.begun:
+                return .success(baseline)
+            case .success:
+                continue
+            }
+        }
+    }
+}
+
+/// Why Edit Text could not begin for a book, in the words VoiceOver hears.
+struct BookTextEditStartRefusal: Error, Equatable, Sendable {
+    /// The sentence to say.
+    let message: String
 }

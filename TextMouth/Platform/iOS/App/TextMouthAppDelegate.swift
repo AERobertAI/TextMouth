@@ -112,6 +112,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         PhoneFeedBackgroundRefresh.install(on: model)
         _ = PhoneReaderModel.attached(to: model.session)
         PhoneAudioEditorWiring.install(on: model)
+        PhoneFileEditorWiring.install(on: model)
         PhoneTranscriptionWiring.install(on: model)
     }
 

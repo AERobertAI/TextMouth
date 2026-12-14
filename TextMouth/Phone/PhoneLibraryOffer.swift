@@ -32,6 +32,8 @@ enum PhoneLibraryOffer {
         case export
         /// Opens the audio editor on the book, an audiobook whose audio can be edited (FR53, phase E1).
         case editAudio
+        /// Opens the book's text or its manifest in the editor (FR84): the Mac's Edit Text and Edit Manifest commands.
+        case edit(PhoneBookEditCommand)
         /// Opens the Transcribe Audio sheet for the book, an audiobook with no transcript (DR27).
         case transcribe
         /// Opens the Transcribe Audio sheet for the book, an audiobook with a transcript, which transcribing replaces.
@@ -148,6 +150,7 @@ enum PhoneLibraryOffer {
     ///     is added before a folder is chosen).
     ///   - canDownload: Whether the book's files are only in the cloud, so Download Now is offered (FR43).
     ///   - canRemoveDownload: Whether the book is whole on this device in a synced library, so Remove Download is offered (FR46).
+    ///   - editCommands: Edit Text… and Edit Manifest…, whichever the book is offered (`PhoneBookEditCommand.commands`, FR84).
     ///   - isTranscribed: Whether the book has a transcript (`TranscribedBooks`), which names Retranscribe Audio… in
     ///     place of Transcribe Audio… and offers Delete Transcript… (DR27).
     ///   - feedActions: The commands of the feed item the book was downloaded from, which the Mac's row offers after
@@ -160,6 +163,7 @@ enum PhoneLibraryOffer {
         isKeptOnAllDevices: Bool? = nil,
         canDownload: Bool = false,
         canRemoveDownload: Bool = false,
+        editCommands: [PhoneBookEditCommand] = [],
         isTranscribed: Bool = false,
         feedActions: [FeedItemAction] = []
     ) -> [Command] {
@@ -192,6 +196,8 @@ enum PhoneLibraryOffer {
         // The Mac's own command, in the Mac's place: after Move to Folder...
         // and before the moves and the removal (FR31).
         commands.append(Command(action: .export, title: BookExportWording.commandTitle(count: 1)))
+        // Edit Text… and Edit Manifest…, in the Mac's place after Export…, each for a book the Mac offers its command for (FR84).
+        commands += editCommands.map { Command(action: .edit($0), title: $0.title) }
         // The Mac's audio commands of a row, by the Mac's own rules and under its names, in the Mac's place after
         // Export…: Edit Audio… for an audiobook whose audio can be edited (FR53, phase E1), never a feed's episode;
         // then Transcribe Audio…, or, for a transcribed audiobook, Retranscribe Audio… and Delete Transcript… (DR27).

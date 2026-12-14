@@ -4,10 +4,18 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: editing-book-text-iphone; keys: iPhone, iOS, Edit Text, editor in the app, parity; src: TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Platform/macOS/Services/PackageFileEditing.swift; status: incomplete; issues: FR84 -->
+<!-- id: editing-book-text-iphone; keys: iPhone, iOS, Edit Text…, editor in the app, Book Actions, parity; src: TextMouth/Platform/iOS/Services/BookTextEditor+iOS.swift, TextMouth/Phone/PhoneBookTextEditing.swift, TextMouth/Phone/PhoneFileEditorWording.swift -->
 
-The iPhone has no Edit Text yet.
-The Mac opens the text in another app and reads it back when you save, through a part of macOS that iOS doesn't have, so the iPhone needs an editor of TextMouth's own, which is not built yet.
+On the iPhone, Edit Text… is in the reader's Book Actions menu and among a book's row's commands in the Library, for the books the Mac offers Edit Text for, and opens the text in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)).
+What this page says of the text, of saving, and of a save TextMouth can't take holds there too, with these differences:
+- Save in the editor is the save: TextMouth takes it at once, and the editor closes when the text is taken.
+- The explanation the Mac gives in an alert stands above the text, the first time.
+- A save that can't be taken leaves its reason above the text and the text in the editor, to mend and save again.
+  Closing the editor then puts content.md back to the text TextMouth last took, so the book opens as it did; the copy kept beside content.md stays.
+- When the book is replaced by a new copy or removed while the editor is open, Save says what the Mac says as Edit Text stops, and takes nothing; the text stays in the editor, to copy.
+- Changes you have not saved are kept on the iPhone, so iOS ending TextMouth in the background loses none of them; the editor opens on them the next time.
+- A text larger than the editor takes is not opened.
+- There is no Edit Text With…: the iPhone has one editor.
 
 ## Opening a book's text in your editor
 <!-- id: book-text-opening-editor; keys: Edit Text in Default Editor, Edit Text With…, TextEdit, Continue and Cancel, context menu; src: TextMouth/Platform/macOS/Services/BookTextEditor.swift, TextMouth/Platform/macOS/Services/PackageFileEditing.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/ViewModels/LibraryViewModel+TextEdits.swift -->

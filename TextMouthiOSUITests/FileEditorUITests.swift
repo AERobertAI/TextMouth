@@ -1,0 +1,222 @@
+import XCTest
+
+/// The iPhone's editor (FR84), which Edit Text…, Edit Manifest…, and Edit
+/// Interface Text… share: Book Actions' Edit Text… opens it over the reader
+/// with its elements in order (the title, which names the book; Cancel;
+/// Save; the text), Cancel without changes
+/// closes it back to the reader, Cancel with changes asks first, and
+/// Settings' Edit Interface Text… opens it over Settings.
+///
+/// Apple's accessibility audit passes on the editor's screen. Save takes a
+/// typed change, and the editor opens on it again; a save refused leaves the
+/// editor open with the text as typed and its reason standing above it.
+///
+/// The app runs in a sandbox of its own (TEXTMOUTH_UI_TEST). Only the tests
+/// that type make sound (the keyboard's clicks), and they skip where sound
+/// isn't allowed. What a save does to a book's record is the shared tests'
+/// (`PhoneBookTextEditingTests`); that a refusal is said once, and behind
+/// VoiceOver's speech, is the model's tests' (`PhoneFileEditorModelTests`).
+@MainActor
+final class FileEditorUITests: TextMouthUITestCase {
+    /// The command's name in Book Actions, in English.
+    private static let editText = "Edit Text…"
+    /// The beginning of the editor's title over a book's text.
+    private static let textTitlePrefix = "Text of "
+    /// The text view's label.
+    private static let textLabel = "Text"
+
+    /// The text view's identifier (`PhoneFileEditorView.textIdentifier`).
+    private static let textIdentifier = "fileEditor.text"
+    /// Letters no book's text holds in this order, typed to make a change.
+    private static let typed = "zqxj"
+
+    /// The editor's text view, found by its identifier or, where the system
+    /// reports none for it, by its label.
+    private func textView(in app: XCUIApplication) -> XCUIElement {
+        app.textViews.matching(
+            NSPredicate(format: "identifier == %@ OR label == %@", Self.textIdentifier, Self.textLabel)
+        ).firstMatch
+    }
+
+    /// Opens the reader's Book Actions menu and chooses Edit Text…, waiting
+    /// for the editor's text view.
+    private func openTheTextEditor(in app: XCUIApplication) {
+        let command = app.buttons[Self.editText]
+        if !command.exists {
+            tap(app.buttons["Book Actions"], until: command, in: app, what: "the Book Actions menu")
+        }
+        tap(command, until: textView(in: app), in: app, what: "the Edit Text command")
+    }
+
+    /// Opens Settings and brings its Edit Interface Text… button onto the
+    /// screen, and returns the button.
+    private func editInterfaceTextButton(in app: XCUIApplication) -> XCUIElement {
+        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
+        let edit = app.buttons["Edit Interface Text…"]
+        // Q64's helper: swipes until the button can be pressed, and asks the app no more once it can.
+        let shown = Self.repeatUntil(edit.exists && edit.isHittable, atMost: 10) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(shown, "No Edit Interface Text… button in Settings:\n\(app.debugDescription)")
+        return edit
+    }
+
+    /// The editor's elements in order, from its title on: the last element
+    /// that begins as the title does and is no button.
+    private func elementsOfTheEditor(in app: XCUIApplication) throws -> [Element] {
+        let elements = try elementsInOrder(of: app)
+        guard let start = elements.lastIndex(where: { $0.label.hasPrefix(Self.textTitlePrefix) && $0.type != .button }) else {
+            XCTFail("No editor titled \"\(Self.textTitlePrefix)…\" in: \(Self.describe(elements))")
+            return []
+        }
+        return Array(elements[start...])
+    }
+
+    /// Edit Text… opens the editor over the reader, its elements in the
+    /// order VoiceOver reads them, and Cancel, with nothing changed, closes
+    /// it back to the reader without a question.
+    func testEditTextOpensTheEditorInItsOrderAndCancelClosesIt() throws {
+        let app = try launchIntoTheReader()
+
+        openTheTextEditor(in: app)
+
+        let elements = try elementsOfTheEditor(in: app)
+        // The first-use explanation, which stands between Save and the text, is not asked for: a run that follows
+        // another on the same simulator has shown it already.
+        assertOrder(["Text of …", "Cancel", "Save", Self.textLabel], in: elements)
+        let text = try XCTUnwrap(textView(in: app).value as? String, "the text view has no text")
+        XCTAssertFalse(text.isEmpty, "the editor opened with no text")
+        // Apple's audit of the screen as it opens, every kind: the title is the navigation bar's, and Cancel and Save are
+        // bar items, which iOS shows in the Large Content Viewer.
+        // Apple's audit also flagged the first-use explanation "partially unsupported" in train 1213-0012, as it flags the
+        // Transcribe Audio sheet's caption and the Add to Library sheet's last rows, for a cause not known: it is the
+        // same plain caption `Text` (`PhoneReadableCaption`) in the system's style, which grows and wraps. It is accepted
+        // by the start of its words, the Dynamic Type kind, and Apple's exact short description, so a fixed font (which
+        // reads "unsupported"), the screen's other elements, and every other kind of finding on it still fail.
+        let explanation = Accepted(
+            type: .dynamicType, label: "This is the book's text, as Markdown.",
+            why: "the first-use explanation: a plain caption Text that grows and wraps, flagged as the sheets' captions are",
+            labelIsPrefix: true, description: "Dynamic Type font sizes are partially unsupported"
+        )
+        try audit(
+            app, screen: "File editor on a book's text",
+            accepting: [.navigationTitle(Self.textTitlePrefix + Self.bookTitle), .barItem("Cancel"), .barItem("Save"), explanation]
+        )
+
+        app.buttons["Cancel"].tap()
+
+        XCTAssertTrue(textView(in: app).waitForNonExistence(timeout: Self.patience), "Cancel left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor:\n\(app.debugDescription)")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "Cancel asked about changes when there were none")
+    }
+
+    /// Cancel with changes asks before it throws them away: its question's
+    /// Cancel keeps the editor open with the text typed, and Discard closes
+    /// it back to the reader.
+    func testCancelWithChangesAsksBeforeItDiscardsThem() throws {
+        try requireSound("Typing")
+        let app = try launchIntoTheReader()
+        openTheTextEditor(in: app)
+        let area = textView(in: app)
+        try type(Self.typed, into: area, named: "editor's text view", in: app)
+
+        app.buttons["Cancel"].tap()
+
+        let question = app.alerts["Discard your changes?"]
+        XCTAssertTrue(question.appears(within: Self.patience), "Cancel asked nothing with a change typed:\n\(app.debugDescription)")
+        question.buttons["Cancel"].tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: Self.patience), "The question stayed up")
+        XCTAssertTrue(area.exists, "The question's Cancel closed the editor")
+        XCTAssertTrue((area.value as? String)?.contains(Self.typed) == true, "The text typed was lost")
+
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(question.appears(within: Self.patience), "Cancel did not ask again")
+        question.buttons["Discard"].tap()
+
+        XCTAssertTrue(area.waitForNonExistence(timeout: Self.patience), "Discard left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor")
+    }
+
+    /// Save takes a change typed into a book's text: the editor closes back
+    /// to the reader, and opened again it holds the change, with nothing
+    /// unsaved left, so its Cancel closes it without a question.
+    func testSaveTakesATypedChangeAndTheEditorOpensOnItAgain() throws {
+        try requireSound("Typing")
+        let app = try launchIntoTheReader()
+        openTheTextEditor(in: app)
+        let area = textView(in: app)
+        try type(Self.typed, into: area, named: "editor's text view", in: app)
+
+        app.buttons["Save"].tap()
+
+        XCTAssertTrue(area.waitForNonExistence(timeout: Self.patience), "Save left the editor open:\n\(app.debugDescription)")
+        XCTAssertTrue(app.buttons["Play"].appears(within: Self.patience), "The reader is not under the editor:\n\(app.debugDescription)")
+
+        openTheTextEditor(in: app)
+        XCTAssertTrue((textView(in: app).value as? String)?.contains(Self.typed) == true, "The saved text does not hold what was typed")
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(textView(in: app).waitForNonExistence(timeout: Self.patience), "Cancel left the editor open:\n\(app.debugDescription)")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "Cancel asked about changes after they were saved")
+    }
+
+    /// A save that is refused leaves the editor open with the text as
+    /// typed, and its reason stands above the text as static text, to be
+    /// read as often as wanted. Letters typed before the file's first brace
+    /// make the person's own lines no JSON, which Save refuses; Cancel then
+    /// asks before it throws the change away.
+    func testARefusedSaveKeepsTheEditorOpenWithItsReasonAboveTheText() throws {
+        try requireSound("Typing")
+        let app = try launch(sendingTheBook: false)
+        let edit = editInterfaceTextButton(in: app)
+        tap(edit, until: app.navigationBars["Interface Text"], in: app, what: "the Edit Interface Text button")
+        let area = textView(in: app)
+        XCTAssertTrue(area.appears(within: Self.patience), "The editor has no text view")
+        // The top left corner of the text: the insertion point goes before the file's first brace, and the keyboard
+        // comes up, so the typing below does not tap again.
+        area.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.02)).tap()
+        XCTAssertTrue(app.keyboards.firstMatch.appears(within: Self.patience), "The tap raised no keyboard")
+        try type(Self.typed, into: area, named: "editor's text view", in: app)
+
+        app.buttons["Save"].tap()
+
+        let reason = app.staticTexts.matching(
+            NSPredicate(format: "label BEGINSWITH %@", "Problem with your file of own lines.")
+        ).firstMatch
+        XCTAssertTrue(reason.appears(within: Self.patience), "A refused save showed no reason:\n\(app.debugDescription)")
+        XCTAssertTrue(reason.label.contains("The file is not valid JSON."), "The reason is not the file's problem: \(reason.label)")
+        XCTAssertTrue(area.exists, "A refused save closed the editor")
+        XCTAssertTrue((area.value as? String)?.contains(Self.typed) == true, "A refused save lost the text typed")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "A refused save put up an alert")
+        // The reason stands between Save and the text, where VoiceOver and a braille display come to it.
+        assertOrder(["Interface Text", "Cancel", "Save", "Problem with your file…", Self.textLabel], in: try elementsInOrder(of: app))
+
+        app.buttons["Cancel"].tap()
+        let question = app.alerts["Discard your changes?"]
+        XCTAssertTrue(question.appears(within: Self.patience), "Cancel asked nothing after a refused save:\n\(app.debugDescription)")
+        question.buttons["Discard"].tap()
+        XCTAssertTrue(app.navigationBars["Interface Text"].waitForNonExistence(timeout: Self.patience), "Discard left the editor open")
+    }
+
+    /// Settings has Edit Interface Text… above Export Interface Text…; it
+    /// opens the editor on the person's own lines, and Cancel closes it back
+    /// to Settings with the button still there.
+    func testEditInterfaceTextOpensTheEditorOverSettings() throws {
+        let app = try launch(sendingTheBook: false)
+        let edit = editInterfaceTextButton(in: app)
+        let export = app.buttons["Export Interface Text…"]
+        XCTAssertTrue(export.exists, "Export Interface Text… is not beside it")
+        XCTAssertLessThan(edit.frame.minY, export.frame.minY, "Edit Interface Text… is not above Export Interface Text…")
+
+        tap(edit, until: app.navigationBars["Interface Text"], in: app, what: "the Edit Interface Text button")
+
+        // The file is filled with every line of the language before it opens, so the text view holds it.
+        XCTAssertTrue(textView(in: app).appears(within: Self.patience), "The editor has no text view")
+        XCTAssertTrue(app.buttons["Save"].exists, "The editor has no Save")
+
+        app.buttons["Cancel"].tap()
+
+        XCTAssertTrue(app.navigationBars["Interface Text"].waitForNonExistence(timeout: Self.patience), "Cancel left the editor open")
+        XCTAssertTrue(app.navigationBars["Settings"].exists, "Settings is not under the editor")
+        XCTAssertTrue(edit.exists, "The button is gone after the editor closed")
+    }
+}

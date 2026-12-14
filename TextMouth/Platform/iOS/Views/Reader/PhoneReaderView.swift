@@ -334,6 +334,8 @@ struct PhoneReaderView: View {
                     Task { @MainActor in await Self.perform(command, in: reader, model: model) }
                 }
             }
+            // Edit Text… and Edit Manifest…, each for a book the Mac offers its command for, open the editor over the reader (FR84).
+            items += PhoneBookEditCommand.menuItems(for: reader)
         }
         return items + speakInfoMenuItems()
     }

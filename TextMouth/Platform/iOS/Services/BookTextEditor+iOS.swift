@@ -1,15 +1,16 @@
-// Phase 0 stand-in: on the Mac, BookTextEditor is Edit Text in Default
-// Editor and Edit Text With…: a text book's content.md opens in the user's
-// own app, a session watches it, and what the user saves becomes the book's
-// text. iPhone has no other app to edit in, so here no book is ever being
-// edited: `canEditText` says no, the pause says nothing was being edited,
-// and the commands do nothing. Only the members that shared code names are
-// here, with the Mac's signatures and the same preference key.
+// On the Mac, BookTextEditor is Edit Text in Default Editor and Edit Text
+// With…: a text book's content.md opens in the user's own app, a session
+// watches it, and what the user saves becomes the book's text. No iPhone app
+// edits another app's file and hands it back, so on the iPhone the text opens
+// in TextMouth's own editor (FR84, `PhoneFileEditorHub`), and this type is
+// the shared code's way to it: the members that shared code names, with the
+// Mac's signatures and the same preference key, each done by
+// `PhoneBookTextEditing`, which takes an edit through the Mac's own sessions.
 
 import Foundation
 import TextMouthBase
 
-/// The iOS stand-in for the Mac's BookTextEditor: no book is edited here.
+/// The iPhone's BookTextEditor: Edit Text… in TextMouth's own editor.
 @MainActor
 final class BookTextEditor {
     /// The app's editor.
@@ -19,30 +20,33 @@ final class BookTextEditor {
     /// so ConfigService treats it as machine-local on both.
     nonisolated static let explainedPreference = StoredPreference.flag("editTextExplained", default: false)
 
-    /// Would open `book`'s text in another app, as the Mac does. Does
-    /// nothing on iPhone, where `canEditText(of:isTranscribed:)` keeps the
-    /// command from being offered.
-    func edit(_ book: Book, choosingApp: Bool, in library: LibraryViewModel, from window: PlatformWindow?) async {}
+    /// Opens `book`'s text in the editor, over every screen. A phone has one
+    /// editor and one window, so `choosingApp` and `window` choose nothing.
+    func edit(_ book: Book, choosingApp: Bool, in library: LibraryViewModel, from window: PlatformWindow?) async {
+        await PhoneFileEditorHub.shared.perform(.editText, on: book, in: library, from: .library)
+    }
 
-    /// Whether `book`'s text can be edited in another app: never on iPhone,
-    /// so no menu or row offers Edit Text there.
+    /// Whether `book`'s text can be edited, given whether it is
+    /// `isTranscribed`: the rule both apps share.
     static func canEditText(of book: Book, isTranscribed: Bool) -> Bool {
-        false
+        BookTextEditSessions.canEditText(of: book, isTranscribed: isTranscribed)
     }
 
-    /// Would pause the book's Edit Text session before its text is
-    /// rewritten. Returns false, the Mac's answer for a book that is not
-    /// being edited, which is every book here; the caller then has nothing
-    /// to resume.
+    /// Pauses the book's Edit Text session before its text is rewritten.
+    /// - Returns: Whether the book was being edited.
     func pauseEditing(of book: Book) async -> Bool {
-        false
+        await PhoneBookTextEditing.shared.pauseEditing(of: book)
     }
 
-    /// Would begin the book's Edit Text session again after a failed
-    /// change. Does nothing, since `pauseEditing(of:)` paused nothing.
-    func resumeEditing(of book: Book) async {}
+    /// Begins the book's Edit Text session again after a change that
+    /// `pauseEditing(of:)` paused has failed.
+    func resumeEditing(of book: Book) async {
+        await PhoneBookTextEditing.shared.resumeEditing(of: book)
+    }
 
-    /// Would end the book's Edit Text session because Replace Existing put a
-    /// new copy in its place. Does nothing, since no session exists.
-    func endBecauseBookWasReplaced(_ bookID: UUID, title: String) {}
+    /// Ends the book's Edit Text session because Replace Existing put a new
+    /// copy in its place, saying so.
+    func endBecauseBookWasReplaced(_ bookID: UUID, title: String) {
+        PhoneBookTextEditing.shared.endBecauseBookWasReplaced(bookID, title: title)
+    }
 }
