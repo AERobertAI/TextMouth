@@ -36,6 +36,7 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         try audit(app, screen: "Add to Library sheet", accepting: [
             .navigationTitle("Add to Library"), .barItem("Cancel"),
             .newRecordingRow, .newRecordingSummary, .addFeedRow, .addFeedSummary, .addFromURLRow, .addFromURLSummary,
+            .newFromTextRow, .newFromTextSummary,
         ])
     }
 

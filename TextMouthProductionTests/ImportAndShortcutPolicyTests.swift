@@ -32,6 +32,22 @@ final class ImportAndShortcutPolicyTests: XCTestCase {
         XCTAssertTrue(TextImportPolicy.noClipboardTextAnnouncement.contains("no text"))
     }
 
+    /// What the clipboard said becomes one of three contents: text, nothing,
+    /// or a refusal, when the system holds text and will not give it (iOS's
+    /// Don't Allow Paste), which is told from an empty clipboard.
+    func testTheClipboardsAnswerIsTextNothingOrARefusal() {
+        typealias Contents = TextImportPolicy.ClipboardContents
+        XCTAssertEqual(Contents(hasStrings: true, string: "A page."), .text("A page."))
+        XCTAssertEqual(Contents(hasStrings: false, string: nil), .empty)
+        XCTAssertEqual(Contents(hasStrings: true, string: ""), .empty, "text that is empty was given, not refused")
+        XCTAssertEqual(Contents(hasStrings: false, string: ""), .empty)
+        XCTAssertEqual(Contents(hasStrings: true, string: nil), .refused)
+        XCTAssertNil(Contents.refused.text)
+        XCTAssertEqual(Contents.empty.noTextAnnouncement, TextImportPolicy.noClipboardTextAnnouncement)
+        XCTAssertEqual(Contents.refused.noTextAnnouncement, TextImportPolicy.clipboardRefusedAnnouncement)
+        XCTAssertNotEqual(TextImportPolicy.clipboardRefusedAnnouncement, TextImportPolicy.noClipboardTextAnnouncement)
+    }
+
     /// Reload from Editor reads what an editor saved in the encoding the
     /// editor chose, not only UTF-8: a byte-order mark, and the legacy
     /// encodings the bytes of a paragraph give away (Cyrillic, Mac Roman,

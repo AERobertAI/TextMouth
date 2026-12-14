@@ -786721,6 +786721,162 @@
         }
       }
     },
+    "textImportPolicy.clipboardRefused" : {
+      "comment" : "The announcement when iOS would not let Paste from Clipboard read the text on the clipboard, because the person chose Don't Allow Paste or set Paste from Other Apps to Deny. Names what to do. Settings is the iPhone's Settings app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لم يُسمح لـ TextMouth بقراءة الحافظة، لذا لم يتغير النص. اختر السماح بالصق عندما يسألك iOS، أو اضبط اللصق من التطبيقات الأخرى على السماح لـ TextMouth في تطبيق الإعدادات."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth-কে ক্লিপবোর্ড পড়ার অনুমতি দেওয়া হয়নি, তাই টেক্সট অপরিবর্তিত আছে। iOS জিজ্ঞাসা করলে পেস্ট করার অনুমতি দিন বেছে নিন, অথবা সেটিংস অ্যাপে TextMouth-এর জন্য অন্য অ্যাপ থেকে পেস্ট করুন-কে অনুমতি দিন-এ সেট করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth durfte die Zwischenablage nicht lesen, daher bleibt der Text unverändert. Wähle „Einsetzen erlauben“, wenn iOS fragt, oder stelle „Von anderen Apps einsetzen“ für TextMouth in der App „Einstellungen“ auf „Erlauben“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "TextMouth was not allowed to read the clipboard, so the text is unchanged. Choose Allow Paste when iOS asks, or set Paste from Other Apps to Allow for TextMouth in the Settings app."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth no tuvo permiso para leer el portapapeles, así que el texto no cambió. Elige Permitir pegado cuando iOS pregunte, o pon Pegar desde otras apps en Permitir para TextMouth en la app Ajustes."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "به TextMouth اجازه خواندن کلیپ‌بورد داده نشد، بنابراین متن بدون تغییر است. وقتی iOS می‌پرسد «اجازه چسباندن» را انتخاب کنید، یا «چسباندن از برنامه‌های دیگر» را برای TextMouth در برنامه تنظیمات روی «مجاز» بگذارید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth n’a pas été autorisé à lire le presse-papiers, donc le texte est inchangé. Choisissez Autoriser le collage quand iOS le demande, ou réglez Coller depuis d’autres apps sur Autoriser pour TextMouth dans l’app Réglages."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ל-TextMouth לא ניתנה הרשאה לקרוא את הלוח, ולכן הטקסט לא השתנה. בחרו אפשר הדבקה כש-iOS שואל, או הגדירו את הדבקה מאפליקציות אחרות לאפשר עבור TextMouth באפליקציית ההגדרות."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth को क्लिपबोर्ड पढ़ने की अनुमति नहीं मिली, इसलिए टेक्स्ट नहीं बदला है। iOS पूछे तो पेस्ट की अनुमति दें चुनें, या सेटिंग ऐप में TextMouth के लिए दूसरे ऐप्स से पेस्ट करें को अनुमति दें पर सेट करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth tidak diizinkan membaca papan klip, jadi teks tidak berubah. Pilih Izinkan Tempel saat iOS bertanya, atau setel Tempel dari App Lain ke Izinkan untuk TextMouth di app Pengaturan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A TextMouth non è stato permesso di leggere gli appunti, quindi il testo non è cambiato. Scegli Consenti incolla quando iOS lo chiede, oppure imposta Incolla da altre app su Consenti per TextMouth nell’app Impostazioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouthにクリップボードの読み取りが許可されなかったため、テキストは変更されていません。iOSから確認されたら「ペーストを許可」を選ぶか、「設定」Appで TextMouth の「他のAppからペースト」を「許可」にしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth가 클립보드를 읽도록 허용되지 않아 텍스트는 그대로입니다. iOS에서 물으면 ‘붙여넣기 허용’을 선택하거나, 설정 앱에서 TextMouth의 ‘다른 App에서 붙여넣기’를 ‘허용’으로 설정하세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth mocht het klembord niet lezen, dus de tekst is ongewijzigd. Kies Sta plakken toe wanneer iOS erom vraagt, of zet Plakken vanuit andere apps voor TextMouth op Sta toe in de app Instellingen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth nie miał pozwolenia na odczyt schowka, więc tekst pozostaje bez zmian. Wybierz Zezwól na wklejanie, gdy iOS zapyta, albo ustaw Wklejanie z innych aplikacji na Zezwalaj dla TextMouth w aplikacji Ustawienia."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O TextMouth não teve permissão para ler a área de transferência, então o texto não mudou. Escolha Permitir Colar quando o iOS perguntar, ou defina Colar de Outros Apps como Permitir para o TextMouth no app Ajustes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не разрешили читать буфер обмена, поэтому текст не изменился. Выберите «Разрешить вставку», когда iOS спросит, или для TextMouth установите «Вставка из других приложений» в значение «Разрешить» в приложении «Настройки»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth fick inte läsa Urklipp, så texten är oförändrad. Välj Tillåt klistra in när iOS frågar, eller ställ in Klistra in från andra appar på Tillåt för TextMouth i appen Inställningar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth ไม่ได้รับอนุญาตให้อ่านคลิปบอร์ด ข้อความจึงไม่เปลี่ยนแปลง เลือกอนุญาตให้วางเมื่อ iOS ถาม หรือตั้งค่าวางจากแอปอื่นเป็นอนุญาตสำหรับ TextMouth ในแอปการตั้งค่า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth panoyu okuma izni alamadı, bu yüzden metin değişmedi. iOS sorduğunda Yapıştırmaya İzin Ver seçeneğini seçin veya Ayarlar uygulamasında TextMouth için Diğer Uygulamalardan Yapıştır ayarını İzin Ver olarak belirleyin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth не отримав дозволу читати буфер обміну, тому текст не змінено. Виберіть «Дозволити вставлення», коли iOS запитає, або встановіть для TextMouth «Вставлення з інших програм» на «Дозволити» в програмі «Налаштування»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth کو کلپ بورڈ پڑھنے کی اجازت نہیں ملی، اس لیے متن تبدیل نہیں ہوا۔ جب iOS پوچھے تو چسپاں کرنے کی اجازت دیں منتخب کریں، یا ترتیبات ایپ میں TextMouth کے لیے دوسری ایپس سے چسپاں کریں کو اجازت دیں پر سیٹ کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth không được phép đọc bảng nhớ tạm, nên văn bản không thay đổi. Chọn Cho phép dán khi iOS hỏi, hoặc đặt Dán từ ứng dụng khác thành Cho phép cho TextMouth trong ứng dụng Cài đặt."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 未获准读取剪贴板，因此文本未更改。iOS 询问时请选择“允许粘贴”，或在“设置”App 中将 TextMouth 的“从其他 App 粘贴”设为“允许”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "TextMouth 未獲准讀取剪貼簿，因此文字未更改。iOS 詢問時請選擇「允許貼上」，或在「設定」App 中將 TextMouth 的「從其他 App 貼上」設為「允許」。"
+          }
+        }
+      }
+    },
     "textImportPolicy.editorNotOpenedAnnouncement" : {
       "comment" : "First sentence of the announcement when Open in Editor wrote the file but no app opened it, as when nothing on this Mac opens plain text files.",
       "extractionState" : "manual",
