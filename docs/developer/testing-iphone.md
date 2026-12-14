@@ -186,9 +186,9 @@ The wait has not been seen to find the app on a runner: in the first train that 
 The wait never takes the time the late runs need (their classes' recorded times times 1.25, and 4 minutes for each run's start-up), so a job whose interface tests fill its step waits less.
 Each run has its own limit (`DEFAULT_LIMIT_MINUTES`, 35) within what the step leaves it, so a unit run slowed by the first minutes takes nothing from the late run's.
 A run with interface tests splits the iPhone's work as finely as a phone-only run (`plan_shards.asks_interface_tests`), and a full suite's Mac tests then take one shard.
-By the classes' measured times (`ios-class-times.json`, from trains 1213-0129 to 1213-0535; B70) a full suite's interface tests need 4,090 seconds, so the plan takes 7 jobs (at most `MAX_SHARDS_INTERFACE`, 8).
-Each job's interface run then needs 17 minutes, and the 55-minute step holds the whole wait with 10 minutes or more to spare.
-The jobs past the 5 macOS jobs a free account runs at once queue for a free slot and end last; that is accepted, since the step's limit cannot rise without a push of main (the workflow guard) and a job cut off at its limit costs a whole train.
+By the classes' measured times (`ios-class-times.json`, from trains 1213-0129 to 1213-0535, and for the seven classes added since, trains 1212-2111 to 1213-1651; B70) a full suite's interface tests need about 5,100 seconds, so the plan takes 9 jobs, the most (`MAX_SHARDS_INTERFACE`).
+Each job's interface run then needs 14 to 17 minutes, and the 55-minute step holds the whole wait with 11 minutes or more to spare; with 8 jobs, two kept 9.8.
+The jobs past the 5 macOS jobs a free account runs at once queue for a free slot and end last (TL70); that is accepted, since the step's limit cannot rise without a push of main (the workflow guard) and a job cut off at its limit costs a whole train.
 `ScreenOrderUITests`, recorded at 194 seconds, takes 466 to 727.
 The second run's start-up costs 2 to 2.7 minutes.
 `ios-ui.log` says when the boot began and ended (`SIMULATOR_BOOT`), how long the late run waited (`SETTLE`), and the runner's one-minute load each minute after the boot (`RUNNER_LOAD`).
