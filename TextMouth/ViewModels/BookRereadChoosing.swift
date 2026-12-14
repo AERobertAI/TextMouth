@@ -152,6 +152,17 @@ final class RereadChoiceFlow<Option: Equatable & Sendable>: ObservableObject {
     /// that pretends files are in the cloud.
     let access: MaintenanceFileAccess
 
+    /// How long a confirmed re-read waits before it begins, for the alert
+    /// that asked to close and VoiceOver to settle on the sheet beneath
+    /// (`VoiceOverAnnouncer.afterSheetDelay`). Only the iPhone waits: there a
+    /// short book is read again before the alert has gone, and VoiceOver's
+    /// landing on the row would cut off the words that say so. A test may
+    /// set it to none.
+    static var settleAfterConfirmation: Duration {
+        get { RereadSettle.afterConfirmation }
+        set { RereadSettle.afterConfirmation = newValue }
+    }
+
     /// The flow of the book `bookID`, in `library`, whose files are reached
     /// through `access`: nothing asked, under way, or refused yet.
     init(bookID: UUID, library: LibraryViewModel, access: MaintenanceFileAccess) {
@@ -194,6 +205,12 @@ final class RereadChoiceFlow<Option: Equatable & Sendable>: ObservableObject {
         pending = nil
         setFailureMessage(nil)
         isWorking = true
+        // On the iPhone, the alert that asked is still closing: the re-read
+        // waits for VoiceOver to land back on the row, so what it says when
+        // it ends, or its refusal, is never cut off by that landing.
+        if Self.settleAfterConfirmation > .zero {
+            try? await Task.sleep(for: Self.settleAfterConfirmation)
+        }
         let outcome = await library.readTextAgain(bookID: bookID, choosing: choice, access: access)
         setFailureMessage(OperationFailureNotice.message(after: outcome))
         await reload()
@@ -214,6 +231,25 @@ final class RereadChoiceFlow<Option: Equatable & Sendable>: ObservableObject {
     func cancel() {
         pending = nil
     }
+}
+
+// MARK: - The Wait After a Confirmation
+
+/// The wait of every re-read row's flow after its confirmation
+/// (`RereadChoiceFlow.settleAfterConfirmation`), kept outside the generic
+/// flow, which can hold no stored static of its own.
+@MainActor
+enum RereadSettle {
+    /// How long a confirmed re-read waits before it begins: on the iPhone
+    /// the time an announcement waits for a closed sheet or alert
+    /// (`VoiceOverAnnouncer.afterSheetDelay`), and nothing on the Mac.
+    static var afterConfirmation: Duration = {
+        #if os(iOS)
+        return .seconds(VoiceOverAnnouncer.afterSheetDelay)
+        #else
+        return .zero
+        #endif
+    }()
 }
 
 // MARK: - Which Pop-up's Refusal the Sheet Shows

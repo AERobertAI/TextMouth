@@ -1117,16 +1117,39 @@ package enum BrailleTableCatalog {
     /// (Grade 2)". One of this Mac's tables also names its language, as its
     /// code's name may not (decision 8): "French braille, contracted (Grade
     /// 2), in French". For a stored value no offered table has, such as a
-    /// Mac table a macOS update removed, the value itself. Book Info and
-    /// Speak Info use it.
+    /// Mac table a macOS update removed, the value itself; on the iPhone, a
+    /// Mac's own table is said to be one (`description(ofUnreadStored:hasMacTables:)`).
+    /// Book Info and Speak Info use it.
     package static func description(ofTableID stored: String) -> String {
         // A value the lists spell otherwise is worded as the list's table is, with its language on the Mac (`listedID`).
         let id = listedID(forStored: stored)
-        guard let table = table(withID: id) else { return stored }
+        guard let table = table(withID: id) else { return description(ofUnreadStored: stored, hasMacTables: hasMacTables) }
         let language = table.source == .mac
             ? code(of: table).map { languageName($0.language, indexName: table.indexName, displayName: table.displayName) }
             : nil
         return description(of: table, language: language)
+    }
+
+    /// Whether this platform has a Mac's own braille tables, VoiceOver's, to read with: the Mac has, and the iPhone has
+    /// none (FR40), so a book a Mac read with one is said to be read with a Mac's table (`description(ofUnreadStored:hasMacTables:)`).
+    package static let hasMacTables: Bool = {
+        #if os(macOS)
+        return true
+        #else
+        return false
+        #endif
+    }()
+
+    /// The words for `stored`, a stored value that names no table this device reads with (FR33). Where a Mac's own tables
+    /// do not exist (`hasMacTables` false, the iPhone), a Mac's value is named by its file and said to be a Mac's, as the
+    /// iPhone's refusal of such a book names it (`PhoneImportWording.macBrailleTableRefusal`): "“fr-xyz.ctb”, one of a
+    /// Mac's own braille tables". Any other value, and every value on a Mac, where it is a table a macOS update removed, is
+    /// said as it is stored.
+    package static func description(ofUnreadStored stored: String, hasMacTables: Bool) -> String {
+        let (source, fileName) = BrailleTableSource.parse(stored)
+        guard source == .mac, !hasMacTables else { return stored }
+        // Translators: The value of the iPhone's Braille Code row, in Book Information, for a braille book that a Mac read with a braille table only a Mac has. %@ is the table's file name, as in "fr-bfu-g2.ctb".
+        return InterfaceText.line("brailleCode.macOwnTable", "“\(fileName)”, one of a Mac's own braille tables")
     }
 
     /// `table` in words the listener hears, as `description(ofTableID:)`

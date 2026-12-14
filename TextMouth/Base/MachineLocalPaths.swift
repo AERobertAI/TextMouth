@@ -50,6 +50,17 @@ package enum MachineLocalPaths {
         root.appendingPathComponent("Edit Text Snapshots", isDirectory: true)
     }
 
+    /// A book's text and its index as they were, kept from just before a
+    /// re-read from Book Information replaces them until the book's record
+    /// holds the new reading (`RereadJournal`, FR33's review): this device's
+    /// own, never in the data directory. A launch that finds one puts the
+    /// book back as it was, so a re-read the system stopped half-way leaves
+    /// no new text beside an old record. Apart from `placeSnapshots`, whose
+    /// launch recovery removes any folder there it cannot read.
+    package static var rereadJournals: URL {
+        root.appendingPathComponent("Reread Journals", isDirectory: true)
+    }
+
     /// Archives being extracted for import, while the data directory is on
     /// the startup volume.
     package static var archiveExtraction: URL {

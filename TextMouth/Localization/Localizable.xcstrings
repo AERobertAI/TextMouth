@@ -118549,6 +118549,318 @@
         }
       }
     },
+    "brailleCode.macOwnTable" : {
+      "comment" : "The value of the iPhone's Braille Code row, in Book Information, for a braille book that a Mac read with a braille table only a Mac has. %@ is the table's file name, as in \"fr-bfu-g2.ctb\".",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”، أحد جداول برايل الخاصة بـ Mac"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, একটি Mac-এর নিজস্ব ব্রেইল টেবিল"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@“, eine der eigenen Brailletabellen eines Mac"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "“%@”, one of a Mac's own braille tables"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, una de las tablas de braille propias de una Mac"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@»، یکی از جدول‌های بریل خود Mac"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "« %@ », l’une des tables braille propres à un Mac"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, אחת מטבלאות הברייל של Mac"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, Mac की अपनी ब्रेल टेबलों में से एक"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, salah satu tabel braille bawaan Mac"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, una delle tabelle braille di un Mac"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mac 専用の点字表「%@」"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mac 전용 점자표인 “%@”"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, een van de eigen brailletabellen van een Mac"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„%@” — jedna z własnych tabel Braille’a komputera Mac"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, uma das tabelas braille do próprio Mac"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@», одна из встроенных таблиц Брайля на Mac"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "”%@”, en av punktskriftstabellerna som bara finns på en Mac"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@” ซึ่งเป็นตารางอักษรเบรลล์ของ Mac"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, bir Mac'in kendi braille tablolarından biri"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«%@» — одна з власних брайлівських таблиць Mac"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”، Mac کے اپنے بریل جدولوں میں سے ایک"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”, một trong các bảng braille riêng của máy Mac"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“%@”（Mac 自带的盲文表之一）"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「%@」，Mac 內建的點字表之一"
+          }
+        }
+      }
+    },
+    "brailleCode.macOwnTableNote" : {
+      "comment" : "Text under the Braille Code row of the iPhone's Book Information, for a braille book that a Mac read with a braille table only a Mac has. Plain and short, so VoiceOver and a braille display read it as it is.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "قرأ Mac هذا الكتاب بأحد جداول برايل الخاصة به، وهو غير متوفر في TextMouth على iPhone. لقراءته مرة أخرى هنا، اختر رمز برايل آخر."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "একটি Mac এই বইটি তার নিজস্ব একটি ব্রেইল টেবিল দিয়ে পড়েছে, যা iPhone-এ TextMouth-এ নেই। এখানে আবার পড়তে অন্য একটি ব্রেইল কোড বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ein Mac hat dieses Buch mit einer seiner eigenen Brailletabellen gelesen, die TextMouth auf dem iPhone nicht hat. Um es hier erneut zu lesen, wähle einen anderen Braille-Code."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A Mac read this book with one of its own braille tables, which TextMouth on iPhone doesn't have. To read it again here, choose another braille code."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Una Mac leyó este libro con una de sus propias tablas de braille, que TextMouth en el iPhone no tiene. Para volver a leerlo aquí, elige otro código braille."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یک Mac این کتاب را با یکی از جدول‌های بریل خودش خوانده است که TextMouth در iPhone ندارد. برای خواندن دوباره‌ی آن در اینجا، کد بریل دیگری انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un Mac a lu ce livre avec l’une de ses propres tables braille, que TextMouth sur iPhone n’a pas. Pour le relire ici, choisissez un autre code braille."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mac קרא את הספר הזה באחת מטבלאות הברייל שלו, שאין ב-TextMouth ב-iPhone. כדי לקרוא אותו שוב כאן, בחר קוד ברייל אחר."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इस पुस्तक को Mac ने अपनी एक ब्रेल टेबल के साथ पढ़ा था, जो iPhone पर TextMouth में नहीं है। इसे यहाँ फिर से पढ़ने के लिए कोई दूसरा ब्रेल कोड चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mac membaca buku ini dengan salah satu tabel braille bawaannya, yang tidak dimiliki TextMouth di iPhone. Untuk membacanya ulang di sini, pilih kode braille lain."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un Mac ha letto questo libro con una delle sue tabelle braille, che TextMouth su iPhone non ha. Per rileggerlo qui, scegli un altro codice braille."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このブックは Mac 専用の点字表で読み込まれましたが、iPhone 版の TextMouth にはその点字表がありません。ここで読み込み直すには、別の点字コードを選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 책은 Mac이 Mac 전용 점자표로 읽었으며, iPhone용 TextMouth에는 그 점자표가 없습니다. 여기에서 다시 읽으려면 다른 점자 코드를 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een Mac heeft dit boek gelezen met een van zijn eigen brailletabellen, die TextMouth op de iPhone niet heeft. Kies een andere braillecode om het hier opnieuw te lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Komputer Mac odczytał tę książkę za pomocą jednej ze swoich własnych tabel Braille’a, której TextMouth na urządzeniu iPhone nie ma. Aby odczytać ją tutaj ponownie, wybierz inną tabelę Braille’a."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um Mac leu este livro com uma das suas próprias tabelas braille, que o TextMouth no iPhone não tem. Para lê-lo novamente aqui, escolha outro código braille."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Эта книга прочитана на Mac с одной из его встроенных таблиц Брайля, которой нет в TextMouth на iPhone. Чтобы заново прочитать её здесь, выберите другой код Брайля."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En Mac läste den här boken med en av sina egna punktskriftstabeller, som TextMouth på iPhone inte har. Välj en annan punktskriftskod för att läsa den igen här."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mac อ่านหนังสือเล่มนี้ด้วยตารางอักษรเบรลล์ของ Mac เอง ซึ่ง TextMouth บน iPhone ไม่มี หากต้องการอ่านอีกครั้งที่นี่ ให้เลือกรหัสอักษรเบรลล์อื่น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bir Mac bu kitabı kendi braille tablolarından biriyle okudu; iPhone'daki TextMouth'ta bu tablo yok. Kitabı burada yeniden okumak için başka bir braille kodu seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Цю книгу прочитано на Mac з однією з його власних брайлівських таблиць, якої немає в TextMouth на iPhone. Щоб знову прочитати її тут, виберіть інший код Брайля."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ایک Mac نے یہ کتاب اپنے بریل جدولوں میں سے ایک کے ساتھ پڑھی تھی، جو iPhone پر TextMouth میں موجود نہیں۔ اسے یہاں دوبارہ پڑھنے کے لیے دوسرا بریل کوڈ منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Máy Mac đã đọc sách này bằng một trong các bảng braille riêng của nó, mà TextMouth trên iPhone không có. Để đọc lại sách ở đây, hãy chọn mã braille khác."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "这本图书是由 Mac 用其自带的盲文表之一读取的，而 iPhone 版 TextMouth 没有这张表。要在这里重新读取，请选取另一种盲文码。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這本書籍是由 Mac 以其內建的點字表之一讀取的，iPhone 版 TextMouth 沒有這個點字表。若要在這裡重新讀取，請選擇另一種點字碼。"
+          }
+        }
+      }
+    },
     "brailleCode.popUpHint" : {
       "comment" : "Text of Speak Info, Book Information's braille code and text encoding rows, and the re-read alerts. The pop-up's hint, which VoiceOver says after its label and value.",
       "extractionState" : "manual",

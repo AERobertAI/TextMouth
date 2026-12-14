@@ -38,6 +38,24 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   `OwnAudioMemoryWatchTests` script the floor.
   `FFmpegInAppTests` is the iPhone's own (see [FFmpeg in the iPhone app](testing-formats.md#ffmpeg-in-the-iphone-app)).
 
+## Book Information's re-read rows
+<!-- id: book-info-reread-tests-iphone; keys: BookInfoRereadModelTests, PhoneBookRereadTests, BrailleSampleInAnotherCode, Text Encoding, Braille Code, FR33, FR89; src: TextMouthProductionTests/BookInfoRereadModelTests.swift, TextMouthiOSTests/PhoneBookRereadTests.swift, TextMouthProductionTests/BrailleSampleInAnotherCode.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, project.yml -->
+
+- `BookInfoRereadModelTests` (21 tests, shared, in the `braille` and `phone` areas) drives the model both sheets share:
+  - which books have which rows;
+  - each row's choice asked about, cancelled, refused, and read again, with the reading position and a bookmark kept at their words;
+  - the iPhone's lists of choices;
+  - a Mac's own table where there is none (`hasMacTables: false`, so the Mac's host tests it too);
+  - a choice from another device (`syncApplySharedValue`);
+  - the hold while a book is read again;
+  - the wait after a row's list closes, which is the app's own (`PhoneBookRereadChoices.waitAfterListCloses`);
+  - and a re-read stopped half-way (`RereadJournal.stopForTesting`, which stands for iOS ending the app): stopped before its record, the next launch's `settleStoppedRereads` puts the text and its index back, bytes and dates, with the places where they stood; stopped after it, the new reading stays.
+  It makes its own packages and sets `RereadSettle.afterConfirmation` to nothing.
+- `BrailleSampleInAnotherCode.swift` holds `copyOfBrailleSample(_:writtenIn:)`, moved out of `BrailleFileCodeImportTests` so both bundles write a sample in another code one way.
+- `PhoneBookRereadTests` (3 tests, the iPhone's own): the row lists only the pack's tables; a Mac's value the pack has selects the pack's row; a Mac's own table is named, refused by the reader, and replaced by a chosen table.
+- `BookInfoRereadUITests` has two tests of the rows, each about two minutes (in `ScreenOrderUITests` they pushed its job past the runner's time limit): a text file sent to the app is read again as Windows-1252 through the row, its list, and the alert, and a BRF's two rows and lists are read.
+  Neither runs the accessibility audit.
+
 ## The eBraille classes the iPhone shares
 <!-- id: ebraille-classes-iphone-shares; keys: FU40, eBraille, .ebrl, Mac-only braille table, PhoneImportRefusal, braille unit tests; src: project.yml, TextMouthProductionTests/EBrailleImportTests.swift, TextMouthProductionTests/EBraillePackageTests.swift, TextMouthProductionTests/EBrailleReaderTests.swift, TextMouthProductionTests/EBrailleTableChoiceTests.swift, TextMouthProductionTests/EBrailleFixtures.swift, TextMouthProductionTests/DAISYPackageFixtures.swift, TextMouthProductionTests/PublicationFolderFixtures.swift, TextMouthiOSTests/EBrailleMacTableRefusalTests.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift -->
 

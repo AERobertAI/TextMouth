@@ -63,7 +63,7 @@ Tests that act as a person does find what tests of the parts miss.
   The Mac's schemes do not run them.
   GitHub runs them, each in an `xcodebuild` run of its own (see [Tests on GitHub Actions](testing-github.md)), so this Mac needs no simulator to run them.
 - `TextMouthiOSTests` is a unit-test bundle hosted in the iPhone app.
-  It has about 125 tests of its own (`PhoneControlTextSizeTests` checks the editor's controls at every text size), and also compiles the Mac test files listed under its `sources` in `project.yml` (read by `Scripts/agents/project_sources.py`).
+  It has about 130 tests of its own (`PhoneControlTextSizeTests` checks the editor's controls at every text size), and also compiles the Mac test files listed under its `sources` in `project.yml` (read by `Scripts/agents/project_sources.py`).
   Neither the Mac's nor the iPhone's tests play, speak, or record anything (`test_run_ios_ui_tests.py` fails if a file the target compiles names an audio framework, a player, or a recorder), so they need no sound variable.
   Writing speech or decoding audio into memory plays nothing, so a file an allowance names (`ALLOWANCES`: the speech writers, `SPEECH_WRITE_FILES`, and the pitch tests' reader) may use the audio names it lists; a player, engine, session, recorder, `prepareGraph`, or `SpeechService` fails every file.
   The check reads names (`SOUND_PATTERN` in `Scripts/agents/ios_ui_tests.py`): it counts `speak (utterance)` and a trailing closure's `engine.play { }` as calls, but not a bare name before a brace (`if timer.plays {`) or a call whose name starts with another word (`startSpeaking(`).
@@ -82,11 +82,11 @@ Tests that act as a person does find what tests of the parts miss.
   - `PhoneValueRowTests` (3 tests) measures `PhoneValueRow` at the 12 Dynamic Type sizes: stacked at the 5 accessibility sizes, side by side at the 7 others (see PhoneTextStyle in [The two apps and the platform folders](../architecture/platforms-phone-interface.md)).
     A third test checks that SwiftUI still has 5 and 7.
 - `TextMouthiOSUITests` is an XCUITest bundle that drives the app from outside, in the simulator.
-  It has 42 tests; 17 press Play or type (the 6 of `PlaybackUITests`, 7 of the 8 of `SearchUITests`, 3 of the 4 of `LibrarySearchUITests`, and the Search test of `LargeTextUITests`) and so run only on GitHub's runner (see In the simulator, sound tests run on GitHub only, below).
+  It has 79 tests; 17 press Play or type (the 6 of `PlaybackUITests`, 7 of the 8 of `SearchUITests`, 3 of the 4 of `LibrarySearchUITests`, and the Search test of `LargeTextUITests`) and so run only on GitHub's runner (see In the simulator, sound tests run on GitHub only, below).
   - Each test launches the app with a library of its own and, usually, a public-domain book sent to it: Alice's Adventures in Wonderland, Project Gutenberg #11, from `TestData/alice.epub` (see PhoneLaunchRequest in [The two apps and the platform folders](../architecture/platforms.md)).
   - `ReaderUITests` (7 tests): the reader's order, its first values, Book content as one element and the main area, Show text as's three ways (see [Tests of the formatted Book content](testing-formatted-text.md)), Book Actions' menu, 44-point controls, and its audit.
   - `LibraryUITests` (4 tests): the Library's words and order, empty and with a book, and the audit of each.
-  - `ScreenOrderUITests` (11 tests): the order of the Add to Library sheet, Settings, Bookmarks, Headings, Go To, Sleep Timer, the Voice sheet, Book Information, and the navigation unit's choice, with the audit of each.
+  - `ScreenOrderUITests` (10 tests): the order of the Add to Library sheet, Settings, Bookmarks, Headings, Go To, Sleep Timer, the Voice sheet, Book Information, and the navigation unit's choice, with each one's audit; `BookInfoRereadUITests` (2 tests) holds the rows that read a book again.
   - `LargeTextUITests` (4 tests): see [LargeTextUITests](testing-iphone-audit.md#largetextuitests).
   - `SearchUITests` (8 tests, 0.4.4; typed; see [SearchUITests](testing-iphone-audit.md#searchuitests)), and `LibrarySearchUITests` (4 tests, 3 typed): Search Library's button, its screen's order, a result opening its book and Back returning, Match Case, and the audit.
   - `PlaybackUITests` (6 tests): see [PlaybackUITests](testing-iphone-audit.md#playbackuitests).

@@ -69,24 +69,9 @@ final class BrailleFileCodeSampleTests: XCTestCase {
     /// samples in another code with it too, through
     /// `copyOfBrailleSample(_:writtenIn:)` (`BrailleFileCodeImportTests`),
     /// so a sample is written in a code in one way only.
+    /// The writing itself is `BrailleSampleBytes.bytes(_:writtenIn:)`, in a
+    /// file the iPhone's unit bundle shares.
     static func bytes(_ bytes: [UInt8], writtenIn code: BrailleFileCode) -> [UInt8] {
-        var written: [UInt8] = []
-        // A pattern takes three bytes, the most a cell can take.
-        written.reserveCapacity(bytes.count * 3)
-        for byte in bytes {
-            guard let dots = SevenBitBrailleTable.northAmerican.dots(forByte: byte) else {
-                written.append(byte)
-                continue
-            }
-            switch code.kind {
-            case .sevenBit(let table):
-                written.append(table.byte(forDots: dots))
-            case .unicodePatterns:
-                // U+2800 plus the dots, in UTF-8 as Swift itself writes it.
-                let pattern = Unicode.Scalar(0x2800 + UInt32(dots)).map { String(Character($0)) } ?? ""
-                written += Array(pattern.utf8)
-            }
-        }
-        return written
+        BrailleSampleBytes.bytes(bytes, writtenIn: code)
     }
 }
