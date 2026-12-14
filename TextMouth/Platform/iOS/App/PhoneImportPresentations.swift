@@ -34,11 +34,15 @@ struct PhoneImportPresentations: ViewModifier {
             }) { request in
                 PhoneAddToLibrarySheet(folderPath: request.folderPath, copier: copier)
             }
-            .sheet(item: questionBinding) { question in
+            // An offer to transcribe accepted in the question's sheet opens the Transcribe Audio sheet once this one
+            // has gone, and no other question waits (DR27).
+            .sheet(item: questionBinding, onDismiss: {
+                PhoneTranscriptionHub.shared.showAcceptedOffer(in: model.library, questionWaiting: copier.question != nil)
+            }, content: { question in
                 PhoneImportQuestionSheet(question: question) { answer in
                     await copier.answer(question, with: answer)
                 }
-            }
+            })
             // A protected or large archive's question, which its import
             // waits on (FR65, FR66), in the panel the Mac shows.
             .importPasswordSheet(for: model.library)

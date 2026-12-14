@@ -97537,6 +97537,162 @@
         }
       }
     },
+    "bookSearch.noTranscriptPhone" : {
+      "comment" : "Said on the iPhone instead of opening Search in Book for an audiobook that has no transcript yet. %@ is the book's title. Transcribe Audio is the name of a command in Book Actions, a button of the iPhone's reader: keep both names the same as the command's and the button's.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا توجد نسخة نصية للبحث في %@. فرّغ الصوت أولًا باستخدام “تفريغ الصوت” في “إجراءات الكتاب”."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@-এ অনুসন্ধান করার মতো কোনো ট্রান্সক্রিপ্ট নেই। আগে “বইয়ের কাজ”-এর “অডিও ট্রান্সক্রাইব করুন” দিয়ে এটি ট্রান্সক্রাইব করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ hat kein Transkript zum Durchsuchen. Transkribiere es zuerst mit „Audio transkribieren“ in „Buchaktionen“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ has no transcript to search. Transcribe it first, with Transcribe Audio in Book Actions."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ no tiene transcripción en la que buscar. Transcríbelo primero con Transcribir audio en Acciones del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ رونوشتی برای جست‌وجو ندارد. ابتدا آن را با «رونویسی صدا» در «کارهای کتاب» رونویسی کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ n’a aucune transcription à rechercher. Transcrivez-le d’abord avec Transcrire l’audio dans Actions du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אין ל-%@ תמליל לחיפוש. קודם יש לתמלל אותו באמצעות “תמלל שמע” ב“פעולות ספר”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ में खोजने के लिए कोई ट्रांसक्रिप्ट नहीं है। पहले “पुस्तक के कार्य” में “ऑडियो ट्रांसक्राइब करें” से उसे ट्रांसक्राइब करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ tidak memiliki transkrip untuk dicari. Transkripsikan dahulu dengan Transkripsikan Audio di Tindakan Buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ non ha una trascrizione in cui cercare. Trascrivilo prima con Trascrivi audio in Azioni libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@には検索できる文字起こしがありません。先に「ブックの操作」の「オーディオを文字起こし」で文字起こしをしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@에는 검색할 대본이 없습니다. 먼저 책 동작의 오디오 대본 만들기로 대본을 만드십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ heeft geen transcriptie om in te zoeken. Transcribeer het eerst met Transcribeer audio in Boekacties."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "W książce %@ nie ma transkrypcji do przeszukania. Najpierw utwórz ją poleceniem Transkrybuj dźwięk z menu Działania książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ não tem transcrição para buscar. Primeiro transcreva o áudio com Transcrever áudio em Ações do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@: нет расшифровки для поиска. Сначала расшифруйте книгу командой «Расшифровать аудио» в меню «Действия с книгой»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ har ingen transkription att söka i. Transkribera den först med Transkribera ljud i Bokåtgärder."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ไม่มีข้อความถอดเสียงให้ค้นหา ให้ถอดเสียงก่อนโดยใช้คำสั่ง ถอดเสียงจากไฟล์เสียง ใน การทำงานกับหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ için aranacak transkript yok. Önce Kitap İşlemleri’ndeki Sesi Yazıya Dök ile transkript oluşturun."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@: немає транскрипції для пошуку. Спершу створіть її командою «Транскрибувати аудіо» в меню «Дії з книгою»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ میں تلاش کے لیے کوئی ٹرانسکرپٹ نہیں ہے۔ پہلے اسے “کتاب کے اقدامات” میں “آڈیو ٹرانسکرائب کریں” سے ٹرانسکرائب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ không có bản chép lời để tìm kiếm. Hãy chép lời trước, bằng Chép lời âm thanh trong Tác vụ sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 没有可搜索的文字稿。请先使用“图书操作”中的“转录音频”进行转录。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 沒有可搜尋的逐字稿。請先用「書籍動作」中的「轉錄音訊」轉錄。"
+          }
+        }
+      }
+    },
     "bookSearch.noTranscriptTextNow" : {
       "comment" : "Said instead of opening Search in Book when a book's transcript text cannot be searched and no reason is known. %@ is the book's title.",
       "extractionState" : "manual",
@@ -314145,6 +314301,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "bookInfo.json 檔案讀回的內容與寫入的不同。"
+          }
+        }
+      }
+    },
+    "fileImportError.transcriptPhone" : {
+      "comment" : "Advice on the iPhone after the refusal of a transcript file chosen as a book. %@ is the file's extension without its dot. \"Attach Transcript…\" is a command in Book Actions, a button of the iPhone's reader: keep both names the same as the command's and the button's.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ملف .%@ هو نسخة نصية وليس كتابًا. لاستخدامه، استورد صوته، وافتح الكتاب، ثم اختر “إرفاق نسخة نصية…” في “إجراءات الكتاب”."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : ".%@ ফাইল একটি ট্রান্সক্রিপ্ট, বই নয়। এটি ব্যবহার করতে এর অডিও আমদানি করুন, বইটি খুলুন এবং “বইয়ের কাজ” থেকে “ট্রান্সক্রিপ্ট সংযুক্ত করুন…” বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Eine .%@-Datei ist ein Transkript, kein Buch. Importiere dazu das Audio, öffne das Buch und wähle in „Buchaktionen“ den Befehl „Transkript anhängen…“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A .%@ file is a transcript, not a book. To use it, import its audio, open the book, and choose Attach Transcript… in Book Actions."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un archivo .%@ es una transcripción, no un libro. Para usarlo, importa su audio, abre el libro y elige Adjuntar transcripción… en Acciones del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "فایل .%@ رونوشت است، نه کتاب. برای استفاده از آن، صدایش را وارد کنید، کتاب را باز کنید و از «کارهای کتاب»، «پیوست رونوشت…» را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un fichier .%@ est une transcription, pas un livre. Pour l’utiliser, importez son audio, ouvrez le livre, puis choisissez Joindre la transcription… dans Actions du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "קובץ .%@ הוא תמליל, לא ספר. כדי להשתמש בו, ייבא את השמע שלו, פתח את הספר ובחר “צרף תמליל…” ב“פעולות ספר”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : ".%@ फ़ाइल एक ट्रांसक्रिप्ट है, पुस्तक नहीं। इसका उपयोग करने के लिए इसका ऑडियो आयात करें, पुस्तक खोलें, और “पुस्तक के कार्य” से “ट्रांसक्रिप्ट संलग्न करें…” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "File .%@ adalah transkrip, bukan buku. Untuk memakainya, impor audionya, buka bukunya, lalu pilih Lampirkan Transkrip… di Tindakan Buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Un file .%@ è una trascrizione, non un libro. Per usarlo, importa il suo audio, apri il libro e scegli Allega trascrizione… in Azioni libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : ".%@ファイルはブックではなく文字起こしです。使用するには、そのオーディオを読み込み、ブックを開いて、「ブックの操作」の「文字起こしを添付…」を選択してください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "확장자가 .%@인 파일은 대본이며 책이 아닙니다. 사용하려면 오디오를 가져오고 책을 연 다음 책 동작에서 “대본 첨부…” 항목을 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Een .%@-bestand is een transcriptie, geen boek. Om het te gebruiken, importeer je de audio, open je het boek en kies je Voeg transcriptie bij… in Boekacties."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Plik .%@ to transkrypcja, a nie książka. Aby go użyć, zaimportuj jej dźwięk, otwórz książkę i wybierz Dołącz transkrypcję… z menu Działania książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um arquivo .%@ é uma transcrição, não um livro. Para usá-lo, importe o áudio, abra o livro e escolha Anexar transcrição… em Ações do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл .%@ — это расшифровка, а не книга. Чтобы использовать его, импортируйте его аудио, откройте книгу и выберите «Прикрепить расшифровку…» в меню «Действия с книгой»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "En .%@-fil är en transkription, inte en bok. Om du vill använda den importerar du dess ljud, öppnar boken och väljer Bifoga transkription… i Bokåtgärder."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ไฟล์ .%@ เป็นข้อความถอดเสียง ไม่ใช่หนังสือ หากต้องการใช้ ให้นำเข้าไฟล์เสียงของไฟล์นั้น เปิดหนังสือ แล้วเลือก แนบข้อความถอดเสียง… ใน การทำงานกับหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bir .%@ dosyası kitap değil, transkripttir. Kullanmak için sesini içe aktarın, kitabı açın ve Kitap İşlemleri’nden Transkript Ekle… komutunu seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Файл .%@ — це транскрипція, а не книга. Щоб ним скористатися, імпортуйте його аудіо, відкрийте книгу й виберіть «Прикріпити транскрипцію…» у меню «Дії з книгою»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ایکسٹینشن والی فائل ٹرانسکرپٹ ہے، کتاب نہیں۔ اسے استعمال کرنے کے لیے اس کا آڈیو درآمد کریں، کتاب کھولیں، اور “کتاب کے اقدامات” سے “ٹرانسکرپٹ منسلک کریں…” منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tệp .%@ là bản chép lời, không phải sách. Để dùng nó, hãy nhập âm thanh của sách, mở sách, rồi chọn Đính kèm bản chép lời… trong Tác vụ sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : ".%@ 文件是文字稿，不是图书。要使用它，请导入其音频，打开该图书，然后从“图书操作”中选取“附加文字稿…”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「.%@」檔案是逐字稿，不是書籍。若要使用，請輸入其音訊、打開該書籍，然後從「書籍動作」選擇「附加逐字稿…」。"
           }
         }
       }
@@ -557665,162 +557977,6 @@
         }
       }
     },
-    "phoneImport.onlyOnTheMacNote" : {
-      "comment" : "Note at the end of the iPhone's Add to Library sheet, after its choices, saying which features the iPhone app does not have yet and the Mac app does. \"For now\": they are planned for the iPhone.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "تفريغ الصوت متاح على Mac فقط حاليًا."
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "অডিও ট্রান্সক্রাইব করা আপাতত শুধু Mac-এ আছে।"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Audio transkribieren gibt es vorerst nur auf dem Mac."
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Transcribing audio is only on the Mac for now."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "La transcripción de audio solo está en el Mac por ahora."
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "رونویسی صدا فعلاً فقط در Mac است."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "La transcription de l’audio n’est pour l’instant disponible que sur Mac."
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "תמלול שמע זמין בינתיים רק ב-Mac."
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "ऑडियो ट्रांसक्राइब करना अभी केवल Mac पर है।"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Transkripsi audio untuk saat ini hanya ada di Mac."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "La trascrizione dell’audio per ora è solo sul Mac."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "オーディオの文字起こしは、今のところ Mac でのみ使えます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "오디오 대본 만들기는 현재 Mac에서만 사용할 수 있습니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Audio transcriberen is voorlopig alleen op de Mac beschikbaar."
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Transkrypcja dźwięku jest na razie dostępna tylko na komputerze Mac."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "A transcrição de áudio, por enquanto, está só no Mac."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Расшифровка аудио пока есть только на Mac."
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Ljudtranskribering finns tills vidare bara på Mac."
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "การถอดเสียง ตอนนี้มีเฉพาะบน Mac"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Sesi yazıya dökme şimdilik yalnızca Mac'te var."
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Транскрибування аудіо поки є лише на Mac."
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "آڈیو ٹرانسکرائب کرنا فی الحال صرف Mac پر ہے۔"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "Chép lời âm thanh hiện chỉ có trên Mac."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "转录音频目前仅在 Mac 上提供。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "轉錄音訊目前僅在 Mac 上提供。"
-          }
-        }
-      }
-    },
     "phoneImport.refusalNextStep" : {
       "comment" : "Last sentence of every refusal of a file the iPhone app can't import yet: the Mac can add it, and the book then comes to the iPhone.",
       "extractionState" : "manual",
@@ -571034,7 +571190,7 @@
       }
     },
     "phoneSettings.speechModelFooter" : {
-      "comment" : "The caption at the end of the Transcription section in iPhone Settings. A talking book is an audiobook whose chapters are numbered placeholders such as \"Section 3\"; Download is the name of a button.",
+      "comment" : "The caption at the end of the Transcription section in iPhone Settings, after the sentence on Transcribe Audio. A talking book is an audiobook whose chapters are numbered placeholders such as \"Section 3\"; Download is the name of a button.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -571185,6 +571341,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "TextMouth 會依據有聲書中有編號章節的音訊，使用該書語言的語音模型為這些章節命名。在你按下「下載」之前，不會下載任何內容。"
+          }
+        }
+      }
+    },
+    "phoneSettings.speechModelFooterTranscribe" : {
+      "comment" : "The first sentence of the caption at the end of the Transcription section in iPhone Settings. Transcribe Audio is the name of a command; \"here\" is this section, whose Transcription language row chooses the language.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يستخدم “تفريغ الصوت” نموذج الكلام للغة المختارة هنا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“অডিও ট্রান্সক্রাইব করুন” এখানে বেছে নেওয়া ভাষার স্পিচ মডেল ব্যবহার করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "„Audio transkribieren“ verwendet das Sprachmodell der hier gewählten Sprache."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribe Audio uses the speech model of the language chosen here."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transcribir audio usa el modelo de voz del idioma elegido aquí."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«رونویسی صدا» از مدل گفتار زبانی که اینجا انتخاب شده استفاده می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transcrire l’audio utilise le modèle vocal de la langue choisie ici."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“תמלל שמע” משתמש במודל הדיבור של השפה שנבחרה כאן."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“ऑडियो ट्रांसक्राइब करें” यहाँ चुनी गई भाषा के स्पीच मॉडल का उपयोग करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkripsikan Audio memakai model ucapan untuk bahasa yang dipilih di sini."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trascrivi audio usa il modello vocale della lingua scelta qui."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「オーディオを文字起こし」は、ここで選択した言語の音声モデルを使います。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "오디오 대본 만들기는 여기에서 선택한 언어의 음성 모델을 사용합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transcribeer audio gebruikt het spraakmodel van de taal die je hier kiest."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkrybuj dźwięk używa modelu mowy dla języka wybranego tutaj."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transcrever áudio usa o modelo de fala do idioma escolhido aqui."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«Расшифровать аудио» использует модель распознавания речи для языка, выбранного здесь."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkribera ljud använder talmodellen för språket som väljs här."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ถอดเสียงจากไฟล์เสียง ใช้โมเดลเสียงพูดของภาษาที่เลือกไว้ที่นี่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sesi Yazıya Dök, burada seçilen dilin konuşma modelini kullanır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«Транскрибувати аудіо» використовує мовну модель для мови, вибраної тут."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“آڈیو ٹرانسکرائب کریں” یہاں منتخب کی گئی زبان کا اسپیچ ماڈل استعمال کرتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chép lời âm thanh dùng mô hình giọng nói của ngôn ngữ được chọn ở đây."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“转录音频”使用此处所选语言的语音模型。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「轉錄音訊」會使用此處所選語言的語音模型。"
           }
         }
       }
@@ -572589,6 +572901,1098 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "要停止同步這個資料庫嗎？這部 iPhone 和 iCloud Drive 上都不會刪除任何內容。"
+          }
+        }
+      }
+    },
+    "phoneTranscription.closeCardHint" : {
+      "comment" : "The hint of the Close button of the card at the top of the iPhone's Library that says how a book's transcription ended.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يزيل هذا الإشعار من المكتبة."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লাইব্রেরি থেকে এই বিজ্ঞপ্তিটি সরিয়ে দেয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Entfernt diese Mitteilung aus der Bibliothek."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Removes this notice from the Library."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quita este aviso de la Biblioteca."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این اعلان را از کتابخانه حذف می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Retire cet avis de la Bibliothèque."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מסיר את ההודעה הזו מהספרייה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लाइब्रेरी से यह सूचना हटाता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menghapus pemberitahuan ini dari Pustaka."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Rimuove questo avviso dalla Libreria."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "このお知らせをライブラリから消します。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "보관함에서 이 알림을 지웁니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Verwijdert deze melding uit de Bibliotheek."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usuwa to powiadomienie z Biblioteki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Remove este aviso da Biblioteca."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Убирает это уведомление из Библиотеки."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tar bort meddelandet från Biblioteket."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "นำประกาศนี้ออกจากไลบรารี"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu bildirimi Kitaplık'tan kaldırır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Прибирає це сповіщення з Бібліотеки."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لائبریری سے یہ اطلاع ہٹاتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gỡ thông báo này khỏi Thư viện."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "从资料库中移除此通知。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "從書庫中移除此通知。"
+          }
+        }
+      }
+    },
+    "phoneTranscription.closeWhileTranscribing" : {
+      "comment" : "The hint of the Close button of the iPhone's Transcribe Audio sheet while a book is being transcribed: the sheet closes, the transcription goes on, and the Library shows its progress.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يغلق “تفريغ الصوت”. يستمر التفريغ وتعرض المكتبة مدى تقدّمه."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“অডিও ট্রান্সক্রাইব করুন” বন্ধ করে। ট্রান্সক্রিপশন চলতে থাকে, আর লাইব্রেরি দেখায় তা কতদূর এগিয়েছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Schließt Audio transkribieren. Die Transkription läuft weiter, und die Bibliothek zeigt, wie weit sie ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Closes this. The transcription goes on, and the Library shows how far it has come."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cierra Transcribir audio. La transcripción continúa y la Biblioteca muestra cuánto ha avanzado."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«رونویسی صدا» را می‌بندد. رونویسی ادامه می‌یابد و کتابخانه نشان می‌دهد چقدر پیش رفته است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ferme Transcrire l’audio. La transcription continue, et la Bibliothèque montre où elle en est."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "סוגר את “תמלל שמע”. התמלול נמשך, והספרייה מראה כמה הוא התקדם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“ऑडियो ट्रांसक्राइब करें” बंद करता है। ट्रांसक्रिप्शन जारी रहता है, और लाइब्रेरी दिखाती है कि वह कितना आगे बढ़ा है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menutup Transkripsikan Audio. Transkripsi terus berjalan, dan Pustaka menunjukkan sejauh mana kemajuannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chiude Trascrivi audio. La trascrizione continua e la Libreria mostra a che punto è."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「オーディオを文字起こし」を閉じます。文字起こしは続き、ライブラリに進み具合が表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "오디오 대본 만들기를 닫습니다. 대본 만들기는 계속되고, 보관함에서 진행 상황을 볼 수 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sluit Transcribeer audio. De transcriptie gaat door en de Bibliotheek laat zien hoe ver die is."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zamyka okno Transkrybuj dźwięk. Transkrypcja trwa dalej, a Biblioteka pokazuje, jak daleko zaszła."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Fecha Transcrever áudio. A transcrição continua, e a Biblioteca mostra até onde ela foi."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Закрывает «Расшифровать аудио». Расшифровка продолжается, а Библиотека показывает, как далеко она продвинулась."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Stänger Transkribera ljud. Transkriberingen fortsätter, och Biblioteket visar hur långt den har kommit."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ปิดถอดเสียงจากไฟล์เสียง การถอดเสียงจะดำเนินต่อไป และไลบรารีจะแสดงว่าคืบหน้าไปแค่ไหน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sesi Yazıya Dök'ü kapatır. Yazıya dökme sürer ve Kitaplık ne kadar ilerlediğini gösterir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Закриває «Транскрибувати аудіо». Транскрибування триває, а Бібліотека показує, як далеко воно просунулося."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“آڈیو ٹرانسکرائب کریں” بند کرتا ہے۔ ٹرانسکرپشن جاری رہتی ہے، اور لائبریری دکھاتی ہے کہ وہ کتنی آگے بڑھی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Đóng Chép lời âm thanh. Việc chép lời vẫn tiếp tục, và Thư viện cho biết nó đã đi được bao xa."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "关闭“转录音频”。转录会继续进行，资料库会显示进度。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "關閉「轉錄音訊」。轉錄會繼續進行，書庫會顯示進度。"
+          }
+        }
+      }
+    },
+    "phoneTranscription.languageHint" : {
+      "comment" : "Line under the language line of the iPhone's Transcribe Audio sheet, saying where the language is chosen. Settings and Transcription are the names of the iPhone app's Settings screen and its Transcription section.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اختر اللغة في الإعدادات، التفريغ النصي."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সেটিংস, ট্রান্সক্রিপশনে ভাষা বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wähle die Sprache unter „Einstellungen“, „Transkription“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose the language in Settings, Transcription."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elige el idioma en Ajustes, Transcripción."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "زبان را در تنظیمات، فرایند رونویسی انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Choisissez la langue dans Réglages, Transcription."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בחר את השפה בהגדרות, “תמלול”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "भाषा को सेटिंग, ट्रांसक्रिप्शन में चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pilih bahasa di Pengaturan, Transkripsi."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scegli la lingua in Impostazioni, Trascrizione."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "言語は「設定」の「文字起こし」で選びます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "언어는 설정, 대본 만들기에서 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kies de taal in Instellingen, Transcribering."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wybierz język w: Ustawienia, Transkrybowanie."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escolha o idioma em Ajustes, Transcrição."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выберите язык в разделе «Настройки», «Расшифровка»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Välj språk i Inställningar, Transkribering."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกภาษาในการตั้งค่า การถอดเสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dili Ayarlar, Yazıya Dökme bölümünden seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Виберіть мову: Налаштування, Транскрибування."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "زبان کو ترتیبات، ٹرانسکرپشن میں منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chọn ngôn ngữ trong Cài đặt, Quá trình chép lời."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "请在“设置”中，于“转录”选取语言。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "請在「設定」中，於「語音轉文字」選擇語言。"
+          }
+        }
+      }
+    },
+    "phoneTranscription.modelNotInstalled" : {
+      "comment" : "Error shown on the iPhone when transcription is tried before the language's speech model is downloaded. %@ is the language's name.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نموذج الكلام للغة %@ غير موجود على هذا الـ iPhone بعد. نزّله أولًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@-এর স্পিচ মডেল এখনও এই iPhone-এ নেই। আগে এটি ডাউনলোড করুন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Das Sprachmodell für %@ ist noch nicht auf diesem iPhone. Lade es zuerst herunter."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The speech model for %@ isn't on this iPhone yet. Download it first."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El modelo de voz de %@ aún no está en este iPhone. Descárgalo primero."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مدل گفتار %@ هنوز روی این iPhone نیست. ابتدا آن را بارگیری کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le modèle vocal pour %@ n’est pas encore sur cet iPhone. Téléchargez-le d’abord."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מודל הדיבור של %@ עדיין לא נמצא ב-iPhone הזה. הורד אותו תחילה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ के लिए स्पीच मॉडल अभी इस iPhone पर नहीं है। पहले उसे डाउनलोड करें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Model ucapan untuk %@ belum ada di iPhone ini. Unduh terlebih dahulu."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Il modello vocale per %@ non è ancora su questo iPhone. Scaricalo prima."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@の音声モデルはまだこの iPhone にありません。先にダウンロードしてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ 음성 모델이 아직 이 iPhone에 없습니다. 먼저 다운로드하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Het spraakmodel voor %@ staat nog niet op deze iPhone. Download het eerst."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Modelu mowy dla języka %@ nie ma jeszcze na tym urządzeniu iPhone. Najpierw go pobierz."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O modelo de fala de %@ ainda não está neste iPhone. Baixe-o primeiro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Модели распознавания речи для языка «%@» ещё нет на этом iPhone. Сначала загрузите её."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Talmodellen för %@ finns inte på den här iPhone än. Hämta den först."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "โมเดลเสียงพูดสำหรับ %@ ยังไม่อยู่ใน iPhone เครื่องนี้ ให้ดาวน์โหลดก่อน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ için konuşma modeli henüz bu iPhone'da değil. Önce indirin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Мовної моделі (%@) ще немає на цьому iPhone. Спершу завантажте її."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ کا اسپیچ ماڈل ابھی اس iPhone پر نہیں ہے۔ پہلے اسے ڈاؤن لوڈ کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mô hình giọng nói cho %@ chưa có trên iPhone này. Hãy tải về trước."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 iPhone 上尚无 %@ 的语音模型。请先下载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "這部 iPhone 上還沒有%@的語音模型。請先下載。"
+          }
+        }
+      }
+    },
+    "phoneTranscription.offerTranscribeHint" : {
+      "comment" : "VoiceOver hint of the Transcribe button of the question the iPhone asks after importing an audiobook. Transcribe Audio is the name of a sheet, and Transcribe of its button.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يفتح “تفريغ الصوت”، الذي يبدأ فورًا إذا كان نموذج اللغة على هذا الـ iPhone؛ وإلا فنزّله هناك، ثم اختر “تفريغ”."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“অডিও ট্রান্সক্রাইব করুন” খোলে, যা ভাষার মডেল এই iPhone-এ থাকলে সঙ্গে সঙ্গে শুরু হয়; না থাকলে সেখানে মডেলটি ডাউনলোড করে তারপর “ট্রান্সক্রাইব করুন” বেছে নিতে হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öffnet „Audio transkribieren“, das sofort startet, wenn das Modell der Sprache auf diesem iPhone ist; andernfalls lade es dort herunter und wähle dann „Transkribieren“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Opens Transcribe Audio, which starts at once if the language's model is on this iPhone; otherwise, download it there, then choose Transcribe."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abre Transcribir audio, que empieza de inmediato si el modelo del idioma está en este iPhone; si no, descárgalo allí y luego elige Transcribir."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«رونویسی صدا» را باز می‌کند که اگر مدل زبان روی این iPhone باشد بی‌درنگ شروع می‌شود؛ در غیر این صورت، مدل را همان‌جا بارگیری کنید، سپس «رونویسی» را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ouvre Transcrire l’audio, qui démarre aussitôt si le modèle de la langue est sur cet iPhone ; sinon, téléchargez-le là, puis choisissez Transcrire."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "פותח את “תמלל שמע”, שמתחיל מיד אם מודל השפה נמצא ב-iPhone הזה; אחרת, הורד אותו שם ולאחר מכן בחר “תמלל”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“ऑडियो ट्रांसक्राइब करें” खोलता है, जो भाषा का मॉडल इस iPhone पर होने पर तुरंत शुरू हो जाता है; नहीं तो वहाँ उसे डाउनलोड करें, फिर “ट्रांसक्राइब करें” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Membuka Transkripsikan Audio, yang langsung dimulai jika model bahasanya ada di iPhone ini; jika tidak, unduh model di sana, lalu pilih Transkripsikan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Apre Trascrivi audio, che parte subito se il modello della lingua è su questo iPhone; altrimenti scaricalo lì, poi scegli Trascrivi."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「オーディオを文字起こし」を開きます。言語のモデルがこの iPhone にあればすぐに始まります。なければ、そこでダウンロードしてから「文字起こし」を選びます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "오디오 대본 만들기를 엽니다. 해당 언어의 모델이 이 iPhone에 있으면 바로 시작하고, 없으면 거기서 다운로드한 다음 대본 만들기를 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opent Transcribeer audio, dat meteen start als het model van de taal op deze iPhone staat; download het anders daar en kies dan Transcribeer."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Otwiera okno Transkrybuj dźwięk, które od razu zaczyna transkrybowanie, jeśli model języka jest na tym urządzeniu iPhone; w przeciwnym razie pobierz go tam, a potem wybierz Transkrybuj."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Abre Transcrever áudio, que começa na hora se o modelo do idioma estiver neste iPhone; senão, baixe-o ali e escolha Transcrever."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Открывает «Расшифровать аудио»: расшифровка начинается сразу, если модель языка есть на этом iPhone; иначе загрузите её там, затем выберите «Расшифровать»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Öppnar Transkribera ljud, som startar direkt om språkets modell finns på den här iPhone. Annars hämtar du den där och väljer sedan Transkribera."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เปิด ถอดเสียงจากไฟล์เสียง ซึ่งจะเริ่มทันทีหากมีโมเดลของภาษาใน iPhone เครื่องนี้ หากไม่มี ให้ดาวน์โหลดที่นั่น แล้วเลือก ถอดเสียง"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sesi Yazıya Dök'ü açar; dilin modeli bu iPhone'daysa hemen başlar, değilse modeli orada indirin, sonra Yazıya Dök'ü seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Відкриває «Транскрибувати аудіо», яке починається одразу, якщо модель мови є на цьому iPhone; інакше завантажте її там і виберіть «Транскрибувати»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“آڈیو ٹرانسکرائب کریں” کھولتا ہے، جو زبان کا ماڈل اس iPhone پر ہو تو فوراً شروع ہو جاتا ہے؛ ورنہ اسے وہیں ڈاؤن لوڈ کریں، پھر “ٹرانسکرائب کریں” منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mở Chép lời âm thanh; việc chép lời bắt đầu ngay nếu mô hình của ngôn ngữ đã có trên iPhone này, nếu không, hãy tải mô hình về ở đó, rồi chọn Chép lời."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打开“转录音频”；如果此 iPhone 上已有该语言的模型，会立即开始，否则请在其中下载，然后选取“转录”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "打開「轉錄音訊」；若這部 iPhone 上已有該語言的模型，會立即開始，否則請先在那裡下載，再選擇「轉錄」。"
+          }
+        }
+      }
+    },
+    "phoneTranscription.stoppedBySystem" : {
+      "comment" : "Said and shown on the iPhone when iOS, not the person, stopped a book's transcription before it finished. %@ is the book's title. \"iOS\" is the name of the operating system.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "أوقف iOS تفريغ %@. لم يُحفظ شيء، والكتاب كما كان. يبدأ تفريغه مرة أخرى من البداية."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS %@ ট্রান্সক্রাইব করা বন্ধ করেছে। কিছুই সংরক্ষিত হয়নি, আর বইটি আগের মতোই আছে। আবার ট্রান্সক্রাইব করলে তা শুরু থেকে শুরু হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS hat das Transkribieren von %@ gestoppt. Nichts wurde gespeichert, und das Buch ist unverändert. Beim erneuten Transkribieren beginnt es von vorn."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS stopped transcribing %@. Nothing was saved, and the book is as it was. Transcribing it again starts from the beginning."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS detuvo la transcripción de %@. No se guardó nada y el libro está como estaba. Si vuelves a transcribirlo, empieza desde el principio."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS رونویسی %@ را متوقف کرد. چیزی ذخیره نشد و کتاب مثل قبل است. رونویسی دوباره از ابتدا شروع می‌شود."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS a arrêté la transcription de %@. Rien n’a été enregistré, et le livre est resté tel qu’il était. Une nouvelle transcription repart du début."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS עצר את התמלול של %@. דבר לא נשמר, והספר נשאר כפי שהיה. תמלול נוסף שלו יתחיל מההתחלה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS ने %@ को ट्रांसक्राइब करना रोक दिया। कुछ भी सहेजा नहीं गया, और पुस्तक पहले जैसी है। उसे फिर से ट्रांसक्राइब करने पर वह शुरू से शुरू होता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS menghentikan transkripsi %@. Tidak ada yang disimpan, dan buku tetap seperti semula. Jika ditranskripsikan lagi, prosesnya mulai dari awal."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS ha interrotto la trascrizione di %@. Non è stato salvato nulla e il libro è com’era. Trascrivendolo di nuovo si riparte dall’inizio."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS が%@の文字起こしを停止しました。何も保存されておらず、ブックは元のままです。もう一度文字起こしすると、最初から始まります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS가 %@의 대본 만들기를 중지했습니다. 저장된 것은 없고 책은 그대로입니다. 다시 대본을 만들면 처음부터 시작합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS heeft het transcriberen van %@ gestopt. Er is niets opgeslagen en het boek is zoals het was. Opnieuw transcriberen begint weer bij het begin."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS zatrzymał transkrybowanie książki %@. Nic nie zapisano, a książka jest taka, jak była. Ponowne transkrybowanie zaczyna się od początku."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O iOS interrompeu a transcrição de %@. Nada foi salvo, e o livro continua como estava. Transcrevê-lo de novo recomeça do início."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS остановила расшифровку «%@». Ничего не сохранено, книга осталась как была. Если расшифровать её снова, всё начнётся с начала."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS stoppade transkriberingen av %@. Inget sparades, och boken är som den var. Transkriberar du den igen börjar det från början."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS หยุดการถอดเสียง %@ แล้ว ไม่มีอะไรถูกบันทึก และหนังสือยังเหมือนเดิม การถอดเสียงอีกครั้งจะเริ่มจากต้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS, %@ kitabını yazıya dökmeyi durdurdu. Hiçbir şey kaydedilmedi ve kitap eskisi gibi duruyor. Yeniden yazıya dökmek baştan başlar."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS зупинила транскрибування «%@». Нічого не збережено, книга залишилася як була. Якщо транскрибувати її знову, усе почнеться спочатку."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS نے %@ کو ٹرانسکرائب کرنا روک دیا۔ کچھ بھی محفوظ نہیں ہوا، اور کتاب پہلے جیسی ہے۔ اسے دوبارہ ٹرانسکرائب کرنے پر وہ شروع سے شروع ہوتی ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS đã dừng việc chép lời %@. Không có gì được lưu, và sách vẫn như trước. Chép lời lại sẽ bắt đầu từ đầu."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS 已停止转录 %@。没有保存任何内容，图书保持原样。再次转录会从头开始。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS 已停止轉錄%@。沒有儲存任何內容，這本書維持原樣。再次轉錄會從頭開始。"
+          }
+        }
+      }
+    },
+    "phoneTranscription.transcribeHint" : {
+      "comment" : "VoiceOver hint of the Transcribe button on the iPhone's Transcribe Audio sheet.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يفرّغ صوت الكتاب على هذا الـ iPhone، ليتمكن VoiceOver وبرايل من قراءة السرد كنص."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই iPhone-এ বইয়ের অডিও ট্রান্সক্রাইব করে, যাতে VoiceOver ও ব্রেইল বর্ণনা টেক্সট হিসেবে পড়তে পারে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkribiert das Audio des Buchs auf diesem iPhone, damit VoiceOver und Braille die Erzählung als Text lesen können."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Transcribes the book's audio on this iPhone, so VoiceOver and braille can read the narration as text."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transcribe el audio del libro en este iPhone, para que VoiceOver y el braille puedan leer la narración como texto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "صدای کتاب را روی این iPhone رونویسی می‌کند تا VoiceOver و بریل بتوانند روایت را به‌صورت متن بخوانند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transcrit l’audio du livre sur cet iPhone, pour que VoiceOver et le braille puissent lire la narration sous forme de texte."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מתמלל את השמע של הספר ב-iPhone הזה, כך ש-VoiceOver וברייל יוכלו לקרוא את ההקראה כטקסט."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "पुस्तक के ऑडियो को इस iPhone पर ट्रांसक्राइब करता है, ताकि VoiceOver और ब्रेल नैरेशन को टेक्स्ट के रूप में पढ़ सकें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mentranskripsikan audio buku di iPhone ini, sehingga VoiceOver dan braille dapat membaca narasinya sebagai teks."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Trascrive l’audio del libro su questo iPhone, così VoiceOver e il display braille possono leggere la narrazione come testo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ブックのオーディオをこの iPhone で文字起こしし、VoiceOver や点字でナレーションをテキストとして読めるようにします。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 iPhone에서 책의 오디오로 대본을 만들어, VoiceOver 및 점자로 내레이션을 텍스트로 읽을 수 있게 합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transcribeert de audio van het boek op deze iPhone, zodat VoiceOver en braille de vertelling als tekst kunnen lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkrybuje dźwięk książki na tym urządzeniu iPhone, aby VoiceOver i pismo Braille’a mogły odczytać narrację jako tekst."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transcreve o áudio do livro neste iPhone, para que o VoiceOver e o braille possam ler a narração como texto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Расшифровывает аудио книги на этом iPhone, чтобы VoiceOver и брайль могли читать речь диктора как текст."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Transkriberar bokens ljud på den här iPhone, så att VoiceOver och punktskrift kan läsa uppläsningen som text."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ถอดเสียงของหนังสือบน iPhone เครื่องนี้ เพื่อให้ VoiceOver และอักษรเบรลล์อ่านเสียงบรรยายเป็นข้อความได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kitabın sesini bu iPhone'da yazıya döker; böylece VoiceOver ve braille anlatımı metin olarak okuyabilir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Транскрибує аудіо книги на цьому iPhone, щоб VoiceOver і брайль могли читати розповідь як текст."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب کا آڈیو اس iPhone پر ٹرانسکرائب کرتا ہے، تاکہ VoiceOver اور بریل بیان کو متن کے طور پر پڑھ سکیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chép lời âm thanh của sách trên iPhone này, để VoiceOver và chữ nổi braille có thể đọc phần thuyết minh dưới dạng văn bản."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在这台 iPhone 上转录图书的音频，让 VoiceOver 和盲文可以将旁白作为文本读出。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在這部 iPhone 上轉錄這本書的音訊，讓 VoiceOver 和點字可以將旁白當作文字來讀。"
           }
         }
       }
@@ -804741,6 +806145,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "若要使用，請打開這本書，並從「書籍」選單中選擇「%@」。"
+          }
+        }
+      }
+    },
+    "transcription.broughtTranscriptNotUsed.phone" : {
+      "comment" : "Last sentence of a notice after an import on the iPhone, saying how to attach the transcript file by hand. %@ is the name of the Attach Transcript command, which is in Book Actions, a button of the iPhone's reader: keep that name the same as the button's.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لاستخدامه، افتح الكتاب واختر %@ في “إجراءات الكتاب”."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এটি ব্যবহার করতে বইটি খুলুন এবং “বইয়ের কাজ” থেকে %@ বেছে নিন।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Um es zu verwenden, öffne das Buch und wähle in „Buchaktionen“ den Befehl „%@“."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "To use it, open the book and choose %@ in Book Actions."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para usarla, abre el libro y elige %@ en Acciones del libro."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "برای استفاده از آن، کتاب را باز کنید و از «کارهای کتاب» %@ را انتخاب کنید."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pour l’utiliser, ouvrez le livre et choisissez %@ dans Actions du livre."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "כדי להשתמש בו, פתח את הספר ובחר “%@” ב“פעולות ספר”."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "इसका उपयोग करने के लिए, पुस्तक खोलें और “पुस्तक के कार्य” से “%@” चुनें।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Untuk memakainya, buka buku lalu pilih %@ di Tindakan Buku."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Per usarla, apri il libro e scegli %@ in Azioni libro."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使うには、ブックを開いて、「ブックの操作」から「%@」を選んでください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "사용하려면 책을 열고 책 동작에서 %@을(를) 선택하십시오."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Om de transcriptie te gebruiken, open je het boek en kies je %@ in Boekacties."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Aby jej użyć, otwórz książkę i wybierz %@ z menu Działania książki."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Para usá-la, abra o livro e escolha %@ em Ações do livro."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Чтобы использовать её, откройте книгу и выберите «%@» в меню «Действия с книгой»."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Om du vill använda den öppnar du boken och väljer %@ i Bokåtgärder."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หากต้องการใช้ ให้เปิดหนังสือและเลือก %@ ใน การทำงานกับหนังสือ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bunu kullanmak için kitabı açın ve Kitap İşlemleri’nden “%@” öğesini seçin."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Щоб скористатися нею, відкрийте книгу й виберіть «%@» у меню «Дії з книгою»."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اسے استعمال کرنے کے لیے کتاب کھولیں اور “کتاب کے اقدامات” سے %@ منتخب کریں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Để dùng, hãy mở sách và chọn %@ trong Tác vụ sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "要使用它，请打开此图书，并从“图书操作”中选取“%@”。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "若要使用，請打開這本書，並從「書籍動作」中選擇「%@」。"
           }
         }
       }

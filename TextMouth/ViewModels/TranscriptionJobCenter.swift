@@ -122,6 +122,9 @@ struct TranscriptionJobEndingEvent: Equatable, Sendable {
     let job: TranscriptionJob
     /// How it ended.
     let ending: TranscriptionJobEnding
+    /// What VoiceOver heard of the end, once: the ending's own words (`TranscriptionJobEnding.announcement`), or, for a
+    /// cancel the person did not make, the words it was cancelled with (`TranscriptionJobCenter.cancel(saying:)`).
+    let words: String
 }
 
 // MARK: - The Center
@@ -153,6 +156,11 @@ final class TranscriptionJobCenter: ObservableObject {
     /// reads them.
     static let progressInterval: Duration = .milliseconds(250)
 
+    /// Whether VoiceOver hears each quarter a transcription passes. The Mac says them; the iPhone turns them off
+    /// (`PhoneTranscriptionWiring`), where progress is read on request, from the sheet, the Library's card, or the
+    /// system's Live Activity, and only the start and the end are said (DR27).
+    var announcesMilestones = true
+
     /// The transcription under way, or nil.
     @Published private(set) var current: TranscriptionJob?
     /// How the latest transcription ended, or nil before any has.
@@ -178,14 +186,21 @@ final class TranscriptionJobCenter: ObservableObject {
     private weak var announcingWindow: PlatformWindow?
     /// The quarters of the transcription under way already announced.
     private var announcedMilestones: Set<Int> = []
+    /// What the end of the transcription under way says should it end cancelled, in place of the center's own words:
+    /// set by `cancel(saying:)`, for a cancel the person did not make, and taken as the transcription ends.
+    private var cancelledWords: String?
     /// When the transcription's progress was last shown.
     private var progressShownAt: ContinuousClock.Instant?
+    /// The shortest time between two showings of the progress: `progressInterval`, unless a test has every report
+    /// shown (`.zero`).
+    private let progressGap: Duration
 
     /// A center transcribing with `service`, saving with `install`,
-    /// recording transcribed books in `transcribedBooks`, and ending a
-    /// replaced transcript's Edit Text session with `pauseTextEdit`, and
-    /// beginning it again with `resumeTextEdit` if the install fails: the
-    /// app's own unless a test passes others.
+    /// recording transcribed books in `transcribedBooks`, ending a
+    /// replaced transcript's Edit Text session with `pauseTextEdit`,
+    /// beginning it again with `resumeTextEdit` if the install fails, and
+    /// showing the progress at most once every `progressGap`: the app's own
+    /// unless a test passes others.
     init(
         service: TranscriptionService = .shared,
         install: @escaping @Sendable (Transcript, Book) throws -> TranscriptInstallation = {
@@ -193,13 +208,15 @@ final class TranscriptionJobCenter: ObservableObject {
         },
         transcribedBooks: TranscribedBooks = .shared,
         pauseTextEdit: @escaping @MainActor (Book) async -> Bool = { await BookTextEditor.shared.pauseEditing(of: $0) },
-        resumeTextEdit: @escaping @MainActor (Book) async -> Void = { await BookTextEditor.shared.resumeEditing(of: $0) }
+        resumeTextEdit: @escaping @MainActor (Book) async -> Void = { await BookTextEditor.shared.resumeEditing(of: $0) },
+        progressGap: Duration = TranscriptionJobCenter.progressInterval
     ) {
         self.service = service
         self.install = install
         self.transcribedBooks = transcribedBooks
         self.pauseTextEdit = pauseTextEdit
         self.resumeTextEdit = resumeTextEdit
+        self.progressGap = progressGap
     }
 
     /// Starts transcribing `book` in `language`, a locale identifier the
@@ -278,6 +295,16 @@ final class TranscriptionJobCenter: ObservableObject {
         task?.cancel()
     }
 
+    /// Cancels the transcription under way, as `cancel()` does, for a reason the person did not give, which its end
+    /// says in `words` in place of the center's own, in its one announcement: on the iPhone, iOS ending the
+    /// transcription's continued task (`PhoneTranscriptionHub.stopBySystem(_:)`). A transcription that finished or
+    /// failed before the cancel took effect says its own end.
+    func cancel(saying words: String) {
+        guard current != nil else { return }
+        cancelledWords = words
+        task?.cancel()
+    }
+
     // MARK: Progress
 
     /// Takes `progress`, reported by the transcription `jobID`: announces
@@ -290,8 +317,9 @@ final class TranscriptionJobCenter: ObservableObject {
         let passed = TranscriptionWording.milestones.filter {
             progress.percentDone >= $0 && !announcedMilestones.contains($0)
         }
-        if let highest = passed.max() {
-            announcedMilestones.formUnion(passed)
+        // Passed quarters are noted whether or not they are said, so turning the saying on later says no old one.
+        announcedMilestones.formUnion(passed)
+        if announcesMilestones, let highest = passed.max() {
             VoiceOverAnnouncer.announce(
                 TranscriptionWording.milestone(bookTitle: job.bookTitle, percent: highest),
                 from: announcingWindow,
@@ -299,7 +327,7 @@ final class TranscriptionJobCenter: ObservableObject {
             )
         }
         let now = ContinuousClock.now
-        let isDue = progressShownAt.map { now - $0 >= Self.progressInterval } ?? true
+        let isDue = progressShownAt.map { now - $0 >= progressGap } ?? true
         let changesFile = job.progress?.fileIndex != progress.fileIndex
         guard isDue || changesFile || progress.fractionDone >= 1 else { return }
         progressShownAt = now
@@ -317,12 +345,18 @@ final class TranscriptionJobCenter: ObservableObject {
     }
 
     /// Ends `job` as `ending` says: no transcription is under way any more,
-    /// the end is logged and announced, and published for the sheet showing
-    /// it.
+    /// the end is logged and announced, once, and published for the sheet
+    /// showing it, with the words VoiceOver heard.
     private func finish(_ job: TranscriptionJob, _ ending: TranscriptionJobEnding, failureLog: String? = nil) {
         guard current?.id == job.id else { return }
         current = nil
         task = nil
+        // The words of a cancel the person did not make are for a cancelled end alone, and for this transcription alone.
+        let cancelledWords = self.cancelledWords
+        self.cancelledWords = nil
+        let words = ending == .cancelled
+            ? cancelledWords ?? ending.announcement(bookTitle: job.bookTitle)
+            : ending.announcement(bookTitle: job.bookTitle)
         transcribedBooks.setTranscribing(nil)
         DiagnosticLog.event(
             .storage,
@@ -333,9 +367,9 @@ final class TranscriptionJobCenter: ObservableObject {
                 failureLog: failureLog
             )
         )
-        VoiceOverAnnouncer.announce(ending.announcement(bookTitle: job.bookTitle), from: announcingWindow)
+        VoiceOverAnnouncer.announce(words, from: announcingWindow)
         announcingWindow = nil
-        lastEnding = TranscriptionJobEndingEvent(job: job, ending: ending)
+        lastEnding = TranscriptionJobEndingEvent(job: job, ending: ending, words: words)
     }
 
     /// `duration` in seconds.

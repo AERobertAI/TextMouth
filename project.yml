@@ -1795,6 +1795,7 @@ targets:
       - TextMouthProductionTests/PhoneReaderCloudPhaseTests.swift
       - TextMouthProductionTests/PhoneSyncLifeCycleTests.swift
       - TextMouthProductionTests/PhoneSyncSettingsTests.swift
+      - TextMouthProductionTests/PhoneTranscriptionCommandTests.swift
       - TextMouthProductionTests/PlaceRelocatorBookTests.swift
       - TextMouthProductionTests/PlaceRelocatorHeadingTests.swift
       - TextMouthProductionTests/PlaceRelocatorSharedRuleTests.swift

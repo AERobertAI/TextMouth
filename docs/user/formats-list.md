@@ -159,14 +159,14 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 ## Transcripts and captions
 <!-- id: formats-list-transcripts; keys: WebVTT, SubRip, vtt, srt, podcast transcript, Attach Transcript, sidecar; src: TextMouth/Parsers/WebVTTReader.swift, TextMouth/Parsers/SubRipReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/PodcastChapters.swift, TextMouth/Services/TranscriptPairing.swift; status: incomplete; issues: DR24, DR25, DR27 -->
 
-Transcripts are never books of their own: each attaches to an audiobook, from the Book menu or when it sits beside the audio at import (see [Transcribing an audiobook](transcribing.md)).
+Transcripts are never books of their own: each attaches to an audiobook, from the Book menu (Book Actions on the iPhone) or when it sits beside the audio at import (see [Transcribing an audiobook](transcribing.md)).
 A transcript file chosen without its audio is refused.
 
 - WebVTT (.vtt): timed text, with its speakers, and the first choice when a .srt sits beside it; iPhone: not checked; Tested with made samples.
 - SubRip (.srt): timed text; iPhone: not checked; Tested with made samples.
 - Podcasting 2.0 transcript (JSON), taken from a feed with its episode: timed text, a sentence at a time; iPhone: not checked; Tested with made samples.
 - Podcasting 2.0 chapters (JSON), taken from a feed with its episode: chapters as headings; iPhone: not checked; Tested with made samples.
-- TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later: the iPhone has no Transcribe Audio; Tested with made samples.
+- TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later and on the iPhone, by the same code; Tested with made samples.
 
 ## Feeds
 <!-- id: formats-list-feeds; keys: RSS, Atom, JSON Feed, OPML, podcast, subscription; src: TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/JSONFeedParser.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Feeds/FeedDiscovery.swift -->

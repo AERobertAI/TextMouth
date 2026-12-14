@@ -24,6 +24,18 @@ final class PhoneLaunchRequestTests: XCTestCase {
         XCTAssertFalse(PhoneLaunchRequest.runsInSandbox(["XCTestConfigurationFilePath": "/tmp/x.xctestconfiguration"]))
     }
 
+    /// A missing speech model is scripted only for a launch that asked for a sandbox and set the variable to exactly
+    /// "missing" (DR27): no launch of a person's ever meets the stand-in.
+    func testOnlyASandboxedLaunchScriptsAMissingSpeechModel() {
+        XCTAssertEqual(PhoneLaunchRequest.speechModelVariable, "TEXTMOUTH_UI_SPEECH_MODEL")
+        XCTAssertTrue(PhoneLaunchRequest.scriptsAMissingSpeechModel(["TEXTMOUTH_UI_TEST": "1", "TEXTMOUTH_UI_SPEECH_MODEL": "missing"]))
+        XCTAssertFalse(PhoneLaunchRequest.scriptsAMissingSpeechModel(["TEXTMOUTH_UI_SPEECH_MODEL": "missing"]), "no sandbox")
+        for value in ["", "1", "installed", "Missing"] {
+            XCTAssertFalse(PhoneLaunchRequest.scriptsAMissingSpeechModel(["TEXTMOUTH_UI_TEST": "1", "TEXTMOUTH_UI_SPEECH_MODEL": value]), value)
+        }
+        XCTAssertFalse(PhoneLaunchRequest.scriptsAMissingSpeechModel(["TEXTMOUTH_UI_TEST": "1"]))
+    }
+
     // Mac only: TextMouthRuntime.detect on iOS reads the launch request, which is what this test says the Mac never does.
     #if os(macOS)
     /// The Mac's process never asks: its detection is the one it was, keyed on
