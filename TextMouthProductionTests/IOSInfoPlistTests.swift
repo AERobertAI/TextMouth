@@ -182,6 +182,13 @@ final class IOSInfoPlistTests: XCTestCase {
         "UIBackgroundModes", "UIApplicationSceneManifest", "BGTaskSchedulerPermittedIdentifiers"
     ]
 
+    /// The types only iOS declares, which Scripts/ios/sync-info-plist.py adds: the two kinds of transcript file Attach
+    /// Transcript… asks the Files app's picker for (DR27), by identifier, with the one extension and MIME type each tags.
+    private static let iOSOnlyDeclarations: [String: (fileExtension: String, mimeType: String)] = [
+        "org.w3.webvtt": ("vtt", "text/vtt"),
+        "com.textmouth.subrip": ("srt", "application/x-subrip"),
+    ]
+
     // MARK: - Document types
 
     /// iOS declares each of the Mac's document types, as the Mac declares it,
@@ -337,13 +344,15 @@ final class IOSInfoPlistTests: XCTestCase {
     /// types, are the Mac's (the braille files' are there since DR34, the
     /// ffmpeg formats' since FMT54, TextMouth's own audio readers' since the
     /// iPhone's import lets them by, and the MOBI type's `.azw3` tag is the
-    /// Mac's own); and the exported ones are the Mac's.
+    /// Mac's own); and the exported ones are the Mac's. The transcripts'
+    /// declarations are iOS's own: `testTheTranscriptTypesAreDeclaredForIOSAlone`.
     func testTheDeclarationsAreTheMacs() throws {
         let mac = try imported(in: macPlist())
         let ios = try imported(in: iosPlist())
-        // Less the declarations of the types only a refused document type names.
-        XCTAssertEqual(Set(ios.keys), Set(mac.keys).subtracting(Self.refusedTypes))
-        for (identifier, declaration) in ios {
+        // Less the declarations of the types only a refused document type names, with those only iOS has.
+        let iOSOnly = Set(Self.iOSOnlyDeclarations.keys)
+        XCTAssertEqual(Set(ios.keys), Set(mac.keys).subtracting(Self.refusedTypes).union(iOSOnly))
+        for (identifier, declaration) in ios where !iOSOnly.contains(identifier) {
             XCTAssertEqual(NSDictionary(dictionary: declaration), NSDictionary(dictionary: try XCTUnwrap(mac[identifier])), identifier)
         }
         // The MOBI type tags .azw3 in the Mac's own plist, so iOS's copy of it does too.
@@ -372,6 +381,32 @@ final class IOSInfoPlistTests: XCTestCase {
         let mobiTags = try XCTUnwrap(try XCTUnwrap(declarations["com.textmouth.mobi"])["UTTypeTagSpecification"] as? [String: Any])
         XCTAssertTrue((mobiTags["public.filename-extension"] as? [String] ?? []).contains("azw3"))
         XCTAssertEqual(mobiTags["public.mime-type"] as? [String], ["application/x-mobipocket-ebook", "application/vnd.amazon.ebook"])
+    }
+
+    /// The iPhone declares the two kinds of transcript Attach Transcript… asks the Files app's picker for (DR27): SubRip,
+    /// which no system declares, and WebVTT, which macOS declares itself. Each tags its one extension, the one its
+    /// cue-file format has (`TimedTextFormat.cueFileFormats`), and conforms to `public.text` alone, as macOS's WebVTT
+    /// type does, so Open Book…, which asks for plain text, still offers neither. No document type names them, so "Open
+    /// in TextMouth" offers no transcript. The Mac is unchanged: its plist declares neither, and its open panel takes the
+    /// type made from the extension.
+    func testTheTranscriptTypesAreDeclaredForIOSAlone() throws {
+        let declarations = try imported(in: iosPlist())
+        let macDeclared = try declaredIdentifiers(in: macPlist())
+        let iOSNamed = try namedTypes(of: iosPlist())
+        for (identifier, tags) in Self.iOSOnlyDeclarations {
+            let declaration = try XCTUnwrap(declarations[identifier], "\(identifier) is not declared for iOS")
+            XCTAssertEqual(declaration["UTTypeConformsTo"] as? [String], ["public.text"], identifier)
+            let specification = try XCTUnwrap(declaration["UTTypeTagSpecification"] as? [String: Any], identifier)
+            XCTAssertEqual(specification["public.filename-extension"] as? [String], [tags.fileExtension], identifier)
+            XCTAssertEqual(specification["public.mime-type"] as? [String], [tags.mimeType], identifier)
+            XCTAssertFalse(macDeclared.contains(identifier), "the Mac's plist declares \(identifier)")
+            XCTAssertFalse(iOSNamed.contains(identifier), "a document type names \(identifier), so Open in TextMouth offers it")
+        }
+        // One declaration for each of the transcript formats the attach reads, by its extension.
+        XCTAssertEqual(
+            Set(Self.iOSOnlyDeclarations.values.map(\.fileExtension)),
+            Set(TimedTextFormat.cueFileFormats.map(\.fileExtension))
+        )
     }
 
     /// Every type the import declares for itself is declared for iOS too. The
@@ -442,12 +477,14 @@ final class IOSInfoPlistTests: XCTestCase {
             let listed = Set(type["CFBundleTypeExtensions"] as? [String] ?? [])
             XCTAssertTrue(listed.isDisjoint(with: refusedExtensions), "\(name): \(listed.intersection(refusedExtensions))")
         }
-        // And the custom types left are declared, once each, and each declaration is named.
+        // And the custom types left are declared, once each, and each declaration is named, but for the transcript
+        // types only Attach Transcript…'s picker asks for, which no document type may name
+        // (`testTheTranscriptTypesAreDeclaredForIOSAlone`).
         let declarations = try imported(in: ios)
         for type in named where type.hasPrefix("com.textmouth.") && type != "com.textmouth.book-package" {
             XCTAssertNotNil(declarations[type], "\(type) is named but not declared")
         }
-        for type in declarations.keys {
+        for type in declarations.keys where Self.iOSOnlyDeclarations[type] == nil {
             XCTAssertTrue(named.contains(type), "\(type) is declared but no document type names it")
         }
     }
@@ -470,11 +507,31 @@ final class IOSInfoPlistTests: XCTestCase {
         XCTAssertNotNil(ios["NSAppTransportSecurity"])
     }
 
-    /// The book goes on with the screen locked, and the app asks for no other
-    /// background mode: a short hold (`beginBackgroundTask`) needs none.
-    func testTheBackgroundModesAreAudioAlone() throws {
+    /// The book goes on with the screen locked (audio), and the system may
+    /// give the app time to refresh every feed (fetch, FR53 phase F2). The
+    /// app asks for no other background mode: a short hold
+    /// (`beginBackgroundTask`) and a background `URLSession` need none.
+    func testTheBackgroundModesAreAudioAndFetch() throws {
         let modes = try XCTUnwrap(try iosPlist()["UIBackgroundModes"] as? [String])
-        XCTAssertEqual(modes, ["audio"], "Without audio every book stops as the screen locks")
+        XCTAssertEqual(
+            modes, ["audio", "fetch"],
+            "Without audio every book stops as the screen locks, and without fetch the system runs no app refresh task"
+        )
+    }
+
+    /// The feeds' refresh task is permitted by its own name (FR53, phase F2),
+    /// the one the app registers and asks for (`PhoneFeedRefresh.taskIdentifier`):
+    /// the system raises an exception for an identifier the plist does not
+    /// name. It begins with the iPhone app's bundle identifier, as Apple
+    /// asks of every task's name.
+    func testTheFeedsRefreshTaskIsPermittedByName() throws {
+        let identifiers = try XCTUnwrap(try iosPlist()["BGTaskSchedulerPermittedIdentifiers"] as? [String])
+        XCTAssertTrue(identifiers.contains(PhoneFeedRefresh.taskIdentifier))
+        XCTAssertEqual(PhoneFeedRefresh.taskIdentifier, "com.textmouth.TextMouth.iOS.feeds.refresh")
+        XCTAssertFalse(
+            PhoneFeedRefresh.taskIdentifier.hasPrefix("com.textmouth.TextMouth.iOS.export."),
+            "The export's wildcard must not also name the refresh task"
+        )
     }
 
     /// A spoken audio export's continued processing task is permitted by a wildcard (FR31, phase 2): the system takes
@@ -485,7 +542,11 @@ final class IOSInfoPlistTests: XCTestCase {
         let identifiers = try XCTUnwrap(try iosPlist()["BGTaskSchedulerPermittedIdentifiers"] as? [String])
         let iOSTarget = try XCTUnwrap(block(ofTarget: "TextMouthiOS", in: try projectYAML()))
 
-        XCTAssertEqual(identifiers, ["com.textmouth.TextMouth.iOS.export.*"])
+        XCTAssertEqual(
+            identifiers,
+            ["com.textmouth.TextMouth.iOS.export.*", "com.textmouth.TextMouth.iOS.feeds.refresh"],
+            "The export's wildcard, and the feeds' refresh task, and no other"
+        )
         XCTAssertTrue(
             iOSTarget.contains("PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouth.iOS\n"),
             "The wildcard's prefix is not the iPhone app's bundle identifier"

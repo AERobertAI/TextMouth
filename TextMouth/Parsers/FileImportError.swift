@@ -42,8 +42,7 @@ package enum FileImportError: LocalizedError, LogDescribing {
             // (FMT02, `RefusedFormatAdvice`).
             let hint: String
             if TimedTextFormat.cueFileFormat(forExtension: ext) != nil {
-                // Translators: Advice after the refusal of a transcript file chosen as a book. %@ is the file's extension without its dot. "Attach Transcript…" is a command of the Book menu: keep its name the same as that command's and the menu's.
-                hint = InterfaceText.line("fileImportError.unsupportedFormat.transcript", "A .\(ext) file is a transcript, not a book. To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu.")
+                hint = Self.transcriptAdvice(forExtension: ext)
             } else if let advice = RefusedFormatAdvice.advice(forExtension: ext) {
                 hint = advice
             } else {
@@ -80,6 +79,22 @@ package enum FileImportError: LocalizedError, LogDescribing {
             // Translators: Why an XML file was refused at import: its root element is not one of the three kinds TextMouth reads. DTBook, Word 2003 XML, and PEF are format names.
             return InterfaceText.line("fileImportError.unsupportedXML", "This XML file is not a DTBook book, a Word 2003 XML document, or a PEF braille file, the only XML TextMouth reads.")
         }
+    }
+
+    /// The advice after the refusal of a transcript file chosen as a book:
+    /// a transcript has a way in, Attach Transcript…, which the Mac has in
+    /// its Book menu and the iPhone in the reader's Book Actions (DR27).
+    /// - Parameters:
+    ///   - ext: The file's extension, without its dot, as the person chose it.
+    ///   - isPhone: Whether the words are the iPhone's; a test passes either,
+    ///     so both are pinned on the Mac.
+    package static func transcriptAdvice(forExtension ext: String, isPhone: Bool = ThisDevice.isPhone) -> String {
+        if isPhone {
+            // Translators: Advice on the iPhone after the refusal of a transcript file chosen as a book. %@ is the file's extension without its dot. "Attach Transcript…" is a command in Book Actions, a button of the iPhone's reader: keep both names the same as the command's and the button's.
+            return InterfaceText.line("fileImportError.transcriptPhone", "A .\(ext) file is a transcript, not a book. To use it, import its audio, open the book, and choose Attach Transcript… in Book Actions.")
+        }
+        // Translators: Advice after the refusal of a transcript file chosen as a book. %@ is the file's extension without its dot. "Attach Transcript…" is a command of the Book menu: keep its name the same as that command's and the menu's.
+        return InterfaceText.line("fileImportError.unsupportedFormat.transcript", "A .\(ext) file is a transcript, not a book. To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu.")
     }
 
     /// The error in English for the debug log, which stays English whatever

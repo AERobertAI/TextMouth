@@ -38,6 +38,10 @@ import TextMouthBase
 /// folder picker, which no test can drive. The folder is used as it is: it
 /// is made when the first file is written, and nothing in it is read.
 ///
+/// With `speechModelVariable` set to "missing", the Transcribe Audio sheet meets a phone that can transcribe and
+/// whose speech model is not downloaded, whatever the device running the test has (`PhoneTranscriptionHub`), so that
+/// a UI test reads the sheet's lines and its Download button. Nothing downloads: the stand-in's download ends at once.
+///
 /// From a Mac's shell, `xcrun simctl launch` passes each variable with the
 /// prefix `SIMCTL_CHILD_`, as in `SIMCTL_CHILD_TEXTMOUTH_UI_TEST=1`.
 enum PhoneLaunchRequest {
@@ -52,6 +56,15 @@ enum PhoneLaunchRequest {
     /// An absolute path: the audio file the stand-in feed server serves as each of its episodes
     /// (`PhoneUITestFeedStub`), so that a UI test subscribes, downloads, and plays without the network.
     static let feedEpisodeVariable = "TEXTMOUTH_UI_FEED_EPISODE"
+
+    /// "missing": the Transcribe Audio sheet is shown a speech model that is not downloaded (DR27).
+    static let speechModelVariable = "TEXTMOUTH_UI_SPEECH_MODEL"
+
+    /// Whether `environment` asks for a missing speech model: a launch that asked for a sandbox and set
+    /// `speechModelVariable` to exactly "missing", so no other launch ever meets the stand-in.
+    static func scriptsAMissingSpeechModel(_ environment: [String: String]) -> Bool {
+        runsInSandbox(environment) && environment[speechModelVariable] == "missing" // l10n: no (a launch variable's value)
+    }
 
     /// Whether `environment` asks for a sandbox, as the runtime decides it at
     /// launch (`TextMouthRuntime.asksForUITestSandbox(_:)`): only the exact

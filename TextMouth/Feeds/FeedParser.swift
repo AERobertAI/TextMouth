@@ -1,5 +1,6 @@
 import Foundation
 import TextMouthParsers
+import TextMouthBase
 
 // MARK: - What a Feed Holds (FR03)
 
@@ -123,7 +124,7 @@ package struct FeedParseRepair: Equatable, Sendable {
 }
 
 /// Why a document could not be read as a feed.
-package enum FeedParseError: Error, Equatable, Sendable {
+package enum FeedParseError: Error, Equatable, Sendable, SelfDescribingCase {
     /// The document is empty, or holds only whitespace.
     case empty
     /// The document is larger than TextMouth reads (`FeedParser.maximumBytes`).
@@ -1022,5 +1023,22 @@ extension Array where Element == String {
     package var joinedNames: String? {
         let names = filter { !$0.isEmpty }
         return names.isEmpty ? nil : names.joined(separator: ", ")
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
+/// and a test's failure print (Q63), never what a reader is told.
+extension FeedParseError {
+    package var description: String {
+        switch self {
+        case .empty: return "empty"  // l10n: no (log text)
+        case .tooLarge: return "tooLarge"  // l10n: no (log text)
+        case .notAFeed: return "notAFeed"  // l10n: no (log text)
+        case .damaged(let problem, let line, let column):
+            return "damaged(problem: \(String(reflecting: problem)), line: \(line), column: \(column))"  // l10n: no (log text)
+        }
     }
 }

@@ -139,7 +139,7 @@ Recording and editing audio on the iPhone (FR53, see [Recording and the audio ed
   `writeSilentWAV(named:seconds:)` makes the audiobook they edit, and removes it as the test ends.
 
 ### Scrolling to a run of rows
-<!-- id: scroll-to-the-run; keys: scrollToTheRun, swipeThroughTheList, lazy list, swipeUp, momentum, waitUntilStill, elementsInOrder, isHittable; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/BrailleSettingsUITests.swift, TextMouthiOSUITests/SyncSettingsUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift -->
+<!-- id: scroll-to-the-run; keys: scrollToTheRun, swipeThroughTheList, repeatUntil, lazy list, momentum, waitUntilStill, elementsInOrder, isHittable; src: TextMouthiOSUITests/TextMouthUITestCase.swift, TextMouthiOSUITests/BrailleSettingsUITests.swift, TextMouthiOSUITests/SyncSettingsUITests.swift, TextMouthiOSUITests/LargeTextUITests.swift -->
 
 `scrollToTheRun(from:through:in:)` scrolls a list until the rows from `first` through `last` are on the screen together, so that one snapshot (`elementsInOrder`) holds each row between them.
 A list makes its rows lazily, and one swipe that stops as soon as `first` can be touched can leave the rows under it unmade, since where a swipe's momentum ends moves with anything above that changes height.
@@ -150,6 +150,11 @@ A list makes its rows lazily, and one swipe that stops as soon as `first` can be
 To reach one row, `swipeThroughTheList(of:towardTheEnd:until:)` swipes until its condition holds or a swipe moves nothing (the list's end), at most twenty times, waiting for a still screen after each; it returns the count.
 A swipe moves nothing only when no labeled element's label or frame changed (`waitUntilStill` returns the still screen's), so a list still settling never ends it early.
 Never swipe a fixed number of times to a row: the rows above it, the text size, and where momentum ends all move it, so the sleep timer switch's row at the largest text (`LargeTextUITests`) takes 10 swipes in some runs and 11 in others.
+
+Every other search that swipes or taps until an element shows uses `repeatUntil(_:atMost:step:)` of `TextMouthUITestCase`, or `repeatUntilOrStopped` when its step can give up, as when the sheet it swipes is gone.
+Each asks its condition before each step and once after the last, never again once it holds, and returns whether it held.
+Never write `for _ in 0..<n where !found { swipe }`: it skips its body once `found` holds but still asks on every turn left, and each ask queries the app (0.2 to 1.5 seconds on GitHub's simulator).
+Gate B1b's Arabic language test spent about 100 seconds on such asks and ran past its 5 minutes (Q64); `make lint-tests` flags the loop.
 
 ## In the simulator, sound tests run on GitHub only
 <!-- id: simulator-sound-tests-run-github; keys: UI sound, no audio on the Mac, keyboard clicks, GitHub runner, requireSound; src: TextMouthiOSUITests/TextMouthUITestCase.swift, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/tests/test_run_ios_ui_tests.py, project.yml, .github/workflows/tests.yml, TestData/alice.epub -->

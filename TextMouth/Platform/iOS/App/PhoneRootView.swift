@@ -53,6 +53,7 @@ struct PhoneRootView: View {
         .phoneFeedPresentations(model)
         .phoneRecordingPresentations(model)
         .phoneAudioEditorPresentations()
+        .phoneTranscriptionPresentations(model)
         .phoneReopening(model)
         .task {
             model.startAfterFirstWindow()

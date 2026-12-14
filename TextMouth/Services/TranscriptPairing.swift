@@ -391,18 +391,26 @@ extension TranscriptionWording {
     /// existing copy's transcript. To use the file instead, open the book and
     /// choose Attach Transcript… from the Book menu."; or, when each track
     /// brought its own, the files together, which Attach Transcript…, taking
-    /// one file for the book, cannot attach again.
-    static func broughtTranscriptNotUsed(fileName: String?) -> String {
+    /// one file for the book, cannot attach again. The iPhone's words name
+    /// its reader's Book Actions, where its Attach Transcript… is (DR27):
+    /// its import asks the same question, and a transcript chosen with its
+    /// audio is copied beside it.
+    /// - Parameters:
+    ///   - fileName: The one transcript file's name, or nil for one per track.
+    ///   - isPhone: Whether the words are the iPhone's; a test passes either,
+    ///     so both are pinned on the Mac.
+    static func broughtTranscriptNotUsed(fileName: String?, isPhone: Bool = ThisDevice.isPhone) -> String {
         // Translators: The reason, in a notice after an import, that a transcript file beside the audio was not attached: Replace Existing kept the existing copy's own transcript.
         let reason = InterfaceText.line("transcription.broughtTranscriptNotUsed.replacing", "Replacing kept the existing copy's transcript.")
         guard let fileName else {
             // Translators: Notice after an import: the transcript files beside each track's audio were not attached. %@ is the reason, a sentence.
             return InterfaceText.line("transcription.broughtTranscriptNotUsed.attached", "The transcript files beside the audio weren't attached: \(reason)")
         }
-        return SentenceWording.joined([
-            transcriptNotAttached(fileName: fileName, reason: reason),
+        let howToAttach = isPhone
+            // Translators: Last sentence of a notice after an import on the iPhone, saying how to attach the transcript file by hand. %@ is the name of the Attach Transcript command, which is in Book Actions, a button of the iPhone's reader: keep that name the same as the button's.
+            ? InterfaceText.line("transcription.broughtTranscriptNotUsed.phone", "To use it, open the book and choose \(attachCommandTitle) in Book Actions.")
             // Translators: Last sentence of a notice after an import, saying how to attach the transcript file by hand. %@ is the name of the Attach Transcript command in the Book menu.
-            InterfaceText.line("transcription.broughtTranscriptNotUsed.choose", "To use it, open the book and choose \(attachCommandTitle) from the Book menu.")
-        ])
+            : InterfaceText.line("transcription.broughtTranscriptNotUsed.choose", "To use it, open the book and choose \(attachCommandTitle) from the Book menu.")
+        return SentenceWording.joined([transcriptNotAttached(fileName: fileName, reason: reason), howToAttach])
     }
 }

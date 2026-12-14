@@ -128,14 +128,7 @@ struct FeedSettingsView: View {
 
     /// A binding to one feed setting, saved as it changes.
     private func binding<Value>(_ keyPath: WritableKeyPath<FeedSettings, Value>) -> Binding<Value> {
-        Binding(
-            get: { settingsViewModel.feedSettings[keyPath: keyPath] },
-            set: { value in
-                var settings = settingsViewModel.feedSettings
-                settings[keyPath: keyPath] = value
-                settingsViewModel.feedSettings = settings
-            }
-        )
+        settingsViewModel.feedSetting(keyPath)
     }
 
     /// Refreshes every feed now, as the listener asked, and says what came.
@@ -148,6 +141,21 @@ struct FeedSettingsView: View {
             await center.refreshAllSaying(announce)
             isRefreshing = false
         }
+    }
+}
+
+extension SettingsViewModel {
+    /// A binding to one feed setting, saved as it changes: the Mac's Feeds
+    /// tab and the iPhone's Feeds section both draw their controls over it.
+    func feedSetting<Value>(_ keyPath: WritableKeyPath<FeedSettings, Value>) -> Binding<Value> {
+        Binding(
+            get: { self.feedSettings[keyPath: keyPath] },
+            set: { value in
+                var settings = self.feedSettings
+                settings[keyPath: keyPath] = value
+                self.feedSettings = settings
+            }
+        )
     }
 }
 

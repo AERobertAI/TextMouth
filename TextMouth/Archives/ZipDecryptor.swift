@@ -24,7 +24,7 @@ import ZIPFoundation
 package enum ZipDecryptor {
 
     /// Why an archive could not be made plain.
-    package enum Failure: Error, Equatable {
+    package enum Failure: Error, Equatable, SelfDescribingCase {
         /// No encoding of the password opens the first encrypted entry.
         case wrongPassword
         /// The archive uses a scheme or a size this reader does not (strong
@@ -538,5 +538,20 @@ extension Data {
     package mutating func appendLE(_ value: UInt32) {
         appendLE(UInt16(truncatingIfNeeded: value))
         appendLE(UInt16(truncatingIfNeeded: value >> 16))
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
+/// and a test's failure print (Q63), never what a reader is told.
+extension ZipDecryptor.Failure {
+    package var description: String {
+        switch self {
+        case .wrongPassword: return "wrongPassword"  // l10n: no (log text)
+        case .unsupported: return "unsupported"  // l10n: no (log text)
+        case .damaged: return "damaged"  // l10n: no (log text)
+        }
     }
 }

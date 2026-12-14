@@ -5,8 +5,9 @@ import UniformTypeIdentifiers
 /// for the phone over the Mac's words: its title, a Cancel button, then
 /// "Open Book…", "Import Folder…", "New Recording…", "Add Feed…", and "Add
 /// from URL…" (FR67), in the
-/// Mac's order and each with the Mac's summary as its hint, and last a note
-/// naming what only the Mac has for now (FR53). Focus lands on Open Book.
+/// Mac's order and each with the Mac's summary as its hint. Focus lands on
+/// Open Book. (The note that named what only the Mac had went with DR27, when
+/// the iPhone got Transcribe Audio….)
 ///
 /// Add Feed… closes the sheet and then opens the Add Feed sheet, as the Mac's
 /// does, since a sheet the choice opens would be refused while this one is
@@ -69,8 +70,6 @@ struct PhoneAddToLibrarySheet: View {
                     newRecordingRow
                     addFeedRow
                     addFromURLRow
-                } footer: {
-                    onlyOnTheMacNote
                 }
             }
             .navigationTitle(AddToLibraryWording.sheetTitle)
@@ -153,16 +152,6 @@ struct PhoneAddToLibrarySheet: View {
         }
         .accessibilityLabel(choice.title)
         .accessibilityHint(summary)
-    }
-
-    /// The note under the rows (FR53): it says which of the Mac's features
-    /// the phone has not yet. Plain static text after the rows in VoiceOver's order,
-    /// drawn in the phone's full-contrast secondary color, since a footer's
-    /// default gray fails the accessibility audit.
-    private var onlyOnTheMacNote: some View {
-        Text(PhoneImportWording.onlyOnTheMacNote)
-            .font(.footnote)
-            .phoneSecondaryText()
     }
 
     /// Takes what the picker returned: the sheet closes, then the files go

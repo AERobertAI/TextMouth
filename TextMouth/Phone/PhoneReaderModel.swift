@@ -600,8 +600,9 @@ final class PhoneReaderModel {
     /// place"):
     /// - while the book loads, "Loading Moby-Dick";
     /// - for an audiobook with no transcript text, the Mac's words for why
-    ///   (`ReaderViewModel.announceNoTextToSearch`) without any that tell the
-    ///   listener to transcribe, since the phone has no Transcribe Audio;
+    ///   (`ReaderViewModel.announceNoTextToSearch`), in the iPhone's form:
+    ///   one with no transcript yet is to be transcribed with Transcribe Audio
+    ///   in Book Actions (DR27);
     /// - for a text book that failed to load, nothing: its screen shows the
     ///   failure in place of the controls.
     func openSearch() -> Bool {
@@ -616,7 +617,7 @@ final class PhoneReaderModel {
             answer {
                 $0.announceNoTextToSearch(
                     hasTranscript: TranscribedBooks.shared.contains($0.book.id),
-                    offersTranscription: false
+                    isPhone: true
                 )
             }
         }

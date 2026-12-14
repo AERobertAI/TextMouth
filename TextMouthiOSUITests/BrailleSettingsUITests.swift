@@ -75,11 +75,12 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
         XCTAssertTrue(app.navigationBars[Self.row].waitForExistence(timeout: Self.patience))
         let french = app.buttons.matching(NSPredicate(format: "label ENDSWITH %@", ", in French")).firstMatch
         // The list makes its rows lazily: swipe its own list up until a French table can be tapped, at most thirty times.
-        for _ in 0..<30 where !(french.exists && french.isHittable) {
-            guard let list = app.collectionViews.allElementsBoundByIndex.last else { break }
+        let foundFrench = Self.repeatUntilOrStopped(french.exists && french.isHittable, atMost: 30) {
+            guard let list = app.collectionViews.allElementsBoundByIndex.last else { return false }
             list.swipeUp(velocity: .slow)
+            return true
         }
-        XCTAssertTrue(french.exists && french.isHittable, "No French table in the list:\n\(app.debugDescription)")
+        XCTAssertTrue(foundFrench, "No French table in the list:\n\(app.debugDescription)")
         let label = french.label
         french.tap()
         XCTAssertTrue(app.navigationBars[Self.row].waitForNonExistence(timeout: Self.patience), "The list stayed open after a choice")
@@ -90,9 +91,10 @@ final class BrailleSettingsUITests: TextMouthUITestCase {
         button.tap()
         XCTAssertTrue(app.navigationBars[Self.row].waitForExistence(timeout: Self.patience))
         let marked = app.buttons[label]
-        for _ in 0..<30 where !(marked.exists && marked.isHittable) {
-            guard let list = app.collectionViews.allElementsBoundByIndex.last else { break }
+        Self.repeatUntilOrStopped(marked.exists && marked.isHittable, atMost: 30) {
+            guard let list = app.collectionViews.allElementsBoundByIndex.last else { return false }
             list.swipeUp(velocity: .slow)
+            return true
         }
         XCTAssertTrue(marked.exists, "The chosen table is not in the list:\n\(app.debugDescription)")
         XCTAssertTrue(marked.isSelected, "The chosen table is not marked selected")
