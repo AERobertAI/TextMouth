@@ -28,12 +28,15 @@ final class LanguagePickerUITests: TextMouthUITestCase {
     /// that was scrolled past the row (the Settings list is long, and a search for a label further down leaves it near its end).
     private func scrollToTheLanguageRow(in app: XCUIApplication, row: String = LanguagePickerUITests.row) throws {
         let button = app.buttons[row]
+        var found = false
         for goingUp in [true, false] {
-            for _ in 0..<10 where !(button.exists && button.isHittable) {
+            found = Self.repeatUntil(button.exists && button.isHittable, atMost: 10) {
                 if goingUp { app.swipeUp() } else { app.swipeDown() }
             }
+            // Found going up: the way down is for a row that was scrolled past.
+            if found { break }
         }
-        XCTAssertTrue(button.exists && button.isHittable, "No \"\(row)\" row in Settings:\n\(app.debugDescription)")
+        XCTAssertTrue(found, "No \"\(row)\" row in Settings:\n\(app.debugDescription)")
     }
 
     /// The first choice, System, whose label ends with the name of the language it gives (the simulator's English), however
@@ -68,14 +71,18 @@ final class LanguagePickerUITests: TextMouthUITestCase {
         func isAboveTheBar() -> Bool {
             choice.exists && bar.exists && choice.frame.minY < bar.frame.maxY
         }
+        var ready = false
         for goingUp in [true, false] {
-            for _ in 0..<15 where !isReady() {
-                guard bar.exists, let list = app.collectionViews.allElementsBoundByIndex.last else { break }
+            ready = Self.repeatUntilOrStopped(isReady(), atMost: 15) {
+                guard bar.exists, let list = app.collectionViews.allElementsBoundByIndex.last else { return false }
                 if goingUp && !isAboveTheBar() { list.swipeUp(velocity: .slow) } else { list.swipeDown(velocity: .slow) }
+                return true
             }
+            // Ready going up: the way down is for a row that was scrolled past.
+            if ready { break }
         }
         let seen = app.buttons.allElementsBoundByIndex.map(\.label).joined(separator: " | ")
-        XCTAssertTrue(isReady(), "No such choice \(predicate), at \(choice.frame) under a bar ending at \(bar.frame.maxY). The buttons now made: \(seen)")
+        XCTAssertTrue(ready, "No such choice \(predicate), at \(choice.frame) under a bar ending at \(bar.frame.maxY). The buttons now made: \(seen)")
         choice.tap()
         for title in [row, rowAfter] where !app.navigationBars[title].waitForNonExistence(timeout: Self.patience) {
             // What is on the screen, sheet and all, so a failure says whether the choices were left open or only their bar.

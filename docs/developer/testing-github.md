@@ -275,27 +275,29 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
 - **A run that failed with no failed test** says why on its page: the function `unexplained_failure` in `Scripts/agents/run-on-runner.py`, which that script's `judge` calls, names the first ERROR line, else the first CRASH line, else that the log lacks `** TEST SUCCEEDED **`.
 
 ## Flaky or unexplained on the runner
-<!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py -->
+<!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py -->
 
 These failed on the runner in some runs and not others.
 Xcode runs a failing Mac test again, up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`, for the suite and the trains), and the run passes when one try does.
-The result lists each test that needed a second try as RETRIED (`test_tries.py` reads the log), so one that fails now and then stays visible.
-The ones named in the skip list are left out there, the others are expected now and then in a remote result, and one that appears twice in a row on a quiet change deserves a look on this Mac.
-To prove a flaky test fixed, a request's `test_iterations` (2 to 100) runs every test that many times, on the Mac and on the iPhone, with no retry, so a second try cannot hide a failure (`Scripts/agents/test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
+The result lists each test that needed a second try as RETRIED (`test_tries.py`), so a flaky one stays visible.
+A try counts by its STARTED line's Iteration number, so a cut line hides no try; one with no result counts as failed, and says so.
+The skip list's tests are left out there; others are expected now and then; one twice in a row on a quiet change merits a look on this Mac.
+To prove a flaky test fixed, a request's `test_iterations` (2 to 100) runs every test that many times, on the Mac and iPhone, with no retry to hide a failure (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
+A `test_iterations` run is told from a retry run (a try 2 or later right after a pass): no RETRIED lines, one ITERATIONS line that a shard merge keeps, every try counted, and any failed try fails its test.
 
 - Rebalanced shards change which classes share a test host, bringing out order dependencies a fixed order hid.
 - **Left out, cause not found:**
-  - `IntegrationPersistenceTests.testReadOnlyDataDirectoryShowsTheFailedSaveUntilRetryWritesIt` and `MenuKeyShortcutTests.testTheMenusShowTheKeysInForceAndFollowAChange`: a wait of 5 seconds for the main queue or SwiftUI missed in 3 of 5 and 3 of 4 full runs.
-    The diagnostic of run 42881292091 showed the failure recorded at once and published only after the wait, with a block queued afterwards running.
+  - `IntegrationPersistenceTests.testReadOnlyDataDirectoryShowsTheFailedSaveUntilRetryWritesIt` and `MenuKeyShortcutTests.testTheMenusShowTheKeysInForceAndFollowAChange`: a 5-second wait for the main queue or SwiftUI missed in 3 of 5 and 3 of 4 full runs.
+    Run 42881292091 recorded the failure at once, published it late.
   - `LibraryLaunchFilesTests.testNoMoreThanEightLaunchFilesAreReadAtOnce`: an 8-second wait for queued reads missed in 2 of 12 runs.
   - `RecordingSaveTests.testSavingARecordingAddsItsBookToTheLibrary`: a file missing at the end, 2 of 6 runs.
-  - `IntegrationWindowRoutingTests.testFinishedBookOpensOneReaderForTheNextBookWithNoLibraryWindow` and two ContinueToNextBookTests are left out because an audio book did not finish loading.
+  - `IntegrationWindowRoutingTests.testFinishedBookOpensOneReaderForTheNextBookWithNoLibraryWindow` and two ContinueToNextBookTests: an audio book did not finish loading.
 - **Explained and fixed:**
-  - `LibraryFeedMoveToFolderTests` failed on a record save that belonged to another test: a Delete Download test made its own feed engine and stopped it only at teardown, so its last record writes landed after the folders were gone and were announced into the next test that records announcements.
+  - `LibraryFeedMoveToFolderTests` failed on another test's record save: a Delete Download test stopped its feed engine only at teardown, so its last writes landed after the folders were gone, into the next test.
     Every extra engine now comes from `FeedTestWorld.engine(_:on:)` (see [the hosted-test sandbox](../architecture/state/hosted-test-sandbox.md)).
-  - `ReaderCloudDownloadTests` heard "Settings could not be saved: The folder config.json doesn't exist.": an earlier test's settings change left a save waiting 250 milliseconds, and its folders were deleted before it fired.
-    Every settings service a test makes comes from `makeConfigService(fileURL:)` now, whose teardown drops the waiting save, and `ConfigTestWorldTeardownTests` fails for one made another way.
-    The flake was never reproduced, before or after: a test shows the mechanism, and the train after the fix passed (see [the hosted-test sandbox](../architecture/state/hosted-test-sandbox.md)).
+  - `ReaderCloudDownloadTests` heard "Settings could not be saved: The folder config.json doesn't exist.": an earlier test's save waited 250 ms, and its folders were deleted before it fired.
+    Every test's settings service comes from `makeConfigService(fileURL:)` now, whose teardown drops the waiting save; `ConfigTestWorldTeardownTests` fails for one made another way.
+    The flake was never reproduced: a test shows the mechanism, and the train after the fix passed (see [the hosted-test sandbox](../architecture/state/hosted-test-sandbox.md)).
   - `LibrarySessionLeaseTests`: a lease ended during a refresh did not wait for the refresh's events; it waits for them now, up to 30 seconds, since the end needs a task-pool thread and the runner has three.
   - `BookManifestEditTests`' hand-edit test (Q16): a taken edit queued a write-back of the title it read, which could land on the test's next save; a take writes nothing back now (20 of 20 failed unfixed, run 44841797810; 2,450 of 2,450 passed, run 44843120549).
   - `testAPitchFirstSetJustAfterAPlayReachesTheFile` (B63): a starting player left its tap uncalled ([fixed](../architecture/state/media-playback-audio-pitch.md)).

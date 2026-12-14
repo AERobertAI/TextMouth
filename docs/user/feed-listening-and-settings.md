@@ -6,8 +6,8 @@ Part of [TextMouth's documentation](../../README.md).
 ## On the iPhone
 <!-- id: feed-settings-on-iphone; keys: iPhone, iOS, Feeds tab, Feed Info options, listening options, parity; src: TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneFeedRows.swift; status: incomplete; issues: FR53 -->
 
-- The iPhone has no Feeds section in Settings, and no feed's or folder's own settings, yet.
-- It checks and lists by the standard choices, or by a feed's own choices made on the Mac and synced, as [Feeds on the iPhone](feeds-on-iphone.md) says.
+- The iPhone's Settings has a Feeds section with these settings but the two under "When New Episodes Arrive", and with its own Download on cellular ([Settings for feeds](feeds-on-iphone.md#settings-for-feeds)).
+- It has no feed's or folder's own settings yet: a feed's own choices made on the Mac and synced still apply there.
 
 ## Listening on to the next episode
 <!-- id: feeds-listening-next; keys: continue to next book, play next episode, autoplay, queue; src: TextMouth/Models/ListeningOptionsWording.swift, TextMouth/Models/ListeningOptions.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift -->

@@ -52,12 +52,13 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
   - It leaves out the keys `LSMinimumSystemVersion` and `NSAppleEventsUsageDescription`, which are macOS's.
     The Mac's own list names `.azw3` (FMT48), so the Kindle type is the Mac's.
   - It adds the keys that only iOS has (`IOS_ONLY_KEYS` in the script):
-    - `UIBackgroundModes` with the one mode `audio`, without which every book stops as the screen locks;
-    - `BGTaskSchedulerPermittedIdentifiers`, a wildcard for the export task ([Exports on the iPhone](state/exports-iphone.md));
+    - `UIBackgroundModes`: `audio`, without which every book stops as the screen locks, and `fetch`, for the feeds' refresh;
+    - `BGTaskSchedulerPermittedIdentifiers`, a wildcard for the export task ([Exports on the iPhone](state/exports-iphone.md)) and the feeds' refresh task's name;
     - and `UIApplicationSceneManifest` with `UIApplicationSupportsMultipleScenes` false, so the app has one scene at a time, an iPad included, since one reading session cannot serve two windows.
 
     The scene's delegate is named in code, by `TextMouthAppDelegate`, so the manifest names no configuration.
     The script stops, rather than hide a mistake, if the Mac's plist ever holds one of those two keys.
+  - It adds the WebVTT and SubRip types Attach Transcript…'s picker needs (`IOS_ONLY_DECLARATIONS`, DR27; the script says why).
   - project.yml leaves out `INFOPLIST_KEY_UIApplicationSceneManifest_Generation`, because Xcode's generated manifest would allow several scenes.
     The iOS plist holds no key that an `INFOPLIST_KEY_` setting in project.yml also sets (`INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace` and `INFOPLIST_KEY_UILaunchScreen_Generation`), since Apple does not say which would win.
     The app's display name, "TextMouth", comes from this plist, which takes it from the Mac's.

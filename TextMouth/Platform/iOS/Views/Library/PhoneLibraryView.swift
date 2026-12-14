@@ -22,6 +22,10 @@ enum PhoneLibraryFocus: Hashable, Sendable {
     case exportCard
     /// The Stop button of the export card, which goes when its export ends.
     case exportCardStop
+    /// The title of the transcription card at the top of the list (DR27).
+    case transcriptionCard
+    /// The Cancel button of the transcription card, which goes when its transcription ends.
+    case transcriptionCardStop
 }
 
 /// One iPhone Library screen (the iPhone interface spec, "The Library"): the
@@ -137,6 +141,9 @@ struct PhoneLibraryView: View {
                 // An export that goes on with its sheet closed (FR31, phase 2): the sheet's title, how far it has
                 // come, and Stop; then what it did, and Close. It shows nothing while no export has its card.
                 PhoneExportProgressCard(focus: $focus)
+                // A transcription that goes on with its sheet closed (DR27): its title, how far it has come, and Cancel;
+                // then how it ended, and Close. It shows nothing while no transcription has its card.
+                PhoneTranscriptionProgressCard(focus: $focus)
                 // The feed downloads under way, as the Mac's section shows them (FR53): its title, Cancel, how many are done and
                 // how far the one under way has come, in one element for VoiceOver. It shows nothing while none runs, and
                 // observes only the downloads' progress, so a download redraws it and nothing else of the list.
@@ -237,6 +244,16 @@ struct PhoneLibraryView: View {
         }
         // The export card appearing, ending, and being closed moves VoiceOver's focus.
         .onReceive(PhoneExportSession.shared.cardEvents) { exportCardChanged($0) }
+        // The transcription card's Cancel going, and the card being closed, move VoiceOver's focus by the same rule.
+        .onReceive(PhoneTranscriptionHub.shared.cardEvents) { event in
+            cardChanged(event, card: .transcriptionCard, focusWasOnStop: focus == .transcriptionCardStop)
+        }
+        // A transcription sheet or question closing returns VoiceOver's focus to the row of its book, where this screen
+        // lists it.
+        .onReceive(PhoneTranscriptionHub.shared.closedBooks) { closing in
+            guard closing.origin == .library, rows.rowIDs.contains(.book(closing.bookID)) else { return }
+            requestFocus(.row(.book(closing.bookID)))
+        }
         // The audio editor closing returns VoiceOver's focus to the row of the book it edited, where this screen lists it.
         .onReceive(PhoneAudioEditorHub.shared.closedBooks) { bookID in
             if rows.rowIDs.contains(.book(bookID)) { requestFocus(.row(.book(bookID))) }
@@ -656,9 +673,16 @@ struct PhoneLibraryView: View {
     private func exportCardChanged(_ event: PhoneExportSession.CardEvent) {
         // Only a sheet of this screen leaves its dismissal to say; one over the reader, or none, leaves nothing to say.
         if event == .appeared, sheetOpener != nil { exportCardAppeared = true }
-        switch PhoneExportCardFocus.target(for: event, focusWasOnStop: focus == .exportCardStop) {
+        cardChanged(event, card: .exportCard, focusWasOnStop: focus == .exportCardStop)
+    }
+
+    /// Moves VoiceOver's focus for `event` of a card at the top of the list, the export's or the transcription's, whose
+    /// title is `card`, as `PhoneExportCardFocus` decides: to the title when focus was on the button that has gone, to the
+    /// Library's first row once the card is closed, and nowhere otherwise.
+    private func cardChanged(_ event: PhoneExportSession.CardEvent, card: PhoneLibraryFocus, focusWasOnStop: Bool) {
+        switch PhoneExportCardFocus.target(for: event, focusWasOnStop: focusWasOnStop) {
         case .card?:
-            requestFocus(.exportCard)
+            requestFocus(card)
         case .firstRow?:
             if let first = rows.rowIDs.first { requestFocus(.row(first)) }
         case nil:
@@ -823,6 +847,12 @@ struct PhoneLibraryView: View {
             // The editor's screen covers everything, presented by the root (`PhoneAudioEditorHub`); focus returns to
             // this row as it closes.
             AudioEditorLauncher.edit(book, in: library, from: nil)
+        case .transcribe, .retranscribe, .deleteTranscript:
+            // The Mac's own commands, whose sheet and questions the root shows (`PhoneTranscriptionHub`); focus returns
+            // to this row as they close (DR27).
+            if let command = PhoneLibraryOffer.audioCommand(for: action, book: book) {
+                PhoneTranscriptionHub.shared.perform(command, in: library, from: .library)
+            }
         case .reloadFromWeb:
             // As the Mac's menus run it: VoiceOver hears that the address is asked, then what came of it (FR69).
             Task {

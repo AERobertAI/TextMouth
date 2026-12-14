@@ -25,11 +25,17 @@ import TextMouthBase
 /// 64-bit floats. A 128-bit or an 8-bit float CAF file does not open as audio
 /// at all, so it is refused by the opening, not by its form. Integers of fewer
 /// than 8 bits were not tried, and are not in the table.
-package struct AudioSampleForm: Equatable, Sendable {
+package struct AudioSampleForm: Equatable, Sendable, CustomDebugStringConvertible {
     /// The bits in one sample, as the file's description gives them.
     package let bits: Int
     /// Whether the samples are floating-point numbers, not integers.
     package let isFloat: Bool
+
+    /// The form as a log line and a test's failure print it: the type's name and each field. Written beside the fields,
+    /// so a field added here is added there (the libraries hold no reflection metadata, so Swift prints none itself).
+    package var debugDescription: String {
+        "\(String(reflecting: Self.self))(bits: \(bits), isFloat: \(isFloat))"  // l10n: no (log text)
+    }
 
     /// The depths of integer samples the decoders read.
     package static let decodableIntegerBits = 8...32

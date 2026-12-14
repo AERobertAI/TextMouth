@@ -157,16 +157,16 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - TextMouth package (.tmb): a book TextMouth already describes, with its place and bookmarks; iPhone: yes; Tested with made samples.
 
 ## Transcripts and captions
-<!-- id: formats-list-transcripts; keys: WebVTT, SubRip, vtt, srt, podcast transcript, Attach Transcript, sidecar; src: TextMouth/Parsers/WebVTTReader.swift, TextMouth/Parsers/SubRipReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/PodcastChapters.swift, TextMouth/Services/TranscriptPairing.swift; status: incomplete; issues: DR24, DR25, DR27 -->
+<!-- id: formats-list-transcripts; keys: WebVTT, SubRip, vtt, srt, podcast transcript, Attach Transcript, sidecar; src: TextMouth/Parsers/WebVTTReader.swift, TextMouth/Parsers/SubRipReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/PodcastChapters.swift, TextMouth/Services/TranscriptPairing.swift; status: incomplete; issues: DR24, DR25 -->
 
-Transcripts are never books of their own: each attaches to an audiobook, from the Book menu or when it sits beside the audio at import (see [Transcribing an audiobook](transcribing.md)).
+Transcripts are never books of their own: each attaches to an audiobook, from the Book menu (Book Actions on the iPhone) or when it sits beside the audio at import (see [Transcribing an audiobook](transcribing.md)).
 A transcript file chosen without its audio is refused.
 
 - WebVTT (.vtt): timed text, with its speakers, and the first choice when a .srt sits beside it; iPhone: not checked; Tested with made samples.
 - SubRip (.srt): timed text; iPhone: not checked; Tested with made samples.
 - Podcasting 2.0 transcript (JSON), taken from a feed with its episode: timed text, a sentence at a time; iPhone: not checked; Tested with made samples.
 - Podcasting 2.0 chapters (JSON), taken from a feed with its episode: chapters as headings; iPhone: not checked; Tested with made samples.
-- TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later: the iPhone has no Transcribe Audio; Tested with made samples.
+- TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later and on the iPhone, by the same code; Tested with made samples.
 
 ## Feeds
 <!-- id: formats-list-feeds; keys: RSS, Atom, JSON Feed, OPML, podcast, subscription; src: TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/JSONFeedParser.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Feeds/FeedDiscovery.swift -->
@@ -199,7 +199,7 @@ Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md),
 
 Each refusal names the file and says what to do next (see [Adding books](import-progress-and-errors.md) for the sentences).
 
-- A transcript (.vtt, .srt) chosen without its audio: import the audio, open the book, and choose Attach Transcript from the Book menu.
+- A transcript (.vtt, .srt) chosen without its audio: import the audio, open the book, and choose Attach Transcript… from the Book menu, or in Book Actions on the iPhone.
 - Any other file whose extension is none of the above: "Unsupported file format", with the extension.
 - For WordPerfect, Compiled HTML Help, DjVu, XPS, and copy-protected audio, the refusal adds a sentence of advice (see [Adding books](import-progress-and-errors.md)).
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.

@@ -25,42 +25,99 @@ RESULT = re.compile(r"Test Case '-\[(?:[\w.]+\.)?(\w+) (\w+)\]' (passed|failed|s
 # The line that starts a try, with the try's number and the most tries a retrying run allows.
 STARTED = re.compile(r"Test Case '-\[(?:[\w.]+\.)?(\w+) (\w+)\]' started \(Iteration (\d+) of (\d+)\)")
 
-# A test's outcome: its name as Class.test, its last result, how many tries it had, and the most
-# tries allowed (0 when the log never said).
-Outcome = namedtuple("Outcome", "name result tries allowed")
+# A test's outcome: its name as Class.test, its outcome, how many tries it had, the most tries allowed (0 when
+# the log never said), every try's result in order (a try whose result line is unreadable is "failed"), how many
+# of those were unreadable, and whether the run was a deliberate iteration run (`-test-iterations N` with no retry).
+Outcome = namedtuple("Outcome", "name result tries allowed results unread iterated", defaults=((), 0, False))
 
 
 def outcomes(text):
-    """{Class.test: Outcome} from a log's text, in the order each test first appeared. The last
-    result of a test is its outcome; its tries are the results the log holds for it."""
-    results, allowed = {}, {}
+    """{Class.test: Outcome} from a log's text, in the order each test first appeared.
+
+    Tries are counted by the STARTED lines' Iteration numbers as well as the result lines, because a log splice can
+    cut lines out (train 1212-0856 lost the front of a failed try's result line but kept `started (Iteration 2 of
+    3)`). A STARTED line numbered k says the test had k - 1 tries before it, so each of those the log shows no
+    result for counts as failed: a run only goes on to another try after a failure. That holds when the earlier
+    try's STARTED line is lost as well as its result.
+
+    A run is a deliberate iteration run when some test started try 2 or later straight after a pass (a retry never
+    does). The pass must be the try before, in the same run of that test: a pass from an earlier appearance of the
+    name, before a try whose result was cut, would turn a retry run into an iteration run and hide every retry. Its tests are not retried: a test's outcome is failed if any try failed, so a later pass hides nothing.
+    """
+    # `fresh` is how many results a test had when its newest Iteration 1 started: a log can hold a test twice
+    # (two shards' logs joined, a bundle run again), and a try's number counts from that start.
+    results, allowed, unread, fresh, iterated = {}, {}, {}, {}, False
     for line in text.splitlines():
         started = STARTED.search(line)
         if started:
-            allowed[f"{started.group(1)}.{started.group(2)}"] = int(started.group(4))
+            name, number = f"{started.group(1)}.{started.group(2)}", int(started.group(3))
+            allowed[name] = int(started.group(4))
+            tries = results.setdefault(name, [])
+            # A try numbered 1 follows nothing: a start before it that showed no result was a crash, which is not
+            # tried again and has no result (or it is the same test in another shard's log, joined on).
+            if number == 1:
+                fresh[name] = len(tries)
+            else:
+                missing = fresh.get(name, 0) + number - 1 - len(tries)
+                if missing > 0:  # earlier tries whose result lines were cut out
+                    tries.extend(["failed"] * missing)
+                    unread[name] = unread.get(name, 0) + missing
+                elif tries[-1] == "passed":
+                    # Every earlier try is read and the last one passed: xcodebuild retries only after a failure.
+                    iterated = True
             continue
         found = RESULT.search(line)
         if found:
             results.setdefault(f"{found.group(1)}.{found.group(2)}", []).append(found.group(3))
-    return {name: Outcome(name, tries[-1], len(tries), allowed.get(name, 0)) for name, tries in results.items()}
+    # A test whose only evidence is one STARTED line (a crash: it is not tried again) has no result and stays out.
+    results = {name: tries for name, tries in results.items() if tries}
+    return {name: Outcome(name, _outcome_of(tries, iterated), len(tries), allowed.get(name, 0), tuple(tries),
+                          unread.get(name, 0), iterated)
+            for name, tries in results.items()}
+
+
+def _outcome_of(tries, iterated):
+    """A retried test's outcome is its last result; an iterated test's is failed if any try failed."""
+    return "failed" if iterated and "failed" in tries else tries[-1]
+
+
+def is_iteration_run(found):
+    """Whether the Outcomes (from `outcomes`) come from a deliberate iteration run."""
+    return any(o.iterated for o in found.values())
 
 
 def retried(found):
-    """The Outcomes (from `outcomes`) of tests that passed on a later try, in order."""
-    return [o for o in found.values() if o.result == "passed" and o.tries > 1]
+    """The Outcomes (from `outcomes`) of tests that passed on a later try, in order. An iteration run has none."""
+    return [o for o in found.values() if not o.iterated and o.result == "passed" and o.tries > 1]
 
 
 def retried_line(outcome):
-    """The line a summary gives a test that passed on a later try."""
+    """The line a summary gives a test that passed on a later try; it says when a try's result was unreadable."""
     of = f" of {outcome.allowed}" if outcome.allowed else ""
-    return f"RETRIED {outcome.name} passed on try {outcome.tries}{of}"
+    note = f" ({outcome.unread} failed try's result line unreadable, counted as failed)" if outcome.unread else ""
+    return f"RETRIED {outcome.name} passed on try {outcome.tries}{of}{note}"
+
+
+def iterated_line(found):
+    """The one line that tells a summary's reader the run was a deliberate iteration run, not a retry run, or
+    None when it was not: how many tests, the most iterations asked, and how many tries failed."""
+    if not is_iteration_run(found):
+        return None
+    tries = sum(o.tries for o in found.values())
+    failed = sum(o.results.count("failed") for o in found.values())
+    most = max(o.allowed for o in found.values())
+    return f"ITERATIONS {len(found)} tests ran up to {most} times each ({tries} tries, {failed} failed); not retries"
 
 
 def counts(found):
-    """(tests, skipped, failures) of the final outcomes, or None when the log has no results."""
+    """(tests, skipped, failures) of the final outcomes, or None when the log has no results. An iteration run
+    counts every try, as xcodebuild's own Executed line does, so a failed iteration is a failure."""
     if not found:
         return None
-    results = [o.result for o in found.values()]
+    if is_iteration_run(found):
+        results = [r for o in found.values() for r in o.results]
+    else:
+        results = [o.result for o in found.values()]
     return len(results), results.count("skipped"), results.count("failed")
 
 

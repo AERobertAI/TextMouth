@@ -1047,6 +1047,112 @@ final class FeedRefresherTests: XCTestCase {
         XCTAssertEqual(world.sleep.requestedWaits.count, 4, "a refresh was scheduled with the interval at 0")
     }
 
+    // MARK: - A Refresh in the Background (FR53, phase F2)
+
+    /// A refresh the system gives the app time for in the background checks
+    /// every feed as a scheduled one does: by itself, so never on an
+    /// expensive or constrained network.
+    func testABackgroundRefreshChecksEveryFeedAsAScheduledOneDoes() async throws {
+        let world = try FeedTestWorld(self, label: "FeedBackgroundRefresh", worksOnItsOwn: true)
+        FeedSettings.refreshAtLaunchPreference.write(false, to: world.preferences)
+        FeedSettings.itemsPreference.write(.everyListedDownloadsByHand, to: world.preferences)
+        world.server.serve("/feed.xml", .feed(FeedXML.rss(items: [FeedXML.Item(guid: "a", title: "A")])))
+        _ = try await world.subscribe("/feed.xml")
+        let asked = world.server.requests(to: "/feed.xml").count
+
+        let ran = await world.center.refreshInBackground()
+
+        XCTAssertTrue(ran)
+        let requests = world.server.requests(to: "/feed.xml")
+        XCTAssertEqual(requests.count, asked + 1)
+        XCTAssertEqual(requests.last?.allowsExpensiveNetworkAccess, false)
+        XCTAssertEqual(requests.last?.allowsConstrainedNetworkAccess, false)
+    }
+
+    /// The system may launch the app for the refresh. The engine's start is
+    /// waited for, so the records are read first, and the launch's own
+    /// refresh, which the settings ask for, is the refresh: no second one
+    /// follows it.
+    func testABackgroundRefreshAtLaunchIsTheLaunchsOwn() async throws {
+        let world = try FeedTestWorld(self, label: "FeedBackgroundLaunch", worksOnItsOwn: true)
+        FeedSettings.itemsPreference.write(.everyListedDownloadsByHand, to: world.preferences)
+        let feed = try savedSubscription(in: world, at: "/feed.xml")
+        var slow = StubResponse.feed(FeedXML.rss(items: [FeedXML.Item(guid: "ep-1", title: "Episode 1")]))
+        slow.pause = 0.2
+        world.server.serve("/feed.xml", slow)
+
+        world.center.start(library: world.library)
+        let ran = await world.center.refreshInBackground()
+
+        XCTAssertTrue(ran)
+        XCTAssertTrue(world.center.store.hasLoaded, "the refresh did not wait for the records")
+        XCTAssertEqual(world.server.requests(to: "/feed.xml").count, 1, "the launch's refresh was followed by a second")
+        XCTAssertEqual(world.center.fetchState(of: feed.id).lastSuccess, world.clock.value)
+    }
+
+    /// With the launch's refresh turned off, a refresh in the background of a
+    /// launch still waits for the records, then checks every feed itself.
+    func testABackgroundRefreshAtLaunchChecksWhenTheLaunchDoesNot() async throws {
+        let world = try FeedTestWorld(self, label: "FeedBackgroundNoLaunch", worksOnItsOwn: true)
+        FeedSettings.refreshAtLaunchPreference.write(false, to: world.preferences)
+        FeedSettings.itemsPreference.write(.everyListedDownloadsByHand, to: world.preferences)
+        _ = try savedSubscription(in: world, at: "/feed.xml")
+        world.server.serve("/feed.xml", .feed(FeedXML.rss(items: [FeedXML.Item(guid: "ep-1", title: "Episode 1")])))
+
+        world.center.start(library: world.library)
+        let ran = await world.center.refreshInBackground()
+
+        XCTAssertTrue(ran)
+        XCTAssertEqual(world.server.requests(to: "/feed.xml").count, 1)
+    }
+
+    /// An engine that never started, as when the library is not there, has
+    /// no feed to check, and says so.
+    func testAnEngineNeverStartedRefreshesNothingInTheBackground() async throws {
+        let world = try FeedTestWorld(self, label: "FeedBackgroundUnstarted")
+        let ran = await world.center.refreshInBackground()
+        XCTAssertFalse(ran)
+        XCTAssertEqual(world.server.requests, [])
+    }
+
+    /// When the system says a background refresh's time is up, the refresh
+    /// is cut short: the feed being fetched is put off, with no failure
+    /// recorded, and no further feed is started. The next refresh runs whole.
+    func testCuttingARefreshShortPutsFeedsOffAndStartsNoMore() async throws {
+        let world = try FeedTestWorld(self, label: "FeedCutShort")
+        world.server.serve("/a.xml", .feed(FeedXML.rss(title: "Alpha", items: [FeedXML.Item(guid: "a", title: "A")])))
+        world.server.serve("/b.xml", .feed(FeedXML.rss(title: "Beta", items: [FeedXML.Item(guid: "b", title: "B")])))
+        let first = try await world.subscribe("/a.xml")
+        let second = try await world.subscribe("/b.xml")
+        // Whichever feed is asked for first waits at its gate, its request received.
+        let gate = WorkGate()
+        gate.arm()
+        addTeardownBlock { gate.release() }
+        var held = StubResponse.feed(FeedXML.rss(items: [FeedXML.Item(guid: "x", title: "X")]))
+        held.answerGate = gate
+        world.server.serve("/a.xml", held)
+        world.server.serve("/b.xml", held)
+        let asked = world.server.requests.count
+
+        async let summary = world.center.refresher.refreshAll(origin: .scheduled, concurrency: 1)
+        await waitFor("a feed's request reaches the server") { gate.wasReached }
+        world.center.cutRefreshShort()
+        let reports = await summary.reports
+        gate.release()
+
+        XCTAssertEqual(reports.map(\.outcome), [.skipped], "the feed under way was not put off, or another was started")
+        XCTAssertEqual(world.server.requests.count, asked + 1, "a further feed was started after the refresh was cut short")
+        XCTAssertNil(world.center.fetchState(of: first.id).lastError)
+        XCTAssertNil(world.center.fetchState(of: second.id).lastError)
+
+        // The next refresh starts every feed again.
+        world.server.serve("/a.xml", .feed(FeedXML.rss(title: "Alpha", items: [FeedXML.Item(guid: "a", title: "A")])))
+        world.server.serve("/b.xml", .feed(FeedXML.rss(title: "Beta", items: [FeedXML.Item(guid: "b", title: "B")])))
+        let next = await world.center.refresher.refreshAll(origin: .scheduled, concurrency: 1)
+        XCTAssertEqual(next.reports.count, 2)
+        XCTAssertFalse(next.reports.contains { $0.outcome == .skipped })
+    }
+
     // MARK: - The App's Own Engine
 
     /// In a process hosting tests, the app's engine has started with the

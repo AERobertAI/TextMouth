@@ -52,6 +52,10 @@ struct FeedEnvironment {
     /// package (Delete Download, FR11). A test removes it for good, never
     /// to the Trash.
     var removeItem: @MainActor (URL) throws -> Void
+    /// How an episode's file comes, when not through `network`'s own
+    /// download session: the iPhone app's background session (FR53, phase
+    /// F3). Nil on the Mac, and in a test that names none.
+    var transfers: (any FeedEpisodeTransport)?
 
     /// The app's: the data directory's Feeds folder, this Mac's Caches, the
     /// network, and the app's preferences. A process hosting tests never
@@ -68,13 +72,14 @@ struct FeedEnvironment {
             sleep: { try await Task.sleep(for: $0) },
             isLowPowerMode: { ProcessInfo.processInfo.isLowPowerModeEnabled },
             worksOnItsOwn: !TextMouthRuntime.current.isHostedTest,
-            resumeFolder: MachineLocalPaths.feedCaches.appendingPathComponent("Resume Data", isDirectory: true),
+            resumeFolder: MachineLocalPaths.feedResumeData,
             downloadsFolder: MachineLocalPaths.feedDownloads,
             freeSpace: { ArchiveLimits.volumeFreeSpace(at: $0) },
             boundary: .shared,
             bookStorage: { CloudServices.bookStorage },
             finishedBooksSource: ReadingStatsService.shared,
-            removeItem: { try FileImportService.removeItemRespectingTrashSetting(at: $0) }
+            removeItem: { try FileImportService.removeItemRespectingTrashSetting(at: $0) },
+            transfers: FeedBackgroundTransfers.app
         )
     }
 }
@@ -367,7 +372,8 @@ final class FeedCenter: ObservableObject {
             reserve: ArchiveLimits.standard.freeSpaceReserve,
             boundary: environment.boundary,
             now: environment.now,
-            removeItem: environment.removeItem
+            removeItem: environment.removeItem,
+            transfers: environment.transfers
         ),
         library: { [weak self] in self?.library },
         announce: { [weak self] event in self?.downloadEventHappened(event) }
@@ -381,6 +387,11 @@ final class FeedCenter: ObservableObject {
     private(set) weak var library: FeedLibraryHost?
     /// Whether `start(library:)` has run.
     private(set) var hasStarted = false
+    /// The work `start(library:)` began, until it has ended: the records
+    /// read, and the launch's refresh when the settings ask for one. A
+    /// refresh the system asks for in the background waits for it
+    /// (`refreshInBackground()`).
+    private var startWork: Task<Void, Never>?
     /// The scheduled refreshes, while they run.
     private var schedule: Task<Void, Never>?
     /// Hears the interval setting change, to reschedule.
@@ -471,8 +482,10 @@ final class FeedCenter: ObservableObject {
         // Weak, then strong once it runs: a strong capture made here would
         // hold the center before the task began, though the observers below
         // are written for its going; the guard keeps the work as it was.
-        return Task { [weak self] in
+        let work = Task { [weak self] in
             guard let self else { return }
+            // Ended, the work is forgotten: nothing waits for it any more.
+            defer { startWork = nil }
             await store.load()
             moveKeptEntriesOverrides()
             await fetchStates.load()
@@ -481,6 +494,10 @@ final class FeedCenter: ObservableObject {
             // What a Delete Download cut short left hidden in a feed's
             // folder goes, as that deletion would have sent it.
             await sweepRemovalHolders()
+            // On the iPhone, the transfers that outlived the app's last run
+            // are found again (FR53, phase F3): asked for before any download
+            // below can begin the session without the manager's word.
+            downloads.adoptTransfers()
             // The downloads under way when TextMouth last quit go on, the
             // one that ran from where it stopped.
             await downloads.resumeDownloadsSavedAtQuit()
@@ -512,6 +529,8 @@ final class FeedCenter: ObservableObject {
                 await refreshAll(origin: .launch)
             }
         }
+        startWork = work
+        return work
     }
 
     /// Sweeps the hidden holders a Delete Download left in the feeds' own
@@ -891,6 +910,34 @@ final class FeedCenter: ObservableObject {
         let summary = await refresher.refreshAll(origin: origin)
         events.send(.refreshedAll(summary))
         return summary
+    }
+
+    /// Refreshes every feed because the system gave the app time in the
+    /// background (the iPhone's `BGAppRefreshTask`, FR53, phase F2), as a
+    /// scheduled refresh does, and returns once it has ended. The system may
+    /// have launched the app for it: the engine's start is waited for first,
+    /// and when that start refreshed every feed itself, as the settings ask
+    /// at launch, that refresh is the one, and no second follows it.
+    /// - Returns: Whether a refresh of every feed ran to its end here, or
+    ///   the launch's did; false for an engine that never started.
+    @discardableResult
+    func refreshInBackground() async -> Bool {
+        guard hasStarted else { return false }
+        if let startWork {
+            let refreshesAtLaunch = environment.worksOnItsOwn && settings.refreshAtLaunch
+            await startWork.value
+            if refreshesAtLaunch {
+                return true
+            }
+        }
+        await refreshAll(origin: .scheduled)
+        return true
+    }
+
+    /// Cuts the refreshes under way short (`FeedRefresher.cutShort()`), as
+    /// when the system ends the time it gave a refresh in the background.
+    func cutRefreshShort() {
+        refresher.cutShort()
     }
 
     /// Announces the end of one feed's refresh, and asks for the newest-N

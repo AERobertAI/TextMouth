@@ -83,6 +83,39 @@ enum PhoneSettingsWording {
         InterfaceText.line("phoneSettings.hideSkipButtonsHint", "Adjusting Play makes the same moves.")
     }
 
+    // MARK: Feeds (FR53, phases F2 and F3)
+
+    /// What the refresh interval does on an iPhone, where iOS picks the
+    /// moment of a refresh in the background: the stepper's hint, in place
+    /// of the Mac's.
+    static var feedRefreshIntervalHint: String {
+        // Translators: Hint of the "Refresh feeds every" stepper in the Feeds section of iPhone Settings. iOS, not TextMouth, decides when an app may refresh in the background; the hours are only the shortest wait.
+        InterfaceText.line("phoneSettings.feedRefreshIntervalHint", "iOS refreshes no sooner than this, when it allows.")
+    }
+    /// What the Feeds section says, as text VoiceOver and braille read, while
+    /// Background App Refresh is off for TextMouth in the iPhone's own
+    /// Settings: iOS then runs no refresh in the background at all.
+    static var backgroundRefreshOff: String {
+        // Translators: A note in the Feeds section of iPhone Settings, shown while the iPhone's own "Background App Refresh" setting is off for TextMouth. "Background App Refresh" is the name of Apple's setting; use Apple's translation of it. "Settings" here is the iPhone's Settings app.
+        InterfaceText.line("phoneSettings.backgroundRefreshOff", "Background App Refresh is off for TextMouth in the iPhone's Settings, so feeds refresh only while TextMouth is open.")
+    }
+    /// What the Feeds section says in its place while Low Power Mode is on,
+    /// which turns Background App Refresh off for every app until it ends.
+    static var lowPowerModeStopsBackgroundRefresh: String {
+        // Translators: A note in the Feeds section of iPhone Settings, shown while the iPhone's Low Power Mode is on, which stops every app's refresh in the background. "Low Power Mode" is the name of Apple's setting; use Apple's translation of it.
+        InterfaceText.line("phoneSettings.lowPowerModeStopsBackgroundRefresh", "Low Power Mode is on, so feeds refresh only while TextMouth is open.")
+    }
+    /// The switch that lets episodes download over cellular data.
+    static var downloadOnCellular: String {
+        // Translators: Switch in the Feeds section of iPhone Settings: whether podcast episodes may download over cellular (mobile) data.
+        InterfaceText.line("phoneSettings.downloadOnCellular", "Download on cellular")
+    }
+    /// What the switch does.
+    static var downloadOnCellularHint: String {
+        // Translators: Hint of the Download on cellular switch in iPhone Settings. On, a podcast episode the listener asks for may download over cellular (mobile) data. Off, its download waits until the iPhone is on Wi-Fi. Episodes TextMouth downloads automatically wait for Wi-Fi either way.
+        InterfaceText.line("phoneSettings.downloadOnCellularHint", "Lets an episode you ask for download over cellular data. While this is off, it waits for Wi-Fi, as the episodes TextMouth downloads by itself always do.")
+    }
+
     // MARK: Transcription
 
     /// What the Transcription language row does, spoken after its label and value. Nothing downloads from the row itself.
@@ -95,13 +128,18 @@ enum PhoneSettingsWording {
         // Translators: VoiceOver hint of the button in iPhone Settings that downloads a language's speech model. iOS is Apple's system name; keep it.
         InterfaceText.line("phoneSettings.speechModelDownloadHint", "Downloads the speech model from Apple, kept and shared by iOS. Nothing else is downloaded, and the book's audio never leaves this iPhone.")
     }
-    /// The sentence under the Transcription section: what the model is for, and that nothing downloads by itself.
+    /// The caption under the Transcription section: what the model is for, Transcribe Audio… in the language the section
+    /// chooses (DR27) and the naming of a talking book's chapters at import (FU54), and that nothing downloads by itself.
     static var speechModelFooter: String {
-        // Translators: The caption at the end of the Transcription section in iPhone Settings. A talking book is an audiobook whose chapters are numbered placeholders such as "Section 3"; Download is the name of a button.
-        InterfaceText.line("phoneSettings.speechModelFooter", "TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language. Nothing downloads until you press Download.")
+        SentenceWording.joined([
+            // Translators: The first sentence of the caption at the end of the Transcription section in iPhone Settings. Transcribe Audio is the name of a command; "here" is this section, whose Transcription language row chooses the language.
+            InterfaceText.line("phoneSettings.speechModelFooterTranscribe", "Transcribe Audio uses the speech model of the language chosen here."),
+            // Translators: The caption at the end of the Transcription section in iPhone Settings, after the sentence on Transcribe Audio. A talking book is an audiobook whose chapters are numbered placeholders such as "Section 3"; Download is the name of a button.
+            InterfaceText.line("phoneSettings.speechModelFooter", "TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language. Nothing downloads until you press Download."),
+        ])
     }
     /// What VoiceOver hears once a speech model has downloaded: the first sentence of the Mac sheet's
-    /// (`TranscriptionWording.downloaded`), whose second says the book can be transcribed, which the iPhone cannot do.
+    /// (`TranscriptionWording.downloaded`), whose second says the book can be transcribed, and Settings has no book.
     static func speechModelDownloaded(languageName: String) -> String {
         // Translators: What VoiceOver hears in iPhone Settings when a language's speech model has finished downloading. %@ is the language's name, such as "English".
         InterfaceText.line("phoneSettings.speechModelDownloaded", "The \(languageName) model is downloaded.")

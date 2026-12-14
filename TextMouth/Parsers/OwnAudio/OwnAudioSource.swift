@@ -14,7 +14,7 @@ import TextMouthBase
 // file holds. A damaged or crafted file ends in an `OwnAudioError`.
 
 /// Why one of TextMouth's own audio readers gave a file up.
-package enum OwnAudioError: Error, Equatable, Sendable {
+package enum OwnAudioError: Error, Equatable, Sendable, SelfDescribingCase {
     /// The bytes are not of the format the reader reads.
     case notThisFormat
     /// The file is of the format, in a form the reader refuses; `reason`
@@ -259,5 +259,23 @@ package enum OwnAudioLeadingTag {
         var size = 0
         for index in 6..<10 { size = size << 7 | Int(head[index] & 0x7F) }
         return size + 10 + (head[5] & 0x10 != 0 ? 10 : 0)
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
+/// and a test's failure print (Q63), never what a reader is told.
+extension OwnAudioError {
+    package var description: String {
+        switch self {
+        case .notThisFormat: return "notThisFormat"  // l10n: no (log text)
+        case .unsupported(let reason):
+            return "unsupported(reason: \(String(reflecting: reason)))"  // l10n: no (log text)
+        case .truncated: return "truncated"  // l10n: no (log text)
+        case .damaged: return "damaged"  // l10n: no (log text)
+        case .companionDamaged: return "companionDamaged"  // l10n: no (log text)
+        }
     }
 }

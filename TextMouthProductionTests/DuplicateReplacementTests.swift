@@ -581,20 +581,32 @@ final class DuplicateReplacementTests: XCTestCase {
 
     /// What the listener hears when Replace Existing kept the existing
     /// copy's transcript over the one the new copy brought (B1): the file by
-    /// name, with the way to use it after all; several tracks' files
-    /// together, which Attach Transcript…, taking one file, cannot use.
+    /// name, with the way to use it after all, where the Mac and the iPhone
+    /// each have Attach Transcript… (the iPhone in its reader's Book Actions,
+    /// DR27); several tracks' files together, which Attach Transcript…,
+    /// taking one file, cannot use.
     func testTheListenerIsToldOfATranscriptFileReplacingDidNotUse() {
+        let lead = "“Tide.vtt” beside the audio wasn't attached: Replacing kept the existing copy's transcript. "
+        XCTAssertEqual(
+            TranscriptionWording.broughtTranscriptNotUsed(fileName: "Tide.vtt", isPhone: false),
+            lead + "To use it, open the book and choose Attach Transcript… from the Book menu."
+        )
+        XCTAssertEqual(
+            TranscriptionWording.broughtTranscriptNotUsed(fileName: "Tide.vtt", isPhone: true),
+            lead + "To use it, open the book and choose Attach Transcript… in Book Actions."
+        )
         XCTAssertEqual(
             TranscriptionWording.broughtTranscriptNotUsed(fileName: "Tide.vtt"),
-            "“Tide.vtt” beside the audio wasn't attached: "
-                + "Replacing kept the existing copy's transcript. "
-                + "To use it, open the book and choose Attach Transcript… from the Book menu."
+            TranscriptionWording.broughtTranscriptNotUsed(fileName: "Tide.vtt", isPhone: false),
+            "the Mac's test host said the iPhone's words"
         )
-        XCTAssertEqual(
-            TranscriptionWording.broughtTranscriptNotUsed(fileName: nil),
-            "The transcript files beside the audio weren't attached: "
-                + "Replacing kept the existing copy's transcript."
-        )
+        for isPhone in [false, true] {
+            XCTAssertEqual(
+                TranscriptionWording.broughtTranscriptNotUsed(fileName: nil, isPhone: isPhone),
+                "The transcript files beside the audio weren't attached: "
+                    + "Replacing kept the existing copy's transcript."
+            )
+        }
     }
 
     /// Nothing to choose: a new copy that brought no transcript leaves the

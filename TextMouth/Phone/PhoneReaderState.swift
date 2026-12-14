@@ -282,6 +282,18 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// Edit Audio… (FR61): closes the reader and opens its audiobook in the
     /// audio editor, as the command of the book's Library row does.
     case editAudio
+    /// Transcribe Audio… (DR27): opens the Transcribe Audio sheet for an
+    /// audiobook with no transcript, as the Mac's Book menu does.
+    case transcribe
+    /// Retranscribe Audio…: the same sheet for an audiobook with a
+    /// transcript, under the name that says the transcript is replaced.
+    case retranscribe
+    /// Attach Transcript…: asks for a WebVTT or SubRip file in the Files
+    /// app's picker to make the audiobook's transcript.
+    case attachTranscript
+    /// Delete Transcript…: asks, then deletes a transcribed audiobook's
+    /// transcript.
+    case deleteTranscript
     /// Describe Pictures…: describes the book's pictures that have no
     /// description, with no sheet.
     case describePictures
@@ -294,6 +306,10 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
         switch self {
         case .goToSpokenPassage: return ShortcutAction.goToSpokenPassage.title
         case .editAudio: return AudioEditorWording.editAudioCommand
+        case .transcribe: return TranscriptionWording.transcribeCommandTitle
+        case .retranscribe: return TranscriptionWording.retranscribeCommandTitle
+        case .attachTranscript: return TranscriptionWording.attachCommandTitle
+        case .deleteTranscript: return TranscriptionWording.deleteCommandTitle
         case .describePictures: return PictureWording.describeCommand
         case .reloadFromWeb: return ShortcutAction.reloadFromWeb.title
         }
@@ -305,10 +321,19 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
     /// an audiobook in a package of its own that is no feed's episode, and
     /// Describe Pictures… for the books the Mac's Book menu offers it for
     /// (`LibraryViewModel.canDescribePictures(of:)`).
-    func isOffered(for book: Book) -> Bool {
+    ///
+    /// The transcript commands are for the audiobooks the Mac's Book menu
+    /// offers them for (`LibraryAudioCommand.isTranscribable(_:)`), a feed's
+    /// episode included: Transcribe Audio… while the book has no transcript,
+    /// as `isTranscribed` says (`TranscribedBooks`), and Retranscribe Audio…
+    /// and Delete Transcript… once it has; Attach Transcript… either way.
+    func isOffered(for book: Book, isTranscribed: Bool = false) -> Bool {
         switch self {
         case .goToSpokenPassage: return !book.format.isAudio
         case .editAudio: return LibraryAudioCommand.isAudioEditable(book)
+        case .transcribe: return LibraryAudioCommand.isTranscribable(book) && !isTranscribed
+        case .retranscribe, .deleteTranscript: return LibraryAudioCommand.isTranscribable(book) && isTranscribed
+        case .attachTranscript: return LibraryAudioCommand.isTranscribable(book)
         case .describePictures: return LibraryViewModel.canDescribePictures(of: book)
         case .reloadFromWeb: return book.offersWebReload
         }
@@ -316,11 +341,25 @@ enum PhoneBookActionCommand: Hashable, Sendable, CaseIterable {
 
     /// The commands the menu offers for `book`, in its order: for a text
     /// book, Go to Spoken Passage first (FR78); Edit Audio… right after
-    /// Export this book, as on the Library row, then Describe Pictures….
-    /// No book has both of those: one is for audiobooks, the other for
-    /// books with pictures.
-    static func commands(for book: Book) -> [PhoneBookActionCommand] {
-        allCases.filter { $0.isOffered(for: book) }
+    /// Export this book, as on the Library row, then the transcript
+    /// commands in the Mac's Book menu's order (Transcribe Audio… or
+    /// Retranscribe Audio…, Attach Transcript…, Delete Transcript…), then
+    /// Describe Pictures…. No book has both kinds: one is for audiobooks, the
+    /// other for books with pictures.
+    static func commands(for book: Book, isTranscribed: Bool = false) -> [PhoneBookActionCommand] {
+        allCases.filter { $0.isOffered(for: book, isTranscribed: isTranscribed) }
+    }
+
+    /// The Mac's audio command this command runs for `book`
+    /// (`LibraryAudioCommand`), or nil for a command that is none of them.
+    func audioCommand(for book: Book) -> LibraryAudioCommand? {
+        switch self {
+        case .editAudio: return .editAudio(book)
+        case .transcribe: return .transcribe([book])
+        case .retranscribe: return .retranscribe(book)
+        case .deleteTranscript: return .deleteTranscript(book)
+        case .goToSpokenPassage, .attachTranscript, .describePictures, .reloadFromWeb: return nil
+        }
     }
 }
 

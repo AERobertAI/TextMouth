@@ -13,10 +13,10 @@ final class InterfaceTextExportUITests: TextMouthUITestCase {
     /// Swipes up until the button can be tapped, at most ten times.
     private func scrollToTheButton(in app: XCUIApplication) {
         let export = app.buttons[Self.button]
-        for _ in 0..<10 where !(export.exists && export.isHittable) {
+        let found = Self.repeatUntil(export.exists && export.isHittable, atMost: 10) {
             app.swipeUp()
         }
-        XCTAssertTrue(export.exists && export.isHittable, "No \(Self.button) button in Settings:\n\(app.debugDescription)")
+        XCTAssertTrue(found, "No \(Self.button) button in Settings:\n\(app.debugDescription)")
     }
 
     /// Finds the button in Settings by its label, opens the exporter, cancels it, and finds the button again.

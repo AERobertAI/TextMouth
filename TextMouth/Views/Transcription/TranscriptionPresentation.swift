@@ -306,8 +306,10 @@ final class TranscriptionPresenter: ObservableObject {
     /// (`TranscriptAttachments.canAttach`), the menu's own rule, so every
     /// path through here agrees with it; nor while this window's Open panel
     /// or confirmation shows already, so a second panel never waits behind
-    /// the first. The iPhone has no Book menu yet, and no Open panel: nothing
-    /// there asks for this, and nothing opens.
+    /// the first. The iPhone has no Open panel: its Book Actions ask the
+    /// phone's hub for the Files app's picker instead
+    /// (`PhoneTranscriptionHub.chooseTranscriptFile(for:from:)`), which hands
+    /// the file to `attachTranscript(fileAt:to:library:window:)`.
     func chooseTranscriptFile(for book: Book, library: LibraryViewModel, window: PlatformWindow?) {
         guard !isChoosingTranscriptFile, attachReplacement == nil,
               TranscriptAttachments.canAttach(book, attaching: TranscriptAttachments.shared.bookIDs) else { return }
@@ -561,8 +563,10 @@ final class TranscriptionPresenter: ObservableObject {
 
     /// The notice saying `book` is being transcribed, while `center`
     /// transcribes it, or nil (FMT23): a transcript is never attached while
-    /// the book's own transcription would save another over it.
-    private static func transcribingNotice(for book: Book, center: TranscriptionJobCenter) -> TranscriptionNotice? {
+    /// the book's own transcription would save another over it. The iPhone's
+    /// hub asks it too before it opens the Files app's picker
+    /// (`PhoneTranscriptionHub.chooseTranscriptFile(for:from:)`).
+    static func transcribingNotice(for book: Book, center: TranscriptionJobCenter) -> TranscriptionNotice? {
         guard center.current?.bookID == book.id else { return nil }
         return TranscriptionNotice(
             title: TranscriptionWording.attachNoticeTitle,

@@ -3,18 +3,37 @@
 
 Part of [TextMouth's documentation](../../README.md).
 
-Transcribing an audiobook needs macOS 26 or later.
+Transcribing an audiobook needs macOS 26 or later, or an iPhone, which runs iOS 26.
 
 In a sentence quoted below, DATE stands for a day as the app writes it: the month's name, the day, and the year.
 
 ## On the iPhone
-<!-- id: transcribing-on-iphone; keys: iPhone, iOS, not yet, Add to Library note, parity; src: TextMouth/Phone/PhoneImportWording.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTranscriptionSettingsSection.swift; status: incomplete; issues: DR27 -->
+<!-- id: transcribing-on-iphone; keys: iPhone, iOS, Book Actions, Live Activity, continued processing, Library card, parity; src: TextMouth/Phone/PhoneTranscriptionHub.swift, TextMouth/Phone/PhoneTranscriptionWording.swift, TextMouth/Platform/iOS/App/PhoneTranscriptionPresentations.swift, TextMouth/Platform/iOS/Views/Transcription/PhoneTranscribeSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneTranscriptionProgressCard.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderState.swift; status: incomplete; issues: FR96 -->
 
-- The iPhone has none of this page's commands yet: Transcribe Audio…, Retranscribe Audio…, Attach Transcript…, Clean Up Transcript (Experimental)…, and Delete Transcript….
-- Its Settings have the Transcription section, which downloads the speech model that naming chapters needs (see Transcription in the iPhone's Settings, below).
-- Its Add to Library sheet ends by saying so: "Transcribing audio is only on the Mac for now."
-- iOS 26 has the speech recognizer the Mac uses, so this waits on the work, not on iOS.
-- Naming a talking book's chapters as it is imported does work on the iPhone (see Naming chapters at import, below).
+The iPhone transcribes with the recognizer the Mac uses and saves the same transcript, so a synced library carries it either way.
+- **Where the commands are.**
+  Transcribe Audio…, or Retranscribe Audio… once the book has a transcript, and Delete Transcript… are among the actions of an audiobook's row in the Library, in VoiceOver's Actions rotor and the row's menu, and in an open audiobook's Book Actions.
+  Attach Transcript… is in Book Actions, and opens the Files app's picker for a .vtt or .srt file.
+- **The sheet.**
+  It reads its title, Cancel and Transcribe, then the lines of the Mac's sheet, and "Choose the language in Settings, Transcription."
+  A speech model not yet on the iPhone is offered as the Download button, and nothing downloads until you press it.
+- **While the book is transcribed.**
+  The sheet has one progress element, which VoiceOver reads when you land on it, as "Transcription progress, 40 percent, file 3 of 12", then Cancel, and Close in the bar.
+  Close leaves the transcription running, and a card at the top of the Library then shows its progress and Cancel.
+  VoiceOver hears the start and the end, and no quarters.
+- **VoiceOver's focus** moves only after your own step: to the progress when you press Transcribe or Download, and back to the book's row, or to Book Actions, when a sheet, a question, or the picker closes.
+- **With the iPhone locked.**
+  A transcription asks iOS for a continued task, as a spoken audio export does, and iOS shows it as a Live Activity with its progress and Cancel.
+  If iOS ends the task, or you cancel it there, the transcription stops and nothing is saved, since a transcript is kept only once it is whole.
+  The card then says "iOS stopped transcribing Moby-Dick.
+  Nothing was saved, and the book is as it was.
+  Transcribing it again starts from the beginning."
+  An end that comes while TextMouth is off the screen stays on the card until you press Close.
+- **Rows** say Transcribed, or Transcribing, after the title, as on the Mac.
+- **Not on the iPhone:** Clean Up Transcript (Experimental)….
+  Its rules are a file that TextMouth opens in your own text editor, which an iPhone app cannot do; TextMouth has no rules of its own, and the rules file does not sync.
+  A transcript cleaned up on the Mac reads the same on the iPhone.
+- TextMouth declares the .vtt and .srt types for the Files picker; whether it offers every .srt file, as in iCloud Drive, and how long iOS lets a continued task run, only an iPhone can show.
 
 ## Transcribe Audio…
 <!-- id: transcribe-audio; keys: transcribe command, speech to text, Book menu, context menu; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Models/LibraryAudioCommand.swift, TextMouth/App/MenuCommands.swift -->
@@ -178,7 +197,7 @@ Offer to transcribe after importing an audiobook, off by default, asks after eac
 ### Transcription in the iPhone's Settings
 <!-- id: transcription-settings-iphone; keys: iPhone, Settings, speech model, Download, Cancel Download, progress, FU54; src: TextMouth/Platform/iOS/Views/Settings/PhoneTranscriptionSettingsSection.swift, TextMouth/Phone/PhoneSpeechModelDownload.swift, TextMouth/Phone/PhoneSettingsWording.swift, TextMouth/Services/TranscriptionModelInstaller.swift -->
 
-On the iPhone, Settings has a Transcription section, after Pictures, which downloads the speech model that naming chapters at import needs (see Naming chapters at import, below).
+On the iPhone, Settings has a Transcription section, after Pictures, which chooses the language Transcribe Audio… uses and downloads its speech model, which naming chapters at import needs too (see Naming chapters at import, below).
 - Its Transcription language row opens the list of languages, each marked installed or needs download as on the Mac.
   It is the iPhone's own setting: settings don't sync, so the Mac's choice never changes it.
 - Under it, one line says, as the Transcribe Audio sheet does, "Language: English (United States), installed.", or needs download, downloading, or not supported.
@@ -190,18 +209,21 @@ On the iPhone, Settings has a Transcription section, after Pictures, which downl
 - The download goes on when you leave Settings, and Settings shows it, with Cancel Download, when you come back.
 - Choosing another language stops a download under way, and VoiceOver says it was cancelled.
 - A download that TextMouth did not start, such as another app's, shows its progress line without Cancel Download.
-- The section ends with a sentence: TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language, and nothing downloads until you press Download.
+- The section ends with its caption: "Transcribe Audio uses the speech model of the language chosen here.
+  TextMouth names a talking book's numbered chapters from their audio, with the speech model for the book's language.
+  Nothing downloads until you press Download."
 - A model is a system download that every app on the iPhone shares, so one that another app installed shows as installed.
-- Offer to transcribe after importing an audiobook is not on the iPhone, which cannot transcribe a book yet.
+- Offer to transcribe after importing an audiobook, off by default, is the section's last row.
+  On, each audiobook the iPhone imports asks "Transcribe the Audiobook?" with Transcribe and Not Now, as on the Mac, and Transcribe opens the sheet once the question has closed.
 
 ## Naming chapters at import
 <!-- id: transcribing-chapter-naming; keys: DAISY talking book, chapter names, import, installed model, iPhone, FMT63, D2, D4; src: TextMouth/Services/ChapterNaming.swift, TextMouth/Services/ChapterNameTranscriber.swift, TextMouth/Services/TranscriptionAvailability.swift -->
 
-- Importing a DAISY talking book, on the Mac or the iPhone, names its placeholder chapters, such as "Section 3", from the start of their audio, with the recognizer Transcribe Audio… uses on the Mac (see [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip)).
+- Importing a DAISY talking book, on the Mac or the iPhone, names its placeholder chapters, such as "Section 3", from the start of their audio, with the recognizer Transcribe Audio… uses (see [A DAISY audio book in a ZIP](reads-audiobooks.md#a-daisy-audio-book-in-a-zip)).
 - It downloads nothing and plays nothing: it uses a model only when it is already installed for the book's language, and otherwise leaves the book's names, saying nothing.
   On the Mac, the Transcribe Audio sheet shows whether it is.
   On the iPhone, Settings, Transcription shows whether it is and downloads it: choose the book's language there, then Download.
-- It hears the language the book says it is in, not the Transcription language in Settings; on the iPhone, that setting only chooses the model Settings shows and downloads.
+- It hears the language the book says it is in, not the Transcription language in Settings, so a book in another language needs that language chosen in Settings while its model downloads.
 - It makes no transcript: the book has none afterwards, and Transcribe Audio… still offers one.
 
 ## Transcripts that come from a file
@@ -214,7 +236,7 @@ An audiobook can take one from a WebVTT (.vtt) or SubRip (.srt) file, on any mac
 ### Attach Transcript…
 <!-- id: attach-transcript; keys: TranscriptAttachments, Open panel, 100 hours, cue limits; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/ViewModels/TranscriptAttachments.swift, TextMouth/Parsers/TimedText.swift -->
 
-- Attach Transcript… is in an open audiobook's Book menu.
+- Attach Transcript… is in an open audiobook's Book menu, and on the iPhone in its Book Actions, where the Files app's picker takes the Open panel's place.
   It is offered for the audiobooks that Transcribe Audio… is offered for: an audiobook in a package of its own.
 - It opens an Open panel.
   The panel says "Choose a WebVTT (.vtt) or SubRip (.srt) transcript of Moby-Dick, timed from the start of its audio." and its button is Attach.

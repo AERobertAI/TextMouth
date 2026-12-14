@@ -106,6 +106,22 @@ final class PDFTextRecognizerTests: XCTestCase {
         XCTAssertEqual(PDFTextRecognitionError.failed("could not draw").reason, "could not draw")
     }
 
+    /// A recognition error prints its case and its reason, also when it is held as `any Error`, which is how XCTest
+    /// prints an error a test throws: the Parsers library has no reflection metadata to print it from (Q63).
+    func testRecognitionErrorPrintsItsCaseAndReason() {
+        let failed: any Error = PDFTextRecognitionError.failed("could not draw")
+        let unavailable: any Error = PDFTextRecognitionError.unavailable("no \"model\"")
+        XCTAssertEqual(String(describing: failed), "failed(\"could not draw\")")
+        XCTAssertEqual(String(describing: unavailable), "unavailable(\"no \\\"model\\\"\")")
+        XCTAssertEqual(
+            String(reflecting: failed), "TextMouthParsers.PDFTextRecognitionError.failed(\"could not draw\")"
+        )
+        XCTAssertEqual(
+            String(reflecting: unavailable),
+            "TextMouthParsers.PDFTextRecognitionError.unavailable(\"no \\\"model\\\"\")"
+        )
+    }
+
     // MARK: - Vision
 
     /// Words that exist only as pixels in a picture are read, in order, and

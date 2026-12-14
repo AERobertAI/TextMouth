@@ -27,7 +27,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - Cancel, or Escape, closes the sheet and does nothing.
 - A button is dimmed when you have set its action to work only in reader windows, which you can for Open Book…, New from Text…, and New Recording…, under Works in in the Shortcuts tab of Settings.
   Its hint then ends "Not available in this window."
-- On the iPhone, the Library's Add to Library button opens a sheet of Open Book…, Import Folder…, New Recording…, Add Feed…, and Add from URL…, which ends with "Transcribing audio is only on the Mac for now."
+- On the iPhone, the Library's Add to Library button opens a sheet of Open Book…, Import Folder…, New Recording…, Add Feed…, and Add from URL…
   New from Text… is not built for the iPhone yet.
 
 ## Open Book… and Finder
@@ -177,6 +177,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   A .vtt file is a transcript, not a book.
   To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu."
   For a .srt file it says ".srt".
+  On the iPhone it ends "choose Attach Transcript… in Book Actions."
 - If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is dropped too, silently.
 
 ## A Kindle book chosen with its .apnx file
