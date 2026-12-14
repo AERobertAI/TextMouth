@@ -68,7 +68,7 @@ It is the main area of the screen, about twelve lines by default (see Settings f
   Neither opens a sheet of the reader's.
   Edit Audio… closes the reader and opens the editor, and when the editor closes you are in the Library with VoiceOver's focus on the book's row; a book that was playing stays paused.
   See [Editing audio](editing-audio.md).
-- Edit Text… and Edit Manifest… come last, each only for a book the Mac offers its command for: Edit Text… for a text book that is no feed's article and has no password, and for a transcribed audiobook; Edit Manifest… for an audiobook of tracks.
+- Edit Text… and Edit Manifest… come next, just before Speak Info and Speak Full Info, each only for a book the Mac offers its command for: Edit Text… for a text book that is no feed's article and has no password, and for a transcribed audiobook; Edit Manifest… for an audiobook of tracks.
   Each opens the editor over the reader (see The editor, below), and when it closes, VoiceOver's focus returns to Book Actions.
 - While a timer runs, the Sleep Timer shows after Skip forward with the time left.
   Double tap it to open the Sleep Timer sheet, or choose one of its actions first:

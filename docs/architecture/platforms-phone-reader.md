@@ -35,7 +35,7 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
   - Search in Book is no longer on the grid; the menu is the iPhone's counterpart of the Mac's toolbar.
   - The items are made as the menu opens (`PhoneControl.setMenuItems`), and each opens its sheet.
   - Focus returns to Book Actions as the sheet closes, since the item's own button isn't on screen.
-  - Speak Info and Speak Full Info (FR86) end the menu for every book, after `PhoneBookActionCommand`'s commands, and are the button's custom actions (`PhoneControlAction.spokenInfo`), which go to `PhoneReaderModel.speakInfo(_:now:)`.
+  - Speak Info and Speak Full Info (FR86) end the menu for every book, after FR84's Edit Text… and Edit Manifest… (`PhoneBookEditCommand.menuItems(for:)`), and are the button's custom actions (`PhoneControlAction.spokenInfo`), which go to `PhoneReaderModel.speakInfo(_:now:)`.
     The case is spelled `spokenInfo`, not `speakInfo`, because the iPhone unit bundle's sound rule refuses any call spelled `speak…(` in a shared test file, and a case with a value is written as a call.
 - While a sleep timer runs, the Sleep Timer shows under Play (`PhoneReaderControl.screen(timerRuns:)`), its value the time left, redrawn each second for sight alone.
   `PhoneSleepTimerWatcher` republishes only when the timer starts or ends.
