@@ -105,6 +105,12 @@ final class LibraryInfoSpeaker {
     /// announcement or for a summary that takes the place of one still
     /// speaking.
     private let synthesizerFactory: @MainActor () -> any LibraryInfoSynthesizing
+    /// Told each time the announcement speaking ends for good: stopped,
+    /// finished, or cancelled without being asked. Not told when a summary
+    /// takes the place of one speaking, since speech goes on. The iPhone
+    /// resumes the book it paused and lets go of the audio session here
+    /// (`PhoneSpeakInfo`); the Mac's Library sets none.
+    var onEnded: (@MainActor () -> Void)?
     /// The synthesizer, made at the first press.
     private lazy var synthesizer: any LibraryInfoSynthesizing = synthesizerFactory()
     /// The synthesizer's delegate, kept while the synthesizer may report.
@@ -186,6 +192,7 @@ final class LibraryInfoSpeaker {
         guard announcement != nil else { return }
         announcement = nil
         synthesizer.stopSpeaking(at: .immediate)
+        onEnded?()
     }
 
     /// The synthesizer says `finished` ended by itself. When it is the
@@ -196,6 +203,7 @@ final class LibraryInfoSpeaker {
     func synthesizerFinished(_ finished: ReportedUtterance) {
         guard isLive(finished) else { return }
         announcement = nil
+        onEnded?()
     }
 
     /// The synthesizer says `cancelled` was cancelled. A cancel the speaker
@@ -216,6 +224,7 @@ final class LibraryInfoSpeaker {
         )
         announcement = nil
         replaceSynthesizer()
+        onEnded?()
     }
 
     /// Whether `reported` is the announcement speaking now.

@@ -306,6 +306,8 @@ struct PhoneReaderView: View {
     /// for a book it applies to (`PhoneBookActionCommand.commands(for:)`):
     /// Edit Audio… for an audiobook whose audio can be edited (FR61), and
     /// Describe Pictures… for a book whose pictures TextMouth can describe.
+    /// Speak Info and Speak Full Info end the menu, for every book (FR86),
+    /// in the Mac's order.
     private func bookActionsMenu() -> [UIMenuElement] {
         let model = model
         var items: [UIMenuElement] = PhoneReaderControl.bookActionItems.compactMap { item in
@@ -333,7 +335,7 @@ struct PhoneReaderView: View {
                 }
             }
         }
-        return items
+        return items + speakInfoMenuItems()
     }
 
     /// Does `command`, a command of the Book Actions menu that opens no sheet
@@ -376,6 +378,22 @@ struct PhoneReaderView: View {
         case .reloadFromWeb:
             // As the Mac's Book menu runs it: said as it begins, and what came of it (FR69).
             await library.reloadFromWebSayingOutcome(bookID: book.id)
+        }
+    }
+
+    /// Speak Info and Speak Full Info as the Book Actions menu's last two
+    /// items (FR86), in the Mac's order: each says the book's information
+    /// (`PhoneReaderModel.speakInfo(_:now:)`) and opens nothing.
+    private func speakInfoMenuItems() -> [UIMenuElement] {
+        let model = model
+        return PhoneSpeakInfo.details.map { detail in
+            UIAction(title: PhoneSpeakInfo.title(of: detail)) { _ in
+                // On the next turn, once the menu has begun to close; with
+                // VoiceOver on, the words then wait for its focus to return
+                // to Book Actions and for it to read the button (the repo's
+                // afterSheetDelay): unverified on a device.
+                Task { @MainActor in _ = model.speakInfo(detail, afterMenu: true) }
+            }
         }
     }
 

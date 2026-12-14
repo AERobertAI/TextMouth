@@ -128,7 +128,7 @@ final class PhoneLibraryRows: ObservableObject {
     ) {
         self.library = library
         // The app's own, while the library works with the app's engine; a test's engine has its own.
-        feedFolders = library.feeds === FeedCenter.shared ? .shared : LibraryFeedFolders(center: library.feeds)
+        feedFolders = .following(library.feeds)
         self.location = location
         self.wordsPerMinute = wordsPerMinute
         self.defaultAudioSpeed = defaultAudioSpeed

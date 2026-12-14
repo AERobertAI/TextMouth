@@ -25,11 +25,26 @@ extension ReaderViewModel {
     /// - Returns: The words announced, for tests.
     @discardableResult
     func speakInfo(_ detail: SummaryDetail, now: Date = Date()) -> String {
+        let words = LibraryInfoSpeaker.text(for: infoSubject(detail, now: now), detail: detail, now: now)
+        announceToVoiceOver(words)
+        return words
+    }
+
+    /// The facts of the reader's own book that its `detail` summary is
+    /// worded from, gathered as the Library gathers them for the book's row.
+    /// The Mac's `speakInfo(_:now:)` words and announces them; the iPhone's
+    /// reader words the same facts and says them its own way
+    /// (`PhoneSpeakInfo`, FR86).
+    ///
+    /// - Parameters:
+    ///   - detail: The summary the facts are for.
+    ///   - now: The moment the facts are gathered as of.
+    func infoSubject(_ detail: SummaryDetail, now: Date = Date()) -> LibraryInfoSubject {
         // The book as the library holds it now (a hand edit or a rename
         // made since the reader opened shows), or the reader's own copy
         // when the library has let it go.
         let current = libraryViewModel.bookByID(book.id) ?? book
-        let subject = LibraryInfoSubject(
+        return LibraryInfoSubject(
             .book(current),
             library: libraryViewModel,
             feedFolders: .shared,
@@ -42,8 +57,5 @@ extension ReaderViewModel {
             measuresFileSize: detail == .full,
             now: now
         )
-        let words = LibraryInfoSpeaker.text(for: subject, detail: detail, now: now)
-        announceToVoiceOver(words)
-        return words
     }
 }

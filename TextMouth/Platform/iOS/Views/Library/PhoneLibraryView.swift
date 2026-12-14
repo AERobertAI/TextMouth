@@ -350,24 +350,47 @@ struct PhoneLibraryView: View {
     private func rowView(_ row: PhoneRowValue) -> some View {
         switch row.id {
         case .book(let bookID):
-            PhoneBookRow(value: row, open: { openBook(bookID) }, perform: { perform($0, onBook: bookID, titled: row) })
+            PhoneBookRow(value: row, open: { openBook(bookID) }, perform: performing(on: row) { perform($0, onBook: bookID, titled: row) })
                 .equatable()
         case .folder(let folderID):
-            PhoneFolderRow(value: row, open: { openFolder(folderID) }, perform: { perform($0, onFolder: folderID, titled: row) })
+            PhoneFolderRow(
+                value: row, open: { openFolder(folderID) }, perform: performing(on: row) { perform($0, onFolder: folderID, titled: row) }
+            )
                 .equatable()
         case .note:
             PhoneNoteRow(value: row)
         case .feed(let feedID):
-            PhoneFeedRow(value: row, open: { openFeed(feedID) }, perform: { perform($0, onFeed: feedID) })
+            PhoneFeedRow(value: row, open: { openFeed(feedID) }, perform: performing(on: row) { perform($0, onFeed: feedID) })
                 .equatable()
         case .feedItem(let feedID, let itemID):
             PhoneFeedItemRow(
                 value: row,
                 // The item's default action opens it, downloading it first when it is not here (FR53).
                 open: { perform(.feedItem(.open), onItem: itemID, of: feedID, from: row.id) },
-                perform: { perform($0, onItem: itemID, of: feedID, from: row.id) }
+                perform: performing(on: row) { perform($0, onItem: itemID, of: feedID, from: row.id) }
             )
             .equatable()
+        }
+    }
+
+    /// What runs a command of `row`: Speak Info and Speak Full Info, which
+    /// every row offers after its own commands (FR86), say the row's
+    /// information as the library holds it now, in the Mac's words
+    /// (`PhoneSpeakInfo`), and move nothing; any other command is the row's
+    /// own, and goes to `own`.
+    private func performing(
+        on row: PhoneRowValue,
+        _ own: @escaping (PhoneLibraryOffer.Action) -> Void
+    ) -> (PhoneLibraryOffer.Action) -> Void {
+        { action in
+            switch action {
+            case .spokenInfo(let detail):
+                PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings)
+            case .spokenInfoFromMenu(let detail):
+                PhoneSpeakInfo.shared.press(detail, onRow: row, in: library, settings: model.settings, afterMenu: true)
+            default:
+                own(action)
+            }
         }
     }
 
@@ -871,7 +894,8 @@ struct PhoneLibraryView: View {
             // The commands of the feed item the book was downloaded from (FR53).
             guard let link = book.feedLink else { return }
             perform(action, onItem: link.itemID, of: link.feedID, from: .book(bookID))
-        case .renameFolder, .moveFolder, .deleteFolder, .exportFolder, .feed:
+        case .renameFolder, .moveFolder, .deleteFolder, .exportFolder, .feed, .spokenInfo, .spokenInfoFromMenu:
+            // A folder's and a feed's commands, and the two every row shares (`performing(on:_:)`).
             break
         }
     }

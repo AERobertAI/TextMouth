@@ -214,6 +214,22 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertNil(PhoneReaderControl.bookActions.sheet, "Book Actions opens a menu, not a sheet")
     }
 
+    /// Book Actions offers Speak Info and Speak Full Info on the Actions
+    /// rotor, by the Mac's names and in its order (FR86), whatever the book
+    /// does; no other control offers them.
+    func testBookActionsOffersSpeakInfoAndSpeakFullInfoAsActions() {
+        let changes: [(inout PhoneReaderState) -> Void] = [{ _ in }, { $0.isPlaying = true }, { $0.isLoading = true }]
+        for change in changes {
+            let actions = describe(.bookActions, in: state(change)).actions
+            XCTAssertEqual(actions, [.spokenInfo(.brief), .spokenInfo(.full)])
+            XCTAssertEqual(actions.map(\.name), ["Speak Info", "Speak Full Info"])
+        }
+        for control in PhoneReaderControl.allCases where control != .bookActions {
+            let actions = describe(control, in: state()).actions
+            XCTAssertFalse(actions.contains(.spokenInfo(.brief)) || actions.contains(.spokenInfo(.full)), "\(control)")
+        }
+    }
+
     /// VoiceOver reaches Skip backward and Skip forward by default, around
     /// Play (FR54); with Settings' "Hide skip buttons from VoiceOver" on, it
     /// passes over them while it runs, and without VoiceOver every control on
@@ -607,16 +623,16 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(describe(.skipForward, in: state()).label, "Skip forward: Sentence")
     }
 
-    /// No control but Where Am I? and the Sleep Timer has actions (Play lost
-    /// its Sleep Timer action, FR55), so VoiceOver never says "Actions
-    /// available" after one that has none to offer; none but Play and Where
-    /// Am I? start a media session.
-    func testOnlyWhereAmIAndTheTimerHaveActionsAndOnlyPlayAndWhereAmIStartMedia() {
+    /// No control but Where Am I?, the Sleep Timer, and Book Actions (Speak
+    /// Info and Speak Full Info, FR86) has actions (Play lost its Sleep Timer
+    /// action, FR55), so VoiceOver never says "Actions available" after one
+    /// that has none to offer; none but Play and Where Am I? start a media
+    /// session.
+    func testOnlyWhereAmITheTimerAndBookActionsHaveActionsAndOnlyPlayAndWhereAmIStartMedia() {
+        let withActions: Set<PhoneReaderControl> = [.whereAmI, .sleepTimer, .bookActions]
         for control in PhoneReaderControl.allCases {
             let description = describe(control, in: state())
-            if control != .whereAmI && control != .sleepTimer {
-                XCTAssertEqual(description.actions, [], "\(control)")
-            }
+            XCTAssertEqual(description.actions.isEmpty, !withActions.contains(control), "\(control)")
             if control != .play && control != .whereAmI {
                 XCTAssertFalse(description.traits.contains(.startsMediaSession), "\(control)")
             }

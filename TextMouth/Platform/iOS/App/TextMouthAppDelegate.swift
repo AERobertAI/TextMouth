@@ -77,6 +77,9 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     /// - the import copier (Slice 3), which takes the files other apps hand
     ///   over, so a file sent at a cold launch is copied under its scope
     ///   rather than imported directly;
+    /// - Speak Info's speaker (FR86), with whether VoiceOver runs, which
+    ///   decides how a summary is said, the audio session's answer, and what
+    ///   pauses a playing book while the app's voice speaks;
     /// - the sync's moments (FR43): each activation, and the move to the background;
     /// - the feeds' refresh in the background (FR53, phase F2): the system's
     ///   task is registered here, before launch ends, as Apple requires, and
@@ -90,12 +93,19 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     ///   life cycle's holds and moments.
     private func joinTheSlices(on model: PhoneAppModel) {
         PhoneBackgroundWork.deactivateAudioIfIdle = {
+            // A summary the app's voice is speaking stops first: the session
+            // must not go from under a synthesizer still speaking.
+            PhoneSpeakInfo.shared.stopSpeaking()
             PhoneAudioSession.shared.deactivateIfIdle()
         }
         SpeechRenderCoordinator.shared.mayRenderAhead = {
             PlaybackMemoryGuard.mayRenderAhead()
         }
         PhoneBackgroundWork.install(on: model)
+        PhoneSpeakInfo.shared.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
+        PhoneSpeakInfo.shared.audioMayStart = { PhoneAudioSession.shared.audioMayStart() }
+        PhoneSpeakInfo.shared.audioEnded = { PhoneAudioSession.shared.deactivateIfIdle() }
+        PhoneSpeakInfo.shared.pauseBook = { [session = model.session] in session.pauseBookForPreview() }
         PhoneImportCopier.shared.install()
         // A launch with no screen (a remote Play) has no foreground yet: its first opening is a moment of its own.
         PhoneSyncLifeCycle.install(on: model.lifeCycle, launchedInBackground: UIApplication.shared.applicationState == .background)

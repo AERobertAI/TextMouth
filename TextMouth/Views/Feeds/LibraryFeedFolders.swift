@@ -23,6 +23,13 @@ final class LibraryFeedFolders: ObservableObject {
     /// The app's, following the app's feed engine.
     static let shared = LibraryFeedFolders(center: .shared)
 
+    /// The folders of the feeds `center` keeps: the app's own (`shared`)
+    /// for the app's feed engine, so the app follows it once, and a new one
+    /// for any other engine, as a test's library has.
+    static func following(_ center: FeedCenter) -> LibraryFeedFolders {
+        center === FeedCenter.shared ? .shared : LibraryFeedFolders(center: center)
+    }
+
     /// The feed engine followed.
     let center: FeedCenter
     /// The feed whose downloads go to each folder, by folder ID. Should two

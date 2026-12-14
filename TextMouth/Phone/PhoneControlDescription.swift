@@ -24,6 +24,9 @@ enum PhoneControlAction: Equatable, Hashable, Sendable {
     case whereAmIFullSummary
     /// The Mac's Copy Reading Position.
     case copyReadingPosition
+    /// The Mac's Speak Info (`.brief`) and Speak Full Info (`.full`), on
+    /// Book Actions, whose menu holds them too (FR86).
+    case spokenInfo(SummaryDetail)
     /// The running sleep timer's Reset Timer, the Mac's: the timer starts
     /// again at its full length (FR55), on the Sleep Timer under Play.
     case resetSleepTimer
@@ -39,6 +42,7 @@ enum PhoneControlAction: Equatable, Hashable, Sendable {
         switch self {
         case .whereAmIFullSummary: return ReaderWhereAmIToolbarButton.fullSummaryActionName
         case .copyReadingPosition: return ShortcutAction.copyReadingPosition.title
+        case .spokenInfo(let detail): return PhoneSpeakInfo.title(of: detail)
         case .resetSleepTimer: return PhoneSleepTimerVocabulary.resetTimer
         case .cancelSleepTimer: return PhoneSleepTimerVocabulary.cancelTimer
         case .editor(_, let title): return title

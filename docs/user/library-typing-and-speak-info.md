@@ -1,9 +1,10 @@
 # Letter keys and Speak Info
-<!-- id: library-typing-and-speak-info; keys: type select, type to find, summaries, Shift-Command-I; src: TextMouth/Views/Library/LibraryTitleTyping.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift; status: incomplete; issues: FR86, FR92 -->
+<!-- id: library-typing-and-speak-info; keys: type select, type to find, summaries, Shift-Command-I; src: TextMouth/Views/Library/LibraryTitleTyping.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift; status: incomplete; issues: FR92 -->
 
 Part of [TextMouth's documentation](../../README.md).
 
-The iPhone has no letter keys in its Library, and no Speak Info or Speak Full Info, yet; they are not built for it.
+The iPhone has no letter keys in its Library yet; they are not built for it.
+It has Speak Info and Speak Full Info: see Speak Info on the iPhone, below.
 
 ## Letter keys in a Library window
 <!-- id: letter-keys-library-window; keys: type-ahead, first letter, list navigation, single-key shortcuts, Shift-J; src: TextMouth/Views/Library/LibraryTitleTyping.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Models/TitleTyping.swift -->
@@ -156,6 +157,24 @@ A feed's adds its folder and its address.
 The full summary of a text book that records an encoding, guessed or chosen (see [What TextMouth reads](reads-text-files.md)), says so right after the bookmarks.
 The sentence is "Text encoding: Windows-1251 (Cyrillic), guessed." or "Text encoding: Shift JIS (Japanese), chosen."
 The brief summary does not, and a book that records no encoding has no such sentence, since Speak Full Info never reads a book's file to find one.
+
+## Speak Info on the iPhone
+<!-- id: speak-info-on-iphone; keys: FR86, Actions rotor, Book Actions, context menu, PhoneSpeakInfo, VoiceOver off, Speak Full Info; src: TextMouth/Phone/PhoneSpeakInfo.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift -->
+
+On the iPhone, Speak Info and Speak Full Info are commands, and say the summaries described above in the same words.
+
+- In the Library, they are the last two of a row's actions: with VoiceOver on a row, swipe up or down to Speak Info or Speak Full Info, then double tap.
+  A book's row, a folder's, a feed's, and the row of a feed's item all have them.
+  Without VoiceOver, touch and hold the row: they end its menu.
+- In the reader, they are the last two items of the Book Actions menu, and they are also actions of the Book Actions button, so VoiceOver can choose one without opening the menu.
+  They say the open book's summary, and the book goes on playing.
+- With VoiceOver on, VoiceOver says the summary once, after whatever it is saying, and its focus stays where it was.
+  Every press says the summary again: a second press does not stop it.
+- With VoiceOver off, TextMouth's own voice speaks the summary, in the voice and at the speed set in Settings, in the Library and in the reader.
+  A second press stops it, Speak Full Info pressed while the brief summary speaks switches to the full one, and a press on another row speaks that row's summary instead.
+  During a phone call, when TextMouth can't play, it says nothing.
+- A book's full summary leaves out two sentences that are about the Mac: "Kept on this Mac" and "Open in a reader window".
+- A hardware keyboard has no key for either command yet.
 
 ### Text fields and the Shortcuts tab
 <!-- id: text-fields-shortcuts-tab; keys: Shortcuts tab, Information group, text field, key conflict; src: TextMouth/Models/KeyboardShortcut.swift, TextMouth/Services/KeyboardShortcutManager.swift -->

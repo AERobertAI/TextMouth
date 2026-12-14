@@ -1796,6 +1796,7 @@ targets:
       - TextMouthProductionTests/PhoneSpeechModelDownloadTests.swift
       - TextMouthProductionTests/PhoneSleepDeadlineTests.swift
       - TextMouthProductionTests/PhoneSleepTimerModelTests.swift
+      - TextMouthProductionTests/PhoneSpeakInfoTests.swift
       - TextMouthProductionTests/PhoneReaderCloudPhaseTests.swift
       - TextMouthProductionTests/PhoneSyncLifeCycleTests.swift
       - TextMouthProductionTests/PhoneSyncSettingsTests.swift
