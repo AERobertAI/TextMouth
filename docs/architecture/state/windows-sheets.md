@@ -1,5 +1,5 @@
-# Windows: the Library's sheets, search, and Speak Info
-<!-- id: windows-sheets-state; keys: sheet, Book Info, Search Library, Speak Info, folder sheet, pop-up; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Platform/macOS/Views/LibrarySearch/LibrarySearchWindowController.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift -->
+# Windows: the Library's sheets and Speak Info
+<!-- id: windows-sheets-state; keys: sheet, Book Info, Speak Info, folder sheet, pop-up; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
@@ -115,49 +115,6 @@ Book Information's Braille Code pop-up (FMT21): what the Book Info sheet of a br
   The property isReadingAgain, true while any of the three works, shows the work indicator and dims the sheet's buttons.
   An open reader follows the new table through Book.LibraryFields (brailleTable, brailleTableVersion).
 - Tests: BrailleCodeBookInfoTests (the model, the sheet's one refusal, and the hosted label, value, and hint, which skip without an accessibility session), BrailleCodeRereadTests, and BrailleFileCodeBookInfoTests.
-
-## The Search Library window
-<!-- id: search-library-window; keys: search all books, full-text search, results list, jump to match, Find in Library, library-wide search, all-books search; src: TextMouth/Platform/macOS/Views/LibrarySearch/LibrarySearchWindowController.swift, TextMouth/Platform/macOS/Views/LibrarySearch/LibrarySearchWindowView.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Search/LibrarySearchPrefilter.swift, TextMouth/Search/LibrarySearchSpecials.swift, TextMouth/Search/BookTextSearch.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Models/LibraryBookSorter.swift, TextMouth/Services/LibrarySearchJumpRequests.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouthProductionTests/LibrarySearchModelTests.swift, TextMouthProductionTests/LibrarySearchEngineTests.swift, TextMouthProductionTests/LibrarySearchPrefilterTests.swift, TextMouthProductionTests/LibrarySearchSpecialsTests.swift -->
-
-The Search Library window (libsearch): the one window that searches the text of every book; the user's page is [Search Library](../../user/search-library.md), the design research/LIBRARY-SEARCH-RESEARCH-2026-11-13.md in the repository's root.
-
-- Owner: LibrarySearchWindowController.shared (Platform/macOS/Views/LibrarySearch/LibrarySearchWindowController.swift, on the main actor).
-  An AppKit window, identifier "library-search" (windowIdentifier), titled LibrarySearchWording.windowTitle, hosting LibrarySearchWindowView, with a frame saved as LibrarySearchWindow.
-  It holds the model, a LibrarySearchModel (ViewModels/LibrarySearchModel.swift), which outlives the window, so closing it keeps the query, the two options, and the results; attach(_:) gives it the library, once, as each Library window appears, and listens for .searchLibrary.
-  The model owns the query, matchCase and useRegex (each change restarts the search after debounceInterval, 300 ms), the status, the groups of results, and the limits (shownPerBook 20, shownInAll 1,000; LibrarySearchLimits.library keeps 100 matches a book and counts to 1,000).
-- Who may write it: the model alone: restartSearch() cancels the running search and starts a newer one, searches running one at a time on one queue, a generation number keeping a stale search's results from landing.
-  LibrarySearchEngine.search (Search/LibrarySearchEngine.swift) reports each book from its threads into a locked LibrarySearchInbox, which the model takes every publishInterval, 150 ms, adding books in the title order (LibraryBookSorter) whatever order they finished in.
-  Cancelling is asked before each book and chapter, inside each lookup (a regular expression through .reportProgress), while a book waits at the preparing gate, and once its content.md is read, so only a parse already under way runs to its end.
-  The engine decides every match with BookTextSearch.Matcher over whole chapters, after LibrarySearchPrefilter (with LibrarySearchSpecials) has passed over the chapters that cannot hold one.
-  An ASCII anchor taken from the query, matched by bytes, or a few non-ASCII characters Foundation matches against ASCII, which a sweep of all 1,111,936 scalars found.
-  A regular expression, a query holding a line end, and a query with no ASCII anchor have no prefilter.
-  A chapter the prefilter cannot pass over is searched whole, never line by line, because Foundation's case-insensitive search does not answer a range as it answers the same text inside a longer one.
-  The model's showAllMatches(in:) lists up to 500 of a book's matches (Search in Book's limit) and takes the book's own count only when it saw every match.
-  Its open(_:) makes the LibrarySearchJumpRequest ([Library search requests](reader-navigation.md)) and posts .openBookWindow, as opening from the Library does.
-  A book that left the library is told with LibrarySearchWording.bookGone(title:).
-
-### The Search Library window's controls and tests
-<!-- id: search-library-controls-tests; keys: LibrarySearchWording, rotors, status line, Edit Find menu, searchLibrary; src: TextMouth/Models/LibrarySearchWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/macOS/Views/LibrarySearch/LibrarySearchWindowController.swift -->
-
-- How others observe it: the window's controls are all in LibrarySearchWording:
-  - the field's label "Search the library", hint, and prompt,
-  - the Match Case checkbox with Search in Book's own words (BookSearchWording.matchCaseLabel and matchCaseHint),
-  - Regular Expression,
-  - Close (Escape),
-  - a progress bar and Stop (Command-Period) while a search runs,
-  - and the results, a List labelled "Results" with the Books and Matches rotors (LibrarySearchRotors),
-    - each book's heading a header
-    - and each row one element whose label is the context, then where, then "in TITLE" (LibrarySearchWording.matchLabel(context:location:bookTitle:)), its default action opening the match.
-
-  The status line is plain text read in place and announced once, as a search ends (announce, through VoiceOverAnnouncer from the window); its sentences are LibrarySearchWording's.
-  The menu bar and the shortcut manager treat the window as neither a Library nor a reader window (MenuVisibilityManager, KeyboardShortcutManager.isLibrarySearchWindow), so no Library or reader menu shows while it is in front, and Return and Space act in its list.
-  The command is Edit > Find > Search Library… (EditCommands in App/MenuCommands.swift: CommandGroup(after: .textEditing), a Find submenu, since the Library menu shows only while a Library window is in front).
-  A key equivalent (ShortcutAction.searchLibrary, in keyEquivalentActions, default Option-Command-F, Library group, works in every window: menuCommandKey(.searchLibrary...)).
-- Tests:
-  - LibrarySearchModelTests,
-  - LibrarySearchEngineTests,
-  - LibrarySearchPrefilterTests,
-  - and LibrarySearchSpecialsTests (whose sweep checks, on whichever macOS runs it, that each ASCII query Foundation finds in a scalar is made of what the scalar stands for), in the reader-text area of Scripts/test/areas.conf.
 
 ## The Folder Settings and Add to Library sheets
 <!-- id: folder-settings-add-library-sheets; keys: listening options, New from Text, Import Folder, Open Book, plus button, feed options, folder options; src: TextMouth/Views/Library/FolderSettingsSheet.swift, TextMouth/Views/Library/LibraryFolderSettingsTarget.swift, TextMouth/Views/Library/AddToLibrarySheet.swift, TextMouth/Views/Library/AddToLibraryHost.swift, TextMouth/Models/FolderSettingsWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Models/AddToLibraryWording.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift -->

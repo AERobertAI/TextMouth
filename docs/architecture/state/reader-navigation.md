@@ -80,7 +80,7 @@ Library search requests (libsearch): the move to a match that Search Library ope
   `focusReadsTheEnd`, `endsLeftToFocus` and `movedOffShowAll` keep it from saying an end twice or taking focus back to Show All.
 - The reader says a jump's words `ReaderViewModel.libraryJumpWordsDelay` after its claim: 0.6 seconds on the Mac, and on iOS 0.3 seconds after `PhoneFocusPolicy.layoutChangedDelay`, at low priority, so they follow VoiceOver's reading of the reader's screen.
   The 0.3 seconds is a guess until a phone is checked by hand.
-- `LibrarySearchPreparation` runs on iOS only while the screen shows (`onlyWhileSearchShows`), and a search's preparing budget there is 16 MB (see [Search Library's search texts](text-caches-rereads-edits.md)).
+- `LibrarySearchPreparation` runs on iOS only while the screen shows (`onlyWhileSearchShows`), and a search's preparing budget there is 16 MB (see [Search Library's search texts](search-library.md)).
 - Tests: `PhoneLibrarySearchTests` and `LibrarySearchModelTests` (both bundles), `PhoneAppModelTests`, `PhoneRouteTests`, `LibrarySearchPreparationTests`, `PhoneLibrarySearchMemoryTests` (iPhone, GitHub only), `PhoneTextFieldScalingTests`, and `LibrarySearchUITests`.
 
 ## What follows a finished book
