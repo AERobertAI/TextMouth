@@ -148,7 +148,7 @@ package enum FeedFetchSubject: Equatable, Sendable {
 /// Why a feed or page could not be fetched (FR03), in sentences a listener
 /// reads, naming the server by its host and never by the whole address,
 /// which can carry a private feed's token.
-package enum FeedFetchError: Error, Equatable, Sendable {
+package enum FeedFetchError: Error, Equatable, Sendable, SelfDescribingCase {
     /// This Mac is offline.
     case offline
     /// No server answers at the host.
@@ -1078,6 +1078,35 @@ extension URLSessionTask {
             endCancelled()
         } else {
             resume()
+        }
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
+/// and a test's failure print (Q63), never what a reader is told.
+extension FeedFetchError {
+    package var description: String {
+        switch self {
+        case .offline: return "offline"  // l10n: no (log text)
+        case .hostNotFound(let host): return "hostNotFound(host: \(String(reflecting: host)))"  // l10n: no (log text)
+        case .timedOut(let host): return "timedOut(host: \(String(reflecting: host)))"  // l10n: no (log text)
+        case .notFound: return "notFound"  // l10n: no (log text)
+        case .needsPassword: return "needsPassword"  // l10n: no (log text)
+        case .forbidden(let host): return "forbidden(host: \(String(reflecting: host)))"  // l10n: no (log text)
+        case .tooManyRequests(let host, let retryAfter):
+            return "tooManyRequests(host: \(String(reflecting: host)), retryAfter: \(String(reflecting: retryAfter)))"  // l10n: no (log text)
+        case .gone: return "gone"  // l10n: no (log text)
+        case .serverError(let status, let host):
+            return "serverError(status: \(status), host: \(String(reflecting: host)))"  // l10n: no (log text)
+        case .tooLarge(let host): return "tooLarge(host: \(String(reflecting: host)))"  // l10n: no (log text)
+        case .connectionFailed(let host, let reason):
+            return "connectionFailed(host: \(String(reflecting: host)), reason: \(String(reflecting: reason)))"  // l10n: no (log text)
+        case .notAWebAddress: return "notAWebAddress"  // l10n: no (log text)
+        case .constrainedNetwork: return "constrainedNetwork"  // l10n: no (log text)
+        case .cancelled: return "cancelled"  // l10n: no (log text)
         }
     }
 }

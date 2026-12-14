@@ -31,7 +31,7 @@ package protocol OPMLListedFeed {
 }
 
 /// Why an OPML file could not be read (FR03), in sentences a listener reads.
-package enum OPMLReadError: Error, Equatable, Sendable {
+package enum OPMLReadError: Error, Equatable, Sendable, SelfDescribingCase {
     /// The file is empty.
     case empty
     /// The file is not an OPML document.
@@ -290,5 +290,22 @@ private final class OPMLStrictReading: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) {
         guard firstFault == nil, rootIsOPML != false else { return }
         firstFault = ((parseError as NSError).code, parser.lineNumber)
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
+/// and a test's failure print (Q63), never what a reader is told.
+extension OPMLReadError {
+    package var description: String {
+        switch self {
+        case .empty: return "empty"  // l10n: no (log text)
+        case .notOPML: return "notOPML"  // l10n: no (log text)
+        case .damaged(let problem, let line):
+            return "damaged(problem: \(String(reflecting: problem)), line: \(line))"  // l10n: no (log text)
+        case .noFeeds: return "noFeeds"  // l10n: no (log text)
+        }
     }
 }

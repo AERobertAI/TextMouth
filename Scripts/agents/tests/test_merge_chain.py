@@ -56,6 +56,15 @@ sys.exit(1 if os.path.exists("ISSUES-FAIL") else 0)
 '''
 
 LAYERS_CHECK_PATH = "Scripts/layers/check_layers.py"
+ERROR_TEXT_PATH = "Scripts/test/error-text-lint.py"
+
+# The error-text check stand-in: fails (printing a type) when the tree holds a file named ERRTEXT-FAILS.
+ERROR_TEXT_CHECK = '''import os, sys
+if os.path.exists("ERRTEXT-FAILS"):
+    print("TextMouth/Parsers/NewError has no text of its own")
+    sys.exit(1)
+sys.exit(0)
+'''
 
 # The layering check stand-in: records whether a merge is in progress, and fails (printing a violation) when the
 # tree holds a file named LAYERS-FAILS.
@@ -273,6 +282,37 @@ class IssueCheckTests(MergeChainCase):
         self.assertEqual(status, 0, out)
         self.assertEqual(self.issue_checks(), [])
         self.assertIn("ISSUES_CHECK_SKIPPED", self.log_text("code"))
+
+
+class ErrorTextCheckTests(MergeChainCase):
+    """The error-text check: run on the uncommitted merge; a new type without text stops it."""
+
+    def test_a_passing_check_is_logged_and_the_suite_follows(self):
+        self.make_repo(files={ERROR_TEXT_PATH: ERROR_TEXT_CHECK})
+        self.make_branch("code", {"App.swift": "let a = 2\n"})
+        status, out = self.run_chain("code")
+        self.assertEqual(status, 0, out)
+        self.assertIn("ERROR_TEXT_CHECK_OK", self.log_text("code"))
+        self.assertEqual(self.suite_runs(), 1)
+
+    def test_a_new_type_without_text_aborts_the_merge_and_stops_the_chain(self):
+        self.make_repo(files={ERROR_TEXT_PATH: ERROR_TEXT_CHECK})
+        self.make_branch("bad", {"ERRTEXT-FAILS": "", "App.swift": "let a = 3\n"})
+        before = self.tip()
+        status, out = self.run_chain("bad")
+        self.assertEqual(status, 1, out)
+        self.assertEqual(self.tip(), before)
+        self.assertFalse((self.repo / ".git/MERGE_HEAD").exists(), "the merge was left in progress")
+        self.assertIn("ERROR_TEXT_CHECK_FAILED", self.log_text("bad"))
+        self.assertIn("has no text of its own", out)
+        self.assertEqual(self.suite_runs(), 0)
+
+    def test_a_tree_without_the_check_skips_it(self):
+        self.make_repo()
+        self.make_branch("code", {"App.swift": "let a = 4\n"})
+        status, out = self.run_chain("code")
+        self.assertEqual(status, 0, out)
+        self.assertIn("ERROR_TEXT_CHECK_SKIPPED", self.log_text("code"))
 
 
 class LayersCheckTests(MergeChainCase):
