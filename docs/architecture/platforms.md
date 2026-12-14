@@ -187,8 +187,8 @@ So phase 0 added a portable tree that has the part of the interface those reader
   A scan test confirms every XPath string in them is one the comparison makes, and that at least 4 remain (the package, NCX, and page list no longer use XPath).
   The trees agree except where `knownDifferences` lists a difference, 16 in all, each with its reason and an evidence fragment the reported difference must contain; a listed difference that goes away fails the test.
   Some differences are accepted and hidden on purpose: attribute order within an element, `*` selecting a processing instruction in Foundation, the DTD node and XML declaration not being nodes, and the depth bound.
-- `EPUBParser.updateOPFMetadata`, which writes a book's details into its EPUB, is wrapped in `#if os(macOS)`: its output must match what Foundation's pretty printer writes, and the portable tree does not write.
-  On iOS it throws `IOSUnavailable` for "Saving a book's details into its EPUB file".
+- The portable tree does not write, so the Mac's `EPUBParser.updateOPFMetadata`, which has Foundation's pretty printer write a book's details into its package document, is inside `#if os(macOS)`.
+  The iPhone writes them with [EPUBPackageEditor](shared-helpers-parsers.md#epubpackageeditor), which edits the document's own bytes.
 
 ## Where the iPhone differs
 <!-- id: where-iphone-differs; keys: fenced tests, shared tests, simulator, Core Foundation, XMLParser, Licenses folder, LAME licence; src: project.yml, TextMouthProductionTests/TextEncodingCatalogTests.swift, TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouthProductionTests/BundledLicenseTests.swift, TextMouthProductionTests/ImportRefusalTestSupport.swift; status: incomplete; issues: QN01, FU39 -->

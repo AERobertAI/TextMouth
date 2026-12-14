@@ -335,6 +335,42 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         try audit(app, screen: "Voice & Speed sheet", accepting: [.navigationTitle("Voice & Speed for This Book"), .barItem("Close")])
     }
 
+    /// An EPUB's Book Information ends with the Mac's choice to write the
+    /// details into the file too (FR90): one switch named "Also write to the
+    /// library's copy of the EPUB file", off when the sheet opens. Turned on,
+    /// it reads on and the Mac's warning shows under it; Save then closes the
+    /// sheet, which a refused write would keep open. Nothing is typed, so the
+    /// book keeps its details.
+    func testAnEPUBsBookInformationOffersToWriteTheFileToo() throws {
+        let app = try launchIntoTheReader()
+        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
+        let choice = app.switches["Also write to the library's copy of the EPUB file"]
+        try scrollToTheRun(from: choice, through: choice, in: app)
+        XCTAssertEqual(choice.value as? String, "0", "The choice should be off when the sheet opens")
+        let warning = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Warning: This will rewrite the library's copy")).firstMatch
+        XCTAssertFalse(warning.exists, "The warning shows while the choice is off")
+
+        // The switch itself is inside the row; a tap on the row's middle
+        // lands on its words, which a switch's row does not answer to.
+        let knob = choice.switches.firstMatch
+        (knob.exists ? knob : choice).tap()
+        if choice.value as? String != "1" {
+            choice.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        }
+        XCTAssertEqual(choice.value as? String, "1", "The choice did not turn on:\n\(app.debugDescription)")
+        // The choice is the sheet's last row, so the warning comes in under
+        // the bottom of the screen, where a list has made no row yet (train
+        // 1213-0129): the list is moved up until both show.
+        try scrollToTheRun(from: choice, through: warning, in: app)
+        XCTAssertTrue(warning.appears(within: Self.patience), "No warning under the choice once it is on:\n\(app.debugDescription)")
+
+        app.buttons["Save"].tap()
+        XCTAssertTrue(
+            app.navigationBars["Book Information"].waitForNonExistence(timeout: Self.patience),
+            "Save left the sheet open:\n\(app.debugDescription)"
+        )
+    }
+
     /// Book Information, from the reader: the title, Cancel and Save in the
     /// toolbar, "Book title" and the author, then the read-only rows (the
     /// spec, under "The Book Info sheet"). The book is an EPUB, whose form

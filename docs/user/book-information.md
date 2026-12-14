@@ -4,11 +4,27 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: book-information-iphone; keys: iPhone, iOS, Book Info, Kept on all devices, EPUB file, parity; src: TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift; status: incomplete; issues: FR90 -->
+<!-- id: book-information-iphone; keys: iPhone, iOS, Book Info, Kept on all devices, EPUB file, parity; src: TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Phone/PhoneEPUBDetailsSave.swift, TextMouth/Parsers/EPUBPackageEditor.swift -->
 
 - The iPhone's Book Info has a book's title and author, an EPUB's and an audiobook's own fields, then Format, Added, Last Opened, and Word Count.
 - After those come the rows only some books have, in this order: Braille Code, Braille File Characters, Text Encoding, the web address rows, and, while sync is on, the Kept on all devices switch.
-- It saves an EPUB's details to the library only: "Also write to the library's copy of the EPUB file" is the Mac's, since iOS lacks the XML writer the Mac uses for it, and TextMouth has no writer of its own for the iPhone yet.
+- An EPUB's Book Info ends with the Mac's switch, Also write to the library's copy of the EPUB file, off each time the sheet opens.
+  While it is on, the Mac's warning shows under it.
+  Save then writes the title, author, publisher, and date into the library's copy, closes the sheet, and VoiceOver says "Metadata saved to the library's copy of “alice.epub”."
+  A write that fails changes nothing: the sheet stays open with what you typed, VoiceOver says why once, in the Mac's words, and stays on Save.
+  The reason then stands under the switch, read as "Error: " and the sentence, until you change a field or the switch.
+- The two apps write the file differently.
+  The iPhone changes only those four values inside the book's package document and keeps every other byte of it, its comments, spacing, and entities included; a save that changes none of them leaves the file untouched.
+  The Mac writes the whole package document out again, laid out afresh.
+  Both leave every other file of the EPUB as it was, and both store the package document compressed if the book's maker compressed it.
+- The two apps read each other's files alike: the same title, author, publisher, and date go into the same places.
+  One case differs in what is written, never in what is read: a book that names its author only outside its creator elements, or names none.
+  There the Mac writes the author into a creator on every save, and the iPhone only when you change the author.
+- A book whose file is only in the cloud is not written, as on the Mac: the sheet stays open and VoiceOver says "The book's EPUB file is only in the cloud, so it can't be written until the book is downloaded.
+  Turn off writing to the file, or download the book first."
+- With sync on, the changed file travels to your other devices as any changed book file does (see [Syncing your library](syncing-your-library.md)).
+  The details in the library travel apart from the file, each by its own latest change.
+  So after two devices each save different details into the same book's file, both libraries agree on each detail, and the file may hold the other device's: save once more with the switch on to write the library's details into it.
 
 ### The rows that read a book again, on the iPhone
 <!-- id: book-information-iphone-reread-rows; keys: iPhone, Text Encoding, Braille Code, Braille File Characters, list of choices, Read Again, a Mac's own braille table; src: TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Phone/PhoneBookRereadChoices.swift, TextMouth/ViewModels/BookInfoRereadModel.swift, TextMouth/ViewModels/BookRereadChoosing.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Models/LibraryInfoWording.swift -->

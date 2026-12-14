@@ -34,7 +34,7 @@ A book you add on one device reaches the other as a row marked In Cloud, once it
 A book's files are on a device only where it is downloaded or kept; every other book there is a placeholder.
 
 A change to a book you added earlier travels too.
-This covers its picture descriptions, its transcript, and a changed book file, as after an audio edit or Replace Existing.
+This covers its picture descriptions, its transcript, and a changed book file, as after an audio edit, Replace Existing, or a Book Information save into the library's copy of an EPUB file, from the Mac or the iPhone.
 Only the files that changed upload, and a device that holds the book takes the new version, with your places moved to the same words, and leaves a book that is open in a reader alone until you close it.
 A change you made with Edit Text travels too: another device takes it, with your places moved to the same words, and keeps a copy of any text you had written there that it replaces.
 A device never replaces text you edited on it without keeping that copy.

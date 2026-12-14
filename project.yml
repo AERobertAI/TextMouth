@@ -1635,6 +1635,8 @@ targets:
       - TextMouthProductionTests/EPUBExportWriterNavigationTests.swift
       - TextMouthProductionTests/EPUBExportWriterTests.swift
       - TextMouthProductionTests/EPUBLinkAddressTests.swift
+      - TextMouthProductionTests/EPUBMetadataKeptBytesTests.swift
+      - TextMouthProductionTests/EPUBPackageEditorTests.swift
       - TextMouthProductionTests/EPUBRoundTripSupport.swift
       - TextMouthProductionTests/EPUBStructureFailureTests.swift
       - TextMouthProductionTests/EndOfBookRuleTests.swift

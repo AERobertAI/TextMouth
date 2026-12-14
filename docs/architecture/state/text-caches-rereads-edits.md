@@ -112,7 +112,7 @@ Reading a book again in another encoding (encodingchoice): the one-book form of 
     It will quit as soon as that is done." in a panel and through VoiceOver, or "reading the text of 3 books again in another encoding" when several run.
   - A second Command-Q or the Dock's Quit meanwhile is cancelled too and says the same words again, so it no longer quits at once and cuts the re-read off.
 - The iPhone has no quit to wait in: TextRereads.beginHold takes one hold, a background task (PhoneAppModel sets it to PhoneLifeCycle.beginHold), from the first book being read again until none is.
-  A background task ends after a time iOS chooses, and iOS may then end the app, as a power cut ends a Mac's.
+  A background task ends after a time iOS chooses, and iOS may then end the app.
 - A stop between content.md's write and the record's: RereadJournal keeps content.md and contentIndex.json as they were, bytes and times, in MachineLocalPaths.rereadJournals.
   It is there from before the re-read replaces content.md until the record is written or everything is put back.
   LibraryViewModel.settleStoppedRereads(access:) runs first in updateContentCachesAndStatistics, before any pass or reader looks at a book's text.
