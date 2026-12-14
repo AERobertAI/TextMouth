@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: feed-downloads-on-iphone; keys: iPhone, iOS, background refresh, background download, suspended, parity; src: TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift; status: incomplete; issues: FR53 -->
+<!-- id: feed-downloads-on-iphone; keys: iPhone, iOS, background refresh, background download, suspended, parity; src: TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift -->
 
 - The iPhone lists and downloads episodes and articles too, and its episodes' downloads go on while TextMouth is in the background.
 - iOS, not TextMouth, picks the moment feeds are checked in the background, and an episode uses cellular data only when Settings allows.

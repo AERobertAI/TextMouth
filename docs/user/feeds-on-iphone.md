@@ -1,5 +1,5 @@
 # Feeds on the iPhone
-<!-- id: feeds-on-iphone; keys: iPhone, podcast, Add Feed, Feeds section, Feed Info, Show Description, Feed Downloads, episode rows; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneAddFeedSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift; status: incomplete; issues: FR53 -->
+<!-- id: feeds-on-iphone; keys: iPhone, podcast, Add Feed, Feeds section, Feed Info, Show Description, Feed Downloads, episode rows; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Services/PhoneFeedsHub.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneAddFeedSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift -->
 
 Part of [TextMouth's documentation](../../README.md).
 The iPhone subscribes to podcasts and article feeds, lists their episodes and articles in the Library, downloads them, and plays them in the reader.
@@ -62,7 +62,7 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
   That is by the code and has not been tried on a phone (FU46).
 
 ## Downloads
-<!-- id: iphone-feeds-downloads; keys: Feed Downloads, Cancel Feed Downloads, background, suspended, cellular, Wi-Fi, app switcher; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Models/FeedDownloadProgressWording.swift, TextMouth/Services/Feeds/FeedBackgroundTransfers.swift; status: incomplete; issues: FR53 -->
+<!-- id: iphone-feeds-downloads; keys: Feed Downloads, Cancel Feed Downloads, background, suspended, cellular, Wi-Fi, app switcher; src: TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Models/FeedDownloadProgressWording.swift, TextMouth/Services/Feeds/FeedBackgroundTransfers.swift -->
 
 - An episode's download goes on with the screen locked or another app in front: iOS carries it, and wakes TextMouth to add the episode to its feed's folder.
   The few episodes next in line download at the same time, and each is added in its turn.
@@ -88,7 +88,7 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
   It never uses a network with data limits, as the Mac's own checks never do.
 
 ## Settings for feeds
-<!-- id: iphone-feeds-settings; keys: Feeds section, Download on cellular, Refresh feeds every, List and download, How many of the newest, Delete downloads after playing; src: TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneSettingsWording.swift, TextMouth/Phone/PhoneDefaults.swift; status: incomplete; issues: FR53 -->
+<!-- id: iphone-feeds-settings; keys: Feeds section, Download on cellular, Refresh feeds every, List and download, How many of the newest, Delete downloads after playing; src: TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Phone/PhoneSettingsModel.swift, TextMouth/Phone/PhoneSettingsWording.swift, TextMouth/Phone/PhoneDefaults.swift -->
 
 Settings has a Feeds section, after Transcription, with the Mac's settings in the Mac's words ([Feed settings](feed-listening-and-settings.md)), in this order:
 - "Refresh every feed when TextMouth opens", a switch;
@@ -130,8 +130,9 @@ Both are in Settings under Feeds, and work as on the Mac ([Importing and exporti
 - None of this has been tried on an iPhone: the file picker and exporter are the system's, and no test opens them.
 
 ## What the iPhone leaves out
-<!-- id: iphone-feeds-not-yet; keys: listening options, When an episode ends, notifications, alert, new episodes, Show in Finder; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift; status: incomplete; issues: FR53, FR23 -->
+<!-- id: iphone-feeds-not-yet; keys: listening options, When an episode ends, notifications, alert, new episodes, Show in Finder, episode Book Info; src: TextMouth/Phone/PhoneFeedRows.swift, TextMouth/Phone/PhoneFeedAnnouncements.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift; status: incomplete; issues: FR23, FU62 -->
 
 - A feed's listening options (When an episode ends and the two switches under it in the Mac's Feed Info) and a folder's are not on the iPhone yet (FR23).
   Their words name the Mac, and one names a pop-up the iPhone has not; options set on the Mac sync and apply.
 - The Mac's alert and notification for new episodes ("When New Episodes Arrive") are not on the iPhone: a refresh nobody asked for says nothing aloud there.
+- A feed episode's Book Info can be edited on the iPhone, as a book's can; on the Mac it is read-only, since an episode's details come from its feed (FU62).

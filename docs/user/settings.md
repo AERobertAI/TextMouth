@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## The tabs
-<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift; status: incomplete; issues: DR32, FR53, FR87, FR91, FR92, FR93 -->
+<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift; status: incomplete; issues: DR32, FR87, FR91, FR92, FR93 -->
 
 Settings has these tabs.
 
