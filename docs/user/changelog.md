@@ -4,7 +4,7 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
-## 0.6.8 (December 13, 2026)
+## 0.6.8 (December 14, 2026)
 
 ### Formatted text: a book's own pages
 - For an EPUB, an HTML book, a DAISY 2.02 book, or a web archive, formatted text shows each chapter as the book's own page when its words match the chapter's: its pictures, tables, math, and footnote links, in the publisher's fonts, colors, and layout.
@@ -43,6 +43,23 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - On the iPhone too, since both apps share the marker reading and the audio editor's Save.
 - See [Saving and exporting](editing-audio.md#saving-and-exporting).
 
+### Search Library on the iPhone
+- Search Library, a button at the top of every Library screen after the screen's title, opens a screen that searches the text of every book at once.
+- It finds what the Mac's window finds: the same matches, in the same order, with the same limits and the same words.
+  Double tap a match to open its book there; Back returns to the results, with VoiceOver on the match you opened.
+- Search in Book on the iPhone gains Match Case, a switch before Use regular expression, off until you turn it on.
+- See [Search Library on the iPhone](search-library.md#on-the-iphone) and [Book Actions and the Sleep Timer](reader-on-iphone.md#book-actions-and-the-sleep-timer).
+
+### Converted audio on the iPhone
+- The iPhone imports Ogg (.ogg, .oga, and .opus files, holding Vorbis, Opus, or FLAC) and the audio the Mac converts with Apple's converter: AC-3, E-AC-3, MP1, MP2, AMR, 3GPP audio, NeXT/Sun audio, AIFC, CAF, and Wave64.
+  Each file becomes the same book as on the Mac, with the same title, author, and chapters, and an .m4a of the same kind.
+- An iPhone app can start no separate program, so the converter built into TextMouth does the work, the one that reads the formats only ffmpeg reads.
+  No Ogg, Vorbis, or Opus sound is ever handed to the iPhone's own decoders.
+- The iPhone still refuses audio whose sound only Apple's converter decodes, such as APAC in a CAF file, since an iPhone app can't run that converter.
+  What an 8-bit or a 128-bit floating-point CAF file does there isn't measured yet.
+- 0.5.3's line that the iPhone still refuses Ogg and the audio the Mac converts with Apple's converter is no longer true.
+- See [Converted audio on the iPhone](reads-audiobooks.md#converted-audio-on-the-iphone).
+
 ### What the iPhone does, page by page
 - Seven pages now open with a section, On the iPhone, that says what the iPhone has of the page's subject, what it lacks, and why.
   They are Book Information; Editing a book's text; Feed, episode, and article commands; Downloading feed episodes and articles; Listening on, feed settings, and transcripts; The Library window; and Transcribing an audiobook.
@@ -63,6 +80,9 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Two cases still can: a ZIP that records a file's start that far into the archive, and, on the Mac, Book Information's save with "Also write to the library's copy of the EPUB file" checked, for a crafted EPUB.
   Both wait for an update of TextMouth's ZIP library.
 - On the iPhone too, since both apps share the ZIP readers. See [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
+- An audiobook whose pitch changes from 1 just as it starts to play now plays at the new pitch.
+  Before, the file could go on at its own pitch, or stand silent until "Playback stopped: the audio stopped responding." 8 to 10 seconds later.
+- On the iPhone too, since both apps share the player code. See [Speed and pitch](reads-audiobooks.md#speed-and-pitch).
 
 ## 0.6.7 (December 10, 2026)
 
