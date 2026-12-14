@@ -21,6 +21,8 @@ enum PhoneLibrarySheet: Identifiable {
     case libraryView
     /// Sort's choices.
     case sort
+    /// The Reading List's options (FR88).
+    case readingListOptions
     /// The Book Info sheet of the book with this ID.
     case bookInfo(UUID)
     /// One of the folder sheets.
@@ -35,6 +37,7 @@ enum PhoneLibrarySheet: Identifiable {
         switch self {
         case .libraryView: "libraryView"
         case .sort: "sort"
+        case .readingListOptions: "readingListOptions"
         case .bookInfo(let bookID): "bookInfo-\(bookID.uuidString)"
         case .folder(let sheet): "folder-\(sheet.hashValue)"
         case .export(let bookID): "export-\(bookID.uuidString)"

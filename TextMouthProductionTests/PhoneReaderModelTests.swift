@@ -342,6 +342,52 @@ final class PhoneReaderModelTests: XCTestCase {
         XCTAssertEqual(posted.map(\.message), ["Returned to previous position"])
     }
 
+    // MARK: - Moves to Another Book (FR88)
+
+    /// Next in Folder and Previous in Folder with no book that way say why
+    /// nothing moved, a moment later and once each, and the book stays open.
+    /// (A move that finds a book is `PhoneListeningFlowTests`', whose readers
+    /// ask on a notification center of their own.)
+    func testAFolderMoveWithNoBookThatWaySaysWhy() {
+        let (model, reader) = makeModel()
+
+        for direction in [ReadingList.Direction.down, .up] {
+            model.go(PhoneBookMove(route: .folder, direction: direction))
+        }
+
+        XCTAssertEqual(posted.map(\.message), ["No more books in folder.", "No more books in folder."])
+        XCTAssertEqual(delays, [PhoneAnnouncer.delay, PhoneAnnouncer.delay])
+        XCTAssertFalse(reader.hasClosed)
+        XCTAssertEqual(engagements, 0, "A move that went nowhere counted the book as opened")
+    }
+
+    /// The Reading List's moves on a book that is not read from the list say
+    /// the Mac's words for it, as a key given to the command says them on
+    /// the Mac; the screen shows their buttons only for a book read from the
+    /// list.
+    func testAReadingListMoveOnABookNotReadFromTheListSaysSo() {
+        let (model, reader) = makeModel()
+        XCTAssertFalse(reader.isOpenedFromReadingList)
+
+        model.go(PhoneBookMove(route: .readingList, direction: .down))
+
+        XCTAssertEqual(posted.map(\.message), ["This book was not opened from the reading list."])
+        XCTAssertEqual(delays, [PhoneAnnouncer.delay])
+    }
+
+    /// A move to another book forgets what the last paused move said, which
+    /// was said of the book being left, so Play's value never holds it over
+    /// the next book.
+    func testAMoveToAnotherBookForgetsPlaysValue() {
+        let (model, _) = makeModel()
+        model.moveOnScreen(forward: true, source: .adjustingPlay)
+        XCTAssertNotEqual(model.description(of: .play)?.value, "")
+
+        model.go(PhoneBookMove(route: .folder, direction: .down))
+
+        XCTAssertEqual(model.description(of: .play)?.value, "")
+    }
+
     // MARK: - Show Text As and Go to Spoken Passage
 
     /// Show text as shows the text the next of the three ways at each press,

@@ -15,11 +15,31 @@ After Back and the title, VoiceOver passes these, one swipe each:
 - Where Am I?, Navigation unit, and Speed.
 - Add bookmark, Bookmarks, and Headings.
 - Go To, Return, and Book Actions.
+- Previous in Folder and Next in Folder.
+- Previous in Reading List and Next in Reading List, only for a book opened from the Reading List.
 - Show text as, last.
 
 Play is adjustable: swipe up or down on it to move forward or back by the navigation unit, which can be a heading, so the reader has no Previous Heading or Next Heading buttons.
 Skip backward and Skip forward make the same moves.
 Settings has a switch, Hide skip buttons from VoiceOver, which is off; turn it on and VoiceOver passes over the skips, which stay for touch, Voice Control, and Switch Control.
+
+## Moving to another book
+<!-- id: iphone-reader-moving-to-another-book; keys: Next in Folder, Previous in Folder, Next in Reading List, Previous in Reading List, Starting, Opening, in place; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneSession.swift, TextMouth/ViewModels/ReaderViewModel+BookMoves.swift -->
+
+Previous in Folder and Next in Folder are the Mac's commands of those names, and go to the same book, by the same rules (see [Next in Folder and Previous in Folder](reader-book-end.md#next-in-folder-and-previous-in-folder)).
+A book opened from the Reading List also has Previous in Reading List and Next in Reading List, whose value says where the book stands, as in "Next in Reading List, Reading list, book 3 of 12, button" (see [The Reading List](reader-book-end.md#the-reading-list)).
+
+- The book moved to shows on the same screen in place of the book you leave, and VoiceOver's focus stays on the button you pressed, so pressing it again goes one further.
+- VoiceOver says which book, once: "Starting: Dune" from a book that was playing, which then plays, or "Opening: Dune" from one that wasn't.
+- With no book that way nothing changes, and VoiceOver says why, as in "No more books in folder." or "No next book in the reading list."
+- The book you leave is saved at its place and closed, and its row in the Library shows that place.
+- A running sleep timer goes on with the move, as on the Mac.
+- Back, pressed before the book moved to has played or been moved in, closes that book too, and the Continue row names the book you left.
+  Two books stay open through Back all the same: one that VoiceOver said is starting, which plays once it has loaded, and one that a running sleep timer went to, since closing it would stop the timer.
+- A press of Play made while a book still loads is dropped when you move on from that book before it has loaded.
+
+The iPhone has no Open the next book in, and the Mac's choices, the Playback tab's and a feed's or folder's own, have no effect there.
+An iPhone app shows one reader's screen and has no windows to choose between, so the next book always shows in place.
 
 ## Book content
 <!-- id: iphone-reader-book-content; keys: text area, highlight, follow, scroll; src: TextMouth/Phone/PhonePassagePolicy.swift, TextMouth/Platform/iOS/Views/Reader/PhoneBookTextView.swift -->
@@ -57,7 +77,7 @@ It is the main area of the screen, about twelve lines by default (see Settings f
 ## Show text as
 <!-- id: iphone-reader-show-text-as; keys: Formatted text, Plain text, Hidden, web view, paragraph, Go to Spoken Passage, page language; src: TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Models/BookContentMode.swift, TextMouth/Models/BookContentWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/Services/FormattedText/FormattedTextFollowPolicy.swift; status: planned; issues: FR95 -->
 
-Show text as is the last button on the screen, after Book Actions.
+Show text as is the last button on the screen, after the buttons that move to another book.
 VoiceOver reads it as "Show text as, Plain text, button", and each double tap changes the value to the next of three: Plain text, Formatted text, Hidden, and back to Plain text.
 Its choice is kept on this iPhone, not synced, and it is the same for every book.
 Plain text, until you choose, is the text described under Book content above.

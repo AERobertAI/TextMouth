@@ -208,7 +208,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 ## Search in Book
 <!-- id: search-book; keys: reader controls, control grid, VoiceOver order, openSearch, gridRows; src: TextMouth/Phone/PhoneReaderState.swift, TextMouth/Phone/PhoneReaderControls.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Phone/PhoneBookSearch.swift, TextMouth/Phone/PhoneLaunchRequest.swift, TextMouth/Platform/iOS/Views/Reader/PhoneReaderView.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouthProductionTests/PhoneReaderControlsTests.swift -->
 
-- The reader's eleventh control, `PhoneReaderControl.searchInBook` (the ninth of the 14 in `PhoneReaderControl.grid`), comes after Headings and before Go To in VoiceOver's order.
+- `PhoneReaderControl.searchInBook` is the first item of Book Actions (`PhoneReaderControl.bookActionItems`), not a control of the grid.
   Its label is "Search in Book", the Mac's command (`ShortcutAction.searchInBook.title`), and its hint is "Opens a search of the book's text."
   (`PhoneBookSearchVocabulary`).
   It opens `PhoneReaderSheet.search`.
@@ -216,15 +216,8 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - While the book loads, it says "Loading TITLE" with medium priority and opens nothing.
   - For an audiobook with no transcript text, it says why, in the Mac's words (`ReaderViewModel.announceNoTextToSearch`), and opens nothing.
   - For a text book that failed to load, it says nothing: that screen shows the failure in place of the controls.
-- The grid has five rows (`PhoneReaderControl.gridRows`), and `grid` is their concatenation, so VoiceOver's order is the same however the rows break:
-  - Where Am I?, Navigation unit, Speed;
-  - Previous Heading, Next Heading, Add bookmark;
-  - Bookmarks, Headings, Search in Book;
-  - Go To, Return, Book Actions;
-  - Skip backward, Skip forward.
-- A plain three to a row would split the skips, so each pair stays together and the two skips are the last row, as in the spec.
-  - `testTheGridRowsKeepOrderAndPairs` pins the order, at most three to a row, the three groups, and the last row.
-    It does not pin the exact rows.
+- The grid's rows are listed under Moves to another book, in [The iPhone reader's controls](platforms-phone-reader.md).
+  `testTheGridRowsKeepOrderAndPairs` pins their order, at most three to a row, Add bookmark, Bookmarks, and Headings together, each pair of moves in a row of its own, and Show text as last.
 
 ### The search sheet and its typing pause
 <!-- id: search-sheet-typing-pause; keys: debounce, typing pause, Braille Screen Input, BookSearchModel, status line, regular expression; src: TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouth/Phone/PhoneBookSearch.swift, TextMouth/ViewModels/BookSearchModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Search/BookSearchEngine.swift, TextMouthProductionTests/PhoneBookSearchTests.swift, TextMouthProductionTests/BookSearchModelTests.swift -->
@@ -296,6 +289,7 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - `PhoneSessionTests` pin four cases: the book behind, the book on screen, the only book, and a book not open.
   - The on-screen case also checks which reader Now Playing follows, but with only two readers it passes with or without the hand-over, so it does not prove it.
     A third reader would.
+- How the session shows the next book in place, and which books Back leaves open, is under The session's move to another book in place, in [The iPhone reader's controls](platforms-phone-reader.md).
 - The tests are in [Testing the iPhone app](../developer/testing-iphone.md).
 
 ## The Export sheet

@@ -134,7 +134,28 @@ enum PhoneReaderControls {
                 hint: BookContentWording.showTextAsHint,
                 traits: .button
             )
+        case .previousInFolder, .nextInFolder, .previousInReadingList, .nextInReadingList:
+            return bookMove(control, in: state)
         }
+    }
+
+    // MARK: - Moves to Another Book
+
+    /// The words of a move to another book (FR88): the Mac's command's own
+    /// name, "Next in Folder", a button. The Reading List's two say where
+    /// the book stands in the list as their value, "Reading list, book 3 of
+    /// 12", the line the Mac's window shows under its title, read when
+    /// VoiceOver asks. None has a hint, as the Mac's menu items have none:
+    /// the name says what it does. And none starts a media session, so
+    /// VoiceOver is free to say which book the move went to.
+    private static func bookMove(_ control: PhoneReaderControl, in state: PhoneReaderState) -> PhoneControlDescription {
+        let move = control.bookMove
+        let place = move?.route == .readingList ? state.readingListPlace : nil
+        return PhoneControlDescription(
+            label: move?.title ?? "",
+            value: place.map(ReadingListReaderWording.place) ?? "",
+            traits: .button
+        )
     }
 
     // MARK: - Play

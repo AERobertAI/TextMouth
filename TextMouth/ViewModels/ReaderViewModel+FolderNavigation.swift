@@ -83,7 +83,26 @@ extension ReaderViewModel {
     /// with no request to read it from the list.
     func openInFolder(_ bookID: UUID) {
         showNextBook(bookID, under: folderMoveWindowChoice) {
-            notificationCenter.post(name: .openBookWindow, object: bookID)
+            postOpenOfBookMovedTo(bookID)
         }
+    }
+
+    /// Posts `.openBookWindow` for the book `bookID`, which a command of this
+    /// reader moved to without playing it (Next and Previous in Folder and in
+    /// Reading List), naming this reader's book as the one moved from, under
+    /// the key a book going on names it by
+    /// (`Notification.ContinueToNextBookKey.previousBookID`).
+    ///
+    /// The Mac's window router reads the book alone and opens its window. The
+    /// iPhone's session, the app's one "window", reads the book moved from
+    /// too, and shows the book in that book's place (`PhoneSession`, FR88):
+    /// an open that names no book moved from, such as an import's, opens over
+    /// the book on screen instead.
+    func postOpenOfBookMovedTo(_ bookID: UUID) {
+        notificationCenter.post(
+            name: .openBookWindow,
+            object: bookID,
+            userInfo: [Notification.ContinueToNextBookKey.previousBookID: book.id]
+        )
     }
 }

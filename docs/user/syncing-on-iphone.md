@@ -69,7 +69,7 @@ Book Information has a switch, "Kept on all devices", with the hint "Every devic
 A kept book's row is read with ", Kept on all devices" after its other words.
 VoiceOver hears "Keeping Moby-Dick on all devices." or "No longer keeping Moby-Dick on all devices."; a choice that is already so changes and says nothing.
 
-The reading list's books are kept too, and the iPhone has no switch to turn that off.
+The reading list's books are kept too, while Keep the reading list's books on this iPhone is on (see Saving space on the iPhone, below).
 
 ## Books on the iPhone
 <!-- id: iphone-books-downloads; keys: In Cloud, download on open, Wi-Fi, cellular, Low Data Mode, iCloud Backup; src: TextMouth/Services/Sync/StoreFetch.swift, TextMouth/Services/Sync/StoreBookStorage.swift, TextMouth/ViewModels/LibraryViewModel+Sync.swift -->
@@ -81,10 +81,18 @@ If iCloud Drive can't use cellular data, connect to Wi-Fi."
 Each book fetched is left out of the iPhone's iCloud Backup, since its files are in the sync folder already.
 
 ## Saving space on the iPhone
-<!-- id: iphone-saving-space; keys: Books on this device, Books you open or keep, 7 days, Remove Download, stepper; src: TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift -->
+<!-- id: iphone-saving-space; keys: Books on this device, Books you open or keep, 7 days, Remove Download, stepper, Keep the reading list's books; src: TextMouth/Views/Settings/SyncSpaceControls.swift, TextMouth/Phone/PhoneReadingListOptions.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSyncSettingsSection.swift, TextMouth/Phone/PhoneLibraryOffer.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneLibraryView.swift -->
 
 The Sync section, once sync is on, has the Mac's two settings with the iPhone's first values: Books on this device is Books you open or keep, and Remove unopened downloads after is 7 days.
 The days are one adjustable element: VoiceOver reads its label, value, and hint, and each step says the new value once.
+
+After them, and before Sync Now, is the switch "Keep the reading list's books on this iPhone", which is on until you turn it off.
+It is the Mac's Keep these books on this Mac, which the Mac shows above its Reading List; each device chooses for itself.
+VoiceOver reads its hint: "Keeps the reading list's books downloaded on this iPhone; each device chooses for itself.
+Turning it off removes no download."
+While it is on, the list's books that are only in iCloud Drive download after each sync, as kept books do.
+Turned off, it stops those downloads and removes nothing, and a book on the list is still never removed for being unopened.
+Turned on again, it acts at the next sync.
 [Syncing your library](syncing-your-library.md) says what the settings do and when a download is never removed.
 
 Remove Download is a row action and a button in Book Information, for a book whole on the iPhone.

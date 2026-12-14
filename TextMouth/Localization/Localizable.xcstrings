@@ -566353,6 +566353,786 @@
         }
       }
     },
+    "phoneReadingList.keepBooksHint" : {
+      "comment" : "VoiceOver hint of the iPhone's switch that keeps the reading list's books downloaded: a choice of this iPhone's alone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يُبقي كتب قائمة القراءة منزّلة على هذا الـ iPhone؛ ويختار كل جهاز لنفسه. لا يؤدي إيقافه إلى إزالة أي تنزيل."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পড়ার তালিকার বইগুলো এই iPhone-এ ডাউনলোড করা অবস্থায় রাখে; প্রতিটি ডিভাইস নিজের জন্য বেছে নেয়। বন্ধ করলে কোনো ডাউনলোড সরে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hält die Bücher der Leseliste auf diesem iPhone heruntergeladen; jedes Gerät entscheidet für sich. Das Deaktivieren entfernt keinen Download."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keeps the reading list's books downloaded on this iPhone; each device chooses for itself. Turning it off removes no download."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mantiene descargados en este iPhone los libros de la lista de lectura; cada dispositivo elige por su cuenta. Desactivarlo no elimina ninguna descarga."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کتاب‌های فهرست مطالعه را در این iPhone بارگیری‌شده نگه می‌دارد؛ هر دستگاه خودش انتخاب می‌کند. خاموش کردن آن هیچ بارگیری‌ای را برنمی‌دارد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Garde les livres de la liste de lecture téléchargés sur cet iPhone ; chaque appareil choisit pour lui-même. La désactivation ne supprime aucun téléchargement."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "משאיר את ספרי רשימת הקריאה מורדים ב-iPhone הזה; כל מכשיר בוחר בעצמו. כיבוי לא מסיר שום הורדה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "रीडिंग लिस्ट की पुस्तकों को इस iPhone पर डाउनलोड रखता है; हर डिवाइस अपने लिए चुनता है। इसे बंद करने पर कोई डाउनलोड नहीं हटता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Menjaga buku dalam Daftar Bacaan tetap terunduh di iPhone ini; setiap perangkat memilih sendiri. Menonaktifkannya tidak membuang unduhan apa pun."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mantiene scaricati su questo iPhone i libri dell’elenco di lettura; ogni dispositivo sceglie per sé. Disattivarla non rimuove alcun download."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "リーディングリストのブックをこの iPhone にダウンロードしたままにします。設定はデバイスごとに別々です。オフにしても、ダウンロード済みのものは削除されません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "읽기 목록의 책을 이 iPhone에 다운로드된 상태로 유지하며, 각 기기에서 따로 선택합니다. 꺼도 다운로드는 제거되지 않습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Houdt de boeken van de leeslijst gedownload op deze iPhone; elk apparaat kiest voor zichzelf. Als je dit uitschakelt, wordt er geen download verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zachowuje pobrane książki z listy czytelniczej na tym urządzeniu iPhone; każde urządzenie wybiera osobno. Wyłączenie nie usuwa pobranych plików."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mantém os livros da lista de leitura baixados neste iPhone; cada dispositivo escolhe por si. Desativar não remove nenhum item baixado."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Хранит книги списка для чтения загруженными на этом iPhone; каждое устройство выбирает само. Выключение не удаляет загруженное."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Behåller läslistans böcker hämtade på den här iPhone; varje enhet väljer själv. Om du stänger av alternativet tas ingen nedladdning bort."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ให้หนังสือในรายการอ่านดาวน์โหลดไว้ใน iPhone เครื่องนี้ อุปกรณ์แต่ละเครื่องเลือกได้เอง การปิดตัวเลือกนี้จะไม่นำรายการดาวน์โหลดออก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Okuma Listesi'ndeki kitapları bu iPhone'da indirilmiş tutar; her aygıt kendisi için seçer. Kapatmak hiçbir indirmeyi kaldırmaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Зберігає завантаженими книги зі списку читання на цьому iPhone; кожен пристрій вирішує сам. Вимкнення не вилучає завантажень."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مطالعے کی فہرست کی کتابیں اس iPhone پر ڈاؤن لوڈ شدہ رکھتا ہے؛ ہر آلہ اپنے لیے منتخب کرتا ہے۔ اسے بند کرنے سے کوئی ڈاؤن لوڈ نہیں ہٹتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Giữ các sách của danh sách đọc ở dạng đã tải về trên iPhone này; mỗi thiết bị tự chọn cho mình. Tắt tùy chọn này sẽ không gỡ bản tải về nào."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "让阅读列表中的图书在这部 iPhone 上保持下载状态；每台设备各自选择。关闭此选项不会移除已有的下载。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "將閱讀列表中的書籍保留下載在這部 iPhone 上；每部裝置各自選擇。關閉此選項不會移除任何下載項目。"
+          }
+        }
+      }
+    },
+    "phoneReadingList.keepBooksLabel" : {
+      "comment" : "Switch of the iPhone's Sync settings, shown while sync is on: keep the reading list's books downloaded on this iPhone.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "الاحتفاظ بكتب قائمة القراءة على هذا الـ iPhone"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পড়ার তালিকার বইগুলো এই iPhone-এ রাখুন"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bücher der Leseliste auf diesem iPhone behalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Keep the reading list's books on this iPhone"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Conservar los libros de la lista de lectura en este iPhone"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "نگه داشتن کتاب‌های فهرست مطالعه در این iPhone"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Garder les livres de la liste de lecture sur cet iPhone"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "השאר את ספרי רשימת הקריאה ב-iPhone הזה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "रीडिंग लिस्ट की पुस्तकों को इस iPhone पर रखें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pertahankan buku Daftar Bacaan di iPhone ini"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mantieni i libri dell’elenco di lettura su questo iPhone"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "リーディングリストのブックをこの iPhone に保持"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "읽기 목록의 책을 이 iPhone에 보관"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bewaar de boeken van de leeslijst op deze iPhone"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Zachowaj książki z listy czytelniczej na tym urządzeniu iPhone"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Manter os livros da lista de leitura neste iPhone"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Хранить книги списка для чтения на этом iPhone"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Behåll läslistans böcker på den här iPhone"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เก็บหนังสือในรายการอ่านไว้ใน iPhone เครื่องนี้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Okuma Listesi kitaplarını bu iPhone'da tut"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Зберігати книги зі списку читання на цьому iPhone"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مطالعے کی فہرست کی کتابوں کو اس iPhone پر رکھیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Giữ các sách của danh sách đọc trên iPhone này"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "将阅读列表中的图书保留在这部 iPhone 上"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "將閱讀列表中的書保留在這部 iPhone 上"
+          }
+        }
+      }
+    },
+    "phoneReadingList.optionsHint" : {
+      "comment" : "VoiceOver hint of the iPhone Reading List's Reading List Options row.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يختار ما يحدث عندما ينتهي كتاب فُتح من القائمة، وهل تُتخطّى الكتب المنتهية أو تُزال."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "তালিকা থেকে খোলা একটি বই শেষ হলে কী হবে, এবং শেষ হওয়া বই বাদ দেওয়া বা সরানো হবে কি না, তা বেছে নেয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Legt fest, was passiert, wenn ein aus der Liste geöffnetes Buch endet, und ob beendete Bücher übersprungen oder entfernt werden."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Chooses what a book opened from the list does when it ends, and whether finished books are skipped or removed."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Elige qué hace un libro abierto desde la lista al terminar, y si los libros terminados se omiten o se quitan."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "کاری را که کتابِ باز‌شده از فهرست در پایانش انجام می‌دهد، و اینکه کتاب‌های تمام‌شده رد شوند یا برداشته شوند، انتخاب می‌کند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Choisit ce que fait un livre ouvert depuis la liste quand il se termine, et si les livres terminés sont ignorés ou retirés."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "בוחר מה ספר שנפתח מהרשימה עושה כשהוא מסתיים, והאם לדלג על ספרים שהושלמו או להסיר אותם."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "चुनता है कि सूची से खोली गई पुस्तक के ख़त्म होने पर क्या हो, और पूरी हुई पुस्तकें छोड़ी जाएँ या हटाई जाएँ।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Memilih apa yang dilakukan buku yang dibuka dari daftar saat selesai, dan apakah buku yang selesai dilewati atau dibuang."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sceglie cosa fa un libro aperto dall’elenco quando termina, e se i libri terminati vengono saltati o tolti."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "リストから開いたブックが終わったときの動作と、読了したブックをスキップするか取り除くかを選びます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "목록에서 연 책이 끝날 때의 동작과, 완료한 책을 건너뛸지 제거할지를 선택합니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Kiest wat een boek dat uit de lijst is geopend, doet als het eindigt, en of voltooide boeken worden overgeslagen of verwijderd."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Wybiera, co robi książka otwarta z listy po jej zakończeniu oraz czy ukończone książki są pomijane lub usuwane."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Escolhe o que um livro aberto pela lista faz quando termina, e se os livros concluídos são pulados ou removidos."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Выбирает, что происходит по окончании книги, открытой из списка, и пропускаются ли завершённые книги или убираются."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Väljer vad en bok som öppnats från listan gör när den tar slut, och om avslutade böcker hoppas över eller tas bort."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "เลือกสิ่งที่เกิดขึ้นเมื่อหนังสือที่เปิดจากรายการจบ และเลือกว่าจะข้ามหรือนำหนังสือที่อ่านจบแล้วออก"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Listeden açılan bir kitap bittiğinde ne olacağını ve bitmiş kitapların atlanacağını mı yoksa kaldırılacağını mı seçer."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Вибирає, що робить книга, відкрита зі списку, коли закінчується, і чи завершені книги пропускаються або вилучаються."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "منتخب کرتا ہے کہ فہرست سے کھولی گئی کتاب ختم ہونے پر کیا ہو، اور مکمل کتابیں چھوڑی جائیں یا ہٹائی جائیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chọn việc xảy ra khi một sách được mở từ danh sách kết thúc, và sách đã đọc xong sẽ được bỏ qua hay gỡ khỏi danh sách."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "选取从列表中打开的图书结束时的行为，以及是跳过还是移除已读完的图书。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "選擇從列表打開的書結束時要執行的操作，以及要略過還是移除已完成的書。"
+          }
+        }
+      }
+    },
+    "phoneReadingList.optionsTitle" : {
+      "comment" : "Label of the iPhone Reading List's row that opens its options, and the title of the sheet it opens. Title case.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "خيارات قائمة القراءة"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "পড়ার তালিকার বিকল্প"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Optionen der Leseliste"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reading List Options"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opciones de la lista de lectura"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "گزینه‌های فهرست مطالعه"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Options de la liste de lecture"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "אפשרויות רשימת הקריאה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "रीडिंग लिस्ट के विकल्प"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opsi Daftar Bacaan"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opzioni dell’elenco di lettura"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "リーディングリストのオプション"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "읽기 목록 옵션"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opties voor leeslijst"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opcje listy czytelniczej"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Opções da lista de leitura"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Параметры списка для чтения"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Alternativ för läslistan"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ตัวเลือกรายการอ่าน"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Okuma Listesi Seçenekleri"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Параметри списку читання"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "مطالعے کی فہرست کے اختیارات"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tùy chọn danh sách đọc"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "阅读列表选项"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "閱讀列表選項"
+          }
+        }
+      }
+    },
+    "phoneReadingList.removeFinishedHint" : {
+      "comment" : "VoiceOver hint of the iPhone Reading List's Remove books when finished switch. The reader is the screen that reads a book.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يزيل كل كتاب منتهٍ من القائمة عندما ينتقل قارئه أو يُغلق. تبقى الكتب التي انتهت قبل تفعيله."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "শেষ হওয়া প্রতিটি বই তালিকা থেকে সরায়, যখন এর রিডার এগিয়ে যায় বা বন্ধ হয়। চালু করার আগে যেগুলো শেষ হয়েছে সেগুলো থাকে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Entfernt jedes beendete Buch aus der Liste, wenn seine Leseansicht zu einem anderen Buch wechselt oder geschlossen wird. Bücher, die vor dem Aktivieren beendet wurden, bleiben."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Takes each finished book off the list when its reader moves on or closes. Books finished before you turn it on stay."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Quita de la lista cada libro terminado cuando su lector pasa a otro libro o se cierra. Los libros terminados antes de activarlo se quedan."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "هر کتاب تمام‌شده را وقتی کتاب‌خوانش ادامه می‌دهد یا بسته می‌شود از فهرست برمی‌دارد. کتاب‌هایی که پیش از روشن کردن این گزینه تمام شده‌اند می‌مانند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Retire chaque livre terminé de la liste quand son lecteur passe à un autre livre ou se ferme. Les livres terminés avant l’activation restent."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מסיר כל ספר שהושלם מהרשימה כשהקורא שלו ממשיך הלאה או נסגר. ספרים שהושלמו לפני ההפעלה נשארים."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "हर पूरी हुई पुस्तक को, उसके रीडर के आगे बढ़ने या बंद होने पर, सूची से हटाता है। इसे चालू करने से पहले पूरी हुई पुस्तकें बनी रहती हैं।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Membuang setiap buku yang selesai dari daftar saat pembacanya berpindah atau ditutup. Buku yang selesai sebelum Anda mengaktifkannya tetap ada."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Toglie dall’elenco ogni libro terminato quando il suo lettore passa oltre o si chiude. I libri terminati prima che tu lo attivi restano."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "リーダが次へ進むか閉じたとき、読了した各ブックをリストから取り除きます。オンにする前に読了したブックは残ります。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "리더가 다음으로 넘어가거나 닫힐 때 완료한 책을 목록에서 제거합니다. 켜기 전에 완료한 책은 그대로 남습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Haalt elk voltooid boek van de lijst wanneer de lezer doorgaat of sluit. Boeken die voltooid waren voordat je dit inschakelde, blijven staan."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Usuwa każdą ukończoną książkę z listy, gdy jej czytnik przechodzi dalej lub się zamyka. Książki ukończone przed włączeniem tej opcji zostają."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tira cada livro concluído da lista quando seu leitor passa adiante ou fecha. Livros concluídos antes de você ativar isso permanecem."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Убирает каждую завершённую книгу из списка, когда её окно чтения переходит дальше или закрывается. Книги, завершённые до включения, остаются."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tar bort varje avslutad bok från listan när dess läsare går vidare eller stängs. Böcker som avslutades innan du slår på alternativet finns kvar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "นำหนังสือที่อ่านจบแล้วออกจากรายการเมื่อตัวอ่านของหนังสือไปต่อหรือปิดลง หนังสือที่อ่านจบก่อนเปิดตัวเลือกนี้จะยังอยู่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bitmiş her kitabı, okuyucusu başka kitaba geçtiğinde veya kapandığında listeden kaldırır. Seçeneği açmadan önce bitmiş kitaplar kalır."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Вилучає кожну завершену книгу зі списку, коли її вікно читання переходить далі або закривається. Книги, завершені до вмикання, залишаються."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ہر مکمل کتاب کو فہرست سے ہٹا دیتا ہے جب اس کا ریڈر آگے بڑھتا یا بند ہوتا ہے۔ اسے آن کرنے سے پہلے مکمل ہوئی کتابیں رہتی ہیں۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Gỡ mỗi sách đã đọc xong khỏi danh sách khi trình đọc của sách chuyển sang sách khác hoặc đóng. Các sách đã đọc xong trước khi bạn bật tùy chọn này vẫn được giữ lại."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "在阅读器前进或关闭时，从列表中移除每本已读完的图书。开启之前读完的图书会保留。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "當書籍的閱讀器前往下一本或關閉時，將每本已完成的書從列表中移除。開啟此選項之前已完成的書會保留。"
+          }
+        }
+      }
+    },
     "phoneRow.emptyFolder" : {
       "comment" : "The only row of a folder in the iPhone Library that holds no book and no folder.",
       "extractionState" : "manual",

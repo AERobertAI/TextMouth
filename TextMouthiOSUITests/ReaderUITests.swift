@@ -11,18 +11,22 @@ final class ReaderUITests: TextMouthUITestCase {
 
     /// The reader's elements after Back and the title, in the spec's order:
     /// Book content, then Skip backward, Play, and Skip forward (FR54), then
-    /// the grid, Show text as last (FR78). A skip button's label names the
-    /// unit, so only its start is fixed.
+    /// the grid, with Previous in Folder and Next in Folder after Book
+    /// Actions (FR88) and Show text as last (FR78). A skip button's label
+    /// names the unit, so only its start is fixed.
     static let controls = [
         "Book content", "Skip backward…", "Play", "Skip forward…",
         "Where Am I?", "Navigation unit", "Speed",
         "Add bookmark", "Bookmarks", "Headings",
         "Go To", "Return to previous reading position", "Book Actions",
+        "Previous in Folder", "Next in Folder",
         "Show text as",
     ]
 
     /// Labels gone from the reader: the heading buttons, for everyone (FR54).
-    static let goneControls = ["Previous Heading", "Next Heading"]
+    /// And the Reading List's two moves, which a book opened any other way
+    /// than from the Reading List does not show (FR88), as this one is.
+    static let goneControls = ["Previous Heading", "Next Heading", "Previous in Reading List", "Next in Reading List"]
 
     /// The items of the Book Actions menu, in its order (FR51, FR54).
     static let bookActionItems = ["Search in Book", "Sleep Timer", "Voice", "Book Info", "Export this book"]
