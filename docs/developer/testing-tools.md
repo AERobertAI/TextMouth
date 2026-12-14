@@ -133,13 +133,16 @@ Run only some tests: `python3 Scripts/test/run-area.py feeds bookmarks`, or `mak
   The whole suite, `all`, took about 16 minutes of test time when it was last measured.
 
 ## Check the lines a branch adds
-<!-- id: check-lines-branch-adds; keys: lint-tests, lint-a11y, lint-ogg, LINT_BASE, linter, static check, Vorbis, Apple reader; src: Scripts/test/trap-lint.py, Scripts/test/test-diff.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/difflint.py, Makefile, TextMouth/Services/ImportAudioConverter.swift -->
+<!-- id: check-lines-branch-adds; keys: lint-tests, lint-a11y, lint-ogg, ui-loop-lint, LINT_BASE, linter, Vorbis, Apple reader; src: Scripts/test/trap-lint.py, Scripts/test/ui-loop-lint.py, Scripts/test/test-diff.py, Scripts/test/a11y-lint.py, Scripts/test/ogg-lint.py, Scripts/test/difflint.py, Makefile, TextMouth/Services/ImportAudioConverter.swift -->
 
 Check the lines a branch adds, without building, in seconds.
 They compare against `main`; `LINT_BASE=REF` on the `make` line compares against another branch point.
 
 - `make lint-tests` runs
-  - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library, and
+  - `trap-lint.py`, which flags test lines that can crash the test host (a `try!`, a force unwrap, a literal subscript, a `.wait()`), play sound, record, or touch the real library.
+  - `ui-loop-lint.py`, which flags a line the branch adds to the interface tests (`TextMouthiOSUITests`) that searches with `for _ in … where`, a loop that goes on querying the app after its condition holds.
+    Use `TextMouthUITestCase.repeatUntil` instead ([Scrolling to a run of rows](testing-iphone.md#scrolling-to-a-run-of-rows)).
+    It reports its findings, and takes `lint-ok`, `--all`, `--counts` and `--rule`, as `trap-lint.py` does (below).
   - `test-diff.py`, which lists what the branch did to tests that already existed: removed, renamed, or moved a test, removed or changed an assertion, added a skip or an expected failure, raised a timeout, commented out test code, or changed a fixture.
 - The `real-speech` rule of `trap-lint.py` is an error for a line that makes a real `SpeechService`, or a reader or iPhone session that makes one.
   It passes when the function holding the line silences speech or keeps the test to GitHub (`silenceDirectSpeechForTesting()`, `silenceSpeechForTesting()`, `TestMachine.skipUnlessGitHubRunner`), or when nothing in the file asks anything to speak.
