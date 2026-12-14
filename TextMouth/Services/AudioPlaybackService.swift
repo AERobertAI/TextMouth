@@ -271,6 +271,58 @@ enum AudioStallPolicy {
     }
 }
 
+/// Decides whether a file named to follow the loaded one may still be queued
+/// behind it (B67).
+///
+/// Queueing a file changes the player's queue twice, an insert and the
+/// switch of what the player does at an item's end, and AVFoundation carries
+/// both out on its own schedule. Apple documents nothing for either one
+/// racing the playing item's end. On GitHub's runner, a file queued 7
+/// milliseconds before the playing file's end was reached by the player and
+/// then lost from its queue, once in 8 plays (December 12, 2026); no play
+/// queued 15 to 60 milliseconds before the end lost it. So a file named in
+/// the playing file's last moments is not queued at all: the playing file
+/// stops at its end as with none named, and the next file's own load plays
+/// it on a new player. A file named before the playing file's length is
+/// known waits for it, so no queue change lands there unseen.
+enum AudioFollowingFilePolicy {
+    /// The least the loaded file must still have to play, in seconds of
+    /// real time, for a file to be queued behind it. A guess, not a measured
+    /// limit: over ten times the one lead seen to lose a file (0.007 s), and
+    /// past every lead measured clean (0.015 to 0.06 s). Its cost is the
+    /// quarter of a second of silence a new player takes to start, at that
+    /// one change of file.
+    static let shortestLead: TimeInterval = 0.1
+
+    /// The loaded file's length, in seconds, as far as it is known: its
+    /// item's once the item reports it, or else the length learned from the
+    /// file's asset (`learnedDuration`, 0 while unknown), which can arrive
+    /// first; nil while neither is known.
+    static func knownLength(itemDuration: CMTime, learnedDuration: TimeInterval) -> TimeInterval? {
+        if itemDuration.isNumeric {
+            return CMTimeGetSeconds(itemDuration)
+        }
+        return learnedDuration.isFinite && learnedDuration > 0 ? learnedDuration : nil
+    }
+
+    /// Whether the loaded file leaves time to queue a file behind it. While
+    /// the file's length is unknown nothing is asked: the service keeps the
+    /// name until the length is known (`knownLength`).
+    ///
+    /// - Parameters:
+    ///   - playhead: Where the loaded file's play stands, in seconds into
+    ///     the file, or nil when it cannot be read.
+    ///   - fileDuration: How long the loaded file lasts, in seconds.
+    ///   - speed: The playback multiplier, which shortens what is left.
+    /// - Returns: False when less than `shortestLead` of real time is left,
+    ///   as in a file of no length. True while the playhead cannot be read
+    ///   or the speed is not a speed: nothing known decides nothing.
+    static func leavesTimeToQueue(playhead: TimeInterval?, fileDuration: TimeInterval, speed: Double) -> Bool {
+        guard let playhead, playhead.isFinite, speed.isFinite, speed > 0 else { return true }
+        return (fileDuration - playhead) / speed >= shortestLead
+    }
+}
+
 // MARK: - Clip Chains
 
 /// The clips one chapter of a segmented audiobook plays, one after another,
@@ -547,6 +599,11 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// the loaded file's item, and the asset that item plays; or nil
     /// (`setFileAfterCurrent(_:)`).
     private var followingFile: (url: URL, item: AVPlayerItem, asset: AVURLAsset)?
+    /// The file named to follow while the loaded file's length is still
+    /// unknown, waiting for that length to show whether it may be queued
+    /// (`queuePendingFollowingFile()`, B67); or nil. Whatever forgets the
+    /// file named to follow forgets this name too.
+    private var pendingFollowingURL: URL?
     /// The pitch the audio plays at, a multiple of its own (FR81). At the
     /// normal pitch an item is made with no tap in its mix, and plays as it
     /// did before audiobooks had a pitch (`setPitch(_:)`).
@@ -831,6 +888,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                 let secs = CMTimeGetSeconds(dur)
                 if secs.isFinite && secs > 0 {
                     self.duration = secs
+                    self.queuePendingFollowingFile()
                 }
             }
         }
@@ -1036,6 +1094,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         arrivalObservation?.invalidate()
         arrivalObservation = nil
         followingFile = nil
+        pendingFollowingURL = nil
         rolledOnIntoLoadedFile = false
         // A player let go of goes on rendering its items through their
         // taps, so each tap is taken out of its item's mix.
@@ -1231,11 +1290,17 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     ///
     /// The file is queued only while the loaded file plays on its own to its
     /// own end: not during a clip chain or with a clip end set, which end the
-    /// play elsewhere, and not when it cannot be read. Loading any file, a
-    /// clip end, a stop, or a failure forgets it. Once the loaded file has
-    /// played to its end and the player is moving on into the named file, a
-    /// new name changes nothing: the end about to be acted on carries
-    /// playback into the file already named.
+    /// play elsewhere, not when it cannot be read, and not in the loaded
+    /// file's last moments (`AudioFollowingFilePolicy`, B67), when the
+    /// player's queue cannot be trusted to take it: the loaded file then
+    /// stops at its end, and the next file's own load plays it. Named while
+    /// the loaded file's length is unknown, as just after a load, the file
+    /// waits for that length, and is queued then only if it leaves time.
+    /// Loading any file, a clip end, a stop, or a failure forgets it; the
+    /// file named already, named again, stays as it is. Once the loaded file
+    /// has played to its end and the player is moving on into the named
+    /// file, a new name changes nothing: the end about to be acted on
+    /// carries playback into the file already named.
     ///
     /// Name a file only when it certainly plays next: never when playback
     /// should stop at the loaded file's end, as at a book's last chapter or
@@ -1243,19 +1308,59 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
     /// file that is only in the cloud, which would stall.
     func setFileAfterCurrent(_ url: URL?) {
         guard !isMovingOnToFollowingFile else { return }
+        let normalizedURL = url?.standardizedFileURL
+        // The file named already, queued or waiting for the loaded file's
+        // length, named again, as a sleep timer's change or an edit of the
+        // book's tracks names it, stays as it is: taking it off to queue it
+        // again changed the queue for nothing, and in the loaded file's last
+        // moments raced its end (B67).
+        if let normalizedURL, normalizedURL == (followingFile?.url ?? pendingFollowingURL),
+           followingFile?.item.status != .failed {
+            return
+        }
         dropFollowingFile()
-        guard let url, let player, let playerItem, chained == nil, clipEndTime == nil else { return }
-        let normalizedURL = url.standardizedFileURL
+        guard let normalizedURL else { return }
+        queueFollowingFile(normalizedURL)
+    }
+
+    /// Queue the file at `url` behind the loaded one, as named to follow it
+    /// (`setFileAfterCurrent(_:)`), once the loaded file's length is known
+    /// and leaves time (B67). While that length is unknown, as just after a
+    /// load, the name waits (`pendingFollowingURL`) for the length's arrival
+    /// to queue it: queued at once, the file could land in the loaded file's
+    /// last moments, as when a play from a saved place there names it, where
+    /// neither queueing it nor taking it off again can be trusted.
+    private func queueFollowingFile(_ url: URL) {
+        guard let player, let playerItem, chained == nil, clipEndTime == nil else { return }
+        guard let fileDuration = AudioFollowingFilePolicy.knownLength(
+            itemDuration: playerItem.duration,
+            learnedDuration: duration
+        ) else {
+            pendingFollowingURL = url
+            return
+        }
+        // In the loaded file's last moments the queue is left alone (B67).
+        guard leavesTimeToQueueAFollowingFile(fileDuration: fileDuration) else {
+            DiagnosticLog.trace(.playback, "audio: the loaded file is at its end; the file named to follow is not queued")
+            return
+        }
         // A file that cannot be played is left for its own load to report.
-        guard Self.fileProblem(at: normalizedURL) == nil else {
+        guard Self.fileProblem(at: url) == nil else {
             DiagnosticLog.trace(.playback, "audio: the file named to follow cannot be read; none is queued")
             return
         }
-        let (item, asset) = Self.makeItem(playing: normalizedURL)
+        let (item, asset) = Self.makeItem(playing: url)
+        // The file's check reaches the disk, which a slow or just-woken
+        // volume can hold up past the shortest lead, so the time left is
+        // measured again just before the insert.
+        guard leavesTimeToQueueAFollowingFile(fileDuration: fileDuration) else {
+            DiagnosticLog.trace(.playback, "audio: the loaded file came to its end while the file named to follow was checked; it is not queued")
+            return
+        }
         guard player.canInsert(item, after: playerItem) else { return }
         player.insert(item, after: playerItem)
         player.actionAtItemEnd = .advance
-        followingFile = (normalizedURL, item, asset)
+        followingFile = (url, item, asset)
         attachPitchTapIfShifted(to: item)
         // Key-value observation can call back on any thread.
         followingItemStatusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
@@ -1263,6 +1368,25 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                 self?.followingItemStatusDidChange(item)
             }
         }
+    }
+
+    /// Queue the file whose name waited for the loaded file's length, just
+    /// learned (`loadDuration(of:asset:)`), if that length leaves time for it
+    /// (B67).
+    private func queuePendingFollowingFile() {
+        guard let url = pendingFollowingURL else { return }
+        pendingFollowingURL = nil
+        queueFollowingFile(url)
+    }
+
+    /// Whether the loaded file, `fileDuration` seconds long, leaves time to
+    /// queue a file behind it, as `AudioFollowingFilePolicy` decides (B67).
+    /// A seek still on its way counts as landed, since the player's clock may
+    /// still read the time it left.
+    private func leavesTimeToQueueAFollowingFile(fileDuration: TimeInterval) -> Bool {
+        guard let playerItem else { return false }
+        let playhead = seekGate.isSeeking ? playStartFileTime : CMTimeGetSeconds(playerItem.currentTime())
+        return AudioFollowingFilePolicy.leavesTimeToQueue(playhead: playhead, fileDuration: fileDuration, speed: playbackSpeed)
     }
 
     /// Drop the following file's item from the queue when it fails before
@@ -1292,12 +1416,14 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         return player.currentItem !== playerItem || isMovingOnToFollowingFile
     }
 
-    /// Forget the file named to follow. Before the loaded file's end, its
+    /// Forget the file named to follow, and a name still waiting for the
+    /// loaded file's length. Before the loaded file's end, a queued file's
     /// item is taken off the queue, and the player again stops at the loaded
     /// file's end. Once the player is moving on into it, the queue is left
     /// alone, and the caller releases the player or starts the loaded file
     /// again on a new one (`restartLoadedFileIfOutOfStep()`).
     private func dropFollowingFile() {
+        pendingFollowingURL = nil
         guard let following = followingFile else { return }
         let isMovingOn = isMovingOnToFollowingFile
         followingItemStatusObservation?.invalidate()
@@ -2129,7 +2255,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         let start = playStartFileTime
         let chain = chained
         let clipEnd = clipEndTime
-        let following = followingFile?.url
+        let following = followingFile?.url ?? pendingFollowingURL
         let wasPlaying = isPlaying
         let wasPaused = isPaused
         // A file that fails its check now is reported as any load reports it.

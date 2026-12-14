@@ -1365,12 +1365,16 @@ final class ReaderCloudDownloadTests: XCTestCase {
         reader.play()
 
         XCTAssertTrue(reader.audioPlaybackService.isPlaying, "The first chapter did not play")
+        // A file named before the first chapter's length is known would wait for it (B67).
+        XCTAssertTrue(eventually { reader.audioPlaybackService.duration > 0 }, "The first chapter's length was never learned")
         XCTAssertEqual(reader.audioPlaybackService.queuedFilePaths, Array(files.prefix(1)), "A file only in the cloud was queued")
 
         reader.stop()
         cloud.cloudOnly.clear()
         reader.play()
 
+        // A file named before the first chapter's length is known waits for it (B67).
+        XCTAssertTrue(eventually { reader.audioPlaybackService.duration > 0 }, "The first chapter's length was never learned")
         XCTAssertEqual(
             reader.audioPlaybackService.queuedFilePaths,
             files,
@@ -1392,6 +1396,8 @@ final class ReaderCloudDownloadTests: XCTestCase {
 
         reader.play()
 
+        // A file named before the first chapter's length is known waits for it (B67).
+        XCTAssertTrue(eventually { reader.audioPlaybackService.duration > 0 }, "The first chapter's length was never learned")
         XCTAssertEqual(
             reader.audioPlaybackService.queuedFilePaths,
             reader.audioChapterFiles.map { Self.path(copy.location(of: URL(fileURLWithPath: $0))) },
@@ -1415,6 +1421,8 @@ final class ReaderCloudDownloadTests: XCTestCase {
         let second = try chapterFile(number: 2, of: reader)
         cloud.storage.scriptDownload(of: book.id, steps: [Self.halfway], holdsOpen: true)
         reader.play()
+        // A file named before the first chapter's length is known waits for it (B67).
+        XCTAssertTrue(eventually { reader.audioPlaybackService.duration > 0 }, "The first chapter's length was never learned")
         XCTAssertEqual(
             reader.audioPlaybackService.queuedFilePaths,
             reader.audioChapterFiles.map { Self.path($0) },

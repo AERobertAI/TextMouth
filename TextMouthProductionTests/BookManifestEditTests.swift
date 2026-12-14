@@ -708,6 +708,9 @@ final class BookManifestEditTests: XCTestCase {
         let manifest = try XCTUnwrap(AudioManifestLocation.find(in: book.bookFileURL)).url
 
         reader.play()
+        // A file named before the first track's length is known waits for it (B67).
+        let lengthLearned = await eventually(timeout: 5) { service.duration > 0 }
+        XCTAssertTrue(lengthLearned, "The first track's length was never learned")
         XCTAssertEqual(service.queuedFilePaths, [files[0], files[1]])
         let player = try XCTUnwrap(service._playerForTesting)
         let generation = reader.chapterPlaybackGeneration
