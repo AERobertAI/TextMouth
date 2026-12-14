@@ -587,10 +587,11 @@ def summarize_log(text: str, root: Path) -> Summary:
         # A run that retries: its Executed line counts every try, so the tests' last results are read instead.
         found = test_tries.outcomes(text)
         retried = tuple(test_tries.retried_line(o) for o in test_tries.retried(found))
+        # A deliberate iteration run (no retry) says so on a line of its own instead of listing retries.
+        retried += tuple(filter(None, [test_tries.iterated_line(found)]))
         failed_order = [name for name, o in found.items() if o.result == "failed"]
         if found and executed_line is not None:
-            executed, failures = len(found), len(failed_order)
-            skipped = test_tries.counts(found)[1]
+            executed, skipped, failures = test_tries.counts(found)
             executed_line = _executed_without_tries(executed_line, executed, skipped, failures)
     failed_tests = tuple((key,) + test_errors.get(key, ("", "", "")) for key in failed_order)
     return Summary(
