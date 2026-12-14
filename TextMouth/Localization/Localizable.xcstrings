@@ -555601,6 +555601,162 @@
         }
       }
     },
+    "phoneFeed.waitsForWiFi" : {
+      "comment" : "What VoiceOver says on an iPhone when an episode's download begins while the iPhone is on cellular (mobile) data and the \"Download on cellular\" switch is off. The first %@ is the episode's title; the second is the switch's name, \"Download on cellular\". \"Settings\" is TextMouth's own Settings screen.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ ينتظر شبكة Wi-Fi: خيار «%2$@» متوقف في الإعدادات."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ Wi-Fi-এর জন্য অপেক্ষা করছে: সেটিংসে “%2$@” বন্ধ আছে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ wartet auf WLAN: „%2$@“ ist in den Einstellungen ausgeschaltet."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ waits for Wi-Fi: %@ is off in Settings."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ espera a tener Wi-Fi: «%2$@» está desactivado en Ajustes."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ منتظر Wi-Fi است: «%2$@» در تنظیمات خاموش است."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ attend le Wi-Fi : « %2$@ » est désactivé dans les Réglages."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ ממתין ל-Wi-Fi: האפשרות ״%2$@״ כבויה בהגדרות."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ Wi-Fi की प्रतीक्षा में है: सेटिंग में “%2$@” बंद है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ menunggu Wi-Fi: “%2$@” mati di Pengaturan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ attende il Wi-Fi: “%2$@” è disattivato nelle Impostazioni."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ は Wi-Fi を待っています。設定で「%2$@」がオフになっています。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@이(가) Wi-Fi를 기다리고 있습니다. 설정에서 ‘%2$@’이(가) 꺼져 있습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ wacht op wifi: ‘%2$@’ staat uit in Instellingen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ czeka na Wi-Fi: opcja „%2$@” jest wyłączona w Ustawieniach."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ aguarda o Wi-Fi: “%2$@” está desativado nos Ajustes."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ ждёт Wi-Fi: параметр «%2$@» выключен в Настройках."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ väntar på Wi-Fi: ”%2$@” är avstängt i Inställningar."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ กำลังรอ Wi-Fi: “%2$@” ปิดอยู่ในการตั้งค่า"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ Wi-Fi’ı bekliyor: Ayarlar’da “%2$@” kapalı."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ чекає на Wi-Fi: параметр «%2$@» вимкнено в Налаштуваннях."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ Wi-Fi کا انتظار کر رہی ہے: ترتیبات میں “%2$@” بند ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ đang chờ Wi-Fi: “%2$@” đang tắt trong Cài đặt."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@正在等待 Wi-Fi：“%2$@”已在设置中关闭。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@正在等待 Wi-Fi：「%2$@」已在設定中關閉。"
+          }
+        }
+      }
+    },
     "phoneGoToField.jumpLabel.page" : {
       "comment" : "VoiceOver label of the Jump button under the Page field of the iPhone's Go To sheet.",
       "extractionState" : "manual",
@@ -567445,6 +567601,162 @@
         }
       }
     },
+    "phoneSettings.backgroundRefreshOff" : {
+      "comment" : "A note in the Feeds section of iPhone Settings, shown while the iPhone's own \"Background App Refresh\" setting is off for TextMouth. \"Background App Refresh\" is the name of Apple's setting; use Apple's translation of it. \"Settings\" here is the iPhone's Settings app.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "خيار «تحديث التطبيقات في الخلفية» متوقف لـ TextMouth في الإعدادات على iPhone، لذا لا تُحدَّث الموجزات إلا عندما يكون TextMouth مفتوحًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone-এর সেটিংসে TextMouth-এর জন্য ব্যাকগ্রাউন্ড অ্যাপ রিফ্রেশ বন্ধ আছে, তাই TextMouth খোলা থাকলেই কেবল ফিড রিফ্রেশ হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Die Hintergrundaktualisierung ist für TextMouth in den Einstellungen des iPhone ausgeschaltet. Feeds werden daher nur aktualisiert, solange TextMouth geöffnet ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Background App Refresh is off for TextMouth in the iPhone's Settings, so feeds refresh only while TextMouth is open."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La actualización en segundo plano está desactivada para TextMouth en los Ajustes del iPhone, así que los canales solo se actualizan mientras TextMouth está abierto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«تازه‌سازی برنامه در پس‌زمینه» برای TextMouth در تنظیمات iPhone خاموش است، بنابراین فیدها فقط وقتی TextMouth باز است تازه می‌شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "L’actualisation en arrière-plan est désactivée pour TextMouth dans les Réglages de l’iPhone : les flux ne sont donc actualisés que lorsque TextMouth est ouvert."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "״רענון יישומים ברקע״ כבוי עבור TextMouth בהגדרות של ה-iPhone, ולכן הערוצים מתרעננים רק כש-TextMouth פתוח."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone की सेटिंग में TextMouth के लिए बैकग्राउंड ऐप रीफ़्रेश बंद है, इसलिए फ़ीड केवल तभी रीफ़्रेश होते हैं जब TextMouth खुला हो।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Segarkan App di Latar dimatikan untuk TextMouth di Pengaturan iPhone, sehingga feed hanya disegarkan selama TextMouth terbuka."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“Aggiorna app in background” è disattivato per TextMouth nelle Impostazioni di iPhone, quindi i feed vengono aggiornati solo mentre TextMouth è aperto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone の設定で TextMouth の「App のバックグラウンド更新」がオフになっているため、フィードは TextMouth を開いている間だけ更新されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone 설정에서 TextMouth의 백그라운드 앱 새로 고침이 꺼져 있어, TextMouth가 열려 있는 동안에만 피드가 새로 고쳐집니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "‘Ververs op achtergrond’ staat uit voor TextMouth in Instellingen op de iPhone, dus feeds worden alleen ververst zolang TextMouth geopend is."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Odświeżanie w tle jest wyłączone dla TextMouth w Ustawieniach iPhone’a, więc kanały odświeżają się tylko wtedy, gdy TextMouth jest otwarty."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "A Atualização em 2º Plano está desativada para o TextMouth nos Ajustes do iPhone, então os feeds só são atualizados enquanto o TextMouth está aberto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«Обновление контента» выключено для TextMouth в Настройках iPhone, поэтому ленты обновляются, только пока TextMouth открыт."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bakgrundsuppdatering är avstängd för TextMouth i Inställningar på iPhone, så flöden uppdateras bara medan TextMouth är öppet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“การดึงข้อมูลใหม่ให้แอปอยู่เบื้องหลัง” ปิดอยู่สำหรับ TextMouth ในการตั้งค่าของ iPhone ฟีดจึงรีเฟรชเฉพาะขณะที่ TextMouth เปิดอยู่เท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone Ayarlar’ında TextMouth için Arka Planda Uygulama Yenile kapalı, bu yüzden beslemeler yalnızca TextMouth açıkken yenilenir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«Фонове оновлювання програм» вимкнено для TextMouth у Параметрах iPhone, тому стрічки оновлюються, лише поки TextMouth відкрито."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone کی ترتیبات میں TextMouth کے لیے پس منظر میں ایپ ریفریش بند ہے، اس لیے فیڈز صرف اسی وقت ریفریش ہوتی ہیں جب TextMouth کھلا ہو۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Làm mới ứng dụng trong nền đang tắt cho TextMouth trong Cài đặt của iPhone, nên các nguồn cấp chỉ được làm mới khi TextMouth đang mở."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone 的“设置”中已为 TextMouth 关闭“后台 App 刷新”，因此订阅源只在 TextMouth 打开时刷新。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iPhone 的「設定」中已為 TextMouth 關閉「背景 App 重新整理」，因此訂閱源只會在 TextMouth 打開時更新。"
+          }
+        }
+      }
+    },
     "phoneSettings.bookContentHeight" : {
       "comment" : "Label and title of the iPhone Settings row that chooses how tall the reader's Book content (the book's text area) stands. \"Book content\" is the element's name as VoiceOver reads it.",
       "extractionState" : "manual",
@@ -568381,6 +568693,474 @@
         }
       }
     },
+    "phoneSettings.downloadOnCellular" : {
+      "comment" : "Switch in the Feeds section of iPhone Settings: whether podcast episodes may download over cellular (mobile) data.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "التنزيل عبر البيانات الخلوية"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "সেলুলারে ডাউনলোড"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Über Mobilfunk laden"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Download on cellular"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Descargar con datos móviles"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "بارگیری با داده تلفن همراه"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Télécharger en données cellulaires"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "הורדה בנתונים סלולריים"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "सेल्युलर पर डाउनलोड करें"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Unduh dengan data seluler"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Scarica con dati cellulare"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "モバイルデータ通信でダウンロード"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "셀룰러로 다운로드"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Download via mobiel netwerk"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pobieraj przez sieć komórkową"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Baixar com dados celulares"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Загружать по сотовой сети"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hämta via mobilnät"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ดาวน์โหลดผ่านเซลลูลาร์"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Hücresel veriyle indir"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Завантажувати через стільникову мережу"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "سیلولر پر ڈاؤن لوڈ کریں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tải về bằng dữ liệu di động"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用蜂窝数据下载"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "使用行動數據下載"
+          }
+        }
+      }
+    },
+    "phoneSettings.downloadOnCellularHint" : {
+      "comment" : "Hint of the Download on cellular switch in iPhone Settings. On, a podcast episode the listener asks for may download over cellular (mobile) data. Off, its download waits until the iPhone is on Wi-Fi. Episodes TextMouth downloads automatically wait for Wi-Fi either way.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "يسمح بتنزيل الحلقة التي تطلبها عبر البيانات الخلوية. عند إيقافه، تنتظر الحلقة شبكة Wi-Fi، كما تنتظرها دائمًا الحلقات التي ينزّلها TextMouth تلقائيًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "আপনি যে পর্ব চান তা সেলুলার ডেটায় ডাউনলোড হতে দেয়। এটি বন্ধ থাকলে পর্বটি Wi-Fi-এর জন্য অপেক্ষা করে, যেমন TextMouth নিজে থেকে যে পর্বগুলি ডাউনলোড করে সেগুলি সবসময় করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Erlaubt, eine von dir angeforderte Folge über mobile Daten zu laden. Ist dies aus, wartet sie auf WLAN, wie es die Folgen, die TextMouth von selbst lädt, immer tun."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lets an episode you ask for download over cellular data. While this is off, it waits for Wi-Fi, as the episodes TextMouth downloads by itself always do."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Permite que un episodio que pidas se descargue con datos móviles. Si está desactivado, espera a tener Wi-Fi, como hacen siempre los episodios que TextMouth descarga por sí mismo."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "اجازه می‌دهد قسمتی که درخواست می‌کنید با داده تلفن همراه بارگیری شود. وقتی خاموش است، آن قسمت منتظر Wi-Fi می‌ماند، همان‌طور که قسمت‌هایی که TextMouth خودش بارگیری می‌کند همیشه منتظر می‌مانند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Permet de télécharger un épisode que vous demandez avec les données cellulaires. Lorsque cette option est désactivée, il attend le Wi-Fi, comme le font toujours les épisodes que TextMouth télécharge de lui-même."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "מאפשר להוריד אפיזודה שביקשת באמצעות נתונים סלולריים. כשהאפשרות כבויה, האפיזודה ממתינה ל-Wi-Fi, כפי שתמיד ממתינות האפיזודות ש-TextMouth מוריד בעצמו."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "आपके माँगे हुए एपिसोड को सेल्युलर डेटा पर डाउनलोड होने देता है। इसके बंद रहने पर एपिसोड Wi-Fi की प्रतीक्षा करता है, जैसे वे एपिसोड हमेशा करते हैं जिन्हें TextMouth अपने आप डाउनलोड करता है।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mengizinkan episode yang Anda minta diunduh melalui data seluler. Saat ini mati, episode menunggu Wi-Fi, seperti yang selalu dilakukan episode yang diunduh TextMouth dengan sendirinya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Consente di scaricare con i dati cellulare un episodio che richiedi. Quando è disattivato, l’episodio attende il Wi-Fi, come fanno sempre gli episodi che TextMouth scarica da solo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "リクエストしたエピソードをモバイルデータ通信でダウンロードできるようにします。オフの間は、TextMouth が自動でダウンロードするエピソードが常にそうであるように、Wi-Fi に接続されるまで待ちます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "요청한 에피소드를 셀룰러 데이터로 다운로드할 수 있게 합니다. 이 설정이 꺼져 있으면, TextMouth가 스스로 다운로드하는 에피소드가 항상 그렇듯이 Wi-Fi를 기다립니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Laat een aflevering waar je om vraagt downloaden via mobiele data. Als dit uitstaat, wacht de aflevering op wifi, zoals de afleveringen die TextMouth uit zichzelf downloadt altijd doen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Pozwala pobrać odcinek, o który prosisz, przez dane komórkowe. Gdy ta opcja jest wyłączona, odcinek czeka na Wi-Fi, tak jak zawsze czekają odcinki, które TextMouth pobiera sam."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Permite que um episódio que você pedir seja baixado com dados celulares. Quando desativado, o episódio espera pelo Wi-Fi, como sempre fazem os episódios que o TextMouth baixa por conta própria."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Разрешает загружать выпуск, который вы запросили, по сотовой сети. Когда параметр выключен, выпуск ждёт Wi-Fi, как всегда ждут выпуски, которые TextMouth загружает сам."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Låter ett avsnitt som du ber om hämtas via mobildata. När detta är av väntar avsnittet på Wi-Fi, som de avsnitt TextMouth hämtar på egen hand alltid gör."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "อนุญาตให้ดาวน์โหลดตอนที่คุณขอผ่านข้อมูลเซลลูลาร์ เมื่อปิดอยู่ ตอนนั้นจะรอ Wi-Fi เช่นเดียวกับตอนที่ TextMouth ดาวน์โหลดเองซึ่งรอ Wi-Fi เสมอ"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "İstediğiniz bir podcast bölümünün hücresel veriyle indirilmesine izin verir. Kapalıyken bölüm Wi-Fi’ı bekler; TextMouth’un kendiliğinden indirdiği bölümler de her zaman Wi-Fi’ı bekler."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Дозволяє завантажувати епізод, який ви запросили, через стільникові дані. Коли параметр вимкнено, епізод чекає на Wi-Fi, як завжди чекають епізоди, які TextMouth завантажує сам."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "آپ کی مانگی ہوئی ایپی سوڈ کو سیلولر ڈیٹا پر ڈاؤن لوڈ ہونے دیتا ہے۔ اس کے بند ہونے پر ایپی سوڈ Wi-Fi کا انتظار کرتی ہے، جیسے وہ ایپی سوڈز ہمیشہ کرتی ہیں جنہیں TextMouth خود ڈاؤن لوڈ کرتا ہے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Cho phép tải về tập mà bạn yêu cầu bằng dữ liệu di động. Khi tắt, tập đó chờ Wi-Fi, như các tập mà TextMouth tự tải về vẫn luôn chờ."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "允许通过蜂窝数据下载你请求的单集。关闭时，该单集会等待 Wi-Fi，就像 TextMouth 自行下载的单集始终会等待一样。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "允許透過行動數據下載你要求的單集。關閉時，該單集會等待 Wi-Fi，就像 TextMouth 自行下載的單集一律會等待一樣。"
+          }
+        }
+      }
+    },
+    "phoneSettings.feedRefreshIntervalHint" : {
+      "comment" : "Hint of the \"Refresh feeds every\" stepper in the Feeds section of iPhone Settings. iOS, not TextMouth, decides when an app may refresh in the background; the hours are only the shortest wait.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لا يحدّث iOS قبل انقضاء هذه المدة، وعندما يسمح بذلك."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS এর আগে রিফ্রেশ করে না, এবং যখন অনুমতি দেয় তখনই করে।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS aktualisiert frühestens nach dieser Zeit und nur, wenn es das zulässt."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iOS refreshes no sooner than this, when it allows."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS no actualiza antes de este tiempo, y solo cuando lo permite."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS زودتر از این مدت تازه‌سازی نمی‌کند، و فقط وقتی که اجازه دهد."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS n’actualise pas plus tôt que ce délai, et seulement lorsqu’il le permet."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS לא מרענן מוקדם יותר מפרק זמן זה, ורק כשהוא מאפשר זאת."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS इससे पहले रीफ़्रेश नहीं करता, और तभी करता है जब वह अनुमति दे।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS tidak menyegarkan lebih cepat dari ini, dan hanya saat iOS mengizinkannya."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS non aggiorna prima di questo intervallo, e solo quando lo consente."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS がこの間隔より早く更新することはなく、iOS が許可したときに更新されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS는 이 시간보다 일찍 새로 고치지 않으며, iOS가 허용할 때 새로 고칩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS ververst niet eerder dan dit, en alleen wanneer het dat toestaat."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS nie odświeża wcześniej niż po tym czasie i tylko wtedy, gdy na to pozwala."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O iOS não atualiza antes desse intervalo, e somente quando permite."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS обновляет не раньше этого срока и только когда сама это разрешает."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS uppdaterar inte tidigare än så här, och bara när det tillåter det."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS จะไม่รีเฟรชเร็วกว่าระยะเวลานี้ และจะรีเฟรชเมื่อ iOS อนุญาตเท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS bu süreden önce yenilemez ve yalnızca izin verdiğinde yeniler."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS оновлює не раніше цього терміну і лише тоді, коли сама це дозволяє."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS اس سے پہلے ریفریش نہیں کرتا، اور صرف اسی وقت کرتا ہے جب وہ اجازت دے۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS không làm mới sớm hơn khoảng thời gian này, và chỉ khi iOS cho phép."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS 不会早于此间隔刷新，并且只在它允许时刷新。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "iOS 不會早於此間隔更新，且只在它允許時更新。"
+          }
+        }
+      }
+    },
     "phoneSettings.hideSkipButtons" : {
       "comment" : "Switch in the Reading section of iPhone Settings: VoiceOver passes over the reader's Skip backward and Skip forward buttons. VoiceOver is Apple's screen reader; keep its name.",
       "extractionState" : "manual",
@@ -568689,6 +569469,162 @@
           "stringUnit" : {
             "state" : "machine_translated",
             "value" : "調整「播放」按鈕可進行同樣的移動。"
+          }
+        }
+      }
+    },
+    "phoneSettings.lowPowerModeStopsBackgroundRefresh" : {
+      "comment" : "A note in the Feeds section of iPhone Settings, shown while the iPhone's Low Power Mode is on, which stops every app's refresh in the background. \"Low Power Mode\" is the name of Apple's setting; use Apple's translation of it.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«نمط الطاقة المنخفضة» قيد التشغيل، لذا لا تُحدَّث الموجزات إلا عندما يكون TextMouth مفتوحًا."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "লো পাওয়ার মোড চালু আছে, তাই TextMouth খোলা থাকলেই কেবল ফিড রিফ্রেশ হয়।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Der Stromsparmodus ist aktiviert. Feeds werden daher nur aktualisiert, solange TextMouth geöffnet ist."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Low Power Mode is on, so feeds refresh only while TextMouth is open."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "El modo de bajo consumo está activado, así que los canales solo se actualizan mientras TextMouth está abierto."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "«حالت کم‌مصرف» روشن است، بنابراین فیدها فقط وقتی TextMouth باز است تازه می‌شوند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Le mode Économie d’énergie est activé : les flux ne sont donc actualisés que lorsque TextMouth est ouvert."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "״מצב סוללה חלשה״ פועל, ולכן הערוצים מתרעננים רק כש-TextMouth פתוח."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "लो पावर मोड चालू है, इसलिए फ़ीड केवल तभी रीफ़्रेश होते हैं जब TextMouth खुला हो।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Mode Daya Rendah aktif, sehingga feed hanya disegarkan selama TextMouth terbuka."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "La modalità “Risparmio energetico” è attiva, quindi i feed vengono aggiornati solo mentre TextMouth è aperto."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「低電力モード」がオンになっているため、フィードは TextMouth を開いている間だけ更新されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "저전력 모드가 켜져 있어, TextMouth가 열려 있는 동안에만 피드가 새로 고쳐집니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "De energiebesparingsmodus staat aan, dus feeds worden alleen ververst zolang TextMouth geopend is."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Tryb niskiego zużycia energii jest włączony, więc kanały odświeżają się tylko wtedy, gdy TextMouth jest otwarty."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "O Modo Pouca Energia está ativado, então os feeds só são atualizados enquanto o TextMouth está aberto."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Включен режим энергосбережения, поэтому ленты обновляются, только пока TextMouth открыт."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Strömsparläget är på, så flöden uppdateras bara medan TextMouth är öppet."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "โหมดประหยัดพลังงานเปิดอยู่ ฟีดจึงรีเฟรชเฉพาะขณะที่ TextMouth เปิดอยู่เท่านั้น"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Düşük Güç Modu açık, bu yüzden beslemeler yalnızca TextMouth açıkken yenilenir."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Увімкнено режим економії заряду, тому стрічки оновлюються, лише поки TextMouth відкрито."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "لو پاور موڈ آن ہے، اس لیے فیڈز صرف اسی وقت ریفریش ہوتی ہیں جب TextMouth کھلا ہو۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Chế độ nguồn điện thấp đang bật, nên các nguồn cấp chỉ được làm mới khi TextMouth đang mở."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "“低电量模式”已打开，因此订阅源只在 TextMouth 打开时刷新。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "「低耗電模式」已開啟，因此訂閱源只會在 TextMouth 打開時更新。"
           }
         }
       }

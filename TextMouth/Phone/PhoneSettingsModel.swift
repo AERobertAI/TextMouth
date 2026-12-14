@@ -38,6 +38,9 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
     case pictures
     /// The language of the speech model and its download, the Mac's Transcription group (FU54).
     case transcription
+    /// How feeds refresh and what they download (FR53, phase F2), the Mac's
+    /// Feeds tab, with the iPhone's own "Download on cellular".
+    case feeds
     case removalBehavior
     case statistics
     case interfaceLanguage
@@ -60,6 +63,7 @@ enum PhoneSettingsSection: CaseIterable, Identifiable {
         case .times: return ReaderTimeWording.settingSection
         case .pages: return ReaderPageWording.settingSection
         case .pictures: return PictureWording.settingsTitle
+        case .feeds: return FeedSettingsWording.tabTitle
         case .reading: return PhoneSettingsWording.readingSection
         case .braille: return BrailleSettingsWording.sectionHeader
         case .transcription: return TranscriptionWording.settingsSection
@@ -93,6 +97,8 @@ enum PhoneSettingsRow: Hashable, Identifiable {
     case brailleFileCode
     /// How tall the reader's Book content stands (FR54).
     case bookContentHeight
+    /// The "List and download" choice of every feed (FR53, phase F2), the Mac's pop-up menu as a sheet of its three choices.
+    case feedItemPolicy
     /// Export Interface Text…, under Interface Language (FR39): the system's file exporter, which focus must come back from.
     case exportInterfaceText
     case shareLogs
@@ -113,6 +119,7 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .brailleTable: return BrailleSettingsWording.codeLabel
         case .brailleFileCode: return BrailleSettingsWording.fileCodeLabel
         case .bookContentHeight: return PhoneSettingsWording.bookContentHeight
+        case .feedItemPolicy: return FeedWording.listAndDownloadLabel
         case .exportInterfaceText: return InterfaceTextOverridesWording.exportTitle
         case .shareLogs: return PhoneSettingsWording.shareLogs
         }
@@ -127,7 +134,7 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .rewindTo: return Words.rewindOnResumeUnit.title
         case .endOfBook: return Words.endOfBookBehavior.title
         case .textNavigationUnit, .audioNavigationUnit, .readingStatistics, .interfaceLanguage, .exportInterfaceText, .shareLogs,
-             .brailleTable, .brailleFileCode, .bookContentHeight:
+             .brailleTable, .brailleFileCode, .bookContentHeight, .feedItemPolicy:
             return title
         }
     }
@@ -144,7 +151,8 @@ enum PhoneSettingsRow: Hashable, Identifiable {
         case .brailleTable: return PhoneSettingsWording.brailleCodeHint
         case .brailleFileCode: return BrailleSettingsWording.fileCodeHint
         case .exportInterfaceText: return InterfaceTextOverridesWording.exportHint
-        case .language, .readingStatistics, .bookContentHeight: return nil
+        // The "List and download" row's hint is the sentence of the choice in force, which the screen gives it.
+        case .language, .readingStatistics, .bookContentHeight, .feedItemPolicy: return nil
         }
     }
 }
@@ -286,6 +294,52 @@ struct PhoneSettingsAdjustment: Sendable {
             step: 1,
             words: { PlaybackSettingsView.fadeOutText($0) }
         )
+    }
+
+    // MARK: Feeds (FR53, phase F2)
+
+    /// "Refresh feeds every": the Mac's 1 to 168 hours, an hour a step. Its
+    /// hint is the iPhone's own, since iOS, not TextMouth, picks the moment
+    /// of a refresh in the background.
+    static var feedRefreshInterval: PhoneSettingsAdjustment {
+        let wording = FeedThresholdWording.refreshInterval
+        return PhoneSettingsAdjustment(
+            label: wording.label,
+            hint: PhoneSettingsWording.feedRefreshIntervalHint,
+            range: range(of: SettingsPolicy.feedRefreshIntervalHours.range),
+            step: 1,
+            words: { wording.valuePhrase(Int($0)) }
+        )
+    }
+
+    /// "How many of the newest": the Mac's 1 to 2,000, one a step, said with
+    /// the Mac's noun for every feed's items ("5 items").
+    static var feedNewestCount: PhoneSettingsAdjustment {
+        PhoneSettingsAdjustment(
+            label: FeedWording.newestCountLabel,
+            hint: FeedWording.newestCountHint(noun: nil),
+            range: range(of: SettingsPolicy.feedNewestCount.range),
+            step: 1,
+            words: { FeedWording.newestCountValue(Int($0), noun: nil) }
+        )
+    }
+
+    /// "Delete downloads after playing": the Mac's 0 to 365 days, a day a
+    /// step, 0 said as "at once".
+    static var feedDeleteDownloadsDays: PhoneSettingsAdjustment {
+        let wording = FeedThresholdWording.deleteDownloadsAfterPlaying
+        return PhoneSettingsAdjustment(
+            label: wording.label,
+            hint: wording.hint,
+            range: range(of: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed.range),
+            step: 1,
+            words: { wording.valuePhrase(Int($0)) }
+        )
+    }
+
+    /// A whole-number setting's range as a stepper's.
+    private static func range(of whole: ClosedRange<Int>) -> ClosedRange<Double> {
+        Double(whole.lowerBound)...Double(whole.upperBound)
     }
 }
 
@@ -440,10 +494,80 @@ struct PhoneSettingsSwitch: Sendable {
         )
     }
 
+    // MARK: Feeds (FR53, phase F2)
+
+    /// Under Feeds: the Mac's "Refresh every feed when TextMouth opens".
+    static var refreshFeedsAtLaunch: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(
+            title: FeedSettingsWording.refreshAtLaunch,
+            hint: FeedSettingsWording.refreshAtLaunchHint,
+            showsHintAsCaption: true
+        )
+    }
+
+    /// Under Feeds: the off value of the refresh interval, the Mac's "Only at
+    /// launch and when I ask", which dims the hours.
+    static var refreshFeedsOnlyWhenAsked: PhoneSettingsSwitch {
+        let wording = FeedThresholdWording.refreshInterval
+        return PhoneSettingsSwitch(title: wording.offTitle, hint: wording.offHint, showsHintAsCaption: true)
+    }
+
+    /// Under Feeds: the off value of the days before a played download is
+    /// deleted, the Mac's "Never delete played downloads", which dims the days.
+    static var neverDeletePlayedDownloads: PhoneSettingsSwitch {
+        let wording = FeedThresholdWording.deleteDownloadsAfterPlaying
+        return PhoneSettingsSwitch(title: wording.offTitle, hint: wording.offHint, showsHintAsCaption: true)
+    }
+
+    /// Under Feeds: the iPhone's own "Download on cellular" (FR53, phase F3).
+    static var downloadFeedsOnCellular: PhoneSettingsSwitch {
+        PhoneSettingsSwitch(
+            title: PhoneSettingsWording.downloadOnCellular,
+            hint: PhoneSettingsWording.downloadOnCellularHint,
+            showsHintAsCaption: true
+        )
+    }
+
     /// Under Removal Behavior. The Mac's hint for it isn't used: it offers
     /// keeping the files in the library folder, which a phone's removal
     /// doesn't (the spec, under "Removing a book"), and the spec gives none.
     static var confirmBeforeRemoving: PhoneSettingsSwitch { PhoneSettingsSwitch(title: Words.confirmBeforeRemoving.title) }
+}
+
+// MARK: - A Number With an Off Value (FR53, phase F2)
+
+/// One of the feed reader's number settings that has an off value, as the
+/// phone draws it: a stepper for the number, dimmed while the setting is off,
+/// and after it a switch for the off value. The rules are the Mac's
+/// (`FeedThresholdControl`): the number shown while off is the last one, or
+/// the default, and turning the switch off again restores it.
+struct PhoneFeedThreshold: Sendable {
+    /// The setting's range, off value, and default.
+    let rule: ThresholdSettingRule
+
+    /// Whether `value` switches the setting off.
+    func isOff(_ value: Int) -> Bool {
+        FeedThresholdControl.isOff(value, rule: rule)
+    }
+
+    /// The number the stepper shows for `value`: the value itself, or, while
+    /// the setting is off, the number `remembered` from before it was turned
+    /// off, or the default when there is none.
+    func shownNumber(_ value: Int, remembered: Int?) -> Double {
+        Double(FeedThresholdControl.shownNumber(value, remembering: remembered ?? rule.defaultValue, rule: rule))
+    }
+
+    /// The value to store for the stepper's `number`, validated as a stored
+    /// one is, so it never leaves the range.
+    func value(forNumber number: Double) -> Int {
+        rule.validated(Int(number.rounded()))
+    }
+
+    /// The value to store as the switch becomes `off`: the off value, or the
+    /// number `remembered`, the default when there is none.
+    func value(off: Bool, remembered: Int?) -> Int {
+        FeedThresholdControl.value(off: off, remembering: remembered ?? rule.defaultValue, rule: rule)
+    }
 }
 
 // MARK: - Voices
@@ -614,6 +738,17 @@ enum PhoneSettingsModel {
     /// The name of the braille file characters `id` names, or `id` itself for a code this app does not know.
     static func brailleFileCodeName(_ id: String) -> String {
         BrailleFileCode.importChoice(withID: id)?.name ?? id
+    }
+
+    // MARK: Feeds (FR53, phase F2)
+
+    /// The "List and download" row's choices: the Mac's three, each titled
+    /// with the number in force, as the Mac's pop-up menu titles them
+    /// ("Every item listed, newest 5 downloaded").
+    static func feedItemPolicyChoices(newestCount: Int) -> [PhoneChoice<FeedItemPolicy.Choice>] {
+        FeedItemPolicy.Choice.allCases.map { choice in
+            PhoneChoice(id: choice, label: FeedWording.itemPolicyTitle(choice, count: newestCount, noun: nil))
+        }
     }
 
     // MARK: What Applies Now

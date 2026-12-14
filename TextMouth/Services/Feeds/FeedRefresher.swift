@@ -189,6 +189,12 @@ final class FeedRefresher {
     private var running: [UUID: Task<FeedRefreshReport?, Never>] = [:] {
         didSet { refreshingChanged(refreshingFeedIDs) }
     }
+    /// How many refreshes of every feed are under way (`refreshAll(origin:concurrency:)`).
+    private var refreshAllsUnderWay = 0
+    /// Whether the refreshes of every feed under way were cut short
+    /// (`cutShort()`): none of them starts another feed. It lasts until the
+    /// last of them has ended.
+    private var isCutShort = false
 
     /// A refresher of `store`'s feeds through `network`, recording each
     /// check in `fetchStates`, telling `refreshingChanged` which feeds are
@@ -245,6 +251,15 @@ final class FeedRefresher {
     /// feed unsubscribed from (FR11, branch D) is passed over, with no
     /// report.
     func refreshAll(origin: FeedRefreshOrigin, concurrency: Int = 4) async -> FeedRefreshSummary {
+        refreshAllsUnderWay += 1
+        defer {
+            refreshAllsUnderWay -= 1
+            // Cut short, it stays so until every refresh of every feed has
+            // ended, and the next one starts whole.
+            if refreshAllsUnderWay == 0 {
+                isCutShort = false
+            }
+        }
         await store.loadRecordsInCloud()
         let feedIDs = store.feeds.filter(\.isSubscribed).map(\.id)
         var reports: [FeedRefreshReport] = []
@@ -264,11 +279,30 @@ final class FeedRefresher {
                 if let report {
                     reports.append(report)
                 }
-                startNext()
+                // Cut short (`cutShort()`), the refresh starts no further
+                // feed, and ends with those under way. Asked here, in the
+                // group's body, which is the main actor's; the function
+                // above is not.
+                if !isCutShort {
+                    startNext()
+                }
             }
         }
         reports.sortStably { $0.feedTitle.localizedStandardCompare($1.feedTitle) == .orderedAscending }
         return FeedRefreshSummary(origin: origin, reports: reports)
+    }
+
+    /// Cuts every refresh under way short, as the iPhone does when the
+    /// system ends the time it gave a refresh in the background (FR53, phase
+    /// F2): each feed's fetch under way is cancelled, and a refresh of every
+    /// feed starts no further feed. A feed whose fetch was cancelled is as it
+    /// was before, checked again at the next refresh; one TextMouth started
+    /// by itself reports that it was put off, never that it failed.
+    func cutShort() {
+        isCutShort = refreshAllsUnderWay > 0
+        for refresh in running.values {
+            refresh.cancel()
+        }
     }
 
     // MARK: One Refresh

@@ -78,6 +78,9 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     ///   over, so a file sent at a cold launch is copied under its scope
     ///   rather than imported directly;
     /// - the sync's moments (FR43): each activation, and the move to the background;
+    /// - the feeds' refresh in the background (FR53, phase F2): the system's
+    ///   task is registered here, before launch ends, as Apple requires, and
+    ///   asked for now and at each move to the background;
     /// - the reader's model (Slice 4), so the AirPods' and the lock screen's
     ///   skips take the phone's one move path before the reader's screen has
     ///   ever been shown;
@@ -94,6 +97,7 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         PhoneImportCopier.shared.install()
         // A launch with no screen (a remote Play) has no foreground yet: its first opening is a moment of its own.
         PhoneSyncLifeCycle.install(on: model.lifeCycle, launchedInBackground: UIApplication.shared.applicationState == .background)
+        PhoneFeedBackgroundRefresh.install(on: model)
         _ = PhoneReaderModel.attached(to: model.session)
         PhoneAudioEditorWiring.install(on: model)
     }
@@ -115,6 +119,26 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         configuration.sceneClass = UIWindowScene.self
         configuration.delegateClass = TextMouthSceneDelegate.self
         return configuration
+    }
+
+    /// The system woke the app, or launched it, to deliver what the feed
+    /// downloads' background session did meanwhile (FR53, phase F3). The
+    /// handler is kept, and called on the main queue once the session's
+    /// delegate has heard that every event was delivered and each file that
+    /// arrived is in its item's package (`FeedBackgroundEvents`). The session
+    /// itself is made as the feed engine starts, in this same launch, and the
+    /// events follow it. A session that is not the feed downloads' is
+    /// nobody's: its handler is called at once.
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        guard identifier == FeedBackgroundSession.identifier, let transfers = FeedBackgroundTransfers.app else {
+            completionHandler()
+            return
+        }
+        transfers.events.hold(completionHandler)
     }
 
     /// A second home for the magic tap, after the window: the application's

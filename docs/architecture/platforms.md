@@ -52,8 +52,8 @@ Its feeds are real, not a stand-in: see [Feeds on the iPhone](platforms-phone-fe
   - It leaves out the keys `LSMinimumSystemVersion` and `NSAppleEventsUsageDescription`, which are macOS's.
     The Mac's own list names `.azw3` (FMT48), so the Kindle type is the Mac's.
   - It adds the keys that only iOS has (`IOS_ONLY_KEYS` in the script):
-    - `UIBackgroundModes` with the one mode `audio`, without which every book stops as the screen locks;
-    - `BGTaskSchedulerPermittedIdentifiers`, a wildcard for the export task ([Exports on the iPhone](state/exports-iphone.md));
+    - `UIBackgroundModes`: `audio`, without which every book stops as the screen locks, and `fetch`, for the feeds' refresh;
+    - `BGTaskSchedulerPermittedIdentifiers`, a wildcard for the export task ([Exports on the iPhone](state/exports-iphone.md)) and the feeds' refresh task's name;
     - and `UIApplicationSceneManifest` with `UIApplicationSupportsMultipleScenes` false, so the app has one scene at a time, an iPad included, since one reading session cannot serve two windows.
 
     The scene's delegate is named in code, by `TextMouthAppDelegate`, so the manifest names no configuration.
