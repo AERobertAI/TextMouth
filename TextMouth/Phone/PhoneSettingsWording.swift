@@ -83,6 +83,39 @@ enum PhoneSettingsWording {
         InterfaceText.line("phoneSettings.hideSkipButtonsHint", "Adjusting Play makes the same moves.")
     }
 
+    // MARK: Feeds (FR53, phases F2 and F3)
+
+    /// What the refresh interval does on an iPhone, where iOS picks the
+    /// moment of a refresh in the background: the stepper's hint, in place
+    /// of the Mac's.
+    static var feedRefreshIntervalHint: String {
+        // Translators: Hint of the "Refresh feeds every" stepper in the Feeds section of iPhone Settings. iOS, not TextMouth, decides when an app may refresh in the background; the hours are only the shortest wait.
+        InterfaceText.line("phoneSettings.feedRefreshIntervalHint", "iOS refreshes no sooner than this, when it allows.")
+    }
+    /// What the Feeds section says, as text VoiceOver and braille read, while
+    /// Background App Refresh is off for TextMouth in the iPhone's own
+    /// Settings: iOS then runs no refresh in the background at all.
+    static var backgroundRefreshOff: String {
+        // Translators: A note in the Feeds section of iPhone Settings, shown while the iPhone's own "Background App Refresh" setting is off for TextMouth. "Background App Refresh" is the name of Apple's setting; use Apple's translation of it. "Settings" here is the iPhone's Settings app.
+        InterfaceText.line("phoneSettings.backgroundRefreshOff", "Background App Refresh is off for TextMouth in the iPhone's Settings, so feeds refresh only while TextMouth is open.")
+    }
+    /// What the Feeds section says in its place while Low Power Mode is on,
+    /// which turns Background App Refresh off for every app until it ends.
+    static var lowPowerModeStopsBackgroundRefresh: String {
+        // Translators: A note in the Feeds section of iPhone Settings, shown while the iPhone's Low Power Mode is on, which stops every app's refresh in the background. "Low Power Mode" is the name of Apple's setting; use Apple's translation of it.
+        InterfaceText.line("phoneSettings.lowPowerModeStopsBackgroundRefresh", "Low Power Mode is on, so feeds refresh only while TextMouth is open.")
+    }
+    /// The switch that lets episodes download over cellular data.
+    static var downloadOnCellular: String {
+        // Translators: Switch in the Feeds section of iPhone Settings: whether podcast episodes may download over cellular (mobile) data.
+        InterfaceText.line("phoneSettings.downloadOnCellular", "Download on cellular")
+    }
+    /// What the switch does.
+    static var downloadOnCellularHint: String {
+        // Translators: Hint of the Download on cellular switch in iPhone Settings. On, a podcast episode the listener asks for may download over cellular (mobile) data. Off, its download waits until the iPhone is on Wi-Fi. Episodes TextMouth downloads automatically wait for Wi-Fi either way.
+        InterfaceText.line("phoneSettings.downloadOnCellularHint", "Lets an episode you ask for download over cellular data. While this is off, it waits for Wi-Fi, as the episodes TextMouth downloads by itself always do.")
+    }
+
     // MARK: Transcription
 
     /// What the Transcription language row does, spoken after its label and value. Nothing downloads from the row itself.

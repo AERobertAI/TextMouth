@@ -158,4 +158,23 @@ enum PhoneDefaults {
     static func setShakeRestartsSleepTimer(_ isOn: Bool, in preferences: UserDefaults) {
         preferences.set(isOn, forKey: shakeRestartsSleepTimerKey)
     }
+
+    // MARK: - Download on Cellular
+
+    /// The preference that holds whether a feed's episodes may download over
+    /// cellular data (FR53, phase F3): Settings' switch under Feeds. It is
+    /// this iPhone's own, never in config.json, which a Mac shares.
+    nonisolated static let downloadsFeedsOnCellularKey = "phoneDownloadsFeedsOnCellular"
+
+    /// Whether episodes may download over cellular data: off until the
+    /// listener turns it on (the user's answer of November 27), so a missing
+    /// preference reads as off, and downloads wait for Wi-Fi.
+    nonisolated static func downloadsFeedsOnCellular(in preferences: UserDefaults) -> Bool {
+        preferences.bool(forKey: downloadsFeedsOnCellularKey)
+    }
+
+    /// Keeps whether episodes may download over cellular data.
+    static func setDownloadsFeedsOnCellular(_ isOn: Bool, in preferences: UserDefaults) {
+        preferences.set(isOn, forKey: downloadsFeedsOnCellularKey)
+    }
 }

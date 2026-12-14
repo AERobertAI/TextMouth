@@ -13,6 +13,15 @@ package struct FeedDownloadedFile: Sendable {
     package var mimeType: String?
     /// The address it came from, after any redirects.
     package var finalURL: URL
+
+    /// A finished file at `file`, of `mimeType`, from `finalURL`: also made
+    /// by the app's own transport of episodes (FR53, phase F3), which is why
+    /// it is spelled out.
+    package init(file: URL, mimeType: String?, finalURL: URL) {
+        self.file = file
+        self.mimeType = mimeType
+        self.finalURL = finalURL
+    }
 }
 
 /// Why a download did not finish, with the resume data a later download can
@@ -24,6 +33,13 @@ package struct FeedTransferFailure: Error, Sendable {
     package var error: FeedFetchError
     /// Where a later download can go on from, if anywhere.
     package var resumeData: Data?
+
+    /// A failure for `error`, with the resume data to go on from: also made
+    /// by the app's own transport of episodes (FR53, phase F3).
+    package init(error: FeedFetchError, resumeData: Data?) {
+        self.error = error
+        self.resumeData = resumeData
+    }
 }
 
 /// One download's transfer, which quitting can stop while keeping what it
@@ -261,8 +277,7 @@ private final class FeedDownloadTaskDelegate: NSObject, URLSessionDownloadDelega
             ))
         } else {
             continuation.resume(throwing: FeedTransferFailure(
-                // Translators: The reason a download from a feed's server failed: it ended and left no file. Follows "<server> couldn't be reached:". Lower case, without a full stop.
-                error: .connectionFailed(host: host, reason: InterfaceText.line("feedDownloadTaskDelegate.urlSession", "the download ended without a file")),
+                error: .connectionFailed(host: host, reason: FeedFetchError.endedWithoutAFileReason),
                 resumeData: nil
             ))
         }

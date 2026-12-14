@@ -44,6 +44,7 @@ Which transcript an audiobook keeps (0.4.2), when both copies have one and the n
 - The question tells you which of the two will happen before you answer.
 - After the answer, when a file was not used, VoiceOver hears "“lecture.vtt” beside the audio wasn't attached: Replacing kept the existing copy's transcript.
   To use it, open the book and choose Attach Transcript… from the Book menu."
+  On the iPhone it ends "choose Attach Transcript… in Book Actions."
 - When each of several tracks brought a file, one sentence names them together and gives no Attach Transcript… advice, since that command takes one file for the whole book.
   "The transcript files beside the audio weren't attached: Replacing kept the existing copy's transcript."
 

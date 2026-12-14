@@ -342,6 +342,7 @@ Search in Book on an audiobook with no text to search says why, in place of open
 
 - With no transcript: "Moby-Dick has no transcript to search.
   Transcribe it first, with Transcribe Audio."
+  On the iPhone the second sentence is "Transcribe it first, with Transcribe Audio in Book Actions."
   For a book that is not in a package of its own, which can't be transcribed, it is only "Moby-Dick has no transcript to search."
 - With a transcript whose text is not shown: "Moby-Dick has no transcript text to search now", then, by the reason:
   - a full stop alone, when the reason isn't known;

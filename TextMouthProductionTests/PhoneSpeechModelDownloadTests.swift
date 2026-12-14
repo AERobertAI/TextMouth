@@ -412,11 +412,11 @@ final class PhoneSpeechModelDownloadTests: XCTestCase {
         }
     }
 
-    /// The section sits after Pictures and before Removal Behavior, among the settings of what the book's audio and text become.
+    /// The section sits right after Pictures, among the settings of what the book's audio and text become. Feeds follows
+    /// it, which `PhoneFeedSettingsTests.testTheSectionIsFeedsAfterTranscription` checks.
     func testTheSectionComesAfterPictures() throws {
         let sections = PhoneSettingsSection.allCases
         let pictures = try XCTUnwrap(sections.firstIndex(of: .pictures))
-        XCTAssertEqual(sections[pictures + 1], .transcription)
-        XCTAssertEqual(sections[pictures + 2], .removalBehavior)
+        XCTAssertEqual(sections.dropFirst(pictures + 1).first, .transcription)
     }
 }

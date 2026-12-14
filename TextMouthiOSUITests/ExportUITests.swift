@@ -281,7 +281,7 @@ final class ExportUITests: TextMouthUITestCase {
         // Scroll down until the last braille row shows and the first has left the list.
         let fileCode = app.buttons["Braille file characters"]
         let code = app.buttons["Braille code"]
-        for _ in 0..<12 where !(onScreen(fileCode) && !onScreen(code)) {
+        Self.repeatUntil(onScreen(fileCode) && !onScreen(code), atMost: 12) {
             app.swipeUp()
         }
         XCTAssertTrue(onScreen(fileCode), "Braille file characters is not on screen:\n\(app.debugDescription)")
@@ -295,7 +295,7 @@ final class ExportUITests: TextMouthUITestCase {
             XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: Self.patience), "\(title)'s sheet stayed open after Cancel")
         }
 
-        for _ in 0..<12 where !onScreen(code) {
+        Self.repeatUntil(onScreen(code), atMost: 12) {
             app.swipeDown()
         }
         tap(code, until: app.navigationBars["Braille code"], in: app, what: "the Braille code row")
@@ -310,9 +310,9 @@ final class ExportUITests: TextMouthUITestCase {
 
     /// Scrolls the sheet up until `element` is on screen.
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) throws {
-        for _ in 0..<12 where !onScreen(element) {
+        let found = Self.repeatUntil(onScreen(element), atMost: 12) {
             app.swipeUp()
         }
-        XCTAssertTrue(onScreen(element), "\(element) never came on screen:\n\(app.debugDescription)")
+        XCTAssertTrue(found, "\(element) never came on screen:\n\(app.debugDescription)")
     }
 }

@@ -507,11 +507,31 @@ final class IOSInfoPlistTests: XCTestCase {
         XCTAssertNotNil(ios["NSAppTransportSecurity"])
     }
 
-    /// The book goes on with the screen locked, and the app asks for no other
-    /// background mode: a short hold (`beginBackgroundTask`) needs none.
-    func testTheBackgroundModesAreAudioAlone() throws {
+    /// The book goes on with the screen locked (audio), and the system may
+    /// give the app time to refresh every feed (fetch, FR53 phase F2). The
+    /// app asks for no other background mode: a short hold
+    /// (`beginBackgroundTask`) and a background `URLSession` need none.
+    func testTheBackgroundModesAreAudioAndFetch() throws {
         let modes = try XCTUnwrap(try iosPlist()["UIBackgroundModes"] as? [String])
-        XCTAssertEqual(modes, ["audio"], "Without audio every book stops as the screen locks")
+        XCTAssertEqual(
+            modes, ["audio", "fetch"],
+            "Without audio every book stops as the screen locks, and without fetch the system runs no app refresh task"
+        )
+    }
+
+    /// The feeds' refresh task is permitted by its own name (FR53, phase F2),
+    /// the one the app registers and asks for (`PhoneFeedRefresh.taskIdentifier`):
+    /// the system raises an exception for an identifier the plist does not
+    /// name. It begins with the iPhone app's bundle identifier, as Apple
+    /// asks of every task's name.
+    func testTheFeedsRefreshTaskIsPermittedByName() throws {
+        let identifiers = try XCTUnwrap(try iosPlist()["BGTaskSchedulerPermittedIdentifiers"] as? [String])
+        XCTAssertTrue(identifiers.contains(PhoneFeedRefresh.taskIdentifier))
+        XCTAssertEqual(PhoneFeedRefresh.taskIdentifier, "com.textmouth.TextMouth.iOS.feeds.refresh")
+        XCTAssertFalse(
+            PhoneFeedRefresh.taskIdentifier.hasPrefix("com.textmouth.TextMouth.iOS.export."),
+            "The export's wildcard must not also name the refresh task"
+        )
     }
 
     /// A spoken audio export's continued processing task is permitted by a wildcard (FR31, phase 2): the system takes
@@ -522,7 +542,11 @@ final class IOSInfoPlistTests: XCTestCase {
         let identifiers = try XCTUnwrap(try iosPlist()["BGTaskSchedulerPermittedIdentifiers"] as? [String])
         let iOSTarget = try XCTUnwrap(block(ofTarget: "TextMouthiOS", in: try projectYAML()))
 
-        XCTAssertEqual(identifiers, ["com.textmouth.TextMouth.iOS.export.*"])
+        XCTAssertEqual(
+            identifiers,
+            ["com.textmouth.TextMouth.iOS.export.*", "com.textmouth.TextMouth.iOS.feeds.refresh"],
+            "The export's wildcard, and the feeds' refresh task, and no other"
+        )
         XCTAssertTrue(
             iOSTarget.contains("PRODUCT_BUNDLE_IDENTIFIER: com.textmouth.TextMouth.iOS\n"),
             "The wildcard's prefix is not the iPhone app's bundle identifier"

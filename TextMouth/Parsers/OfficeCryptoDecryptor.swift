@@ -2,6 +2,7 @@ import CommonCrypto
 import CryptoKit
 import Foundation
 import TextMouthArchives
+import TextMouthBase
 
 // MARK: - Opening a Password-Protected Office Open XML File
 
@@ -26,7 +27,7 @@ import TextMouthArchives
 package enum OfficeCryptoDecryptor {
 
     /// Why a file could not be decrypted.
-    package enum Failure: Error, Equatable {
+    package enum Failure: Error, Equatable, SelfDescribingCase {
         /// No encoding of the password opens it.
         case wrongPassword
         /// A scheme this reader does not open.
@@ -306,5 +307,20 @@ private final class AttributeCollector: NSObject, XMLParserDelegate {
     ) {
         let local = elementName.split(separator: ":").last.map(String.init) ?? elementName
         elements[local] = attributeDict
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
+/// and a test's failure print (Q63), never what a reader is told.
+extension OfficeCryptoDecryptor.Failure {
+    package var description: String {
+        switch self {
+        case .wrongPassword: return "wrongPassword"  // l10n: no (log text)
+        case .unsupported: return "unsupported"  // l10n: no (log text)
+        case .damaged: return "damaged"  // l10n: no (log text)
+        }
     }
 }

@@ -177,6 +177,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   A .vtt file is a transcript, not a book.
   To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu."
   For a .srt file it says ".srt".
+  On the iPhone it ends "choose Attach Transcript… in Book Actions."
 - If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is dropped too, silently.
 
 ## A Kindle book chosen with its .apnx file

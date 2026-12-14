@@ -1,5 +1,7 @@
 import Combine
 import Foundation
+import TextMouthBase
+import TextMouthFeeds
 
 /// What the iPhone's screens share of the feed reader (FR53, phase F1): the
 /// one presenter whose sheets and alerts the root shows
@@ -58,7 +60,14 @@ final class PhoneFeedsHub {
 
     /// Says what `event` calls for (`PhoneFeedAnnouncements`), then forgets that the item it ends was being opened.
     func heard(_ event: FeedEvent, in center: FeedCenter) {
-        if let words = PhoneFeedAnnouncements.words(for: event, in: center, opening: opening) {
+        let words = PhoneFeedAnnouncements.words(
+            for: event,
+            in: center,
+            opening: opening,
+            isInBackground: PhoneBackgroundWork.isInBackground,
+            isHeldOffCellular: isHeldOffCellular
+        )
+        if let words {
             PhoneAnnouncer.say(words)
         }
         switch event {
@@ -67,6 +76,15 @@ final class PhoneFeedsHub {
         case .subscribed, .refreshed, .refreshedAll, .downloadStarted, .itemPolicyApplied:
             break
         }
+    }
+
+    /// Whether an episode's download begun now can only wait (FR53, phase F3): the app downloads through the system's
+    /// background session, this iPhone is on cellular data, and Settings' Download on cellular is off, so the system holds
+    /// the download until Wi-Fi.
+    private var isHeldOffCellular: Bool {
+        FeedBackgroundTransfers.app != nil
+            && !PhoneDefaults.downloadsFeedsOnCellular(in: TextMouthRuntime.current.preferences)
+            && FeedNetwork.app.reachability.latestPath()?.usesCellular == true
     }
 
     // MARK: - Add Feed…

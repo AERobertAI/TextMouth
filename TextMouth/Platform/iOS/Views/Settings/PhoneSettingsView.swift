@@ -66,6 +66,12 @@ struct PhoneSettingsView: View {
     @State private var isExportingInterfaceText = false
     /// Whether the alert saying the interface text could not be exported is up.
     @State private var exportFailed = false
+    /// The number each feed setting with an off value had before its switch turned it off, by the setting's key, which
+    /// turning the switch off again restores (`PhoneFeedThreshold`).
+    @State private var feedNumbersBeforeOff: [String: Int] = [:]
+    /// Why iOS runs no feed refresh in the background, as the Feeds section says it, or nil for nothing: read again at each
+    /// moment it may change (`PhoneFeedBackgroundRefresh.refusalNoteChanges`), so the words never outlast what they say.
+    @State private var backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote
 
     /// - Parameters:
     ///   - settings: The app's settings model.
@@ -124,6 +130,7 @@ struct PhoneSettingsView: View {
         // A preview speaking as the screen goes stops, and the book it paused
         // resumes, rather than staying paused for a preview nobody hears out.
         .onDisappear { preview?.stop() }
+        .onReceive(PhoneFeedBackgroundRefresh.refusalNoteChanges) { _ in backgroundRefreshNote = PhoneFeedBackgroundRefresh.refusalNote }
         .sheet(item: $openRow, onDismiss: returnFocusToLastOpenedRow) { row in
             sheet(for: row)
         }
@@ -205,6 +212,8 @@ struct PhoneSettingsView: View {
         case .pictures:
             // Its own view, the Mac's: the pop-up, the instructions field, and its reset.
             PictureSettingsRows(settings: settings)
+        case .feeds:
+            feedRows
         case .reading:
             switchRow(.moveVoiceOverToSpokenParagraph, isOn: noted($settings.movesVoiceOverToSpokenParagraph))
             switchRow(.highlightEachWord, isOn: noted($settings.highlightsEachWord))
@@ -253,8 +262,9 @@ struct PhoneSettingsView: View {
 
     /// A row opening a sheet of choices, saying the current one as its value.
     /// A row with nothing to open stays in its place, dimmed, with no hint,
-    /// since the hint would say to do what can't be done.
-    private func choiceRow(_ row: PhoneSettingsRow, value: String, isEnabled: Bool = true) -> some View {
+    /// since the hint would say to do what can't be done. `hint` takes the
+    /// place of the row's own for a row whose hint follows its value.
+    private func choiceRow(_ row: PhoneSettingsRow, value: String, hint: String? = nil, isEnabled: Bool = true) -> some View {
         Button {
             open(row)
         } label: {
@@ -263,7 +273,7 @@ struct PhoneSettingsView: View {
         .disabled(!isEnabled)
         .accessibilityLabel(row.label)
         .accessibilityValue(value)
-        .accessibilityHint(isEnabled ? row.hint ?? "" : "")
+        .accessibilityHint(isEnabled ? hint ?? row.hint ?? "" : "")
         .accessibilityFocused($focusedRow, equals: row)
         .id(row)
     }
@@ -327,6 +337,97 @@ struct PhoneSettingsView: View {
     /// rule).
     private func caption(_ words: String) -> some View {
         readableCaption(words).accessibilityHidden(true)
+    }
+
+    // MARK: - Feeds (FR53, phases F2 and F3)
+
+    /// The Feeds section's rows, the Mac's Feeds tab in the phone's controls and the Mac's words, in VoiceOver's order:
+    /// refreshing at launch; the hours between refreshes and their off switch; what every feed lists and downloads, and
+    /// how many of the newest; the days before a played download is deleted and their off switch; and the iPhone's own
+    /// Download on cellular. Each is one element that says its name, its value, and what it does.
+    @ViewBuilder
+    private var feedRows: some View {
+        let policy = settings.feedSettings.itemPolicy
+        switchRow(.refreshFeedsAtLaunch, isOn: noted(settings.feedSetting(\.refreshAtLaunch)))
+        thresholdRows(
+            .feedRefreshInterval,
+            off: .refreshFeedsOnlyWhenAsked,
+            rule: SettingsPolicy.feedRefreshIntervalHours,
+            value: noted(settings.feedSetting(\.refreshIntervalHours))
+        )
+        // iOS runs no refresh in the background while Background App Refresh is off for TextMouth, or Low Power Mode is
+        // on: said in words VoiceOver and braille read where they stand, since nothing else would say why feeds stay stale.
+        if let backgroundRefreshNote {
+            readableCaption(backgroundRefreshNote)
+        }
+        choiceRow(
+            .feedItemPolicy,
+            value: FeedWording.itemPolicyTitle(policy, noun: nil),
+            hint: FeedWording.itemPolicyHint(policy.choice, count: policy.newestCount, noun: nil)
+        )
+        // Dimmed under "downloads by hand", which counts none, as on the Mac; the number is kept for the next choice.
+        stepperRow(.feedNewestCount, value: feedNewestCount, isEnabled: policy.usesNewestCount)
+        // When a change takes effect, which nothing else says: left where VoiceOver and braille read it, as on the Mac.
+        readableCaption(FeedWording.itemPolicyQuietNote)
+        thresholdRows(
+            .feedDeleteDownloadsDays,
+            off: .neverDeletePlayedDownloads,
+            rule: SettingsPolicy.feedDeleteDownloadsDaysAfterPlayed,
+            value: noted(settings.feedSetting(\.deleteDownloadsDaysAfterPlayed))
+        )
+        switchRow(.downloadFeedsOnCellular, isOn: downloadsFeedsOnCellular)
+    }
+
+    /// A feed number setting with an off value, as the phone draws the Mac's (`FeedThresholdControl`): the stepper for
+    /// the number, dimmed while the setting is off, then the switch for its off value. The switch remembers the number
+    /// it turned off, and restores it.
+    @ViewBuilder
+    private func thresholdRows(
+        _ adjustment: PhoneSettingsAdjustment,
+        off offSwitch: PhoneSettingsSwitch,
+        rule: ThresholdSettingRule,
+        value: Binding<Int>
+    ) -> some View {
+        let threshold = PhoneFeedThreshold(rule: rule)
+        let isOff = threshold.isOff(value.wrappedValue)
+        stepperRow(
+            adjustment,
+            value: Binding(
+                get: { threshold.shownNumber(value.wrappedValue, remembered: feedNumbersBeforeOff[rule.key]) },
+                set: { value.wrappedValue = threshold.value(forNumber: $0) }
+            ),
+            isEnabled: !isOff
+        )
+        switchRow(
+            offSwitch,
+            isOn: Binding(
+                get: { threshold.isOff(value.wrappedValue) },
+                set: { off in
+                    if off, !threshold.isOff(value.wrappedValue) {
+                        feedNumbersBeforeOff[rule.key] = value.wrappedValue
+                    }
+                    value.wrappedValue = threshold.value(off: off, remembered: feedNumbersBeforeOff[rule.key])
+                }
+            )
+        )
+    }
+
+    /// "How many of the newest", as the stepper's number: the policy validates what is set, so it never leaves its range.
+    private var feedNewestCount: Binding<Double> {
+        let count = noted(settings.feedSetting(\.itemPolicy.newestCount))
+        return Binding(
+            get: { Double(count.wrappedValue) },
+            set: { count.wrappedValue = Int($0.rounded()) }
+        )
+    }
+
+    /// Download on cellular (FR53, phase F3), as kept in `PhoneDefaults`: read as each episode's download begins, and
+    /// followed by the downloads under way (`FeedBackgroundTransfers.watchCellularChoice(_:in:)`).
+    private var downloadsFeedsOnCellular: Binding<Bool> {
+        phonePreference(
+            get: { PhoneDefaults.downloadsFeedsOnCellular(in: $0) },
+            set: PhoneDefaults.setDownloadsFeedsOnCellular(_:in:)
+        )
     }
 
     /// Pushes the Mac's statistics, which have no title of their own, since on
@@ -480,6 +581,16 @@ struct PhoneSettingsView: View {
                 selected: settings.brailleFileCode
             ) { id in
                 settings.brailleFileCode = id
+                noteChange()
+            }
+        case .feedItemPolicy:
+            let policy = settings.feedSettings.itemPolicy
+            PhoneChoiceSheet(
+                title: row.title,
+                choices: PhoneSettingsModel.feedItemPolicyChoices(newestCount: policy.newestCount),
+                selected: policy.choice
+            ) { choice in
+                settings.feedSetting(\.itemPolicy.choice).wrappedValue = choice
                 noteChange()
             }
         case .shareLogs:

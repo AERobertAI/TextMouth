@@ -73,11 +73,11 @@ final class SyncSettingsUITests: TextMouthUITestCase {
         let stop = app.buttons["Stop Syncing…"]
         // Sync's two settings (Books on this device, and the days) now come before the buttons, which a list may not have
         // drawn yet: scroll until Sync Now is there.
-        for _ in 0..<20 where !syncNow.waitForExistence(timeout: 3) {
+        Self.repeatUntil(syncNow.waitForExistence(timeout: 3), atMost: 20) {
             app.swipeUp()
         }
         XCTAssertTrue(syncNow.appears(within: 60), "Sync Now never appeared:\n\(app.debugDescription)")
-        for _ in 0..<20 where !stop.waitForExistence(timeout: 3) {
+        Self.repeatUntil(stop.waitForExistence(timeout: 3), atMost: 20) {
             app.swipeUp()
         }
         XCTAssertTrue(stop.appears(within: Self.patience), "Stop Syncing… never appeared:\n\(app.debugDescription)")
