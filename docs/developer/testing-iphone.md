@@ -112,6 +112,19 @@ The reader's round 2 (FR54, FR55):
 - `PhoneReaderModelTests`: Reset Timer, Cancel Timer, the shake, and focus.
 - `SleepTimerServiceTests` (`endedByItselfAt`), and `PhoneSettingsDefaultsTests` and `PhoneSettingsModelTests` (the three rows).
 
+## Tests of New from Text…
+<!-- id: iphone-new-from-text-tests; keys: FR85, PhoneNewFromTextTests, PhoneNewFromTextImportTests, NewFromTextUITests, New Book from Text; src: TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift -->
+
+New from Text… on the iPhone (FR85) is tested in three classes:
+- `PhoneNewFromTextTests` (10 tests, the Mac's host and `TextMouthiOSTests`): the screen's default Title and Author, the refusals in the Mac's words, a paste, the screen opening once, Cancel, Add to Library, and New from Text… third in the Add to Library sheet's list.
+- `PhoneNewFromTextImportTests` (4 tests, the Mac's host only, since the index sandbox is the Mac's): the book made from the screen:
+  - has the typed title, author, and text, and is the same book the Mac's path makes;
+  - takes the Mac's names for a blank title and an untouched author; and
+  - brings the Mac's duplicate question for text the library holds.
+- `NewFromTextUITests` (3 tests, `TextMouthiOSUITests`): the sheet's choice and place, the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
+  The last types, so it runs only on GitHub's runner (see In the simulator, below).
+- `ScreenOrderUITests`'s audit of the Add to Library sheet accepts the findings the new row and its summary share with the other rows.
+
 ## Tests of recording and the audio editor
 <!-- id: iphone-recording-editor-tests; keys: FR53, R1, E1, scrollToTheRun, writeSilentWAV, stand-in microphone, RecordingUITests, AudioEditorUITests; src: TextMouthProductionTests/AudioEngineRecordingBackendTests.swift, TextMouthProductionTests/RecordingSystemPauseTests.swift, TextMouthProductionTests/PhoneRecordingEventPolicyTests.swift, TextMouthProductionTests/PhoneAudioEditorTests.swift, TextMouthProductionTests/PhoneAudioEditorHubTests.swift, TextMouthiOSTests/PhoneRecordingTests.swift, TextMouthiOSUITests/RecordingUITests.swift, TextMouthiOSUITests/AudioEditorUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift -->
 

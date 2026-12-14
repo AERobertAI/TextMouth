@@ -167,6 +167,20 @@ The Folder Settings sheet and the Add to Library sheet (FR19, FR20): what a Libr
   AddToLibrarySheet draws each choice as one button labelled with its title and its key in words (AddToLibraryWording.label(_:key:)), its summary under it and spoken as its hint, or, dimmed, with "Not available in this window." after the summary; the first takes VoiceOver's initial focus.
   A window with no books and no Continue button starts VoiceOver on the Add to Library button (LibraryFocusTarget.importButton, whose name was kept).
 
+### New from Text on the iPhone
+<!-- id: phone-new-from-text; keys: FR85, PhoneNewFromTextHub, PhoneNewFromTextModel, PhoneNewFromTextSheet, New Book from Text, createBookFromText, clipboardText; src: TextMouth/Phone/PhoneNewFromText.swift, TextMouth/Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/App/PhoneImportPresentations.swift, TextMouth/Views/Library/TextInputView.swift, TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift -->
+
+The iPhone's New Book from Text screen (FR85) is a view of its own over the Mac's rules and words (`TextImportPolicy`, `TextInputWording`).
+
+- Owner: `PhoneNewFromTextHub.shared`, whose `model`, a `PhoneNewFromTextModel`, holds the fields while the screen shows.
+- Who may write it: the Add to Library sheet's row calls `request(folderPath:)` and closes; that sheet's `onDismiss` calls `showRequested()`, as for Add from URL….
+  Add to Library calls `add(_:)`, which closes the screen and keeps its fields; `PhoneNewFromTextPresentation`'s `onDismiss` calls `screenClosed(in:)`, which hands them to `LibraryViewModel.createBookFromText`.
+  The book is made only once the screen has gone, because a text's import ends within a moment and its "Finished importing …" would be said while VoiceOver is still leaving the screen.
+- Both apps read the clipboard through `TextImportPolicy.clipboardContents()`: text, empty, or refused.
+  On iOS it asks `hasStrings` first, since reading is what brings iOS's paste question; text it holds and will not give (Don't Allow Paste) is refused, with a sentence of its own, not reported as an empty clipboard.
+- The text area keeps iOS's own value, its text: the Mac's count of characters as the value would stand in place of the text for VoiceOver and braille.
+- Tests: `PhoneNewFromTextTests` (the fields, the refusals, the hub, the row's place; shared with `TextMouthiOSTests`), `PhoneNewFromTextImportTests` (the book, on the Mac's host, which has the index sandbox), and `NewFromTextUITests` (the order, the audit, and a typed book, on GitHub).
+
 ## Speak Info
 <!-- id: speak-info; keys: spoken summary, announce info, read info aloud, double press, say book info, VoiceOver speech; src: TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Models/SummaryPress.swift, TextMouth/Views/Library/LibraryInfoRow.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouthProductionTests/LibraryInfoSpeakerTests.swift, TextMouthProductionTests/LibraryInfoWordingTests.swift, TextMouthProductionTests/FullSummaryActionTests.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/SpeechMarkupGuard.swift, TextMouth/Services/SpeechService.swift, TextMouth/Views/Feeds/LibraryFeedFolders.swift, TextMouth/Views/Library/FeedItemBookInfoSheet.swift -->
 

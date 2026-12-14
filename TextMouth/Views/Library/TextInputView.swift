@@ -149,6 +149,14 @@ enum TextImportPolicy {
         ])
     }
 
+    /// What VoiceOver says when iOS would not let Paste from Clipboard read
+    /// the text on the clipboard: copying again would be refused again, so it
+    /// says what lets the paste through.
+    static var clipboardRefusedAnnouncement: String {
+        // Translators: The announcement when iOS would not let Paste from Clipboard read the text on the clipboard, because the person chose Don't Allow Paste or set Paste from Other Apps to Deny. Names what to do. Settings is the iPhone's Settings app.
+        InterfaceText.line("textImportPolicy.clipboardRefused", "TextMouth was not allowed to read the clipboard, so the text is unchanged. Choose Allow Paste when iOS asks, or set Paste from Other Apps to Allow for TextMouth in the Settings app.")
+    }
+
     /// What VoiceOver says when Open in Editor could not write the text to a
     /// file for the editor to open.
     static var editorOpenFailedAnnouncement: String {
@@ -190,6 +198,57 @@ enum TextImportPolicy {
             // Translators: Second sentence of the note after Reload from Editor read a file whose text encoding nothing in it tells: what to do. UTF-8 is the name of a text encoding. %@ is the name of the Reload from Editor button.
             InterfaceText.line("textImportPolicy.reloadMayBeMisread.choose", "Check the text, or save the file in the editor as UTF-8 and choose \(TextInputWording.reloadFromEditor) again."),
         ])
+    }
+
+    /// What Paste from Clipboard found on the system's clipboard (FR85).
+    enum ClipboardContents: Equatable {
+        /// Text to paste.
+        case text(String)
+        /// No text, or empty text, which pastes nothing.
+        case empty
+        /// Text that iOS would not let TextMouth read: the person chose
+        /// Don't Allow Paste, or has set Paste from Other Apps to Deny.
+        /// The Mac never refuses.
+        case refused
+
+        /// The contents from what the system's clipboard said: whether it
+        /// holds any text, and the text it gave when asked. Text the system
+        /// said it holds and then would not give is refused, which is not
+        /// the same as an empty clipboard, and copying again cannot cure it.
+        init(hasStrings: Bool, string: String?) {
+            if let pasted = TextImportPolicy.pastedText(fromClipboard: string) {
+                self = .text(pasted)
+            } else {
+                self = hasStrings && string == nil ? .refused : .empty
+            }
+        }
+
+        /// The text to paste, or nil when there is none to paste.
+        var text: String? {
+            if case .text(let pasted) = self { return pasted }
+            return nil
+        }
+
+        /// What the screen shows and VoiceOver says when nothing is pasted:
+        /// the reason, which differs for a refusal.
+        var noTextAnnouncement: String {
+            self == .refused ? TextImportPolicy.clipboardRefusedAnnouncement : TextImportPolicy.noClipboardTextAnnouncement
+        }
+    }
+
+    /// What is on the system's clipboard now: what Paste from Clipboard
+    /// reads, on the Mac and on the iPhone (FR85).
+    static func clipboardContents() -> ClipboardContents {
+        #if os(macOS)
+        let string = NSPasteboard.general.string(forType: .string)
+        return ClipboardContents(hasStrings: string != nil, string: string)
+        #else
+        // Asking whether there is text shows nothing; reading it is what iOS
+        // may ask the person to allow, so an empty clipboard is never read.
+        let board = UIPasteboard.general
+        guard board.hasStrings else { return .empty }
+        return ClipboardContents(hasStrings: true, string: board.string)
+        #endif
     }
 
     /// The text to put in the editor from the clipboard's text: nil when the
@@ -405,17 +464,12 @@ struct TextInputView: View {
 
     private func pasteFromClipboard() {
         beginAction()
-        #if os(macOS)
-        let clipboardText = NSPasteboard.general.string(forType: .string)
-        #else
-        // iOS: the general pasteboard's plain text, when it holds any.
-        let clipboardText = UIPasteboard.general.string
-        #endif
-        if let pasted = TextImportPolicy.pastedText(fromClipboard: clipboardText) {
+        let contents = TextImportPolicy.clipboardContents()
+        if let pasted = contents.text {
             textContent = pasted
         } else {
             // Nothing changed, and nothing on the screen would say so.
-            fail(TextImportPolicy.noClipboardTextAnnouncement)
+            fail(contents.noTextAnnouncement)
         }
     }
 

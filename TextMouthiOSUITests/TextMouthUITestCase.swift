@@ -286,10 +286,12 @@ class TextMouthUITestCase: XCTestCase {
     /// the keys are pressed. A second call finds the keyboard up and does not
     /// tap again, which could move the insertion point (at large text sizes
     /// the tap lands inside the text). Skips the test where sound isn't
-    /// allowed (the keyboard clicks).
-    func type(_ text: String, intoFieldLabeled label: String, in app: XCUIApplication) throws {
+    /// allowed (the keyboard clicks). With `isTextArea`, the field is a text
+    /// area of several lines (New Book from Text's), which XCUITest lists
+    /// among the text views.
+    func type(_ text: String, intoFieldLabeled label: String, isTextArea: Bool = false, in app: XCUIApplication) throws {
         try requireSound("Typing")
-        let field = app.textFields[label]
+        let field = isTextArea ? app.textViews[label] : app.textFields[label]
         XCTAssertTrue(field.appears(within: Self.patience), "No field labeled \"\(label)\":\n\(app.debugDescription)")
         if !app.keyboards.firstMatch.exists {
             field.tap()
@@ -673,6 +675,21 @@ class TextMouthUITestCase: XCTestCase {
         /// The summary line of the New Recording… row, as `newRecordingRow`.
         static let newRecordingSummary = Accepted(
             type: .dynamicType, label: "Records from a microphone into a new audiobook.",
+            why: "a row's summary in the Add to Library sheet, flagged as the Add Feed… row's is",
+            description: "Dynamic Type font sizes are partially unsupported"
+        )
+
+        /// The Add to Library sheet's New from Text… row (FR85), the same plain `Text` as the New Recording… row after
+        /// it, accepted as that one is should the audit flag it the same way.
+        static let newFromTextRow = Accepted(
+            type: .dynamicType, label: "New from Text…",
+            why: "a row of the Add to Library sheet, flagged as the Add Feed… row and the note under it are",
+            description: "Dynamic Type font sizes are partially unsupported"
+        )
+
+        /// The summary line of the New from Text… row, as `newFromTextRow`.
+        static let newFromTextSummary = Accepted(
+            type: .dynamicType, label: "Makes a book from text you paste or type.",
             why: "a row's summary in the Add to Library sheet, flagged as the Add Feed… row's is",
             description: "Dynamic Type font sizes are partially unsupported"
         )

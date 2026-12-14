@@ -30,6 +30,7 @@ struct PhoneImportPresentations: ViewModifier {
                 copier.presentQuestionAgain()
                 PhoneFeedsHub.shared.showRequestedAddFeed(in: model.library)
                 PhoneAddFromURLHub.shared.showRequested(in: model.library)
+                PhoneNewFromTextHub.shared.showRequested()
                 RecordingWindowController.shared.showRequested()
             }) { request in
                 PhoneAddToLibrarySheet(folderPath: request.folderPath, copier: copier)
@@ -48,6 +49,8 @@ struct PhoneImportPresentations: ViewModifier {
             .importPasswordSheet(for: model.library)
             // The Add from URL sheet, when the Add to Library sheet's row chose it (FR67).
             .modifier(PhoneAddFromURLPresentation())
+            // The New Book from Text screen, when the Add to Library sheet's row chose it (FR85).
+            .modifier(PhoneNewFromTextPresentation(library: model.library))
             .onAppear {
                 copier.rootAppeared()
             }

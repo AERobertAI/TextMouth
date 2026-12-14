@@ -1,0 +1,214 @@
+import XCTest
+@testable import TextMouth
+
+/// New from Text… on the iPhone (FR85): what its screen starts with, each of
+/// the Mac's refusals in the Mac's words, when the screen opens and closes,
+/// and the row that offers it in the Add to Library sheet. The book itself
+/// is `PhoneNewFromTextImportTests`'s, in a library folder of its own.
+/// Nothing here touches the library, the clipboard, or the network, or
+/// makes a sound.
+@MainActor
+final class PhoneNewFromTextTests: XCTestCase {
+    // MARK: - Fixtures
+
+    /// A library with no services running and no book.
+    private func emptyLibrary() -> LibraryViewModel {
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        return model
+    }
+
+    /// A hub whose screen is open, its book going in the folder at `folderPath`.
+    private func hubShowingScreen(folderPath: String = "Notes") throws -> (hub: PhoneNewFromTextHub, screen: PhoneNewFromTextModel) {
+        let hub = PhoneNewFromTextHub()
+        hub.request(folderPath: folderPath)
+        hub.showRequested()
+        waitForMainQueueTurn()
+        return (hub, try XCTUnwrap(hub.model, "The screen never opened"))
+    }
+
+    // MARK: - What the Screen Starts With
+
+    /// The screen starts as the Mac's does: a title of "Paste" and the
+    /// minute it opened, the author "Unknown", no text, and nothing refused.
+    func testTheScreenStartsWithTheMacsTitleAndAuthor() throws {
+        let opened = try XCTUnwrap(
+            DateComponents(calendar: .current, year: 2026, month: 12, day: 13, hour: 4, minute: 30).date
+        )
+
+        let screen = PhoneNewFromTextModel(folderPath: "Notes", openedAt: opened)
+
+        XCTAssertEqual(screen.title, "Paste 2026-12-13 04:30")
+        XCTAssertEqual(screen.title, TextImportPolicy.defaultTitle(for: opened))
+        XCTAssertEqual(screen.author, "Unknown")
+        XCTAssertEqual(screen.text, "")
+        XCTAssertEqual(screen.folderPath, "Notes")
+        XCTAssertNil(screen.failureMessage)
+    }
+
+    // MARK: - The Refusals
+
+    /// With no text, or only blanks, Add to Library is dimmed and its hint
+    /// is the Mac's; with text it can be pressed and has no hint.
+    func testAddToLibraryIsRefusedWithoutTextInTheMacsWords() {
+        let screen = PhoneNewFromTextModel(folderPath: "")
+
+        for blank in ["", "   ", "\n\t \n"] {
+            screen.text = blank
+            XCTAssertFalse(screen.canAdd, "Text of \(blank.debugDescription) could be added")
+            XCTAssertEqual(screen.addHint, "Enter some text first.")
+        }
+
+        screen.text = "  One line.  "
+        XCTAssertTrue(screen.canAdd)
+        XCTAssertEqual(screen.addHint, "")
+    }
+
+    /// A clipboard with no text, or empty text, changes nothing: the Mac's
+    /// sentence is shown and said once, and the text typed so far stays.
+    func testAPasteWithNoTextIsRefusedInTheMacsWords() {
+        let refusal = "The clipboard has no text to paste, so the text is unchanged. Copy some text, then paste again."
+        let screen = PhoneNewFromTextModel(folderPath: "")
+        screen.text = "Typed so far."
+
+        for nothing in [nil, ""] as [String?] {
+            // What the clipboard said, by the same rule the system's reading goes through.
+            let contents = TextImportPolicy.ClipboardContents(hasStrings: false, string: nothing)
+            screen.failureMessage = nil
+            let before = VoiceOverAnnouncer.recordedAnnouncements.count
+
+            screen.paste(contents)
+
+            XCTAssertEqual(screen.text, "Typed so far.")
+            XCTAssertEqual(screen.failureMessage, refusal)
+            XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before + 1)
+            XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.last?.message, refusal)
+        }
+    }
+
+    /// Text iOS holds but would not let TextMouth read (Don't Allow Paste) is
+    /// no empty clipboard: its sentence says so and what lets a paste through,
+    /// not "Copy some text", which a second try would meet with the same refusal.
+    func testARefusedPasteSaysSoAndNotThatTheClipboardIsEmpty() {
+        let screen = PhoneNewFromTextModel(folderPath: "")
+        screen.text = "Typed so far."
+        let before = VoiceOverAnnouncer.recordedAnnouncements.count
+
+        screen.paste(TextImportPolicy.ClipboardContents(hasStrings: true, string: nil))
+
+        let refusal = TextImportPolicy.clipboardRefusedAnnouncement
+        XCTAssertEqual(screen.text, "Typed so far.")
+        XCTAssertEqual(screen.failureMessage, refusal)
+        XCTAssertFalse(refusal.contains("no text to paste"))
+        XCTAssertFalse(refusal.contains("Copy some text"))
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before + 1)
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.last?.message, refusal)
+    }
+
+    /// A paste replaces the text, as on the Mac, clears the reason the
+    /// paste before did nothing, and says nothing.
+    func testAPasteReplacesTheTextAndClearsTheRefusal() {
+        let screen = PhoneNewFromTextModel(folderPath: "")
+        screen.text = "Typed so far."
+        screen.paste(.empty)
+        let before = VoiceOverAnnouncer.recordedAnnouncements.count
+
+        screen.paste(.text("Pasted — with an é.\nSecond line."))
+
+        XCTAssertEqual(screen.text, "Pasted — with an é.\nSecond line.")
+        XCTAssertNil(screen.failureMessage)
+        XCTAssertEqual(VoiceOverAnnouncer.recordedAnnouncements.count, before)
+    }
+
+    // MARK: - Opening and Closing
+
+    /// The screen opens once the Add to Library sheet has closed, once for
+    /// each time it was chosen, for the folder the Library showed; before
+    /// that, and after, nothing opens.
+    func testTheScreenOpensOnceAfterItWasChosen() {
+        let hub = PhoneNewFromTextHub()
+
+        hub.showRequested()
+        waitForMainQueueTurn()
+        XCTAssertNil(hub.model, "A screen opened that nobody chose")
+
+        hub.request(folderPath: "Notes/Drafts")
+        XCTAssertNil(hub.model, "The screen opened while the Add to Library sheet was still open")
+        hub.showRequested()
+        waitForMainQueueTurn()
+        XCTAssertEqual(hub.model?.folderPath, "Notes/Drafts")
+
+        hub.cancel()
+        hub.showRequested()
+        waitForMainQueueTurn()
+        XCTAssertNil(hub.model, "The same choice opened the screen twice")
+    }
+
+    /// Cancel closes the screen and makes no book, though text was typed.
+    func testCancelClosesTheScreenAndMakesNoBook() throws {
+        let library = emptyLibrary()
+        let (hub, screen) = try hubShowingScreen()
+        screen.text = "Text that is given up."
+
+        hub.cancel()
+        let madeABook = hub.screenClosed(in: library)
+
+        XCTAssertNil(hub.model)
+        // What the hub decided: the import it would start changes the library only later.
+        XCTAssertFalse(madeABook, "Cancel made a book")
+    }
+
+    /// Add to Library with no text does nothing: the screen stays, and its
+    /// closing some other way afterwards makes no book.
+    func testAddToLibraryWithoutTextLeavesTheScreenOpen() throws {
+        let library = emptyLibrary()
+        let (hub, screen) = try hubShowingScreen()
+        screen.text = " \n "
+
+        hub.add(screen)
+
+        XCTAssertTrue(hub.model === screen, "The screen closed with no text to add")
+        hub.cancel()
+        XCTAssertFalse(hub.screenClosed(in: library), "A screen with no text made a book")
+    }
+
+    /// Add to Library with text closes the screen at once; the book is made
+    /// only once the screen has gone (`PhoneNewFromTextImportTests`).
+    func testAddToLibraryWithTextClosesTheScreen() throws {
+        let (hub, screen) = try hubShowingScreen()
+        screen.text = "One line."
+
+        hub.add(screen)
+
+        XCTAssertNil(hub.model)
+    }
+
+    // MARK: - The Add to Library Sheet
+
+    /// The Mac lists New from Text… third, after Import Folder… and before
+    /// New Recording…, with its summary; the phone's sheet takes its row's
+    /// words from that same choice.
+    func testTheMacOffersNewFromTextThird() {
+        let titles = AddToLibraryChoice.allCases.map(\.title)
+
+        XCTAssertEqual(Array(titles.prefix(4)), ["Open Book…", "Import Folder…", "New from Text…", "New Recording…"])
+        XCTAssertEqual(AddToLibraryChoice.newFromText.summary, "Makes a book from text you paste or type.")
+    }
+
+    /// The phone's Add to Library sheet offers New from Text… in the Mac's
+    /// place, between Import Folder… and New Recording…, and its row asks the
+    /// hub for the screen; read from the sheet's source, since the Mac's test
+    /// host cannot draw an iPhone view (the order on the screen is
+    /// `NewFromTextUITests`'s, on GitHub).
+    func testThePhonesSheetOffersNewFromTextInTheMacsPlace() throws {
+        let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+        let importFolder = try XCTUnwrap(source.range(of: "row(for: .importFolder, mode: .folder)\n"))
+        let newFromText = try XCTUnwrap(source.range(of: "                    newFromTextRow\n"))
+        let newRecording = try XCTUnwrap(source.range(of: "                    newRecordingRow\n"))
+
+        XCTAssertLessThan(importFolder.lowerBound, newFromText.lowerBound)
+        XCTAssertLessThan(newFromText.lowerBound, newRecording.lowerBound)
+        XCTAssertTrue(source.contains("row(for: .newFromText) {\n            PhoneNewFromTextHub.shared.request(folderPath: folderPath)"))
+    }
+}

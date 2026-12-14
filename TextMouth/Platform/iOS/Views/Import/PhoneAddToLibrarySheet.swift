@@ -13,7 +13,10 @@ import UniformTypeIdentifiers
 /// does, since a sheet the choice opens would be refused while this one is
 /// still closing (`PhoneFeedsHub.requestAddFeed(parentPath:)`). New
 /// Recording… opens the New Recording screen the same way
-/// (`RecordingWindowController.requestNewRecording(inFolder:)`).
+/// (`RecordingWindowController.requestNewRecording(inFolder:)`). "New from
+/// Text…" (FR85), third as on the Mac, between Import Folder… and New
+/// Recording…, opens the New Book from Text screen the same way
+/// (`PhoneNewFromTextHub.request(folderPath:)`).
 ///
 /// One `fileImporter` serves both rows, set by which row was chosen: books,
 /// several at once, or one folder. Two on one view are reported not to work.
@@ -63,6 +66,7 @@ struct PhoneAddToLibrarySheet: View {
                     row(for: .openBook, mode: .books)
                         .accessibilityFocused($isOpenBookFocused)
                     row(for: .importFolder, mode: .folder)
+                    newFromTextRow
                     newRecordingRow
                     addFeedRow
                     addFromURLRow
@@ -97,6 +101,15 @@ struct PhoneAddToLibrarySheet: View {
         row(for: choice) {
             self.mode = mode
             isPickerPresented = true
+        }
+    }
+
+    /// New from Text…: the sheet closes, and the New Book from Text screen opens in its place once it has (FR85), its
+    /// book going in the folder the Library showed.
+    private var newFromTextRow: some View {
+        row(for: .newFromText) {
+            PhoneNewFromTextHub.shared.request(folderPath: folderPath)
+            dismiss()
         }
     }
 
