@@ -53,10 +53,11 @@ final class FileEditorUITests: TextMouthUITestCase {
     private func editInterfaceTextButton(in app: XCUIApplication) -> XCUIElement {
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         let edit = app.buttons["Edit Interface Text…"]
-        for _ in 0..<10 where !(edit.exists && edit.isHittable) {
+        // Q64's helper: swipes until the button can be pressed, and asks the app no more once it can.
+        let shown = Self.repeatUntil(edit.exists && edit.isHittable, atMost: 10) {
             app.swipeUp()
         }
-        XCTAssertTrue(edit.exists && edit.isHittable, "No Edit Interface Text… button in Settings:\n\(app.debugDescription)")
+        XCTAssertTrue(shown, "No Edit Interface Text… button in Settings:\n\(app.debugDescription)")
         return edit
     }
 
