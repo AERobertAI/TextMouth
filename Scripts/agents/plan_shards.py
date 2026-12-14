@@ -14,7 +14,7 @@ as check.yml) and writes its lines to $GITHUB_OUTPUT:
                                     request's "ios_shards" when it has one, else one for each ios_ui_tests.TARGET_SHARD_SECONDS
                                     of the iPhone tests it asks for, at most ios_ui_tests.MAX_SHARDS (3); with one Mac shard and
                                     no size job (has_room), or interface tests to run (asks_interface_tests), one for each
-                                    TARGET_SHARD_SECONDS_WITH_ROOM, at most MAX_SHARDS_WITH_ROOM (4);
+                                    TARGET_SHARD_SECONDS_WITH_ROOM, at most MAX_SHARDS_WITH_ROOM (4), but for interface tests up to MAX_SHARDS_INTERFACE (9);
   ios_size=true|false               whether the size job measures the iPhone app (the request says "ios_size": true, and
                                     builds the iPhone app at all);
   mac_size=true|false               whether the size job measures the Mac app ("mac_size": true);
@@ -88,6 +88,11 @@ def ios_shard_total(request, room=False, asked=None):
         return max(1, min(most, wanted))
     target = ios_ui_tests.TARGET_SHARD_SECONDS_WITH_ROOM if room else ios_ui_tests.TARGET_SHARD_SECONDS
     asked = ios_ui_tests.wanted(request) if asked is None else asked
+    # B70: the planned count for interface tests may pass the macOS slots (see MAX_SHARDS_INTERFACE): the jobs past the 5 a
+    # free account runs at once queue for a free slot and start late, which is accepted, since the step's limit cannot rise
+    # without a push of main and a job short of room is cut off at its limit.
+    if asks_interface_tests(request, asked):
+        most = ios_ui_tests.MAX_SHARDS_INTERFACE
     return ios_ui_tests.shard_count(asked, most=most, target=target)
 
 
