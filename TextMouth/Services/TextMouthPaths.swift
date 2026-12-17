@@ -724,13 +724,14 @@ enum TextMouthPaths {
     /// file name keeps.
     private static let unknownNamePart = "Unknown" // l10n: no (a file name written on disk)
 
-    /// `str` as a part of a package name: only its letters, marks, digits,
-    /// spaces, underscores, and hyphens, trimmed, its spaces made underscores,
-    /// and cut to its first 60 characters; "Unknown" when nothing is left.
+    /// `str` as a part of a package name: only its letters, marks (no more in
+    /// a row than a file name takes, B44), digits, spaces, underscores, and
+    /// hyphens, trimmed, its spaces made underscores, and cut to its first 60
+    /// characters; "Unknown" when nothing is left.
     private static func sanitizeForFilename(_ str: String) -> String {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: " _-"))
         let result = str.unicodeScalars.filter { allowed.contains($0) }.map { Character($0) }
-        var s = String(result)
+        var s = String(result).droppingMarksAFileNameRefuses()
         s = s.trimmingCharacters(in: .whitespaces)
         s = nonEmptyNamePart(s)
         s = s.replacingOccurrences(of: " ", with: "_")

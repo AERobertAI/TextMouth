@@ -3,8 +3,9 @@ import XCTest
 
 /// Regression coverage for collision-resistant package naming, and for the
 /// name's length (B44): within one file name's limit for any title and
-/// author, cut only between whole characters, its timestamp and ID whole, and
-/// unchanged wherever it fit before.
+/// author, cut only between whole characters, with no more marks in a row
+/// than a file name holds, its timestamp and ID whole, and unchanged wherever
+/// it fit before.
 final class TMBNameTests: XCTestCase {
     func testSameMetadataAndTimestampProduceDifferentNamesForDifferentBooks() {
         let date = Date(timeIntervalSince1970: 1_700_000_000)
@@ -59,8 +60,14 @@ final class TMBNameTests: XCTestCase {
     /// The date added the names below are made with.
     private static let date = Date(timeIntervalSince1970: 1_700_000_000)
 
-    /// A letter under forty marks: 81 bytes and 41 UTF-16 units.
-    private static let acute = "e" + String(repeating: "\u{301}", count: 40)
+    /// A letter under forty marks (81 bytes), more than a file name holds in
+    /// a row.
+    private static let fortyMarks = "e" + String(repeating: "\u{301}", count: 40)
+
+    /// What a package name keeps of `fortyMarks`: the letter under its first
+    /// 31 marks, the most a file name holds in a row (63 bytes, 32 UTF-16
+    /// units).
+    private static let thirtyOneMarks = "e" + String(repeating: "\u{301}", count: 31)
 
     /// The ID of the book the names below are made for.
     private func bookID() throws -> UUID {
@@ -129,27 +136,29 @@ final class TMBNameTests: XCTestCase {
     }
 
     /// A title and an author of letters under forty marks each make a name
-    /// within the limit, cut between whole letters, with its timestamp and ID
-    /// whole. They share 202 bytes: the author is promised half, so the title
-    /// keeps one letter (81 of its 101 bytes), and the author the one the 121
-    /// left hold. The package can be made.
+    /// within the limit that can be made: each letter keeps the 31 marks a
+    /// file name holds in a row (63 bytes), and the cut falls between whole
+    /// letters, with the timestamp and ID whole. They share 202 bytes: the
+    /// author is promised half, so the title keeps one letter (63 of its 101
+    /// bytes), and the author the two the 139 left hold.
     func testLettersUnderFortyMarksKeepTheNameWithinTheLimit() throws {
-        let diaeresis = "o" + String(repeating: "\u{308}", count: 40)
-        let made = try name(String(repeating: Self.acute, count: 60), String(repeating: diaeresis, count: 60))
+        let diaeresis = { (marks: Int) in "o" + String(repeating: "\u{308}", count: marks) }
+        let made = try name(String(repeating: Self.fortyMarks, count: 60), String(repeating: diaeresis(40), count: 60))
         XCTAssertLessThanOrEqual(made.utf8.count, 255)
         XCTAssertTrue(FileNameLength(of: made).fits(in: .limit), "\(FileNameLength(of: made))")
         XCTAssertTrue(made.hasSuffix(Self.ending), made)
-        assertScalars(made, Self.acute + "-" + diaeresis + Self.ending)
+        assertScalars(made, Self.thirtyOneMarks + "-" + diaeresis(31) + diaeresis(31) + Self.ending)
         try assertFileNameCanBeMade(made)
     }
 
     /// A part that fits leaves the rest of the room to the other: after
-    /// "Emma" the author keeps two letters under forty marks (162 of the 198
-    /// bytes left), and before "Jo" the title keeps two.
+    /// "Emma" the author keeps three letters under 31 marks (189 of the 198
+    /// bytes left), and before "Jo" the title keeps three (189 of 200).
     func testAShortPartLeavesTheRestOfTheRoomToTheOther() throws {
-        let marked = String(repeating: Self.acute, count: 60)
-        assertScalars(try name("Emma", marked), "Emma-" + Self.acute + Self.acute + Self.ending)
-        assertScalars(try name(marked, "Jo"), Self.acute + Self.acute + "-Jo" + Self.ending)
+        let marked = String(repeating: Self.fortyMarks, count: 60)
+        let three = String(repeating: Self.thirtyOneMarks, count: 3)
+        assertScalars(try name("Emma", marked), "Emma-" + three + Self.ending)
+        assertScalars(try name(marked, "Jo"), three + "-Jo" + Self.ending)
     }
 
     /// Two parts too long to share the room are each held to half of it: 60
@@ -180,15 +189,18 @@ final class TMBNameTests: XCTestCase {
     }
 
     /// A part with no whole letter its share can hold is "Unknown": a title of
-    /// one letter under sixty marks (121 bytes, its share 101), or an author
-    /// of one letter under 120 (241 bytes, more than the whole room).
+    /// one letter under 31 marks of four bytes each (125 bytes, its share
+    /// 101), or an author of one letter under four runs of 31 marks, each
+    /// after the first begun by U+FE0F (258 bytes, more than the whole room).
     func testAPartWithNoWholeLetterThatFitsIsUnknown() throws {
-        let sixtyMarks = "a" + String(repeating: "\u{301}", count: 60)
+        let wideMarks = "a" + String(repeating: "\u{1E000}", count: 31)
         assertScalars(
-            try name(sixtyMarks, String(repeating: Self.acute, count: 60)),
-            "Unknown-" + Self.acute + Self.acute + Self.ending
+            try name(wideMarks, String(repeating: Self.fortyMarks, count: 60)),
+            "Unknown-" + String(repeating: Self.thirtyOneMarks, count: 3) + Self.ending
         )
-        XCTAssertEqual(try name("Emma", "a" + String(repeating: "\u{301}", count: 120)), "Emma-Unknown" + Self.ending)
+        let run = String(repeating: "\u{301}", count: 31)
+        let longLetter = "a" + [run, run, run, run].joined(separator: "\u{FE0F}")
+        XCTAssertEqual(try name("Emma", longLetter), "Emma-Unknown" + Self.ending)
     }
 
     /// The ending stays whole however many digits the date added gives it,
