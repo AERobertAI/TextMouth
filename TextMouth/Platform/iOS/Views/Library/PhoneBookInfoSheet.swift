@@ -1,7 +1,31 @@
 import SwiftUI
 import TextMouthParsers
 
-/// Book Info, rebuilt for the phone with the Mac's words (the iPhone
+/// Book Info on the iPhone, whichever the book is: the Library's Book Info
+/// command and the reader's Book Info button both open this (FU62). It asks
+/// `PhoneBookInfoKind` once and shows the editor (`PhoneEditableBookInfoSheet`)
+/// for a book of the listener's own, and the read-only details
+/// (`PhoneFeedItemBookInfo`) for an episode or article in its feed, as the
+/// Mac's Library and reader do.
+struct PhoneBookInfoSheet: View {
+    /// The book, as the library held it when the sheet opened.
+    let book: Book
+    /// The library that saves a change, and names the book's feed.
+    let library: LibraryViewModel
+    /// What was read of the book's file for the sheet.
+    let info: LibraryBookInfo
+
+    var body: some View {
+        switch PhoneBookInfoKind(of: book) {
+        case .readOnly:
+            PhoneFeedItemBookInfo(book: book, info: info, feedTitle: library.feedTitle(of: book))
+        case .editable:
+            PhoneEditableBookInfoSheet(book: book, library: library, info: info)
+        }
+    }
+}
+
+/// The editor of a book of the listener's own, rebuilt for the phone with the Mac's words (the iPhone
 /// interface spec, "The Book Info sheet"): a `Form` in a `NavigationStack`,
 /// its title "Book Information" a heading, Cancel and Save in the toolbar,
 /// the fields, then the read-only rows, each one element.
@@ -22,7 +46,7 @@ import TextMouthParsers
 /// a book is read again the sheet stays open, as the Mac's does: Cancel and
 /// Save are dimmed and a swipe down does not close it, so the sheet is there
 /// to say what the reading came to.
-struct PhoneBookInfoSheet: View {
+struct PhoneEditableBookInfoSheet: View {
     /// The book, as the library held it when the sheet opened.
     let book: Book
     /// The library that saves the change.
