@@ -140,6 +140,10 @@ IOS_TEST_TARGET = "TextMouthiOSTests"
 SHARED_TESTS_FOLDER = f"{IOS_TEST_TARGET}/_SharedWithTheMac"
 # The iPhone app's interface-test target (XCUITest): its own folder, built with the unit target by `--tests` on iOS.
 IOS_UI_TEST_TARGET = "TextMouthiOSUITests"
+# The folders whose warnings the summary counts, by their repository paths: the app's, and each test bundle's own, the
+# host-free one's too, since make check fails on any Swift warning in the tests (TL56). The vendored code's are hidden.
+WARNED_FOLDERS = tuple(f"{folder}/" for folder in ("TextMouth", TEST_TARGET, MODULE_TEST_TARGET, IOS_TEST_TARGET,
+                                                   IOS_UI_TEST_TARGET, LISTED_TESTS_ORIGIN))
 
 # Each package: its identity in Package.resolved, its checkout's folder name,
 # and the folder name the probe gives it. (swift-cmark is no package since December 6, 2026:
@@ -900,7 +904,7 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, p
             relative = origins[relative]
         elif relative.startswith(LISTED_TESTS_FOLDER + "/"):
             relative = f"{LISTED_TESTS_ORIGIN}/{relative[len(LISTED_TESTS_FOLDER) + 1:]}"
-        if not relative.startswith(("TextMouth/", TEST_TARGET + "/", IOS_TEST_TARGET + "/", IOS_UI_TEST_TARGET + "/", LISTED_TESTS_ORIGIN + "/")):
+        if not relative.startswith(WARNED_FOLDERS):
             # The vendored C code builds with its warnings hidden; only its
             # errors would matter, and they count as the app's.
             if match.group(4) == "warning":

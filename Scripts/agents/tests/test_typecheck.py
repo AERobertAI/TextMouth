@@ -713,6 +713,13 @@ class SummaryTests(TypecheckTestsCase):
         self.assertEqual(count, 0)
         self.assertIn("Warnings in the app and its tests: 1", summary)
 
+    def test_a_warning_in_the_host_free_bundles_own_file_counts(self):
+        # make check fails on any Swift warning in the tests (TL56), those of the host-free bundle's own files too.
+        summary, count, _ = self.summarize([self.line(f"{typecheck.MODULE_TEST_TARGET}/HostFreeTests.swift", "warning", "w")])
+        self.assertIn("Warnings in the app and its tests: 1", summary)
+        self.assertEqual((self.folder / "out" / "warnings.txt").read_text(),
+                         f"{typecheck.MODULE_TEST_TARGET}/HostFreeTests.swift:7:3: warning: w\n")
+
     def test_a_mac_check_that_lists_a_warning_says_any_swift_warning_fails_make_check_and_the_train(self):
         # TL56: make check and the build train fail on any Swift warning, so the summary says so above the list.
         log = self.line("TextMouthProductionTests/FirstTests.swift", "warning", "variable 'x' was never mutated") + "\n"
