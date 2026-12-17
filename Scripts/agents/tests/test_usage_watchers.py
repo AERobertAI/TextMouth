@@ -34,6 +34,16 @@ def load_script(module_name, filename):
 
 wait_for_reset = load_script("wait_for_usage_reset", "wait-for-usage-reset.py")
 usage_watch = load_script("usage_watch_unscoped", "usage-watch-unscoped.py")
+# Both watchers, for the tests that hold for each alike.
+WATCHERS = (wait_for_reset, usage_watch)
+
+# A window with no figure exactly as claude-usage-left's --json gave it on December 17, 2026 (the 5-hour
+# session window, all afternoon): left_pct and resets_at None, and reset_in_human "unknown", not None.
+NO_FIGURE_WINDOW = {
+    "name": "5-hour session", "used_pct": None, "left_pct": None, "status": "unknown",
+    "guidance": "no data reported for this window", "summary": "5-hour session: no usage data reported.",
+    "resets_at": None, "reset_in_seconds": None, "reset_in_human": "unknown", "severity": None, "scope": None,
+}
 
 
 def make_window(name, left_pct, reset_in_human=None, model=None, summary=None):
@@ -150,30 +160,40 @@ def run_main(watcher, argv, payloads):
     return code, out.getvalue(), pauses
 
 
+class FormatWindowTests(unittest.TestCase):
+    """Both watchers print a window alike, writing "unknown" for a missing percentage or reset time."""
+
+    # Each case: (the window, the line format_window prints for it).
+    CASES = [
+        (make_window("5-hour session", 75.0, "2h 10m"), "  5-hour session: 75% LEFT, resets in 2h 10m"),
+        (make_window("5-hour session", 0.0, "45m"), "  5-hour session: 0% LEFT, resets in 45m"),
+        (make_window("5-hour session", None, None), "  5-hour session: unknown, resets in unknown"),
+        (make_window("Weekly (all models)", 80.0, None), "  Weekly (all models): 80% LEFT, resets in unknown"),
+        (make_window("5-hour session", None, "1h 5m"), "  5-hour session: unknown, resets in 1h 5m"),
+        (NO_FIGURE_WINDOW, "  5-hour session: unknown, resets in unknown"),
+    ]
+
+    def test_each_watcher_prints_unknown_for_a_missing_percentage_or_reset_time(self):
+        """None, or the real script's "unknown", prints as unknown; a figure prints whole, 0% included."""
+        for watcher in WATCHERS:
+            for window, line in self.CASES:
+                with self.subTest(watcher=watcher.__name__, line=line):
+                    self.assertEqual(watcher.format_window(window), line)
+
+    def test_each_watcher_summarises_a_window_by_its_summary_or_else_by_its_reading(self):
+        """The usage script's own sentence when it gave one; the window's formatted reading when not."""
+        with_summary = make_window("Weekly (all models)", 0.0, "3m", summary="Weekly (all models): 0% left.")
+        without_summary = {key: value for key, value in with_summary.items() if key != "summary"}
+        for watcher in WATCHERS:
+            with self.subTest(watcher=watcher.__name__):
+                self.assertEqual(watcher.window_summary(with_summary), "Weekly (all models): 0% left.")
+                self.assertEqual(watcher.window_summary(without_summary), "Weekly (all models): 0% LEFT, resets in 3m")
+                self.assertEqual(watcher.window_summary({**with_summary, "summary": ""}),
+                                 "Weekly (all models): 0% LEFT, resets in 3m")
+
+
 class WaitForUsageResetTests(unittest.TestCase):
     """wait-for-usage-reset.py treats None left_pct as unknown and exits 0 cleanly on reset."""
-
-    def test_format_window_prints_unknown_for_missing_percentage_and_reset_time(self):
-        self.assertEqual(
-            wait_for_reset.format_window(make_window("5-hour session", 75.0, "2h 10m")),
-            "  5-hour session: 75% LEFT, resets in 2h 10m",
-        )
-        self.assertEqual(
-            wait_for_reset.format_window(make_window("5-hour session", 0.0, "45m")),
-            "  5-hour session: 0% LEFT, resets in 45m",
-        )
-        self.assertEqual(
-            wait_for_reset.format_window(make_window("5-hour session", None, None)),
-            "  5-hour session: unknown, resets in unknown",
-        )
-        self.assertEqual(
-            wait_for_reset.format_window(make_window("Weekly (all models)", 80.0, None)),
-            "  Weekly (all models): 80% LEFT, resets in unknown",
-        )
-        self.assertEqual(
-            wait_for_reset.format_window(make_window("5-hour session", None, "1h 5m")),
-            "  5-hour session: unknown, resets in 1h 5m",
-        )
 
     def test_none_window_is_neither_spent_nor_reset_and_reset_beside_none_exits_zero(self):
         readings = [
@@ -256,24 +276,6 @@ class WaitForUsageResetTests(unittest.TestCase):
 
 class UsageWatchUnscopedTests(unittest.TestCase):
     """usage-watch-unscoped.py skips None windows while waiting and prints them as 'unknown' on alert."""
-
-    def test_format_window_prints_unknown_for_missing_percentage_and_reset_time(self):
-        self.assertEqual(
-            usage_watch.format_window(make_window("5-hour session", 20.0, "1h 15m")),
-            "  5-hour session: 20% LEFT, resets in 1h 15m",
-        )
-        self.assertEqual(
-            usage_watch.format_window(make_window("5-hour session", 0.0, "10m")),
-            "  5-hour session: 0% LEFT, resets in 10m",
-        )
-        self.assertEqual(
-            usage_watch.format_window(make_window("5-hour session", None, None)),
-            "  5-hour session: unknown, resets in unknown",
-        )
-        self.assertEqual(
-            usage_watch.format_window(make_window("Weekly (all models)", 10.0, None)),
-            "  Weekly (all models): 10% LEFT, resets in unknown",
-        )
 
     def test_none_window_does_not_alert_and_alert_beside_none_prints_unknown(self):
         readings = [
