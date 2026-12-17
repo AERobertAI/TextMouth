@@ -3,9 +3,9 @@ import XCTest
 
 /// `Book` holds its fields in one shared box, copied when a shared one is
 /// written (audit C13). These tests pin what a plain struct promises and the
-/// box must keep: copies behave as values, equality and hashing read the
-/// fields, the stored JSON is exactly the fields', and a write to a book
-/// nobody shares never copies its box.
+/// box must keep: copies behave as values, equality reads the fields and
+/// hashing the id alone (R07), the stored JSON is exactly the fields', and a
+/// write to a book nobody shares never copies its box.
 final class BookBoxTests: XCTestCase {
     // MARK: - Fixtures
 

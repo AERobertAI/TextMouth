@@ -80,10 +80,10 @@ extension EditedText {
 /// field by its own written-out code; one reference makes each of those a
 /// retain and a release, which is a megabyte less in the app (audit C13).
 ///
-/// The API is the struct's own: every field is a property, and `Codable`,
-/// `Equatable`, and `Hashable` read the fields, so the stored JSON is
-/// exactly what a plain struct of the same fields wrote
-/// (`OnDiskContractTests`).
+/// The API is the struct's own: every field is a property, and `Codable`
+/// and `Equatable` read the fields, so the stored JSON is exactly what a
+/// plain struct of the same fields wrote (`OnDiskContractTests`).
+/// `Hashable` reads the id alone (R07, `hash(into:)`).
 struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
     /// Every stored field of a book, held once and shared by every copy of
     /// the struct until one is written.
