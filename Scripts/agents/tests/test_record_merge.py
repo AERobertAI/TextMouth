@@ -174,26 +174,29 @@ class RecordTests(RecordMergeCase):
         # Each was on main's counts line once: a note in another form (December 12), a record's second
         # sentence left behind a later record (December 9), a counts sentence without its period that
         # ran into the next note (December 8).
+        one = "must be one sentence on one line that ends in a period"
         cases = {
             "a note that does not start with its merge": (["--note", "Markdown only, so no suite ran."],
-                                                          "a note must start 'After the ... merge ...:'"),
+                                                          ["a note must start 'After the ... merge ...:'"]),
             "a note of two sentences": (["--note", "After the docs merge (a1b2c3d): Markdown only. The lint passed."],
-                                        "--note must be one sentence on one line that ends in a period"),
+                                        ["--note " + one, "it reads as 2 sentences, the first ending "
+                                                          "'...erge (a1b2c3d): Markdown only.'"]),
             "a counts sentence and another": (["--counts", COUNTS + " One retry passed."],
-                                              "--counts must be one sentence on one line that ends in a period"),
+                                              ["--counts " + one, "it reads as 2 sentences"]),
             "a counts sentence without its period": (["--counts", COUNTS.rstrip(".")],
-                                                     "--counts must be one sentence on one line that ends in a period"),
+                                                     ["--counts " + one, "it does not end in a period"]),
             "a note on two lines": (["--note", "After the docs merge (a1b2c3d): Markdown\nonly."],
-                                    "--note must be one sentence on one line that ends in a period"),
+                                    ["--note " + one, "it holds a line break"]),
             "a counts sentence without its counts": (["--counts", "After the B16 merge: 12 tests, no failures."],
-                                                     "the counts sentence must read"),
+                                                     ["the counts sentence must read"]),
         }
-        for name, (extra, message) in cases.items():
+        for name, (extra, messages) in cases.items():
             with self.subTest(name):
                 self.todo.write_text(TODO, encoding="utf-8")  # each case from the same TODO
                 result = self.run_script("--entry", str(self.entry), *extra)
                 self.assert_nothing_written(result)
-                self.assertIn(message, result.stderr)
+                for message in messages:
+                    self.assertIn(message, result.stderr)
 
     def test_a_note_with_periods_inside_it_is_one_record(self):
         note = "After the docs merge (a1b2c3d): README.md only (lint 0.6.8 clean. No suite), as planned."

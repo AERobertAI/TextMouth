@@ -338,9 +338,19 @@ def check_record(sentence, option):
     after it), and a counts sentence or a note that starts 'After the ... merge ...:'.
     """
     text = sentence.strip()
-    if "\n" in text or line_sentence_spans(text, ignore_unterminated=True) != [(0, len(text))]:
+    spans = line_sentence_spans(text, ignore_unterminated=True)
+    if "\n" in text:
+        problem = "it holds a line break"
+    elif not spans or spans[-1][1] != len(text):
+        problem = "it does not end in a period outside parentheses"
+    elif len(spans) > 1:
+        # A period then a space ends a sentence, as after "e.g." too; name where the first one ends.
+        problem = f"it reads as {len(spans)} sentences, the first ending '...{text[max(0, spans[0][1] - 30):spans[0][1]]}'"
+    else:
+        problem = None
+    if problem:
         fail(f"{option} must be one sentence on one line that ends in a period (join more with a semicolon), "
-             "or the next record would split it or run into it")
+             f"or the next record would split it or run into it: {problem}")
     if option == "--counts" and not COUNTS_PATTERN.search(text):
         fail("the counts sentence must read 'After the ... merge: **N tests, S skipped, F failures**'")
     if option == "--note" and not NOTE_PATTERN.match(text):
