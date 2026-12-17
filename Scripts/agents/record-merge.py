@@ -199,8 +199,9 @@ def carry_dates(old, old_dates, new, date):
 
     A sentence the commit kept, or moved elsewhere on the line, keeps its date (`old_dates` holds the
     dates of `old`). A sentence written in the place of sentences the commit removed is one of them
-    reworded when it is at least REWORD_RATIO alike, the most alike pairs first, and keeps that one's
-    date. Every other sentence is new and gets `date`.
+    reworded when it is at least REWORD_RATIO alike, the most alike pairs first, or split off one of
+    them when its words stood in it, and keeps that one's date. Every other sentence is new and
+    gets `date`.
     """
     matcher = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
     dates = [None] * len(new)
@@ -232,6 +233,15 @@ def carry_dates(old, old_dates, new, date):
             if i not in taken and dates[j] is None:
                 taken.add(i)
                 dates[j] = old_dates[i]
+    # A sentence split off one removed from the same place, as when a missing period is put back
+    # between two sentences that ran together: its words, up to its period, stood in that one.
+    for olds, news in places:
+        for j in news:
+            if dates[j] is None:
+                words = new[j][:-1] if new[j].endswith(".") else new[j]
+                source = next((i for i in olds if words in old[i]), None)
+                if source is not None:
+                    dates[j] = old_dates[source]
     return [date if found is None else found for found in dates]
 
 

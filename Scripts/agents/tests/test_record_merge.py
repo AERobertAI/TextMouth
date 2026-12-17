@@ -484,6 +484,23 @@ class ReorderNotesTests(RecordMergeCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, f"{c1} {c2} {same} {c3}\n")
 
+    def test_reorder_keeps_both_halves_of_a_sentence_split_by_a_missing_period(self):
+        # As on main's line since December 8: a counts sentence without its period ran into the note
+        # after it. Putting the period back by hand later must not date either half by that commit.
+        c1 = "- Baseline. After the first merge: **10 tests, 0 skipped, 0 failures**."
+        note = "After the docs merge (a1b2c3d): Markdown only."
+        c2 = "After the second merge: **12 tests, 0 skipped, 0 failures** on the merged tree."
+        c3 = "After the third merge: **14 tests, 0 skipped, 0 failures**."
+        self._init_repo_with_counts_line(c1)
+        self._commit_counts_line(f"{c1} {note}", "Docs note")
+        self._commit_counts_line(f"{c1} {c2[:-1]} {note}", "Second merge, without its period")
+        self._commit_counts_line(f"{c1} {c2[:-1]} {note} {c3}", "Third merge")
+        self._commit_counts_line(f"{c1} {c2} {note} {c3}", "Put the second merge's period back")
+
+        result = self.run_script("--reorder-notes", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{c1} {c2} {note} {c3}\n")
+
     def test_reorder_keeps_a_moved_note_dated_by_its_merge(self):
         # A drifted note moved one place back by hand is still dated by the commit that wrote it.
         c1 = "- Baseline. After the first merge: **10 tests, 0 skipped, 0 failures**."
