@@ -44,6 +44,8 @@ ENTRY_ANCHOR = "**Open follow-ups noted by the September 28 agents**"
 FOLLOWUPS_ANCHOR = "**Open follow-ups noted on October 3 afternoon and evening**"
 # A counts sentence: "After the <something> merge<anything but a bold mark>: **N tests"
 COUNTS_PATTERN = re.compile(r"After the [^*]*?merge[^*]*?: \*\*\d+ tests[^*]*\*\*")
+# A note sentence on the counts line: "After the <something> merge<anything before colon>:"
+NOTE_PATTERN = re.compile(r"^After the [^:]*?merge[^:]*?:")
 
 
 def fail(message):
@@ -52,8 +54,8 @@ def fail(message):
     sys.exit(1)
 
 
-def sentence_end(text, start):
-    """Index just past the period that ends the sentence running from `start`.
+def find_sentence_end(text, start):
+    """Index just past the period that ends the sentence running from `start`, or None.
 
     A period inside parentheses (a note on the run) does not end it; the
     sentence ends at the first period outside them that is followed by a
@@ -70,7 +72,56 @@ def sentence_end(text, start):
             following = text[index + 1:index + 2]
             if following in ("", " ", "\n"):
                 return index + 1
-    fail("the last counts sentence has no end")
+    return None
+
+
+def sentence_end(text, start):
+    """Index just past the period that ends the sentence running from `start`, failing if none."""
+    end = find_sentence_end(text, start)
+    if end is None:
+        fail("the last counts sentence has no end")
+    return end
+
+
+def counts_line_span(text):
+    """Return (start, end) of the single line holding the last counts sentence in `text`."""
+    matches = list(COUNTS_PATTERN.finditer(text))
+    if not matches:
+        fail("no 'After the ... merge: **N tests' sentence was found")
+    last = matches[-1]
+    line_start = text.rfind("\n", 0, last.start()) + 1
+    line_end = text.find("\n", last.end())
+    if line_end < 0:
+        line_end = len(text)
+    return line_start, line_end
+
+
+def is_record_sentence(sentence):
+    """True when `sentence` is a merge record: either a counts sentence or an 'After the ... merge ...:' note."""
+    return bool(COUNTS_PATTERN.search(sentence) or NOTE_PATTERN.match(sentence))
+
+
+def line_sentence_spans(line, strict=False):
+    """Return (start, end) spans for the sentences on `line`.
+
+    When `strict` is True, any trailing text without a closing period fails.
+    Otherwise, only an unterminated record sentence fails.
+    """
+    spans = []
+    pos = 0
+    while pos < len(line):
+        while pos < len(line) and line[pos] == " ":
+            pos += 1
+        if pos >= len(line):
+            break
+        end = find_sentence_end(line, pos)
+        if end is None:
+            if strict or is_record_sentence(line[pos:]):
+                fail("the last counts sentence has no end")
+            break
+        spans.append((pos, end))
+        pos = end
+    return spans
 
 
 def insert_entry(text, entry):
@@ -87,11 +138,13 @@ def insert_entry(text, entry):
 
 
 def insert_counts(text, sentence):
-    """Put the counts sentence after the last counts sentence."""
-    matches = list(COUNTS_PATTERN.finditer(text))
-    if not matches:
+    """Put the sentence after the last record sentence (counts or note) on the counts line."""
+    line_start, line_end = counts_line_span(text)
+    line = text[line_start:line_end]
+    record_ends = [end for start, end in line_sentence_spans(line) if is_record_sentence(line[start:end])]
+    if not record_ends:
         fail("no 'After the ... merge: **N tests' sentence was found")
-    end = sentence_end(text, matches[-1].start())
+    end = line_start + record_ends[-1]
     return text[:end] + " " + sentence.strip() + text[end:]
 
 

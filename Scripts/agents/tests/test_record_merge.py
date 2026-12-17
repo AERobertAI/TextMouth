@@ -88,9 +88,12 @@ class RecordMergeCase(unittest.TestCase):
 
     def record(self, *extra, today="2026-11-17"):
         """Run record-merge.py on the folder's TODO with the entry and counts, plus ``extra``."""
+        return self.run_script("--entry", str(self.entry), "--counts", COUNTS, *extra, today=today)
+
+    def run_script(self, *args, today="2026-11-17"):
+        """Run record-merge.py on the folder's TODO with explicit ``args``."""
         env = dict(os.environ, ISSUELIB_TODAY=today)
-        return subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), "--todo", str(self.todo),
-                               "--entry", str(self.entry), "--counts", COUNTS, *extra],
+        return subprocess.run([sys.executable, "-I", "-B", str(SCRIPT), "--todo", str(self.todo), *args],
                               capture_output=True, text=True, env=env, cwd=self.root, timeout=60)
 
     def assert_nothing_written(self, result):
@@ -126,6 +129,54 @@ class RecordTests(RecordMergeCase):
         result = self.record("--tick", "B16", "--hash", "6b09b2ee2")
         self.assertEqual(result.returncode, 1)
         self.assertIn("expected one open entry for B16, found 0", result.stderr)
+
+    def test_counts_after_a_note_stays_in_merge_order(self):
+        note = "After the 0.6.6 docs merge (a1b2c3d): Markdown only, no suite."
+        first = self.run_script("--entry", str(self.entry), "--note", note)
+        self.assertEqual(first.returncode, 0, first.stderr)
+        second = self.record()
+        self.assertEqual(second.returncode, 0, second.stderr)
+        text = self.todo.read_text(encoding="utf-8")
+        expected = ("- Baseline. After the first merge: **10 tests, 0 skipped, 0 failures**. "
+                    + note + " " + COUNTS + "\n")
+        self.assertIn(expected, text)
+
+    def test_consecutive_notes_and_counts_stay_before_closing_sentences(self):
+        closing = "Non-squash merges preserve every branch commit."
+        self.todo.write_text(
+            TODO.replace("**10 tests, 0 skipped, 0 failures**.\n",
+                         "**10 tests, 0 skipped, 0 failures**. " + closing + "\n"),
+            encoding="utf-8",
+        )
+        note1 = "After the docs merge (a1b2c3d): Markdown only."
+        note2 = "After the tools merge (b2c3d4e): tools only (10 tests. No app suite)."
+        for note in (note1, note2):
+            result = self.run_script("--entry", str(self.entry), "--note", note)
+            self.assertEqual(result.returncode, 0, result.stderr)
+        result = self.record()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = self.todo.read_text(encoding="utf-8")
+        expected = ("- Baseline. After the first merge: **10 tests, 0 skipped, 0 failures**. "
+                    + note1 + " " + note2 + " " + COUNTS + " " + closing + "\n")
+        self.assertIn(expected, text)
+
+    def test_note_text_on_another_line_is_ignored(self):
+        stray = "\n- After the stray merge (deadbeef): text on another line.\n"
+        self.todo.write_text(TODO + stray, encoding="utf-8")
+        result = self.record()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        text = self.todo.read_text(encoding="utf-8")
+        self.assertIn("**10 tests, 0 skipped, 0 failures**. " + COUNTS + "\n", text)
+        self.assertTrue(text.endswith(stray))
+
+    def test_unterminated_note_on_counts_line_fails_without_writing(self):
+        broken = TODO.replace("**10 tests, 0 skipped, 0 failures**.\n",
+                              "**10 tests, 0 skipped, 0 failures**. After the docs merge (a1b2c3d): no period\n")
+        self.todo.write_text(broken, encoding="utf-8")
+        result = self.record()
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("nothing written", result.stderr)
+        self.assertEqual(self.todo.read_text(encoding="utf-8"), broken)
 
 
 class CloseTests(RecordMergeCase):
