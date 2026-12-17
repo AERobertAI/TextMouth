@@ -347,14 +347,13 @@ For a wave of small tasks, the orchestrator can launch team leads in place of ta
 - Under 10 GB free, run one heavy job at a time and delete `build/DerivedData-main` right after each merge suite: an idle one blocked a team for 45 minutes.
 - Keep your scripts and working files in `build/orchestrator/`, never in the session's scratch folder: a restart of the Mac or of the session empties it, and the old session's agents cannot be resumed ("No transcript found").
   Agents commit small and often, and a fresh agent finishes from the branches.
-- **The usage override before the weekly reset** (Saturdays at 12:00 UTC: 07:00 Eastern in winter, 08:00 in summer).
+- **The usage override before the weekly reset** (Saturdays at 12:00 UTC).
   On a Friday night or Saturday morning, keep a full set of agents going until the limit runs out, and tell every agent so in its launch message.
   An agent that follows the usage rule stops itself at a "critical" reading, so say in the launch message whenever the user has overridden it.
   Keep a background task that exits after the reset, so you are re-invoked to resume agents that were cut off.
 - Agent work may run the weekly window down to about 10% left.
 - **A spent usage window:** nothing re-invokes you when it comes back, and once the limit is reached you cannot start a watcher.
   At the start of any long unattended run, start `Scripts/agents/wait-for-usage-reset.py` as a background task: it exits, re-invoking you, when a window it saw spent has headroom again.
-  A window the usage script gives no figure (the 5-hour session window read none all of December 17) is never counted as spent or back, and both watchers print it as "unknown" (TL64, TL46).
 - A login expiry or an API 403 ("Please run /login") stops every agent and watcher silently, and the usage monitor exits with "AUTH PROBLEM".
   After the user logs in, a SendMessage to each agent's id resumes it with its uncommitted work; a 403 that passes by itself needs only that resume.
   Take over the last steps of a lead near a million tokens instead of resuming it: it met the 403 again on resume.
