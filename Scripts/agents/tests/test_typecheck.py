@@ -594,6 +594,44 @@ error: link command failed with exit code 1 (use -v to see invocation)
 HOSTED_CLEAN = "Build of target: 'TextMouthProductionTests' complete! (1s)\n"
 MODULE_CLEAN = "Build of target: 'TextMouthModuleTests' complete! (1s)\n"
 
+# What Xcode 27.2's SwiftPM prints for `swift build --target X`: its Swift Build system builds the target with its product,
+# so a test bundle is linked (its "-product" step). The shapes are those of a small probe package built on December 17,
+# 2026 (TL52 check), with the names and paths made up; the progress lines hold thin spaces, as SwiftPM writes them.
+# A build that finished ends "Build complete!", whichever target it built.
+SWIFT_BUILD_CLEAN = "Building for debugging...\n[1180\u2009/\u20091184] TextMouthModuleTests-product\nBuild complete! (95.12 sec)\n"
+# A bundle that does not link: the linker's lines (the first of its output, and clang's, under the package and the
+# step), Swift Build's line about the step with the whole link command, then "error: Build failed", and no "Build complete!".
+SWIFT_BUILD_LINK_FAILURE = """\
+Building for debugging...
+[1180\u2009/\u20091184] TextMouthModuleTests-product
+/work/src/Package.swift: TextMouthModuleTests-product: ld: warning: Could not parse or use implicit file \
+'/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk/System/Library/Frameworks/\
+SwiftUICore.framework/Versions/A/SwiftUICore.tbd': cannot link directly with 'SwiftUICore' because product being built \
+is not an allowed client of it
+Undefined symbols for architecture arm64:
+  "TextMouth.AudioEngineService.setVolume(Swift.Float) -> ()", referenced from:
+      TextMouthModuleTests.settleFixture() -> () in AudioTestFixtures.o
+ld: symbol(s) not found for architecture arm64
+/work/src/Package.swift: TextMouthModuleTests-product: clang: error: linker command failed with exit code 1 (use -v to \
+see invocation)
+error: Ld /work/spm/out/Products/Debug/TextMouthModuleTests.xctest/Contents/MacOS/TextMouthModuleTests normal failed with \
+a nonzero exit code. Command line:     cd /work/src
+    /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc -Xlinker -reproducible \
+-Xlinker -bundle -o /work/spm/out/Products/Debug/TextMouthModuleTests.xctest/Contents/MacOS/TextMouthModuleTests
+error: Build failed
+"""
+# A build stopped before any compile by an import no target provides: the line has a form of its own ("error: <file>:L:C
+# ..."), which names no compile error here, then "error: Build failed".
+SWIFT_BUILD_UNRESOLVED_IMPORT = """\
+Building for debugging...
+error: /work/src/TextMouthModuleTests/ProbeTests.swift:3:8 unable to resolve module dependency: 'NoSuchModule'
+error: SwiftDriver TextMouthModuleTests normal arm64 com.apple.xcode.tools.swift.compiler failed with a nonzero exit \
+code. Command line:     cd /work/src
+    builtin-SwiftDriver -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc \
+-parse-as-library -module-name TextMouthModuleTests -Onone
+error: Build failed
+"""
+
 
 class SummaryTests(TypecheckTestsCase):
     """Errors and warnings in the tests' files, as the summary reports them."""
@@ -763,10 +801,54 @@ class SummaryTests(TypecheckTestsCase):
         self.assertNotIn("_sym5", summary)
 
     def test_a_build_that_never_finished_is_unknown_not_ok(self):
-        log = self.marked(("TextMouthProductionTests", HOSTED_CLEAN), ("TextMouthModuleTests", "[3/9] Compiling A.swift\n"))
-        summary, _, link_failed, succeeded = self.summary_of(log)
-        self.assertEqual((link_failed, succeeded), (False, False))
-        self.assertIn("- Link: unknown in TextMouthModuleTests\n", summary)
+        # Whichever line of success the other build printed: Xcode 27.2's SwiftPM ends every build "Build complete!".
+        for clean in (HOSTED_CLEAN, SWIFT_BUILD_CLEAN):
+            with self.subTest(clean=clean):
+                log = self.marked(("TextMouthProductionTests", clean), ("TextMouthModuleTests", "[3/9] Compiling A.swift\n"))
+                summary, _, link_failed, succeeded = self.summary_of(log)
+                self.assertEqual((link_failed, succeeded), (False, False))
+                self.assertIn("- Result: FAILED", summary)
+                self.assertIn("- Link: unknown in TextMouthModuleTests\n", summary)
+
+    def test_on_xcode_27_a_bundle_that_fails_to_link_beside_one_that_finished_fails_the_run(self):
+        # TL52 as Xcode 27.2's SwiftPM prints it: the hosted bundle's build ends "Build complete!", which once passed the
+        # whole run, and the host-free bundle's link fails with no compile error.
+        log = self.marked(("TextMouthProductionTests", SWIFT_BUILD_CLEAN), ("TextMouthModuleTests", SWIFT_BUILD_LINK_FAILURE))
+        summary, count, link_failed, succeeded = self.summary_of(log)
+        self.assertEqual((count, link_failed, succeeded), (0, True, False))
+        self.assertIn("- Link: FAILED in TextMouthModuleTests\n", summary)
+        self.assertIn("- TextMouthModuleTests: link FAILED (1 undefined symbol)\n", summary)
+        self.assertIn("- `TextMouth.AudioEngineService.setVolume(Swift.Float) -> ()`\n", summary)
+        self.assertIn("    ld: symbol(s) not found for architecture arm64\n", summary)
+        # A warning of the linker is no failure, and Swift Build's line about the step, with the whole link command, is left out.
+        self.assertNotIn("SwiftUICore", summary)
+        self.assertNotIn("error: Ld ", summary)
+
+    def test_on_xcode_27_a_build_stopped_by_an_error_not_recognized_fails_the_run_beside_one_that_finished(self):
+        # An import no target provides stops a build in a form that names no compile error here, while the other build's
+        # "Build complete!" once passed the whole run. The stopped build's own last lines say why, wherever it came.
+        for first, second, stopped in ((SWIFT_BUILD_CLEAN, SWIFT_BUILD_UNRESOLVED_IMPORT, "TextMouthModuleTests"),
+                                       (SWIFT_BUILD_UNRESOLVED_IMPORT, SWIFT_BUILD_CLEAN, "TextMouthProductionTests")):
+            with self.subTest(stopped=stopped):
+                log = self.marked(("TextMouthProductionTests", first), ("TextMouthModuleTests", second))
+                summary, count, link_failed, succeeded = self.summary_of(log)
+                self.assertEqual((count, link_failed, succeeded), (0, False, False))
+                self.assertIn("- Result: FAILED", summary)
+                self.assertIn(f"- Link: unknown in {stopped}\n", summary)
+                self.assertIn(f"- {stopped}: did not finish, and no error in its log was recognized", summary)
+                section = summary.split("## The last lines of each build that did not finish", 1)[1]
+                self.assertIn(f"### {stopped}\n", section)
+                self.assertIn("unable to resolve module dependency: 'NoSuchModule'", section)
+                self.assertNotIn("Build complete!", section, "another build's last lines were shown")
+
+    def test_a_log_without_marks_needs_a_line_of_success_for_each_of_its_builds(self):
+        # A caller that writes no marks hands over one text for all of its builds.
+        for log, builds, wanted in ((SWIFT_BUILD_CLEAN * 2, 2, True), (SWIFT_BUILD_CLEAN + SWIFT_BUILD_UNRESOLVED_IMPORT, 2, False),
+                                    (SWIFT_BUILD_CLEAN, 1, True)):
+            with self.subTest(builds=builds, wanted=wanted):
+                summary, _, _, succeeded = self.summary_of(log, builds=builds)
+                self.assertEqual(succeeded, wanted)
+                self.assertEqual("## The last lines of each build that did not finish" in summary, not wanted)
 
     def test_marked_log_names_the_target_or_the_whole_package(self):
         self.assertEqual(typecheck.marked_log(["swift", "build", "--target", "X", "--disable-index-store"], "log"),
@@ -954,6 +1036,20 @@ class MainTests(TypecheckTestsCase):
         """A second build that stops with no recognizable error (a package problem) is not a pass."""
         with self.canned_builds("Build of target: 'TextMouthiOSTests' complete! (1s)\n", "error: something odd\n"):
             self.assertEqual(self.main("--platform", "ios", "--tests"), 1)
+
+    def test_on_xcode_27_each_build_of_a_run_must_finish_on_its_own(self):
+        """Xcode 27.2's SwiftPM ends every build that finished "Build complete!": one build's line passes no other build,
+        on the Mac (the hosted bundle, then the host-free one) or the iPhone (the unit tests, then the interface tests)."""
+        self.commit_host_free_bundle()
+        for platform in ("macos", "ios"):
+            for logs, wanted in (((SWIFT_BUILD_CLEAN, SWIFT_BUILD_CLEAN), 0),
+                                 ((SWIFT_BUILD_CLEAN, SWIFT_BUILD_UNRESOLVED_IMPORT), 1),
+                                 ((SWIFT_BUILD_UNRESOLVED_IMPORT, SWIFT_BUILD_CLEAN), 1),
+                                 ((SWIFT_BUILD_CLEAN, SWIFT_BUILD_LINK_FAILURE), 1)):
+                with self.subTest(platform=platform, logs=logs), self.canned_builds(*logs):
+                    self.assertEqual(self.main("--platform", platform, "--tests"), wanted)
+                    self.assertEqual(len(self.commands), 2)
+                self.commands.clear()
 
     def test_a_census_that_finds_no_error_is_one_build(self):
         with mock.patch.object(typecheck, "census_report", lambda result, src: "report\n"):
