@@ -1246,7 +1246,8 @@ def requeue(train_dir, excluded):
 def give_up_remote(train_id, train_dir, requests, reason, broken=()):
     """Ends a remote train whose push or run failed, leaving nothing half done:
     requests without known compile errors go back in the queue, each agent is told, and
-    the orchestrator gets a notice. A branch pushed to TestBuild stays there, which
+    the orchestrator gets a notice, and a second one naming the branches left out for
+    compile errors when there are any. A branch pushed to TestBuild stays there, which
     is harmless; the next push replaces it."""
     excluded = {request_key(request) for request, _ in broken}
     waiting = [request for request in requests if request_key(request) not in excluded]
@@ -1267,6 +1268,13 @@ def give_up_remote(train_id, train_dir, requests, reason, broken=()):
                f"{counted(len(waiting), 'request')} queued for the next train")
     print(message)
     post("orchestrator", message, tag="notice")
+    if broken:
+        # A failed train writes no summary.md, so this is where the orchestrator learns which branches it left out
+        # for their compile errors. A notice of its own, since the first one's reason can fill the board's limit.
+        left_out = (f"build-train: remote train {train_id} left out for compile errors, not queued again: "
+                    + ", ".join(f"{request['branch']} ({request['agent']})" for request, _ in broken))
+        print(left_out)
+        post("orchestrator", left_out, tag="notice")
 
 
 def run_one_train(args):

@@ -1057,6 +1057,27 @@ class RemoteTrainRetryTests(RemoteTrainCase):
                 self.assertIn(log, result)
                 self.assertNotIn("back in the queue", result)
 
+    def test_a_failed_remote_retry_tells_the_orchestrator_which_branches_it_left_out(self):
+        """A failed train writes no summary.md, so a notice of its own names each branch left out for compile errors, in
+        the order they were found, and none that waits; a run that fails before any build failed sends no such notice."""
+        self.branch("broken", {"Broken.swift": "first"})
+        self.branch("second", {"Second.swift": "second"})
+        self.branch("fine", {"fine.txt": "fine"})
+        self.gh_runs(results(BROKEN_SUMMARY, "first\n"),
+                     results(BROKEN_SUMMARY.replace("Broken.swift", "Second.swift"), "second\n"),
+                     {"fail": True}, view=DONE_FAILED)
+        self.assertEqual(self.run_train(), "failed")
+        left_out = [topic for topic in self.posts_to("orchestrator") if "left out for compile errors" in topic]
+        self.assertEqual(len(left_out), 1, self.posts)
+        self.assertTrue(left_out[0].endswith("not queued again: broken (broken), second (second)"), left_out)
+        self.assertNotIn("fine", left_out[0])
+        # The next train's first run fails on GitHub with nothing left out: only the plain notice.
+        self.posts.clear()
+        self.gh_runs({"fail": True}, view=DONE_FAILED)
+        self.assertEqual(self.run_train(), "failed")
+        self.assertEqual([topic for topic in self.posts_to("orchestrator") if "left out" in topic], [], self.posts)
+        self.assertTrue(any("1 request queued" in topic for topic in self.posts_to("orchestrator")), self.posts)
+
     def test_the_branch_that_broke_the_build_is_left_out_and_the_rest_run_in_a_second_run(self):
         self.branch("broken", {"Broken.swift": "does not compile"})
         self.branch("fine", {"fine.txt": "fine"})
