@@ -151,9 +151,9 @@ def run_git(folder, *args):
     return result.stdout
 
 
-def split_sentences(line):
-    """The sentences of one version of the counts line; text after its last period is left out."""
-    return [line[start:end] for start, end in line_sentence_spans(line, ignore_unterminated=True)]
+def split_sentences(line, strict=False, ignore_unterminated=False):
+    """The sentences of `line`, as line_sentence_spans finds them with the same options."""
+    return [line[start:end] for start, end in line_sentence_spans(line, strict, ignore_unterminated)]
 
 
 def counts_line_history(todo_path):
@@ -260,7 +260,8 @@ def sentence_dates(todo_path, sentences):
             # Most `before` lines repeat the last `after`; comparing the raw lines skips their split.
             if not lines or lines == previous_lines:
                 continue
-            version = [sentence for line in lines for sentence in split_sentences(line)]
+            # Text after a version's last period is left out: it is the start of a sentence cut off.
+            version = [sentence for line in lines for sentence in split_sentences(line, ignore_unterminated=True)]
             dates = carry_dates(previous, dates, version, (index, step))
             previous_lines, previous = lines, version
     return carry_dates(previous, dates, sentences, (len(history), 0))
@@ -271,9 +272,8 @@ def reorder_counts_line(line, dates):
 
     Sentences with the same date keep their order on the line.
     """
-    spans = line_sentence_spans(line, strict=True)
-    sentences = [line[start:end] for start, end in spans]
-    indent = line[:spans[0][0]]
+    sentences = split_sentences(line, strict=True)
+    indent = line[:len(line) - len(line.lstrip(" "))]  # the spaces line_sentence_spans skips before the first
     first_counts_idx = next((i for i, s in enumerate(sentences) if COUNTS_PATTERN.search(s)), None)
     if first_counts_idx is None:
         fail("no 'After the ... merge: **N tests' sentence was found")
@@ -301,8 +301,7 @@ def reorder_notes(todo_path, dry_run=False):
     text = todo_path.read_text(encoding="utf-8")
     line_start, line_end = counts_line_span(text)
     line = text[line_start:line_end]
-    spans = line_sentence_spans(line, strict=True)
-    sentences = [line[start:end] for start, end in spans]
+    sentences = split_sentences(line, strict=True)
     new_line = reorder_counts_line(line, sentence_dates(todo_path, sentences))
     if dry_run:
         print(new_line)
@@ -311,7 +310,7 @@ def reorder_notes(todo_path, dry_run=False):
         print(f"record-merge: {todo_path.name} counts line is already in order")
         return
     todo_path.write_text(text[:line_start] + new_line + text[line_end:], encoding="utf-8")
-    new_sentences = [new_line[start:end] for start, end in line_sentence_spans(new_line, strict=True)]
+    new_sentences = split_sentences(new_line, strict=True)
     moved = sum(1 for old, new in zip(sentences, new_sentences) if old != new)
     print(f"record-merge: reordered {moved} sentences in {todo_path.name}")
 
