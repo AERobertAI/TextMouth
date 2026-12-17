@@ -17,6 +17,9 @@ from unittest import mock
 from heavy_lock_case import HeavyLockTestCase
 import run_suite  # noqa: E402  (imported by path, after sys.path is set by heavy_lock_case)
 
+# A silence threshold no test's run lasts to (10 minutes; a test takes seconds), so the watchdog stays quiet.
+UNREACHABLE_SILENCE_MINUTES = 10
+
 # The last lines of a passing run, as xcodebuild prints them.
 PASSED = ("Test Suite 'All tests' passed at 2026-11-09 10:00:00.000.\n"
           "\t Executed 8230 tests, with 0 failures (0 unexpected) in 250.0 (250.5) seconds\n")
@@ -33,14 +36,21 @@ class RunSuiteTests(HeavyLockTestCase):
         super().setUp()
         self.log = self.folder / "suite.log"
         self.assertTrue(str(self.log).startswith(str(self.folder)))
-        # Short waits, so nothing can hang: the watchdog looks every 50 ms and
-        # counts a run as silent at once; the lock is waited for half a second.
+        # Short waits, so nothing can hang: the watchdog looks every 50 ms and the lock is waited for half a second.
         for target, name, value in ((run_suite, "WATCH_SECONDS", 0.05),
-                                    (run_suite, "WAIT_SECONDS", 0.5),
-                                    (run_suite._train, "HUNG_AFTER_TESTS_MINUTES", 0)):
+                                    (run_suite, "WAIT_SECONDS", 0.5)):
             patcher = mock.patch.object(target, name, value)
             patcher.start()
             self.addCleanup(patcher.stop)
+        # A run counts as silent only after a threshold no test reaches, so the watchdog never speaks in a test that
+        # did not ask for it: a zero threshold let it warn just before a passing child's last line (Q66).
+        self.set_silence_threshold(UNREACHABLE_SILENCE_MINUTES)
+
+    def set_silence_threshold(self, minutes):
+        """Makes the watchdog count a run whose tests ended as silent after `minutes` without output."""
+        patcher = mock.patch.object(run_suite._train, "HUNG_AFTER_TESTS_MINUTES", minutes)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def fake_command(self, printed, then_sleep=0, status=0):
         """Makes the suite's command a Python child that prints `printed`, sleeps
@@ -89,6 +99,8 @@ class RunSuiteTests(HeavyLockTestCase):
         # The child prints a finished run, then sits silent for 20 s. The watchdog
         # must end it long before; the run is judged by its log, which passed.
         self.fake_command(PASSED, then_sleep=20)
+        # Only this test wants the watchdog to speak: silence counts at once.
+        self.set_silence_threshold(0)
         started = time.monotonic()
         status, out, _ = self.run_runner()
         self.assertLess(time.monotonic() - started, 15, "the runner waited for a command that outlived its tests")
