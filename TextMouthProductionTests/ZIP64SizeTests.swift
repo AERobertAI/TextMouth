@@ -42,7 +42,7 @@ final class ZIP64SizeTests: XCTestCase {
             compressionMethod: method
         )
         addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
-        try setRecordedZIP64Sizes(sizes, compressed: compressed, in: zip)
+        try setRecordedZIP64Values(sizes: sizes, compressed: compressed, in: zip)
         return zip
     }
 

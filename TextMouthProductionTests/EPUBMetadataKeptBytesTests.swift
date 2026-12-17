@@ -310,7 +310,7 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
             // so the size recorded is past the file as it will be.
             let bookBytes = try Data(contentsOf: book).count
             let size = recorded(UInt64(bookBytes) + 20)
-            try setRecordedZIP64Sizes([:], compressed: ["OPS/huge.bin": size], in: book)
+            try setRecordedZIP64Values(compressed: ["OPS/huge.bin": size], in: book)
             let bytesBefore = try Data(contentsOf: book)
             let what = "\(writer), \(size)"
 

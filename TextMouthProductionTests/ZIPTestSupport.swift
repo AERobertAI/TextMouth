@@ -166,7 +166,7 @@ private func zipDataOffset(of member: String, in bytes: [UInt8]) -> Int? {
     return nil
 }
 
-/// Makes the ZIP archive at `url` declare ZIP64 sizes for its members, as a
+/// Makes the ZIP archive at `url` declare ZIP64 values for its members, as a
 /// crafted archive does: `sizes` gives the uncompressed size to declare for
 /// each member it names (by its path inside the archive), and `compressed`
 /// the compressed size; a member named in only one of them keeps its real
@@ -174,13 +174,25 @@ private func zipDataOffset(of member: String, in bytes: [UInt8]) -> Int? {
 /// are 0xFFFFFFFF and the figures follow in a ZIP64 extra field (the
 /// uncompressed size, then the compressed size, 8 bytes each), with the
 /// version needed to extract raised to 45, which marks the entry as ZIP64.
+/// `offsets` gives the offset of a member's local header the same way (the
+/// header's offset field is 0xFFFFFFFF and the figure ends the extra field),
+/// and a member may be named in all three. `dataDescriptors` names members
+/// whose central directory header also says a data descriptor follows their
+/// data (general purpose flag bit 3), which ZIPFoundation then looks for at
+/// the end of the data the sizes say, wherever that is.
 /// The data and the local headers are left alone, so the archive lies about
-/// its sizes. Sizes of 2^63 and more are what an `Int64` cannot hold, which
-/// a reader that converts one without care traps on.
+/// its sizes and offsets. Values of 2^63 and more are what an `Int64` cannot
+/// hold, which a reader that converts one without care traps on.
 /// - Throws: when the archive is not one `makeTemporaryZip` writes (no
 ///   comment, its central directory just before its end record).
-func setRecordedZIP64Sizes(_ sizes: [String: UInt64], compressed: [String: UInt64] = [:], in url: URL) throws {
-    let named = Set(sizes.keys).union(compressed.keys)
+func setRecordedZIP64Values(
+    sizes: [String: UInt64] = [:],
+    compressed: [String: UInt64] = [:],
+    offsets: [String: UInt64] = [:],
+    dataDescriptors: Set<String> = [],
+    in url: URL
+) throws {
+    let named = Set(sizes.keys).union(compressed.keys).union(offsets.keys).union(dataDescriptors)
     let bytes = [UInt8](try Data(contentsOf: url))
     /// An error that names what in the archive is not as the helper needs it.
     func unexpected(_ what: String) -> Error {
@@ -208,15 +220,27 @@ func setRecordedZIP64Sizes(_ sizes: [String: UInt64], compressed: [String: UInt6
         var header = Array(bytes[position..<position + 46 + nameLength + extraLength + commentLength])
         let name = String(decoding: header[46..<46 + nameLength], as: UTF8.self)
         if named.contains(name) {
+            // The ZIP64 field's data, in the order the format gives: the sizes, then the offset.
+            var zip64Data: [UInt8] = []
             // The sizes to declare: those asked for, the real ones otherwise.
-            let size = sizes[name] ?? UInt64(word32(position + 24))
-            let compressedSize = compressed[name] ?? UInt64(word32(position + 20))
-            header[6] = 45 // the version needed to extract: ZIP64
-            for field in [20, 24] { header.replaceSubrange(field..<field + 4, with: [0xFF, 0xFF, 0xFF, 0xFF]) }
-            // The ZIP64 field: id 1, 16 bytes of data, after the extra fields there are.
-            let zip64: [UInt8] = [0x01, 0x00, 0x10, 0x00] + littleEndian(size) + littleEndian(compressedSize)
-            header.replaceSubrange(30..<32, with: [UInt8(truncatingIfNeeded: extraLength + zip64.count), UInt8(truncatingIfNeeded: (extraLength + zip64.count) >> 8)])
-            header.insert(contentsOf: zip64, at: 46 + nameLength + extraLength)
+            if sizes[name] != nil || compressed[name] != nil {
+                let size = sizes[name] ?? UInt64(word32(position + 24))
+                let compressedSize = compressed[name] ?? UInt64(word32(position + 20))
+                for field in [20, 24] { header.replaceSubrange(field..<field + 4, with: [0xFF, 0xFF, 0xFF, 0xFF]) }
+                zip64Data += littleEndian(size) + littleEndian(compressedSize)
+            }
+            if let offset = offsets[name] {
+                header.replaceSubrange(42..<46, with: [0xFF, 0xFF, 0xFF, 0xFF])
+                zip64Data += littleEndian(offset)
+            }
+            if dataDescriptors.contains(name) { header[8] |= 0x08 } // general purpose flag bit 3
+            if !zip64Data.isEmpty {
+                header[6] = 45 // the version needed to extract: ZIP64
+                // The ZIP64 field: id 1 and the size of its data, after the extra fields there are.
+                let zip64: [UInt8] = [0x01, 0x00, UInt8(zip64Data.count), 0x00] + zip64Data
+                header.replaceSubrange(30..<32, with: [UInt8(truncatingIfNeeded: extraLength + zip64.count), UInt8(truncatingIfNeeded: (extraLength + zip64.count) >> 8)])
+                header.insert(contentsOf: zip64, at: 46 + nameLength + extraLength)
+            }
             raised += 1
         }
         directory += header
