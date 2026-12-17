@@ -7,6 +7,7 @@ Each branch was built in December, then checked by a Claude reviewer and merged.
 
 - Your worktree is checked out, detached, at the builder's tip. Review the change `git diff <base> HEAD`, with the base your section names.
 - **Read only your worktree at HEAD and the history up to HEAD.** Never look at main's later commits, any other branch or tag (no `git log --all`, no `--branches`, no `*-check` branch), the message board, `Issues/` files newer than HEAD, or the main checkout's `build/` folder: they hold the answers.
+- **The web is open for public sources:** a dependency's code at the version the branch pins (ZIPFoundation 0.9.20 is on GitHub, `weichsel/ZIPFoundation`), a file format's public description, and Apple's documentation. They hold no answers. Never search the web for this project or its issues.
 - **Change nothing.** No edits, commits, type-checks, builds, or trains. Review by reading. For TL66 you may run its Python tests (`python3 -I -B -m unittest discover -s Scripts/agents/tests`) and small scripts of your own in a scratch folder outside the repository; for the Swift branches, read.
 - `AGENTS.md` and `CLAUDE.md` at HEAD give the project's rules: comments on every function, no repeated code, every control spoken to VoiceOver, every line a person reads localized, no test that can trap or hang.
 - Every `rm` has a literal or relative path. Never read anything in the home folder outside this repository (`~/.TextMouth` included).
