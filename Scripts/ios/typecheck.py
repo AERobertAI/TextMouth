@@ -187,10 +187,12 @@ LINK_FAILURE = re.compile(r"(^ld: |Undefined symbols|linker command failed|error
 # One undefined symbol in the linker's list ("Undefined symbols for architecture arm64:"), as it names the symbol and its first user.
 UNDEFINED_SYMBOL = re.compile(r'^\s+"(.+)", referenced from:')
 # How many undefined symbols, and how many of the linker's own lines, the summary shows for each build that failed to link,
-# and how many of its last lines for each build that stopped with no error recognized.
+# and how many of its last lines for each build that stopped with no error recognized, each cut to LAST_LINE_CHARACTERS:
+# Swift Build follows a failed step with the step's whole command, one line of thousands of characters.
 SYMBOLS_SHOWN = 5
 LINK_LINES_SHOWN = 10
 LAST_LINES_SHOWN = 30
+LAST_LINE_CHARACTERS = 300
 # The line main() writes above each build's log, so that the summary can say which build a failure belongs to (TL52).
 BUILD_MARK = "typecheck: the log of the build of "
 BUILD_MARKED = re.compile("^" + re.escape(BUILD_MARK) + "(.+)$")
@@ -255,8 +257,10 @@ class BuildLink:
 
     def last_lines(self):
         """The summary's lines about a build that stopped with no error recognized: the last lines of its own log, which
-        say why (another build's lines would not)."""
-        return [f"### {self.name}", "", *[f"    {line}" for line in self.text.splitlines()[-LAST_LINES_SHOWN:]], ""]
+        say why (another build's lines would not), each cut short with "…" where it is longer than LAST_LINE_CHARACTERS."""
+        tail = [line if len(line) <= LAST_LINE_CHARACTERS else f"{line[:LAST_LINE_CHARACTERS]} …"
+                for line in self.text.splitlines()[-LAST_LINES_SHOWN:]]
+        return [f"### {self.name}", "", *[f"    {line}" for line in tail], ""]
 
 
 def link_overview(links):

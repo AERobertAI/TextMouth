@@ -862,6 +862,15 @@ class SummaryTests(TypecheckTestsCase):
                 self.assertIn('error: filename "AudioTestFixtures.swift" used twice', section)
                 self.assertNotIn("Build complete!", section, "another build's last lines were shown")
 
+    def test_a_stopped_builds_last_lines_are_each_cut_to_a_readable_length(self):
+        # Swift Build follows a failed step with the step's whole command, one line of thousands of characters.
+        command = "    builtin-SwiftDriver -- swiftc" + " -Xcc -I/work/include" * 200
+        log = self.marked(("TextMouthModuleTests", f"Building for debugging...\n{command}\nerror: Build failed\n"))
+        summary, *_ = self.summary_of(log, builds=1)
+        shown = next(line for line in summary.splitlines() if "builtin-SwiftDriver" in line)
+        self.assertEqual(shown, f"    {command[:typecheck.LAST_LINE_CHARACTERS]} …")
+        self.assertIn("\n    error: Build failed\n", summary)
+
     def test_on_xcode_27_an_import_no_target_provides_is_an_error_in_its_file(self):
         # Swift Build finds it before any compile and writes it in a form of its own ("error: <file>:L:C message").
         unresolved = SWIFT_BUILD_UNRESOLVED_IMPORT.replace("/work/src", str(self.src))
