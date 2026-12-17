@@ -4,7 +4,8 @@ Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests -p test_usa
 
 Nothing here touches the network, the real claude-usage-left script, or real wall-clock sleep:
 readings are injected directly or served by a temporary fake script, and sleep is recorded
-without waiting.
+without waiting. A watcher that reads or pauses past the readings its test gave it raises
+WatcherStillWaiting, so a watcher that never exits fails its test instead of hanging the suite.
 """
 import contextlib
 import importlib.util
@@ -85,18 +86,32 @@ def write_fake_usage_script(folder, payloads):
     return script
 
 
+class WatcherStillWaiting(BaseException):
+    """Raised when a watcher reads or pauses past the end of what its test gave it.
+
+    A BaseException, not an Exception: both watchers retry after any Exception (meant for a transient
+    network or parse problem), so an Exception here would be retried for ever, and a watcher that never
+    exits would hang its test, growing its recorded pauses and output without end, instead of failing it.
+    """
+
+
 def run_watch(watch, readings, **arguments):
     """Run a watcher's watch() over `readings`, each a list of windows or an exception for the read to raise.
 
     `arguments` go to watch() as they are (minutes, spent_left, threshold). Returns (the exit code, the printed
-    output, the pauses in seconds), each pause recorded instead of slept.
+    output, the pauses in seconds), each pause recorded instead of slept. A read past the last reading raises
+    WatcherStillWaiting.
     """
     steps = iter(readings)
     pauses = []
 
     def read_next():
         """Return the next reading, or raise it when it is an exception."""
-        step = next(steps)
+        # None marks the end: a reading is always a list of windows or an exception.
+        step = next(steps, None)
+        if step is None:
+            raise WatcherStillWaiting(
+                f"the watcher read again after its last reading ({len(readings)} given) without exiting")
         if isinstance(step, Exception):
             raise step
         return step
@@ -112,14 +127,23 @@ def run_main(watcher, argv, payloads):
 
     Returns (the exit code, the printed output, the pauses in seconds), each pause recorded instead of slept.
     Only the watcher's own name `time` is replaced: subprocess, which runs the fake script, calls time.sleep
-    in its own wait loop, and those calls are not the watcher's pauses.
+    in its own wait loop, and those calls are not the watcher's pauses. The fake script prints its last payload
+    again on every later call, so a pause after the last payload raises WatcherStillWaiting.
     """
     pauses = []
+
+    def pause(seconds):
+        """Record one pause, and stop a watcher that pauses after its last payload."""
+        pauses.append(seconds)
+        if len(pauses) >= len(payloads):
+            raise WatcherStillWaiting(
+                f"the watcher paused after its last payload ({len(payloads)} given) without exiting")
+
     out = io.StringIO()
     with tempfile.TemporaryDirectory() as folder:
         fake_script = write_fake_usage_script(folder, payloads)
         with mock.patch.object(watcher, "SCRIPT", str(fake_script)), \
-                mock.patch.object(watcher, "time", types.SimpleNamespace(sleep=pauses.append)), \
+                mock.patch.object(watcher, "time", types.SimpleNamespace(sleep=pause)), \
                 mock.patch.object(sys, "argv", argv), \
                 contextlib.redirect_stdout(out):
             code = watcher.main()
