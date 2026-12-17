@@ -287,14 +287,26 @@ enum TextMouthPaths {
 
     // MARK: - TMB Package Helpers
 
-    /// Generate a collision-resistant .tmb package name.
+    /// Generate a collision-resistant .tmb package name,
+    /// `<title>-<author>-<timestamp>-<uuid>.tmb`.
     /// The UUID prevents same-title imports created within the same second from
     /// sharing a directory and silently pointing at one another's book file.
+    ///
+    /// The name stays within one file name's limit (`FileNameLength.limit`,
+    /// B44) whatever the title and author. Its ending, the timestamp and UUID
+    /// that keep it unique, is never cut; the title and author share what the
+    /// ending and the hyphen between them leave (`nameParts(title:author:sharing:)`),
+    /// 202 bytes and units with a ten-digit timestamp. Sixty characters of ASCII
+    /// each, the most `sanitizeForFilename` keeps of a part, take 120 of them,
+    /// so such a name is never cut and comes out as it always has.
     static func tmbName(title: String, author: String, dateAdded: Date, bookID: UUID) -> String {
-        let sanitizedTitle = sanitizeForFilename(title)
-        let sanitizedAuthor = sanitizeForFilename(author)
-        let timestamp = Int(dateAdded.timeIntervalSince1970)
-        return "\(sanitizedTitle)-\(sanitizedAuthor)-\(timestamp)-\(bookID.uuidString.lowercased()).tmb"
+        let ending = "-\(Int(dateAdded.timeIntervalSince1970))-\(bookID.uuidString.lowercased()).tmb"
+        let parts = nameParts(
+            title: sanitizeForFilename(title),
+            author: sanitizeForFilename(author),
+            sharing: FileNameLength.limit - FileNameLength(of: "-" + ending)
+        )
+        return "\(parts.title)-\(parts.author)\(ending)"
     }
 
     /// Full path to a .tmb package in a given library folder
@@ -708,14 +720,47 @@ enum TextMouthPaths {
 
     // MARK: - Private
 
+    /// What a package name holds for a title or author with nothing in it a
+    /// file name keeps.
+    private static let unknownNamePart = "Unknown" // l10n: no (a file name written on disk)
+
+    /// `str` as a part of a package name: only its letters, marks, digits,
+    /// spaces, underscores, and hyphens, trimmed, its spaces made underscores,
+    /// and cut to its first 60 characters; "Unknown" when nothing is left.
     private static func sanitizeForFilename(_ str: String) -> String {
         let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: " _-"))
         let result = str.unicodeScalars.filter { allowed.contains($0) }.map { Character($0) }
         var s = String(result)
         s = s.trimmingCharacters(in: .whitespaces)
-        if s.isEmpty { s = "Unknown" } // l10n: no (a file name written on disk)
+        s = nonEmptyNamePart(s)
         s = s.replacingOccurrences(of: " ", with: "_")
         if s.count > 60 { s = String(s.prefix(60)) }
         return s
+    }
+
+    /// `part`, or `unknownNamePart` when it is empty.
+    private static func nonEmptyNamePart(_ part: String) -> String {
+        part.isEmpty ? unknownNamePart : part
+    }
+
+    /// `title` and `author`, each as `sanitizeForFilename` made it, cut
+    /// between whole characters to share `room` (B44). When both fit, both stay
+    /// whole, so a name that fit before is unchanged. Otherwise neither is cut
+    /// below half the room (101 bytes and units with a ten-digit timestamp)
+    /// while it needs more, the even split their 60 characters each always
+    /// gave them: the author is promised as much of itself as the name can
+    /// hold, up to half the room; the title takes what that promise leaves; and
+    /// the author then takes all the title left. A part with no whole
+    /// character left is "Unknown", as an empty one is.
+    private static func nameParts(
+        title: String, author: String, sharing room: FileNameLength
+    ) -> (title: String, author: String) {
+        // As much of the author as the name could hold at all, measured no
+        // further, so a letter under thousands of marks stays cheap.
+        let fullAuthor = nonEmptyNamePart(author.fileNamePrefix(within: room))
+        let authorPromise = FileNameLength(of: fullAuthor).atMost(room.half)
+        let keptTitle = nonEmptyNamePart(title.fileNamePrefix(within: room - authorPromise))
+        let keptAuthor = nonEmptyNamePart(fullAuthor.fileNamePrefix(within: room - FileNameLength(of: keptTitle)))
+        return (keptTitle, keptAuthor)
     }
 }

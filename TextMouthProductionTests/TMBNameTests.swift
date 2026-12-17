@@ -1,7 +1,10 @@
 import XCTest
 @testable import TextMouth
 
-/// Regression coverage for collision-resistant package naming.
+/// Regression coverage for collision-resistant package naming, and for the
+/// name's length (B44): within one file name's limit for any title and
+/// author, cut only between whole characters, its timestamp and ID whole, and
+/// unchanged wherever it fit before.
 final class TMBNameTests: XCTestCase {
     func testSameMetadataAndTimestampProduceDifferentNamesForDifferentBooks() {
         let date = Date(timeIntervalSince1970: 1_700_000_000)
@@ -45,5 +48,166 @@ final class TMBNameTests: XCTestCase {
 
         XCTAssertEqual(first, second)
         XCTAssertTrue(first.hasSuffix(".tmb"))
+    }
+
+    // MARK: - The Name's Length (B44)
+
+    /// The ending every name below has: its timestamp, from `date`, and its
+    /// ID, from `bookID()`.
+    private static let ending = "-1700000000-20000000-0000-0000-0000-000000000044.tmb"
+
+    /// The date added the names below are made with.
+    private static let date = Date(timeIntervalSince1970: 1_700_000_000)
+
+    /// A letter under forty marks: 81 bytes and 41 UTF-16 units.
+    private static let acute = "e" + String(repeating: "\u{301}", count: 40)
+
+    /// The ID of the book the names below are made for.
+    private func bookID() throws -> UUID {
+        try XCTUnwrap(UUID(uuidString: "20000000-0000-0000-0000-000000000044"))
+    }
+
+    /// The package name of `title` by `author`, added at `dateAdded`.
+    private func name(_ title: String, _ author: String, dateAdded: Date = TMBNameTests.date) throws -> String {
+        TextMouthPaths.tmbName(title: title, author: author, dateAdded: dateAdded, bookID: try bookID())
+    }
+
+    /// Fails unless `made` is `expected` scalar for scalar (a String compares
+    /// canonical equivalents equal), saying how long each is.
+    private func assertScalars(_ made: String, _ expected: String, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(
+            Array(made.unicodeScalars), Array(expected.unicodeScalars),
+            "made \(FileNameLength(of: made)), expected \(FileNameLength(of: expected)): \(made.debugDescription)",
+            file: file, line: line
+        )
+    }
+
+    /// A plain title or author of more than 60 characters keeps its first 60,
+    /// as it always has, even when that ends after a space: the longest name
+    /// of plain letters, 173 bytes, is never cut further.
+    func testPlainLongPartsKeepTheirFirst60CharactersAsBefore() throws {
+        let made = try name(
+            "The Remarkably Protracted and Thoroughly Unnecessary History of the Parish Drainage Committee",
+            "Wilhelmina Ottoline Featherstonehaugh-Cholmondeley of Lower Slaughter"
+        )
+        XCTAssertEqual(
+            made,
+            "The_Remarkably_Protracted_and_Thoroughly_Unnecessary_History-"
+                + "Wilhelmina_Ottoline_Featherstonehaugh-Cholmondeley_of_Lower_" + Self.ending
+        )
+        XCTAssertEqual(made.utf8.count, 173)
+    }
+
+    /// A title or author with nothing a file name keeps is "Unknown", as
+    /// before.
+    func testEmptyOrSymbolOnlyPartsAreUnknown() throws {
+        let cases: [(title: String, author: String, parts: String)] = [
+            ("", "", "Unknown-Unknown"),
+            ("!!! ??? ***", "\u{1F4DA}\u{1F3A7}", "Unknown-Unknown"),
+            ("   ", "A. N. Other", "Unknown-A_N_Other"),
+        ]
+        for (title, author, parts) in cases {
+            XCTAssertEqual(try name(title, author), parts + Self.ending, "\(title.debugDescription) by \(author.debugDescription)")
+        }
+    }
+
+    /// A name that fits keeps its whole title and author, scalar for scalar,
+    /// whatever their letters: precomposed or decomposed accents (never
+    /// recomposed), 60 ideographs (180 bytes), 60 Hangul syllables.
+    func testNamesThatFitAreUnchanged() throws {
+        let ideographs = String(repeating: "\u{4E00}", count: 60)
+        let hangul = String(repeating: "\u{D55C}", count: 60)
+        let cases: [(title: String, author: String, parts: String)] = [
+            ("Les Mis\u{E9}rables", "Victor Hugo", "Les_Mis\u{E9}rables-Victor_Hugo"),
+            ("Cafe\u{301} Society", "Ade\u{300}le", "Cafe\u{301}_Society-Ade\u{300}le"),
+            (ideographs, "", ideographs + "-Unknown"),
+            (hangul, "\u{AE40}\u{C2DC}\u{C778}", hangul + "-\u{AE40}\u{C2DC}\u{C778}"),
+        ]
+        for (title, author, parts) in cases {
+            assertScalars(try name(title, author), parts + Self.ending)
+        }
+    }
+
+    /// A title and an author of letters under forty marks each make a name
+    /// within the limit, cut between whole letters, with its timestamp and ID
+    /// whole. They share 202 bytes: the author is promised half, so the title
+    /// keeps one letter (81 of its 101 bytes), and the author the one the 121
+    /// left hold. The package can be made.
+    func testLettersUnderFortyMarksKeepTheNameWithinTheLimit() throws {
+        let diaeresis = "o" + String(repeating: "\u{308}", count: 40)
+        let made = try name(String(repeating: Self.acute, count: 60), String(repeating: diaeresis, count: 60))
+        XCTAssertLessThanOrEqual(made.utf8.count, 255)
+        XCTAssertTrue(FileNameLength(of: made).fits(in: .limit), "\(FileNameLength(of: made))")
+        XCTAssertTrue(made.hasSuffix(Self.ending), made)
+        assertScalars(made, Self.acute + "-" + diaeresis + Self.ending)
+        try assertFileNameCanBeMade(made)
+    }
+
+    /// A part that fits leaves the rest of the room to the other: after
+    /// "Emma" the author keeps two letters under forty marks (162 of the 198
+    /// bytes left), and before "Jo" the title keeps two.
+    func testAShortPartLeavesTheRestOfTheRoomToTheOther() throws {
+        let marked = String(repeating: Self.acute, count: 60)
+        assertScalars(try name("Emma", marked), "Emma-" + Self.acute + Self.acute + Self.ending)
+        assertScalars(try name(marked, "Jo"), Self.acute + Self.acute + "-Jo" + Self.ending)
+    }
+
+    /// Two parts too long to share the room are each held to half of it: 60
+    /// ideographs each (180 bytes) keep 33 in the title (99 of its 101 bytes)
+    /// and 34 in the author (102 of the 103 left), 254 bytes in all. APFS
+    /// would take more, since it counts each ideograph one UTF-16 unit, but a
+    /// name stays within 255 bytes too.
+    func testTwoLongPartsShareTheRoomEvenly() throws {
+        let made = try name(String(repeating: "\u{4E00}", count: 60), String(repeating: "\u{4E8C}", count: 60))
+        assertScalars(made, String(repeating: "\u{4E00}", count: 33) + "-" + String(repeating: "\u{4E8C}", count: 34) + Self.ending)
+        XCTAssertEqual(made.utf8.count, 254)
+        try assertFileNameCanBeMade(made)
+    }
+
+    /// A name within 255 bytes that Foundation decomposes past 255 UTF-16
+    /// units is cut too: "ǖ" and "ǜ" take two bytes as written and three units
+    /// decomposed, so 50 of each made a name of 253 bytes and 353 units, which
+    /// could not be made. Held to the units, the title keeps 33 (99 of its 101)
+    /// and the author 34 (102 of the 103 left).
+    func testLettersThatDecomposeLongerKeepTheNameWithinTheLimit() throws {
+        let title = String(repeating: "\u{1D6}", count: 50)
+        let author = String(repeating: "\u{1DC}", count: 50)
+        XCTAssertEqual(FileNameLength(of: title + "-" + author + Self.ending), FileNameLength(bytes: 253, units: 353))
+        let made = try name(title, author)
+        assertScalars(made, String(repeating: "\u{1D6}", count: 33) + "-" + String(repeating: "\u{1DC}", count: 34) + Self.ending)
+        XCTAssertEqual(FileNameLength(of: made), FileNameLength(bytes: 187, units: 254))
+        try assertFileNameCanBeMade(made)
+    }
+
+    /// A part with no whole letter its share can hold is "Unknown": a title of
+    /// one letter under sixty marks (121 bytes, its share 101), or an author
+    /// of one letter under 120 (241 bytes, more than the whole room).
+    func testAPartWithNoWholeLetterThatFitsIsUnknown() throws {
+        let sixtyMarks = "a" + String(repeating: "\u{301}", count: 60)
+        assertScalars(
+            try name(sixtyMarks, String(repeating: Self.acute, count: 60)),
+            "Unknown-" + Self.acute + Self.acute + Self.ending
+        )
+        XCTAssertEqual(try name("Emma", "a" + String(repeating: "\u{301}", count: 120)), "Emma-Unknown" + Self.ending)
+    }
+
+    /// The ending stays whole however many digits the date added gives it,
+    /// and the title and author share exactly what it leaves: 60 ideographs
+    /// each, three bytes apiece, fill the room to within two bytes of the
+    /// limit (33 and 33 beside the twelve characters of 0001's timestamp, 33
+    /// and 34 beside 4001's eleven, 35 and 35 beside 1970's one).
+    func testTheEndingStaysWholeForAnyDate() throws {
+        let cases: [(date: Date, timestamp: String, title: Int, author: Int)] = [
+            (.distantPast, "-62135769600", 33, 33),
+            (.distantFuture, "64092211200", 33, 34),
+            (Date(timeIntervalSince1970: 0), "0", 35, 35),
+        ]
+        for (date, timestamp, title, author) in cases {
+            let made = try name(String(repeating: "\u{4E00}", count: 60), String(repeating: "\u{4E8C}", count: 60), dateAdded: date)
+            let ending = "-\(timestamp)-20000000-0000-0000-0000-000000000044.tmb"
+            assertScalars(made, String(repeating: "\u{4E00}", count: title) + "-" + String(repeating: "\u{4E8C}", count: author) + ending)
+            XCTAssertTrue(FileNameLength(of: made).fits(in: .limit), "\(timestamp): \(FileNameLength(of: made))")
+            try assertFileNameCanBeMade(made)
+        }
     }
 }
