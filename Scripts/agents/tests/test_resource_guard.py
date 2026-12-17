@@ -463,6 +463,18 @@ class MakeRoomTests(HeavyLockTestCase):
         self.assertEqual(self.freed, 3)
         self.assertIn("of disk is free", heavy_lock.REFUSAL)
 
+    def test_a_make_room_that_always_removes_something_still_meets_its_deadline(self):
+        # A folder that keeps coming back (a killed run's compilers still writing into it) is removed at every look and
+        # the disk never gains: the holder must still sleep between looks and give the lock back at its deadline.
+        calls = []
+        def always_removes(enough):
+            calls.append(1)
+            return len(calls) < 5000  # Bounded, so that a loop that never looks at its deadline still ends.
+        taken = heavy_lock.acquire("job", 0.2, make_room=always_removes)
+        self.assertFalse(taken)
+        self.assertLess(len(calls), 100, "it called make_room again at once, never sleeping or looking at its deadline")
+        self.assertFalse(heavy_lock.LOCK.exists(), "a refused caller kept the lock")
+
 
 class RunningGuardTests(HeavyLockTestCase):
     """guard_process stops a child's whole group when a stop line is crossed."""

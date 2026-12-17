@@ -258,14 +258,15 @@ def _wait_for_resources(name, deadline, make_room=None):
     `make_room`, when given, is called while the disk is short, with `disk_is_enough`; it removes
     what its caller can spare (and says so itself) and returns True when it removed anything.
     Nothing else frees the disk while this caller holds the lock and waits (TL67), so the readings
-    are taken again at once after a call that removed something."""
+    are taken again at once after a call that removed something. It is called once a look at most,
+    so the deadline holds even when its removals never make the disk enough."""
     global REFUSAL
     REFUSAL = None
     told = False
     while True:
         now, limits = resource_guard.readings(), resource_guard.start_limits()
         if make_room and resource_guard.disk_short(now, limits) and make_room(disk_is_enough):
-            continue  # Something was removed: look again before saying anything or sleeping.
+            now = resource_guard.readings()  # Something was removed: judge the disk as it is now.
         said = resource_guard.shortfalls(now, limits)
         if not said:
             REFUSAL = None  # It waited and the Mac recovered: nothing was refused.
