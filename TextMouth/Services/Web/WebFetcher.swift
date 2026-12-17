@@ -283,16 +283,17 @@ enum WebFetcher {
 
     /// `name` as the stem of a file name that ends in `suffix`: without what
     /// a file name can't hold (control and format characters, slashes,
-    /// colons, backslashes), the white space around it, or the dots it starts
-    /// with (a hidden file, which a package's reader passes over, and "." and
-    /// ".."), and cut, at whole characters, to 80 characters,
-    /// `longestNameStemBytes` bytes, and what `suffix` leaves of a file name's
-    /// limit (`FileNameLength`, B44), which only a name its decomposition
-    /// lengthens can reach. Empty when nothing is left.
+    /// colons, backslashes, and marks past the most it holds in a row, B44),
+    /// the white space around it, or the dots it starts with (a hidden file,
+    /// which a package's reader passes over, and "." and ".."), and cut, at
+    /// whole characters, to 80 characters, `longestNameStemBytes` bytes, and
+    /// what `suffix` leaves of a file name's limit (`FileNameLength`), which
+    /// only a name its decomposition lengthens can reach. Empty when nothing
+    /// is left.
     private static func plainFileNameStem(_ name: String, before suffix: String) -> String {
         var kept = String(String.UnicodeScalarView(name.unicodeScalars.filter {
             !CharacterSet.controlCharacters.contains($0) && !"/:\\".unicodeScalars.contains($0)
-        })).trimmingCharacters(in: .whitespaces)
+        })).droppingMarksAFileNameRefuses().trimmingCharacters(in: .whitespaces)
         while kept.hasPrefix(".") {
             kept.removeFirst()
         }

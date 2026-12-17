@@ -135,14 +135,15 @@ final class WebContentTypeTests: XCTestCase {
         XCTAssertEqual(try named(".."), "books.example.pdf")
         XCTAssertEqual(try named(".profile.pdf"), "profile.pdf")
         XCTAssertEqual(try named("a\u{202E}fdp.exe.pdf"), "afdp.exe.pdf")
-        // Eighty characters of 81 bytes each: a letter under forty marks.
-        let marked = String(repeating: "e" + String(repeating: "\u{301}", count: 40), count: 80)
+        // Eighty characters of 63 bytes each: a letter under 31 marks, the
+        // most a file name holds in a row (B44).
+        let marked = String(repeating: "e" + String(repeating: "\u{301}", count: 31), count: 80)
         let long = try named(marked + ".pdf")
         XCTAssertLessThanOrEqual(long.utf8.count, 255, "\(long.utf8.count) bytes")
         XCTAssertLessThanOrEqual(long.utf8.count - ".pdf".utf8.count, WebFetcher.longestNameStemBytes)
         XCTAssertTrue(long.hasSuffix(".pdf"), long)
         // Cut at whole characters: what is left is the name's first
-        // characters, each with all forty of its marks. (A String compares
+        // characters, each with all 31 of its marks. (A String compares
         // whole characters, so no part of one is a prefix of it.)
         let stem = String(long.dropLast(".pdf".count))
         XCTAssertFalse(stem.isEmpty, long)
@@ -161,6 +162,16 @@ final class WebContentTypeTests: XCTestCase {
         XCTAssertTrue(FileNameLength(of: greek).fits(in: .limit), "\(FileNameLength(of: greek))")
         let pinyin = String(repeating: "\u{1D6}", count: 80) + ".pdf"
         XCTAssertEqual(try named(pinyin), pinyin, "\(FileNameLength(of: pinyin))")
+    }
+
+    /// A suggested name keeps no more marks in a row than a file name holds
+    /// (B44): each letter under forty keeps its first 31, and the file can be
+    /// made.
+    func testASuggestedNameKeepsTheMarksAFileNameHolds() throws {
+        let letter = { (marks: Int) in "e" + String(repeating: "\u{301}", count: marks) }
+        let made = try named(String(repeating: letter(40), count: 3) + ".pdf")
+        XCTAssertEqual(Array(made.unicodeScalars), Array((String(repeating: letter(31), count: 3) + ".pdf").unicodeScalars))
+        try assertFileNameCanBeMade(made)
     }
 
     /// Addresses on the listener's own network are known by their host, in
