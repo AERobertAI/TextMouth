@@ -194,24 +194,32 @@ def retried(found):
     return [o for o in found.values() if not o.iterated and o.result != "failed" and "failed" in o.results[:-1]]
 
 
+def _unread_words(count):
+    """How a summary line says that `count` tries (one or more) had no readable result line, so were counted as failed."""
+    tries = "1 failed try's result line" if count == 1 else f"{count} failed tries' result lines"
+    return f"{tries} unreadable, counted as failed"
+
+
 def retried_line(outcome):
     """The line a summary gives a test that failed a try and then passed or skipped (`retried`); it says when a try's
     result was unreadable."""
     of = f" of {outcome.allowed}" if outcome.allowed else ""
-    note = f" ({outcome.unread} failed try's result line unreadable, counted as failed)" if outcome.unread else ""
+    note = f" ({_unread_words(outcome.unread)})" if outcome.unread else ""
     return f"RETRIED {outcome.name} {outcome.result} on try {outcome.tries}{of}{note}"
 
 
 def iterated_line(found):
     """The one line that tells a summary's reader the run was a deliberate iteration run, not a retry run, or
     None when it was not: how many tests, the most iterations asked (or, where no STARTED line said, the most tries
-    a test had), and how many tries failed."""
+    a test had), how many tries failed, and how many of those had no readable result line."""
     if not is_iteration_run(found):
         return None
     tries = sum(o.tries for o in found.values())
     failed = sum(o.results.count("failed") for o in found.values())
     most = max(o.allowed or o.tries for o in found.values())
-    return f"ITERATIONS {len(found)} tests ran up to {most} times each ({tries} tries, {failed} failed); not retries"
+    unread = sum(o.unread for o in found.values())
+    note = f"; {_unread_words(unread)}" if unread else ""
+    return f"ITERATIONS {len(found)} tests ran up to {most} times each ({tries} tries, {failed} failed{note}); not retries"
 
 
 def counts(found):

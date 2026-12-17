@@ -409,7 +409,8 @@ class CutLastTryTests(PitchTryLines, unittest.TestCase):
                            "** TEST FAILED **\n")
         self.assertEqual(lines[0], "Executed 3 tests, with 0 tests skipped and 1 failures (0 unexpected) in 1.5 (1.5) seconds")
         self.assertIn(self.FAILED_LINE, lines)
-        self.assertIn("ITERATIONS 1 tests ran up to 3 times each (3 tries, 1 failed); not retries", lines)
+        self.assertIn("ITERATIONS 1 tests ran up to 3 times each (3 tries, 1 failed; 1 failed try's result line unreadable, "
+                      "counted as failed); not retries", lines)
 
     def test_a_retry_runs_cut_last_try_with_its_assertion_is_a_try(self):
         found = test_tries.outcomes(self.RETRIES + self.tries(3, "failed") + self.started(2) + self.ERROR + self.CUT_FAILURE)
@@ -479,6 +480,22 @@ class SharedLineTests(PitchTryLines, unittest.TestCase):
         lines = summary_of(log + "\t Executed 1 test, with 1 failure (0 unexpected) in 120.5 (120.5) seconds\n"
                            "** TEST FAILED **\n")
         self.assertIn("FAILED PitchTests.testPitch at (no location): exceeded execution time allowance of 2 minutes", lines)
+
+
+class UnreadTriesTests(PitchTryLines, unittest.TestCase):
+    """TL71's last item: the note on tries whose result line was lost has its plural, and an iteration run gives it too."""
+
+    def test_two_unread_tries_are_counted_in_the_plural(self):
+        found = test_tries.outcomes(self.RETRIES + self.started(3) + self.result("passed"))
+        self.assertEqual([test_tries.retried_line(o) for o in test_tries.retried(found)],
+                         ["RETRIED PitchTests.testPitch passed on try 3 of 3 (2 failed tries' result lines unreadable, "
+                          "counted as failed)"])
+
+    def test_an_iteration_run_says_how_many_failed_tries_were_unreadable(self):
+        log = self.hunt(3) + self.tries(3, "passed") + self.started(2, 3) + self.started(3, 3) + self.result("passed")
+        lines = summary_of(log + "\t Executed 2 tests, with 0 failures (0 unexpected) in 1.0 (1.0) seconds\n")
+        self.assertIn("ITERATIONS 1 tests ran up to 3 times each (3 tries, 1 failed; 1 failed try's result line unreadable, "
+                      "counted as failed); not retries", lines)
 
 
 class SplitLinesTests(PitchTryLines, unittest.TestCase):
