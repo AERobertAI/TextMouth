@@ -69,9 +69,9 @@ problem setting it up, 3 when the lock stayed busy for the whole wait or the Mac
 free disk (under 10 GB) or memory (level under 34) for it, 4 when the build was stopped to protect
 the Mac (memory level under 10 or free disk under 5 GB while it ran; see resource_guard.py).
 While it holds the lock and waits for free disk it removes its own work folders under build/typecheck
-that no run is using (the other platform's first, then its own; never results/), one at a time and only
-until the disk is enough, and says on stderr what it removed and how much that freed (TL67). When the
-disk stays short it also prints which folders are left.
+that no run is using (the other platform's first, then its own, the ones it is about to use last; never
+results/), one at a time and only until the disk is enough, and says on stderr what it removed and how much
+that freed (TL67). When the disk stays short it also prints which folders are left.
 """
 import argparse
 import contextlib
@@ -1138,7 +1138,7 @@ def remove_whole(folder):
     shutil.rmtree(folder)
 
 
-def free_work_folders(platform, enough, say, work_root=None):
+def free_work_folders(platform, enough, say, work_root=None, needed=()):
     """Removes this script's work folders that no run is using, until `enough()` says the disk is
     enough; returns the folders removed, as (name, bytes freed) pairs (empty when nothing was removed).
 
@@ -1146,9 +1146,10 @@ def free_work_folders(platform, enough, say, work_root=None):
     disk inside the lock, and nothing frees disk while it waits. No other run uses a folder now (each
     touches its folders only after the lock and the disk wait; in_use marks the one that does without
     the lock), so they can go: what a removal cut short left first (REMOVING), then the other platform's,
-    then `platform`'s own, a folder at a time, stopping as soon as the disk is enough. Only those folders
-    directly under `work_root` are removed (remove_whole): never results/, never a file or a link. `say` is
-    told what was removed and how much that freed."""
+    then `platform`'s own, and last the folders named in `needed` (those the caller is about to use, which it
+    would then build again from nothing), a folder at a time, stopping as soon as the disk is enough. Only
+    those folders directly under `work_root` are removed (remove_whole): never results/, never a file or a
+    link. `say` is told what was removed and how much that freed."""
     work_root = WORK_ROOT if work_root is None else work_root
     try:
         folders = [p for p in work_root.iterdir() if p.is_dir() and not p.is_symlink()
@@ -1156,8 +1157,8 @@ def free_work_folders(platform, enough, say, work_root=None):
     except OSError:
         return []
     # What a removal cut short left goes first; a work folder is named for its platform ("ios", "macos-tests"), and the
-    # other platform's go next.
-    folders.sort(key=lambda p: (not p.name.startswith(REMOVING), p.name.split("-")[0] == platform, p.name))
+    # other platform's go next; the caller's own `needed` folders go last.
+    folders.sort(key=lambda p: (not p.name.startswith(REMOVING), p.name in needed, p.name.split("-")[0] == platform, p.name))
     removed = []
     for folder in folders:
         if enough():
@@ -1262,10 +1263,13 @@ def main(argv):
             f"since {owner.get('since', '?') if owner else '?'}; "
             f"{heavy_lock.describe_wait(owner) if owner else 'next in line'}")
 
+    def make_room(enough):
+        """Frees disk while this run holds the lock and waits for it (TL67): the folders this run uses go last."""
+        return bool(free_work_folders(args.platform, enough, say_error, needed={work.name, pkgs.parent.name}))
+
     taken = True
     if not args.no_lock:
-        taken = heavy_lock.acquire(f"typecheck {args.agent} {args.platform}", args.wait * 60, waiting,
-                                   make_room=lambda enough: bool(free_work_folders(args.platform, enough, say_error)))
+        taken = heavy_lock.acquire(f"typecheck {args.agent} {args.platform}", args.wait * 60, waiting, make_room=make_room)
         if not taken:
             why = heavy_lock.REFUSAL or f"the heavy-work lock stayed busy for {args.wait:g} minutes"
             print(f"typecheck: {why}; try again later", file=sys.stderr)

@@ -173,21 +173,36 @@ class FreeWorkFoldersTests(HeavyLockTestCase):
         """The folders still under the work root, sorted."""
         return sorted(p.name for p in self.root.iterdir())
 
-    def free(self, enough=lambda: False, platform="macos"):
+    def free(self, enough=lambda: False, platform="macos", needed=()):
         """Calls free_work_folders on the temporary root; returns the folders removed, as (name, bytes) pairs."""
-        return typecheck.free_work_folders(platform, enough, self.said.append, self.root)
+        return typecheck.free_work_folders(platform, enough, self.said.append, self.root, needed)
+
+    def said_order(self):
+        """The folders the lines said so far name, in the order they were said."""
+        return [line.split("work folder ")[1].split(" ")[0] for line in self.said]
 
     def test_it_removes_the_other_platforms_folders_first_then_its_own_and_never_results(self):
         self.free()
         self.assertEqual(self.left(), ["results"])
-        order = [line.split("work folder ")[1].split(" ")[0] for line in self.said]
-        self.assertEqual(order, self.FOLDERS)
+        self.assertEqual(self.said_order(), self.FOLDERS)
         self.assertTrue((self.root / "results" / "file.txt").exists())
 
     def test_the_other_platform_goes_first_for_an_iphone_run_too(self):
         self.free(platform="ios")
-        order = [line.split("work folder ")[1].split(" ")[0] for line in self.said]
-        self.assertEqual(order, ["macos", "macos-tests", "ios", "ios-tests"])
+        self.assertEqual(self.said_order(), ["macos", "macos-tests", "ios", "ios-tests"])
+
+    def test_the_folders_the_run_is_about_to_use_go_last(self):
+        # An iPhone unit-test check uses ios-tests and ios (its packages): the census's folder, which it does not use,
+        # goes before them, so a disk made enough by that one leaves this run's own build warm.
+        (self.root / "ios-tests-census").mkdir()
+        self.free(platform="ios", needed={"ios-tests", "ios"})
+        self.assertEqual(self.said_order(), ["macos", "macos-tests", "ios-tests-census", "ios", "ios-tests"])
+        self.said.clear()
+        # A strict Mac check uses macos alone (its build and its packages), so macos-tests goes before it.
+        for name in self.FOLDERS:
+            (self.root / name).mkdir()
+        self.free(needed={"macos"})
+        self.assertEqual(self.said_order(), ["ios", "ios-tests", "macos-tests", "macos"])
 
     def test_it_stops_as_soon_as_the_disk_is_enough(self):
         # Enough once two folders are gone: the warm folders that are left stay for the next run.
@@ -330,15 +345,17 @@ class TypecheckMainWiringTests(HeavyLockTestCase):
         self.assertTrue(str(typecheck.WORK_ROOT).startswith(str(self.folder)))
 
     def test_the_lock_is_asked_with_a_callback_that_frees_this_platforms_work_folders(self):
-        for name in ("ios", "macos"):
+        for name in ("ios", "macos", "macos-tests"):
             (self.root / name).mkdir(parents=True)
         with mock.patch.object(heavy_lock, "acquire", return_value=False) as acquire, \
                 contextlib.redirect_stderr(io.StringIO()) as errors, contextlib.redirect_stdout(io.StringIO()):
             self.assertEqual(typecheck.main(["--platform", "macos"]), 3)
-            # A macos run frees ios first, and the callback goes on to the rest while the disk is short.
+            # A strict macos run frees ios first, then macos-tests, and last macos, the folder it is about to use; the
+            # callback goes on to the rest while the disk is short.
             self.assertTrue(acquire.call_args.kwargs["make_room"](lambda: False))
         self.assertEqual(sorted(p.name for p in self.root.iterdir()), [])
-        self.assertLess(errors.getvalue().index("work folder ios"), errors.getvalue().index("work folder macos"))
+        said = [line.split("work folder ")[1].split(" ")[0] for line in errors.getvalue().splitlines() if "work folder " in line]
+        self.assertEqual(said, ["ios", "macos-tests", "macos"])
 
     def test_the_folders_in_use_are_marked_while_it_runs_and_cleared_after(self):
         seen = {}
