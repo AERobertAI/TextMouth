@@ -117,7 +117,7 @@ How books are added is in [Adding books](adding-books.md).
 - A book kept unpacked in a folder is packed into one file, so the whole folder counts, with nothing shared.
 
 ### Audio whose samples TextMouth can't decode
-<!-- id: audio-samples-cannot-decode; keys: 64-bit, floating-point, WAVE, CAF, AIFF, samples, Convert it; src: TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: audio-samples-cannot-decode; keys: 64-bit, floating-point, WAVE, CAF, AIFF, samples, Convert it; status: incomplete; issues: FU58; src: TextMouth/Parsers/AudioSampleForm.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Services/FileImportService.swift -->
 
 - A valid audio file whose samples are stored in a form that no decoder on the Mac reads is not called damaged: it is refused with its form, as in "“Talk.wav” uses 64-bit integer samples, which TextMouth can't play.
   Convert it to 16-bit or 24-bit integer samples, then import it again."
@@ -127,7 +127,8 @@ How books are added is in [Adding books](adding-books.md).
 - The form is named only after the file has failed to decode, so a Mac that reads it imports it.
 - A file that is damaged, or whose header names no believable depth, still hears the damage sentence.
 - An 8-bit or a 128-bit floating-point CAF file does not open as audio at all, and says "The audio file X could not be read for converting."
-- The iPhone gives a WAVE or AIFF file this sentence, and a CAF file there still says "Converting this kind of file isn't available on iPhone yet."
+- The iPhone gives a WAVE or AIFF file this sentence.
+  It converts a CAF file with TextMouth's own FFmpeg, and what an 8-bit or a 128-bit floating-point CAF file does there isn't measured yet (FU58).
 
 ### A book package that is too large
 <!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: B65, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
@@ -140,7 +141,8 @@ How books are added is in [Adding books](adding-books.md).
 - Each file in such a package may unpack only to the size its ZIP records; one that holds more is refused as damaged, as in "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: it holds more than the 10 bytes the archive records for it.
   Get a fresh copy of the book, then import it again."
 - A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
-- Left (B65): until TextMouth takes in ZIPFoundation 0.9.21, a ZIP recording a file's start as 2^63 bytes or more can crash an import, as can a Book Information save with "Also write to the library's copy of the EPUB file" checked, for an EPUB holding a file recorded that large.
+- Left (B65): until TextMouth takes in ZIPFoundation 0.9.21, a ZIP recording a file's start as 2^63 bytes or more can crash an import.
+  A Book Information save with "Also write to the library's copy of the EPUB file" on, for an EPUB that records one of its files as larger than the whole book, is refused as damaged and changes nothing: copying such a file could stop TextMouth for minutes or for good, or crash it.
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
 
 ### Documents TextMouth's own readers can't read

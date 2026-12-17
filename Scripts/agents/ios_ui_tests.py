@@ -608,6 +608,16 @@ MAX_SHARDS = 3
 # November 23 to 25), is the same however few tests it holds, so a fourth job takes the tests' share from about 15 minutes
 # (unit tests 3.6, interface tests 11.3) down to about 11.
 MAX_SHARDS_WITH_ROOM = 4
+# B70: for a request that runs interface tests the plan may take more than MAX_SHARDS_WITH_ROOM. That was 4 for them too, until the interface classes were measured (ios-class-times.json, trains 1213-0129 to 1213-0535, 4,090
+# seconds of them in a full suite): four jobs then need 26.5 minutes each of the 28 their 55-minute step leaves after the
+# simulator's wait, where SPARE_MINUTES (test_plan_shards.py) asks for 10, and seven need 17.0. The workflow's step limit
+# cannot rise without a push of main (the workflow guard), so the plan takes more jobs instead, up to this many. The jobs past the
+# 5 macOS jobs a free account runs at once queue for a free slot, so they start late and end last: accepted, since each
+# job's own run fits its step either way, and a queued job costs only the minutes it waits, where a job cut off at its
+# limit costs a whole train. 9 since gate B2 (December 13, the orchestrator's change): with the seven interface classes
+# added since those trains (about 5,100 seconds of them in a full suite), 8 jobs left two of them 9.8 minutes of the 10,
+# and 9 leave each 11.1 or more.
+MAX_SHARDS_INTERFACE = 9
 # One iPhone job's share of tests, in seconds, past which another job is taken when slots stand idle (the same room): an
 # idle macOS slot costs the Mac tests nothing, so the plan splits finer than TARGET_SHARD_SECONDS, which weighs a job against
 # the Mac shards it would displace. At 600 seconds a split saves about 5 minutes of the slowest job's tests.

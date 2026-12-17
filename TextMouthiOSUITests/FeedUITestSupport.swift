@@ -1,0 +1,60 @@
+import XCTest
+
+/// The stand-in feed the iPhone's interface tests subscribe to without the
+/// network (FR53), as the app's own stand-in server words it
+/// (`PhoneUITestFeedStub`): its address, its title, and its newest episode.
+enum StandInFeed {
+    /// The feed's address, typed into Add Feed (`PhoneUITestFeedStub.feedAddress`).
+    static let address = "https://feeds.textmouth.test/atlas.xml"
+    /// The feed's title.
+    static let title = "The Tactile Atlas"
+    /// The title of its newest episode.
+    static let newestEpisode = "A map you can touch"
+    /// The Add Feed sheet's address field, by its label.
+    static let addressLabel = "Feed or web page address"
+}
+
+/// What the interface tests of feeds share (`FeedUITests`, `FeedInfoUITests`):
+/// a launch that serves the stand-in feed, the way into the Add Feed sheet,
+/// and a subscription to the stand-in feed.
+///
+/// **No network.** The app a UI test launches answers one address of its own
+/// and serves every episode as the silent audio file the launch names
+/// (`PhoneUITestFeedStub`, debug builds, a sandboxed launch only).
+extension TextMouthUITestCase {
+    /// Launches with an empty library and the stand-in feed's episode file: a silent WAV, long enough that Play finds
+    /// it still playing.
+    func launchWithTheStandInFeed() throws -> XCUIApplication {
+        let episode = try writeSilentWAV(named: "feed-episode-\(UUID().uuidString).wav", seconds: 30)
+        return try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_FEED_EPISODE": episode])
+    }
+
+    /// Opens Add to Library, then Add Feed…, and waits for the sheet.
+    func openAddFeed(in app: XCUIApplication) {
+        XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
+        app.buttons["Add to Library"].tap()
+        XCTAssertTrue(app.buttons["Add Feed…"].waitForExistence(timeout: Self.patience), "No Add Feed… in the sheet:\n\(app.debugDescription)")
+        app.buttons["Add Feed…"].tap()
+        XCTAssertTrue(
+            app.textFields[StandInFeed.addressLabel].waitForExistence(timeout: Self.patience),
+            "The Add Feed sheet never opened:\n\(app.debugDescription)"
+        )
+    }
+
+    /// The button whose label begins with `start`: a row says more than its title.
+    func button(beginning start: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
+    }
+
+    /// Subscribes to the stand-in feed through the Add Feed sheet, and returns its row in the Library's Feeds section
+    /// once the sheet has closed and the feed is listed. It types the address, so the caller first asks whether sound
+    /// is allowed (`requireSound`).
+    func subscribeToTheStandInFeed(in app: XCUIApplication) throws -> XCUIElement {
+        openAddFeed(in: app)
+        try type(StandInFeed.address, intoFieldLabeled: StandInFeed.addressLabel, in: app)
+        app.buttons["Subscribe"].tap()
+        let feed = button(beginning: "\(StandInFeed.title), Feed", in: app)
+        XCTAssertTrue(feed.waitForExistence(timeout: Self.patience), "The feed was not listed after Subscribe:\n\(app.debugDescription)")
+        return feed
+    }
+}

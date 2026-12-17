@@ -264,9 +264,18 @@ package enum EPUBParser {
     /// could fail is left once the file has been replaced: a write that
     /// throws has always left the file as it was, and the hash returned
     /// describes the file the caller now has (TODO A09).
+    ///
+    /// Only the package document's entry is written anew, at the end of the
+    /// archive and compressed as it was; every other entry keeps its bytes
+    /// and its order, so `mimetype` stays first and stored. `packageWriter`
+    /// says how the package document itself is rewritten
+    /// (`EPUBPackageWriter`). With `.keepingBytes`, a save that changes
+    /// nothing in the package document leaves the file untouched and returns
+    /// the hash it has.
     package static func writeMetadata(
         _ metadata: EPUBMetadata,
         to url: URL,
+        packageWriter: EPUBPackageWriter = .ofThisPlatform,
         replacingWith replacement: ((URL, URL) throws -> Void)? = nil
     ) throws -> String {
         // A protected book's file is never rewritten: its archive keeps only the
@@ -282,10 +291,40 @@ package enum EPUBParser {
 
         let containerXML = try extractString(archive: archive, path: containerPath)
         let opfPath = try parseContainerForOPFPath(containerXML)
-        let opfXML = try extractString(archive: archive, path: opfPath)
+        guard let opfEntry = archive.file(at: opfPath) else {
+            throw EPUBParserError.invalidOPF
+        }
+        let opfData = try data(of: opfEntry, in: archive)
 
-        // Parse and modify the OPF XML
-        let updatedXML = try updateOPFMetadata(opfXML: opfXML, file: opfPath, metadata: metadata)
+        // The package document with the metadata in it.
+        let updatedData: Data
+        switch packageWriter {
+        case .keepingBytes:
+            updatedData = try EPUBPackageEditor.edited(opfData, file: opfPath, taking: metadata)
+            // The package already reads as the metadata: the file is right
+            // as it stands, and is not rewritten.
+            if updatedData == opfData {
+                return try ContentChecksum.md5Hash(of: url)
+            }
+#if os(macOS)
+        case .rebuildingTree:
+            let updatedXML = try updateOPFMetadata(opfXML: try decodedText(opfData), file: opfPath, metadata: metadata)
+            updatedData = Data(updatedXML.utf8)
+#endif
+        }
+
+        // Rewriting the archive copies every other entry by the size the
+        // archive records for it, which only a crafted file records wrongly:
+        // a book recording more for an entry than its whole file holds is
+        // refused before anything is copied (`recordsMoreThanFits`).
+        guard let fileBytes = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize else {
+            throw EPUBParserError.writeFailed("Could not read the size of the file") // l10n: no (a parser's damage reason)
+        }
+        if let oversized = archive.first(where: { recordsMoreThanFits($0, inFileOf: UInt64(fileBytes)) }) {
+            throw EPUBParserError.damagedFile(
+                file: oversized.path, reason: "the size the archive records for it is too large to copy" // l10n: no (a parser's damage reason)
+            )
+        }
 
         // We need to create a new archive with the updated OPF
         let tempURL = url.deletingLastPathComponent().appendingPathComponent(UUID().uuidString + ".epub")
@@ -311,13 +350,16 @@ package enum EPUBParser {
             throw EPUBParserError.writeFailed("Could not find OPF entry") // l10n: no (a parser's damage reason)
         }
         let storedOPFPath = oldEntry.path
+        // The new entry is compressed if the old one was, as the book's
+        // maker chose.
+        let compression: CompressionMethod = oldEntry.isCompressed ? .deflate : .none
         try writeArchive.remove(oldEntry)
 
-        let updatedData = updatedXML.data(using: .utf8) ?? Data()
         try writeArchive.addEntry(
             with: storedOPFPath,
             type: .file,
             uncompressedSize: Int64(updatedData.count),
+            compressionMethod: compression,
             provider: { position, size in
                 let start = Int(position)
                 let end = min(start + size, updatedData.count)
@@ -347,8 +389,31 @@ package enum EPUBParser {
         return newHash
     }
 
-    private static func updateOPFMetadata(opfXML: String, file: String, metadata: EPUBMetadata) throws -> String {
+    /// Whether the archive records more bytes for `entry` than its whole
+    /// file, `fileBytes` long, holds: its compressed size, or its own size
+    /// when it is stored. No honest entry does, and ZIPFoundation 0.9.20's
+    /// `Archive.remove` copies an entry by that size without asking whether
+    /// the file has ended:
+    /// - past the end it goes on in 16 KiB steps that read nothing. A
+    ///   recorded size of 2^34 took 0.1 s on a Mac, which makes 2^44 about
+    ///   two minutes and 2^62 longer than anyone waits, with the interface
+    ///   stopped throughout, since the save runs on the main thread;
+    /// - it adds the entry's headers to the size and turns the sum into an
+    ///   `Int64` behind a guard that never refuses (B65), so a size near
+    ///   2^63 or past it would trap.
+    ///
+    /// An entry that fits can step past the end no more times than the file
+    /// has 16 KiB pieces.
+    private static func recordsMoreThanFits(_ entry: Entry, inFileOf fileBytes: UInt64) -> Bool {
+        (entry.isCompressed ? entry.compressedSize : entry.uncompressedSize) > fileBytes
+    }
+
 #if os(macOS)
+    /// The package document `opfXML` with `metadata` in it, written out anew
+    /// from Foundation's tree: the Mac's writer (`EPUBPackageWriter.rebuildingTree`).
+    /// Not private, so the tests can compare it with the writer that keeps
+    /// the package's bytes on every shape of package.
+    static func updateOPFMetadata(opfXML: String, file: String, metadata: EPUBMetadata) throws -> String {
         try readingXML(opfXML, file: file) { doc in
             // Update title
             if let titleNode = (try? doc.nodes(forXPath: "//*[local-name()='title']"))?.first {
@@ -362,9 +427,7 @@ package enum EPUBParser {
             if let creator = creatorElement(in: doc) ?? elements(in: doc, matching: creatorPath).first {
                 creator.stringValue = metadata.author
             } else if !AuthorPlaceholder.isUnknownAuthor(metadata.author), let metadataNode = metadataElement(in: doc) {
-                let creator = XMLElement(name: "dc:creator")
-                creator.stringValue = metadata.author
-                metadataNode.addChild(creator)
+                metadataNode.addChild(newDublinCoreElement("creator", holding: metadata.author, for: metadataNode))
             }
 
             // Update publisher
@@ -372,30 +435,50 @@ package enum EPUBParser {
                 pubNode.stringValue = metadata.publisher
             } else if !metadata.publisher.isEmpty, let metadataNode = metadataElement(in: doc) {
                 // Add publisher if it doesn't exist
-                let pubElem = XMLElement(name: "dc:publisher")
-                pubElem.stringValue = metadata.publisher
-                metadataNode.addChild(pubElem)
+                metadataNode.addChild(newDublinCoreElement("publisher", holding: metadata.publisher, for: metadataNode))
             }
 
             // Update date
             if let dateNode = (try? doc.nodes(forXPath: "//*[local-name()='date']"))?.first {
                 dateNode.stringValue = metadata.publicationDate
             } else if !metadata.publicationDate.isEmpty, let metadataNode = metadataElement(in: doc) {
-                let dateElem = XMLElement(name: "dc:date")
-                dateElem.stringValue = metadata.publicationDate
-                metadataNode.addChild(dateElem)
+                metadataNode.addChild(newDublinCoreElement("date", holding: metadata.publicationDate, for: metadataNode))
             }
 
             return doc.xmlString(options: [.nodePrettyPrint])
         }
-#else
-        // Phase 0 of the iOS port: the portable XML tree (PortableXML.swift) only reads. It
-        // cannot change a package document and write it back as Foundation's tree does, and
-        // nothing less faithful should rewrite a book's own file, so iOS does not save a
-        // book's details into its EPUB yet.
-        throw IOSUnavailable.feature("Saving a book's details into its EPUB file") // l10n: no (inside IOSUnavailable's English sentence until that area converts)
-#endif
     }
+
+    /// A new Dublin Core element named `localName` (`creator`, `publisher`,
+    /// or `date`) that holds `value`, to add to `metadataNode`. It is named
+    /// as the byte-keeping writer names one (`EPUBPackageEditor.newElementName(in:)`):
+    /// by the prefix the package gives Dublin Core there, and with a
+    /// declaration of its own when the package gives it none.
+    ///
+    /// It was always `dc:` and nothing more, which is no XML in a package
+    /// that binds another prefix, binds `dc:` only on an inner element (OEB
+    /// 1.2's `dc-metadata`), or uses no prefix: the written package then
+    /// failed its own check, and the save was refused.
+    private static func newDublinCoreElement(_ localName: String, holding value: String, for metadataNode: XMLElement) -> XMLElement {
+        // The namespaces in force inside the metadata element, by prefix:
+        // its own declarations over those of each element around it.
+        var scope: [String: String] = [:]
+        var current: XMLElement? = metadataNode
+        while let here = current {
+            for namespace in here.namespaces ?? [] where scope[namespace.name ?? ""] == nil {
+                scope[namespace.name ?? ""] = namespace.stringValue ?? ""
+            }
+            current = here.parent as? XMLElement
+        }
+        let name = EPUBPackageEditor.newElementName(in: scope)
+        let element = XMLElement(name: name.prefix + localName)
+        if name.declaresDublinCore, let declaration = XMLNode.namespace(withName: "dc", stringValue: EPUBPackageEditor.dublinCore) as? XMLNode {
+            element.addNamespace(declaration)
+        }
+        element.stringValue = value
+        return element
+    }
+#endif
 
     // MARK: - The Author a Package Names
 
@@ -711,6 +794,13 @@ package enum EPUBParser {
     ///   more than `ArchiveEntryLimits.current` allows or than the archive
     ///   records for it.
     package static func text(of entry: Entry, in archive: Archive) throws -> String {
+        try decodedText(try data(of: entry, in: archive))
+    }
+
+    /// The bytes of the archive member `entry`, read and checked as
+    /// `text(of:in:)` says, for a caller that keeps them as they are (the
+    /// package editor, FR90).
+    package static func data(of entry: Entry, in archive: Archive) throws -> Data {
         let data: Data
         let checksum: CRC32
         do {
@@ -728,7 +818,12 @@ package enum EPUBParser {
                 file: entry.path, reason: "its contents do not match the checksum stored with them" // l10n: no (a parser's damage reason)
             )
         }
+        return data
+    }
 
+    /// `data`, the bytes of one of a book's XML files, as text: UTF-8, or
+    /// ISO Latin 1 when it is not valid UTF-8.
+    package static func decodedText(_ data: Data) throws -> String {
         guard let string = String(data: data, encoding: .utf8) else {
             // Try other encodings
             if let latin1 = String(data: data, encoding: .isoLatin1) {

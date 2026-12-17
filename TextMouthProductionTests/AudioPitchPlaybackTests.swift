@@ -1,6 +1,7 @@
 import AVFoundation
 import XCTest
 @testable import TextMouth
+@testable import TextMouthParsers
 
 /// The pitch tap in the player (FR81), with silent files only: an item made
 /// at a pitch gets a tap in its audio mix, on its audio track, and the tap
@@ -69,6 +70,8 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertTrue(playback.play())
         playback.setFileAfterCurrent(try silentFile(named: "04.wav", lasting: 3))
         let player = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
+        // A file named before the first file's length is known waits for it (B67).
+        XCTAssertTrue(eventually { playback.duration > 0 }, "The first file's length was never learned")
         let items = player.items()
         XCTAssertEqual(items.count, 2)
         let firstTap = try XCTUnwrap(items.first.flatMap(playback._pitchTapForTesting(of:)))
@@ -216,8 +219,9 @@ final class AudioPitchPlaybackTests: XCTestCase {
         let clockWithTheTap = try playerClock(of: playback)
         spinMainRunLoop(for: 1.5)
 
-        // The tap joins without stopping the clock: one before the player's
-        // effects held it still for about 1.4 seconds.
+        // The clock stops only while the tap joins, and runs on through it:
+        // a tap before the player's effects held it still for about 1.4
+        // seconds more.
         let moved = try playerClock(of: playback) - clockWithTheTap
         XCTAssertGreaterThan(moved, 0.75, "the player's clock moved \(moved) seconds in 1.5 seconds after the tap joined")
         let counts = finishedCounts(of: tap, stopping: playback)
@@ -227,26 +231,201 @@ final class AudioPitchPlaybackTests: XCTestCase {
 
     // MARK: - A First Pitch Set Just After a Play (B63)
 
+    /// A pitch first set away from 1 while a file plays gives the playing
+    /// file's item a tap, and no player runs that item until the tap has
+    /// joined its mix: the join runs it again, as it runs a held play (B63).
+    /// A mix that joined a running player in its first moments left its tap
+    /// prepared and never called, and the player's clock still. Here the tap
+    /// joins half a second after the file's track loads, as on a slow
+    /// machine, so that the hold lasts long enough to be seen.
+    func testAFirstPitchSetWhileAFilePlaysHoldsThePlayerUntilItsTapJoins() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        // The item and player that play the file once the pitch is set.
+        let (item, player) = try holdForAFirstPitch(playback, playing: try silentFile(named: "18.wav", lasting: 3))
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+        XCTAssertTrue(eventually { item.audioMix != nil }, "the tap never joined the item's mix")
+        XCTAssertEqual(player.rate, 1, "the player did not run again as the tap joined its item's mix")
+
+        // The tap is called, and the clock runs on through it.
+        let clockAtJoin = CMTimeGetSeconds(player.currentTime())
+        /// The seconds the player's clock has run since the tap joined.
+        func runSinceJoin() -> TimeInterval { CMTimeGetSeconds(player.currentTime()) - clockAtJoin }
+        XCTAssertTrue(
+            eventually(within: 3) { runSinceJoin() > 0.5 },
+            "the player's clock moved \(runSinceJoin()) s in 3 s after the tap joined"
+        )
+        let counts = finishedCounts(of: tap, stopping: playback)
+        XCTAssertGreaterThan(counts.renderedCalls, 0, "\(counts)")
+        assertNothingFailed(counts)
+    }
+
+    // MARK: - Ways Out of the Hold (B63)
+
+    /// A player held for a tap that never joins its mix is stopped by the
+    /// watchdog's start check, which the hold arms, as stalled: the failure
+    /// path every failure takes then tells the listener why the audio went
+    /// quiet. The play's own start check has passed by then, and the
+    /// watchdog's later checks never judge a player at rate 0, so without the
+    /// hold's own check the player would sit silent, claiming to play.
+    func testAPlayerHeldForATapThatNeverJoinsIsStoppedAsStalled() throws {
+        let playback = AudioPlaybackService()
+        let events = PlaybackEvents(observing: playback)
+        defer {
+            playback.stop()
+            withExtendedLifetime(events) {}
+        }
+        playback.stallRecoveryTimeout = 1
+        let url = try silentFile(named: "19.wav", lasting: 10)
+        XCTAssertTrue(playback.load(url: url))
+        XCTAssertTrue(playback.play())
+        let player = try XCTUnwrap(playback._playerForTesting)
+        // Past the play's own start check, which a moving clock passes.
+        spinMainRunLoop(for: playback.stallRecoveryTimeout + 0.5)
+        XCTAssertGreaterThan(CMTimeGetSeconds(player.currentTime()), 0.2, "the play never ran")
+        XCTAssertEqual(events.failures, [], "the play failed before the pitch was set")
+
+        // A join long after the test, as for a track that never loads.
+        playback._pitchMixDelayForTesting = .seconds(60)
+        playback.setPitch(1.5)
+        XCTAssertEqual(player.rate, 0, "the player ran on while the playing file's tap had yet to join its mix")
+
+        XCTAssertTrue(
+            eventually(within: playback.stallRecoveryTimeout + 3) { !events.failures.isEmpty },
+            "a player held for a tap that never joined was never stopped: rate \(player.rate), playing \(playback.isPlaying)"
+        )
+        XCTAssertEqual(events.failures, [AudioPlaybackFailure(reason: .stalled, url: url.standardizedFileURL)])
+        XCTAssertFalse(playback.isPlaying)
+    }
+
+    /// The join of a tap that held a running player runs it again, and arms
+    /// the watchdog's start check again for that run, as a play arms it. A
+    /// player's clock first moves a moment after it is run, so a join in the
+    /// last moments of the hold's own check left that check a player running
+    /// with a clock that had not moved since the hold began, and it stopped
+    /// the player as one that had stopped responding. Here the watchdog reads
+    /// a clock that stands still until past the hold's check, as a player's
+    /// stands until its first audio, and the tap joins half way to that check.
+    func testTheJoinThatRunsAHeldPlayerArmsTheStartCheckAgain() throws {
+        let playback = AudioPlaybackService()
+        let events = PlaybackEvents(observing: playback)
+        defer {
+            playback.stop()
+            withExtendedLifetime(events) {}
+        }
+        playback.stallRecoveryTimeout = 2
+        playback.stallLimit = 1
+        XCTAssertTrue(playback.load(url: try silentFile(named: "20.wav", lasting: 10)))
+        XCTAssertTrue(playback.play())
+        let player = try XCTUnwrap(playback._playerForTesting)
+        XCTAssertTrue(
+            eventually(within: 5) { CMTimeGetSeconds(player.currentTime()) > 0.1 },
+            "the player's clock never passed 0.1 s in 5 s of play: it stood at \(CMTimeGetSeconds(player.currentTime())) s"
+        )
+
+        // From the set on, the watchdog reads a clock standing where it is.
+        playback._frozenPlayerTimeForTesting = CMTimeGetSeconds(player.currentTime())
+        playback._pitchMixDelayForTesting = .seconds(1)
+        let setAt = ProcessInfo.processInfo.systemUptime
+        /// The seconds since the pitch was set, on the system's steady clock.
+        func sinceSet() -> TimeInterval { ProcessInfo.processInfo.systemUptime - setAt }
+        playback.setPitch(1.5)
+        let item = try XCTUnwrap(playback._playerItemForTesting)
+        XCTAssertEqual(player.rate, 0, "the player ran on while the playing file's tap had yet to join its mix")
+        XCTAssertTrue(eventually(within: 3) { item.audioMix != nil }, "the tap never joined the item's mix")
+        let joinedAfter = sinceSet()
+        XCTAssertLessThan(
+            joinedAfter, playback.stallRecoveryTimeout - 0.3,
+            "the tap joined too late to come before the hold's own check"
+        )
+        XCTAssertEqual(player.rate, 1, "the player did not run again as the tap joined its item's mix")
+
+        // Past the hold's own check, the clock still standing as it reads it.
+        spinMainRunLoop(for: playback.stallRecoveryTimeout + 0.5 - sinceSet())
+        XCTAssertEqual(
+            events.failures, [],
+            String(format: "the run the join made %.3f s after the set was judged by the hold's own check", joinedAfter)
+        )
+        // The clock moves again as the watchdog reads it, and the run's own
+        // check finds it moving.
+        playback._frozenPlayerTimeForTesting = nil
+        spinMainRunLoop(for: playback.stallRecoveryTimeout)
+        XCTAssertEqual(events.failures, [], "the run's own check stopped a player whose clock moved")
+        XCTAssertTrue(playback.isPlaying)
+    }
+
+    /// A pause while the player is held for its tap leaves it paused through
+    /// the join, and a resume then runs it; a pause and a resume both made
+    /// while it is held leave it held, and the join runs it. Run by the join,
+    /// a player paused meanwhile would play while the listener heard it
+    /// paused.
+    func testAPauseWhileTheTapIsJoiningHoldsThroughTheJoin() throws {
+        let url = try silentFile(named: "21.wav", lasting: 4)
+        for resumesBeforeTheJoin in [false, true] {
+            let playback = AudioPlaybackService()
+            defer { playback.stop() }
+            let (item, player) = try holdForAFirstPitch(playback, playing: url)
+            let way = resumesBeforeTheJoin ? "paused and resumed while held" : "paused while held"
+
+            playback.pause()
+            if resumesBeforeTheJoin {
+                XCTAssertTrue(playback.resume(), "\(way): the resume was refused")
+            }
+            XCTAssertEqual(player.rate, 0, "\(way): the player ran before the tap joined its item's mix")
+            XCTAssertTrue(eventually { item.audioMix != nil }, "\(way): the tap never joined the item's mix")
+            if !resumesBeforeTheJoin {
+                spinMainRunLoop(for: 0.2)
+                XCTAssertEqual(player.rate, 0, "\(way): the join ran a paused player")
+                XCTAssertTrue(playback.isPaused, "\(way): the join unpaused the service")
+                XCTAssertTrue(playback.resume(), "\(way): the resume was refused")
+            }
+            XCTAssertEqual(player.rate, 1, "\(way): the player did not run once the tap had joined and it was resumed")
+        }
+    }
+
+    /// A speed change and a seek while the player is held for its tap keep
+    /// it held, and the join runs it at the new speed from the seek's place:
+    /// each asks the player to run, which waits for the tap as a play does.
+    func testASpeedChangeAndASeekWhileTheTapIsJoiningWaitForTheJoin() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        let (item, player) = try holdForAFirstPitch(playback, playing: try silentFile(named: "22.wav", lasting: 4))
+        let tap = try XCTUnwrap(playback._pitchTapForTesting(of: item))
+
+        playback.setSpeed(2)
+        XCTAssertEqual(player.rate, 0, "the speed change ran the player before the tap joined its item's mix")
+        playback.seek(to: 2)
+        XCTAssertEqual(player.rate, 0, "the seek ran the player before the tap joined its item's mix")
+        XCTAssertTrue(eventually { item.audioMix != nil }, "the tap never joined the item's mix")
+        XCTAssertEqual(player.rate, 2, "the join did not run the player at the speed set while it was held")
+        XCTAssertTrue(
+            eventually(within: 3) { CMTimeGetSeconds(player.currentTime()) > 2.3 },
+            "the player's clock stood at \(CMTimeGetSeconds(player.currentTime())) s, not on from the seek's 2 s"
+        )
+        let counts = finishedCounts(of: tap, stopping: playback)
+        XCTAssertGreaterThan(counts.renderedCalls, 0, "\(counts)")
+        assertNothingFailed(counts)
+    }
+
     /// A pitch first set away from 1 just after a play gives the playing
-    /// file a tap that joins a running player, which the hold of a play
-    /// cannot cover (`runAtPlaybackSpeed()`). In B62's harness on the Mac's
-    /// own output, a mix set 0.2 seconds after the file's track loaded left
-    /// its tap uncalled in 3 of 11 plays, the file playing at its own pitch;
-    /// set 0.3 or 0.5 seconds after, none. On GitHub's runner an uncalled
-    /// tap stalled a play with a file queued behind (B62, cause 3).
+    /// file a tap whose mix joins as the player's audio starts, and the tap
+    /// holds the player until it joins (`attachPitchTapIfShifted(to:)`).
+    /// Before that hold the mix joined the running player and could leave
+    /// its tap prepared and never called (B63): in B62's harness on the
+    /// Mac's own output, a mix set 0.2 seconds after the file's track loaded
+    /// did in 3 of 11 plays, the file playing at its own pitch, and on
+    /// GitHub's runner this test failed in 4 of 13 train runs from December
+    /// 10 to 12, 2026, 3 of them its play with the pitch set at once, the
+    /// player's clock standing still in 3.
     ///
-    /// So the race was met near 0.2 seconds, and each play here is one chance
-    /// to meet it: 29 plays, the pitch set at once and every 10 ms from 0.08
-    /// to 0.28 seconds after the play, then seven more aimed at mixes joining
-    /// every 10 ms from 0.19 to 0.25 seconds, where the harness's mix joined,
-    /// whatever the track's load takes on the machine. Each has the next file
-    /// queued, as the reader queues it at each Play of a multi-file book, and
-    /// each tap must be called with the player's clock running on (B63). On
-    /// GitHub's runner, on December 10, 2026, 154 such plays from 0 to 0.5
-    /// seconds all went well, the clock standing about 0.3 seconds as each
-    /// tap joined; the Mac's own output is where the harness met it. The log
-    /// gets a line of when each mix joined, to show which moments a run
-    /// covered.
+    /// Each play here is one chance to meet that race: 29 plays, the pitch
+    /// set at once and every 10 ms from 0.08 to 0.28 seconds after the play,
+    /// then seven more aimed at mixes joining every 10 ms from 0.19 to 0.25
+    /// seconds, where the harness's mix joined, whatever the track's load
+    /// takes on the machine. Each has the next file queued, as the reader
+    /// queues it at each Play of a multi-file book, and each tap must be
+    /// called with the player's clock running on. The log gets a line of
+    /// when each mix joined, to show which moments a run covered.
     func testAPitchFirstSetJustAfterAPlayReachesTheFile() throws {
         let url = try silentFile(named: "16.wav", lasting: 3)
         let next = try silentFile(named: "17.wav", lasting: 3)
@@ -374,6 +553,8 @@ final class AudioPitchPlaybackTests: XCTestCase {
         playback.setPitch(1.5)
         XCTAssertTrue(playback.load(url: try silentFile(named: "09.wav", lasting: 2)))
         playback.setFileAfterCurrent(try silentFile(named: "10.wav", lasting: 2))
+        // A file named before the first file's length is known waits for it (B67).
+        XCTAssertTrue(eventually { playback.duration > 0 }, "The first file's length was never learned")
         let items = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer).items()
         XCTAssertEqual(items.count, 2)
         let taps = items.compactMap(playback._pitchTapForTesting(of:))
@@ -387,31 +568,74 @@ final class AudioPitchPlaybackTests: XCTestCase {
         XCTAssertEqual(items.compactMap(playback._pitchTapForTesting(of:)).count, 2)
     }
 
-    /// A file named to follow and named again, as each Play in a chapter of
-    /// a multi-file audiobook names it, lets go of the tap of the item it
-    /// took off the queue: that tap is finalized, its unit freed, while the
-    /// two items queued keep theirs. Kept, a tap and its unit piled up at
-    /// each Play until the player went.
-    func testAFileNamedAgainLetsGoOfTheTapOfTheItemItTookOff() throws {
+    /// A file named to follow, taken off the queue before its tap has joined
+    /// its item's mix, as another file is named in its place, lets go of that
+    /// tap at once: only the service held it, and the service forgets it, so
+    /// the tap is finalized, its unit freed, while the two items queued keep
+    /// theirs. Kept, a tap and its unit piled up at each such change, and at
+    /// each Play, whose load takes the item off the same way, until the
+    /// player went. Here the tap joins half a second after its track loads,
+    /// so the item is taken off before the join.
+    func testAFileTakenOffTheQueueBeforeItsTapJoinsLetsGoOfTheTap() throws {
         let playback = AudioPlaybackService()
         defer { playback.stop() }
-        playback.setPitch(1.5)
-        XCTAssertTrue(playback.load(url: try silentFile(named: "12.wav", lasting: 2)))
-        let following = try silentFile(named: "13.wav", lasting: 2)
-        playback.setFileAfterCurrent(following)
-        let queue = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer)
-        // The test keeps the report alone, never the item taken off, so
-        // nothing but the service can keep its tap.
-        let report = try autoreleasepool {
-            try XCTUnwrap(queue.items().last.flatMap(playback._pitchTapForTesting(of:))).report
-        }
+        playback._pitchMixDelayForTesting = .milliseconds(500)
+        let (queue, following, report) = try queueAFollowingFileWithATap(
+            playback,
+            playing: try silentFile(named: "12.wav", lasting: 2),
+            followedBy: try silentFile(named: "13.wav", lasting: 2)
+        )
+        XCTAssertNotNil(following.item)
+        XCTAssertFalse(following.mixHoldsATap, "the tap joined its item's mix before the test could take the item off")
 
-        playback.setFileAfterCurrent(following)
+        playback.setFileAfterCurrent(try silentFile(named: "14.wav", lasting: 2))
 
-        let items = queue.items()
-        XCTAssertEqual(items.count, 2)
-        XCTAssertEqual(items.compactMap(playback._pitchTapForTesting(of:)).count, 2)
         XCTAssertTrue(eventually { report.counts.isFinalized }, "\(report.counts)")
+        assertBothQueuedItemsKeepTheirTaps(queue, playback)
+    }
+
+    /// A file named to follow, taken off the queue after its tap has joined
+    /// its item's mix, lets go of that tap once the autorelease pool the
+    /// change was made in drains: the item goes, with its mix, and the tap is
+    /// finalized, its unit freed, while the two items queued keep theirs.
+    ///
+    /// The item's mix holds its tap, and `AVQueuePlayer.remove(_:)` leaves an
+    /// autoreleased record of the removal holding the item (read from
+    /// AVFoundation's code), so the item, its mix, and its tap stay until the
+    /// change's pool drains, whatever the service lets go of. In the app each
+    /// change is made in a turn of the main run loop, which gives every turn
+    /// a pool that drains as the turn ends (read from Core Foundation's code).
+    /// A test's own pool drains only as the test ends, and a change made in it
+    /// kept the tap through the test's wait (B67, train 1213-1011). So the
+    /// change is made in a pool of its own, as in the app, and the log gets
+    /// what that pool kept and when the tap went.
+    func testAFileTakenOffTheQueueAfterItsTapJoinedLetsGoOfTheTap() throws {
+        let playback = AudioPlaybackService()
+        defer { playback.stop() }
+        let (queue, following, report) = try queueAFollowingFileWithATap(
+            playback,
+            playing: try silentFile(named: "12.wav", lasting: 2),
+            followedBy: try silentFile(named: "13.wav", lasting: 2)
+        )
+        XCTAssertTrue(eventually { following.mixHoldsATap }, "the tap never joined its item's mix")
+        let replacement = try silentFile(named: "14.wav", lasting: 2)
+
+        // What the change's pool keeps is read a third of a second on, still
+        // inside it, past AVFoundation's own work on the removal: for the log.
+        var keptInThePool = (item: false, tapFinalized: false)
+        autoreleasepool {
+            playback.setFileAfterCurrent(replacement)
+            spinMainRunLoop(for: 0.3)
+            keptInThePool = (following.item != nil, report.counts.isFinalized)
+        }
+        let drained = Date()
+
+        XCTAssertTrue(eventually { report.counts.isFinalized }, "the tap outlived the pool of the change that took its item off: \(report.counts)")
+        let tapWentAfter = Date().timeIntervalSince(drained)
+        XCTAssertTrue(eventually { following.item == nil }, "the item taken off outlived the pool of the change that took it off")
+        let itemWentAfter = Date().timeIntervalSince(drained)
+        print("B67 tap: 0.3 s after its item was taken off, inside the change's pool, the item was \(keptInThePool.item ? "kept" : "gone") and the tap \(keptInThePool.tapFinalized ? "finalized" : "not finalized"); after the pool drained, the tap was finalized within \(String(format: "%.3f", tapWentAfter)) s and the item gone within \(String(format: "%.3f", itemWentAfter)) s")
+        assertBothQueuedItemsKeepTheirTaps(queue, playback)
     }
 
     /// A player the watchdog lets go of as stuck (B07) has its tap taken out
@@ -460,6 +684,86 @@ final class AudioPitchPlaybackTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Plays `url` on `playback` at the normal pitch, then sets a first pitch
+    /// whose tap joins half a second after the file's track loads, as on a
+    /// slow machine, so the player is held for it long enough to act on
+    /// (`attachPitchTapIfShifted(to:)`). Returns the item playing and the
+    /// player, held at rate 0 while the service still plays.
+    private func holdForAFirstPitch(
+        _ playback: AudioPlaybackService,
+        playing url: URL,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> (item: AVPlayerItem, player: AVPlayer) {
+        playback._pitchMixDelayForTesting = .milliseconds(500)
+        XCTAssertTrue(playback.load(url: url), file: file, line: line)
+        XCTAssertTrue(playback.play(), file: file, line: line)
+        XCTAssertEqual(playback._playerForTesting?.rate, 1, "the play did not run the player", file: file, line: line)
+
+        playback.setPitch(1.5)
+        let item = try XCTUnwrap(playback._playerItemForTesting, file: file, line: line)
+        let player = try XCTUnwrap(playback._playerForTesting, file: file, line: line)
+        XCTAssertTrue(playback.isPlaying, file: file, line: line)
+        XCTAssertEqual(player.rate, 0, "the player ran on while the playing file's tap had yet to join its mix", file: file, line: line)
+        XCTAssertNil(item.audioMix, "the tap joined before the test could act while it was held", file: file, line: line)
+        return (item, player)
+    }
+
+    /// An item the test holds only weakly, so that it keeps neither the item
+    /// nor its mix and tap: only the service and the player can. Main-actor
+    /// isolated, as an item's mix is.
+    @MainActor
+    private final class WeakItem {
+        weak var item: AVPlayerItem?
+
+        /// Whether the item is still about with a tap in its mix, read in a
+        /// pool of its own, so that the read keeps nothing either.
+        var mixHoldsATap: Bool {
+            autoreleasepool { item?.audioMix?.inputParameters.first?.audioTapProcessor != nil }
+        }
+    }
+
+    /// Loads `first` at a pitch with `following` named to follow it, and
+    /// returns, once the following file is queued behind it with a tap of its
+    /// own, the player's queue, that item held weakly, and its tap's report.
+    /// The queue's items are read in a pool of their own, so the test keeps
+    /// nothing else of the item.
+    private func queueAFollowingFileWithATap(
+        _ playback: AudioPlaybackService,
+        playing first: URL,
+        followedBy following: URL,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> (queue: AVQueuePlayer, following: WeakItem, report: AudioPitchTapReport) {
+        playback.setPitch(1.5)
+        XCTAssertTrue(playback.load(url: first), file: file, line: line)
+        playback.setFileAfterCurrent(following)
+        let queue = try XCTUnwrap(playback._playerForTesting as? AVQueuePlayer, file: file, line: line)
+        // A file named before the first file's length is known waits for it (B67).
+        XCTAssertTrue(eventually { playback.duration > 0 }, "the first file's length was never learned", file: file, line: line)
+        let held = WeakItem()
+        let report = try autoreleasepool { () throws -> AudioPitchTapReport in
+            let items = queue.items()
+            let item = try XCTUnwrap(items.count == 2 ? items.last : nil, "the file named to follow was not queued", file: file, line: line)
+            held.item = item
+            return try XCTUnwrap(playback._pitchTapForTesting(of: item), "the file named to follow has no tap", file: file, line: line).report
+        }
+        return (queue, held, report)
+    }
+
+    /// Asserts that `queue` holds two items, the loaded file's and the one
+    /// named to follow it last, each with its tap.
+    private func assertBothQueuedItemsKeepTheirTaps(
+        _ queue: AVQueuePlayer,
+        _ playback: AudioPlaybackService,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let items = queue.items()
+        XCTAssertEqual(items.count, 2, file: file, line: line)
+        XCTAssertEqual(items.compactMap(playback._pitchTapForTesting(of:)).count, 2, file: file, line: line)
+    }
 
     /// A silent file named `name`, lasting `seconds`, in a folder of the
     /// test's own, removed after the test.

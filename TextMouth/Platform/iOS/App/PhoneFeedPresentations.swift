@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// What the feed reader presents over every iPhone screen (FR53, phase F1):
-/// the Add Feed sheet, Feed Info, an item's description, the question asked
-/// before a command that can't be undone, and the notice after a command.
+/// What the feed reader presents over every iPhone screen (FR53, phases F1
+/// and F4): the Add Feed sheet, Feed Info, an item's description, Move to
+/// Library…, the question asked before a command that can't be undone, and
+/// the notice after a command.
 /// The Mac's Library window shows the same on itself
 /// (`LibraryFeedsWindowSupport`); the phone has one window, so the root shows
 /// them for every Library screen stacked in it, and the Library's rows only
@@ -57,6 +58,7 @@ struct PhoneFeedPresentations: ViewModifier {
             .sheet(item: $presenter.feedInfo) { info in
                 PhoneFeedInfoSheet(
                     model: info,
+                    feedFolders: LibraryFeedFolders.shared,
                     requestUnsubscribe: { presenter.requestUnsubscribe(info.feedID, in: context) },
                     // Confirmed in Feed Info's own alert: deletes only what that question named.
                     onUnsubscribe: { confirmation in presenter.confirm(confirmation, in: context) },
@@ -71,6 +73,17 @@ struct PhoneFeedPresentations: ViewModifier {
                     presenter.itemDescription = nil
                 }
             }
+            // Move to Library… (FR53, phase F4): the phone's folder sheet over the Mac's request. The feed's folder then
+            // lists the item "In Library", and focus follows it there: only once the sheet has gone (`onDismiss`), since
+            // focus can't be sent to a row a sheet still covers. The hub tells the Library screen whose row asked, with
+            // whether anything moved, and then says what the move did, after VoiceOver has read the row it landed on.
+            .sheet(item: $presenter.moveToLibrary, onDismiss: {
+                PhoneFeedsHub.shared.moveToLibrarySheetClosed()
+            }, content: { request in
+                PhoneFolderSheet(library: library, movingToLibrary: request) { sentence in
+                    PhoneFeedsHub.shared.moveToLibrarySheetMoved(saying: sentence)
+                } onFinish: { _ in }
+            })
     }
 
     // MARK: - Alerts

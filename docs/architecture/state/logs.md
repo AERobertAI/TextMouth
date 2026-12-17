@@ -147,7 +147,7 @@ The diagnostic logs.
 - Search Library: LIBRARY_SEARCH_PREPARATION, one line each time a background pass of the search texts ends (LibrarySearchPreparer.logPassEnded),
   - saying how it ended
   - and counting the books it was given, already prepared, prepared, in the cloud, without text, and unreadable, with its seconds,
-  - and naming no book or title (see Search Library's search texts, in [Text caches](text-caches-rereads-edits.md)).
+  - and naming no book or title (see Search Library's search texts, in [Search Library](search-library.md)).
 - Text encodings (FMT16):
   - TEXT_ENCODING_GUESS, for a plain text, Markdown, or HTML file read in the encoding an import guessed, with the file's name and the encoding's identifier, once for the import;
   - and TEXT_ENCODING_FALLBACK, for a file read as Windows-1252 because nothing named its encoding, on every such read.

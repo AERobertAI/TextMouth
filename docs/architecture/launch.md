@@ -67,9 +67,10 @@ An unreadable index skips all of this and enters recovery instead (see [Index-wr
 - Library sync: once the library is loaded, LibraryViewModel hands SyncCenter the library (install(host:dataDirectory:)); with no sync folder set up it does nothing, and otherwise it starts the launch sync ([Library sync](state/library-sync.md)).
 
 ## Background book maintenance
-<!-- id: background-book-maintenance; keys: Books Finished, metadata refresh, text anchors, statistics, hand-edited title, caches; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Services/ReadingStatsService.swift -->
+<!-- id: background-book-maintenance; keys: Books Finished, metadata refresh, text anchors, statistics, hand-edited title, caches; src: TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/RereadJournal.swift, TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/ViewModels/LibraryViewModel+TextAnchors.swift, TextMouth/ViewModels/LibraryViewModel+ManifestEdits.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Services/ReadingStatsService.swift -->
 
 LibraryViewModel then brings every book up to date in the background (updateContentCachesAndStatistics).
+Its first step, on the calling thread before any pass or reader looks at a book's text, is settleStoppedRereads: a re-read from Book Information that a stop left half-way has its book put back as it was (RereadJournal; see [Kept texts, re-reads, and edited text](state/text-caches-rereads-edits.md)).
 It does so after the metadata refresh: the words of places saved before anchors (captureMissingTextAnchors, T06's branch B), then every book's text cache, and after that its statistics.
 It leaves books whose files are in the cloud as they are.
 The batch finds the books whose caches need work off the main thread (booksNeedingCacheUpdate, on a utility queue), and starts on the main actor once it has them.
@@ -89,7 +90,7 @@ Before the metadata refresh, it takes the edits of audiobooks' manifests made wh
 ## Search Library preparation
 <!-- id: search-library-preparation; keys: search index, Low Power Mode, background priority, text search; src: TextMouth/ViewModels/LibraryViewModel.swift, TextMouth/Search/LibrarySearchPreparer.swift -->
 
-When every pass that rebuilds books' texts has ended, LibraryViewModel.startupMaintenanceDidEnd() starts Search Library's background preparation (LibrarySearchPreparation.shared.libraryIsReady(books:moves:); see [Search Library's search texts](state/text-caches-rereads-edits.md)).
+When every pass that rebuilds books' texts has ended, LibraryViewModel.startupMaintenanceDidEnd() starts Search Library's background preparation (LibrarySearchPreparation.shared.libraryIsReady(books:moves:); see [Search Library's search texts](state/search-library.md)).
 It is a pass that makes the search text of each book that has none or whose text changed, two books at a time at background priority, held back while the data directory moves, and not run in Low Power Mode or in a process hosting tests.
 
 ## Starting the feed engine

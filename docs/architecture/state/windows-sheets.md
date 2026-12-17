@@ -1,5 +1,5 @@
-# Windows: the Library's sheets, search, and Speak Info
-<!-- id: windows-sheets-state; keys: sheet, Book Info, Search Library, Speak Info, folder sheet, pop-up; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Platform/macOS/Views/LibrarySearch/LibrarySearchWindowController.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift -->
+# Windows: the Library's sheets and Speak Info
+<!-- id: windows-sheets-state; keys: sheet, Book Info, Speak Info, folder sheet, pop-up; src: TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift -->
 
 Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 
@@ -87,6 +87,23 @@ Book Information's Text Encoding pop-up (encodingchoice): what the Book Info she
   While isWorking the sheet shows a SheetWorkIndicator ("Reading the book again...") and its Cancel and Save are disabled, so the sheet can neither start a second re-read nor close halfway; a failure shows below the form in an OperationFailureNotice, read as "Error: " and the sentence.
   TextEncodingPopUpTests host the sheet and read the pop-up's label, value, hint, and items from the accessibility tree, and check that text typed in has none.
 
+## Book Information's re-read rows on both apps
+<!-- id: book-info-reread-rows-both-apps; keys: BookInfoRereadModel, PhoneBookRereadRow, PhoneBookRereadSection, PhoneBookRereadChoices, rereadConfirmation, iPhone Book Info, FR33, FR89; src: TextMouth/ViewModels/BookInfoRereadModel.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Phone/PhoneBookRereadChoices.swift, TextMouth/ViewModels/BookRereadChoosing.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouthProductionTests/BookInfoRereadModelTests.swift, TextMouthiOSTests/PhoneBookRereadTests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift -->
+
+- Owner: each sheet keeps one BookInfoRereadModel in @StateObject, LibraryBookInfoSheet on the Mac and PhoneBookInfoSheet on the iPhone.
+  It owns the three models (brailleCode, fileCode, encoding) and forwards their changes.
+  Its rows(for:) says which rows a book has, in the sheet's order; isReadingAgain and failureMessage (RereadFailureOrder.latest) are what the sheet shows of all three; load() reads only for the rows shown.
+- The Mac draws each row as a BookRereadPopUp.
+  The iPhone draws PhoneBookRereadSection, after the facts and before the web rows: a PhoneBookRereadRow for each, a button with accessibilityLabel and accessibilityValue, since a SwiftUI menu does not return VoiceOver's focus (see [The iPhone's interface](../platforms-phone-interface.md)).
+  It opens a PhoneChoiceSheet of PhoneBookRereadChoices: plain(of:) for a model's items, and brailleCodes(of:) for the tables under their languages, which reuses PhoneSettingsModel.brailleTableGroups.
+- The alert is one modifier for both, rereadConfirmation(of:).
+- What bites on the iPhone:
+  - The choice goes to the model only in the choice sheet's onDismiss, and after PhoneBookRereadChoices.waitAfterListCloses (VoiceOverAnnouncer.afterSheetDelay), since a sheet that is still closing presents no alert and VoiceOver's landing on the row would cut off a refusal.
+  - A confirmed re-read waits RereadSettle.afterConfirmation first (VoiceOverAnnouncer.afterSheetDelay on iOS, nothing on the Mac), so the announcement of a short book's reading is not cut off by the alert's closing.
+  - PhoneBookInfoSheet owns the model above the Form, so a row scrolled away keeps its work; it disables Cancel, Save, and the swipe down while isReadingAgain.
+  - TextRereads.beginHold, which PhoneAppModel makes the life cycle's background task, holds the app from the first book being read again to the last (see [Text caches](text-caches-rereads-edits.md#a-quit-while-a-re-read-runs)).
+- Tests: BookInfoRereadModelTests (both bundles), PhoneBookRereadTests (the iPhone's own tables and a Mac's own table), and two tests of BookInfoRereadUITests.
+
 ## Book Information's Braille Code pop-up
 <!-- id: book-info-braille-code-popup; keys: UEB, liblouis, translation table, BRF, table guess, Keep This Table, braille code menu; src: TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/ViewModels/BookRereadChoosing.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Models/TextEncodingChoice.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Models/Book.swift, TextMouthProductionTests/BrailleCodeBookInfoTests.swift, TextMouthProductionTests/BrailleCodeRereadTests.swift, TextMouthProductionTests/BrailleFileCodeBookInfoTests.swift -->
 
@@ -115,49 +132,6 @@ Book Information's Braille Code pop-up (FMT21): what the Book Info sheet of a br
   The property isReadingAgain, true while any of the three works, shows the work indicator and dims the sheet's buttons.
   An open reader follows the new table through Book.LibraryFields (brailleTable, brailleTableVersion).
 - Tests: BrailleCodeBookInfoTests (the model, the sheet's one refusal, and the hosted label, value, and hint, which skip without an accessibility session), BrailleCodeRereadTests, and BrailleFileCodeBookInfoTests.
-
-## The Search Library window
-<!-- id: search-library-window; keys: search all books, full-text search, results list, jump to match, Find in Library, library-wide search, all-books search; src: TextMouth/Platform/macOS/Views/LibrarySearch/LibrarySearchWindowController.swift, TextMouth/Platform/macOS/Views/LibrarySearch/LibrarySearchWindowView.swift, TextMouth/ViewModels/LibrarySearchModel.swift, TextMouth/Models/LibrarySearchWording.swift, TextMouth/Search/LibrarySearchEngine.swift, TextMouth/Search/LibrarySearchPrefilter.swift, TextMouth/Search/LibrarySearchSpecials.swift, TextMouth/Search/BookTextSearch.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Platform/macOS/Services/MenuVisibilityManager.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Models/LibraryBookSorter.swift, TextMouth/Services/LibrarySearchJumpRequests.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Services/VoiceOverAnnouncer.swift, TextMouthProductionTests/LibrarySearchModelTests.swift, TextMouthProductionTests/LibrarySearchEngineTests.swift, TextMouthProductionTests/LibrarySearchPrefilterTests.swift, TextMouthProductionTests/LibrarySearchSpecialsTests.swift -->
-
-The Search Library window (libsearch): the one window that searches the text of every book; the user's page is [Search Library](../../user/search-library.md), the design research/LIBRARY-SEARCH-RESEARCH-2026-11-13.md in the repository's root.
-
-- Owner: LibrarySearchWindowController.shared (Platform/macOS/Views/LibrarySearch/LibrarySearchWindowController.swift, on the main actor).
-  An AppKit window, identifier "library-search" (windowIdentifier), titled LibrarySearchWording.windowTitle, hosting LibrarySearchWindowView, with a frame saved as LibrarySearchWindow.
-  It holds the model, a LibrarySearchModel (ViewModels/LibrarySearchModel.swift), which outlives the window, so closing it keeps the query, the two options, and the results; attach(_:) gives it the library, once, as each Library window appears, and listens for .searchLibrary.
-  The model owns the query, matchCase and useRegex (each change restarts the search after debounceInterval, 300 ms), the status, the groups of results, and the limits (shownPerBook 20, shownInAll 1,000; LibrarySearchLimits.library keeps 100 matches a book and counts to 1,000).
-- Who may write it: the model alone: restartSearch() cancels the running search and starts a newer one, searches running one at a time on one queue, a generation number keeping a stale search's results from landing.
-  LibrarySearchEngine.search (Search/LibrarySearchEngine.swift) reports each book from its threads into a locked LibrarySearchInbox, which the model takes every publishInterval, 150 ms, adding books in the title order (LibraryBookSorter) whatever order they finished in.
-  Cancelling is asked before each book and chapter, inside each lookup (a regular expression through .reportProgress), while a book waits at the preparing gate, and once its content.md is read, so only a parse already under way runs to its end.
-  The engine decides every match with BookTextSearch.Matcher over whole chapters, after LibrarySearchPrefilter (with LibrarySearchSpecials) has passed over the chapters that cannot hold one.
-  An ASCII anchor taken from the query, matched by bytes, or a few non-ASCII characters Foundation matches against ASCII, which a sweep of all 1,111,936 scalars found.
-  A regular expression, a query holding a line end, and a query with no ASCII anchor have no prefilter.
-  A chapter the prefilter cannot pass over is searched whole, never line by line, because Foundation's case-insensitive search does not answer a range as it answers the same text inside a longer one.
-  The model's showAllMatches(in:) lists up to 500 of a book's matches (Search in Book's limit) and takes the book's own count only when it saw every match.
-  Its open(_:) makes the LibrarySearchJumpRequest ([Library search requests](reader-navigation.md)) and posts .openBookWindow, as opening from the Library does.
-  A book that left the library is told with LibrarySearchWording.bookGone(title:).
-
-### The Search Library window's controls and tests
-<!-- id: search-library-controls-tests; keys: LibrarySearchWording, rotors, status line, Edit Find menu, searchLibrary; src: TextMouth/Models/LibrarySearchWording.swift, TextMouth/App/MenuCommands.swift, TextMouth/Platform/macOS/Views/LibrarySearch/LibrarySearchWindowController.swift -->
-
-- How others observe it: the window's controls are all in LibrarySearchWording:
-  - the field's label "Search the library", hint, and prompt,
-  - the Match Case checkbox with Search in Book's own words (BookSearchWording.matchCaseLabel and matchCaseHint),
-  - Regular Expression,
-  - Close (Escape),
-  - a progress bar and Stop (Command-Period) while a search runs,
-  - and the results, a List labelled "Results" with the Books and Matches rotors (LibrarySearchRotors),
-    - each book's heading a header
-    - and each row one element whose label is the context, then where, then "in TITLE" (LibrarySearchWording.matchLabel(context:location:bookTitle:)), its default action opening the match.
-
-  The status line is plain text read in place and announced once, as a search ends (announce, through VoiceOverAnnouncer from the window); its sentences are LibrarySearchWording's.
-  The menu bar and the shortcut manager treat the window as neither a Library nor a reader window (MenuVisibilityManager, KeyboardShortcutManager.isLibrarySearchWindow), so no Library or reader menu shows while it is in front, and Return and Space act in its list.
-  The command is Edit > Find > Search Library… (EditCommands in App/MenuCommands.swift: CommandGroup(after: .textEditing), a Find submenu, since the Library menu shows only while a Library window is in front).
-  A key equivalent (ShortcutAction.searchLibrary, in keyEquivalentActions, default Option-Command-F, Library group, works in every window: menuCommandKey(.searchLibrary...)).
-- Tests:
-  - LibrarySearchModelTests,
-  - LibrarySearchEngineTests,
-  - LibrarySearchPrefilterTests,
-  - and LibrarySearchSpecialsTests (whose sweep checks, on whichever macOS runs it, that each ASCII query Foundation finds in a scalar is made of what the scalar stands for), in the reader-text area of Scripts/test/areas.conf.
 
 ## The Folder Settings and Add to Library sheets
 <!-- id: folder-settings-add-library-sheets; keys: listening options, New from Text, Import Folder, Open Book, plus button, feed options, folder options; src: TextMouth/Views/Library/FolderSettingsSheet.swift, TextMouth/Views/Library/LibraryFolderSettingsTarget.swift, TextMouth/Views/Library/AddToLibrarySheet.swift, TextMouth/Views/Library/AddToLibraryHost.swift, TextMouth/Models/FolderSettingsWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Models/AddToLibraryWording.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift -->
@@ -192,6 +166,20 @@ The Folder Settings sheet and the Add to Library sheet (FR19, FR20): what a Libr
 
   AddToLibrarySheet draws each choice as one button labelled with its title and its key in words (AddToLibraryWording.label(_:key:)), its summary under it and spoken as its hint, or, dimmed, with "Not available in this window." after the summary; the first takes VoiceOver's initial focus.
   A window with no books and no Continue button starts VoiceOver on the Add to Library button (LibraryFocusTarget.importButton, whose name was kept).
+
+### New from Text on the iPhone
+<!-- id: phone-new-from-text; keys: FR85, PhoneNewFromTextHub, PhoneNewFromTextModel, PhoneNewFromTextSheet, New Book from Text, createBookFromText, clipboardText; src: TextMouth/Phone/PhoneNewFromText.swift, TextMouth/Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/App/PhoneImportPresentations.swift, TextMouth/Views/Library/TextInputView.swift, TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift -->
+
+The iPhone's New Book from Text screen (FR85) is a view of its own over the Mac's rules and words (`TextImportPolicy`, `TextInputWording`).
+
+- Owner: `PhoneNewFromTextHub.shared`, whose `model`, a `PhoneNewFromTextModel`, holds the fields while the screen shows.
+- Who may write it: the Add to Library sheet's row calls `request(folderPath:)` and closes; that sheet's `onDismiss` calls `showRequested()`, as for Add from URL….
+  Add to Library calls `add(_:)`, which closes the screen and keeps its fields; `PhoneNewFromTextPresentation`'s `onDismiss` calls `screenClosed(in:)`, which hands them to `LibraryViewModel.createBookFromText`.
+  The book is made only once the screen has gone, because a text's import ends within a moment and its "Finished importing …" would be said while VoiceOver is still leaving the screen.
+- Both apps read the clipboard through `TextImportPolicy.clipboardContents()`: text, empty, or refused.
+  On iOS it asks `hasStrings` first, since reading is what brings iOS's paste question; text it holds and will not give (Don't Allow Paste) is refused, with a sentence of its own, not reported as an empty clipboard.
+- The text area keeps iOS's own value, its text: the Mac's count of characters as the value would stand in place of the text for VoiceOver and braille.
+- Tests: `PhoneNewFromTextTests` (the fields, the refusals, the hub, the row's place; shared with `TextMouthiOSTests`), `PhoneNewFromTextImportTests` (the book, on the Mac's host, which has the index sandbox), and `NewFromTextUITests` (the order, the audit, and a typed book, on GitHub).
 
 ## Speak Info
 <!-- id: speak-info; keys: spoken summary, announce info, read info aloud, double press, say book info, VoiceOver speech; src: TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/Models/SummaryPress.swift, TextMouth/Views/Library/LibraryInfoRow.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift, TextMouthProductionTests/LibraryInfoSpeakerTests.swift, TextMouthProductionTests/LibraryInfoWordingTests.swift, TextMouthProductionTests/FullSummaryActionTests.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Services/SpeechMarkupGuard.swift, TextMouth/Services/SpeechService.swift, TextMouth/Views/Feeds/LibraryFeedFolders.swift, TextMouth/Views/Library/FeedItemBookInfoSheet.swift -->

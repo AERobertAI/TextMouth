@@ -21,13 +21,23 @@ package struct NetworkReachability: Sendable {
     /// reachability.
     package let observe: @Sendable (_ handler: @escaping @Sendable (NetworkPathReport) -> Void) -> Void
 
+    /// The latest path the system reported, or nil when it has reported none
+    /// yet, or for a test's reachability that gives none. The iPhone's feed
+    /// downloads ask it before a download nobody asked for is handed to the
+    /// system (FR53, phase F3): the system would hold such a download on a
+    /// network with data limits rather than refuse it, as it refuses one of
+    /// a session in the app.
+    package let latestPath: @Sendable () -> NetworkPathReport?
+
     /// Reachability that answers with `isOnline`.
     package init(
         isOnline: @escaping @Sendable () -> Bool,
-        observe: @escaping @Sendable (_ handler: @escaping @Sendable (NetworkPathReport) -> Void) -> Void = { _ in }
+        observe: @escaping @Sendable (_ handler: @escaping @Sendable (NetworkPathReport) -> Void) -> Void = { _ in },
+        latestPath: @escaping @Sendable () -> NetworkPathReport? = { nil }
     ) {
         self.isOnline = isOnline
         self.observe = observe
+        self.latestPath = latestPath
     }
 
     /// The system's answer: the current network path, followed by one
@@ -35,7 +45,11 @@ package struct NetworkReachability: Sendable {
     /// the app.
     package static let system: NetworkReachability = {
         let monitor = NetworkPathMonitor()
-        return NetworkReachability(isOnline: { monitor.isOnline }, observe: { monitor.addObserver($0) })
+        return NetworkReachability(
+            isOnline: { monitor.isOnline },
+            observe: { monitor.addObserver($0) },
+            latestPath: { monitor.latest }
+        )
     }()
 
     /// Always online: for tests.
@@ -66,19 +80,25 @@ package struct NetworkPathReport: Equatable, Sendable {
     package var isSatisfied: Bool
     package var isExpensive: Bool
     package var isConstrained: Bool
+    /// Whether the path goes over cellular data, which a hotspot's Wi-Fi,
+    /// expensive too, does not: the iPhone says so when a download it may
+    /// not make on cellular can only wait (FR53, phase F3).
+    package var usesCellular: Bool
 
     /// The report of an `NWPath`.
     package init(_ path: NWPath) {
         isSatisfied = path.status != .unsatisfied
         isExpensive = path.isExpensive
         isConstrained = path.isConstrained
+        usesCellular = path.usesInterfaceType(.cellular)
     }
 
     /// A report with the given answers.
-    package init(isSatisfied: Bool, isExpensive: Bool = false, isConstrained: Bool = false) {
+    package init(isSatisfied: Bool, isExpensive: Bool = false, isConstrained: Bool = false, usesCellular: Bool = false) {
         self.isSatisfied = isSatisfied
         self.isExpensive = isExpensive
         self.isConstrained = isConstrained
+        self.usesCellular = usesCellular
     }
 
     /// Whether a download nobody asked for may start: a satisfied path that is neither expensive nor constrained (FR43, section 16).
@@ -137,6 +157,11 @@ private final class NetworkPathMonitor: @unchecked Sendable {
     /// Whether this Mac can reach the network, by the latest report.
     var isOnline: Bool {
         NetworkReachability.isOnline(given: lock.withLock { latestStatus })
+    }
+
+    /// The latest report, or nil before the monitor's first.
+    var latest: NetworkPathReport? {
+        lock.withLock { latestReport }
     }
 
     /// Keeps the status of a path the monitor reported, and tells the observers.

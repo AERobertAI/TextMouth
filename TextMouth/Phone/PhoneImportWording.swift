@@ -103,15 +103,16 @@ enum PhoneImportWording {
         InterfaceText.line("phoneImport.refusalNextStep", "Add it on your Mac, then send the book here.")
     }
 
-    /// The refusal of audio the import would convert, which the phone has no
-    /// converter for: "“Radio Drama” is in Ogg, which TextMouth on iPhone
-    /// can't play yet. Add it on your Mac, then send the book here." `kind`
-    /// names the format as `PhoneImportRefusal.audioKindName(of:)` does. A
-    /// nil `name` says "This file".
-    static func convertedAudioRefusal(_ name: String?, kind: String) -> String {
-        // Translators: First sentence of the refusal of an audio file the iPhone can't convert. %1$@ is the file's quoted name, or "This file". %2$@ is the audio format's name, as in "Ogg".
-        let refusal = InterfaceText.line("phoneImport.convertedAudioRefusal", "\(subject(name)) is in \(kind), which TextMouth on iPhone can't play yet.")
-        return SentenceWording.joined([refusal, refusalNextStep])
+    /// The refusal of a file whose sound is in a codec TextMouth's FFmpeg
+    /// does not decode and Apple's converter does (FMT55,
+    /// `PhoneImportRefusal.undecodedSound`): "TextMouth can't convert the
+    /// sound of “Clip.caf”: it is in a kind of audio it does not read. Add it
+    /// on your Mac, then send the book here." The first sentence is the one
+    /// every such file is told with (`FFmpegImportWording.soundNotDecoded`),
+    /// which names the file itself, by its whole name, as a book of several
+    /// tracks needs.
+    static func undecodedSoundRefusal(fileName: String) -> String {
+        SentenceWording.joined([FFmpegImportWording.soundNotDecoded(fileName: fileName), refusalNextStep])
     }
 
     /// The refusal of a Word 6 or Word 95 document, which only textutil
@@ -187,18 +188,5 @@ enum PhoneImportWording {
     static var addToLibraryButtonHint: String {
         // Translators: Hint of the iPhone Library's Add to Library button.
         InterfaceText.line("phoneImport.addToLibraryButtonHint", "Opens options to open a book, import a folder, record audio, or add a feed.")
-    }
-
-    // MARK: - What the Phone Has Not Yet
-
-    /// The note at the end of the phone's Add to Library sheet, after its
-    /// rows: it names the Mac's features the phone has not yet, so a person
-    /// looking for them here learns they are the Mac's for now, rather than
-    /// wondering whether they are hidden or broken (FR53). Each feature's
-    /// iPhone phase shortens it (feeds left it with phase F1, recording with
-    /// R2, and editing audio with E1), and the last removes it.
-    static var onlyOnTheMacNote: String {
-        // Translators: Note at the end of the iPhone's Add to Library sheet, after its choices, saying which features the iPhone app does not have yet and the Mac app does. "For now": they are planned for the iPhone.
-        InterfaceText.line("phoneImport.onlyOnTheMacNote", "Transcribing audio is only on the Mac for now.")
     }
 }

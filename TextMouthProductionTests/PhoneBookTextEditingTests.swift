@@ -1,0 +1,292 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// Edit Text… on the iPhone (FR84): the editor's Save writes content.md and
+/// the Mac's own session takes it, so the book's record, its library row,
+/// and its open reader follow as after an edit on the Mac, with the place
+/// kept. A refused save keeps the book's text, says why in the Mac's words,
+/// and is put back at once, with the editor still open. A book replaced or
+/// removed under the editor says so at Save, and a session a rewrite ended
+/// begins again.
+///
+/// The editing is shared code, so these run in the Mac's test host. Books
+/// live in a library folder of the test's own, the sessions are the test's
+/// own, and no reader speaks.
+@MainActor
+final class PhoneBookTextEditingTests: XCTestCase {
+    /// A book in a world of the test's own, with an Edit Text… whose
+    /// sessions, preferences, and words are the test's.
+    @MainActor
+    private struct Fixture {
+        let world: IntegrationWorld
+        let book: Book
+        let editing: PhoneBookTextEditing
+        let sessions: BookTextEditSessions
+        /// What the editing said of the book under the open editor.
+        let said: Said
+    }
+
+    /// The words an editing said, oldest first.
+    @MainActor
+    private final class Said {
+        var words: [String] = []
+    }
+
+    /// A text book imported from `markdown`, and an Edit Text… for it.
+    private func makeFixture(_ label: String, markdown: String = PhoneBookTextEditingTests.twoChapters) throws -> Fixture {
+        let world = try makeIntegrationWorld(label)
+        let source = try makeSandboxDirectory("Phone Edit Text Source").appendingPathComponent("Harbour Pilots.md")
+        try Data(markdown.utf8).write(to: source)
+        let book = try world.importBook(from: source)
+        let readingTexts = ReadingTextCache(folder: HostedTestSandbox.home.appendingPathComponent("Phone Edit Text Reading Texts \(UUID().uuidString)"))
+        let sessions = BookTextEditSessions(access: .live, readingTexts: readingTexts, boundary: .shared)
+        world.library.textEditSessions = sessions
+        let said = Said()
+        let editing = PhoneBookTextEditing(preferences: makeSandboxedPreferences("Phone Edit Text"), announce: { said.words.append($0) })
+        addTeardownBlock { sessions.end(book.id) }
+        return Fixture(world: world, book: book, editing: editing, sessions: sessions, said: said)
+    }
+
+    /// The document the editor would show for the fixture's book.
+    private func open(_ fixture: Fixture) async throws -> PhoneFileEditorDocument {
+        switch await fixture.editing.open(fixture.book, in: fixture.world.library) {
+        case .success(let document):
+            return document
+        case .failure(let refusal):
+            // Thrown, so the test fails with why the editor did not open.
+            throw refusal
+        }
+    }
+
+    /// What the book's content.md holds now.
+    private func contentMarkdown(of book: Book) throws -> String {
+        try String(contentsOf: MarkdownCacheService.cacheURL(for: book), encoding: .utf8)
+    }
+
+    // MARK: - A Save Taken
+
+    /// The editor opens on the text content.md holds, under a title that
+    /// names the book. Save writes the edit and the Mac's session takes it:
+    /// content.md is the edit, the record indexes it, the row and the open
+    /// reader show it, and the reader stays at the words it was at.
+    func testASaveIsTakenThroughTheSharedReadingBackWithThePlaceKept() async throws {
+        let fixture = try makeFixture("Phone Edit Text Taken")
+        let book = fixture.book
+        let reader = fixture.world.openReader(for: book)
+        await waitForReaderToLoadYielding(reader)
+        let channel = try XCTUnwrap(reader.content?.chapters[safe: 1]?.text, "the reader has no second chapter")
+        reader.navigateTo(chapterIndex: 1, characterOffset: (channel as NSString).range(of: "Buoys").location)
+        let before = try contentMarkdown(of: book)
+
+        let document = try await open(fixture)
+
+        XCTAssertEqual(document.kind, .bookText(book.id))
+        XCTAssertEqual(document.title, PhoneFileEditorWording.textTitle(bookTitle: book.title))
+        XCTAssertEqual(document.text, before)
+        XCTAssertTrue(fixture.sessions.isEditing(book.id), "no session began")
+        let edited = before.replacingOccurrences(of: "Buoys mark the channel.", with: "A pilot boat waits at the outer mark.\n\nBuoys mark the channel.")
+        XCTAssertNotEqual(edited, before, "the edit changes nothing: the test shows nothing")
+
+        let outcome = await document.save(edited)
+
+        XCTAssertEqual(outcome, .saved(announcement: BookTextEditWording.updated))
+        XCTAssertEqual(try contentMarkdown(of: book), edited)
+        // The record indexes the edit, fingerprinted as it is, and records it as an edit, so no re-read replaces it.
+        let record = try BookInfo.load(from: book.tmbDirectory)
+        let fingerprint = try XCTUnwrap(record.state.textCacheFingerprint)
+        XCTAssertEqual(fingerprint.cache.digest, try FileImportService.md5Hash(of: MarkdownCacheService.cacheURL(for: book)))
+        XCTAssertEqual(record.state.editedText?.cacheDigest, fingerprint.cache.digest)
+        // The row took the edit before Save returned.
+        let row = try XCTUnwrap(fixture.world.library.bookByID(book.id))
+        XCTAssertEqual(row.textCacheFingerprint, fingerprint)
+        XCTAssertEqual(row.totalWordCount, record.contentIndex?.totalWordCount)
+        // The open reader shows the edit at the words it was at.
+        let shown = await eventually(timeout: 10) { reader.content?.chapters[safe: 1]?.text.contains("A pilot boat waits") == true }
+        XCTAssertTrue(shown, "the reader never showed the edit")
+        let editedChannel = try XCTUnwrap(reader.content?.chapters[safe: 1]?.text)
+        XCTAssertEqual(reader.currentChapterIndex, 1)
+        XCTAssertEqual(reader.currentCharacterOffset, (editedChannel as NSString).range(of: "Buoys").location)
+
+        await document.close()
+
+        XCTAssertFalse(fixture.sessions.isEditing(book.id), "the session outlived the editor")
+        XCTAssertFalse(fixture.editing.isOpen(book.id))
+        XCTAssertEqual(try contentMarkdown(of: book), edited, "closing wrote over the edit taken")
+        XCTAssertEqual(fixture.said.words, [], "the editor's own screen says what a save came to")
+    }
+
+    /// A save of the text content.md already holds takes nothing and says
+    /// nothing.
+    func testASaveOfTheSameTextTakesNothing() async throws {
+        let fixture = try makeFixture("Phone Edit Text Same")
+        let document = try await open(fixture)
+
+        let outcome = await document.save(document.text)
+
+        XCTAssertEqual(outcome, .saved(announcement: nil))
+        await document.close()
+    }
+
+    // MARK: - A Save Refused
+
+    /// A text with no chapter left is refused in the Mac's words, and the
+    /// book keeps its record. content.md holds the text TextMouth last took
+    /// again before Save answers, with the editor and its session still
+    /// open, so iOS ending the app then leaves the book its text; the copy
+    /// the check kept of the refused text stays beside it, as on the Mac.
+    func testARefusedSaveKeepsTheBooksTextAndIsPutBackAtOnce() async throws {
+        let fixture = try makeFixture("Phone Edit Text Refused")
+        let book = fixture.book
+        let before = try contentMarkdown(of: book)
+        let fingerprintBefore = try XCTUnwrap(BookInfo.load(from: book.tmbDirectory).state.textCacheFingerprint)
+        let document = try await open(fixture)
+
+        let refused = await document.save("   \n")
+
+        guard case .refused(let words) = refused else {
+            return XCTFail("a text with no chapter was taken: \(refused)")
+        }
+        XCTAssertTrue(words.hasPrefix(BookTextEditWording.refused(.noChapters, bookTitle: book.title)), words)
+        // The editor holds the refused text; content.md has the text last taken again before Save answers, so iOS
+        // ending the app with the editor open leaves the book its text.
+        XCTAssertEqual(try contentMarkdown(of: book), before, "a refused text was left in content.md while the editor is open")
+        XCTAssertEqual(try BookInfo.load(from: book.tmbDirectory).state.textCacheFingerprint, fingerprintBefore, "the record took a refused edit")
+        XCTAssertTrue(fixture.sessions.isEditing(book.id), "the session ended with a refusal")
+
+        await document.close()
+
+        XCTAssertEqual(try contentMarkdown(of: book), before, "the refused text was left in content.md")
+        XCTAssertFalse(fixture.sessions.isEditing(book.id))
+        // The copy the check kept of the refused text stays beside content.md.
+        let beside = try FileManager.default.contentsOfDirectory(atPath: MarkdownCacheService.cacheURL(for: book).deletingLastPathComponent().path)
+        XCTAssertTrue(beside.contains { $0.contains(TextMouthPaths.keptTextCopyMarker) }, "no copy of the refused text was kept: \(beside)")
+    }
+
+    /// After a refusal, a good save in the same editor is taken, and closing
+    /// then leaves it.
+    func testAGoodSaveAfterARefusalIsTaken() async throws {
+        let fixture = try makeFixture("Phone Edit Text Mended")
+        let book = fixture.book
+        let document = try await open(fixture)
+        let edited = document.text.replacingOccurrences(of: "at dawn", with: "before dawn")
+        _ = await document.save("")
+
+        let outcome = await document.save(edited)
+
+        XCTAssertEqual(outcome, .saved(announcement: BookTextEditWording.updated))
+        await document.close()
+        XCTAssertEqual(try contentMarkdown(of: book), edited)
+    }
+
+    // MARK: - The First Time
+
+    /// The Mac's explanation, in the iPhone's words, stands above the text
+    /// the first time only.
+    func testTheExplanationShowsTheFirstTimeOnly() async throws {
+        let fixture = try makeFixture("Phone Edit Text Explained")
+
+        let first = try await open(fixture)
+        XCTAssertEqual(first.notice, BookTextEditWording.explanationInApp)
+        await first.close()
+
+        let second = try await open(fixture)
+        XCTAssertNil(second.notice)
+        await second.close()
+    }
+
+    // MARK: - Why Nothing Opens
+
+    /// An audiobook without a transcript has no text to edit, and says so in
+    /// the Mac's words; no session begins.
+    func testAnAudiobookWithoutATranscriptOpensNothing() async throws {
+        let fixture = try makeFixture("Phone Edit Text None")
+        let audio = try fixture.world.makeSilentAudioBook(title: "Night Ferry", trackDurations: [0.2])
+
+        let result = await fixture.editing.open(audio, in: fixture.world.library)
+
+        guard case .failure(let refusal) = result else {
+            return XCTFail("an audiobook without a transcript opened")
+        }
+        XCTAssertEqual(refusal.message, BookTextEditWording.noText(bookTitle: "Night Ferry"))
+        XCTAssertFalse(fixture.sessions.isEditing(audio.id))
+    }
+
+    // MARK: - The Book Changed Under the Editor
+
+    /// Replace Existing ends the session and says so once; the editor's
+    /// Save says the same and writes nothing over the new copy's text.
+    func testABookReplacedUnderTheEditorRefusesItsSave() async throws {
+        let fixture = try makeFixture("Phone Edit Text Replaced")
+        let book = fixture.book
+        let before = try contentMarkdown(of: book)
+        let document = try await open(fixture)
+
+        fixture.editing.endBecauseBookWasReplaced(book.id, title: book.title)
+
+        let stopped = BookTextEditWording.stoppedBookReplaced(bookTitle: book.title)
+        XCTAssertEqual(fixture.said.words, [stopped])
+        XCTAssertFalse(fixture.sessions.isEditing(book.id))
+        let outcome = await document.save(document.text + "\nMore.\n")
+        XCTAssertEqual(outcome, .refused(stopped))
+        XCTAssertEqual(try contentMarkdown(of: book), before, "a save was written over the new copy's text")
+        await document.close()
+    }
+
+    /// A book removed from the library under the editor refuses its save in
+    /// the Mac's words.
+    func testABookRemovedUnderTheEditorRefusesItsSave() async throws {
+        let fixture = try makeFixture("Phone Edit Text Removed")
+        let document = try await open(fixture)
+
+        fixture.world.library.library.removeBook(id: fixture.book.id)
+
+        let outcome = await document.save(document.text + "\nMore.\n")
+        XCTAssertEqual(outcome, .refused(BookTextEditWording.stoppedBookGone(bookTitle: fixture.book.title)))
+        await document.close()
+    }
+
+    /// A rewrite of the text pauses the session, as a transcription or a
+    /// re-read does; the editor stays open, and its next Save begins a
+    /// session again and is taken.
+    func testASessionPausedUnderTheEditorBeginsAgainAtTheNextSave() async throws {
+        let fixture = try makeFixture("Phone Edit Text Paused")
+        let book = fixture.book
+        let document = try await open(fixture)
+
+        let wasEditing = await fixture.editing.pauseEditing(of: book)
+
+        XCTAssertTrue(wasEditing)
+        XCTAssertFalse(fixture.sessions.isEditing(book.id))
+        XCTAssertTrue(fixture.editing.isOpen(book.id), "the pause closed the editor")
+        let edited = document.text.replacingOccurrences(of: "at dawn", with: "before dawn")
+        let outcome = await document.save(edited)
+        XCTAssertEqual(outcome, .saved(announcement: BookTextEditWording.updated))
+        XCTAssertEqual(try contentMarkdown(of: book), edited)
+        await document.close()
+        // A book no editor is open on was never being edited here.
+        let other = await fixture.editing.pauseEditing(of: book)
+        XCTAssertFalse(other)
+    }
+
+    // MARK: - Fixtures
+
+    /// A book of two chapters, the second with a heading inside it.
+    private static let twoChapters = """
+    <!-- chapter: Harbour -->
+    # Harbour
+
+    The pilots meet the ships at dawn. They board from small launches.
+
+    <!-- chapter: Channel -->
+    # Channel
+
+    Buoys mark the channel. The tide sets across it twice a day.
+
+    ## Shoals
+
+    Sand moves with every storm.
+
+    """
+}

@@ -1,0 +1,237 @@
+import os
+import XCTest
+@testable import TextMouth
+
+/// The iPhone's refresh of every feed in the background (FR53, phase F2), as
+/// plain logic: what is asked of the system's scheduler and when, and one run
+/// of the task with a stand-in for the system's own, to its end or to the
+/// moment the system says its time is up. Nothing here reaches the system's
+/// scheduler, the network, or a clock: each wait is a gate the test opens.
+@MainActor
+final class PhoneFeedRefreshTests: XCTestCase {
+    /// What a test's closures did, in order, kept on the main actor where they run.
+    @MainActor
+    private final class Steps {
+        var list: [String] = []
+    }
+
+    /// A stand-in for the system's scheduler, which notes what it is asked.
+    @MainActor
+    private final class FakeScheduler {
+        /// The requests submitted, in order.
+        var submitted: [PhoneFeedRefreshRequest] = []
+        /// The identifiers whose requests were withdrawn, in order.
+        var cancelled: [String] = []
+        /// Whether a request is refused, as with Background App Refresh off.
+        var refuses = false
+
+        /// The scheduler the schedule is given.
+        var scheduler: PhoneFeedRefreshScheduler {
+            PhoneFeedRefreshScheduler(
+                submit: { [self] request in
+                    if refuses { throw CocoaError(.featureUnsupported) }
+                    submitted.append(request)
+                },
+                cancel: { [self] identifier in cancelled.append(identifier) }
+            )
+        }
+    }
+
+    /// A stand-in for the system's task: it notes each end told, and keeps
+    /// the expiration handler for the test to call, as the system would.
+    private final class FakeTask: PhoneFeedRefreshTaskHandle {
+        /// What the task was told, under a lock, as the system's own is reached from two threads.
+        private struct State {
+            var ends: [Bool] = []
+            var expire: (@Sendable () -> Void)?
+        }
+
+        private let state = OSAllocatedUnfairLock(initialState: State())
+
+        /// Each end told, in order: true for a refresh that ran to its end.
+        var ends: [Bool] { state.withLock { $0.ends } }
+
+        func complete(success: Bool) {
+            state.withLock { $0.ends.append(success) }
+        }
+
+        func onExpiration(_ handler: @escaping @Sendable () -> Void) {
+            state.withLock { $0.expire = handler }
+        }
+
+        /// Says the time is up, as the system does, on the caller's thread.
+        func expire() {
+            state.withLock { $0.expire }?()
+        }
+    }
+
+    /// A wait that lasts until the test opens it.
+    private final class Gate: Sendable {
+        private let stream: AsyncStream<Void>
+        private let continuation: AsyncStream<Void>.Continuation
+
+        init() { (stream, continuation) = AsyncStream<Void>.makeStream() }
+
+        /// Returns once `open()` has been called.
+        func wait() async { for await _ in stream {} }
+
+        /// Lets every `wait()` return.
+        func open() { continuation.finish() }
+    }
+
+    private let now = Date(timeIntervalSinceReferenceDate: 800_000_000)
+
+    // MARK: - The Decision
+
+    /// The Mac's interval is the request's earliest start, under the one
+    /// identifier the Info.plist permits.
+    func testTheIntervalIsTheEarliestStart() {
+        let request = PhoneFeedRefresh.request(interval: 2 * 3_600, subscribedFeeds: 3, now: now)
+        XCTAssertEqual(
+            request,
+            PhoneFeedRefreshRequest(identifier: "com.textmouth.TextMouth.iOS.feeds.refresh", earliestBegin: now.addingTimeInterval(7_200))
+        )
+    }
+
+    /// "Only at launch and when I ask" (no interval) asks for no task, and
+    /// neither does a library known to hold no subscribed feed; feeds not
+    /// read yet, as at launch, ask all the same.
+    func testNoIntervalOrNoFeedAsksForNothing() {
+        XCTAssertNil(PhoneFeedRefresh.request(interval: nil, subscribedFeeds: 3, now: now))
+        XCTAssertNil(PhoneFeedRefresh.request(interval: 0, subscribedFeeds: 3, now: now))
+        XCTAssertNil(PhoneFeedRefresh.request(interval: 3_600, subscribedFeeds: 0, now: now))
+        XCTAssertNotNil(PhoneFeedRefresh.request(interval: 3_600, subscribedFeeds: nil, now: now), "feeds not read yet withdrew the request")
+    }
+
+    /// A request to make is submitted; none to make withdraws the one
+    /// waiting, so turning the interval off stops the system's refreshes.
+    func testSchedulingSubmitsOrWithdraws() {
+        let scheduler = FakeScheduler()
+
+        let made = PhoneFeedRefresh.schedule(with: scheduler.scheduler, interval: 3_600, subscribedFeeds: nil, now: now)
+        XCTAssertEqual(made?.earliestBegin, now.addingTimeInterval(3_600))
+        XCTAssertEqual(scheduler.submitted, [made].compactMap { $0 })
+        XCTAssertEqual(scheduler.cancelled, [])
+
+        XCTAssertNil(PhoneFeedRefresh.schedule(with: scheduler.scheduler, interval: nil, subscribedFeeds: 2, now: now))
+        XCTAssertEqual(scheduler.submitted.count, 1)
+        XCTAssertEqual(scheduler.cancelled, [PhoneFeedRefresh.taskIdentifier])
+    }
+
+    /// A request the system refuses, as with Background App Refresh off or in
+    /// the simulator, is no failure of the app's: nothing is thrown, and
+    /// nothing is withdrawn.
+    func testARefusedRequestChangesNothing() {
+        let scheduler = FakeScheduler()
+        scheduler.refuses = true
+        XCTAssertNil(PhoneFeedRefresh.schedule(with: scheduler.scheduler, interval: 3_600, subscribedFeeds: 1, now: now))
+        XCTAssertEqual(scheduler.submitted, [])
+        XCTAssertEqual(scheduler.cancelled, [])
+    }
+
+    // MARK: - The Note in Settings
+
+    /// The Feeds section says why no refresh comes in the background only
+    /// when the person can change it, and names what to change: Low Power
+    /// Mode while it is on, since it turns Background App Refresh off for
+    /// every app and TextMouth's own switch may well be on; Background App
+    /// Refresh otherwise. A restriction, such as parental controls, says
+    /// nothing, by Apple's rule.
+    func testTheNoteNamesWhatTheListenerCanTurnBackOn() {
+        XCTAssertNil(PhoneFeedRefresh.refusalNote(.available, isLowPowerMode: false))
+        XCTAssertNil(PhoneFeedRefresh.refusalNote(.available, isLowPowerMode: true))
+        XCTAssertNil(PhoneFeedRefresh.refusalNote(.restricted, isLowPowerMode: false), "a restriction the person can't lift was warned of")
+        XCTAssertNil(PhoneFeedRefresh.refusalNote(.restricted, isLowPowerMode: true), "a restriction the person can't lift was warned of")
+        XCTAssertEqual(
+            PhoneFeedRefresh.refusalNote(.denied, isLowPowerMode: false),
+            "Background App Refresh is off for TextMouth in the iPhone's Settings, so feeds refresh only while TextMouth is open."
+        )
+        XCTAssertEqual(
+            PhoneFeedRefresh.refusalNote(.denied, isLowPowerMode: true),
+            "Low Power Mode is on, so feeds refresh only while TextMouth is open.",
+            "Low Power Mode turned Background App Refresh off, and the note sent the person to TextMouth's own switch"
+        )
+    }
+
+    // MARK: - The Moments
+
+    /// The schedule is made as the app launches and each time it goes to the
+    /// background, and at no other moment of the life cycle.
+    func testTheScheduleIsMadeAtLaunchAndAtEachMoveToTheBackground() {
+        let lifeCycle = PhoneLifeCycle()
+        let made = Steps()
+        PhoneFeedRefresh.install(on: lifeCycle) { made.list.append("schedule") }
+        XCTAssertEqual(made.list.count, 1, "the run's start")
+
+        lifeCycle.sceneDidBecomeActive()
+        lifeCycle.sceneWillEnterForeground()
+        XCTAssertEqual(made.list.count, 1, "coming to the screen asked again")
+
+        lifeCycle.sceneDidEnterBackground()
+        lifeCycle.sceneDidEnterBackground()
+        XCTAssertEqual(made.list.count, 3)
+    }
+
+    // MARK: - One Run
+
+    /// A run asks for the run after it before anything else, refreshes, and
+    /// tells the system once that it succeeded.
+    func testARunReschedulesRefreshesAndCompletes() async {
+        let task = FakeTask()
+        let steps = Steps()
+        let work = PhoneFeedRefresh.run(
+            task,
+            reschedule: { steps.list.append("reschedule") },
+            refresh: { steps.list.append("refresh") },
+            cutShort: { steps.list.append("cut short") }
+        )
+        XCTAssertEqual(steps.list, ["reschedule"], "the next run was not asked for before the refresh began")
+        await work.value
+        XCTAssertEqual(steps.list, ["reschedule", "refresh"])
+        XCTAssertEqual(task.ends, [true])
+
+        // The system's expiry after the end tells nothing more.
+        task.expire()
+        await Task.yield()
+        XCTAssertEqual(task.ends, [true])
+    }
+
+    /// When the system says the time is up, the task is completed at once,
+    /// as not having succeeded, the refresh is cut short, and the refresh's
+    /// own end, which follows, tells the system nothing more.
+    func testExpiryCompletesAtOnceAndCutsTheRefreshShort() async {
+        let task = FakeTask()
+        let gate = Gate()
+        let cut = expectation(description: "the refresh is cut short")
+        // A second cut is a fault the ends below show; it must not abort the test host.
+        cut.assertForOverFulfill = false
+        let work = PhoneFeedRefresh.run(
+            task,
+            reschedule: {},
+            refresh: { await gate.wait() }, // lint-ok: the test opens the gate before it awaits the refresh's end
+            cutShort: {
+                cut.fulfill()
+                // Cut short, the engine's refresh returns.
+                gate.open()
+            }
+        )
+        XCTAssertEqual(task.ends, [])
+
+        task.expire()
+        XCTAssertEqual(task.ends, [false], "the end was not told on the system's own thread, at once")
+        await fulfillment(of: [cut], timeout: 5)
+        // Opened here too, so a refresh the expiry never cut short still ends and the test can't hang.
+        gate.open()
+        await work.value
+        XCTAssertEqual(task.ends, [false], "the refresh's own end was told after the expiry's")
+    }
+
+    /// The end is told once, whichever thread reaches it first.
+    func testTheEndIsToldOnce() {
+        let task = FakeTask()
+        let end = PhoneFeedRefreshEnd(task)
+        end.complete(success: false)
+        end.complete(success: true)
+        XCTAssertEqual(task.ends, [false])
+    }
+}

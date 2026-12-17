@@ -7,7 +7,7 @@ The import overlay, every refusal's sentence, and the Book Imported alert are in
 The duplicate question, Replace Existing, and the questions that wait their turn are in [Duplicate books and Replace Existing](duplicate-books.md).
 
 ## The Add to Library sheet
-<!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift; status: incomplete; issues: FR85 -->
+<!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift -->
 
 - Add to Library, the plus button in the Library window's toolbar, opens a sheet with every way to add to the library.
 - It takes the place of the toolbar's Import, New from Text, and Add Feed buttons, whose commands are all in the sheet.
@@ -27,8 +27,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - Cancel, or Escape, closes the sheet and does nothing.
 - A button is dimmed when you have set its action to work only in reader windows, which you can for Open Book…, New from Text…, and New Recording…, under Works in in the Shortcuts tab of Settings.
   Its hint then ends "Not available in this window."
-- On the iPhone, the Library's Add to Library button opens a sheet of Open Book…, Import Folder…, New Recording…, Add Feed…, and Add from URL…, which ends with "Transcribing audio is only on the Mac for now."
-  New from Text… is not built for the iPhone yet.
+- On the iPhone, the Library's Add to Library button opens a sheet of Open Book…, Import Folder…, New from Text…, New Recording…, Add Feed…, and Add from URL…
 
 ## Open Book… and Finder
 <!-- id: open-book-finder; keys: Open With, document types, Info.plist, LSHandlerRank, default app, Pentax raw; src: TextMouth/Resources/Info.plist, TextMouth/Services/FileImportService.swift, TextMouth/App/MenuCommands.swift -->
@@ -68,7 +67,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 - A package for a book the library lists opens that book, and a copy of the package, such as a Finder duplicate, or the old copy that Replace Existing left in the Trash and you put back, opens the listed book and never takes its place.
 
 ## New from Text…
-<!-- id: adding-new-from-text; keys: New Book from Text, TextInputView, paste, clipboard, editor, Shift-Command-T, Untitled; src: TextMouth/Views/Library/TextInputView.swift, TextMouth/Models/KeyboardShortcut.swift -->
+<!-- id: adding-new-from-text; keys: New Book from Text, TextInputView, paste, clipboard, editor, Shift-Command-T, Untitled; src: TextMouth/Views/Library/TextInputView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Phone/PhoneNewFromText.swift, TextMouth/Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift -->
 
 - File menu, New from Text… makes a book from text you type or paste.
 - Its key, Shift-Command-T, works in Library windows, and with no window open, when it opens New from Text… in a new Library window.
@@ -92,6 +91,15 @@ The duplicate question, Replace Existing, and the questions that wait their turn
     - If it was read as Windows-1252 only for want of a better guess and holds characters beyond ASCII: "The text was reloaded, but the editor's file does not say what encoding it is in, so some characters may be wrong.
       Check the text, or save the file in the editor as UTF-8 and choose Reload from Editor again."
     - That note stays only while the text is as it was reloaded.
+- On the iPhone, New from Text… is a row of the Add to Library sheet, and opens the New Book from Text screen.
+  - VoiceOver reads its title, Cancel, the Title field, where its focus starts, the Author field, Paste from Clipboard, the text area, and Add to Library.
+  - The text area takes typing, dictation, and the system's own Paste, and VoiceOver and braille read its text as its value.
+  - The first Paste from Clipboard may bring iOS's question whether TextMouth may paste.
+    No text on the clipboard brings the Mac's sentence above; a refusal (Don't Allow Paste, or Paste from Other Apps set to Deny) brings its own, which says what lets the paste through.
+  - Add to Library is dimmed, with the hint "Enter some text first.", until there is text.
+    It closes the screen, the book goes in the folder the Library showed, and VoiceOver says "Finished importing" and the book's title; focus stays where it was in the Library.
+  - Text the library already holds brings the question any duplicate does (see [Duplicate books and Replace Existing](duplicate-books.md)).
+  - Open in Editor and Reload from Editor are only on the Mac: iOS lets an app open no file in another app's editor and read it back.
 
 ## New Recording…
 <!-- id: new-recording; keys: record, microphone, Option-Command-N, audiobook; src: TextMouth/Views/Recording/RecordingWording.swift, TextMouth/App/MenuCommands.swift -->
@@ -177,6 +185,7 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   A .vtt file is a transcript, not a book.
   To use it, import its audio, open the book, and choose Attach Transcript… from the Book menu."
   For a .srt file it says ".srt".
+  On the iPhone it ends "choose Attach Transcript… in Book Actions."
 - If the audio's own import is skipped, as a duplicate or a refused file is, a transcript chosen with it is dropped too, silently.
 
 ## A Kindle book chosen with its .apnx file

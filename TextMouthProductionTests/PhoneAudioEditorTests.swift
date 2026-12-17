@@ -451,7 +451,8 @@ final class PhoneAudioEditorTests: XCTestCase {
             for: fixture.book, isInReadingList: false, moves: nil, removal: PhoneLibraryFixture.phoneRemoval
         )
 
-        XCTAssertEqual(commands.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .editAudio, .remove])
+        // Transcribe Audio… follows it, as on the Mac's row (DR27).
+        XCTAssertEqual(commands.map(\.action), [.bookInfo, .addToReadingList, .moveToFolder, .export, .editAudio, .transcribe, .remove])
         XCTAssertEqual(commands.first { $0.action == .editAudio }?.title, "Edit Audio…")
         XCTAssertEqual(commands.first { $0.action == .editAudio }?.title, LibraryAudioCommand.editAudio(fixture.book).title)
 
@@ -482,7 +483,8 @@ final class PhoneAudioEditorTests: XCTestCase {
         episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "episode-1")
         let textBook = PhoneLibraryFixture.book("Dune")
 
-        XCTAssertEqual(PhoneBookActionCommand.commands(for: fixture.book), [.editAudio])
+        // The transcript commands follow it, in the Mac's Book menu's order (DR27).
+        XCTAssertEqual(PhoneBookActionCommand.commands(for: fixture.book), [.editAudio, .transcribe, .attachTranscript])
         XCTAssertEqual(PhoneBookActionCommand.commands(for: textBook), [.goToSpokenPassage], "a text book has a spoken passage to go to")
         XCTAssertEqual(PhoneBookActionCommand.editAudio.title, "Edit Audio…")
         XCTAssertEqual(PhoneBookActionCommand.editAudio.title, LibraryAudioCommand.editAudio(fixture.book).title)
@@ -518,8 +520,9 @@ final class PhoneAudioEditorTests: XCTestCase {
         XCTAssertEqual(PhoneBookActionCommand.goToSpokenPassage.title, "Go to Spoken Passage")
         XCTAssertEqual(PhoneBookActionCommand.goToSpokenPassage.title, ShortcutAction.goToSpokenPassage.title)
         XCTAssertEqual(
-            PhoneBookActionCommand.allCases, [.goToSpokenPassage, .editAudio, .describePictures, .reloadFromWeb],
-            "Go to Spoken Passage first, for every text book (FR78); Edit Audio… after it; Reload from Web last (FR69)"
+            PhoneBookActionCommand.allCases,
+            [.goToSpokenPassage, .editAudio, .transcribe, .retranscribe, .attachTranscript, .deleteTranscript, .describePictures, .reloadFromWeb],
+            "Go to Spoken Passage first, for every text book (FR78); Edit Audio… after it, then the transcript commands (DR27); Reload from Web last (FR69)"
         )
         XCTAssertEqual(PhoneBookActionCommand.commands(for: PhoneLibraryFixture.book("Emma")), [.goToSpokenPassage])
     }

@@ -32,6 +32,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import ios_ui_tests  # noqa: E402
 import mac_size  # noqa: E402
+import test_tries  # noqa: E402
 import merge_ios_shards  # noqa: E402
 
 EXECUTED = re.compile(r"Executed (\d+) tests?, with (?:(\d+) tests? skipped and )?(\d+) failures?"
@@ -40,12 +41,16 @@ EXECUTED = re.compile(r"Executed (\d+) tests?, with (?:(\d+) tests? skipped and 
 
 def is_kept(line):
     """Whether a summary line is a failed test (which names where, with " at "), a compile error, a
-    crash, or a test that passed on a later try (RETRIED, kept so that it stays visible). A closing
-    "FAILED in 41 seconds" or "FAILED: reason" line is not: the merge writes its own."""
+    crash, a test that passed on a later try (RETRIED, kept so that it stays visible), or a shard's word that
+    its run was a deliberate iteration run (ITERATIONS, test_tries.py). A closing "FAILED in 41 seconds" or
+    "FAILED: reason" line is not: the merge writes its own."""
     if line.startswith("FAILED "):
         return " at " in line
-    return line.startswith(("ERROR ", "CRASH", "RETRIED "))
+    return line.startswith(("ERROR ", "CRASH", *NOT_FAILURES))
 
+
+# The kept lines that are no failure, each listed apart from the failures and never counted among them.
+NOT_FAILURES = ("RETRIED ", "ITERATIONS ")
 
 # The count of entries a shard's summary.md says the runner left out of it.
 LEFT_OUT = re.compile(r"Left out on the runner: (\d+)")
@@ -68,7 +73,12 @@ def case_counts(log):
     only the last launch (a shard that restarted 29 times said it ran 539 tests when its log held 562 results,
     and another said 967 of 2,882), and every retry of a test counts again there. Each test counts once, by its
     name, with its last result, read once the app's log lines that can split a result are cut out (APP_LOG_LINE)."""
-    results = dict(TEST_CASE.findall(APP_LOG_LINE.sub("", log)))
+    cleaned = APP_LOG_LINE.sub("", log)
+    # A deliberate iteration run (-test-iterations N, no retry) counts every try, so a failed iteration is a failure.
+    found = test_tries.outcomes(cleaned)
+    if test_tries.is_iteration_run(found):
+        return test_tries.counts(found)
+    results = dict(TEST_CASE.findall(cleaned))
     if not results:
         return None
     outcomes = list(results.values())
@@ -232,11 +242,13 @@ def merge(shards_dir, out_dir, expected, ios_dir=None, ios_expected=1, size_dir=
         logs.append(f"===== shard {number} of {expected} =====\n{shard['log']}\n")
     # Tests that passed on a later try are listed apart: they are no failure, but must stay visible.
     retried = [line for line in lines if line.startswith("RETRIED ")]
-    lines = [line for line in lines if not line.startswith("RETRIED ")]
+    # A deliberate iteration run has no retries; each shard's ITERATIONS line says so, with its shard's own counts.
+    iterations = [line for line in lines if line.startswith("ITERATIONS ")]
+    lines = [line for line in lines if not line.startswith(NOT_FAILURES)]
     passed = not problems and failures == 0
     executed = (f"Executed {tests} tests, with {skipped} tests skipped and {failures} failures "
                 f"(0 unexpected) in {seconds:.3f} ({seconds:.3f}) seconds")
-    summary = [f"{executed}", f"shards: {expected}", *lines, *retried]
+    summary = [f"{executed}", f"shards: {expected}", *lines, *retried, *iterations]
     summary += [f"FAILED: {problem}" for problem in problems]
     summary += ["PASSED" if passed else "FAILED"]
     (out_dir / "run-summary.txt").write_text("\n".join(summary) + "\n", encoding="utf-8")
@@ -263,7 +275,7 @@ def merge(shards_dir, out_dir, expected, ios_dir=None, ios_expected=1, size_dir=
                    f"- Shards: {expected}", f"- Left out on the runner: {left_out} tests or classes (Scripts/agents/runner-skips.conf)",
                    *ios_line, f"- Failures and errors: {len(lines)}", *[f"  - {l}" for l in lines[:40]],
                    f"- Passed on a later try: {len(retried)}", *[f"  - {l}" for l in retried[:40]],
-                   *[f"- Problem: {p}" for p in problems]]) + "\n", encoding="utf-8")
+                   *[f"- {l}" for l in iterations], *[f"- Problem: {p}" for p in problems]]) + "\n", encoding="utf-8")
     return passed
 
 

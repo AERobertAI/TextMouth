@@ -36,29 +36,10 @@ final class ExportUITests: TextMouthUITestCase {
         app.switches.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch
     }
 
-    /// How long a kind's switch is held when it is turned on: a quarter of a second, about a finger's tap, where
-    /// XCUITest's own tap lasts 66 ms.
-    ///
-    /// iOS 26's switch ends a touch without toggling, and without sending any event, when the touch's end comes before
-    /// UIKit has finished taking its start. In GitHub's simulator UIKit took 72 and 79 ms over the start of the sheet's
-    /// switch in two of nineteen traced taps, past the tap's end, and those two switches stayed off; every tap whose
-    /// start took 61 ms or less turned its switch on (Q19, trains 1126-2145 and 1126-2222). The sheet had one model
-    /// throughout and drew nothing around the taps, so the tap was lost in the switch, not reset by the app. A held press
-    /// ends long after its start has been taken: held this long, all 27 presses of the same probes turned their switch
-    /// on, nine of them with a start UIKit took 69 to 95 ms over (train 1126-2301).
-    private static let switchPress: TimeInterval = 0.25
-
-    /// Turns on the switch of the kind whose label begins `kind`, held for `switchPress` at 0.88 of its row: the row is
-    /// one element whose middle is its words, and the switch itself is at its trailing edge. Waits until it reads on,
-    /// and fails with the screen's tree otherwise.
+    /// Turns on the switch of the kind whose label begins `kind`, as every switch is pressed here
+    /// (`TextMouthUITestCase.press(switch:expecting:in:)`), and waits until it reads on.
     private func turnOn(_ kind: String, in app: XCUIApplication, file: StaticString = #filePath, line: UInt = #line) {
-        let control = kindSwitch(kind, in: app)
-        control.coordinate(withNormalizedOffset: CGVector(dx: 0.88, dy: 0.5)).press(forDuration: Self.switchPress)
-        let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "1"), object: control)
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [on], timeout: Self.patience), .completed,
-            "\(kind) did not turn on when held:\n\(app.debugDescription)", file: file, line: line
-        )
+        press(switch: kindSwitch(kind, in: app), expecting: true, in: app, file: file, line: line)
     }
 
     // MARK: - The Sheet
@@ -300,7 +281,7 @@ final class ExportUITests: TextMouthUITestCase {
         // Scroll down until the last braille row shows and the first has left the list.
         let fileCode = app.buttons["Braille file characters"]
         let code = app.buttons["Braille code"]
-        for _ in 0..<12 where !(onScreen(fileCode) && !onScreen(code)) {
+        Self.repeatUntil(onScreen(fileCode) && !onScreen(code), atMost: 12) {
             app.swipeUp()
         }
         XCTAssertTrue(onScreen(fileCode), "Braille file characters is not on screen:\n\(app.debugDescription)")
@@ -314,7 +295,7 @@ final class ExportUITests: TextMouthUITestCase {
             XCTAssertTrue(app.navigationBars[title].waitForNonExistence(timeout: Self.patience), "\(title)'s sheet stayed open after Cancel")
         }
 
-        for _ in 0..<12 where !onScreen(code) {
+        Self.repeatUntil(onScreen(code), atMost: 12) {
             app.swipeDown()
         }
         tap(code, until: app.navigationBars["Braille code"], in: app, what: "the Braille code row")
@@ -329,9 +310,9 @@ final class ExportUITests: TextMouthUITestCase {
 
     /// Scrolls the sheet up until `element` is on screen.
     private func scrollTo(_ element: XCUIElement, in app: XCUIApplication) throws {
-        for _ in 0..<12 where !onScreen(element) {
+        let found = Self.repeatUntil(onScreen(element), atMost: 12) {
             app.swipeUp()
         }
-        XCTAssertTrue(onScreen(element), "\(element) never came on screen:\n\(app.debugDescription)")
+        XCTAssertTrue(found, "\(element) never came on screen:\n\(app.debugDescription)")
     }
 }

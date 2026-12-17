@@ -1564,6 +1564,10 @@ targets:
         type: folder
         buildPhase: resources
       # Mac test files the iPhone's unit tests share by path (one file serves both bundles; see docs/developer/testing.md).
+      - TextMouthModuleTests/AIFFMarkerReaderTests.swift
+      - TextMouthProductionTests/AppleConvertedContainerTests.swift
+      - TextMouthProductionTests/AppleConvertedImportTests.swift
+      - TextMouthProductionTests/AppleConvertedSamples.swift
       - TextMouthProductionTests/ArchiveBudgetTests.swift
       - TextMouthProductionTests/AudioEditTimelineTests.swift
       - TextMouthProductionTests/AudioPitchTapReading.swift
@@ -1575,6 +1579,7 @@ targets:
       - TextMouthProductionTests/BookContentIndexTests.swift
       - TextMouthProductionTests/BookDataTravelTests.swift
       - TextMouthProductionTests/BookExportDeliveryTests.swift
+      - TextMouthProductionTests/BookInfoRereadModelTests.swift
       - TextMouthProductionTests/BookMetadataUpdateTests.swift
       - TextMouthProductionTests/BookSearchModelTests.swift
       - TextMouthProductionTests/BookTextEncodingTests.swift
@@ -1591,6 +1596,7 @@ targets:
       - TextMouthProductionTests/BrailleImportTests.swift
       - TextMouthProductionTests/BrailleLayoutTests.swift
       - TextMouthProductionTests/BraillePageAnalyzerTests.swift
+      - TextMouthProductionTests/BrailleSampleInAnotherCode.swift
       - TextMouthProductionTests/BrailleTablePackTests.swift
       - TextMouthProductionTests/BrailleTablePrintOnlyTests.swift
       - TextMouthProductionTests/BrailleTranslatorTests.swift
@@ -1629,6 +1635,8 @@ targets:
       - TextMouthProductionTests/EPUBExportWriterNavigationTests.swift
       - TextMouthProductionTests/EPUBExportWriterTests.swift
       - TextMouthProductionTests/EPUBLinkAddressTests.swift
+      - TextMouthProductionTests/EPUBMetadataKeptBytesTests.swift
+      - TextMouthProductionTests/EPUBPackageEditorTests.swift
       - TextMouthProductionTests/EPUBRoundTripSupport.swift
       - TextMouthProductionTests/EPUBStructureFailureTests.swift
       - TextMouthProductionTests/EndOfBookRuleTests.swift
@@ -1638,6 +1646,7 @@ targets:
       - TextMouthProductionTests/ExportDocumentWalkerStructureTests.swift
       - TextMouthProductionTests/ExportDocumentWalkerTests.swift
       - TextMouthProductionTests/ExtractionReportTests.swift
+      - TextMouthProductionTests/FeedBackgroundTransfersTests.swift
       - TextMouthProductionTests/FFmpegHelperHostileFileTests.swift
       - TextMouthProductionTests/FFmpegHelperProtocolTests.swift
       - TextMouthProductionTests/FFmpegHelperStreamTests.swift
@@ -1701,6 +1710,7 @@ targets:
       - TextMouthProductionTests/LibraryLifecycleTests.swift
       - TextMouthProductionTests/LibraryMoveTransactionTests.swift
       - TextMouthProductionTests/LibrarySearchEngineTests.swift
+      - TextMouthProductionTests/LibrarySearchModelTests.swift
       - TextMouthProductionTests/LibrarySearchPrefilterTests.swift
       - TextMouthProductionTests/LibrarySearchSpecialsTests.swift
       - TextMouthProductionTests/LibrarySearchTextStoreTests.swift
@@ -1739,6 +1749,10 @@ targets:
       - TextMouthProductionTests/PackageNavigationAuditTests.swift
       - TextMouthProductionTests/PageModelTests.swift
       - TextMouthProductionTests/ParserContentFidelityTests.swift
+      - TextMouthProductionTests/PhoneFeedFocusTests.swift
+      - TextMouthProductionTests/PhoneFeedInfoWordingTests.swift
+      - TextMouthProductionTests/PhoneFeedRefreshTests.swift
+      - TextMouthProductionTests/PhoneFeedSettingsTests.swift
       - TextMouthProductionTests/SeededGenerator.swift
       - TextMouthProductionTests/PatienceDiffTests.swift
       - TextMouthProductionTests/PhoneAudioErrorCodeTests.swift
@@ -1768,11 +1782,13 @@ targets:
       - TextMouthProductionTests/PhoneLibraryChoicesTests.swift
       - TextMouthProductionTests/PhoneLibraryOfferTests.swift
       - TextMouthProductionTests/PhoneLibraryRowsTests.swift
+      - TextMouthProductionTests/PhoneLibrarySearchTests.swift
       - TextMouthProductionTests/PhoneLibrarySectionsTests.swift
       - TextMouthProductionTests/PhoneLogExportTests.swift
       - TextMouthProductionTests/PhoneMemoryPolicyTests.swift
       - TextMouthProductionTests/PhoneMoveFeedbackTests.swift
       - TextMouthProductionTests/PhoneNavigationUnitsTests.swift
+      - TextMouthProductionTests/PhoneNewFromTextTests.swift
       - TextMouthProductionTests/PhoneReaderControlsTests.swift
       - TextMouthProductionTests/PhoneRouteTests.swift
       - TextMouthProductionTests/PhoneRowValueTests.swift
@@ -1783,9 +1799,11 @@ targets:
       - TextMouthProductionTests/PhoneSpeechModelDownloadTests.swift
       - TextMouthProductionTests/PhoneSleepDeadlineTests.swift
       - TextMouthProductionTests/PhoneSleepTimerModelTests.swift
+      - TextMouthProductionTests/PhoneSpeakInfoTests.swift
       - TextMouthProductionTests/PhoneReaderCloudPhaseTests.swift
       - TextMouthProductionTests/PhoneSyncLifeCycleTests.swift
       - TextMouthProductionTests/PhoneSyncSettingsTests.swift
+      - TextMouthProductionTests/PhoneTranscriptionCommandTests.swift
       - TextMouthProductionTests/PlaceRelocatorBookTests.swift
       - TextMouthProductionTests/PlaceRelocatorHeadingTests.swift
       - TextMouthProductionTests/PlaceRelocatorSharedRuleTests.swift

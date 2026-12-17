@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 
 /// A W3C Pronunciation Lexicon (PLS 1.0) read as substitution rules, and
 /// substitution rules written as one (FMT08).
@@ -42,7 +43,7 @@ package struct PronunciationLexicon: Equatable {
     package static let ruleLimit = 5_000
 
     /// Why a file cannot be read as a lexicon.
-    package enum ReadError: Error, Equatable {
+    package enum ReadError: Error, Equatable, SelfDescribingCase {
         /// The file is not XML, or is cut off or malformed.
         case notXML
         /// The file is XML, but its root is not a `lexicon`.
@@ -330,6 +331,22 @@ private final class LexiconXMLReader: EntityRefusingXMLReader {
                 ruleCount += made
                 lexemes.append(lexeme)
             }
+        }
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
+/// and a test's failure print (Q63), never what a reader is told.
+extension PronunciationLexicon.ReadError {
+    package var description: String {
+        switch self {
+        case .notXML: return "notXML"  // l10n: no (log text)
+        case .notALexicon: return "notALexicon"  // l10n: no (log text)
+        case .tooLarge: return "tooLarge"  // l10n: no (log text)
+        case .declaresEntities: return "declaresEntities"  // l10n: no (log text)
         }
     }
 }

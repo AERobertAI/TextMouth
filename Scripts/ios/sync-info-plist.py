@@ -16,9 +16,12 @@ What iOS leaves out, and why. iOS goes by the types a document type names
 (`LSItemContentTypes`) and the extensions that the declarations of those types
 tag (`UTImportedTypeDeclarations`), not by `CFBundleTypeExtensions`, so a type
 is left out by name, with the declaration of any type nothing else names:
-- "Ogg Audio" and "Audio Converted at Import": the import converts that audio
-  with Apple's afconvert program (ImportAudioConverter), and iOS lets an app
-  start no program.
+- (Until December 12, 2026, also "Ogg Audio" and "Audio Converted at Import",
+  which the Mac converts with Apple's afconvert program (ImportAudioConverter),
+  and "ALAC Audio", whose one type, `com.apple.coreaudio-format`, is the
+  system's type for `.caf` files too, converted the same way; iOS lets an app
+  start no program. Since FMT55 the iPhone converts that audio with the FFmpeg
+  session in the app itself, so the three are offered as on the Mac.)
 - (Until November 17, 2026, also "Audio and Video Converted with ffmpeg"
   (WMA, WebM, Matroska, AVI, and the rest of FFmpegAudioConverter), which the
   Mac converts with the FFmpeg helper it carries. Since FMT54 the iPhone runs
@@ -29,11 +32,6 @@ is left out by name, with the declaration of any type nothing else names:
   TextMouth's own readers decode them inside the app, so nothing stopped the
   iPhone but its import's refusal of every converted format. Since that refusal
   lets them by, they are offered as on the Mac.)
-- "ALAC Audio": the one type it names, `com.apple.coreaudio-format`, is the
-  system's type for `.caf` files too (the system types `tones-*.caf` so), which
-  are converted at import with afconvert. Leaving the type in would offer every
-  `.caf`; leaving it out leaves `.alac` unoffered on iOS, which is the lesser
-  harm.
 - "NLS BARD Braille Package" (`.bopf`, FMT56): the iPhone copies only the
   file it is handed, and a package file alone would arrive without the BRF
   volumes it lists. A BARD download is a ZIP, which the iPhone does import,
@@ -47,12 +45,25 @@ is left out by name, with the declaration of any type nothing else names:
 
 What iOS adds:
 - The keys only iOS has (`IOS_ONLY_KEYS`): the audio background mode, without
-  which every book stops as the screen locks, the identifiers of a spoken audio
-  export's continued processing task (a wildcard), and a scene manifest of one
+  which every book stops as the screen locks, the fetch background mode, which
+  the feeds' refresh in the background needs, the identifiers of a spoken audio
+  export's continued processing task (a wildcard) and of that refresh, and a
+  scene manifest of one
   scene at a time, also on an iPad, since one reading session cannot serve two
   windows. The scene's delegate is named in code, by TextMouthAppDelegate, so
   the manifest names no configuration. project.yml leaves out Xcode's
   generated manifest, which would allow several scenes.
+- The declarations of the two kinds of transcript Attach Transcript… asks the
+  Files app's picker for (`IOS_ONLY_DECLARATIONS`, DR27): WebVTT's
+  `org.w3.webvtt`, which macOS declares itself (measured on macOS 27.2), and
+  SubRip's, which no system declares, so the app declares it as
+  `com.textmouth.subrip`. The Mac's open panel takes the type it makes up from
+  the extension alone (a `dyn.` type), and the Mac is left so; the iPhone's
+  picker runs in another process and offers a file by its declared type, so the
+  iPhone declares both rather than trust a made-up one. Each conforms to
+  `public.text`, as macOS's WebVTT type does, so neither is offered by Open
+  Book…, which asks for plain text, and no document type names them, so "Open
+  in TextMouth" offers no transcript: a transcript is attached to its book.
 
 Everything else is the Mac's, including the Kindle MOBI type (whose list names
 .azw3 since 0.4.2, as the Mac's own does) and the KFX type, the network
@@ -74,9 +85,6 @@ IOS_PLIST = Path("TextMouth/Platform/iOS/Info.plist")
 
 # The document types iOS refuses, by the name the Mac's plist gives them.
 REFUSED = {
-    "Ogg Audio",
-    "Audio Converted at Import",
-    "ALAC Audio",
     "NLS BARD Braille Package",
 }
 
@@ -89,12 +97,35 @@ MAC_ONLY_KEYS = {
 # The keys iOS needs and the Mac's plist cannot have, with their values (the
 # docstring says why each is there). IOSInfoPlistTests pins both.
 IOS_ONLY_KEYS = {
-    "UIBackgroundModes": ["audio"],
+    # audio: a book goes on with the screen locked. fetch: the system's app refresh task, which refreshes every feed in
+    # the background (FR53, phase F2), needs it.
+    "UIBackgroundModes": ["audio", "fetch"],
     # The continued processing task of a spoken audio export (FR31, phase 2): one name for each export, this wildcard's
-    # prefix and a UUID, which `PhoneExportBackgroundTask` registers and submits as Export is pressed.
-    "BGTaskSchedulerPermittedIdentifiers": ["com.textmouth.TextMouth.iOS.export.*"],
+    # prefix and a UUID, which `PhoneExportBackgroundTask` registers and submits as Export is pressed. Then the feeds'
+    # refresh task (`PhoneFeedRefresh.taskIdentifier`), registered as the app launches.
+    "BGTaskSchedulerPermittedIdentifiers": [
+        "com.textmouth.TextMouth.iOS.export.*",
+        "com.textmouth.TextMouth.iOS.feeds.refresh",
+    ],
     "UIApplicationSceneManifest": {"UIApplicationSupportsMultipleScenes": False},
 }
+
+# The type declarations iOS needs and the Mac's plist leaves out: the transcript files Attach Transcript… asks for (the
+# docstring says why). IOSInfoPlistTests pins them.
+IOS_ONLY_DECLARATIONS = [
+    {
+        "UTTypeIdentifier": "org.w3.webvtt",
+        "UTTypeDescription": "WebVTT Transcript",
+        "UTTypeConformsTo": ["public.text"],
+        "UTTypeTagSpecification": {"public.filename-extension": ["vtt"], "public.mime-type": ["text/vtt"]},
+    },
+    {
+        "UTTypeIdentifier": "com.textmouth.subrip",
+        "UTTypeDescription": "SubRip Transcript",
+        "UTTypeConformsTo": ["public.text"],
+        "UTTypeTagSpecification": {"public.filename-extension": ["srt"], "public.mime-type": ["application/x-subrip"]},
+    },
+]
 
 
 def ios_plist(mac):
@@ -117,6 +148,14 @@ def ios_plist(mac):
         if declaration["UTTypeIdentifier"] not in named:
             continue
         imported.append(dict(declaration))
+    # The declarations only iOS has. The Mac's plist declaring one of them
+    # would change the Mac's own types, which these leave as they are, and
+    # would give the iPhone two declarations of one type, so stop instead.
+    own = {declaration["UTTypeIdentifier"] for declaration in IOS_ONLY_DECLARATIONS}
+    clash = sorted(own & {declaration["UTTypeIdentifier"] for declaration in mac["UTImportedTypeDeclarations"]})
+    if clash:
+        sys.exit(f"{MAC_PLIST} declares types only iOS should declare: {', '.join(clash)}")
+    imported.extend(dict(declaration) for declaration in IOS_ONLY_DECLARATIONS)
     result["UTImportedTypeDeclarations"] = imported
 
     # The keys only iOS has. The Mac's plist holding one of them would be a

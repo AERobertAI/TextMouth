@@ -34,7 +34,7 @@ struct SyncSpaceControls: View {
                     Text(Self.value(of: settings.settings.removeAfterDays))
                 }
             }
-            // One adjustable element, as the app's other steppers are (`SteppedAdjustment`): VoiceOver reads its
+            // One adjustable element, as the app's other steppers are (`PhoneSteppedAdjustment`): VoiceOver reads its
             // label, value, and hint once, and each step it adjusts says the new value once, by reading the value
             // itself; the model says nothing more for such a step.
             .accessibilityElement(children: .ignore)

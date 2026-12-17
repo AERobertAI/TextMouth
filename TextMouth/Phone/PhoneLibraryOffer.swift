@@ -32,6 +32,14 @@ enum PhoneLibraryOffer {
         case export
         /// Opens the audio editor on the book, an audiobook whose audio can be edited (FR53, phase E1).
         case editAudio
+        /// Opens the book's text or its manifest in the editor (FR84): the Mac's Edit Text and Edit Manifest commands.
+        case edit(PhoneBookEditCommand)
+        /// Opens the Transcribe Audio sheet for the book, an audiobook with no transcript (DR27).
+        case transcribe
+        /// Opens the Transcribe Audio sheet for the book, an audiobook with a transcript, which transcribing replaces.
+        case retranscribe
+        /// Asks whether to delete the book's transcript, then deletes it.
+        case deleteTranscript
         /// Reloads the book from the web address it was added from (FR69).
         case reloadFromWeb
         /// Moves the book one place up the order the list shows.
@@ -53,6 +61,20 @@ enum PhoneLibraryOffer {
         /// One of a feed item's commands, offered by the row of an item not downloaded, and beside the book's own
         /// by the row of a downloaded one (FR53): the Mac's `FeedItemCommand`.
         case feedItem(FeedItemCommand)
+        /// Says the row's information, briefly for Speak Info and in full for Speak Full Info (FR86), in the Mac's
+        /// words (`PhoneSpeakInfo`): every row's last two commands.
+        case spokenInfo(SummaryDetail)
+        /// The same, picked from the row's context menu, which closes as it is
+        /// picked: with VoiceOver on, the words wait out the return of its
+        /// focus. Only the menu's buttons make it (`inMenu`); no row offers it.
+        case spokenInfoFromMenu(SummaryDetail)
+
+        /// This action as the context menu performs it: Speak Info's and
+        /// Speak Full Info's become their menu form, any other is unchanged.
+        var inMenu: Action {
+            guard case .spokenInfo(let detail) = self else { return self }
+            return .spokenInfoFromMenu(detail)
+        }
     }
 
     /// One command a row offers: what it does, and its name.
@@ -82,7 +104,31 @@ enum PhoneLibraryOffer {
         init(action: Action, title: String, isDestructive: Bool = false) {
             self.action = action
             self.title = title
-            self.isDestructive = isDestructive || action == .remove
+            self.isDestructive = isDestructive || action == .remove || action == .deleteTranscript
+        }
+    }
+
+    /// The row's action for `command`, one of the Mac's audio commands of a library row (`LibraryAudioCommand`), or nil
+    /// for one the iPhone's rows don't offer: Clean Up Transcript (Experimental)…, whose rules are a file the Mac opens
+    /// in the person's own text editor, which the iPhone cannot do (DR27).
+    static func action(for command: LibraryAudioCommand) -> Action? {
+        switch command {
+        case .editAudio: return .editAudio
+        case .transcribe: return .transcribe
+        case .retranscribe: return .retranscribe
+        case .deleteTranscript: return .deleteTranscript
+        case .cleanUpTranscript: return nil
+        }
+    }
+
+    /// The Mac's audio command that `action` runs for `book`, or nil for an action that is none of them.
+    static func audioCommand(for action: Action, book: Book) -> LibraryAudioCommand? {
+        switch action {
+        case .editAudio: return .editAudio(book)
+        case .transcribe: return .transcribe([book])
+        case .retranscribe: return .retranscribe(book)
+        case .deleteTranscript: return .deleteTranscript(book)
+        default: return nil
         }
     }
 
@@ -104,6 +150,9 @@ enum PhoneLibraryOffer {
     ///     is added before a folder is chosen).
     ///   - canDownload: Whether the book's files are only in the cloud, so Download Now is offered (FR43).
     ///   - canRemoveDownload: Whether the book is whole on this device in a synced library, so Remove Download is offered (FR46).
+    ///   - editCommands: Edit Text… and Edit Manifest…, whichever the book is offered (`PhoneBookEditCommand.commands`, FR84).
+    ///   - isTranscribed: Whether the book has a transcript (`TranscribedBooks`), which names Retranscribe Audio… in
+    ///     place of Transcribe Audio… and offers Delete Transcript… (DR27).
     ///   - feedActions: The commands of the feed item the book was downloaded from, which the Mac's row offers after
     ///     the cloud commands and in place of the removal, since Delete Download is the removal of a feed item (FR53).
     static func bookCommands(
@@ -114,6 +163,8 @@ enum PhoneLibraryOffer {
         isKeptOnAllDevices: Bool? = nil,
         canDownload: Bool = false,
         canRemoveDownload: Bool = false,
+        editCommands: [PhoneBookEditCommand] = [],
+        isTranscribed: Bool = false,
         feedActions: [FeedItemAction] = []
     ) -> [Command] {
         var commands = [Command(action: .bookInfo, title: PhoneLibraryVocabulary.bookInfo)]
@@ -145,10 +196,15 @@ enum PhoneLibraryOffer {
         // The Mac's own command, in the Mac's place: after Move to Folder...
         // and before the moves and the removal (FR31).
         commands.append(Command(action: .export, title: BookExportWording.commandTitle(count: 1)))
-        // Edit Audio… for an audiobook whose audio can be edited, by the Mac's own rule and in the Mac's place, after
-        // Export… (FR53, phase E1): never a feed's episode, nor a text book.
-        if LibraryAudioCommand.isAudioEditable(book) {
-            commands.append(Command(action: .editAudio, title: AudioEditorWording.editAudioCommand))
+        // Edit Text… and Edit Manifest…, in the Mac's place after Export…, each for a book the Mac offers its command for (FR84).
+        commands += editCommands.map { Command(action: .edit($0), title: $0.title) }
+        // The Mac's audio commands of a row, by the Mac's own rules and under its names, in the Mac's place after
+        // Export…: Edit Audio… for an audiobook whose audio can be edited (FR53, phase E1), never a feed's episode;
+        // then Transcribe Audio…, or, for a transcribed audiobook, Retranscribe Audio… and Delete Transcript… (DR27).
+        // Nothing for a text book.
+        for audioCommand in LibraryAudioCommand.commands(for: [book], isTranscribed: { _ in isTranscribed }) {
+            guard let action = action(for: audioCommand) else { continue }
+            commands.append(Command(action: action, title: audioCommand.title))
         }
         // Reload from Web for a book added from a web address, by the Mac's own rule and under its name (FR69).
         if book.offersWebReload {

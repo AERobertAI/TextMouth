@@ -36,6 +36,12 @@ final class PhoneAppModel: ObservableObject {
         }
     }
 
+    /// Search Library's searches and results (DR01), made when the screen
+    /// first opens and kept for the process, as the Mac keeps its window's:
+    /// leaving the screen keeps the query, its options, and its results, and
+    /// opening it again shows them.
+    private(set) lazy var librarySearch: LibrarySearchModel = PhoneLibrarySearch.makeModel(for: self)
+
     /// Whether `startAfterFirstWindow()` has run: a scene that reconnects shows
     /// a first window of its own, in the same process.
     private var hasStartedAfterFirstWindow = false
@@ -80,6 +86,13 @@ final class PhoneAppModel: ObservableObject {
         session.beginHold = { [weak lifeCycle] name in
             lifeCycle?.beginHold(name) ?? {}
         }
+        // A book being read again (Book Info's Text Encoding, Braille Code,
+        // Braille File Characters, and Reading rows, and a choice another
+        // device made) is held the same way, so leaving TextMouth mid-read
+        // lets it finish (`TextRereads.beginHold`).
+        library.textRereads.beginHold = { [weak lifeCycle] name in
+            lifeCycle?.beginHold(name) ?? {}
+        }
         // Files from other apps go to the library once it has started. The
         // import slice replaces this with its holding and its copying: a file
         // opened in place is security-scoped, and must be copied in its scope.
@@ -97,6 +110,19 @@ final class PhoneAppModel: ObservableObject {
             guard let self else { return }
             self.session.noteAppLeavingForeground(readerScreenShowing: PhoneRoute.showsReader(self.path))
             PhoneLifeCycle.flushPendingWrites(because: "entered-background")
+        }
+        // Search Library on top as the app leaves the screen is that screen
+        // left, as Back leaves it, and the app's return is its return: iOS
+        // calls no `onDisappear` or `onAppear` for either, and a book playing
+        // behind a locked phone would otherwise have the library's texts
+        // prepared under it (DR01's check).
+        lifeCycle.onDidEnterBackground { [weak self] in
+            guard let self, PhoneRoute.showsLibrarySearch(self.path) else { return }
+            self.librarySearch.screenClosed()
+        }
+        lifeCycle.onWillEnterForeground { [weak self] in
+            guard let self, PhoneRoute.showsLibrarySearch(self.path) else { return }
+            self.librarySearch.screenOpened()
         }
         showReaderSubscription = session.showReaderRequests.sink { [weak self] _ in
             self?.showReader()

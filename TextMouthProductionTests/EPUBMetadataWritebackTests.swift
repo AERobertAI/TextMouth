@@ -287,6 +287,116 @@ final class EPUBMetadataWritebackTests: XCTestCase {
         XCTAssertTrue(center.outstandingFailures().isEmpty, "\(center.outstandingFailures().map(\.sentence))")
     }
 
+    // MARK: - The iPhone's Save (FR90)
+
+    /// With the choice off, the iPhone's Save changes the library alone, the
+    /// file stays as it was, and the sheet closes on the Mac's "Metadata
+    /// updated".
+    func testTheiPhonesSaveWithTheChoiceOffLeavesTheFileAlone() throws {
+        let book = try makePackagedEPUB()
+        let library = makeLibrary(with: book)
+        let fileBefore = try Data(contentsOf: book.bookFileURL)
+
+        let outcome = PhoneEPUBDetailsSave.save(
+            try editedMetadata(of: book), openedAs: try openedMetadata(of: book), for: book, in: library, writingToFile: false
+        )
+
+        XCTAssertEqual(outcome, .saved(announcement: "Metadata updated"))
+        XCTAssertEqual(try agreedMetadata(of: book, in: library), .edited(hash: book.md5Hash))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), fileBefore)
+    }
+
+    /// With the choice on, the iPhone's Save writes the library's copy with
+    /// the writer that keeps the package's bytes, the only one the iPhone
+    /// has: the file, the row, and the record then agree, the hash is the
+    /// written file's, and the sheet closes on the Mac's sentence naming
+    /// the file.
+    func testTheiPhonesSaveWithTheChoiceOnWritesTheFileKeepingItsBytes() throws {
+        let book = try makePackagedEPUB()
+        let library = makeLibrary(with: book)
+        let edited = try editedMetadata(of: book)
+
+        let outcome = PhoneEPUBDetailsSave.save(
+            edited, openedAs: try openedMetadata(of: book), for: book, in: library, writingToFile: true, writer: .keepingBytes
+        )
+
+        XCTAssertEqual(outcome, .saved(announcement: "Metadata saved to the library's copy of “alice.epub”."))
+        let newHash = try FileImportService.md5Hash(of: book.bookFileURL)
+        XCTAssertNotEqual(newHash, book.md5Hash)
+        XCTAssertEqual(try agreedMetadata(of: book, in: library), .edited(hash: newHash))
+        XCTAssertEqual(editableFields(of: try EPUBParser.readMetadata(url: book.bookFileURL)), editableFields(of: edited))
+    }
+
+    /// A write that is refused keeps the iPhone's sheet open with the Mac's
+    /// sentence, and the file, the row, and the record stay as they were.
+    func testTheiPhonesSaveSaysARefusedWriteAndChangesNothing() throws {
+        let book = try makePackagedEPUB()
+        let library = makeLibrary(with: book)
+        let fileBefore = try Data(contentsOf: book.bookFileURL)
+        let refusingKeptBytes = EPUBMetadataWriter { metadata, file in
+            try EPUBParser.writeMetadata(metadata, to: file, packageWriter: .keepingBytes, replacingWith: { _, _ in throw WriteRefused() })
+        }
+
+        let outcome = PhoneEPUBDetailsSave.save(
+            try editedMetadata(of: book),
+            openedAs: try openedMetadata(of: book),
+            for: book,
+            in: library,
+            writingToFile: true,
+            writer: refusingKeptBytes
+        )
+
+        XCTAssertEqual(outcome, .refused(message: Self.refusedWriteMessage))
+        XCTAssertEqual(try agreedMetadata(of: book, in: library), SavedMetadata(book))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), fileBefore)
+    }
+
+    /// A book whose file was only in the cloud when the iPhone's sheet
+    /// opened is not written: the sheet stays with the Mac's sentence, and
+    /// nothing is saved. With the choice off, the same book saves to the
+    /// library.
+    func testTheiPhonesSaveRefusesToWriteAFileOnlyInTheCloud() throws {
+        let book = try makePackagedEPUB()
+        let library = makeLibrary(with: book)
+        let fileBefore = try Data(contentsOf: book.bookFileURL)
+        let edited = try editedMetadata(of: book)
+        let opened = try openedMetadata(of: book)
+
+        let refused = PhoneEPUBDetailsSave.save(edited, openedAs: opened, for: book, in: library, writingToFile: true, isCloudOnly: true)
+
+        XCTAssertEqual(refused, .refused(
+            message: "The book's EPUB file is only in the cloud, so it can't be written until the book is downloaded. "
+                + "Turn off writing to the file, or download the book first."
+        ))
+        XCTAssertEqual(try agreedMetadata(of: book, in: library), SavedMetadata(book))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), fileBefore)
+
+        let saved = PhoneEPUBDetailsSave.save(edited, openedAs: opened, for: book, in: library, writingToFile: false, isCloudOnly: true)
+        XCTAssertEqual(saved, .saved(announcement: "Metadata updated"))
+        XCTAssertEqual(try Data(contentsOf: book.bookFileURL), fileBefore)
+    }
+
+    /// The two writers agree on what a saved file reads as: the Mac's, which
+    /// rebuilds the package from Foundation's tree, and the iPhone's, which
+    /// keeps its bytes.
+    func testBothWritersLeaveAFileThatReadsTheSame() throws {
+        let rebuilt = try makePackagedEPUB()
+        let kept = try makePackagedEPUB()
+        let edited = try editedMetadata(of: rebuilt)
+
+        _ = try EPUBParser.writeMetadata(edited, to: rebuilt.bookFileURL, packageWriter: .rebuildingTree)
+        _ = try EPUBParser.writeMetadata(edited, to: kept.bookFileURL, packageWriter: .keepingBytes)
+
+        let fromRebuilt = try EPUBParser.readMetadata(url: rebuilt.bookFileURL)
+        let fromKept = try EPUBParser.readMetadata(url: kept.bookFileURL)
+        XCTAssertEqual(editableFields(of: fromKept), editableFields(of: edited))
+        XCTAssertEqual(editableFields(of: fromKept), editableFields(of: fromRebuilt))
+        XCTAssertEqual(
+            [fromKept.isbn, fromKept.language, fromKept.identifier, fromKept.epubVersion],
+            [fromRebuilt.isbn, fromRebuilt.language, fromRebuilt.identifier, fromRebuilt.epubVersion]
+        )
+    }
+
     // MARK: - The Editor's Words
 
     /// The editor says which file it writes. The choice to write the file
@@ -494,6 +604,12 @@ private extension SavedMetadata {
 }
 
 private extension EPUBMetadataWriter {
+    /// The iPhone's write, run on the Mac: the package's bytes are kept
+    /// (`EPUBPackageEditor`).
+    static let keepingBytes = EPUBMetadataWriter { metadata, file in
+        try EPUBParser.writeMetadata(metadata, to: file, packageWriter: .keepingBytes)
+    }
+
     /// The app's write, refused at its last step as a read-only volume would
     /// refuse it: everything before runs, and the file stays as it was.
     static let refusingReplacement = EPUBMetadataWriter { metadata, file in

@@ -187,7 +187,7 @@ package enum ProtectionDetector {
 // MARK: - Unlocked for Now
 
 /// Why a book could not be unlocked.
-package enum UnlockFailure: Error, Equatable {
+package enum UnlockFailure: Error, Equatable, SelfDescribingCase {
     /// The password does not fit.
     case wrongPassword
     /// The file uses a scheme TextMouth does not open (strong encryption, a
@@ -377,5 +377,22 @@ package enum UnlockedSources {
             _ = document.unlock(withPassword: secret.text)
         }
         return document
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
+/// and a test's failure print (Q63), never what a reader is told.
+extension UnlockFailure {
+    package var description: String {
+        switch self {
+        case .wrongPassword: return "wrongPassword"  // l10n: no (log text)
+        case .unsupported: return "unsupported"  // l10n: no (log text)
+        case .damaged: return "damaged"  // l10n: no (log text)
+        case .notProtected: return "notProtected"  // l10n: no (log text)
+        case .wrongPasswordOrDamaged: return "wrongPasswordOrDamaged"  // l10n: no (log text)
+        }
     }
 }

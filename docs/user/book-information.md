@@ -4,11 +4,52 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## On the iPhone
-<!-- id: book-information-iphone; keys: iPhone, iOS, Book Info, Kept on all devices, EPUB file, parity; src: TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift; status: incomplete; issues: FR33, FR89, FR90 -->
+<!-- id: book-information-iphone; keys: iPhone, iOS, Book Info, Kept on all devices, EPUB file, parity; src: TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Phone/PhoneEPUBDetailsSave.swift, TextMouth/Parsers/EPUBPackageEditor.swift -->
 
-- The iPhone's Book Info has a book's title and author, an EPUB's and an audiobook's own fields, the web address rows, and, while sync is on, the Kept on all devices switch.
-- It has no Text Encoding, Braille Code, or Braille File Characters pop-up yet, so a book can't be read again there in another encoding or code.
-- It saves an EPUB's details to the library only: "Also write to the library's copy of the EPUB file" is the Mac's, since iOS lacks the XML writer the Mac uses for it, and TextMouth has no writer of its own for the iPhone yet.
+- The iPhone's Book Info has a book's title and author, an EPUB's and an audiobook's own fields, then Format, Added, Last Opened, and Word Count.
+- After those come the rows only some books have, in this order: Braille Code, Braille File Characters, Text Encoding, the web address rows, and, while sync is on, the Kept on all devices switch.
+- An EPUB's Book Info ends with the Mac's switch, Also write to the library's copy of the EPUB file, off each time the sheet opens.
+  While it is on, the Mac's warning shows under it.
+  Save then writes the title, author, publisher, and date into the library's copy, closes the sheet, and VoiceOver says "Metadata saved to the library's copy of “alice.epub”."
+  A write that fails changes nothing: the sheet stays open with what you typed, VoiceOver says why once, in the Mac's words, and stays on Save.
+  The reason then stands under the switch, read as "Error: " and the sentence, until you change a field or the switch.
+- The two apps write the file differently.
+  The iPhone changes only those four values inside the book's package document and keeps every other byte of it, its comments, spacing, and entities included; a save that changes none of them leaves the file untouched.
+  The Mac writes the whole package document out again, laid out afresh.
+  Both leave every other file of the EPUB as it was, and both store the package document compressed if the book's maker compressed it.
+- The two apps read each other's files alike: the same title, author, publisher, and date go into the same places.
+  One case differs in what is written, never in what is read: a book that names its author only outside its creator elements, or names none.
+  There the Mac writes the author into a creator on every save, and the iPhone only when you change the author.
+- A book whose file is only in the cloud is not written, as on the Mac: the sheet stays open and VoiceOver says "The book's EPUB file is only in the cloud, so it can't be written until the book is downloaded.
+  Turn off writing to the file, or download the book first."
+- With sync on, the changed file travels to your other devices as any changed book file does (see [Syncing your library](syncing-your-library.md)).
+  The details in the library travel apart from the file, each by its own latest change.
+  So after two devices each save different details into the same book's file, both libraries agree on each detail, and the file may hold the other device's: save once more with the switch on to write the library's details into it.
+
+### The rows that read a book again, on the iPhone
+<!-- id: book-information-iphone-reread-rows; keys: iPhone, Text Encoding, Braille Code, Braille File Characters, list of choices, Read Again, a Mac's own braille table; src: TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Phone/PhoneBookRereadChoices.swift, TextMouth/ViewModels/BookInfoRereadModel.swift, TextMouth/ViewModels/BookRereadChoosing.swift, TextMouth/ViewModels/BrailleCodeChoiceModel.swift, TextMouth/Parsers/BrailleTableCatalog.swift, TextMouth/Models/LibraryInfoWording.swift -->
+
+Text Encoding, Braille Code, and Braille File Characters are on the iPhone for the same books as on the Mac, with the same choices, questions, refusals, and sentences, which the sections below describe.
+What differs:
+- Each is a row, a button that VoiceOver reads as one item, its name first and then its value, as in "Text Encoding, Windows-1251 (Cyrillic), guessed".
+  Its hint is the Mac's.
+- The row opens a list of its choices under the row's name, with the choice in use selected.
+  Cancel closes the list and changes nothing.
+  Braille Code's list has a heading for each language, English first, as the Braille code list in the iPhone's Settings has (see The iPhone's Braille section, in [Settings](settings-braille.md)).
+- Choosing another closes the list, puts VoiceOver back on the row, and then asks in the Mac's alert, with Read Again and Cancel.
+- While the book is read again, "Reading the book again..." stands under the rows, Cancel and Save are dimmed, and a swipe down does not close the sheet.
+  VoiceOver then says what the book is read in now, once, and stays where it was.
+- A refusal stands under the rows, read as "Error: " and the sentence, and is said once.
+- Keep This Code goes once it is pressed, so VoiceOver is put on the Braille Code row first, and then says what was kept.
+- If you leave TextMouth while a book is read again, the reading goes on for as long as iOS lets an app finish its work.
+  If iOS ends TextMouth before the reading is done, the book is as it was before, with its old text, its place, and its bookmarks, the next time you open TextMouth; choose again to read it again.
+- The braille codes listed are the tables TextMouth carries, since an iPhone has none of a Mac's own.
+- A book that a Mac read with one of its own tables, which the iPhone has no table of the same file name for, says so.
+  The row's value is "“ru-xx.tbl”, one of a Mac's own braille tables", with the table's file name, and it stands last in the list, selected; choosing it changes nothing.
+  Under the row stands: "A Mac read this book with one of its own braille tables, which TextMouth on iPhone doesn't have.
+  To read it again here, choose another braille code."
+  A code chosen there reads the book again with one of the iPhone's tables.
+- A choice made in these rows goes to your other devices when sync is on, and each reads the book again with it; a braille code a device has no table for is left there, and the book keeps its own (see [Syncing your library](syncing-your-library.md)).
 
 ## Details you edited by hand
 <!-- id: details-you-edited-hand; keys: manual edit, metadata editor, library.json, trimmed spaces, EPUB metadata, empty title; src: TextMouth/Models/BookInfo.swift, TextMouth/Models/EPUBMetadataSave.swift, TextMouth/Views/Reader/MetadataEditorView.swift, TextMouth/ViewModels/LibraryViewModel+BookOperations.swift -->
@@ -45,6 +86,7 @@ It says nothing about a download then, since the file is on this Mac; the messag
 
 Text Encoding, in Book Information, is a pop-up button that names the encoding a plain text, Markdown, or HTML book's file is read in, and reads the file again in another when you choose one.
 Book Info opens it, from the Library window or from a reader.
+On the iPhone it is a row that opens a list (see The rows that read a book again, on the iPhone, above).
 VoiceOver says its value first, then its label, as in "Windows-1251 (Cyrillic), guessed, Text Encoding", and its hint is "Choose another encoding to read the book's file again in it."
 
 ### Which books have a Text Encoding pop-up
@@ -188,6 +230,7 @@ The sheet shows why below the form, which VoiceOver reads as "Error: " and the s
 Braille Code, in Book Information, is a pop-up button that names the braille code a braille book's text is translated to print with, and reads the book's file again with another when you choose one.
 VoiceOver says its value first, then its label, as in "Unified English Braille, contracted (Grade 2), Braille Code, pop-up button", and its hint is "Choose another braille code to read the book's file again with it."
 It works as the Text Encoding pop-up does, which this page describes above, except as follows.
+On the iPhone it is a row that opens a list of the tables TextMouth carries (see The rows that read a book again, on the iPhone, above).
 
 ### Which books have a Braille Code pop-up
 <!-- id: which-books-have-braille-code; keys: braille book, PEF, feed item; src: TextMouth/ViewModels/BrailleCodeChoiceModel.swift -->

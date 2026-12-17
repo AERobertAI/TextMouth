@@ -31,7 +31,7 @@ package protocol OPMLListedFeed {
 }
 
 /// Why an OPML file could not be read (FR03), in sentences a listener reads.
-package enum OPMLReadError: Error, Equatable, Sendable {
+package enum OPMLReadError: Error, Equatable, Sendable, SelfDescribingCase {
     /// The file is empty.
     case empty
     /// The file is not an OPML document.
@@ -78,6 +78,31 @@ package enum FeedOPML {
     package static let maximumBytes = 10 * 1_024 * 1_024
 
     // MARK: Reading
+
+    /// The bytes of the file at `url` that `subscriptions(in:)` needs: the
+    /// whole of a file it reads, and of a larger one only its first
+    /// `maximumBytes` and one more, which is enough for it to say the file
+    /// is larger than TextMouth reads. So a file of any size, chosen by
+    /// mistake in a panel or the iPhone's Files, is never held whole in
+    /// memory, where an iPhone has little to spare.
+    /// - Returns: The bytes; nil when the file can't be opened or read.
+    package static func boundedContents(ofFileAt url: URL) -> Data? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        let limit = maximumBytes + 1
+        var contents = Data()
+        // One read may bring fewer bytes than asked for (a file another app provides), so read until the limit or the
+        // file's end, where `read(upToCount:)` gives nil or nothing.
+        do {
+            while contents.count < limit {
+                guard let more = try handle.read(upToCount: limit - contents.count), !more.isEmpty else { break }
+                contents.append(more)
+            }
+        } catch {
+            return nil
+        }
+        return contents
+    }
 
     /// The subscriptions the OPML document `data` lists.
     /// - Throws: `OPMLReadError`.
@@ -290,5 +315,22 @@ private final class OPMLStrictReading: NSObject, XMLParserDelegate {
     func parser(_ parser: XMLParser, parseErrorOccurred parseError: Error) {
         guard firstFault == nil, rootIsOPML != false else { return }
         firstFault = ((parseError as NSError).code, parser.lineNumber)
+    }
+}
+
+// MARK: - The Error's Own Text
+
+/// The text Swift's reflection printed for each case, which the libraries' own build no longer holds the metadata for
+/// (`SelfDescribingCase`): a case's name, with the values of one that has any in parentheses. It is what a log line
+/// and a test's failure print (Q63), never what a reader is told.
+extension OPMLReadError {
+    package var description: String {
+        switch self {
+        case .empty: return "empty"  // l10n: no (log text)
+        case .notOPML: return "notOPML"  // l10n: no (log text)
+        case .damaged(let problem, let line):
+            return "damaged(problem: \(String(reflecting: problem)), line: \(line))"  // l10n: no (log text)
+        case .noFeeds: return "noFeeds"  // l10n: no (log text)
+        }
     }
 }

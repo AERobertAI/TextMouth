@@ -20,8 +20,8 @@ final class ScreenOrderUITests: TextMouthUITestCase {
 
     /// The Add to Library sheet reads its title, Cancel, "Open Book…" with the
     /// Mac's summary as its hint, "Import Folder…" (the spec, under "Adding a
-    /// book"), "New Recording…" and "Add Feed…" in the Mac's order, then the
-    /// note on what only the Mac has for now (FR53), and passes the audit.
+    /// book"), "New Recording…" and "Add Feed…" in the Mac's order, with nothing
+    /// after them (the note on what only the Mac had went with DR27), and passes the audit.
     func testTheAddToLibrarySheetHasTheSpecsOrder() throws {
         let app = try launch(sendingTheBook: false)
         XCTAssertTrue(app.buttons["Add to Library"].waitForExistence(timeout: Self.patience), "No Add to Library:\n\(app.debugDescription)")
@@ -29,15 +29,79 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         XCTAssertTrue(app.buttons["Open Book…"].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
 
         let elements = try elementsOfSheet(titled: "Add to Library", in: app)
-        let note = Accepted.onlyOnTheMacNote.label
         assertOrder(
-            ["Add to Library", "Cancel", "Open Book…", "Import Folder…", "New Recording…", "Add Feed…", "Add from URL…", note],
+            ["Add to Library", "Cancel", "Open Book…", "Import Folder…", "New Recording…", "Add Feed…", "Add from URL…"],
             in: elements
         )
         try audit(app, screen: "Add to Library sheet", accepting: [
-            .navigationTitle("Add to Library"), .barItem("Cancel"), .onlyOnTheMacNote,
+            .navigationTitle("Add to Library"), .barItem("Cancel"),
             .newRecordingRow, .newRecordingSummary, .addFeedRow, .addFeedSummary, .addFromURLRow, .addFromURLSummary,
+            .newFromTextRow, .newFromTextSummary,
         ])
+    }
+
+    // MARK: - Transcribe Audio
+
+    /// An audiobook's Book Actions offer Transcribe Audio… and Attach Transcript… after Edit Audio… (DR27), in the
+    /// Mac's Book menu's order. The Transcribe Audio sheet, on a phone whose speech model is not downloaded (the
+    /// launch scripts that, so the test reads the same sheet on any device), reads its title, Cancel and Transcribe,
+    /// then the audio's length, the estimate, the language with its model's state, where the language is chosen, and
+    /// the Download button, and passes the audit but for Apple's two findings on its caption and Download button (below).
+    /// Nothing is pressed but Cancel: nothing downloads, and nothing is transcribed or played.
+    func testTheTranscribeAudioSheetHasItsOrder() throws {
+        let book = try writeSilentWAV(named: "Harbour Survey.wav", seconds: 6)
+        let app = try launchIntoTheReader(sendingBookAt: book, environment: ["TEXTMOUTH_UI_SPEECH_MODEL": "missing"])
+
+        let command = app.buttons["Transcribe Audio…"]
+        XCTAssertFalse(command.exists, "Transcribe Audio… is loose on the reader:\n\(app.debugDescription)")
+        tap(app.buttons["Book Actions"], until: command, in: app, what: "Book Actions")
+        assertOrder(
+            ["Export this book", "Edit Audio…", "Transcribe Audio…", "Attach Transcript…"],
+            in: try elementsInOrder(of: app)
+        )
+        XCTAssertFalse(app.buttons["Delete Transcript…"].exists, "a book with no transcript is offered its deletion")
+        command.tap()
+
+        let title = "Transcribe Harbour Survey"
+        // Where the language is chosen, and the beginning of the Download button's words, which go on to name the model's
+        // language and size ("Download the English model, about 140 MB").
+        let caption = "Choose the language in Settings, Transcription."
+        let downloadStart = "Download the"
+        XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: Self.patience), "The sheet never opened:\n\(app.debugDescription)")
+        // The sheet is ready once it has looked for the model: Download is offered, and Transcribe is dimmed.
+        let download = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", downloadStart)).firstMatch
+        XCTAssertTrue(download.waitForExistence(timeout: Self.patience), "The sheet offers no download:\n\(app.debugDescription)")
+        XCTAssertFalse(app.buttons["Transcribe"].isEnabled, "Transcribe can be pressed with no speech model")
+
+        // A label ending in an ellipsis is matched by its beginning: the audio's length, the estimate, and the
+        // language's name are the device's to word.
+        assertOrder(
+            [
+                title, "Cancel", "Transcribe", "Audio:…", "Time to transcribe:…", "Language:…", caption, downloadStart + "…",
+            ],
+            in: try elementsOfSheet(titled: title, in: app)
+        )
+        keepScreenshot(of: app, named: "Transcribe Audio sheet, model missing")
+        // Apple's audit flagged the caption and the Download button "partially unsupported" in train 1212-2111, as it flags
+        // the Add to Library sheet's last rows (`Accepted.addFeedRow`), for a cause not known: both are plain `Text` in the
+        // system's styles, which grows and wraps. Each is accepted by its words and Apple's exact short description, so a
+        // fixed font (which reads "unsupported"), the sheet's other rows, and every other kind of finding still fail.
+        let partlyUnsupported = "Dynamic Type font sizes are partially unsupported"
+        let flaggedAsTheLastRowsAre = "flagged as the Add to Library sheet's last rows are"
+        try audit(app, screen: "Transcribe Audio sheet", accepting: [
+            .navigationTitle(title), .barItem("Cancel"), .barItem("Transcribe"),
+            Accepted(
+                type: .dynamicType, label: caption, why: "the sheet's caption, \(flaggedAsTheLastRowsAre)",
+                description: partlyUnsupported
+            ),
+            Accepted(
+                type: .dynamicType, label: downloadStart, why: "the sheet's Download button, \(flaggedAsTheLastRowsAre)",
+                labelIsPrefix: true, description: partlyUnsupported
+            ),
+        ])
+
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["Book Actions"].waitForExistence(timeout: Self.patience), "Cancel never closed the sheet:\n\(app.debugDescription)")
     }
 
     // MARK: - Settings
@@ -67,10 +131,30 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             "Ask before opening web links", "Use the book's style",
             "Book content height", "Hide skip buttons from VoiceOver",
             "Braille code", "Braille file characters", "Guess the braille code of new books",
+            // Transcription's language row and the Mac's offer switch, after Pictures (FU54, DR27).
+            "Transcription language", "Offer to transcribe after importing an audiobook",
             "Confirm before removing a book",
             "Reading Statistics",
             "Version", "Share Logs…",
         ], in: elements)
+        // The Feeds section (FR53, phases F2 and F3), the Mac's Feeds tab and the iPhone's own Download on cellular,
+        // after the braille rows and before the removal setting: its switches, its choice row, and its three steppers,
+        // each in its place. Checked in a list of its own: a section added between the braille rows and Feeds goes in
+        // the list above.
+        assertOrder([
+            "Guess the braille code of new books",
+            "Refresh every feed when TextMouth opens", "Refresh feeds every", "Only at launch and when I ask",
+            "List and download", "How many of the newest",
+            "Delete downloads after playing", "Never delete played downloads", "Download on cellular",
+            "Confirm before removing a book",
+        ], in: elements)
+        // Each Feeds stepper is one element that says its value, the defaults here (`SteppedAdjustment`): a stepper read
+        // as its words and two buttons, as SwiftUI's own is, would say none.
+        let steppers = [("Refresh feeds every", "1 hour"), ("How many of the newest", "5 items"), ("Delete downloads after playing", "1 day")]
+        for (label, value) in steppers {
+            let stepper = elements.first { $0.label == label }
+            XCTAssertEqual(stepper?.value, value, "\(label) does not say its value: \(Self.describe(elements))")
+        }
     }
 
     /// Settings passes Apple's audit, as it first appears, scrolled to the top.
@@ -86,6 +170,45 @@ final class ScreenOrderUITests: TextMouthUITestCase {
         // `audit`). The first header, "Voice", is accepted for contrast: a
         // false positive (`Accepted.firstHeader`).
         try audit(app, screen: "Settings", informing: .dynamicType, accepting: [.navigationTitle("Settings"), .firstHeader("Voice")])
+    }
+
+    // MARK: - Settings, Feeds (FR53, phases F2 and F3)
+
+    /// The Feeds section's "List and download" row says the choice in force
+    /// as its value, and opens a sheet of the Mac's three choices under its
+    /// own title, the one in force marked selected; Cancel closes it with the
+    /// setting as it was. Then Download on cellular, lower in the section,
+    /// is a switch that is off until the listener turns it on. Nothing is
+    /// changed, and nothing here reaches the network or makes a sound.
+    func testTheFeedsSectionHasItsChoiceSheetAndItsCellularSwitch() throws {
+        let app = try launch(sendingTheBook: false)
+        tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
+        let row = app.buttons["List and download"]
+        try swipeThroughTheList(of: app, towardTheEnd: true) { row.exists && row.isHittable }
+        XCTAssertTrue(row.exists && row.isHittable, "No List and download row:\n\(app.debugDescription)")
+        let standard = "Every item listed, newest 5 downloaded"
+        XCTAssertEqual(row.value as? String, standard, "The row does not say the choice in force as its value")
+
+        tap(row, until: app.navigationBars["List and download"], in: app, what: "List and download")
+        let elements = try elementsOfSheet(titled: "List and download", in: app)
+        assertOrder(
+            ["List and download", "Cancel", standard, "Every item listed, downloads by hand", "Only the newest 5 listed"],
+            in: elements
+        )
+        XCTAssertTrue(app.buttons[standard].isSelected, "The choice in force is not marked selected")
+        try audit(app, screen: "List and download choice", accepting: [.navigationTitle("List and download"), .barItem("Cancel")])
+        app.buttons["Cancel"].tap()
+        XCTAssertTrue(
+            app.navigationBars["List and download"].waitForNonExistence(timeout: Self.patience),
+            "Cancel left the sheet open:\n\(app.debugDescription)"
+        )
+        XCTAssertEqual(row.value as? String, standard, "Cancel changed the choice")
+
+        let cellular = app.switches["Download on cellular"]
+        try swipeThroughTheList(of: app, towardTheEnd: true) { cellular.exists && cellular.isHittable }
+        XCTAssertTrue(cellular.exists, "No Download on cellular switch:\n\(app.debugDescription)")
+        XCTAssertEqual(cellular.value as? String, "0", "Download on cellular is on before the listener turned it on")
+        keepScreenshot(of: app, named: "Settings, Feeds")
     }
 
     // MARK: - The reader's sheets
@@ -212,6 +335,42 @@ final class ScreenOrderUITests: TextMouthUITestCase {
             in: settled.isEmpty ? elements : settled
         )
         try audit(app, screen: "Voice & Speed sheet", accepting: [.navigationTitle("Voice & Speed for This Book"), .barItem("Close")])
+    }
+
+    /// An EPUB's Book Information ends with the Mac's choice to write the
+    /// details into the file too (FR90): one switch named "Also write to the
+    /// library's copy of the EPUB file", off when the sheet opens. Turned on,
+    /// it reads on and the Mac's warning shows under it; Save then closes the
+    /// sheet, which a refused write would keep open. Nothing is typed, so the
+    /// book keeps its details.
+    func testAnEPUBsBookInformationOffersToWriteTheFileToo() throws {
+        let app = try launchIntoTheReader()
+        _ = try openReaderSheet("Book Info", titled: "Book Information", waitingFor: "Cancel", in: app)
+        let choice = app.switches["Also write to the library's copy of the EPUB file"]
+        try scrollToTheRun(from: choice, through: choice, in: app)
+        XCTAssertEqual(choice.value as? String, "0", "The choice should be off when the sheet opens")
+        let warning = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Warning: This will rewrite the library's copy")).firstMatch
+        XCTAssertFalse(warning.exists, "The warning shows while the choice is off")
+
+        // The switch itself is inside the row; a tap on the row's middle
+        // lands on its words, which a switch's row does not answer to.
+        let knob = choice.switches.firstMatch
+        (knob.exists ? knob : choice).tap()
+        if choice.value as? String != "1" {
+            choice.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+        }
+        XCTAssertEqual(choice.value as? String, "1", "The choice did not turn on:\n\(app.debugDescription)")
+        // The choice is the sheet's last row, so the warning comes in under
+        // the bottom of the screen, where a list has made no row yet (train
+        // 1213-0129): the list is moved up until both show.
+        try scrollToTheRun(from: choice, through: warning, in: app)
+        XCTAssertTrue(warning.appears(within: Self.patience), "No warning under the choice once it is on:\n\(app.debugDescription)")
+
+        app.buttons["Save"].tap()
+        XCTAssertTrue(
+            app.navigationBars["Book Information"].waitForNonExistence(timeout: Self.patience),
+            "Save left the sheet open:\n\(app.debugDescription)"
+        )
     }
 
     /// Book Information, from the reader: the title, Cancel and Save in the

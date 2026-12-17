@@ -72,10 +72,13 @@ extension PhoneLifeCycle {
                 DiagnosticLog.event(.app, "PHONE_REOPEN_LIBRARY: the Library was showing; the book waits in Continue")
                 return .nothing
             }
-            if reopening.readFromReadingList {
-                readingListRequests.request(for: reopening.book.id)
-            }
-            guard session.open(reopening.book) != nil else { return .nothing }
+            // A book that was read from the Reading List is read from it
+            // again, by the session's one way of opening such a book.
+            guard session.open(
+                reopening.book,
+                readFromReadingList: reopening.readFromReadingList,
+                readingListRequests: readingListRequests
+            ) != nil else { return .nothing }
             model.showReader()
             DiagnosticLog.event(.app, "PHONE_REOPEN_READER: \(reopening.book.title)")
             // The reader's screen says the title itself at the end of its

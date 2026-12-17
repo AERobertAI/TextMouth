@@ -299,6 +299,111 @@ final class PhoneFolderSheetModelTests: XCTestCase {
         XCTAssertEqual(quiet.afterClosing, [], "a move that left nothing says nothing")
     }
 
+    // MARK: - Move to Library… (FR53, Phase F4)
+
+    /// Move to Library…'s sheet is headed and explained in the Mac's words,
+    /// offers every folder with New Folder..., starts at the folder books were
+    /// last moved to, and lands focus on the folder row, as Move to Folder's
+    /// does.
+    func testMoveToLibraryHasTheMacsWordsAndMoveToFoldersFolders() {
+        let library = Self.library(folders: ["Keepers", "Keepers/Maps"])
+        library.lastMovedFolderPath = "Keepers/Maps"
+        let request = MoveToLibraryRequest(books: [Self.book("Ep. 368", in: "")])
+        let model = PhoneFolderSheetModel(task: .moveToLibrary(request), library: library)
+
+        XCTAssertEqual(model.title, "Move “Ep. 368” to Library")
+        XCTAssertEqual(model.title, request.heading)
+        XCTAssertEqual(model.explanation, request.hint)
+        XCTAssertNotNil(model.explanation, "the sheet never says what moving does")
+        XCTAssertEqual(model.confirmTitle, "Move")
+        XCTAssertEqual(model.destinationCaption, "Destination")
+        XCTAssertEqual(model.destinationLabel, "Destination folder")
+        XCTAssertEqual(model.destinationOptions.map(\.path), ["", "Keepers", "Keepers/Maps"])
+        XCTAssertEqual(model.destination, "Keepers/Maps")
+        XCTAssertNil(model.nameLabel)
+        XCTAssertEqual(model.arrival, .folderRow)
+        XCTAssertTrue(model.offersNewFolder)
+        XCTAssertTrue(model.canConfirm)
+        XCTAssertEqual(model.cancelTitle, "Cancel")
+        // No other sheet explains itself under its title.
+        XCTAssertNil(PhoneFolderSheetModel(task: .moveBooks(request.books), library: library).explanation)
+    }
+
+    /// Move moves what the request names into the folder chosen, through the
+    /// Mac's own call, and what the move did is said once the sheet has
+    /// closed; a move that fails keeps the sheet open with the reason, said
+    /// once, and says nothing after.
+    func testMoveToLibraryMovesThroughTheMacsCallAndSaysWhatItDid() async {
+        let library = Self.library(folders: ["Keepers"])
+        let request = MoveToLibraryRequest(books: [Self.book("Ep. 368", in: "")])
+        let moved = Recorder()
+        var operations = Self.unusedOperations()
+        operations.moveToLibrary = { request, path in
+            moved.items = request.books.map(\.title) + [path]
+            return .success(FeedWording.movedToLibrary(titles: request.books.map(\.title), noun: request.noun, folderPath: path))
+        }
+        let speech = Speech()
+        let model = speech.model(.moveToLibrary(request), library, operations)
+        model.destination = "Keepers"
+
+        let result = await model.confirm()
+
+        XCTAssertEqual(result, .movedBooks(ids: request.books.map(\.id), path: "Keepers"))
+        XCTAssertEqual(moved.items, ["Ep. 368", "Keepers"])
+        XCTAssertEqual(speech.afterClosing, ["Moved “Ep. 368” into Keepers. It's a library book now, and its feed lists it In Library."])
+        XCTAssertEqual(speech.atOnce, [], "a move that worked said something before the sheet closed")
+
+        var refusing = Self.unusedOperations()
+        refusing.moveToLibrary = { _, _ in .failure("The folder chosen is no longer in the library. Choose another folder.") }
+        let refused = Speech()
+        let staying = refused.model(.moveToLibrary(request), library, refusing)
+        let nothing = await staying.confirm()
+        XCTAssertNil(nothing, "a move that failed closed the sheet")
+        XCTAssertEqual(staying.failureMessage, "The folder chosen is no longer in the library. Choose another folder.")
+        XCTAssertEqual(refused.atOnce, ["The folder chosen is no longer in the library. Choose another folder."])
+        XCTAssertEqual(refused.afterClosing, [])
+    }
+
+    /// An owner that says the sentence from the sheet's closing itself, as the
+    /// root does for Move to Library… so the words follow the focus it sends,
+    /// is handed what the move did, and the sheet's own timed way says
+    /// nothing, or it would be said twice. The sentence of New Folder...,
+    /// opened from that sheet, is still said as its own sheet closes: the
+    /// owner hears of the move alone.
+    func testAnOwnerThatSaysTheSentenceIsHandedTheMoveAlone() async {
+        let request = MoveToLibraryRequest(books: [Self.book("Ep. 368", in: "")])
+        var operations = Self.unusedOperations()
+        operations.moveToLibrary = { request, path in
+            .success(FeedWording.movedToLibrary(titles: request.books.map(\.title), noun: request.noun, folderPath: path))
+        }
+        operations.createFolder = { _, _ in .success(nil) }
+        let timed = Recorder()
+        let handedToOwner = Recorder()
+        let model = PhoneFolderSheetModel(
+            task: .moveToLibrary(request),
+            library: Self.library(folders: ["Keepers"]),
+            operations: operations,
+            announce: { XCTFail("nothing failed, yet this was said: \($0)") },
+            announceAfterClosing: { timed.items.append($0) },
+            ownerSaysAfterClosing: { handedToOwner.items.append($0) }
+        )
+
+        let newFolder = model.newFolderModel()
+        newFolder.name = "Maps"
+        newFolder.destination = "Keepers"
+        let created = await newFolder.confirm()
+        XCTAssertEqual(created, .createdFolder(path: "Keepers/Maps"))
+        XCTAssertEqual(timed.items, ["Folder Maps created. Destination folder: Keepers/Maps."])
+        XCTAssertEqual(handedToOwner.items, [], "the owner was handed another sheet's sentence")
+
+        model.destination = "Keepers"
+        let result = await model.confirm()
+
+        XCTAssertEqual(result, .movedBooks(ids: request.books.map(\.id), path: "Keepers"))
+        XCTAssertEqual(handedToOwner.items, ["Moved “Ep. 368” into Keepers. It's a library book now, and its feed lists it In Library."])
+        XCTAssertEqual(timed.items.count, 1, "the move was said the timed way too: \(timed.items)")
+    }
+
     /// Move to Folder offers New Folder..., as the Mac's does, and no other
     /// sheet does; every other sheet's Cancel is the plain "Cancel".
     func testOnlyMoveToFolderOffersANewFolder() {
@@ -578,6 +683,7 @@ final class PhoneFolderSheetModelTests: XCTestCase {
             renameFolder: { _, _ in XCTFail("renameFolder"); return .failure("unused") },
             moveFolder: { _, _ in XCTFail("moveFolder"); return .failure("unused") },
             moveBooks: { _, _ in XCTFail("moveBooks"); return .failure("unused") },
+            moveToLibrary: { _, _ in XCTFail("moveToLibrary"); return .failure("unused") },
             removeFolderMovingContents: { _, _ in XCTFail("removeFolderMovingContents"); return .failure("unused") },
             removeFolderAndEverything: { _ in XCTFail("removeFolderAndEverything") }
         )

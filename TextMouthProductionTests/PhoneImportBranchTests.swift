@@ -23,10 +23,10 @@ final class PhoneImportBranchTests: XCTestCase {
         XCTAssertTrue(source.contains("#else\n        SentenceWording.joined([ImportProgressWording.failed(fileName), reason])\n        #endif"))
     }
 
-    /// Audio the import would convert is refused on iOS in both of the
-    /// conversion's paths, a folder's tracks and a single file, before any
-    /// conversion starts.
-    func testConvertedAudioIsRefusedBeforeItsConversion() throws {
+    /// A copy-protected file is told on iOS in both of the conversion's
+    /// paths, a folder's tracks and a single file, before any conversion
+    /// starts.
+    func testACopyProtectedFileIsToldBeforeItsConversion() throws {
         let source = try Self.source("Services/FileImportService+AudioConversion.swift")
         for (refusal, conversion) in [
             ("try PhoneImportRefusal.refuseConversion(of: sources)", "convertTracks(sources,"),
@@ -39,21 +39,31 @@ final class PhoneImportBranchTests: XCTestCase {
         }
     }
 
-    /// The iPhone refuses no file of TextMouth's own readers (True Audio,
-    /// WavPack, Monkey's Audio): the refusal asks the one shared rule
-    /// (`isReadByOwnReader`) beside FFmpeg's, and the converter's one iPhone
-    /// branch, where afinfo would have answered, tells a file named for such
-    /// a format whose bytes are of none unreadable, as the Mac does; every
-    /// other file that gets there is still told "not available on iPhone yet".
-    func testTheOwnReadersFormatsAreNotRefusedOnThePhone() throws {
+    /// The iPhone refuses no file for its audio format before the conversion
+    /// (FMT55): the refusal throws for a copy-protected file alone, and
+    /// names no format, no kind, and no reader. The one refusal left is
+    /// thrown from the conversion itself, inside `#if os(iOS)`, for sound
+    /// only Apple's converter decodes, in a file of a format the Mac hands
+    /// to it.
+    func testNoAudioFormatIsRefusedOnThePhone() throws {
         let refusal = try Self.source("Phone/PhoneImportRefusal+App.swift")
-        XCTAssertTrue(refusal.contains("!FFmpegAudioConverter.converts($0) && !isReadByOwnReader($0)"))
-        XCTAssertFalse(refusal.contains("OwnAudioFormat.allCases"), "the refusal still names the own readers' formats")
-        let converter = try Self.source("Services/ImportAudioConverter.swift")
-        let branch = try Self.iOSBranch(after: "var described = try OwnAudioConverter.sourceInfo(of: source)", in: converter)
-        XCTAssertTrue(branch.contains("guard ownReaderExtensions.contains(source.pathExtension.lowercased()) else {"))
-        XCTAssertTrue(branch.contains("throw IOSUnavailable.feature(\"Converting this kind of file\")"))
-        XCTAssertTrue(branch.contains("throw Failure.unreadable(fileName: name)"))
+        let body = try XCTUnwrap(refusal.range(of: "static func refuseConversion(of sources: [URL]) throws {"), "refuseConversion moved")
+        let statements = refusal[body.upperBound...].split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty && !$0.hasPrefix("//") }
+        XCTAssertEqual(statements, [
+            "if sources.contains(where: { FFmpegAudioConverter.isCopyProtected($0, container: FFmpegContainer.of(fileAt: $0)) }) {",
+            "throw FFmpegAudioConverter.Failure.copyProtected",
+            "}", "}", "}",
+        ], "the refusal before a conversion refuses more than a copy-protected file")
+        let cases = try Self.source("Phone/Parsers/PhoneImportRefusal.swift")
+        XCTAssertFalse(cases.contains("case convertedAudio"), "a refusal is still a format's")
+        let converter = try Self.source("Services/FFmpegAudioConverter.swift")
+        let thrown = try XCTUnwrap(
+            converter.range(of: "return PhoneImportRefusal.undecodedSound(fileName: fileName)"), "the refusal of undecoded sound is gone")
+        XCTAssertTrue(Self.isInsideIOSBranch(thrown, of: converter), "the Mac could throw the phone's refusal")
+        let condition = "if case .soundNotDecoded? = error as? Failure, container.isAppleConverted {"
+        XCTAssertTrue(converter.contains(condition), "the refusal is no longer for the afconvert formats' undecoded sound alone")
+        XCTAssertEqual(converter.components(separatedBy: "PhoneImportRefusal.undecodedSound(").count - 1, 1)
     }
 
     /// A conversion by TextMouth's own readers asks the memory floor before

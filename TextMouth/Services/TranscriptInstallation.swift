@@ -394,4 +394,102 @@ struct PackageFileBeforeInstall {
             break
         }
     }
+
+    // MARK: Kept Through a Stop (FR33's review)
+
+    /// What a file kept aside on disk records of itself, beside its bytes
+    /// (`keepAside(in:)`): enough to make the same `PackageFileBeforeInstall`
+    /// again in a later run of the app (`init(_:from:in:)`), when the work
+    /// that kept it was stopped before it could put the file back or finish.
+    struct Aside: Codable, Equatable, Sendable {
+        /// The file's name in its package, and the name of the copy of its
+        /// bytes in the folder it was kept in.
+        var name: String
+        /// Whether there was a file; when false, no bytes were kept.
+        var hadFile: Bool
+        /// The file's access time, in nanoseconds since 1970.
+        var accessTime: Int64
+        /// The file's modification time, in nanoseconds since 1970.
+        var modificationTime: Int64
+    }
+
+    /// Why a file could not be kept aside: it was only in the cloud, or it
+    /// could not be read, so what it held is not known.
+    struct NotKept: Error {}
+
+    /// Writes what this file was to `folder`, which exists: its bytes under
+    /// its own name, when there was a file, and returns what says the rest.
+    /// - Throws: `NotKept` for a file whose state is not known; why the
+    ///   bytes could not be written.
+    func keepAside(in folder: URL) throws -> Aside {
+        let name = url.lastPathComponent
+        switch state {
+        case .missing:
+            return Aside(name: name, hadFile: false, accessTime: 0, modificationTime: 0)
+        case .kept(let bytes, _, let times):
+            try bytes.write(to: folder.appendingPathComponent(name, isDirectory: false), options: .atomic)
+            return Aside(
+                name: name,
+                hadFile: true,
+                accessTime: times.first.map(FileStamp.nanoseconds(since1970:)) ?? 0,
+                modificationTime: times.last.map(FileStamp.nanoseconds(since1970:)) ?? 0
+            )
+        case .unkept:
+            throw NotKept()
+        }
+    }
+
+    /// The file at `url` as `aside` and the bytes beside it in `folder` say
+    /// it was (`keepAside(in:)`), whatever is at `url` now.
+    /// - Throws: Why the kept bytes could not be read.
+    init(_ url: URL, from aside: Aside, in folder: URL) throws {
+        self.url = url
+        guard aside.hadFile else {
+            state = .missing
+            return
+        }
+        let bytes = try Data(contentsOf: folder.appendingPathComponent(aside.name, isDirectory: false))
+        state = .kept(
+            bytes,
+            stamp: FileStamp(byteCount: Int64(bytes.count), modificationTimeNanoseconds: aside.modificationTime),
+            times: [Self.time(nanoseconds: aside.accessTime), Self.time(nanoseconds: aside.modificationTime)]
+        )
+    }
+
+    /// `nanoseconds` since 1970 as stat(2) and utimensat(2) say a time, the
+    /// inverse of `FileStamp.nanoseconds(since1970:)`.
+    private static func time(nanoseconds: Int64) -> timespec {
+        var seconds = nanoseconds / 1_000_000_000
+        var fraction = nanoseconds % 1_000_000_000
+        // Floored, so a time before 1970 keeps a fraction counted from 0 up, as a timespec must.
+        if fraction < 0 {
+            seconds -= 1
+            fraction += 1_000_000_000
+        }
+        return timespec(tv_sec: Int(seconds), tv_nsec: Int(fraction))
+    }
+
+    /// Whether the file at `url` is now as it was: there is none where there
+    /// was none, or it has the bytes kept and their size and modification
+    /// time. Read without downloading; a file that cannot be read, or whose
+    /// state before is not known, is not as it was.
+    var isAsItWas: Bool {
+        switch (state, SavedFile.read(url, using: SavedFile.readWithoutDownloading)) {
+        case (.missing, .missing):
+            return true
+        case (.kept(let bytes, let stamp, _), .contents(let now)):
+            return now == bytes && FileStamp(of: url) == stamp
+        default:
+            return false
+        }
+    }
+
+    /// Puts the file back as it was, whatever is there now, as a launch does
+    /// for work a stop cut short (`RereadJournal`). A file that is already
+    /// as it was is left alone, so putting back twice is harmless.
+    /// - Throws: Why the file could not be removed, written, or dated.
+    func putBackWhateverIsThere() throws {
+        guard !isAsItWas else { return }
+        try restore()
+    }
 }

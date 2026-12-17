@@ -361,6 +361,11 @@ final class LogContentPolicyTests: XCTestCase {
         // directory, or its emptied library folder.
         "FEED_DELETED", "FEED_DELETE_PUT_OFF", "FEED_DELETE_STOPPED", "FEED_DELETE_REFUSED",
         "FEED_DELETE_FOLDER_LEFT", "FEED_DELETE_FOLDER_KEPT",
+        // The iPhone's feeds in the background (FR53, phases F2 and F3): the system giving the app time to
+        // refresh, or refusing the task's handler; and the downloads from before a launch asked for again,
+        // by their count alone; and the transfers started over under Download on cellular's choice, by
+        // their count alone, and resume data not used for that choice.
+        "FEED_BACKGROUND_REFRESH", "FEED_TRANSFERS_FOUND", "FEED_TRANSFERS_FOLLOW_CELLULAR", "FEED_TRANSFER_STARTS_OVER",
         // The logs themselves (the user's decision of October 3): lines changing place between the
         // data directory's Logs folder and this Mac's, and a log started over because it could not
         // be renamed to its older generation.
@@ -445,6 +450,9 @@ final class LogContentPolicyTests: XCTestCase {
         // The FFmpeg helper's decoder refused packets or frames of a damaged file it converted all the same
         // (FMT50), with how many of each.
         "AUDIO_DECODER_REFUSED",
+        // The copy the iPhone's FFmpeg reads in place of an IMA4 or iLBC CAF file afconvert wrote could not be made
+        // (FMT55, `FFmpegAudioConverter.readableCopy(of:as:)`), with the file's name and an error's domain and code.
+        "AUDIO_READABLE_COPY_FAILED",
         // A C library's call in the iPhone app abandoned past its time (DR34, `InProcessEngine`), after
         // which its engine refuses every call until TextMouth is closed and opened again.
         "IN_PROCESS_CALL_ABANDONED",
@@ -494,6 +502,9 @@ final class LogContentPolicyTests: XCTestCase {
         // How a chapter's own document lined up with its reading text (FR78's phase 5), or why the chapter is shown
         // as TextMouth writes it: the chapter's number, counts of words, and one fixed word.
         "FORMATTED_ALIGNMENT",
+        // An unsaved edit of the iPhone's editor that could not be kept on the device (FR84): which draft, by its
+        // file's name (a kind and a book's ID), and a system error's words; never the text.
+        "EDITOR_DRAFT_NOT_KEPT",
     ]
 
     /// Each tag still begins a string literal in the app's code, so none was

@@ -92,7 +92,7 @@ Details: [Slides, sheets, and iWork documents](reads-slides-and-sheets.md).
 - A document of these kinds saved with a password is added locked or refused, as the Word documents are.
 
 ## DAISY and braille books
-<!-- id: formats-list-daisy-braille; keys: DAISY, DTBook, NIMAS, BRF, BRL, PEF, braille; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/EBraillePackage.swift; status: incomplete; issues: FR33, FMT40 -->
+<!-- id: formats-list-daisy-braille; keys: DAISY, DTBook, NIMAS, BRF, BRL, PEF, braille; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/XMLDocumentSniffer.swift, TextMouth/Parsers/BrailleBookReader.swift, TextMouth/Parsers/BrailleFileReader.swift, TextMouth/Parsers/EBraillePackage.swift; status: incomplete; issues: FMT40 -->
 
 Details: [DAISY and braille books](reads-daisy-and-braille.md).
 
@@ -109,7 +109,7 @@ Details: [DAISY and braille books](reads-daisy-and-braille.md).
 - The iPhone reads braille books with the table chosen in the Braille section of its Settings, and has no Braille Code pop-up yet, and a book that needs one of a Mac's own tables the iPhone lacks is refused there (see [DAISY and braille books](reads-daisy-and-braille.md)).
 
 ## Audiobooks and other sound
-<!-- id: formats-list-audio; keys: MP3, M4B, M4A, WAV, FLAC, Ogg, MP4, converted audio; src: TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift; status: incomplete; issues: FMT55, Q13 -->
+<!-- id: formats-list-audio; keys: MP3, M4B, M4A, WAV, FLAC, Ogg, MP4, converted audio; src: TextMouth/Parsers/AudioBookParser.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Parsers/AudioContentSniffer.swift, TextMouth/Parsers/NeroChapterReader.swift, TextMouth/Parsers/FFmpegContainer.swift; status: incomplete; issues: Q13 -->
 
 Details: [Audiobooks](reads-audiobooks.md).
 Audio gets its title, author, and duration from its tags, and its chapters, where the file has them, as headings.
@@ -121,9 +121,9 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
 - AIFF (.aiff, .aif) and FLAC (.flac): sound only; iPhone: yes; Tested with made samples.
 - AAC stream (.aac) and Apple Lossless (.alac): sound only; iPhone: yes; Basic.
 - Video (.mp4, .m4v, .mov): the sound alone, with chapters; a file whose sound is not AAC, Apple Lossless, or MP3 is converted first; iPhone: yes; Tested with made samples.
-- Ogg (.ogg, .oga, .opus), holding Vorbis, Opus, or FLAC: converted to .m4a at import, and never played through Apple's players; iPhone: no; Tested with made samples.
-- AC-3 (.ac3), E-AC-3 (.ec3, .eac3), MP2 (.mp2), AMR (.amr), 3GPP audio (.3gp), NeXT/Sun audio (.au), AIFC (.aifc), CAF (.caf), and Wave64 (.w64): converted to .m4a at import by afconvert; iPhone: no; Tested with made samples.
-- MP1 (.mp1) and the alternative extensions .mpa, .snd, .awb, .3g2, and .3ga: converted the same way; iPhone: no; Basic.
+- Ogg (.ogg, .oga, .opus), holding Vorbis, Opus, or FLAC: converted to .m4a at import, and never played through Apple's players; iPhone: yes, converted by the app's own converter; Tested with made samples.
+- AC-3 (.ac3), E-AC-3 (.ec3, .eac3), MP2 (.mp2), AMR (.amr), 3GPP audio (.3gp), NeXT/Sun audio (.au), AIFC (.aifc), CAF (.caf), and Wave64 (.w64): converted to .m4a at import, by Apple's afconvert on the Mac and by the app's own converter on the iPhone; iPhone: yes; Tested with made samples.
+- MP1 (.mp1) and the alternative extensions .mpa, .snd, .awb, .3g2, and .3ga: converted the same way; iPhone: yes; Basic.
 - TTA (.tta), WavPack (.wv, with a .wvc correction file beside it), and Monkey's Audio (.ape, version 3.99 and later): read by TextMouth's own decoders and written as Apple Lossless in .m4a, with their tags; iPhone: yes; Tested with made samples.
 - WMA (.wma, .asf), Speex (.spx), Musepack (.mpc, .mp+), WebM and Matroska audio (.webm, .weba, .mka), RealAudio (.ra, .rm, .rmvb), and the sound of .wmv, .avi, .flv, and .mkv videos: converted by the app's converter, keeping tags and chapters; iPhone: yes; Tested with made samples, not Musepack.
 - Nothing needs installing for those: TextMouth carries the converter.
@@ -157,16 +157,16 @@ Details: [Audiobooks](reads-audiobooks.md), [The audiobook manifest](audiobook-m
 - TextMouth package (.tmb): a book TextMouth already describes, with its place and bookmarks; iPhone: yes; Tested with made samples.
 
 ## Transcripts and captions
-<!-- id: formats-list-transcripts; keys: WebVTT, SubRip, vtt, srt, podcast transcript, Attach Transcript, sidecar; src: TextMouth/Parsers/WebVTTReader.swift, TextMouth/Parsers/SubRipReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/PodcastChapters.swift, TextMouth/Services/TranscriptPairing.swift; status: incomplete; issues: DR24, DR25, DR27 -->
+<!-- id: formats-list-transcripts; keys: WebVTT, SubRip, vtt, srt, podcast transcript, Attach Transcript, sidecar; src: TextMouth/Parsers/WebVTTReader.swift, TextMouth/Parsers/SubRipReader.swift, TextMouth/Parsers/PodcastTranscriptReader.swift, TextMouth/Parsers/PodcastChapters.swift, TextMouth/Services/TranscriptPairing.swift; status: incomplete; issues: DR24, DR25 -->
 
-Transcripts are never books of their own: each attaches to an audiobook, from the Book menu or when it sits beside the audio at import (see [Transcribing an audiobook](transcribing.md)).
+Transcripts are never books of their own: each attaches to an audiobook, from the Book menu (Book Actions on the iPhone) or when it sits beside the audio at import (see [Transcribing an audiobook](transcribing.md)).
 A transcript file chosen without its audio is refused.
 
 - WebVTT (.vtt): timed text, with its speakers, and the first choice when a .srt sits beside it; iPhone: not checked; Tested with made samples.
 - SubRip (.srt): timed text; iPhone: not checked; Tested with made samples.
 - Podcasting 2.0 transcript (JSON), taken from a feed with its episode: timed text, a sentence at a time; iPhone: not checked; Tested with made samples.
 - Podcasting 2.0 chapters (JSON), taken from a feed with its episode: chapters as headings; iPhone: not checked; Tested with made samples.
-- TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later: the iPhone has no Transcribe Audio; Tested with made samples.
+- TextMouth's own transcript (transcript.json), made by Transcribe Audio on macOS 26 and later and on the iPhone, by the same code; Tested with made samples.
 
 ## Feeds
 <!-- id: formats-list-feeds; keys: RSS, Atom, JSON Feed, OPML, podcast, subscription; src: TextMouth/Feeds/FeedParser.swift, TextMouth/Feeds/JSONFeedParser.swift, TextMouth/Feeds/FeedOPML.swift, TextMouth/Feeds/FeedDiscovery.swift -->
@@ -179,7 +179,7 @@ A feed's episode becomes an audiobook, and its article an HTML book, so each is 
 - RSS 1.0: the same; iPhone: not checked; Tested with made samples.
 - JSON Feed 1.0 and 1.1: the same; iPhone: not checked; Tested with made samples.
 - A web page that names its feed: TextMouth finds the feed from it; iPhone: not checked; Tested with made samples.
-- OPML (.opml), another feed reader's list of subscriptions: each feed subscribed; iPhone: not checked; Tested with made samples.
+- OPML (.opml), another feed reader's list of subscriptions: each feed subscribed; iPhone: yes, from Settings under Feeds, but its Files picker is not tested; Tested with made samples.
 - A feed that is not well formed is repaired where it can be, and refused with a reason where it can't.
 
 ## What Export writes
@@ -195,11 +195,11 @@ Details: [Exporting books](exporting-books.md), [braille](exporting-braille.md),
 - Export writes no .docx, OpenDocument, PDF, or Kindle file.
 
 ## What TextMouth refuses
-<!-- id: formats-list-refusals; keys: unsupported file format, refused, advice, Attach Transcript, protected, 64 MB, empty file; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift; status: incomplete; issues: FMT55 -->
+<!-- id: formats-list-refusals; keys: unsupported file format, refused, advice, Attach Transcript, protected, 64 MB, empty file; src: TextMouth/Services/FileImportService.swift, TextMouth/Parsers/KFXError.swift, TextMouth/Parsers/MOBIError.swift, TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift, TextMouth/Phone/PhoneImportRefusal+App.swift -->
 
 Each refusal names the file and says what to do next (see [Adding books](import-progress-and-errors.md) for the sentences).
 
-- A transcript (.vtt, .srt) chosen without its audio: import the audio, open the book, and choose Attach Transcript from the Book menu.
+- A transcript (.vtt, .srt) chosen without its audio: import the audio, open the book, and choose Attach Transcript… from the Book menu, or in Book Actions on the iPhone.
 - Any other file whose extension is none of the above: "Unsupported file format", with the extension.
 - For WordPerfect, Compiled HTML Help, DjVu, XPS, and copy-protected audio, the refusal adds a sentence of advice (see [Adding books](import-progress-and-errors.md)).
   So does a Pages, Keynote, or Numbers file that cannot be read: an iWork '09 file without a PDF of its pages, a package kept as a folder, or a damaged file.
@@ -208,4 +208,4 @@ Each refusal names the file and says what to do next (see [Adding books](import-
 - A Word 1 or Word 2 document, and a password-protected Word 97-2003 or OpenDocument file.
   A PDF, a Word (.docx) document, or a ZIP-based book with a password is added locked and asks for its password when opened ([Adding books](import-progress-and-errors.md)).
 - A document, web archive, SSML file, DTBook, or Kindle book of more than 64 MB.
-- On the iPhone, Ogg and the other converted audio, and a Word document older than Word 6.
+- On the iPhone, a Word document older than Word 6, and audio whose sound only Apple's converter decodes, such as APAC in a CAF file.

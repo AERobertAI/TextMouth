@@ -54,6 +54,9 @@ struct PhoneReaderView: View {
 
     var body: some View {
         content
+            // Attach Transcript…'s file picker, which only this screen's Book Actions open (DR27), on an element of
+            // its own, apart from the sheets and alerts below.
+            .phoneTranscriptAttachPicker(library: session.library)
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $sheet, onDismiss: sheetClosed) { shown in
@@ -90,6 +93,12 @@ struct PhoneReaderView: View {
             // screen, and focus stays where the listener put it.
             .task {
                 await arrive()
+            }
+            // A transcription sheet, question, or file picker of this book closing returns focus to Book Actions,
+            // which opened it (DR27): sheets and alerts don't return focus by themselves.
+            .onReceive(PhoneTranscriptionHub.shared.closedBooks) { closing in
+                guard closing.origin == .reader, session.reader?.book.id == closing.bookID else { return }
+                returnFocus(to: PhoneReaderControl.bookActions.focusKind)
             }
             // The same reader keeps the same watch on its timer; the next book's is a new one.
             .task(id: session.reader.map(ObjectIdentifier.init)) {
@@ -155,12 +164,15 @@ struct PhoneReaderView: View {
                 control(.sleepTimer)
             }
 
+            // Previous in Reading List and Next in Reading List are in the
+            // grid for a book read from the list (FR88).
+            let readFromList = session.snapshot?.isReadFromReadingList ?? false
             if typeSize.isAccessibilitySize {
-                ForEach(PhoneReaderControl.grid, id: \.self) { item in
+                ForEach(PhoneReaderControl.grid(readFromReadingList: readFromList), id: \.self) { item in
                     control(item)
                 }
             } else {
-                ForEach(PhoneReaderControl.gridRows, id: \.self) { row in
+                ForEach(PhoneReaderControl.gridRows(readFromReadingList: readFromList), id: \.self) { row in
                     HStack(spacing: 12) {
                         ForEach(row, id: \.self) { item in
                             control(item)
@@ -239,10 +251,11 @@ struct PhoneReaderView: View {
     }
 
     /// The book's title, with the Mac's prefix for a book read from the
-    /// Reading List.
+    /// Reading List, read from the snapshot, so the title follows a book
+    /// that leaves the list while it is open.
     private var title: String {
         guard let snapshot = session.snapshot else { return "" }
-        guard session.reader?.readingListPlace != nil else { return snapshot.title }
+        guard snapshot.isReadFromReadingList else { return snapshot.title }
         return "\(ReadingListReaderWording.windowTitlePrefix): \(snapshot.title)"
     }
 
@@ -293,6 +306,8 @@ struct PhoneReaderView: View {
     /// for a book it applies to (`PhoneBookActionCommand.commands(for:)`):
     /// Edit Audio… for an audiobook whose audio can be edited (FR61), and
     /// Describe Pictures… for a book whose pictures TextMouth can describe.
+    /// Speak Info and Speak Full Info end the menu, for every book (FR86),
+    /// in the Mac's order.
     private func bookActionsMenu() -> [UIMenuElement] {
         let model = model
         var items: [UIMenuElement] = PhoneReaderControl.bookActionItems.compactMap { item in
@@ -311,14 +326,18 @@ struct PhoneReaderView: View {
             return action
         }
         if let reader = model.reader {
-            items += PhoneBookActionCommand.commands(for: reader.book).map { command in
+            // Which transcript commands the menu offers follows whether the book has a transcript now.
+            let isTranscribed = TranscribedBooks.shared.contains(reader.book.id)
+            items += PhoneBookActionCommand.commands(for: reader.book, isTranscribed: isTranscribed).map { command in
                 UIAction(title: command.title) { _ in
                     // On the next turn, once the menu has begun to close.
                     Task { @MainActor in await Self.perform(command, in: reader, model: model) }
                 }
             }
+            // Edit Text… and Edit Manifest…, each for a book the Mac offers its command for, open the editor over the reader (FR84).
+            items += PhoneBookEditCommand.menuItems(for: reader)
         }
-        return items
+        return items + speakInfoMenuItems()
     }
 
     /// Does `command`, a command of the Book Actions menu that opens no sheet
@@ -344,6 +363,13 @@ struct PhoneReaderView: View {
             model.goToSpokenPassage()
         case .editAudio:
             AudioEditorLauncher.edit(book, in: library, from: nil)
+        case .transcribe, .retranscribe, .deleteTranscript:
+            // The Mac's own commands, whose sheet and questions the root shows over the reader (DR27).
+            if let audioCommand = command.audioCommand(for: book) {
+                PhoneTranscriptionHub.shared.perform(audioCommand, in: library, from: .reader)
+            }
+        case .attachTranscript:
+            PhoneTranscriptionHub.shared.chooseTranscriptFile(for: book, from: .reader)
         case .describePictures:
             VoiceOverAnnouncer.announce(PictureWording.describing)
             let said = await library.describePictures(of: book) { progress in
@@ -354,6 +380,22 @@ struct PhoneReaderView: View {
         case .reloadFromWeb:
             // As the Mac's Book menu runs it: said as it begins, and what came of it (FR69).
             await library.reloadFromWebSayingOutcome(bookID: book.id)
+        }
+    }
+
+    /// Speak Info and Speak Full Info as the Book Actions menu's last two
+    /// items (FR86), in the Mac's order: each says the book's information
+    /// (`PhoneReaderModel.speakInfo(_:now:)`) and opens nothing.
+    private func speakInfoMenuItems() -> [UIMenuElement] {
+        let model = model
+        return PhoneSpeakInfo.details.map { detail in
+            UIAction(title: PhoneSpeakInfo.title(of: detail)) { _ in
+                // On the next turn, once the menu has begun to close; with
+                // VoiceOver on, the words then wait for its focus to return
+                // to Book Actions and for it to read the button (the repo's
+                // afterSheetDelay): unverified on a device.
+                Task { @MainActor in _ = model.speakInfo(detail, afterMenu: true) }
+            }
         }
     }
 
@@ -398,6 +440,11 @@ struct PhoneReaderView: View {
                 sheetOpener = item
                 sheet = item.sheet
             }
+        case .previousInFolder, .nextInFolder, .previousInReadingList, .nextInReadingList:
+            // The Mac's four commands (FR88): the model makes the move and
+            // says which book it went to, or why none.
+            guard let move = item.bookMove else { return nil }
+            return { model.go(move) }
         }
     }
 

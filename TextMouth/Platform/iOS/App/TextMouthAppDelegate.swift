@@ -77,25 +77,43 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
     /// - the import copier (Slice 3), which takes the files other apps hand
     ///   over, so a file sent at a cold launch is copied under its scope
     ///   rather than imported directly;
+    /// - Speak Info's speaker (FR86), with whether VoiceOver runs, which
+    ///   decides how a summary is said, the audio session's answer, and what
+    ///   pauses a playing book while the app's voice speaks;
     /// - the sync's moments (FR43): each activation, and the move to the background;
+    /// - the feeds' refresh in the background (FR53, phase F2): the system's
+    ///   task is registered here, before launch ends, as Apple requires, and
+    ///   asked for now and at each move to the background;
     /// - the reader's model (Slice 4), so the AirPods' and the lock screen's
     ///   skips take the phone's one move path before the reader's screen has
     ///   ever been shown;
     /// - the audio editor's hub (FR53), with the session's readers, the audio
-    ///   session, and the life cycle's holds.
+    ///   session, and the life cycle's holds;
+    /// - transcription's hub (DR27), with the system's continued task and the
+    ///   life cycle's holds and moments.
     private func joinTheSlices(on model: PhoneAppModel) {
         PhoneBackgroundWork.deactivateAudioIfIdle = {
+            // A summary the app's voice is speaking stops first: the session
+            // must not go from under a synthesizer still speaking.
+            PhoneSpeakInfo.shared.stopSpeaking()
             PhoneAudioSession.shared.deactivateIfIdle()
         }
         SpeechRenderCoordinator.shared.mayRenderAhead = {
             PlaybackMemoryGuard.mayRenderAhead()
         }
         PhoneBackgroundWork.install(on: model)
+        PhoneSpeakInfo.shared.voiceOverRuns = { UIAccessibility.isVoiceOverRunning }
+        PhoneSpeakInfo.shared.audioMayStart = { PhoneAudioSession.shared.audioMayStart() }
+        PhoneSpeakInfo.shared.audioEnded = { PhoneAudioSession.shared.deactivateIfIdle() }
+        PhoneSpeakInfo.shared.pauseBook = { [session = model.session] in session.pauseBookForPreview() }
         PhoneImportCopier.shared.install()
         // A launch with no screen (a remote Play) has no foreground yet: its first opening is a moment of its own.
         PhoneSyncLifeCycle.install(on: model.lifeCycle, launchedInBackground: UIApplication.shared.applicationState == .background)
+        PhoneFeedBackgroundRefresh.install(on: model)
         _ = PhoneReaderModel.attached(to: model.session)
         PhoneAudioEditorWiring.install(on: model)
+        PhoneFileEditorWiring.install(on: model)
+        PhoneTranscriptionWiring.install(on: model)
     }
 
     /// Names `TextMouthSceneDelegate` for every scene, in code. The iOS
@@ -115,6 +133,26 @@ final class TextMouthAppDelegate: UIResponder, UIApplicationDelegate {
         configuration.sceneClass = UIWindowScene.self
         configuration.delegateClass = TextMouthSceneDelegate.self
         return configuration
+    }
+
+    /// The system woke the app, or launched it, to deliver what the feed
+    /// downloads' background session did meanwhile (FR53, phase F3). The
+    /// handler is kept, and called on the main queue once the session's
+    /// delegate has heard that every event was delivered and each file that
+    /// arrived is in its item's package (`FeedBackgroundEvents`). The session
+    /// itself is made as the feed engine starts, in this same launch, and the
+    /// events follow it. A session that is not the feed downloads' is
+    /// nobody's: its handler is called at once.
+    func application(
+        _ application: UIApplication,
+        handleEventsForBackgroundURLSession identifier: String,
+        completionHandler: @escaping () -> Void
+    ) {
+        guard identifier == FeedBackgroundSession.identifier, let transfers = FeedBackgroundTransfers.app else {
+            completionHandler()
+            return
+        }
+        transfers.events.hold(completionHandler)
     }
 
     /// A second home for the magic tap, after the window: the application's

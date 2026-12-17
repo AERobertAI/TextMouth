@@ -52,6 +52,10 @@ final class PhoneReaderModel {
     /// Tells the session the book has been engaged, at its first move, so a
     /// mistaken double-tap on a row leaves New and Unopened as they were.
     private let noteEngaged: @MainActor () -> Void
+    /// Tells the session that a move to another book began from the screen's
+    /// book, so a press of Play that waited for its load is dropped
+    /// (`PhoneSession.noteMoveBegan()`).
+    private let noteMoveBegan: @MainActor () -> Void
 
     // MARK: - What It Holds
 
@@ -84,6 +88,8 @@ final class PhoneReaderModel {
     ///   - schedule: Waits; by default as `PhoneAnnouncer` does.
     ///   - noteEngaged: Tells the session of a first move on the screen's
     ///     book.
+    ///   - noteMoveBegan: Tells the session that a move to another book
+    ///     began from the screen's book.
     init(
         currentReader: @escaping @MainActor () -> ReaderViewModel?,
         readers: AnyPublisher<ReaderViewModel?, Never>,
@@ -93,7 +99,8 @@ final class PhoneReaderModel {
         collect: @escaping Collector = { body in VoiceOverAnnouncer.collectingAnnouncements(during: body) },
         post: @escaping @MainActor (VoiceOverAnnouncement) -> Void = PhoneReaderModel.postThroughAnnouncer,
         schedule: @escaping Scheduler = { delay, work in PhoneAnnouncer.schedule(delay, work) },
-        noteEngaged: @escaping @MainActor () -> Void = {}
+        noteEngaged: @escaping @MainActor () -> Void = {},
+        noteMoveBegan: @escaping @MainActor () -> Void = {}
     ) {
         self.currentReader = currentReader
         self.playOrPause = playOrPause
@@ -103,6 +110,7 @@ final class PhoneReaderModel {
         self.post = post
         self.schedule = schedule
         self.noteEngaged = noteEngaged
+        self.noteMoveBegan = noteMoveBegan
         readerSubscription = readers
             .receive(on: DispatchQueue.main)
             .sink { [weak self] reader in
@@ -127,7 +135,8 @@ final class PhoneReaderModel {
             readers: session.$reader.merge(with: session.$listeningReader).eraseToAnyPublisher(),
             playOrPause: { [weak session] in session?.togglePlayPause() },
             play: { [weak session] in session?.play() },
-            noteEngaged: { [weak session] in session?.noteBookEngaged() }
+            noteEngaged: { [weak session] in session?.noteBookEngaged() },
+            noteMoveBegan: { [weak session] in session?.noteMoveBegan() }
         )
     }
 
@@ -231,7 +240,8 @@ final class PhoneReaderModel {
             sleepTimerStatus: reader.sleepTimerService.spokenStatus,
             goToPage: reader.hasSeveralPages ? reader.currentPagePosition.label : "",
             goToTime: reader.goToTimeStartingText,
-            textShownAs: reader.settingsViewModel.bookContentMode.shown(forAudiobook: reader.isAudioBook)
+            textShownAs: reader.settingsViewModel.bookContentMode.shown(forAudiobook: reader.isAudioBook),
+            readingListPlace: reader.readingListPlace
         )
     }
 
@@ -419,6 +429,7 @@ final class PhoneReaderModel {
         switch action {
         case .whereAmIFullSummary: whereAmIFullSummary()
         case .copyReadingPosition: copyReadingPosition()
+        case .spokenInfo(let detail): speakInfo(detail)
         case .resetSleepTimer: restartSleepTimer()
         case .cancelSleepTimer: cancelSleepTimer()
         // The audio editor's commands are on its own screen's controls,
@@ -528,6 +539,41 @@ final class PhoneReaderModel {
         answer { $0.copyReadingPosition() }
     }
 
+    /// What says the book's information for Speak Info and Speak Full Info
+    /// (FR86): the app's one speaker, which the Library's rows speak through
+    /// too, unless a test listens in with its own.
+    var infoSpeaker: PhoneSpeakInfo = .shared
+
+    /// Says the screen's book's information, in the words the Library says
+    /// for the book's row: the brief summary for Speak Info, the full one
+    /// for Speak Full Info (FR86). The facts are the Mac's reader's own
+    /// (`ReaderViewModel.infoSubject(_:now:)`), gathered at the press, and
+    /// they are said as a Library row's are (`PhoneSpeakInfo`): once, behind
+    /// VoiceOver's own speech, or with the app's voice while VoiceOver is
+    /// off, when a playing book is paused for the summary and plays on as it
+    /// ends, as Where Am I? does. With VoiceOver on the book keeps playing, as
+    /// on the Mac, and nothing moves.
+    ///
+    /// - Parameter afterMenu: Whether the Book Actions menu's item was
+    ///   pressed, which closes the menu: with VoiceOver on, the words wait
+    ///   out the return of its focus to the button (`PhoneSpeakInfo`).
+    /// - Returns: The words said, or nil when nothing was (no book is open,
+    ///   or the press stopped the app's voice).
+    @discardableResult
+    func speakInfo(_ detail: SummaryDetail, now: Date = Date(), afterMenu: Bool = false) -> String? {
+        guard let reader else { return nil }
+        let settings = reader.settingsViewModel
+        return infoSpeaker.press(
+            detail,
+            about: reader.book.id,
+            subject: reader.infoSubject(detail, now: now),
+            voice: settings.selectedVoice,
+            wordsPerMinute: settings.wordsPerMinute,
+            now: now,
+            afterMenu: afterMenu
+        )
+    }
+
     /// The bookmark at the place that has a note, which Add bookmark asks
     /// about before removing; nil when there's none, or it has no note.
     var bookmarkToConfirmRemoving: Bookmark? {
@@ -552,6 +598,41 @@ final class PhoneReaderModel {
     func returnToPreviousPlace() {
         answer { $0.goBack() }
         placeDidMove?()
+    }
+
+    // MARK: - Moves to Another Book
+
+    /// Makes `move` from the screen's book (FR88): Next or Previous in
+    /// Folder, or in Reading List, by the Mac's own commands
+    /// (`ReaderViewModel.goThroughFolder(_:)`, `goThroughReadingList(_:)`).
+    /// What the command says at once is said a moment later, once, as every
+    /// answer is: "Starting: Dune" for a book that plays, "Opening: Dune"
+    /// for one that only opens, "Downloading the next episode: …", or why
+    /// nothing moved ("No more books in folder.", "No next book in the
+    /// reading list."). The book then shows in this one's place when the
+    /// command asks for it (`PhoneSession`), and VoiceOver's focus stays on
+    /// the button pressed.
+    ///
+    /// Play's value after a paused move is forgotten: it was said of the
+    /// book being left. And when the command found a book to move to, the
+    /// session is told (`noteMoveBegan`), so a press of Play that waited for
+    /// this book's load does not play it in the half second before the next
+    /// is asked for. The reader counts each move it begins
+    /// (`pendingMoveGeneration`), and a command that found no book that way
+    /// begins none, so that press still plays this book.
+    func go(_ move: PhoneBookMove) {
+        guard let reader else { return }
+        moveWords = nil
+        let movesBefore = reader.pendingMoveGeneration
+        answer { reader in
+            switch move.route {
+            case .folder: reader.goThroughFolder(move.direction)
+            case .readingList: reader.goThroughReadingList(move.direction)
+            }
+        }
+        if reader.pendingMoveGeneration != movesBefore {
+            noteMoveBegan()
+        }
     }
 
     // MARK: - Show Text As and Go to Spoken Passage
@@ -600,8 +681,9 @@ final class PhoneReaderModel {
     /// place"):
     /// - while the book loads, "Loading Moby-Dick";
     /// - for an audiobook with no transcript text, the Mac's words for why
-    ///   (`ReaderViewModel.announceNoTextToSearch`) without any that tell the
-    ///   listener to transcribe, since the phone has no Transcribe Audio;
+    ///   (`ReaderViewModel.announceNoTextToSearch`), in the iPhone's form:
+    ///   one with no transcript yet is to be transcribed with Transcribe Audio
+    ///   in Book Actions (DR27);
     /// - for a text book that failed to load, nothing: its screen shows the
     ///   failure in place of the controls.
     func openSearch() -> Bool {
@@ -616,7 +698,7 @@ final class PhoneReaderModel {
             answer {
                 $0.announceNoTextToSearch(
                     hasTranscript: TranscribedBooks.shared.contains($0.book.id),
-                    offersTranscription: false
+                    isPhone: true
                 )
             }
         }

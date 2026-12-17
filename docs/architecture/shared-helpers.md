@@ -194,7 +194,7 @@ PackageGuard (Archives/PackageGuard.swift): the one check of a book's ZIP packag
   - ZIPFoundation 0.9.20 still traps on crafted records that 0.9.21 guards (B65):
     - listing an entry whose offset (with a data descriptor, its offset and compressed size together) reaches 2^63;
     - reading a data-descriptor entry whose central directory alone records a size of 2^63 or more;
-    - `Archive.remove`, which saving a book's details into its EPUB calls, on an entry that records a size of nearly 2^63 or more;
+  - `Archive.remove` would too: `EPUBParser.writeMetadata` refuses any size the file can't hold (`recordsMoreThanFits`);
   - an unpacked folder book meets the guard only after it is packed (FU48).
 
 ## ImportScratchSpace
@@ -308,6 +308,7 @@ MachineLocalPaths (Base/MachineLocalPaths.swift): this Mac's own folders, which 
 - archive extraction;
 - the takes being recorded (MachineLocalPaths.recordings, in Services/RecordingTake.swift);
 - the feeds' downloads waiting to be imported (MachineLocalPaths.feedDownloads, in Services/Feeds/FeedStore.swift);
+- the Reread Journals (MachineLocalPaths.rereadJournals): a book's files kept until a re-read's record is written;
 - and, in its Caches folder:
   - the kept reading text;
   - the feeds' fetch details and resume data;

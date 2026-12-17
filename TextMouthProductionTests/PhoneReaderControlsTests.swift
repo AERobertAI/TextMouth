@@ -12,8 +12,9 @@ final class PhoneReaderControlsTests: XCTestCase {
     /// The elements after Back and the title, in VoiceOver's order: Book
     /// content, Skip backward just before Play and Skip forward just after it
     /// (FR54), and the grid of three columns under Play, Book Actions in
-    /// place of the four actions it gathers (FR51), and Show text as last of
-    /// all (FR78), so no control moved to make room for it.
+    /// place of the four actions it gathers (FR51), Previous in Folder and
+    /// Next in Folder after it (FR88), and Show text as last of all (FR78),
+    /// so no control moved to make room for it.
     func testTheControlsAreInTheSpecsOrder() {
         XCTAssertEqual(PhoneReaderControl.playRow, [.skipBackward, .play, .skipForward])
         XCTAssertEqual(PhoneReaderControl.screen(timerRuns: false), [
@@ -21,11 +22,95 @@ final class PhoneReaderControlsTests: XCTestCase {
             .whereAmI, .navigationUnit, .speed,
             .addBookmark, .bookmarks, .headings,
             .goTo, .returnToPlace, .bookActions,
+            .previousInFolder, .nextInFolder,
             .showTextAs,
         ])
-        XCTAssertEqual(PhoneReaderControl.grid.count, 10)
-        XCTAssertEqual(PhoneReaderControl.grid.first, .whereAmI)
-        XCTAssertEqual(PhoneReaderControl.grid.last, .showTextAs)
+        XCTAssertEqual(PhoneReaderControl.grid().count, 12)
+        XCTAssertEqual(PhoneReaderControl.grid().first, .whereAmI)
+        XCTAssertEqual(PhoneReaderControl.grid().last, .showTextAs)
+    }
+
+    // MARK: - Next and Previous in Folder and in Reading List (FR88)
+
+    /// A book read from the Reading List has the list's two moves on its
+    /// screen, in a row of their own after the folder's and before Show text
+    /// as, Previous before Next; any other book has the folder's alone. No
+    /// other control changes its place either way, with or without a timer,
+    /// and whatever VoiceOver passes over.
+    func testTheReadingListsMovesShowOnlyForABookReadFromTheList() {
+        for timerRuns in [false, true] {
+            let plain = PhoneReaderControl.screen(timerRuns: timerRuns)
+            let fromList = PhoneReaderControl.screen(timerRuns: timerRuns, readFromReadingList: true)
+            XCTAssertEqual(PhoneReaderControl.screen(timerRuns: timerRuns, readFromReadingList: false), plain)
+            XCTAssertFalse(plain.contains(.previousInReadingList), "\(plain)")
+            XCTAssertFalse(plain.contains(.nextInReadingList), "\(plain)")
+            XCTAssertEqual(fromList.filter { !PhoneReaderControl.readingListMoves.contains($0) }, plain, "another control moved")
+            XCTAssertEqual(
+                Array(fromList.suffix(5)),
+                [.previousInFolder, .nextInFolder, .previousInReadingList, .nextInReadingList, .showTextAs]
+            )
+            XCTAssertEqual(
+                PhoneReaderControl.voiceOverOrder(
+                    timerRuns: timerRuns, voiceOverRuns: true, hidingSkips: true, readFromReadingList: true
+                ),
+                fromList.filter { !$0.isSkip }
+            )
+        }
+        XCTAssertEqual(
+            PhoneReaderControl.gridRows(readFromReadingList: true).suffix(3),
+            [[.previousInFolder, .nextInFolder], [.previousInReadingList, .nextInReadingList], [.showTextAs]]
+        )
+    }
+
+    /// Each of the four buttons makes the Mac's command of its name: through
+    /// the folder or the Reading List, down for Next and up for Previous; no
+    /// other control moves to another book.
+    func testEachMoveButtonMakesTheMacsCommand() {
+        let moves: [PhoneReaderControl: PhoneBookMove] = [
+            .previousInFolder: PhoneBookMove(route: .folder, direction: .up),
+            .nextInFolder: PhoneBookMove(route: .folder, direction: .down),
+            .previousInReadingList: PhoneBookMove(route: .readingList, direction: .up),
+            .nextInReadingList: PhoneBookMove(route: .readingList, direction: .down),
+        ]
+        for control in PhoneReaderControl.allCases {
+            XCTAssertEqual(control.bookMove, moves[control], "\(control)")
+        }
+        XCTAssertEqual(PhoneBookMove(route: .folder, direction: .down).title, ShortcutAction.nextInFolder.title)
+        XCTAssertEqual(PhoneBookMove(route: .folder, direction: .up).title, ShortcutAction.previousInFolder.title)
+        XCTAssertEqual(PhoneBookMove(route: .readingList, direction: .down).title, ShortcutAction.nextInReadingList.title)
+        XCTAssertEqual(PhoneBookMove(route: .readingList, direction: .up).title, ShortcutAction.previousInReadingList.title)
+    }
+
+    /// The four buttons say the Mac's command names, as buttons with no hint
+    /// and no actions, which open no sheet and are not adjustable. The
+    /// Reading List's two say where the book stands in the list as their
+    /// value, the Mac's line under the window's title; the folder's two have
+    /// no value, even for a book read from the list.
+    func testTheMoveButtonsSayTheMacsCommandNames() {
+        let labels: [PhoneReaderControl: String] = [
+            .previousInFolder: "Previous in Folder",
+            .nextInFolder: "Next in Folder",
+            .previousInReadingList: "Previous in Reading List",
+            .nextInReadingList: "Next in Reading List",
+        ]
+        let fromList = state { $0.readingListPlace = ReadingListPlace(position: 3, count: 12) }
+        for (control, label) in labels {
+            for described in [describe(control, in: state()), describe(control, in: fromList)] {
+                XCTAssertEqual(described.label, label)
+                XCTAssertEqual(described.hint, "", "\(control)")
+                XCTAssertEqual(described.traits, .button, "\(control)")
+                XCTAssertEqual(described.actions, [], "\(control)")
+            }
+            XCTAssertEqual(describe(control, in: state()).value, "", "\(control)")
+            XCTAssertNil(control.sheet, "\(control)")
+            XCTAssertNil(control.adjustment, "\(control)")
+        }
+        for control in PhoneReaderControl.readingListMoves {
+            XCTAssertEqual(describe(control, in: fromList).value, "Reading list, book 3 of 12", "\(control)")
+        }
+        for control in PhoneReaderControl.folderMoves {
+            XCTAssertEqual(describe(control, in: fromList).value, "", "\(control)")
+        }
     }
 
     // MARK: - Show Text As
@@ -114,7 +199,8 @@ final class PhoneReaderControlsTests: XCTestCase {
     /// (FR51).
     func testBookActionsGathersTheLessFrequentActions() {
         XCTAssertEqual(PhoneReaderControl.bookActionItems, [.searchInBook, .sleepTimer, .voice, .bookInfo, .export])
-        let screen = PhoneReaderControl.screen(timerRuns: false)
+        // A book read from the Reading List has every control there is.
+        let screen = PhoneReaderControl.screen(timerRuns: false, readFromReadingList: true)
         XCTAssertTrue(Set(screen).isDisjoint(with: PhoneReaderControl.bookActionItems), "\(screen)")
         XCTAssertEqual(Set(screen).union(PhoneReaderControl.bookActionItems), Set(PhoneReaderControl.allCases))
         for item in PhoneReaderControl.bookActionItems {
@@ -126,6 +212,22 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(actions.value, "")
         XCTAssertEqual(actions.traits, .button)
         XCTAssertNil(PhoneReaderControl.bookActions.sheet, "Book Actions opens a menu, not a sheet")
+    }
+
+    /// Book Actions offers Speak Info and Speak Full Info on the Actions
+    /// rotor, by the Mac's names and in its order (FR86), whatever the book
+    /// does; no other control offers them.
+    func testBookActionsOffersSpeakInfoAndSpeakFullInfoAsActions() {
+        let changes: [(inout PhoneReaderState) -> Void] = [{ _ in }, { $0.isPlaying = true }, { $0.isLoading = true }]
+        for change in changes {
+            let actions = describe(.bookActions, in: state(change)).actions
+            XCTAssertEqual(actions, [.spokenInfo(.brief), .spokenInfo(.full)])
+            XCTAssertEqual(actions.map(\.name), ["Speak Info", "Speak Full Info"])
+        }
+        for control in PhoneReaderControl.allCases where control != .bookActions {
+            let actions = describe(control, in: state()).actions
+            XCTAssertFalse(actions.contains(.spokenInfo(.brief)) || actions.contains(.spokenInfo(.full)), "\(control)")
+        }
     }
 
     /// VoiceOver reaches Skip backward and Skip forward by default, around
@@ -152,7 +254,7 @@ final class PhoneReaderControlsTests: XCTestCase {
     func testTheSleepTimerShowsUnderPlayOnlyWhileATimerRuns() {
         let running = PhoneReaderControl.screen(timerRuns: true)
         XCTAssertEqual(Array(running.prefix(5)), [.bookContent, .skipBackward, .play, .skipForward, .sleepTimer])
-        XCTAssertEqual(Array(running.dropFirst(5)), PhoneReaderControl.grid)
+        XCTAssertEqual(Array(running.dropFirst(5)), PhoneReaderControl.grid())
         XCTAssertFalse(PhoneReaderControl.screen(timerRuns: false).contains(.sleepTimer))
     }
 
@@ -173,28 +275,36 @@ final class PhoneReaderControlsTests: XCTestCase {
     }
 
     /// The grid's rows hold the controls in the grid's order, at most three
-    /// to a row, with Add bookmark, Bookmarks, and Headings kept in one row.
+    /// to a row, with Add bookmark, Bookmarks, and Headings kept in one row,
+    /// and each pair of moves to another book in a row of its own (FR88).
     /// The skips have left the grid for Play's row (FR54).
     func testTheGridRowsKeepOrderAndPairs() {
-        XCTAssertEqual(PhoneReaderControl.gridRows.flatMap { $0 }, PhoneReaderControl.grid, "The rows change VoiceOver's order")
-        for row in PhoneReaderControl.gridRows {
-            XCTAssertLessThanOrEqual(row.count, 3, "\(row)")
+        for readFromList in [false, true] {
+            let rows = PhoneReaderControl.gridRows(readFromReadingList: readFromList)
+            let grid = PhoneReaderControl.grid(readFromReadingList: readFromList)
+            XCTAssertEqual(rows.flatMap { $0 }, grid, "The rows change VoiceOver's order")
+            for row in rows {
+                XCTAssertLessThanOrEqual(row.count, 3, "\(row)")
+            }
+            let together: [[PhoneReaderControl]] = [
+                [.addBookmark, .bookmarks, .headings],
+                PhoneReaderControl.folderMoves,
+            ] + (readFromList ? [PhoneReaderControl.readingListMoves] : [])
+            for group in together {
+                XCTAssertTrue(
+                    rows.contains { row in group.allSatisfy { row.contains($0) } },
+                    "\(group) are split across rows: \(rows)"
+                )
+            }
+            XCTAssertFalse(grid.contains { $0.isSkip }, "A skip is still in the grid")
+            // Book Actions ends the third row (FR51), the folder's moves have
+            // the fourth (FR88), the Reading List's the fifth for a book read
+            // from the list, and Show text as has the last to itself (FR78).
+            XCTAssertEqual(rows.count, readFromList ? 6 : 5, "The grid changed its shape")
+            XCTAssertEqual(rows[2], [.goTo, .returnToPlace, .bookActions])
+            XCTAssertEqual(rows[3], [.previousInFolder, .nextInFolder])
+            XCTAssertEqual(rows.last, [.showTextAs])
         }
-        let together: [[PhoneReaderControl]] = [
-            [.addBookmark, .bookmarks, .headings],
-        ]
-        for group in together {
-            XCTAssertTrue(
-                PhoneReaderControl.gridRows.contains { row in group.allSatisfy { row.contains($0) } },
-                "\(group) are split across rows: \(PhoneReaderControl.gridRows)"
-            )
-        }
-        XCTAssertFalse(PhoneReaderControl.grid.contains { $0.isSkip }, "A skip is still in the grid")
-        // Book Actions ends the third row (FR51), and Show text as has
-        // the fourth to itself (FR78).
-        XCTAssertEqual(PhoneReaderControl.gridRows.count, 4, "The grid changed its shape")
-        XCTAssertEqual(PhoneReaderControl.gridRows.dropLast().last, [.goTo, .returnToPlace, .bookActions])
-        XCTAssertEqual(PhoneReaderControl.gridRows.last, [.showTextAs])
     }
 
     /// Every control has a focus kind of its own, and every kind belongs to
@@ -513,16 +623,16 @@ final class PhoneReaderControlsTests: XCTestCase {
         XCTAssertEqual(describe(.skipForward, in: state()).label, "Skip forward: Sentence")
     }
 
-    /// No control but Where Am I? and the Sleep Timer has actions (Play lost
-    /// its Sleep Timer action, FR55), so VoiceOver never says "Actions
-    /// available" after one that has none to offer; none but Play and Where
-    /// Am I? start a media session.
-    func testOnlyWhereAmIAndTheTimerHaveActionsAndOnlyPlayAndWhereAmIStartMedia() {
+    /// No control but Where Am I?, the Sleep Timer, and Book Actions (Speak
+    /// Info and Speak Full Info, FR86) has actions (Play lost its Sleep Timer
+    /// action, FR55), so VoiceOver never says "Actions available" after one
+    /// that has none to offer; none but Play and Where Am I? start a media
+    /// session.
+    func testOnlyWhereAmITheTimerAndBookActionsHaveActionsAndOnlyPlayAndWhereAmIStartMedia() {
+        let withActions: Set<PhoneReaderControl> = [.whereAmI, .sleepTimer, .bookActions]
         for control in PhoneReaderControl.allCases {
             let description = describe(control, in: state())
-            if control != .whereAmI && control != .sleepTimer {
-                XCTAssertEqual(description.actions, [], "\(control)")
-            }
+            XCTAssertEqual(description.actions.isEmpty, !withActions.contains(control), "\(control)")
             if control != .play && control != .whereAmI {
                 XCTAssertFalse(description.traits.contains(.startsMediaSession), "\(control)")
             }

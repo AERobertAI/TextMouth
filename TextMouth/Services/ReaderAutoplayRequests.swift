@@ -76,4 +76,11 @@ extension Notification {
     var nextBookID: UUID? {
         userInfo?[ContinueToNextBookKey.bookID] as? UUID
     }
+
+    /// The book a `.continueToNextBook` notification goes on from, or the
+    /// book a command's `.openBookWindow` moved from
+    /// (`ReaderViewModel.postOpenOfBookMovedTo(_:)`); nil when it names none.
+    var previousBookID: UUID? {
+        userInfo?[ContinueToNextBookKey.previousBookID] as? UUID
+    }
 }

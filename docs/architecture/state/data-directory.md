@@ -241,7 +241,7 @@ This Mac's own folders.
     - Working Copies, Import Staging, Archive Extraction, Recordings (MachineLocalPaths.recordings), and Feed Downloads (MachineLocalPaths.feedDownloads),
     - beside two files, Kept Books.json (MachineLocalPaths.keptBooks) and Move Leftovers.json (MachineLocalPaths.moveLeftovers),
   - and, in ~/Library/Caches/com.textmouth.TextMouth:
-    - Reading Text (MachineLocalPaths.readingTextCache) and Search Text (MachineLocalPaths.librarySearchText, Search Library's texts; see [Text caches](text-caches-rereads-edits.md)),
+    - Reading Text (MachineLocalPaths.readingTextCache) and Search Text (MachineLocalPaths.librarySearchText, Search Library's texts; see [Search Library](search-library.md)),
     - Feeds (MachineLocalPaths.feedCaches), and BrailleTables (MachineLocalPaths.brailleTables: the tables unpacked from the pack, see [Braille table pack](braille-table-pack.md#the-unpacker)),
     - Formatted Documents (MachineLocalPaths.formattedDocumentMaps),
     - and Audio Edits (AudioEditScratch.root) and Audio Editor Clips (AudioEditCaches.clipsRoot), which macOS may empty.

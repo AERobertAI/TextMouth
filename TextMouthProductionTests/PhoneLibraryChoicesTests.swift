@@ -52,6 +52,76 @@ final class PhoneLibraryChoicesTests: XCTestCase {
         )
     }
 
+    // MARK: - The Reading List's Options (FR88)
+
+    /// Reading List Options is offered at the Reading List alone, as the Mac
+    /// shows its options bar there: in no other view, and in no folder.
+    func testTheReadingListsOptionsAreOfferedAtTheReadingListAlone() {
+        for category in LibraryCategory.allCases {
+            XCTAssertEqual(
+                PhoneReadingListOptions.areOffered(at: LibraryLocation(category: category, folderPath: "")),
+                category == .readingList,
+                "\(category)"
+            )
+        }
+        XCTAssertFalse(PhoneReadingListOptions.areOffered(at: LibraryLocation(category: .folders, folderPath: "Fiction")))
+    }
+
+    /// The row says its name, what it does, and, as its value, what a book
+    /// opened from the list does when it ends, in the Mac's words for each
+    /// choice; a list starts at Play the book below.
+    func testTheReadingListsOptionsRowSaysTheChoiceInForce() {
+        XCTAssertEqual(PhoneReadingListOptions.title, "Reading List Options")
+        XCTAssertEqual(
+            PhoneReadingListOptions.hint,
+            "Chooses what a book opened from the list does when it ends, and whether finished books are skipped or removed."
+        )
+        XCTAssertEqual(PhoneReadingListOptions.value(for: ReadingList()), "Play the book below")
+        let values: [ReadingList.Continuation: String] = [
+            .playBookBelow: "Play the book below", .playBookAbove: "Play the book above", .stop: "Stop",
+        ]
+        for continuation in ReadingList.Continuation.allCases {
+            var list = ReadingList()
+            list.continuation = continuation
+            XCTAssertEqual(PhoneReadingListOptions.value(for: list), values[continuation], "\(continuation)")
+            XCTAssertEqual(PhoneReadingListOptions.value(for: list), continuation.title)
+        }
+    }
+
+    /// The sheet's words are the Mac's options bar's, but for the one hint
+    /// that names a window, which the iPhone has not: its form names the
+    /// reader, and the Mac's stays as it was.
+    func testTheReadingListsOptionsUseTheMacsWords() {
+        XCTAssertEqual(ReadingListWording.continuationLabel, "When a book ends")
+        XCTAssertEqual(ReadingListWording.skipFinishedLabel, "Skip finished books")
+        XCTAssertEqual(ReadingListWording.removeFinishedLabel, "Remove books when finished")
+        XCTAssertEqual(ReadingListWording.removeFinishedHint(isPhone: false), ReadingListWording.removeFinishedHint)
+        XCTAssertEqual(
+            ReadingListWording.removeFinishedHint(isPhone: true),
+            "Takes each finished book off the list when its reader moves on or closes. Books finished before you turn it on stay."
+        )
+        XCTAssertFalse(ReadingListWording.removeFinishedHint(isPhone: true).contains("window"))
+    }
+
+    /// The choices are saved by the library's own setters, which the sheet
+    /// calls, each at once and each leaving the others as they were.
+    func testEachOfTheReadingListsChoicesIsSavedWithTheList() {
+        let model = PhoneLibraryFixture.model(books: [PhoneLibraryFixture.book("Emma")])
+        XCTAssertEqual(model.readingList.continuation, .playBookBelow)
+        XCTAssertTrue(model.readingList.skipsFinished)
+        XCTAssertFalse(model.readingList.removesFinished)
+
+        model.setReadingListRemovesFinished(true)
+        XCTAssertTrue(model.readingList.removesFinished)
+        model.setReadingListContinuation(.stop)
+        XCTAssertEqual(model.readingList.continuation, .stop)
+        model.setReadingListSkipsFinished(false)
+        XCTAssertFalse(model.readingList.skipsFinished)
+
+        XCTAssertTrue(model.readingList.removesFinished, "another choice undid it")
+        XCTAssertEqual(PhoneReadingListOptions.value(for: model.readingList), "Stop")
+    }
+
     /// The sheet offers the views the Mac's pop-up offers: with no feed, no
     /// Feeds view, since a view shown when applicable lists something; the
     /// phone filters none of them out any more (FR53).

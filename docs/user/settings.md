@@ -4,7 +4,7 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## The tabs
-<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift; status: incomplete; issues: DR32, FR53, FR87, FR91, FR92, FR93 -->
+<!-- id: tabs; keys: Preferences, tab bar, Voice tab, Feeds tab, slider value, scrolling tab, VoiceOver slider, iPhone sections; src: TextMouth/Views/Settings/SettingsView.swift, TextMouth/ViewModels/SettingsViewModel.swift, TextMouth/Phone/PhoneSettingsModel.swift; status: incomplete; issues: DR32, FR87, FR91, FR92, FR93 -->
 
 Settings has these tabs.
 
@@ -12,8 +12,9 @@ Voice, Playback, Shortcuts, Text (substitution rules and repeated symbols), Brai
 Every tab but Text and Library scrolls when it is taller than the window, its groups in boxes, and Tab, and VoiceOver as it moves, bring each control into view; the Text tab's rule list and the Library tab's list of views scroll by themselves.
 A slider is labelled by its setting alone, as "Speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
-On the iPhone, Settings is one list of sections, each under a heading: Voice, Navigation, Rewind on Resume, Punctuation Pauses, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Transcription, Removal Behavior, Statistics, Interface Language, About, and Sync.
-It has no Shortcuts, Text, Sounds, Library, or Feeds settings, and of the Storage tab's groups it has only Removal Behavior and Sync.
+On the iPhone, Settings is one list of sections, each under a heading: Voice, Navigation, Rewind on Resume, Punctuation Pauses, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Transcription, Feeds, Removal Behavior, Statistics, Interface Language, About, and Sync.
+Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
+It has no Shortcuts, Text, Sounds, or Library settings, and of the Storage tab's groups it has only Removal Behavior and Sync.
 The Mac's sounds are files of macOS itself, outside the folders an iPhone app works in (see [Sound effects](reader-speech-problems.md#sound-effects)); the other missing settings are not built for the iPhone yet, as each tab's section or page says.
 
 Four tabs have pages of their own, and this page holds the rest:
@@ -65,7 +66,7 @@ A choice made in System Settings reaches TextMouth the next time it opens, and t
 The picker and System Settings do not change the language of the voice, which speaks a book in the voice's own language, the transcription language (see [Transcribing an audiobook](transcribing.md)), or the braille language (see the Braille tab).
 
 ## Your own words for the interface
-<!-- id: interface-own-lines; keys: interface_text.json, own lines, Edit Interface Text, Export Interface Text, change a word, ignored lines, Miscellaneous tab; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceTextOverridesWording.swift, TextMouth/Platform/macOS/Services/InterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/InterfaceTextOverrides.swift -->
+<!-- id: interface-own-lines; keys: interface_text.json, own lines, Edit Interface Text, Export Interface Text, change a word, ignored lines, Miscellaneous tab; src: TextMouth/Views/Settings/InterfaceLanguageSettingsSection.swift, TextMouth/Models/InterfaceTextOverridesWording.swift, TextMouth/Platform/macOS/Services/InterfaceTextEditing.swift, TextMouth/Platform/iOS/Views/Settings/PhoneSettingsView.swift, TextMouth/Services/InterfaceTextOverrides.swift, TextMouth/Phone/PhoneInterfaceTextEditing.swift -->
 
 You can change any of TextMouth's words for the language you use, in a file named interface_text.json in the data folder (see [interface_text.json](data-directory-files.md#interface_textjson-your-own-interface-lines)).
 Your line wins over TextMouth's for that line, in that language, and TextMouth reads a change when you save the file, with no restart.
@@ -78,10 +79,15 @@ Under the Interface Language pop-up on the Mac, and under its row on the iPhone,
   They are in your file."
 - A problem with the whole file is one sentence, "Problem with your file of own lines." and its reason.
 Each is plain text, so VoiceOver and a braille display read it where it is.
-The Mac's group has two buttons, and the iPhone's has the second:
-- Edit Interface Text… fills the file with every line of the interface language as it reads now, when the file does not exist or has no lines for that language, and opens it in your editor.
-  A file that already has the language is opened as it is, and a file whose version TextMouth does not know is left alone, which VoiceOver says.
+The group has two buttons on both the Mac and the iPhone:
+- Edit Interface Text… fills the file with every line of the interface language as it reads now, when the file does not exist or has no lines for that language, and opens it.
+  A file that already has the language is opened as it is, and a file whose version TextMouth does not know is left alone, which VoiceOver says on the Mac and the editor says above the text on the iPhone.
   If the file cannot be made or opened, VoiceOver says so.
+  - The Mac opens it in your editor.
+  - The iPhone opens it in TextMouth's own editor (see [The editor on the iPhone](reader-on-iphone.md#the-editor)), under the title "Interface Text", since no other app reaches the iPhone's data folder.
+    Save checks the text first.
+    A text with a problem of the whole file is not saved: "Problem with your file of own lines." and its reason stand above the text, VoiceOver says them once, and the lines in use stay.
+    A text that passes is saved and read at once, and as the editor closes VoiceOver says "Your own lines in use:" and the number, then "Your own lines ignored:" and the number when any line is ignored.
 - Export Interface Text… saves every line of the interface language as it reads now, with your own lines marked, to a file you choose, named "interface_text-" and the language's code.
   The Mac asks where in a save panel and the iPhone in the system's file exporter.
   VoiceOver says "Exported the interface text to" and the file's name, or that it could not be exported, which the iPhone also shows as an alert.
@@ -182,8 +188,8 @@ A new default changes the Mac's Library at once, and the iPhone's list when you 
 <!-- id: settings-transcription; keys: transcriptionLocale, offerTranscriptionAfterImport, speech recognition, language, Transcribe Audio; src: TextMouth/Models/TranscriptionWording.swift, TextMouth/Views/Transcription/TranscriptionSettingsSection.swift, TextMouth/Platform/iOS/Views/Settings/PhoneTranscriptionSettingsSection.swift -->
 
 The Playback tab's Transcription group chooses the language audiobooks are transcribed in, and whether TextMouth offers to transcribe each audiobook it imports (see [Transcribing an audiobook](transcribing.md)).
-The iPhone's Transcription section chooses a language and downloads its speech model, which naming a talking book's chapters at import needs (see [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings)).
-It has no offer to transcribe, since the iPhone can't transcribe yet.
+The iPhone's Transcription section chooses the language and downloads its speech model, which naming a talking book's chapters at import needs too (see [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings)).
+Its last row is the same offer to transcribe each audiobook it imports.
 
 ## Repeated Symbols
 <!-- id: repeated-symbols; keys: repeatedSymbolStyle, repeatedSymbolThreshold, repeatedSymbolSet, asterisks, separator line, run of symbols; src: TextMouth/Views/Settings/RepeatedSymbolsSettingsView.swift, TextMouth/Services/RepeatedSymbolRule.swift -->

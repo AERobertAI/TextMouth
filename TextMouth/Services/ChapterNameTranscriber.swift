@@ -60,8 +60,8 @@ extension ChapterNameTranscriber {
 /// asset, downloaded from Apple's servers through `AssetInventory`, kept and
 /// updated by the system, and shared between the apps of one device, so the
 /// model heard with is one already on the phone: downloaded in Settings,
-/// Transcription (FU54), or put there by the system or another app. The
-/// iPhone has no Transcribe Audio (DR27), and an import downloads nothing.
+/// Transcription (FU54) or the Transcribe Audio sheet (DR27), or put there
+/// by the system or another app. An import downloads nothing.
 /// Apple says nothing about using the recognizer while the app is in the
 /// background, so the iPhone stops the naming as the app leaves the screen
 /// (`ChapterNamingStop`).

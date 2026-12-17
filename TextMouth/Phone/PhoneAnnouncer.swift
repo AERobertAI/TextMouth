@@ -32,7 +32,14 @@ enum PhoneAnnouncer {
     /// Says `message` after VoiceOver's current speech has finished: iOS's
     /// low priority, which queues rather than interrupts.
     static func say(_ message: String) {
-        schedule(delay) { VoiceOverAnnouncer.announce(message, priority: .low) }
+        say(message, after: delay)
+    }
+
+    /// Says `message` like `say(_:)`, after `wait` rather than the usual
+    /// moment: words that must outlast a menu closing wait longer than the
+    /// moment VoiceOver takes to return its focus to the menu's button.
+    static func say(_ message: String, after wait: TimeInterval) {
+        schedule(wait) { VoiceOverAnnouncer.announce(message, priority: .low) }
     }
 
     /// Says `messages` as one announcement after VoiceOver's current speech,

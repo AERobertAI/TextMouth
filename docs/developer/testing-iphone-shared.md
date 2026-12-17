@@ -29,10 +29,32 @@ A test that makes sound is never shared: the check in `test_run_ios_ui_tests.py`
   The variable is read in Debug builds alone (`#if DEBUG`), as `TEXTMOUTH_UI_TEST` is.
 - **The FFmpeg classes** (the helper's protocol and hostile-file ones too), `InProcessEngineTests`, and `RunningClockTests` are shared, so each shows that the iPhone makes the Mac's streams, books, and sentences.
 - **The interface text:** `InterfaceTextShippedPackTests` is shared, so GitHub checks that the iPhone app's pack gives the catalog's text and that the app ships no table of Apple's ([what the apps ship](localization.md#what-the-apps-ship)).
+- **Search Library:** `LibrarySearchModelTests` and `PhoneLibrarySearchTests` are shared, with the engine's, the prefilter's, the specials', and the text store's classes, so GitHub shows that the iPhone's screen lists what the Mac's window lists.
+  `PhoneLibrarySearchMemoryTests` is the iPhone's own: it measures a search of 150 generated books on GitHub's simulator and logs `PHONE_LIBRARY_SEARCH_PEAK` lines.
+  In train 1212-2111, preparing peaked at 14.4 and 19.8 MB against the test's 416 MB bound, and prepared searches at 16 to 64 KB against its 16 MB bound.
+  `LibrarySearchJumpTests` and `LibrarySearchPreparerTests` stay on the Mac: they stand on `IntegrationWorld` and the Mac's run-loop helpers.
 - **The own readers:** `OwnAudioImportTests` and `OwnAudioSampleSupport` are shared, and name no audio framework, which the iPhone bundle forbids.
   The reads that need one (`AVAudioFile`, afinfo) are in `OwnAudioConvertedFileSupport.swift`, Mac-only, so the iPhone checks a converted file's length with `AudioMediaProbe`, within 1 ms of its frames over its rate; the Mac also checks its codec, depth, and samples.
   `OwnAudioMemoryWatchTests` script the floor.
   `FFmpegInAppTests` is the iPhone's own (see [FFmpeg in the iPhone app](testing-formats.md#ffmpeg-in-the-iphone-app)).
+
+## Book Information's re-read rows
+<!-- id: book-info-reread-tests-iphone; keys: BookInfoRereadModelTests, PhoneBookRereadTests, BrailleSampleInAnotherCode, Text Encoding, Braille Code, FR33, FR89; src: TextMouthProductionTests/BookInfoRereadModelTests.swift, TextMouthiOSTests/PhoneBookRereadTests.swift, TextMouthProductionTests/BrailleSampleInAnotherCode.swift, TextMouthiOSUITests/ScreenOrderUITests.swift, project.yml -->
+
+- `BookInfoRereadModelTests` (21 tests, shared, in the `braille` and `phone` areas) drives the model both sheets share:
+  - which books have which rows;
+  - each row's choice asked about, cancelled, refused, and read again, with the reading position and a bookmark kept at their words;
+  - the iPhone's lists of choices;
+  - a Mac's own table where there is none (`hasMacTables: false`, so the Mac's host tests it too);
+  - a choice from another device (`syncApplySharedValue`);
+  - the hold while a book is read again;
+  - the wait after a row's list closes, which is the app's own (`PhoneBookRereadChoices.waitAfterListCloses`);
+  - and a re-read stopped half-way (`RereadJournal.stopForTesting`, which stands for iOS ending the app): stopped before its record, the next launch's `settleStoppedRereads` puts the text and its index back, bytes and dates, with the places where they stood; stopped after it, the new reading stays.
+  It makes its own packages and sets `RereadSettle.afterConfirmation` to nothing.
+- `BrailleSampleInAnotherCode.swift` holds `copyOfBrailleSample(_:writtenIn:)`, moved out of `BrailleFileCodeImportTests` so both bundles write a sample in another code one way.
+- `PhoneBookRereadTests` (3 tests, the iPhone's own): the row lists only the pack's tables; a Mac's value the pack has selects the pack's row; a Mac's own table is named, refused by the reader, and replaced by a chosen table.
+- `BookInfoRereadUITests` has two tests of the rows, each about two minutes (in `ScreenOrderUITests` they pushed its job past the runner's time limit): a text file sent to the app is read again as Windows-1252 through the row, its list, and the alert, and a BRF's two rows and lists are read.
+  Neither runs the accessibility audit.
 
 ## The eBraille classes the iPhone shares
 <!-- id: ebraille-classes-iphone-shares; keys: FU40, eBraille, .ebrl, Mac-only braille table, PhoneImportRefusal, braille unit tests; src: project.yml, TextMouthProductionTests/EBrailleImportTests.swift, TextMouthProductionTests/EBraillePackageTests.swift, TextMouthProductionTests/EBrailleReaderTests.swift, TextMouthProductionTests/EBrailleTableChoiceTests.swift, TextMouthProductionTests/EBrailleFixtures.swift, TextMouthProductionTests/DAISYPackageFixtures.swift, TextMouthProductionTests/PublicationFolderFixtures.swift, TextMouthiOSTests/EBrailleMacTableRefusalTests.swift, TextMouth/Phone/Parsers/PhoneImportRefusal.swift -->

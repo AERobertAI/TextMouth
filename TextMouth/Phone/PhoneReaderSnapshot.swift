@@ -28,6 +28,12 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
     /// holds a chapter's text, and the snapshot is compared at every change
     /// of the reader.
     let hasSpeechRefusalReport: Bool
+    /// Whether the book is read from the Reading List
+    /// (`ReaderViewModel.isOpenedFromReadingList`), which the screen's title
+    /// says and which puts Previous in Reading List and Next in Reading List
+    /// on it (FR88). It changes as the book is opened from the list and as
+    /// it leaves the list, never as the place moves.
+    let isReadFromReadingList: Bool
 
     /// What `reader` shows now.
     @MainActor
@@ -38,5 +44,6 @@ struct PhoneReaderSnapshot: Equatable, Sendable {
         isLoading = reader.isLoading
         errorAlert = reader.errorAlert
         hasSpeechRefusalReport = reader.speechRefusalAlert.report != nil
+        isReadFromReadingList = reader.isOpenedFromReadingList
     }
 }

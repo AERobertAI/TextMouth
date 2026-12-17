@@ -32,6 +32,10 @@ struct PhoneRootView: View {
                         PhoneReaderView(session: session)
                     case .folder(let path):
                         PhoneLibraryView(model: model, location: LibraryLocation(category: .folders, folderPath: path))
+                    case .librarySearch:
+                        // The app's one model, so the results are there
+                        // again after a book, and after Back and return.
+                        PhoneLibrarySearchView(model: model.librarySearch)
                     case .settings:
                         // Preview Voice asks the audio session first, then
                         // pauses the book that plays, whichever reader it is
@@ -39,7 +43,9 @@ struct PhoneRootView: View {
                         PhoneSettingsView(
                             settings: model.settings,
                             pauseBookForPreview: { [session] in session.pauseBookForPreview() },
-                            audioMayStart: { PhoneAudioSession.shared.audioMayStart() }
+                            audioMayStart: { PhoneAudioSession.shared.audioMayStart() },
+                            // The Feeds section's commands work on this library's feeds (FR53, phase F4).
+                            library: model.library
                         )
                     }
                 }
@@ -49,6 +55,8 @@ struct PhoneRootView: View {
         .phoneFeedPresentations(model)
         .phoneRecordingPresentations(model)
         .phoneAudioEditorPresentations()
+        .phoneFileEditorPresentations()
+        .phoneTranscriptionPresentations(model)
         .phoneReopening(model)
         .task {
             model.startAfterFirstWindow()
