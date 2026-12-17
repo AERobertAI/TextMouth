@@ -70,7 +70,7 @@ final class PhoneRecordingInputsTests: XCTestCase {
         XCTAssertTrue(try source("Platform/iOS/App/PhoneRootView.swift").contains(".phoneRecordingPresentations(model)"))
         let sheet = try source("Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift")
         XCTAssertTrue(sheet.contains("row(for: .newRecording)"))
-        XCTAssertTrue(sheet.contains("RecordingWindowController.shared.requestNewRecording(inFolder: folderPath)"))
+        XCTAssertTrue(sheet.contains("RecordingWindowController.shared.requestNewRecording(inFolder: request.folderPath)"))
         XCTAssertTrue(
             try source("Platform/iOS/App/PhoneImportPresentations.swift").contains("RecordingWindowController.shared.showRequested()")
         )
