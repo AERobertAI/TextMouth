@@ -524,6 +524,22 @@ class MakeRoomTests(HeavyLockTestCase):
             heavy_lock.acquire("job", 5, make_room=interrupted)
         self.assertFalse(heavy_lock.LOCK.exists(), "the interrupted holder kept the lock")
 
+    def test_a_lock_another_job_took_meanwhile_is_left_to_it(self):
+        # The lock was removed by hand while this holder waited, and another job took it: neither a wait cut short nor a
+        # refused one may take that job's lock away.
+        other = self.live_pid()
+        def hand_to_other(interrupt):
+            (heavy_lock.LOCK / "owner.json").write_text(json.dumps({"pid": other, "name": "other", "since": "now"}))
+            if interrupt:
+                raise KeyboardInterrupt
+            return False
+        with self.assertRaises(KeyboardInterrupt):
+            heavy_lock.acquire("job", 5, make_room=lambda enough: hand_to_other(True))
+        self.assertEqual((heavy_lock.owner() or {}).get("pid"), other, "a wait cut short removed another job's lock")
+        self.free_lock()
+        self.assertFalse(heavy_lock.acquire("job", 0.2, make_room=lambda enough: hand_to_other(False)))
+        self.assertEqual((heavy_lock.owner() or {}).get("pid"), other, "a refused holder removed another job's lock")
+
     def test_a_make_room_that_always_removes_something_still_meets_its_deadline(self):
         # A folder that keeps coming back (a killed run's compilers still writing into it) is removed at every look and
         # the disk never gains: the holder must still sleep between looks and give the lock back at its deadline.

@@ -343,12 +343,14 @@ def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
                     # lock goes back and the caller is refused, as by a busy lock (see REFUSAL). It goes
                     # back at once, too, when the wait is cut short (an interrupt during make_room's removals
                     # or a sleep), instead of when a waiter has seen it stale twice after this process ends.
+                    # release() hands back only a lock this process still owns: one removed by hand and
+                    # taken by another job meanwhile stays that job's.
                     ready = False
                     try:
                         ready = _wait_for_resources(name, deadline, make_room)
                     finally:
                         if not ready:
-                            shutil.rmtree(LOCK, ignore_errors=True)
+                            release()
                     return ready
             if waiting_for is not None and not first and (ticket is None or not ticket.exists()):
                 # The caller has to wait: it takes its place at the back of the line.
