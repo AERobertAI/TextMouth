@@ -124,3 +124,62 @@ class BranchTests(WaveCase):
                 self.assertIn(reason, self.wave("check-branch", "--branch", name, "de", keys, status=1))
         both = self.write("both.json", ["book.open", "book.close"])
         self.assertIn("missing translation", self.wave("check-branch", "--branch", "pending", "de", both, status=1))
+
+
+@unittest.skipUnless(HAS_GIT, "requires git")
+class ReviewTests(WaveCase):
+    """The reviewer's scratch files and what a native speaker will read afterwards."""
+
+    def test_dump_and_batch_apply_by_id_with_plural_english(self):
+        """Use real apply on a temporary catalog to check the batch contract end to end."""
+        forms = {"one": "%lld Buch", "other": "%lld Bücher"}
+        self.cat.strings["book.count"]["localizations"]["de"] = translate.plural_localization(forms, "machine_translated")
+        self.cat.save(self.path)
+        keys = self.write("more.json", ["book.open", "book.close", "book.count"])
+        out = self.repo / "dump"
+        opts = ["--lang", "de", "--out", out]
+        self.wave("review-dump", *opts, self.keys, keys)
+        chunk = (out / "chunk-01.txt").read_text(encoding="utf-8")
+        self.assertIn("[1] en: Open\n     de: Öffnen\n     note: Button", chunk)
+        self.assertIn("one: %lld Buch | other: %lld Bücher", chunk)
+        self.assertEqual(read(out / "index.json")["ids"], {"1": "book.open", "2": "book.count"})
+        revised = {"one": "%lld Band", "other": "%lld Bände"}
+        changes = self.write("changes.json", [{"n": 2, "translation": revised, "why": "term: volume"}])
+        self.wave("review-batch", *opts, changes)
+        batch = read(out / "batch-changes.json")
+        self.assertEqual(batch["items"][0]["english"], {"one": "%lld book", "other": "%lld books"})
+        self.assertEqual(read(out / "record.json")[0]["before"], forms)
+        done = subprocess.run([sys.executable, "-I", "-B", str(HERE.parent / "l10n.py"), "apply",
+                               str(out / "batch-changes.json"), "--catalog", str(self.path), "--glossary", str(self.glossary)],
+                              cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=30)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(translate.translation_of(catalog.Catalog.load(self.path), "book.count", "de"), revised)
+        self.write("changes.json", [{"n": 3, "translation": "?", "why": "wrong number"}])
+        self.assertIn("no entry", self.wave("review-batch", *opts, changes, status=1))
+        self.assertEqual(len(read(out / "record.json")), 1)
+
+    def test_review_history_is_filtered_and_committed_by_part(self):
+        """Record only fixes still present, keeping earlier parts and the original before text."""
+        path = "Scripts/l10n/reviews/de.json"
+        self.write(path, {"language": "de", "reviews": [{"part": 1}, {"part": 2, "fixes": []}]})
+        self.save("Earlier parts", path)
+        opts = ["--lang", "de", "--out", "dump"]
+        self.wave("review-dump", *opts, self.keys)
+        for after in ("Auf", "Aufmachen"):
+            fixes = self.write("fix.json", [{"n": 1, "translation": after, "why": "term: " + after}])
+            self.wave("review-batch", *opts, fixes)
+        records = read(self.repo / "dump/record.json")
+        self.assertEqual(len(records), 2)
+        records[1]["before"] = "Auf"
+        records.append(dict(records[0], id="book.close", after="Zu"))
+        record = self.write("dump/record.json", records)
+        second = self.write("second.json", ["book.close"])
+        self.translator("review", {"book.open": {"de": plain("Aufmachen")}, "book.close": {"de": plain("Schließen")}})
+        self.wave("merge-review", "--branch", "review", "de", self.keys, second, "--part", "2",
+                  "--reviewer", "Team", "--record", record)
+        reviews = json.loads(self.git("show", "HEAD:" + path).stdout)["reviews"]
+        self.assertEqual([review["part"] for review in reviews], [1, 2])
+        self.assertEqual(reviews[1]["reviewer"], "Team")
+        self.assertEqual(reviews[1]["fixes"], [dict(records[1], before="Öffnen")])
+        self.assertEqual(reviews[1]["fixes"][0]["key"], "Open")
+        self.assertEqual(self.git("log", "-2", "--format=%B").stdout.count(TRAILER), 2)
