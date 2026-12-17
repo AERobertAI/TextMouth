@@ -4,10 +4,14 @@
 1. The merge's `- [x]` entry goes before the paragraph that begins
    "**Open follow-ups noted by the September 28 agents**".
 2. A sentence with the suite's exact counts ("After the X merge: **N tests,
-   S skipped, 0 failures**.") goes after the last such sentence of the long
-   verification paragraph; a merge that ran no suite (a Markdown-only
-   documentation pass) gives a plain sentence with --note instead, which
-   goes in the same place.
+   S skipped, 0 failures**.") goes on the long verification paragraph's
+   counts line, after its last record sentence; a merge that ran no suite (a
+   Markdown-only documentation pass) gives a note with --note instead ("After
+   the X merge (hash): Markdown only, so no suite ran."), which goes in the same
+   place. A record sentence is a counts sentence or such a note, so each must
+   be one sentence on one line ending in a period, and a note must start
+   "After the ... merge ...:"; otherwise the next record would split it, run
+   into it, or go before it.
 3. Optional: open items found by the branch are appended to the paragraph
    that begins "**Open follow-ups noted on October 3 afternoon and evening**".
 4. Optional: a feature request or bug entry (FR09, B01, ...) is ticked and
@@ -32,7 +36,7 @@ Usage:
   record-merge.py --entry ENTRY.md --counts "After the reading-list merge: **4700 tests, 56 skipped, 0 failures**."
                   [--followups FOLLOWUPS.txt] [--tick FR09 --hash 1a2b3c4d --date "October 7"]
                   [--close B16 --hash 1a2b3c4d --date "November 16"] [--todo PATH]
-  record-merge.py --entry ENTRY.md --note "The October 7 documentation pass changed only README.md and ARCHITECTURE.md."
+  record-merge.py --entry ENTRY.md --note "After the October 7 docs merge (1a2b3c4d): README.md and ARCHITECTURE.md only, so no suite ran."
   record-merge.py --reorder-notes [--dry-run] [--todo PATH]
 """
 import argparse
@@ -323,6 +327,25 @@ def insert_entry(text, entry):
     return text[:anchor_start] + entry.strip("\n") + "\n\n" + text[anchor_start:]
 
 
+def check_record(sentence, option):
+    """Refuse a --counts or --note `sentence` that the next record would not go after.
+
+    The next record goes just after the last record sentence on the counts line, so this sentence
+    must be a record sentence itself: one sentence on one line that ends in a period (the next record
+    would go between it and a second sentence, and a sentence without its period runs into the one
+    after it), and a counts sentence or a note that starts 'After the ... merge ...:'.
+    """
+    text = sentence.strip()
+    if "\n" in text or line_sentence_spans(text, ignore_unterminated=True) != [(0, len(text))]:
+        fail(f"{option} must be one sentence on one line that ends in a period (join more with a semicolon), "
+             "or the next record would split it or run into it")
+    if option == "--counts" and not COUNTS_PATTERN.search(text):
+        fail("the counts sentence must read 'After the ... merge: **N tests, S skipped, F failures**'")
+    if option == "--note" and not NOTE_PATTERN.match(text):
+        fail("a note must start 'After the ... merge ...:', as in 'After the docs merge (1a2b3c4d): Markdown only, "
+             "so no suite ran.', or the next record would go before it")
+
+
 def insert_counts(text, sentence):
     """Put the sentence after the last record sentence (counts or note) on the counts line."""
     line_start, line_end = counts_line_span(text)
@@ -408,7 +431,8 @@ def main():
     parser.add_argument("--entry", help="file holding the merge's '- [x]' entry")
     sentence = parser.add_mutually_exclusive_group()
     sentence.add_argument("--counts", help="the counts sentence")
-    sentence.add_argument("--note", help="a plain sentence, for a merge that ran no suite")
+    sentence.add_argument("--note", help="for a merge that ran no suite, one sentence that starts "
+                                         "'After the ... merge (hash):'")
     parser.add_argument("--followups", help="file holding sentences for the open follow-ups paragraph")
     parser.add_argument("--tick", help="a feature or bug entry to tick, such as FR09")
     parser.add_argument("--close", action="append", default=[], metavar="ID",
@@ -437,8 +461,8 @@ def main():
     if args.counts is None and args.note is None:
         fail("one of --counts or --note is required")
 
-    if args.counts is not None and not COUNTS_PATTERN.search(args.counts):
-        fail("the counts sentence must read 'After the ... merge: **N tests, S skipped, F failures**'")
+    record, option = (args.counts, "--counts") if args.counts is not None else (args.note, "--note")
+    check_record(record, option)
     if args.tick and not args.hash:
         fail("--tick needs --hash")
     if args.close and not args.hash:
@@ -449,7 +473,7 @@ def main():
     path = Path(args.todo)
     text = path.read_text(encoding="utf-8")
     text = insert_entry(text, Path(args.entry).read_text(encoding="utf-8"))
-    text = insert_counts(text, args.counts if args.counts is not None else args.note)
+    text = insert_counts(text, record)
     if args.followups:
         text = append_followups(text, Path(args.followups).read_text(encoding="utf-8"))
     if args.tick:
