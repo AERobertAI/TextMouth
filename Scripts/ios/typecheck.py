@@ -223,7 +223,7 @@ class BuildLink:
     """How one build of the log ended, and how its linker did: `finished` says the build printed its line of success
     (FINISHED_BUILD), and `state` is "failed" (the linker's lines are in the log), "not reached" (a compile error stopped
     the build first), "ok" (the build finished and the log has no linker error), or "unknown" (it did not finish, and no
-    error in its log is one this script recognizes: an import no target provides, a crash of the compiler)."""
+    error in its log is one this script recognizes: two files of one name in a target, a crash of the compiler)."""
 
     def __init__(self, name, text, builds=1):
         """`text` is the log of the build `name`; `builds` is how many builds it holds, each of which must have finished
@@ -920,8 +920,8 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, p
     links = [BuildLink(name, text, builds if len(named) == 1 else 1) for name, text in named]
     link_failed = any(link.state == "failed" for link in links)
     # Each build must have finished on its own (TL52): on Xcode 27.2's SwiftPM every build ends "Build complete!", so one
-    # build's line says nothing of another's, and a build that stopped on an error not recognized here (an import no
-    # target provides) would otherwise pass beside one that finished. A build that failed to link has not succeeded,
+    # build's line says nothing of another's, and a build that stopped on an error not recognized here (two files of
+    # one name in a target) would otherwise pass beside one that finished. A build that failed to link has not succeeded,
     # whatever else its log says.
     succeeded = all(link.finished for link in links) and not errors and not link_failed
     ordered = sorted(errors)
