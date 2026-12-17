@@ -28,7 +28,10 @@ final class ReaderTargetedCommandTests: XCTestCase {
     /// A command whose window is no reader's reaches neither reader: nothing
     /// moves, nothing is said, nothing plays, no bookmark is made, and the
     /// speed stays. Sent for every window command, Where Am I? and Speak Info
-    /// each under both of their names.
+    /// each under both of their names, and checked after each one, so a
+    /// command one reader took is named, and two opposite commands taken
+    /// (Next and Previous Heading, Faster and Slower) cannot undo each other
+    /// before the check.
     func testACommandForAnotherWindowDoesNothingInEitherReader() throws {
         let world = try makeIntegrationWorld("Targeted Command Stranger")
         let first = try addReader(to: world, named: "First Book")
@@ -36,14 +39,20 @@ final class ReaderTargetedCommandTests: XCTestCase {
         let stranger = makeShortcutWindow(.library)
         let announcements = AnnouncementCapture()
         defer { announcements.stop() }
-        let before = [State(of: first.reader), State(of: second.reader)]
 
         for name in Self.windowCommands {
+            let before = [State(of: first.reader), State(of: second.reader)]
+            let spokenBefore = announcements.messages.count
             world.notifications.post(name: name, object: nil, userInfo: ["sourceWindow": stranger])
+            XCTAssertEqual(
+                [State(of: first.reader), State(of: second.reader)], before,
+                "a reader took \(name.rawValue), sent for another window"
+            )
+            XCTAssertEqual(
+                Array(announcements.messages.dropFirst(spokenBefore)), [],
+                "a reader spoke for \(name.rawValue), sent for another window"
+            )
         }
-
-        XCTAssertEqual([State(of: first.reader), State(of: second.reader)], before)
-        XCTAssertEqual(announcements.messages, [], "a reader spoke for a command that was not its own")
     }
 
     /// A command for one reader's window is taken by that reader and by no
