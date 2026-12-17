@@ -20,6 +20,7 @@ import glossary
 import ids
 import l10n
 import translate
+from swiftscan import areas
 
 
 def read_json(path, kind):
@@ -42,6 +43,84 @@ def working_catalog(args):
     cat = l10n.load_catalog(args)
     language(args.lang, cat)
     return cat
+
+
+def empty_directory(path):
+    """Never mix two runs' assignments or renumber a reviewer's outstanding fixes."""
+    if path.exists() and any(path.iterdir()):
+        raise l10n.Refused(f"use an empty directory for {path}")
+    path.mkdir(parents=True, exist_ok=True)
+
+
+# Keep neighbouring scanner features in the order of the six assignments
+# in the translation checklist. New features still get a place at the end.
+FEATURES = ("library", "reading-list", "bookmarks", "search",
+            "storage-cloud", "settings", "feeds", "import",
+            "audio-editor", "recording", "transcription", "sleep-timer",
+            "reader", "formats", "braille", "shortcuts-menus",
+            "export", "speech-voices", "iphone")
+
+
+def area_order(keys, locations):
+    """Assign a shared ID once, to the first of its features in checklist order."""
+    order = list(dict.fromkeys([*FEATURES, *areas.area_names()]))
+    rank = {area: n for n, area in enumerate(order)}
+    groups = {area: [] for area in order}
+    for key in keys:
+        files = locations.get(key, [])
+        choices = (areas.area_of(place["file"]) for place in files)
+        owner = min(choices, key=rank.get, default=areas.OTHER)
+        groups[owner].append(key)
+    return [(area, key) for area, group in groups.items() for key in group]
+
+
+def chunks(ordered, size):
+    """Cut near a feature boundary while leaving feasible sizes for the rest.
+
+    Use the fewest files that respect the ceiling. If the total cannot fit
+    the lower bound, allow one short final file. An explicit size is exact
+    except for that remainder.
+    """
+    low, high = (size, size) if size else (650, 750)
+    start = 0
+    while start < len(ordered):
+        left = len(ordered) - start
+        count = (left + high - 1) // high
+        if count == 1:
+            yield ordered[start:]
+            return
+        # Make a balanced cut unless a nearby area boundary avoids splitting a feature.
+        first = max(low, left - (count - 1) * high)
+        last = min(high, left - (count - 1) * low) if left >= count * low else high
+        target = max(first, min(last, round(left / count)))
+        edges = (n for n in range(first, last + 1) if ordered[start + n - 1][0] != ordered[start + n][0])
+        length = min(edges, key=lambda n: abs(n - target), default=target)
+        yield ordered[start:start + length]
+        start += length
+
+
+def partition(args):
+    """Write disjoint JSON lists covering exactly the IDs todo still offers."""
+    cat = working_catalog(args)
+    keys = translate.pending_keys(cat, args.lang)
+    if args.size == 0:
+        raise l10n.Refused("--size must be positive", l10n.EXIT_USAGE)
+    if args.locations:
+        locations, loaded, _ = l10n.load_locations(args)
+        if not loaded:
+            raise l10n.Refused(f"cannot read {args.locations}", l10n.EXIT_USAGE)
+    else:
+        # Scan this checkout without running sync or writing its catalog or locations.
+        found, _, _ = l10n.syncing.read_code(args.root)
+        locations = l10n.syncing.locations_of(found)
+    ordered = area_order(keys, locations)
+    empty_directory(args.out)
+    for number, group in enumerate(chunks(ordered, args.size), 1):
+        names = list(dict.fromkeys(area for area, _ in group))
+        path = args.out / f"area{number:02d}-{names[0]}.keys.json"
+        write_json(path, [key for _, key in group])
+        print(f"{path}: {len(group)} IDs ({', '.join(names)})")
+    print(f"{len(keys)} IDs pending for {args.lang}")
 
 
 def git(root, *args):
@@ -331,9 +410,7 @@ def review_dump(args):
         if note and len(english) <= 40:
             lines.append("     note: " + (note if len(note) <= 80 else note[:80] + "…"))
         entries.append("\n".join(lines))
-    # Re-numbering an existing dump would attach pending fixes to unrelated IDs.
-    if args.out.exists() and any(args.out.iterdir()):
-        raise l10n.Refused("use an empty review directory")
+    empty_directory(args.out)
     write_json(args.out / "index.json", {"language": args.lang, "ids": index})
     for start in range(0, len(entries), 150):
         path = args.out / f"chunk-{start // 150 + 1:02d}.txt"
@@ -431,14 +508,18 @@ def parser():
     fit.add_argument("changes", help="JSON list of {term, text} with optional match, note and check")
     fit.add_argument("--out", type=Path, help="save the accepted change list here")
     for name, summary, handler in (
+        ("partition", "split pending IDs by app area into translator assignments", partition),
         ("review-dump", "write numbered review chunks and an ID index", review_dump),
         ("review-batch", "write a batch for l10n.py apply and append to record.json", review_batch),
     ):
         sub = add(name, summary, handler)
         sub.add_argument("--catalog", type=Path, help="catalog to read instead of the checkout's")
         sub.add_argument("--lang", required=True)
-        sub.add_argument("--out", type=Path, required=True, help="the reviewer's dump directory")
-        if handler == review_dump:
+        sub.add_argument("--out", type=Path, required=True, help="assignment or review directory")
+        if handler == partition:
+            sub.add_argument("--locations", help="locations.json from sync (default: scan this checkout)")
+            sub.add_argument("--size", type=l10n.count_option, help="IDs per file, except the last (default 650 to 750)")
+        elif handler == review_dump:
             sub.add_argument("files", nargs="+", metavar="IDS")
         else:
             sub.add_argument("fixes", type=Path, help="JSON list of {n, translation, why} fixes")

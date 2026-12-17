@@ -241,3 +241,56 @@ class Terms(unittest.TestCase):
         self.assertEqual(read(self.glossary)["terms"][0]["translations"]["de"]["text"], "Band")
         self.assertEqual(self.git("rev-parse", "HEAD^^2").stdout, self.git("rev-parse", "complete").stdout)
         self.assertEqual(self.git("log", "-2", "--format=%B").stdout.count(TRAILER), 2)
+
+
+@unittest.skipUnless(HAS_GIT, "requires git")
+class PartitionTests(WaveCase):
+    """Check exact ownership, ordering and size against the same IDs as todo."""
+
+    def test_shared_ids_pending_states_and_unknown_locations(self):
+        """A shared key belongs to one feature even if the locations list reverses their order."""
+        self.cat.strings.update({
+            "old.item": {"extractionState": "stale"},
+            "private.item": {"shouldTranslate": False},
+            "done.item": {"localizations": {"de": plain("Lesen", "machine_translated")}},
+            "common.item": {"localizations": {"de": plain("Lesen", "needs_review")}},
+            "lost.place": {"localizations": {"de": plain("")}},
+        })
+        self.cat.save(self.path)
+        library = {"file": "TextMouth/Views/Library/List.swift"}
+        feeds = {"file": "TextMouth/Views/Feeds/Feeds.swift"}
+        locations = self.write("places.json", {"Localizable": {
+            "common.item": [feeds, library], "book.count": [library], "book.close": [feeds]}})
+        opts = ["--lang", "de", "--out", "tasks", "--locations", locations, "--size", "2"]
+        self.wave("partition", *opts)
+        files = sorted((self.repo / "tasks").glob("*.json"))
+        groups = [read(path) for path in files]
+        self.assertEqual(groups, [["book.count", "common.item"], ["book.close", "lost.place"]])
+        self.assertCountEqual(sum(groups, []), translate.pending_keys(self.cat, "de"))
+        self.assertIn("empty directory", self.wave("partition", *opts, status=1))
+
+    def test_default_splits_at_a_feature_boundary_without_a_short_tail(self):
+        """A size in range that keeps a feature whole wins over an even split."""
+        self.cat.strings.clear()
+        places = {}
+        for n in range(1400):
+            key = f"item.id{n}"
+            feature = "Library" if n < 660 else "Reader"
+            places[key] = [{"file": f"Views/{feature}/Screen.swift"}]
+            self.cat.strings[key] = {"localizations": {"en": plain("Item")}}
+        self.cat.save(self.path)
+        locations = self.write("locations.json", {"Localizable": places})
+        self.wave("partition", "--lang", "de", "--out", "parts", "--locations", locations)
+        groups = [read(path) for path in sorted((self.repo / "parts").glob("*.json"))]
+        self.assertEqual(list(map(len, groups)), [660, 740])
+        self.assertCountEqual(sum(groups, []), self.cat.strings.keys())
+
+    def test_scan_and_small_remainder(self):
+        """Use the checkout's Swift calls directly when no saved locations were given."""
+        self.put("TextMouth/Views/Library/List.swift",
+                 '// Translators: A count.\nlet value = InterfaceText.line("book.count", "%lld books")\n')
+        original = self.path.read_bytes()
+        self.wave("partition", "--lang", "de", "--out", "small")
+        self.assertEqual(read(self.repo / "small/area01-library.keys.json"), ["book.count", "book.close"])
+        self.assertEqual(self.path.read_bytes(), original)
+        self.assertIn("positive", self.wave("partition", "--lang", "de", "--out", "bad", "--size", "0", status=2))
