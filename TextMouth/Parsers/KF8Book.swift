@@ -662,16 +662,21 @@ package enum KF8Book {
         return found
     }
 
-    /// Where the words of a document begin: after its `<body>` tag, else after its head, else at the start.
-    private static func bodyStart(of markup: [UInt8]) -> Int {
+    /// Where the words of a document begin. The chapter heuristics inspect a
+    /// prefix, but a page needs the actual body even after a long head. Keep
+    /// the XML declaration first even in a fragment without a head or body.
+    package static func bodyStart(of markup: [UInt8], within limit: Int = 16_384) -> Int {
         var body: Int?
         var headEnd: Int?
-        MOBIMarkup.forEachTag(in: markup, within: 0..<min(markup.count, 16_384)) { tag in
-            guard body == nil, let name = tagName(markup, tag) else { return }
+        var declarationEnd: Int?
+        MOBIMarkup.forEachTag(in: markup, within: 0..<min(markup.count, limit)) { tag in
+            guard body == nil else { return }
+            if declarationEnd == nil, markup[tag].starts(with: "<?xml".utf8) { declarationEnd = tag.upperBound } // l10n: no (markup)
+            guard let name = tagName(markup, tag) else { return }
             if name == "body" { body = tag.upperBound }
             if name == "/head" { headEnd = tag.upperBound }
         }
-        return body ?? headEnd ?? 0
+        return body ?? headEnd ?? declarationEnd ?? 0
     }
 
     /// Whether `bytes` hold a letter or digit.

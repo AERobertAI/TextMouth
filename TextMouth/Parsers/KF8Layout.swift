@@ -327,7 +327,10 @@ package struct KF8Layout {
             let ranges = try pieces(of: part)
             let joined = Self.bytes(of: ranges, in: text, anchors: [])
             let pages = ascending[low...].prefix { $0.element < end }
-            let offsets = pages.map { $0.element - start }
+            // An anchor in the head would disappear, and one before the XML
+            // declaration would change which parser reads the document.
+            let body = KF8Book.bodyStart(of: joined, within: joined.count)
+            let offsets = pages.map { max(body, $0.element - start) }
             let anchors = MOBIMarkup.anchors(for: offsets, in: joined, atWordStarts: true)
             // One walk over the part's pieces places every position in it, in order.
             var pieceStart = 0

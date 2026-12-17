@@ -220,6 +220,23 @@ final class KindlePageFileTests: XCTestCase {
         }
     }
 
+    /// The declaration must still select XML, and a page anywhere in the
+    /// head or the opening body tag must survive at the first body word.
+    func testAKF8PageAtByteZeroOrInTheHeadBeginsWithTheBody() throws {
+        let body = "<p>Read these words.</p>"
+        let html = #"<?xml version="1.0"?><html><head><title>Hidden title</title></head><body class="opening">"#
+            + body + "</body></html>"
+        let bytes = KF8Fixture(documents: [.init(html: html, cutting: [body])]).data()
+        let alone = try XCTUnwrap(chapters(of: bytes, format: "MOBI_8").first)
+        XCTAssertEqual(alone.text, "Read these words.")
+        for position in try [0, offset(of: "Hidden", in: html), offset(of: "opening", in: html)] {
+            let chapter = try XCTUnwrap(chapters(of: bytes, format: "MOBI_8", pageAt: position).first)
+            XCTAssertEqual(chapter.text, alone.text, "page at byte \(position)")
+            XCTAssertEqual(chapter.pages.map(\.label), ["7"], "page at byte \(position)")
+            XCTAssertEqual(words(from: 0, of: chapter), alone.text, "page at byte \(position)")
+        }
+    }
+
     /// A MOBI 6 book of front matter and a chapter.
     private func harbourBook() -> MOBIFixture {
         var fixture = MOBIFixture()
