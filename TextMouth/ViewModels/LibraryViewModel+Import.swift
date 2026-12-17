@@ -747,14 +747,19 @@ extension LibraryViewModel {
     /// `reading` is how a web page is read: reader mode's article, or, for
     /// an address the library already holds a book of, that book's own
     /// reading, so Replace Existing reads the new copy as the old (FU24).
+    ///
+    /// With `addingToReadingList`, made at the Reading List, the book, or an
+    /// archive's books, join the end of the reading list as files chosen
+    /// there do (FU64).
     func importWebDownload(
-        _ download: WebDownload, toFolder folderPath: String, from origin: ImportOrigin? = nil, reading: HTMLReading = .article
+        _ download: WebDownload, toFolder folderPath: String, from origin: ImportOrigin? = nil,
+        addingToReadingList: Bool = false, reading: HTMLReading = .article
     ) {
         guard !download.isArchive else {
-            importFiles(urls: [download.file], toFolder: folderPath, from: origin)
+            importFiles(urls: [download.file], toFolder: folderPath, from: origin, addingToReadingList: addingToReadingList)
             return
         }
-        let request = importRequest(from: origin)
+        let request = importRequest(from: origin, addingToReadingList: addingToReadingList)
         let queue = importOperationQueue
         let progress = importProgress
         enqueueImport { [weak self] in

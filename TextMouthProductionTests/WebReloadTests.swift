@@ -44,19 +44,21 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         return makeModel(with: [])
     }
 
-    /// The sheet's model adding to `model`, speaking into `said`.
-    private func makeSheet(for model: LibraryViewModel) -> AddFromURLModel {
+    /// The sheet's model adding to `model`, speaking into `said`; with
+    /// `addsToReadingList`, as at the Reading List, its book joins that list (FU64).
+    private func makeSheet(for model: LibraryViewModel, addsToReadingList: Bool = false) -> AddFromURLModel {
         AddFromURLModel(
-            library: model, folderPath: folderPath, network: network, notePause: .milliseconds(50),
+            library: model, folderPath: folderPath, addsToReadingList: addsToReadingList,
+            network: network, notePause: .milliseconds(50),
             announce: { [weak self] in self?.said.append($0) }
         )
     }
 
     /// Adds the page at `path` through the sheet's model and waits for its
     /// import; the book as the library holds it.
-    private func addPage(_ path: String, to model: LibraryViewModel) async throws -> Book {
+    private func addPage(_ path: String, to model: LibraryViewModel, addsToReadingList: Bool = false) async throws -> Book {
         let before = model.library.books.count
-        let sheet = makeSheet(for: model)
+        let sheet = makeSheet(for: model, addsToReadingList: addsToReadingList)
         sheet.address = server.url(path).absoluteString
         await sheet.add()?.value
         XCTAssertTrue(sheet.isAdded, sheet.failureMessage ?? "the sheet added nothing")
@@ -107,6 +109,22 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertTrue(try String(contentsOf: book.bookFileURL, encoding: .utf8).contains("Most read"))
         XCTAssertEqual(said.first, "Checking the address…")
         XCTAssertEqual(debugLogLines(containing: "WEB_ADDED: \(server.host): fetched html").count, 1)
+    }
+
+    /// A page added while the Reading List is shown also joins the end of the
+    /// reading list, as a file chosen there does; one added anywhere else
+    /// does not (FU64).
+    func testAPageAddedAtTheReadingListJoinsIt() async throws {
+        server.serve("/harbour/ferry", page(WebTestPages.article()))
+        server.serve("/harbour/tram", page(WebTestPages.article(about: "the evening tram", title: "The Evening Tram")))
+        let model = makeLibrary()
+
+        let elsewhere = try await addPage("/harbour/tram", to: model)
+        XCTAssertTrue(model.readingList.bookIDs.isEmpty, "a page added away from the list joined it")
+        let atList = try await addPage("/harbour/ferry", to: model, addsToReadingList: true)
+
+        XCTAssertEqual(model.readingList.bookIDs, [atList.id])
+        XCTAssertFalse(model.readingList.bookIDs.contains(elsewhere.id))
     }
 
     /// A page is named by its own title, its white space run together, not

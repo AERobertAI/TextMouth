@@ -43,6 +43,9 @@ final class AddFromURLModel: ObservableObject, Identifiable {
     let library: LibraryViewModel
     /// The library folder the book goes in: the one the window shows.
     let folderPath: String
+    /// Whether the book also joins the end of the reading list: the window
+    /// shows the Reading List, as for a file chosen there (FU64).
+    let addsToReadingList: Bool
     /// The Library window the sheet is in, which asks the import's questions.
     let origin: ImportOrigin?
     /// The network asked: the app's, unless a test passes a stubbed one.
@@ -62,13 +65,15 @@ final class AddFromURLModel: ObservableObject, Identifiable {
     /// address starts again.
     private var noteWait: Task<Void, Never>?
 
-    /// A sheet adding to `library`, into the folder at `folderPath`, from
-    /// the Library window `origin`, saying what happens through `announce`:
+    /// A sheet adding to `library`, into the folder at `folderPath` and, with
+    /// `addsToReadingList`, onto the reading list, from the Library window
+    /// `origin`, saying what happens through `announce`:
     /// VoiceOver, unless a test listens instead; the address's warnings are
     /// said once it has stayed as it is for `notePause`.
     init(
         library: LibraryViewModel,
         folderPath: String,
+        addsToReadingList: Bool = false,
         origin: ImportOrigin? = nil,
         network: FeedNetwork = .app,
         notePause: Duration = .seconds(1),
@@ -76,6 +81,7 @@ final class AddFromURLModel: ObservableObject, Identifiable {
     ) {
         self.library = library
         self.folderPath = folderPath
+        self.addsToReadingList = addsToReadingList
         self.origin = origin
         self.network = network
         self.notePause = notePause
@@ -162,7 +168,7 @@ final class AddFromURLModel: ObservableObject, Identifiable {
                 let existing = library.bookAdded(fromWebAddress: download.source.address) ?? library.bookAdded(fromWebAddress: url)
                 DiagnosticLog.event(.import, "\(Self.addedLogTag): \(logHost): fetched \(download.file.pathExtension)")
                 library.importWebDownload(
-                    download, toFolder: folderPath, from: origin,
+                    download, toFolder: folderPath, from: origin, addingToReadingList: addsToReadingList,
                     reading: existing.flatMap { $0.offersHTMLReadingChoice ? $0.standingHTMLReading : nil } ?? .article
                 )
                 isAdded = true
@@ -355,7 +361,8 @@ struct LibraryWebReloadSupport: ViewModifier {
 /// A Library window's part in Add from URL… (FR67): it takes the command
 /// (the Library menu's, the Add to Library sheet's, or the key the listener
 /// gave it) when the window takes commands, and shows the sheet on the
-/// window. The book goes in the folder the window shows.
+/// window. The book goes in the folder the window shows, and onto the reading
+/// list when the window shows the Reading List (FU64).
 struct LibraryAddFromURLSupport: ViewModifier {
     /// The library the window shows.
     let library: LibraryViewModel
@@ -363,6 +370,8 @@ struct LibraryAddFromURLSupport: ViewModifier {
     let hostWindow: PlatformWindow?
     /// The path of the folder the window shows; "" for the top level.
     let folderPath: String
+    /// Whether the window shows the Reading List, so the book joins that list.
+    let addsToReadingList: Bool
     /// Whether this window takes the menu command `notification` posts.
     let takesCommand: (Notification) -> Bool
 
@@ -386,7 +395,10 @@ struct LibraryAddFromURLSupport: ViewModifier {
     /// open stays as it is.
     private func open(with address: URL? = nil) {
         guard model == nil else { return }
-        let shown = AddFromURLModel(library: library, folderPath: folderPath, origin: ImportOrigin(window: hostWindow))
+        let shown = AddFromURLModel(
+            library: library, folderPath: folderPath, addsToReadingList: addsToReadingList,
+            origin: ImportOrigin(window: hostWindow)
+        )
         if let address {
             shown.address = address.absoluteString
         }

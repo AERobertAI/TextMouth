@@ -736,6 +736,7 @@ struct LibraryView: View {
             library: libraryViewModel,
             hostWindow: hostWindow,
             folderPath: currentFolderPath,
+            addsToReadingList: location.addsImportedBooksToReadingList,
             takesCommand: takesCommand
         ))
         // Book > Reload from Web for the one selected book, and its key (FR69).
