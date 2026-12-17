@@ -1082,9 +1082,11 @@ def say_error(text):
     print(f"typecheck: {text}", file=sys.stderr, flush=True)
 
 
-# The names of this script's work folders: the platform, then the mode ("ios", "macos-tests", "ios-tests-census").
-# Anything else under build/typecheck (results/ above all) is not the script's to remove.
-WORK_FOLDER = re.compile(r"(ios|macos)(-[a-z]+)*")
+# The names of this script's work folders, matched whole: the platform alone (the strict check, the census, and every mode's
+# packages), or with the mode that has a folder of its own: "-tests", "-tests-census", or "-strings" (the folders the
+# --emit-strings mode of November 18, 2026 left, d800e9a02). Anything else under build/typecheck (results/ above all, or a
+# person's "ios-backup") is not the script's to remove.
+WORK_FOLDER = re.compile(r"(ios|macos)(-tests|-tests-census|-strings)?")
 # The file a run keeps in each work folder it uses, while it uses it: {"pid": the run's process ID}.
 IN_USE = ".in-use"
 # A work folder is renamed to this prefix, its name, and the remover's process ID before it is deleted, so that a removal cut

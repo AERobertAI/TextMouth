@@ -254,6 +254,14 @@ class FreeWorkFoldersTests(HeavyLockTestCase):
         self.assertEqual([line for line in self.said if "ios-tests-census" in line], [])
         self.assertTrue((self.root / "results" / "file.txt").exists())
 
+    def test_only_the_modes_own_folders_go_not_folders_named_like_them(self):
+        # A person's ios-backup or macos-old is not the script's; macos-strings (the old --emit-strings mode's folder) and
+        # ios-tests-census are.
+        for name in ("ios-backup", "macos-old", "macos-strings", "ios-tests-census"):
+            (self.root / name).mkdir()
+        self.free()
+        self.assertEqual(self.left(), ["ios-backup", "macos-old", "results"])
+
     def test_a_folder_that_cannot_be_removed_is_said_and_the_rest_go(self):
         real = typecheck.shutil.rmtree
         renamed = f"{typecheck.REMOVING}ios-{os.getpid()}"
