@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// EPUBs broken before any chapter can be found (audit U17): no container,
@@ -12,9 +13,8 @@ import ZIPFoundation
 /// error's sentence, leaving no package, adding no row, and keeping the
 /// original as it was (`assertImportRefused`).
 ///
-/// These tests pin today's behavior and wording; EPUBParser is not changed
-/// here. Where a sentence seems wrong, a comment names the doubt, which was
-/// reported to the bughunt team against EPUBParser.swift.
+/// Copy protection (B28) also stops the import before the first chapter.
+/// Tests use ordinary readable text with synthetic encryption declarations.
 final class EPUBStructureFailureTests: XCTestCase {
 
     // MARK: - Copy Protection
@@ -127,6 +127,72 @@ final class EPUBStructureFailureTests: XCTestCase {
                 let epub = try encryptionBook(list, extras: extras)
                 let archive = IndexedArchive(try EPUBParser.openArchive(at: epub))
                 XCTAssertEqual(try EPUBParser.isCopyProtected(archive), expected, "\(license), \(list)")
+            }
+        }
+    }
+
+    /// Both font algorithms leave the chapter readable. A stale reference
+    /// alone must likewise leave all the text in the imported book.
+    func testObfuscatedFontsAndStaleReferencesPreserveTheImportedText() throws {
+        let original = try makeEPUB(container: Self.container(), packageDocument: Self.packageDocument())
+        let expected = try EPUBParser.parse(url: original).chapters.map(\.text)
+        XCTAssertTrue(expected.joined().contains("Unlay the strands"))
+        let fonts = Self.encrypted("OEBPS/body.ttf", method: "http://www.idpf.org/2008/embedding")
+            + Self.encrypted("OEBPS/title.otf", method: "http://ns.adobe.com/pdf/enc#RC")
+        let resources = [TestZIPEntry("OEBPS/body.ttf", Data()), TestZIPEntry("OEBPS/title.otf", Data())]
+        for list in [fonts, Self.encrypted("OEBPS/absent.xhtml")] {
+            let epub = try encryptionBook(list, extras: resources)
+            let imported = try FileImportService.importFileWithReport(from: epub, toFolder: importFolder())
+            XCTAssertTrue(imported.report.isComplete, list)
+            let cache = try String(contentsOf: MarkdownCacheService.cacheURL(for: imported.book), encoding: .utf8)
+            XCTAssertTrue(cache.contains("Unlay the strands"), cache)
+            XCTAssertEqual(try EPUBParser.parse(url: epub).chapters.map(\.text), expected, list)
+        }
+    }
+
+    /// Lower the archive's text limit for this read so a small, valid
+    /// protection list exercises the refusal for an oversized entry.
+    func testOversizedEncryptionListIsRefusedBeforeParsing() throws {
+        let epub = try encryptionBook(String(repeating: " ", count: 4_096))
+        var limits = ArchiveEntryLimits.standard
+        limits.text = 4_096
+        try ArchiveEntryLimits.$current.withValue(limits) {
+            XCTAssertThrowsError(try EPUBParser.parse(url: epub)) { error in
+                guard case let EPUBParserError.damagedFile(file, reason) = error else {
+                    return XCTFail("Expected the text limit refusal, got \(error)")
+                }
+                XCTAssertEqual(file, "META-INF/encryption.xml")
+                XCTAssertTrue(reason.contains("the most TextMouth reads from one file"), reason)
+            }
+        }
+    }
+
+    /// The streaming reader stops at the same depth as the portable tree.
+    /// No recursive walk or release of the crafted tree is required.
+    func testDeepEncryptionListIsRefusedByName() throws {
+        let depth = PortableXMLDocument.maximumDepth + 1
+        let epub = try encryptionBook(String(repeating: "<e>", count: depth) + String(repeating: "</e>", count: depth))
+        XCTAssertThrowsError(try EPUBParser.parse(url: epub)) { error in
+            guard case let EPUBParserError.damagedFile(file, _) = error else {
+                return XCTFail("Expected the XML reader to refuse deep nesting, got \(error)")
+            }
+            XCTAssertEqual(file, "META-INF/encryption.xml")
+        }
+    }
+
+    /// An internal entity must be refused before it can supply a path.
+    func testEncryptionListCannotDefineEntities() throws {
+        let xml = """
+        <!DOCTYPE encryption [<!ENTITY book "OEBPS/ch1.xhtml">]>
+        <encryption xmlns:x="http://www.w3.org/2001/04/xmlenc#">\(Self.encrypted("&book;"))</encryption>
+        """
+        let epub = try makeEPUB(
+            container: Self.container(), packageDocument: Self.packageDocument(),
+            extras: [TestZIPEntry("META-INF/encryption.xml", Data(xml.utf8))]
+        )
+        XCTAssertThrowsError(try EPUBParser.parse(url: epub)) { error in
+            guard case EPUBParserError.unsafeFile("META-INF/encryption.xml", .ownDefinitions) = error else {
+                return XCTFail("Expected an entity refusal for the protection list, got \(error)")
             }
         }
     }
