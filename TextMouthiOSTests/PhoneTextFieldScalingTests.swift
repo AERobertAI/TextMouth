@@ -226,6 +226,29 @@ final class PhoneTextFieldScalingTests: XCTestCase {
         }
     }
 
+    /// An episode's Book Information on the iPhone only shows (FU62): hosted
+    /// over an EPUB's metadata, as the editor would be, it draws no text input
+    /// at all, while the same metadata of a book of the listener's own does,
+    /// so the count of zero is the read-only sheet's and not the helper's blindness.
+    func testAFeedEpisodesBookInformationHasNoTextInput() throws {
+        let metadata = EPUBMetadata(
+            title: "Night trams", author: "Wren Oduya", publisher: "", publicationDate: "",
+            isbn: "", language: "en", identifier: "", epubVersion: "3.0"
+        )
+        let own = Book(title: "Night trams", format: .epub, filePath: "/tmp/\(UUID().uuidString)-trams.epub", md5Hash: UUID().uuidString)
+        var episode = own
+        episode.feedLink = FeedBookLink(feedID: UUID(), itemID: "guid:story-1")
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library(books: [own])
+        let info = LibraryBookInfo.epub(metadata, isCloudOnly: false)
+
+        let editor = try host(NavigationStack { PhoneBookInfoSheet(book: own, library: library, info: info) })
+        XCTAssertGreaterThan(textInputs(in: editor.view).count, 0, "The editor of a book of the listener's own has no text input to count")
+
+        let readOnly = try host(NavigationStack { PhoneBookInfoSheet(book: episode, library: library, info: info) })
+        XCTAssertEqual(textInputs(in: readOnly.view).count, 0, "An episode's Book Information offers a text input")
+    }
+
     // MARK: - The Canary
 
     /// SwiftUI's own UIKit text inputs still have the switch off. A GitHub run
