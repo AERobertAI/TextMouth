@@ -189,6 +189,15 @@ class TimeAllowanceTests(unittest.TestCase):
                 after = [line for line in summary_of(head + self.TIMEOUT + self.ERROR) if line.startswith("FAILED ")]
                 self.assertEqual(after, [f"FAILED {self.NAME} {self.WHY}"])
 
+    def test_the_allowance_words_go_only_to_the_test_they_name(self):
+        """A last line cut after "allowance of" still names its test, and a failed result glued in front of another
+        test's allowance (two processes' output on one line) does not take that allowance's words."""
+        cut = f"{self.CASE} started.\n{self.CASE} exceeded execution time allowance of "
+        self.assertEqual([line for line in summary_of(cut) if line.startswith("FAILED ")],
+                         [f"FAILED {self.NAME} at (no location): exceeded execution time allowance of"])
+        glued = "Test Case '-[M.ReaderTests testRead]' failed (0.001 seconds)." + self.TIMEOUT
+        self.assertNotIn("allowance", "\n".join(line for line in summary_of(glued) if "ReaderTests" in line))
+
     def test_a_new_try_after_a_timeout_can_pass(self):
         """Only a new try can replace the timeout with a pass."""
         log = (f"{self.CASE} started (Iteration 1 of 3).\n{self.TIMEOUT}"

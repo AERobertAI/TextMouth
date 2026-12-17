@@ -24,8 +24,9 @@ sys.dont_write_bytecode = True
 CASE = r"Test Case '-\[(?:[\w.]+\.)?(\w+) (\w+)\]' "
 RESULT = re.compile(CASE + r"(passed|failed|skipped) \(")
 # XCTest can stop a try without printing any ordinary result (TL41). The third group is the allowance ("2 minutes"),
-# which xcodebuild gives in whole minutes; the line goes on with ". The test may have hung; ...".
-TIMED_OUT = re.compile(CASE + r"exceeded execution time allowance of ([^.\n]+)")
+# which xcodebuild gives in whole minutes; the line goes on with ". The test may have hung; ...". It may be empty, in a
+# last line the log's end cut short, which still names the test.
+TIMED_OUT = re.compile(CASE + r"exceeded execution time allowance of ([^.\n]*)")
 # The line that starts a try, with the try's number and the most tries a retrying run allows.
 STARTED = re.compile(CASE + r"started \(Iteration (\d+) of (\d+)\)")
 

@@ -562,10 +562,12 @@ def summarize_log(text: str, root: Path) -> Summary:
         match = _TEST_FAILED.search(line) or timed_out
         if match:
             key = f"{match.group(1)}.{match.group(2)}"
-            if timed_out:
+            # On a line that two processes' output glued together, the allowance may name another test than the result.
+            if timed_out and timed_out.group(1, 2) == match.group(1, 2):
                 # A time allowance prints no error line, so its words are the test's message, in place of a location,
                 # as the iPhone's summary gives them; an error line that came first stays the message (setdefault).
-                test_errors.setdefault(key, ("", "", f"exceeded execution time allowance of {timed_out.group(3).strip()}"))
+                why = ("exceeded execution time allowance of " + timed_out.group(3)).strip()
+                test_errors.setdefault(key, ("", "", why))
             if key not in failed_order:
                 failed_order.append(key)
             continue
