@@ -454,6 +454,10 @@ class MakeRoomTests(HeavyLockTestCase):
         self.step = GIB
         mock.patch.object(resource_guard, "readings", side_effect=self.reading).start()
         self.addCleanup(mock.patch.stopall)
+        # What a waiting holder says is kept out of the tools tests' own output, where it would read as a real wait.
+        quiet = contextlib.redirect_stderr(io.StringIO())
+        quiet.__enter__()
+        self.addCleanup(quiet.__exit__, None, None, None)
 
     def reading(self):
         """The fake Mac's readings now."""
