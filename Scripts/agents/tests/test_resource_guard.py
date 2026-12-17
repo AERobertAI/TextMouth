@@ -240,14 +240,32 @@ class FreeWorkFoldersTests(HeavyLockTestCase):
 
     def test_a_folder_that_cannot_be_removed_is_said_and_the_rest_go(self):
         real = typecheck.shutil.rmtree
+        renamed = f"{typecheck.REMOVING}ios-{os.getpid()}"
         def refuse_ios(path, *args, **options):
-            if Path(path).name == "ios":
+            if Path(path).name == renamed:
                 raise PermissionError("not yours")
             return real(path, *args, **options)
         with mock.patch.object(typecheck.shutil, "rmtree", side_effect=refuse_ios):
             self.free()
-        self.assertEqual(self.left(), ["ios", "results"])
+        # What could not be deleted keeps the name it was given first, so that no run takes it for a warm folder.
+        self.assertEqual(self.left(), [renamed, "results"])
         self.assertIn("could not remove its work folder ios", self.said[0])
+
+    def test_a_removal_cut_short_leaves_no_part_of_a_folder_under_its_own_name(self):
+        # The run is killed as it frees disk, one file into its first folder. What is left must not keep the name of a work
+        # folder, where a later run would reuse it as a warm one; the next holder short of disk removes it first.
+        def cut_short(path, *args, **options):
+            next(Path(path).rglob("file.txt")).unlink()
+            raise KeyboardInterrupt
+        with mock.patch.object(typecheck.shutil, "rmtree", side_effect=cut_short), self.assertRaises(KeyboardInterrupt):
+            self.free()
+        leftover = f"{typecheck.REMOVING}ios-{os.getpid()}"
+        self.assertEqual(self.left(), [leftover, "ios-tests", "macos", "macos-tests", "results"],
+                         "a half-removed folder kept its work folder's name")
+        self.said.clear()
+        self.free(enough=lambda: leftover not in self.left())
+        self.assertEqual(self.left(), ["ios-tests", "macos", "macos-tests", "results"])
+        self.assertIn(f"work folder {leftover} ", self.said[0])
 
     def test_a_missing_work_root_removes_nothing(self):
         self.assertEqual(typecheck.free_work_folders("ios", lambda: False, self.said.append, self.folder / "absent"), [])

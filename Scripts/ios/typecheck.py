@@ -1087,6 +1087,11 @@ def say_error(text):
 WORK_FOLDER = re.compile(r"(ios|macos)(-[a-z]+)*")
 # The file a run keeps in each work folder it uses, while it uses it: {"pid": the run's process ID}.
 IN_USE = ".in-use"
+# A work folder is renamed to this prefix, its name, and the remover's process ID before it is deleted, so that a removal cut
+# short (the run killed as it frees disk) leaves nothing under the folder's own name: a later run would take what is left for
+# a warm folder, and its copy of a package is trusted by its git revision alone (prepare_packages). A folder left with this
+# prefix goes first the next time the disk is short.
+REMOVING = ".removing-"
 
 
 @contextlib.contextmanager
@@ -1125,6 +1130,14 @@ def tree_bytes(folder):
     return total
 
 
+def remove_whole(folder):
+    """Deletes `folder`, first renamed beside itself (one atomic step) to REMOVING, its name, and this process's ID unless it
+    has that prefix already, so that no run ever finds part of it under its own name. Raises OSError when a step fails."""
+    if not folder.name.startswith(REMOVING):
+        folder = folder.rename(folder.with_name(f"{REMOVING}{folder.name}-{os.getpid()}"))
+    shutil.rmtree(folder)
+
+
 def free_work_folders(platform, enough, say, work_root=None):
     """Removes this script's work folders that no run is using, until `enough()` says the disk is
     enough; returns the folders removed, as (name, bytes freed) pairs (empty when nothing was removed).
@@ -1132,16 +1145,19 @@ def free_work_folders(platform, enough, say, work_root=None):
     TL67: on December 12, 2026 a type-check holding the heavy-work lock waited 23 minutes for free
     disk inside the lock, and nothing frees disk while it waits. No other run uses a folder now (each
     touches its folders only after the lock and the disk wait; in_use marks the one that does without
-    the lock), so they can go: the other platform's first, then `platform`'s own, a folder at a time,
-    stopping as soon as the disk is enough. Only folders named like a work folder (WORK_FOLDER) directly
-    under `work_root` are removed: never results/, never a file. `say` is told what was removed and how much that freed."""
+    the lock), so they can go: what a removal cut short left first (REMOVING), then the other platform's,
+    then `platform`'s own, a folder at a time, stopping as soon as the disk is enough. Only those folders
+    directly under `work_root` are removed (remove_whole): never results/, never a file or a link. `say` is
+    told what was removed and how much that freed."""
     work_root = WORK_ROOT if work_root is None else work_root
     try:
-        folders = [p for p in work_root.iterdir() if p.is_dir() and not p.is_symlink() and WORK_FOLDER.fullmatch(p.name)]
+        folders = [p for p in work_root.iterdir() if p.is_dir() and not p.is_symlink()
+                   and (WORK_FOLDER.fullmatch(p.name) or p.name.startswith(REMOVING))]
     except OSError:
         return []
-    # A folder is named for its platform ("ios", "macos-tests"); the other platform's go first.
-    folders.sort(key=lambda p: (p.name.split("-")[0] == platform, p.name))
+    # What a removal cut short left goes first; a work folder is named for its platform ("ios", "macos-tests"), and the
+    # other platform's go next.
+    folders.sort(key=lambda p: (not p.name.startswith(REMOVING), p.name.split("-")[0] == platform, p.name))
     removed = []
     for folder in folders:
         if enough():
@@ -1150,7 +1166,7 @@ def free_work_folders(platform, enough, say, work_root=None):
             continue
         size = tree_bytes(folder)
         try:
-            shutil.rmtree(folder)
+            remove_whole(folder)
         except OSError as error:
             say(f"could not remove its work folder {folder.name}: {error}")
             continue
