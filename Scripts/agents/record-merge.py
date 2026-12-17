@@ -26,10 +26,13 @@ Usage:
                   [--followups FOLLOWUPS.txt] [--tick FR09 --hash 1a2b3c4d --date "October 7"]
                   [--close B16 --hash 1a2b3c4d --date "November 16"] [--todo PATH]
   record-merge.py --entry ENTRY.md --note "The October 7 documentation pass changed only README.md and ARCHITECTURE.md."
+  record-merge.py --reorder-notes [--dry-run] [--todo PATH]
 """
 import argparse
+import collections
 import datetime
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -101,10 +104,12 @@ def is_record_sentence(sentence):
     return bool(COUNTS_PATTERN.search(sentence) or NOTE_PATTERN.match(sentence))
 
 
-def line_sentence_spans(line, strict=False):
+def line_sentence_spans(line, strict=False, ignore_unterminated=False):
     """Return (start, end) spans for the sentences on `line`.
 
     When `strict` is True, any trailing text without a closing period fails.
+    When `ignore_unterminated` is True, trailing text without a period is skipped
+    without failing (used when scanning historical diff lines).
     Otherwise, only an unterminated record sentence fails.
     """
     spans = []
@@ -116,12 +121,125 @@ def line_sentence_spans(line, strict=False):
             break
         end = find_sentence_end(line, pos)
         if end is None:
-            if strict or is_record_sentence(line[pos:]):
+            if not ignore_unterminated and (strict or is_record_sentence(line[pos:])):
                 fail("the last counts sentence has no end")
             break
         spans.append((pos, end))
         pos = end
     return spans
+
+
+def sentence_commit_ranks(todo_path, sentences):
+    """Commit-order rank for each sentence on the counts line, oldest first.
+
+    Reads the TODO's first-parent git history in one reverse patch pass (same
+    first-appearance commit as `git log --first-parent --reverse -S`, without
+    spawning a git process per sentence). A sentence not yet in git history
+    (an uncommitted local edit) gets `commit_count`, placing it after all
+    committed sentences.
+    """
+    resolved = todo_path.resolve()
+    marker = "<<<RECORD-MERGE-COMMIT>>>"
+    result = subprocess.run(
+        ["git", "-C", str(resolved.parent), "-c", "core.quotepath=false",
+         "log", "--first-parent", "-m", "--reverse", "--no-ext-diff",
+         "--no-textconv", "--no-color", f"--format={marker}%H", "-p", "-U0",
+         "--", resolved.name],
+        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
+    )
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"exit {result.returncode}"
+        fail(f"git log failed for {resolved.name}: {detail}")
+
+    needed = collections.Counter(sentences)
+    remaining = set(needed)
+    ranks_by_sentence = collections.defaultdict(list)
+    commit_count = 0
+    in_hunk = False
+    for raw in result.stdout.splitlines():
+        if raw.startswith(marker):
+            commit_count += 1
+            in_hunk = False
+        elif raw.startswith("@@ "):
+            in_hunk = True
+        elif raw.startswith("diff --git "):
+            in_hunk = False
+        elif in_hunk and raw.startswith("+") and remaining:
+            content = raw[1:]
+            # Quick substring filter before splitting the line into exact sentences.
+            if not any(s in content for s in remaining):
+                continue
+            line_counts = collections.Counter(
+                content[start:end] for start, end in line_sentence_spans(content, ignore_unterminated=True)
+            )
+            for s in list(remaining):
+                occ = line_counts.get(s, 0)
+                have = len(ranks_by_sentence[s])
+                if occ > have:
+                    add = min(occ, needed[s]) - have
+                    ranks_by_sentence[s].extend([commit_count - 1] * add)
+                    if len(ranks_by_sentence[s]) >= needed[s]:
+                        remaining.remove(s)
+
+    if commit_count == 0:
+        fail(f"no git history found for {resolved.name}")
+
+    cursors = collections.Counter()
+    ranks = []
+    for s in sentences:
+        index = cursors[s]
+        cursors[s] += 1
+        found = ranks_by_sentence.get(s, [])
+        ranks.append(found[index] if index < len(found) else commit_count)
+    return ranks
+
+
+def reorder_counts_line(line, ranks):
+    """Return `line` with its sentences ordered by `ranks`, keeping lead-in and closing sentences in place."""
+    spans = line_sentence_spans(line, strict=True)
+    sentences = [line[start:end] for start, end in spans]
+    indent = line[:spans[0][0]]
+    first_counts_idx = next((i for i, s in enumerate(sentences) if COUNTS_PATTERN.search(s)), None)
+    if first_counts_idx is None:
+        fail("no 'After the ... merge: **N tests' sentence was found")
+    first_counts_rank = ranks[first_counts_idx]
+
+    # Pin a leading bullet or prose lead-in at the start of the line.
+    pin_first = sentences[0].startswith("- ") or not is_record_sentence(sentences[0])
+    head = [sentences[0]] if pin_first else []
+    start_index = 1 if pin_first else 0
+    rest = [(sentences[i], ranks[i], i) for i in range(start_index, len(sentences))]
+
+    # Keep closing boilerplate added with (or before) the first counts sentence at the end.
+    closing = []
+    while rest and rest[-1][1] <= first_counts_rank and not is_record_sentence(rest[-1][0]):
+        closing.append(rest.pop()[0])
+    closing.reverse()
+
+    rest.sort(key=lambda item: (item[1], item[2]))
+    reordered = head + [item[0] for item in rest] + closing
+    return indent + " ".join(reordered)
+
+
+def reorder_notes(todo_path, dry_run=False):
+    """Reorder drifted notes on the counts line of `todo_path` by the commits that recorded them."""
+    text = todo_path.read_text(encoding="utf-8")
+    line_start, line_end = counts_line_span(text)
+    line = text[line_start:line_end]
+    spans = line_sentence_spans(line, strict=True)
+    sentences = [line[start:end] for start, end in spans]
+    ranks = sentence_commit_ranks(todo_path, sentences)
+    new_line = reorder_counts_line(line, ranks)
+    if dry_run:
+        print(new_line)
+        return
+    if new_line == line:
+        print(f"record-merge: {todo_path.name} counts line is already in order")
+        return
+    todo_path.write_text(text[:line_start] + new_line + text[line_end:], encoding="utf-8")
+    new_sentences = [new_line[start:end] for start, end in line_sentence_spans(new_line, strict=True)]
+    moved = sum(1 for old, new in zip(sentences, new_sentences) if old != new)
+    print(f"record-merge: reordered {moved} sentences in {todo_path.name}")
 
 
 def insert_entry(text, entry):
@@ -219,8 +337,8 @@ def main():
     """Read the command line, make every edit in memory, check them all, and only then write the TODO and the issues."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--todo", default=str(Path(__file__).resolve().parents[2] / "TODO-2026-09-04.md"))
-    parser.add_argument("--entry", required=True, help="file holding the merge's '- [x]' entry")
-    sentence = parser.add_mutually_exclusive_group(required=True)
+    parser.add_argument("--entry", help="file holding the merge's '- [x]' entry")
+    sentence = parser.add_mutually_exclusive_group()
     sentence.add_argument("--counts", help="the counts sentence")
     sentence.add_argument("--note", help="a plain sentence, for a merge that ran no suite")
     parser.add_argument("--followups", help="file holding sentences for the open follow-ups paragraph")
@@ -231,7 +349,25 @@ def main():
     parser.add_argument("--date", default=None,
                         help=f"the merge's date: with --tick as the TODO writes it (default {TICK_DATE}); "
                              "with --close 2026-11-16 or November 16 (default today)")
+    parser.add_argument("--reorder-notes", action="store_true",
+                        help="one-time repair: move drifted notes on the counts line back to their commit order")
+    parser.add_argument("--dry-run", action="store_true",
+                        help="with --reorder-notes, print the reordered counts line without writing the TODO")
     args = parser.parse_args()
+
+    if args.reorder_notes:
+        if (args.entry or args.counts is not None or args.note is not None or args.followups
+                or args.tick or args.close or args.hash or args.date is not None):
+            fail("--reorder-notes cannot be combined with merge recording options")
+        reorder_notes(Path(args.todo), dry_run=args.dry_run)
+        return
+
+    if args.dry_run:
+        fail("--dry-run can only be used with --reorder-notes")
+    if not args.entry:
+        fail("--entry is required")
+    if args.counts is None and args.note is None:
+        fail("one of --counts or --note is required")
 
     if args.counts is not None and not COUNTS_PATTERN.search(args.counts):
         fail("the counts sentence must read 'After the ... merge: **N tests, S skipped, F failures**'")

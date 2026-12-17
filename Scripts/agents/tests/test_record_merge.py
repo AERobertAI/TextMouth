@@ -1,11 +1,12 @@
-"""Tests of record-merge.py: the merge record it writes in the TODO, --tick, and --close.
+"""Tests of record-merge.py: the merge record it writes in the TODO, --tick, --close, and --reorder-notes.
 
 Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 
 Each test writes a small TODO (with the anchors the script looks for) and, for
 --close, an issue file, in a temporary folder of its own, and runs the real script
-on them as a process, with "today" fixed through ISSUELIB_TODAY. No test reads or
-writes the real TODO or the real Issues/ folder, and none runs git in a repository.
+on them as a process, with "today" fixed through ISSUELIB_TODAY. Reorder tests
+initialize a small temporary git repository in that folder. No test reads or
+writes the real TODO, the real Issues/ folder, or the real repository's history.
 """
 import os
 import subprocess
@@ -262,6 +263,156 @@ class CloseTests(RecordMergeCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         for name in ("B16.md", "B17.md"):
             self.assertIn("status: done\n", (self.root / "Issues" / name).read_text(encoding="utf-8"))
+
+
+class ReorderNotesTests(RecordMergeCase):
+    """--reorder-notes: move drifted notes back to their merges' commit order on a fixture git repo."""
+
+    def _git(self, *args):
+        """Run git inside the temporary fixture repository with isolated fake author identity."""
+        env = dict(os.environ,
+                   GIT_AUTHOR_NAME="Test Reader", GIT_AUTHOR_EMAIL="reader@example.com",
+                   GIT_COMMITTER_NAME="Test Reader", GIT_COMMITTER_EMAIL="reader@example.com")
+        result = subprocess.run(["git", "-c", "commit.gpgsign=false", *args],
+                                capture_output=True, text=True, env=env, cwd=self.root, timeout=60)
+        self.assertEqual(result.returncode, 0, f"git {args} failed: {result.stderr}")
+        return result
+
+    def _init_repo_with_counts_line(self, counts_line):
+        """Initialize a fixture git repo in self.root and commit the initial TODO with `counts_line`."""
+        self._git("init", "-q")
+        self._commit_counts_line(counts_line, "Initial TODO")
+
+    def _commit_counts_line(self, counts_line, message):
+        """Write `counts_line` into the fixture TODO's verification record and commit it."""
+        text = TODO.replace("- Baseline. After the first merge: **10 tests, 0 skipped, 0 failures**.", counts_line)
+        self.todo.write_text(text, encoding="utf-8")
+        self._git("add", self.todo.name)
+        self._git("commit", "-q", "-m", message)
+
+    def _build_drifted_history(self):
+        """Create a fixture history reproducing the drift bug, returning (drifted_line, expected_line)."""
+        c1 = "- Baseline. After the first merge: **10 tests, 0 skipped, 0 failures**."
+        n1 = "The October 7 docs pass changed only Markdown."
+        c2 = "After the second merge: **12 tests, 0 skipped, 0 failures**."
+        n2 = "After the third merge (a1b2c3d): Markdown only. Both checks passed."
+        c3 = "After the fourth merge: **15 tests, 0 skipped, 0 failures**."
+        n3 = "After the fifth merge (d4e5f6a): tools only."
+        closing = "Non-squash merges preserve every branch commit. No push or installation was performed."
+
+        # Commit 0: baseline and closing boilerplate.
+        self._init_repo_with_counts_line(f"{c1} {closing}")
+        # Commit 1: first note after c1.
+        self._commit_counts_line(f"{c1} {n1} {closing}", "Record October 7 docs note")
+        # Commit 2: c2 inserted before n1 (the old bug).
+        self._commit_counts_line(f"{c1} {c2} {n1} {closing}", "Record second merge")
+        # Commit 3: two-sentence note n2 inserted after c2, before n1.
+        self._commit_counts_line(f"{c1} {c2} {n2} {n1} {closing}", "Record third merge note")
+        # Commit 4: c3 inserted before n2 and n1.
+        self._commit_counts_line(f"{c1} {c2} {c3} {n2} {n1} {closing}", "Record fourth merge")
+        # Commit 5: trailing note n3 added after c3.
+        drifted = f"{c1} {c2} {c3} {n3} {n2} {n1} {closing}"
+        self._commit_counts_line(drifted, "Record fifth merge note")
+        expected = f"{c1} {n1} {c2} {n2} {c3} {n3} {closing}"
+        return drifted, expected
+
+    def test_reorder_dry_run_prints_reordered_line_without_modifying_todo(self):
+        drifted, expected = self._build_drifted_history()
+        before = self.todo.read_text(encoding="utf-8")
+        result = self.run_script("--reorder-notes", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected + "\n")
+        self.assertEqual(self.todo.read_text(encoding="utf-8"), before)
+        self.assertIn(drifted, before)
+
+    def test_reorder_writes_reordered_line_and_is_idempotent(self):
+        drifted, expected = self._build_drifted_history()
+        before = self.todo.read_text(encoding="utf-8")
+        first = self.run_script("--reorder-notes")
+        self.assertEqual(first.returncode, 0, first.stderr)
+        self.assertIn("reordered", first.stdout)
+        after = self.todo.read_text(encoding="utf-8")
+        self.assertEqual(after, before.replace(drifted, expected))
+
+        # Running a second time is a no-op.
+        second = self.run_script("--reorder-notes")
+        self.assertEqual(second.returncode, 0, second.stderr)
+        self.assertIn("already in order", second.stdout)
+        self.assertEqual(self.todo.read_text(encoding="utf-8"), after)
+
+    def test_reorder_handles_duplicate_notes_from_different_commits(self):
+        c1 = "- Baseline. After the first merge: **10 tests, 0 skipped, 0 failures**."
+        dup = "Checked by the same suite above."
+        c2 = "After the second merge: **12 tests, 0 skipped, 0 failures**."
+        c3 = "After the third merge: **14 tests, 0 skipped, 0 failures**."
+        self._init_repo_with_counts_line(c1)
+        self._commit_counts_line(f"{c1} {dup}", "First duplicate note")
+        self._commit_counts_line(f"{c1} {c2} {dup}", "Second merge")
+        self._commit_counts_line(f"{c1} {c2} {dup} {dup}", "Second duplicate note")
+        self._commit_counts_line(f"{c1} {c2} {c3} {dup} {dup}", "Third merge")
+
+        result = self.run_script("--reorder-notes", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{c1} {dup} {c2} {dup} {c3}\n")
+
+    def test_reorder_works_from_another_cwd_and_keeps_uncommitted_note_last(self):
+        drifted, expected = self._build_drifted_history()
+        local_note = "After the local merge (beef123): uncommitted note."
+        closing = "Non-squash merges preserve every branch commit. No push or installation was performed."
+        self.todo.write_text(
+            self.todo.read_text(encoding="utf-8").replace(closing, f"{local_note} {closing}"),
+            encoding="utf-8",
+        )
+        with tempfile.TemporaryDirectory(prefix="record-merge-other-cwd-") as other_dir:
+            result = subprocess.run(
+                [sys.executable, "-I", "-B", str(SCRIPT), "--todo", str(self.todo), "--reorder-notes", "--dry-run"],
+                capture_output=True, text=True, cwd=other_dir, timeout=60,
+            )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        expected_with_local = expected.replace(closing, f"{local_note} {closing}")
+        self.assertEqual(result.stdout, expected_with_local + "\n")
+
+    def test_reorder_fails_without_writing_on_invalid_usage_or_missing_history(self):
+        # Not a git repository at all.
+        no_git = self.run_script("--reorder-notes")
+        self.assert_nothing_written(no_git)
+        self.assertIn("git log failed", no_git.stderr)
+
+        # Combining --reorder-notes with merge recording flags is refused.
+        mixed = self.run_script("--reorder-notes", "--entry", str(self.entry), "--counts", COUNTS)
+        self.assert_nothing_written(mixed)
+        self.assertIn("cannot be combined", mixed.stderr)
+
+        # --dry-run without --reorder-notes is refused.
+        dry_only = self.record("--dry-run")
+        self.assert_nothing_written(dry_only)
+        self.assertIn("--dry-run", dry_only.stderr)
+
+        # Untracked TODO inside a git repo with an existing commit (0 commits for the file).
+        self._git("init", "-q")
+        (self.root / "other.txt").write_text("other\n", encoding="utf-8")
+        self._git("add", "other.txt")
+        self._git("commit", "-q", "-m", "Other file")
+        untracked = self.run_script("--reorder-notes")
+        self.assert_nothing_written(untracked)
+        self.assertIn("no git history found", untracked.stderr)
+
+    def test_reorder_sees_notes_recorded_in_merge_commits(self):
+        c1 = "- Baseline. After the first merge: **10 tests, 0 skipped, 0 failures**."
+        n1 = "After the branch docs merge (1234567): Markdown only."
+        c2 = "After the second merge: **12 tests, 0 skipped, 0 failures**."
+        self._init_repo_with_counts_line(c1)
+        # Add note n1 on a side branch and merge it with --no-ff.
+        self._git("checkout", "-q", "-b", "side")
+        self._commit_counts_line(f"{c1} {n1}", "Note on side branch")
+        self._git("checkout", "-q", "-")
+        self._git("merge", "-q", "--no-ff", "side", "-m", "Merge side")
+        # Then add c2 before n1 (drifted).
+        self._commit_counts_line(f"{c1} {c2} {n1}", "Second merge drifted before n1")
+
+        result = self.run_script("--reorder-notes", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{c1} {n1} {c2}\n")
 
 
 if __name__ == "__main__":
