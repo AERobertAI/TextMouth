@@ -526,13 +526,15 @@ def summarize_log(text: str, root: Path) -> Summary:
     The last "Executed" line wins (several print, one per suite, the total
     last). A run of several test bundles prints one total for each bundle and
     none for the run, so there the bundles' totals are added up
-    (test_bundles.py). A failed test is named by its "Test Case ... failed"
-    line and gets the file, line and message of its first error line. Compile
+    (test_bundles.py). A failed test is named by its failure or timeout
+    line and gets the file, line and message of its first error line, or,
+    when its time allowance came first, no file and the allowance's words
+    (TL41). Compile
     errors are de-duplicated (xcodebuild prints errors twice). The Swift
     warnings are make check's, by its rule (_swift_warnings).
     """
     executed_line, executed, failures = None, 0, 0
-    test_errors: Dict[str, Tuple[str, str, str]] = {}   # "Class.test" -> first (file, line, message)
+    test_errors: Dict[str, Tuple[str, str, str]] = {}   # "Class.test" -> first (file, line, message); file "" for a timeout
     failed_order: List[str] = []
     errors: Dict[Tuple[str, str, str], None] = {}
     crash = None
@@ -556,9 +558,16 @@ def summarize_log(text: str, root: Path) -> Summary:
             if key not in failed_order:
                 failed_order.append(key)
             continue
-        match = _TEST_FAILED.search(line)
+        timed_out = test_tries.TIMED_OUT.search(line)
+        match = _TEST_FAILED.search(line) or timed_out
         if match:
             key = f"{match.group(1)}.{match.group(2)}"
+            # On a line that two processes' output glued together, the allowance may name another test than the result.
+            if timed_out and timed_out.group(1, 2) == match.group(1, 2):
+                # A time allowance prints no error line, so its words are the test's message, in place of a location,
+                # as the iPhone's summary gives them; an error line that came first stays the message (setdefault).
+                why = ("exceeded execution time allowance of " + timed_out.group(3)).strip()
+                test_errors.setdefault(key, ("", "", why))
             if key not in failed_order:
                 failed_order.append(key)
             continue
@@ -612,7 +621,8 @@ def format_summary(summary: Summary) -> List[str]:
     """The lines to print: Executed line, failed tests, errors, warnings, crash, log, verdict."""
     out = [summary.executed_line or "no tests ran"]
     for test, file, number, message in summary.failed_tests:
-        where = f" at {file}:{number}: {message}" if file else ""
+        # A message with no file is a time allowance's, worded as the iPhone's summary words one (TL41).
+        where = f" at {file}:{number}: {message}" if file else f" at (no location): {message}" if message else ""
         out.append(f"FAILED {test}{where}")
     # A test that passed on a later try stays visible, though it does not fail the run.
     out.extend(summary.retried)

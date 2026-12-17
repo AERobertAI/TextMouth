@@ -74,6 +74,16 @@ class MergeShardsTests(unittest.TestCase):
         self.assertIn("1 failures", executed)
         self.assertEqual(failures and self.train.failure_class(failures[0]), "FooTests")
 
+    def test_a_timeout_without_a_location_survives_the_join(self):
+        """TL41's bare result must reach both the train and the merged page exactly once."""
+        timeout = "FAILED ReaderTests.testWait"
+        self.shard(1, FAILING.replace("FAILED FooTests.testBar at Foo.swift:9: wrong", timeout), log=LOG_FAILED)
+        passed, summary = self.merged(1)
+        self.assertFalse(passed)
+        self.assertIn(timeout, summary.splitlines())
+        self.assertEqual(self.train.summarize(summary)[2], [timeout])
+        self.assertIn(f"- Failures and errors: 1\n  - {timeout}\n", (self.out / "summary.md").read_text())
+
     def test_a_shard_that_reported_nothing_fails_the_run_and_is_named(self):
         self.shard(1, PASSING.format(n=100, s=0, t=20.0))
         self.shard(2, None)  # A folder with no summary: its job failed before the tests.
