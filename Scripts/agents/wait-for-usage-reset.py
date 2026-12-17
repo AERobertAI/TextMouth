@@ -50,7 +50,7 @@ def counted_windows():
 
 def format_window(window):
     """Format one window's reading, writing 'unknown' for a missing percentage or reset time."""
-    # While a window resets or is absent from a plan, left_pct and reset_in_human are None.
+    # A window resetting or absent from a plan has left_pct None and no reset time (reset_in_human None or "unknown").
     name = window.get("name") or "unknown"
     left = window.get("left_pct")
     left_text = "unknown" if left is None else f"{left:.0f}% LEFT"
