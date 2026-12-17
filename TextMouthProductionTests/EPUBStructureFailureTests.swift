@@ -29,6 +29,74 @@ final class EPUBStructureFailureTests: XCTestCase {
 
     private static let protectedSentence = "This EPUB book is copy-protected, and TextMouth can't read copy-protected books."
 
+    /// Direct reading and both stages of a library import must refuse the
+    /// whole book by name, leaving no row or package and keeping the source.
+    @MainActor
+    func testEncryptedChapterStopsTheImport() throws {
+        let epub = try encryptionBook(Self.encrypted("OEBPS/ch1.xhtml"))
+        try assertRefused(epub, throwing: .copyProtected, saying: Self.protectedSentence)
+    }
+
+    /// Add from URL has already saved the response in its own folder.
+    /// Hand the import that file, without any network traffic.
+    @MainActor
+    func testAddFromURLReportsTheProtectionOfTheDownloadedBook() throws {
+        let epub = try encryptionBook(Self.encrypted("OEBPS/ch1.xhtml"))
+        let address = try XCTUnwrap(URL(string: "https://example.org/splice.epub"))
+        let download = WebDownload(
+            file: epub, folder: epub.deletingLastPathComponent(), source: WebSource(address: address),
+            isPage: false, isArchive: false
+        )
+        let library = LibraryViewModel(initializeServices: false)
+        library.library = Library()
+        library.importWebDownload(download, toFolder: importFolder())
+        XCTAssertTrue(eventually(within: 20) { library.showError }, "No refusal for the downloaded EPUB")
+        XCTAssertEqual(library.errorMessage, "Could not import “\(epub.lastPathComponent)”. Reading its text failed: \(Self.protectedSentence)")
+        XCTAssertTrue(library.library.books.isEmpty)
+    }
+
+    /// The archive's summary lists this book as a failure, never among
+    /// those added with missing chapters.
+    func testZIPImportNamesTheProtectedBook() throws {
+        let epub = try encryptionBook(Self.encrypted("OEBPS/ch1.xhtml"))
+        let zip = try makeTemporaryZip(prefix: "ProtectedBook", entries: [epub.lastPathComponent: Data(contentsOf: epub)])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        let result = try FileImportService.importZip(from: zip, toFolder: importFolder())
+        XCTAssertTrue(result.books.isEmpty)
+        XCTAssertTrue(result.incompleteBooks.isEmpty)
+        XCTAssertEqual(result.failures, [
+            ZipImportFailure(fileName: epub.lastPathComponent, message: "Reading its text failed: \(Self.protectedSentence)")
+        ])
+    }
+
+    /// Give Redo Text Extraction's cache writer an old library copy with
+    /// readable cached text. A failed extraction must not replace that text.
+    func testRedoTextExtractionRefusesProtectionAndKeepsThePreviousText() throws {
+        let original = try makeEPUB(container: Self.container(), packageDocument: Self.packageDocument())
+        var book = try FileImportService.importFile(from: original, toFolder: importFolder())
+        let cache = MarkdownCacheService.cacheURL(for: book)
+        let earlier = try Data(contentsOf: cache)
+        let protected = try encryptionBook(Self.encrypted("OEBPS/ch1.xhtml"))
+        try Data(contentsOf: protected).write(to: URL(fileURLWithPath: book.filePath), options: .atomic)
+        book.pageReaderVersion = "1.0.3"
+        XCTAssertThrowsError(try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
+            for: &book, replacingEditedText: true
+        )) { error in
+            XCTAssertEqual(Thrown(error), .copyProtected)
+        }
+        XCTAssertEqual(try Data(contentsOf: cache), earlier)
+        XCTAssertEqual(book.pageReaderVersion, "1.0.3")
+    }
+
+    /// A folder in the hosted test library, removed even if an import
+    /// which should fail unexpectedly publishes a package.
+    private func importFolder() -> String {
+        let name = "Protection \(UUID().uuidString)"
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(name, isDirectory: true)
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        return name
+    }
+
     /// A method belongs only to its own resource. A font may come first,
     /// and neither the navigation nor a picture has to be in the spine.
     func testEncryptionListRecognizesResourcesByTheirArchivePaths() throws {
@@ -228,6 +296,7 @@ final class EPUBStructureFailureTests: XCTestCase {
     /// `EPUBParserError` case, with the report `noReadableChapters` carries,
     /// or the domain and code of an error from outside the parser.
     private enum Thrown: Equatable {
+        case copyProtected
         case missingContainer
         case missingOPF
         case invalidOPF
@@ -246,6 +315,7 @@ final class EPUBStructureFailureTests: XCTestCase {
                 return
             }
             switch epubError {
+            case .copyProtected: self = .copyProtected
             case .missingContainer: self = .missingContainer
             case .missingOPF: self = .missingOPF
             case .invalidOPF: self = .invalidOPF

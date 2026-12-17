@@ -31,7 +31,7 @@ final class PagesUpgradeTests: XCTestCase {
 
     // MARK: - The Versions
 
-    /// The page reader's version each format with pages is at: EPUB at 1.0.3,
+    /// The page reader's version each format with pages is at: EPUB at 1.0.4 (copy protection, B28),
     /// HTML at 1.0.5 (reader mode's choice, FR67; at 1.0.4 the text decoder's unmarked Unicode and ISO-2022-JP
     /// declarations), plain text at 1.0.1 (the same), rich text (.rtf and .rtfd), read by TextMouth's own reader
     /// since FMT47 and with its follow-ups since, at 1.2.0, Word (.doc: 97-2003
@@ -43,7 +43,7 @@ final class PagesUpgradeTests: XCTestCase {
     /// books too, and the KF8 chapter rule), DAISY at 1.0.1 (empty pages numbered through all of a book's files), braille at 1.2.0 (page numbers read where each layout puts them, B25; before it running heads, Roman change lines, Chapter rows that run into text, and stray long lines), and the rest at 1.0.0.
     private static func expectedVersion(of format: BookFormat) -> String {
         switch format {
-        case .epub: return "1.0.3"
+        case .epub: return "1.0.4"
         case .html: return "1.0.5"
         case .txt: return "1.0.1"
         case .rtf, .rtfd: return "1.2.0"
@@ -59,7 +59,7 @@ final class PagesUpgradeTests: XCTestCase {
     /// format has none, so no book of it is ever read again for pages. EPUB
     /// and HTML, whose shared converter changed a heading's label, then
     /// stopped taking "Page" alone for a page's label, and then took a
-    /// leading "Page" off every label, are at 1.0.3 (HTML went on to 1.0.4 and
+    /// leading "Page" off every label, reached 1.0.3 (EPUB went on to 1.0.4, HTML to 1.0.5 and
     /// plain text to 1.0.1 with the text decoder's new steps); the others have not
     /// changed since they gained pages, except rich text and Word 97-2003, which
     /// went to TextMouth's own readers at 1.1.0.
@@ -92,12 +92,12 @@ final class PagesUpgradeTests: XCTestCase {
             book.pageReaderVersion = stored
             XCTAssertEqual(PageReaderVersions.isOutdated(book), outdated, "stored \"\(stored)\"")
         }
-        // An EPUB's is 1.0.3, so a book any earlier reader stamped is
+        // An EPUB's is 1.0.4, so a book any earlier reader stamped is
         // behind it.
         let epub = Book(title: "Outdated", format: .epub, filePath: "/tmp/outdated.epub", md5Hash: "m", folderPath: "")
         XCTAssertTrue(PageReaderVersions.isOutdated(epub), "no page reader recorded")
         for (stored, outdated) in [
-            ("0.9.0", true), ("1", true), ("1.0.0", true), ("1.0.1", true), ("1.0.2", true), ("1.0.3", false),
+            ("0.9.0", true), ("1", true), ("1.0.0", true), ("1.0.1", true), ("1.0.2", true), ("1.0.3", true), ("1.0.4", false),
             ("1.2.0", false),
         ] {
             var book = epub

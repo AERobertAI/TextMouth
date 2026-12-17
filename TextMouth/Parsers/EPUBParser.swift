@@ -227,12 +227,17 @@ package enum EPUBParser {
     /// report of chapters left out.
     /// - Parameter includesPages: whether page markers are written (PG05); false writes what cache format 3.0.7 wrote.
     /// - Throws: `EPUBParserError` when the file is missing, is not a ZIP
-    ///   archive, or lacks a readable container or package document, and
+    ///   archive, or lacks a readable container or package document,
+    ///   `.copyProtected` for encrypted content, and
     ///   `.noReadableChapters` when no chapter holds text.
     package static func prepareBook(url: URL, includesPages: Bool = true) throws -> PreparedBook {
         // Every document the book holds is looked up, so its archive's
         // entries are read into an index once (PERF20).
         let archive = IndexedArchive(try openArchive(at: url))
+
+        // Check before the package, navigation or any chapter is read.
+        // A protected book must never become a partial extraction.
+        if try isCopyProtected(archive) { throw EPUBParserError.copyProtected }
 
         // Step 1: Read container.xml to find OPF path
         let containerXML = try extractString(archive: archive, path: containerPath)
