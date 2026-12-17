@@ -31,6 +31,9 @@ RESULT = re.compile(CASE + r"(passed|failed|skipped) \(")
 TIMED_OUT = re.compile(CASE + r"exceeded execution time allowance of ([^.\n]*)")
 # The line that starts a try, with the try's number and the most tries a retrying run allows.
 STARTED = re.compile(CASE + r"started \(Iteration (\d+) of (\d+)\)")
+# A failed assertion, printed while its try runs, before the try's result: "<path>:<line>: error: -[Module.Class test] :
+# <message>". It shows that a try whose result line is lost had failed.
+ASSERTION = re.compile(r"error: -\[(?:[\w.]+\.)?(\w+) (\w+)\] : ")
 
 # The command each xcodebuild run was given, which it prints as its run begins: "Command line invocation:" and, on the
 # next line, indented, the command (every train's log, December 2026). Two of its settings say how the tries are read:
@@ -48,6 +51,16 @@ FAILED_TEST = re.compile(r"FAILED (\w+)\.(\w+)(?: \(\w+\))?(?: at .*)?")
 # the log never said), every try's result in order (a try whose result line is unreadable is "failed"), how many
 # of those were unreadable, and whether the run was a deliberate iteration run (`-test-iterations N` with no retry).
 Outcome = namedtuple("Outcome", "name result tries allowed results unread iterated", defaults=((), 0, False))
+
+
+class _Try:
+    """One try of a test while the log is read: its result ("passed", "failed" or "skipped"; None while it runs), and
+    whether an assertion failed in it."""
+
+    __slots__ = ("result", "asserted")
+
+    def __init__(self, result=None):
+        self.result, self.asserted = result, False
 
 
 def iterations_asked(text):
@@ -72,7 +85,9 @@ def outcomes(text, iterations=None):
     cut lines out (train 1212-0856 lost the front of a failed try's result line but kept `started (Iteration 2 of
     3)`). A STARTED line numbered k says the test had k - 1 tries before it, so each of those the log shows no
     result for counts as failed: a run only goes on to another try after a failure. That holds when the earlier
-    try's STARTED line is lost as well as its result.
+    try's STARTED line is lost as well as its result. A test's last try, which no later try follows, counts as failed
+    when its result is lost and an assertion failed in it; with no assertion it stays out, since nothing says how it
+    ended (a crash, which is not tried again and which a summary names on its own line, or a pass whose line was cut).
 
     In a deliberate iteration run, every test runs N times and none is retried: a test's outcome is failed if any try
     failed, so a later pass hides nothing. Whether the run was one is its own setting: `iterations` (True or False)
@@ -86,47 +101,76 @@ def outcomes(text, iterations=None):
     if iterations is None:
         iterations = iterations_asked(text)
     by_order = iterations is None
-    # `fresh` is how many results a test had when its newest Iteration 1 started: a log can hold a test twice
-    # (two shards' logs joined, a bundle run again), and a try's number counts from that start.
-    results, allowed, unread, fresh, iterated = {}, {}, {}, {}, False
+    # Each test's tries (_Try), in the order the tests first appeared. `fresh` is how many tries a test had when its
+    # newest Iteration 1 started: a log can hold a test twice (two shards' logs joined, a bundle run again), and a
+    # try's number counts from that start.
+    tries, allowed, unread, fresh, iterated = {}, {}, {}, {}, False
     timed_out = set()
+
+    def lost(attempt, name):
+        """Ends a try whose result line the log lost: it counts as failed, and as unread."""
+        attempt.result = "failed"
+        unread[name] = unread.get(name, 0) + 1
+
+    def unfinished(runs, name):
+        """Ends the last try of `runs`, which started and has no result, with no later try after it (see above)."""
+        if runs[-1].asserted:
+            lost(runs[-1], name)
+        else:
+            runs.pop()
+
     for line in text.splitlines():
         started = STARTED.search(line)
+        found = started or RESULT.search(line) or TIMED_OUT.search(line) or ASSERTION.search(line)
+        if not found:
+            continue
+        name = f"{found.group(1)}.{found.group(2)}"
+        runs = tries.setdefault(name, [])
+        running = runs[-1] if runs and runs[-1].result is None else None
         if started:
-            name, number = f"{started.group(1)}.{started.group(2)}", int(started.group(3))
+            number = int(started.group(3))
             timed_out.discard(name)
             allowed[name] = int(started.group(4))
-            tries = results.setdefault(name, [])
-            # A try numbered 1 follows nothing: a start before it that showed no result was a crash, which is not
-            # tried again and has no result (or it is the same test in another shard's log, joined on).
             if number == 1:
-                fresh[name] = len(tries)
+                # A try numbered 1 follows nothing: a start before it that showed no result was a crash, which is not
+                # tried again (or it is the same test in another shard's log, joined on).
+                if running:
+                    unfinished(runs, name)
+                fresh[name] = len(runs)
             else:
-                missing = fresh.get(name, 0) + number - 1 - len(tries)
-                if missing > 0:  # earlier tries whose result lines were cut out
-                    tries.extend(["failed"] * missing)
-                    unread[name] = unread.get(name, 0) + missing
-                elif by_order and tries[-1] == "passed":
+                # The try before this one ended, since this one began: with no result, its line was lost.
+                if running:
+                    lost(running, name)
+                missing = fresh.get(name, 0) + number - 1 - len(runs)
+                for _ in range(missing):  # earlier tries the log shows nothing of: both their lines were lost
+                    runs.append(_Try())
+                    lost(runs[-1], name)
+                if missing <= 0 and by_order and runs[-1].result == "passed":
                     # Every earlier try is read and the last one passed: xcodebuild retries only after a failure.
                     iterated = True
-            continue
-        # The timeout decides this try even if the test eventually prints "passed" (as on the iPhone, TL38).
-        # A late result is neither another try nor a reason to undo the failure.
-        result = RESULT.search(line)
-        found = result or TIMED_OUT.search(line)
-        if found:
-            name = f"{found.group(1)}.{found.group(2)}"
-            if name in timed_out:
-                continue
-            if not result:
+            runs.append(_Try())
+        elif found.re is ASSERTION:
+            if running:
+                running.asserted = True
+        elif name not in timed_out:
+            # The timeout decides this try even if the test eventually prints "passed" (as on the iPhone, TL38). A late
+            # result is neither another try nor a reason to undo the failure.
+            result = found.group(3) if found.re is RESULT else "failed"
+            if found.re is TIMED_OUT:
                 timed_out.add(name)
-            results.setdefault(name, []).append(result.group(3) if result else "failed")
+            if running:
+                running.result = result
+            else:
+                runs.append(_Try(result))
+    for name, runs in tries.items():
+        if runs and runs[-1].result is None:
+            unfinished(runs, name)
     # A test whose only evidence is one STARTED line (a crash: it is not tried again) has no result and stays out.
-    results = {name: tries for name, tries in results.items() if tries}
+    read = {name: tuple(attempt.result for attempt in runs) for name, runs in tries.items() if runs}
     iterated = iterated if by_order else iterations
-    return {name: Outcome(name, _outcome_of(tries, iterated), len(tries), allowed.get(name, 0), tuple(tries),
+    return {name: Outcome(name, _outcome_of(results, iterated), len(results), allowed.get(name, 0), results,
                           unread.get(name, 0), iterated)
-            for name, tries in results.items()}
+            for name, results in read.items()}
 
 
 def _outcome_of(tries, iterated):
