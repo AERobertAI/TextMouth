@@ -4,7 +4,8 @@ import XCTest
 /// The length of text as a file name measures it (B44, `FileNameLength`):
 /// bytes of UTF-8 as written, and UTF-16 units decomposed, as Foundation hands
 /// a name to the file system; the cut that keeps the start of a text within a
-/// room, between whole characters; and names at the limit, which can be made.
+/// room, between whole characters; the marks a file name holds in a row; and
+/// names at the limit, which can be made.
 final class FileNameLengthTests: XCTestCase {
     /// Each measure, for letters that keep their units, gain units, or lose
     /// bytes when decomposed. Every row is checked, and each mismatch named.
@@ -66,6 +67,40 @@ final class FileNameLengthTests: XCTestCase {
     /// A room of `bytes` bytes and `units` units.
     private func room(_ bytes: Int, _ units: Int) -> FileNameLength {
         FileNameLength(bytes: bytes, units: units)
+    }
+
+    /// Marks past the 31 in a row a file name takes are left out, counted
+    /// decomposed, as the file system counts them; a letter, or a mark of
+    /// class 0 such as U+FE0F, starts a new run. What is left can be made.
+    /// Every row is checked.
+    func testRunsOfMarksAreHeldToWhatAFileNameTakes() throws {
+        let rows: [(text: String, kept: String, about: String)] = [
+            ("Caf\u{E9} \u{AC00}", "Caf\u{E9} \u{AC00}", "letters with marks of their own"),
+            ("e" + acutes(31), "e" + acutes(31), "a letter under 31 marks, the most"),
+            ("e" + acutes(40), "e" + acutes(31), "a letter under 40 keeps its first 31"),
+            (acutes(40), acutes(31), "marks with no letter before them"),
+            ("a" + acutes(40) + "b" + acutes(40), "a" + acutes(31) + "b" + acutes(31), "each letter starts a run"),
+            ("e" + acutes(31) + "\u{FE0F}" + acutes(40), "e" + acutes(31) + "\u{FE0F}" + acutes(31), "a mark of class 0 starts a run"),
+            ("\u{1D6}" + acutes(40), "\u{1D6}" + acutes(29), "ǖ brings two marks of its own"),
+            (
+                "e" + String(repeating: "\u{344}", count: 16), "e" + String(repeating: "\u{344}", count: 15),
+                "a mark that decomposes to two is left out whole"
+            ),
+            (
+                "c" + String(repeating: "\u{F73}", count: 16), "c" + String(repeating: "\u{F73}", count: 15),
+                "a Tibetan vowel sign of class 0 that decomposes to two marks"
+            ),
+        ]
+        for row in rows {
+            let kept = row.text.droppingMarksAFileNameRefuses()
+            XCTAssertEqual(Array(kept.unicodeScalars), Array(row.kept.unicodeScalars), row.about)
+            try assertFileNameCanBeMade(kept)
+        }
+    }
+
+    /// `count` combining acute accents.
+    private func acutes(_ count: Int) -> String {
+        String(repeating: "\u{301}", count: count)
     }
 
     /// A name at the very edge of the limit, in either measure, can be made:

@@ -13,6 +13,10 @@ import Foundation
 /// 258 units) and 256 "一" were refused. TextMouth also keeps a name to 255
 /// bytes of UTF-8 as written, the limit of the file systems that count bytes,
 /// so a name within both can be made on either kind.
+///
+/// Whatever its length, a name is refused too when it holds more combining
+/// marks in a row than `mostMarksInARow`, which
+/// `droppingMarksAFileNameRefuses()` keeps it to.
 struct FileNameLength: Equatable, Sendable {
     /// Bytes of UTF-8, as the text is written.
     var bytes: Int
@@ -22,6 +26,16 @@ struct FileNameLength: Equatable, Sendable {
 
     /// The most one file name may take: 255 bytes and 255 units.
     static let limit = FileNameLength(bytes: 255, units: 255)
+
+    /// The most combining marks (scalars of a nonzero canonical combining
+    /// class) a file name may hold in a row, counted once decomposed, as the
+    /// file system counts them: Apple's file systems refuse a longer run with
+    /// EILSEQ ("Illegal byte sequence"), however short the name. Measured
+    /// with mkdir on macOS 27: a letter under 31 acute accents was made and
+    /// one under 32 refused, as were 32 marks with no letter before them, "ǖ"
+    /// (two marks of its own) under 30, and the angstrom sign (one) under 31;
+    /// a mark of class 0, such as U+FE0F, starts a new run.
+    static let mostMarksInARow = 31
 
     /// No length at all.
     static let zero = FileNameLength(bytes: 0, units: 0)
@@ -75,11 +89,16 @@ struct FileNameLength: Equatable, Sendable {
     /// system: those of its canonical decomposition, or its own where they are
     /// more, since Foundation leaves whole the few characters HFS+ never
     /// decomposed (the compatibility ideograph U+2F800 stays two units, where
-    /// its decomposition, U+4E3D, is one). ASCII never decomposes.
+    /// its decomposition, U+4E3D, is one).
     private static func decomposedUnits(of scalar: Unicode.Scalar) -> Int {
-        guard !scalar.isASCII else { return 1 }
-        let decomposed = String(Character(scalar)).decomposedStringWithCanonicalMapping.utf16.count
-        return max(decomposed, UTF16.width(scalar))
+        max(decomposed(scalar).utf16.count, UTF16.width(scalar))
+    }
+
+    /// `scalar`'s canonical decomposition, the form a file system reads it
+    /// in. ASCII never decomposes, so it is passed over without the lookup.
+    fileprivate static func decomposed(_ scalar: Unicode.Scalar) -> String {
+        let alone = String(Character(scalar))
+        return scalar.isASCII ? alone : alone.decomposedStringWithCanonicalMapping
     }
 }
 
@@ -100,5 +119,26 @@ extension StringProtocol {
             kept.append(character)
         }
         return kept
+    }
+
+    /// This text without the combining marks a file name refuses: those past
+    /// the most it may hold in a row (`FileNameLength.mostMarksInARow`),
+    /// counted decomposed, so a letter keeps its first 31 marks and loses the
+    /// rest. Text with no longer run comes back as it was.
+    func droppingMarksAFileNameRefuses() -> String {
+        var kept = String.UnicodeScalarView()
+        // The marks in a row just before the next scalar.
+        var run = 0
+        scalars: for scalar in unicodeScalars {
+            var after = run
+            for part in FileNameLength.decomposed(scalar).unicodeScalars {
+                after = part.properties.canonicalCombiningClass == .notReordered ? 0 : after + 1
+                // A scalar that would lengthen the run too far is left out whole.
+                guard after <= FileNameLength.mostMarksInARow else { continue scalars }
+            }
+            kept.append(scalar)
+            run = after
+        }
+        return String(kept)
     }
 }
