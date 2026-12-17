@@ -838,12 +838,11 @@ extension LibraryViewModel {
     ) {
         let book = imported.book
         // VoiceOver hears the end of an import that ran long (FR10), and how
-        // the naming of a talking book's chapters went (FMT63), but the
-        // naming only of a book that is kept: a duplicate's new copy is asked
-        // about, and may be discarded, with the old copy staying, so what
-        // its chapters were named says nothing true (B60).
-        let isDuplicate = duplicateMatch(for: book) != nil
-        importProgress.end(.book, chapterNaming: isDuplicate ? nil : imported.chapterNaming)
+        // the naming of a talking book's chapters went (FMT63), once the book
+        // is in the library: a duplicate's new copy is asked about and may
+        // be discarded, the old copy staying, so what it says waits for the
+        // answer and is lost with a copy that is not kept (B60, B69).
+        let finishedWords = importProgress.endHoldingAnnouncement(.book, chapterNaming: imported.chapterNaming)
         // Without an original to offer, a later duplicate answer cannot
         // delete it either.
         let deletableOriginal = imported.mayDeleteOriginal ? originalURL : nil
@@ -856,7 +855,7 @@ extension LibraryViewModel {
             request.opensAfterImport = false
         }
         guard addBookCheckingDuplicate(
-            book, originalURL: deletableOriginal, warning: announcement, request: request
+            book, originalURL: deletableOriginal, warning: announcement, request: request, finishedWords: finishedWords
         ) else {
             return
         }
@@ -1005,9 +1004,11 @@ extension LibraryViewModel {
                 // Synchronously, as every import adds its book: before the
                 // import's storage work ends (TODO S04).
                 DispatchQueue.main.sync {
-                    // VoiceOver hears the end of an import that ran long.
-                    self.importProgress.end(.book)
-                    if self.addBookCheckingDuplicate(imported.book, request: request) {
+                    // VoiceOver hears the end of an import that ran long
+                    // once the book is in the library, not before a
+                    // duplicate's question is answered (B69).
+                    let finishedWords = self.importProgress.endHoldingAnnouncement(.book)
+                    if self.addBookCheckingDuplicate(imported.book, request: request, finishedWords: finishedWords) {
                         self.save()
                         self.addImportedBooksToReadingList([imported.book], request: request)
                     }

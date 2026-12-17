@@ -92,6 +92,10 @@ extension LibraryViewModel {
     ///   - warning: What the new book is missing, told with the question
     ///     when one is needed.
     ///   - request: What the book's import was asked to do.
+    ///   - finishedWords: What VoiceOver hears as the import ends, held by
+    ///     `ImportProgress.endHoldingAnnouncement(_:chapterNaming:)`: said
+    ///     once the book is in the library, now, or when the question's
+    ///     answer keeps the copy; never when the copy is discarded (B69).
     /// - Returns: Whether the book was added now; false when its question
     ///   was queued instead.
     @discardableResult
@@ -99,7 +103,8 @@ extension LibraryViewModel {
         _ book: Book,
         originalURL: URL? = nil,
         warning: String? = nil,
-        request: ImportRequest = ImportRequest()
+        request: ImportRequest = ImportRequest(),
+        finishedWords: String? = nil
     ) -> Bool {
         if let existing = duplicateMatch(for: book) {
             let duplicate = ImportDecision.DuplicateBook(
@@ -107,7 +112,8 @@ extension LibraryViewModel {
                 existing: existing,
                 originalURL: originalURL,
                 warning: warning,
-                transcriptOutcome: DuplicateReplacement.transcriptOutcome(replacing: existing, with: book)
+                transcriptOutcome: DuplicateReplacement.transcriptOutcome(replacing: existing, with: book),
+                finishedWords: finishedWords
             )
             // Before the question is queued: a quit or a crash before its
             // answer then leaves a package the next launch discards, rather
@@ -117,6 +123,9 @@ extension LibraryViewModel {
             return false
         }
         library.addBook(book)
+        if let finishedWords {
+            ImportProgress.announceEnd(finishedWords)
+        }
         return true
     }
 
@@ -446,6 +455,10 @@ extension LibraryViewModel {
         of decision: ImportDecision,
         offeringTranscription: Bool = true
     ) {
+        // The import's end is said now that the book is in the library (B69).
+        if let finishedWords = duplicate.finishedWords {
+            ImportProgress.announceEnd(finishedWords)
+        }
         addImportedBooksToReadingList([book], request: decision.request)
         finishAddedBook(
             book,
