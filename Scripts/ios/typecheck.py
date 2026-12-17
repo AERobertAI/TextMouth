@@ -1288,11 +1288,12 @@ def main(argv):
         # One build command for each test target (see test_targets), or the one plain build.
         commands = [command]
         if tests:
-            # Only a test target's module (and the app it needs) is built: SwiftPM's last step for
-            # --build-tests (which cannot be combined with --target), the synthesized test-runner module, stops on "unexpected input file:
-            # .../plugins/testing" with this Xcode's toolchain after every file has compiled, so
-            # nothing is linked. The iPhone's two bundles are two builds, one after the other, so that an error in the
-            # first does not hide the second's.
+            # Each test target is a `swift build --target` of its own, never --build-tests, which cannot be combined with
+            # --target and whose synthesized test-runner module stopped on "unexpected input file: .../plugins/testing"
+            # with the toolchain of November 9, 2026. On Xcode 27.2's SwiftPM (its Swift Build system) a target's build
+            # compiles it and the app it needs and links its test bundle (the "<target>-product" step), so a bundle that
+            # does not link fails its build (TL52). The iPhone's two bundles are two builds, one after the other, so that
+            # an error in the first does not hide the second's.
             # A census adds --disable-index-store: indexing fails with one whole-module job ("index output filenames do not
             # match input source files").
             extra = ["--disable-index-store"] if tests == "census" else []

@@ -578,8 +578,9 @@ class ModuleTests(TypecheckTestsCase):
             self.assertEqual(typecheck.unavailable_imports(self.src, "/sdk", "26.0", lambda text: None, modules), {})
 
 
-# A link failure, in the lines the linker and SwiftPM print for it (b48check's run of December 8 showed them: the host-free
-# bundle named two helpers of the app that its fixtures file now used). None names a source file, so no compile error is among them.
+# A link failure as the linker and SwiftPM's older native build system print it (the case of b48check's run of December 8:
+# the host-free bundle named two helpers of the app that its fixtures file now used). None names a source file, so no
+# compile error is among them. SWIFT_BUILD_LINK_FAILURE below is the same failure as Xcode 27.2's SwiftPM prints it.
 LINK_FAILURE_LOG = """\
 [41/42] Compiling TextMouthModuleTests AudioTestFixtures.swift
 Undefined symbols for architecture arm64:
@@ -756,7 +757,7 @@ class SummaryTests(TypecheckTestsCase):
         self.assertNotIn("### TextMouthProductionTests", summary)
 
     def test_a_link_failure_fails_the_run_even_when_every_build_printed_complete(self):
-        # SwiftPM may print a target's completion before its link fails: the finished count must not decide it.
+        # The linker's lines fail a build whatever else its log says, a line of success included.
         log = self.marked(("TextMouthProductionTests", HOSTED_CLEAN), ("TextMouthModuleTests", MODULE_CLEAN + LINK_FAILURE_LOG))
         _, count, link_failed, succeeded = self.summary_of(log)
         self.assertEqual((count, link_failed, succeeded), (0, True, False))
@@ -917,8 +918,8 @@ class MainTests(TypecheckTestsCase):
 
     def test_tests_mode_builds_the_tests_under_the_lock_in_a_folder_of_its_own(self):
         self.assertEqual(self.main("--platform", "macos", "--tests"), 0)
-        # Only the test target's module is built (--build-tests cannot be combined with --target,
-        # and its test-runner link step fails on this toolchain).
+        # The test target is built with --target, which links its bundle, never with --build-tests (which cannot be
+        # combined with --target).
         self.assertNotIn("--build-tests", self.commands[0])
         self.assertEqual(self.commands[0][self.commands[0].index("--target") + 1], typecheck.TEST_TARGET)
         self.assertEqual(self.lock_seen, [True], "the build ran without the heavy-work lock")
