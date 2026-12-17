@@ -59,11 +59,11 @@ class MakeDefaultTests(unittest.TestCase):
         # The database prints the variable once, with the value it ended with, whichever line set it last.
         goals = re.findall(r"^\.DEFAULT_GOAL :?= (.*)$", self.database, re.M)
         self.assertEqual([value.split() for value in goals], [["help"]],
-                         "with no default goal of its own, a plain make makes the first rule, all, the Release build")
+                         "a plain make must make help; without .DEFAULT_GOAL it makes the first rule, all: a build")
 
     def test_help_has_no_prerequisites_and_only_echoes(self):
         # A target's entry: its rule line, with the prerequisites every rule naming it gave it, then make's comment
-        # lines, then its recipe, one tab-indented line each. A line `help: NAME = value`, make 4's way of printing a
+        # lines, then its recipe, one tab-indented line each. A line `help: NAME = value`, make 4.3's way of printing a
         # variable set for help alone, is not its rule line.
         entries = re.findall(r"^help:([^=\n]*)\n(?:#.*\n)*((?:\t.*\n)*)", self.database, re.M)
         self.assertEqual(len(entries), 1, "make's database has one entry for help")
@@ -71,7 +71,7 @@ class MakeDefaultTests(unittest.TestCase):
         self.assertEqual(prerequisites.split(), [], "a prerequisite would be made before help printed its list")
         # make 3.81 ends each recipe in its database with a line of a tab alone; an empty recipe line runs nothing.
         lines = [line for line in recipe.splitlines() if line.strip()]
-        self.assertTrue(lines, "help's recipe is where make's database says it is")
+        self.assertTrue(lines, "make's database shows no recipe for help")
         self.assertEqual([line for line in lines if not ECHO_LINE.fullmatch(line)], [],
                          "a line of help's recipe does more than echo, and a plain make would run it")
 
