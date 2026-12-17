@@ -28,10 +28,9 @@ import repo_paths  # noqa: E402  (imported by path, after sys.path is set)
 SCRIPT = str(repo_paths.claude_usage_script())
 
 
-def counted_windows(script=None):
+def counted_windows():
     """Return the windows that are not scoped to a single model."""
-    out = subprocess.run(["python3", SCRIPT if script is None else str(script), "--json"],
-                         capture_output=True, text=True, timeout=120)
+    out = subprocess.run(["python3", SCRIPT, "--json"], capture_output=True, text=True, timeout=120)
     data = json.loads(out.stdout)
     return [w for w in data["windows"] if not (w.get("scope") or {}).get("model")]
 
