@@ -162,6 +162,18 @@ def without_terminal_escapes(text):
     return TERMINAL_ESCAPE.sub("", text)
 
 
+# A diagnostic in the form Xcode 27.2's SwiftPM (its Swift Build system) writes for what it finds itself, before any compile:
+# the kind first, then the file, line and column, then the message ("error: /x/A.swift:3:8 unable to resolve module
+# dependency: 'AppKit'", an import no target of the build provides).
+BUILD_SYSTEM_DIAGNOSTIC = re.compile(r"^(error|warning): (/\S+\.(?:swift|c|h|m)):(\d+):(\d+) (.*)$", re.MULTILINE)
+
+
+def readable_log(text):
+    """`text` without terminal escapes, and with each diagnostic of the build system's form written as the compiler writes
+    one, so that DIAGNOSTIC reads both: an import that no target provides counts as an error in its file."""
+    return BUILD_SYSTEM_DIAGNOSTIC.sub(r"\2:\3:\4: \1: \5", without_terminal_escapes(text))
+
+
 # The line a build that finished ends with: "Build complete!" (on Xcode 27.2's SwiftPM, whose Swift Build system builds
 # and links each `--target` too, every build's), or "Build of target: 'X' complete!" (a target, on SwiftPM's older
 # native build system). A build that failed ends "error: Build failed" instead.
@@ -870,7 +882,7 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, p
     target): each must have finished for the run to succeed. `platform` is the check's ("ios" or "macos"): a Mac check
     that lists a warning says MAC_WARNINGS_FAIL above it."""
     origins = origins or {}
-    log_text = without_terminal_escapes(log_text)
+    log_text = readable_log(log_text)
     errors, warnings, package_problems = set(), set(), 0
     for line in log_text.splitlines():
         match = DIAGNOSTIC.match(line)
@@ -959,7 +971,7 @@ def errors_by_test_file(log_text, src, target):
     messages in order and without repeats; and how many errors there are in other files (the app's own, which make a
     census meaningless). A listed file is named by its copied name, in the folder of the files listed by path."""
     found, elsewhere = {}, 0
-    for line in without_terminal_escapes(log_text).splitlines():
+    for line in readable_log(log_text).splitlines():
         match = DIAGNOSTIC.match(line)
         if not match or match.group(4) != "error":
             continue

@@ -621,11 +621,24 @@ a nonzero exit code. Command line:     cd /work/src
 -Xlinker -bundle -o /work/spm/out/Products/Debug/TextMouthModuleTests.xctest/Contents/MacOS/TextMouthModuleTests
 error: Build failed
 """
-# A build stopped before any compile by an import no target provides: the line has a form of its own ("error: <file>:L:C
-# ..."), which names no compile error here, then "error: Build failed".
+# A build stopped before any compile by an import no target provides: Swift Build writes the error in a form of its own
+# ("error: <file>:L:C message"), then "error: Build failed".
 SWIFT_BUILD_UNRESOLVED_IMPORT = """\
 Building for debugging...
 error: /work/src/TextMouthModuleTests/ProbeTests.swift:3:8 unable to resolve module dependency: 'NoSuchModule'
+error: SwiftDriver TextMouthModuleTests normal arm64 com.apple.xcode.tools.swift.compiler failed with a nonzero exit \
+code. Command line:     cd /work/src
+    builtin-SwiftDriver -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc \
+-parse-as-library -module-name TextMouthModuleTests -Onone
+error: Build failed
+"""
+# A build stopped before any compile by two files of one name in one target (a file project.yml lists for the target,
+# copied beside the target's own file of that name): the error names no place in a file, so no error is recognized.
+SWIFT_BUILD_FILENAME_TWICE = """\
+Building for debugging...
+error: filename "AudioTestFixtures.swift" used twice: \
+'/work/src/TextMouthModuleTests/_ListedInProjectYml/AudioTestFixtures.swift' and \
+'/work/src/TextMouthModuleTests/AudioTestFixtures.swift'
 error: SwiftDriver TextMouthModuleTests normal arm64 com.apple.xcode.tools.swift.compiler failed with a nonzero exit \
 code. Command line:     cd /work/src
     builtin-SwiftDriver -- /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin/swiftc \
@@ -826,10 +839,10 @@ class SummaryTests(TypecheckTestsCase):
         self.assertNotIn("error: Ld ", summary)
 
     def test_on_xcode_27_a_build_stopped_by_an_error_not_recognized_fails_the_run_beside_one_that_finished(self):
-        # An import no target provides stops a build in a form that names no compile error here, while the other build's
+        # Two files of one name stop a build with an error that names no place in a file, while the other build's
         # "Build complete!" once passed the whole run. The stopped build's own last lines say why, wherever it came.
-        for first, second, stopped in ((SWIFT_BUILD_CLEAN, SWIFT_BUILD_UNRESOLVED_IMPORT, "TextMouthModuleTests"),
-                                       (SWIFT_BUILD_UNRESOLVED_IMPORT, SWIFT_BUILD_CLEAN, "TextMouthProductionTests")):
+        for first, second, stopped in ((SWIFT_BUILD_CLEAN, SWIFT_BUILD_FILENAME_TWICE, "TextMouthModuleTests"),
+                                       (SWIFT_BUILD_FILENAME_TWICE, SWIFT_BUILD_CLEAN, "TextMouthProductionTests")):
             with self.subTest(stopped=stopped):
                 log = self.marked(("TextMouthProductionTests", first), ("TextMouthModuleTests", second))
                 summary, count, link_failed, succeeded = self.summary_of(log)
@@ -839,12 +852,36 @@ class SummaryTests(TypecheckTestsCase):
                 self.assertIn(f"- {stopped}: did not finish, and no error in its log was recognized", summary)
                 section = summary.split("## The last lines of each build that did not finish", 1)[1]
                 self.assertIn(f"### {stopped}\n", section)
-                self.assertIn("unable to resolve module dependency: 'NoSuchModule'", section)
+                self.assertIn('error: filename "AudioTestFixtures.swift" used twice', section)
                 self.assertNotIn("Build complete!", section, "another build's last lines were shown")
+
+    def test_on_xcode_27_an_import_no_target_provides_is_an_error_in_its_file(self):
+        # Swift Build finds it before any compile and writes it in a form of its own ("error: <file>:L:C message").
+        unresolved = SWIFT_BUILD_UNRESOLVED_IMPORT.replace("/work/src", str(self.src))
+        summary, count, link_failed, succeeded = self.summary_of(self.marked(
+            ("TextMouthProductionTests", SWIFT_BUILD_CLEAN), ("TextMouthModuleTests", unresolved)))
+        self.assertEqual((count, link_failed, succeeded), (1, False, False))
+        self.assertEqual((self.folder / "out" / "errors.txt").read_text(),
+                         "TextMouthModuleTests/ProbeTests.swift:3:8: error: unable to resolve module dependency: 'NoSuchModule'\n")
+        self.assertIn("- TextMouthModuleTests: link not reached (a compile error stopped the build first)\n", summary)
+
+    def test_a_diagnostic_in_the_build_systems_form_reads_as_the_compilers_and_other_lines_are_kept(self):
+        self.assertEqual(typecheck.readable_log("error: /a/B.swift:3:8 unable to resolve module dependency: 'X'\nnext\n"),
+                         "/a/B.swift:3:8: error: unable to resolve module dependency: 'X'\nnext\n")
+        self.assertEqual(typecheck.readable_log("\x1b[1mwarning: /a/B.swift:1:2 odd\x1b[0m"), "/a/B.swift:1:2: warning: odd")
+        # Lines that name no place in a file stay as they are.
+        for line in ("error: Ld /a/B.xctest/B normal failed", "error: Build failed",
+                     "error: filename \"B.swift\" used twice: '/a/B.swift' and '/b/B.swift'", "/a/B.swift:3:8: error: kept"):
+            self.assertEqual(typecheck.readable_log(line), line)
+
+    def test_a_census_names_the_test_file_whose_import_no_target_provides(self):
+        unresolved = f"error: {self.src / typecheck.TEST_TARGET / 'Power.swift'}:3:8 unable to resolve module dependency: 'IOKit'\n"
+        found, elsewhere = typecheck.errors_by_test_file(unresolved, self.src, typecheck.TEST_TARGET)
+        self.assertEqual((found, elsewhere), ({"Power.swift": ["unable to resolve module dependency: 'IOKit'"]}, 0))
 
     def test_a_log_without_marks_needs_a_line_of_success_for_each_of_its_builds(self):
         # A caller that writes no marks hands over one text for all of its builds.
-        for log, builds, wanted in ((SWIFT_BUILD_CLEAN * 2, 2, True), (SWIFT_BUILD_CLEAN + SWIFT_BUILD_UNRESOLVED_IMPORT, 2, False),
+        for log, builds, wanted in ((SWIFT_BUILD_CLEAN * 2, 2, True), (SWIFT_BUILD_CLEAN + SWIFT_BUILD_FILENAME_TWICE, 2, False),
                                     (SWIFT_BUILD_CLEAN, 1, True)):
             with self.subTest(builds=builds, wanted=wanted):
                 summary, _, _, succeeded = self.summary_of(log, builds=builds)
@@ -1044,13 +1081,24 @@ class MainTests(TypecheckTestsCase):
         self.commit_host_free_bundle()
         for platform in ("macos", "ios"):
             for logs, wanted in (((SWIFT_BUILD_CLEAN, SWIFT_BUILD_CLEAN), 0),
+                                 ((SWIFT_BUILD_CLEAN, SWIFT_BUILD_FILENAME_TWICE), 1),
+                                 ((SWIFT_BUILD_FILENAME_TWICE, SWIFT_BUILD_CLEAN), 1),
                                  ((SWIFT_BUILD_CLEAN, SWIFT_BUILD_UNRESOLVED_IMPORT), 1),
-                                 ((SWIFT_BUILD_UNRESOLVED_IMPORT, SWIFT_BUILD_CLEAN), 1),
                                  ((SWIFT_BUILD_CLEAN, SWIFT_BUILD_LINK_FAILURE), 1)):
                 with self.subTest(platform=platform, logs=logs), self.canned_builds(*logs):
                     self.assertEqual(self.main("--platform", platform, "--tests"), wanted)
                     self.assertEqual(len(self.commands), 2)
                 self.commands.clear()
+
+    def test_on_xcode_27_a_shared_test_file_that_imports_appkit_fails_the_iphone_check_under_its_own_path(self):
+        """The iPhone's unit-test build stops on the import before any compile and its interface tests' build finishes: the
+        run fails, and the error is named under the Mac test file's repository path, as a compile error would be."""
+        shared = typecheck.WORK_ROOT / "ios-tests" / "src" / typecheck.SHARED_TESTS_FOLDER / "FirstTests.swift"
+        unresolved = f"Building for debugging...\nerror: {shared}:2:8 unable to resolve module dependency: 'AppKit'\nerror: Build failed\n"
+        with self.canned_builds(unresolved, SWIFT_BUILD_CLEAN):
+            self.assertEqual(self.main("--platform", "ios", "--tests"), 1)
+        errors = (next(typecheck.RESULTS.iterdir()) / "errors.txt").read_text()
+        self.assertEqual(errors, "TextMouthProductionTests/FirstTests.swift:2:8: error: unable to resolve module dependency: 'AppKit'\n")
 
     def test_a_census_that_finds_no_error_is_one_build(self):
         with mock.patch.object(typecheck, "census_report", lambda result, src: "report\n"):
