@@ -72,29 +72,30 @@ def write_fake_usage_script(folder, payloads):
     return script
 
 
+def run_watch(watch, readings, **arguments):
+    """Run a watcher's watch() over `readings`, each a list of windows or an exception for the read to raise.
+
+    `arguments` go to watch() as they are (minutes, spent_left, threshold). Returns (the exit code, the printed
+    output, the pauses in seconds), each pause recorded instead of slept.
+    """
+    steps = iter(readings)
+    pauses = []
+
+    def read_next():
+        """Return the next reading, or raise it when it is an exception."""
+        step = next(steps)
+        if isinstance(step, Exception):
+            raise step
+        return step
+
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        code = watch(read_windows=read_next, sleep=pauses.append, **arguments)
+    return code, out.getvalue(), pauses
+
+
 class WaitForUsageResetTests(unittest.TestCase):
     """wait-for-usage-reset.py treats None left_pct as unknown and exits 0 cleanly on reset."""
-
-    def run_watch(self, readings, minutes=5.0, spent_left=wait_for_reset.SPENT_LEFT):
-        """Run watch() over a sequence of readings (or callables/exceptions); return (code, stdout, sleeps)."""
-        steps = iter(readings)
-        sleeps = []
-
-        def read_next():
-            step = next(steps)
-            if isinstance(step, Exception):
-                raise step
-            return step
-
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = wait_for_reset.watch(
-                minutes=minutes,
-                spent_left=spent_left,
-                read_windows=read_next,
-                sleep=sleeps.append,
-            )
-        return code, out.getvalue(), sleeps
 
     def test_format_window_prints_unknown_for_missing_percentage_and_reset_time(self):
         self.assertEqual(
@@ -129,7 +130,7 @@ class WaitForUsageResetTests(unittest.TestCase):
             # Weekly has reset while 5-hour session reads None/None: exits 0 and prints 'unknown'.
             [make_window("5-hour session", None, None), make_window("Weekly (all models)", 100.0, "6d 23h")],
         ]
-        code, output, sleeps = self.run_watch(readings, minutes=5.0)
+        code, output, sleeps = run_watch(wait_for_reset.watch, readings, minutes=5.0)
         self.assertEqual(code, 0)
         self.assertEqual(sleeps, [300.0, 300.0, 300.0])
         self.assertIn("[wait-for-usage-reset] spent: Weekly (all models): 0% left", output)
@@ -143,7 +144,7 @@ class WaitForUsageResetTests(unittest.TestCase):
             [make_window("Weekly (all models)", 1.0, "1m"), make_window("5-hour session", None, None)],
             [make_window("Weekly (all models)", 95.0, None), make_window("5-hour session", None, None)],
         ]
-        code, output, sleeps = self.run_watch(readings, minutes=2.0)
+        code, output, sleeps = run_watch(wait_for_reset.watch, readings, minutes=2.0)
         self.assertEqual(code, 0)
         self.assertEqual(sleeps, [120.0])
         self.assertIn("  Weekly (all models): 95% LEFT, resets in unknown", output)
@@ -156,7 +157,7 @@ class WaitForUsageResetTests(unittest.TestCase):
             [make_window("Weekly (all models)", 0.0, "5m")],
             [make_window("Weekly (all models)", 100.0, "6d 23h")],
         ]
-        code, output, sleeps = self.run_watch(readings, minutes=1.0)
+        code, output, sleeps = run_watch(wait_for_reset.watch, readings, minutes=1.0)
         self.assertEqual(code, 0)
         self.assertEqual(sleeps, [60.0, 60.0])
         self.assertIn("[wait-for-usage-reset] transient: temporary outage", output)
@@ -209,27 +210,6 @@ class WaitForUsageResetTests(unittest.TestCase):
 class UsageWatchUnscopedTests(unittest.TestCase):
     """usage-watch-unscoped.py skips None windows while waiting and prints them as 'unknown' on alert."""
 
-    def run_watch(self, readings, threshold=25.0, minutes=3.0):
-        """Run watch() over a sequence of readings (or exceptions); return (code, stdout, sleeps)."""
-        steps = iter(readings)
-        sleeps = []
-
-        def read_next():
-            step = next(steps)
-            if isinstance(step, Exception):
-                raise step
-            return step
-
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = usage_watch.watch(
-                threshold=threshold,
-                minutes=minutes,
-                read_windows=read_next,
-                sleep=sleeps.append,
-            )
-        return code, out.getvalue(), sleeps
-
     def test_format_window_prints_unknown_for_missing_percentage_and_reset_time(self):
         self.assertEqual(
             usage_watch.format_window(make_window("5-hour session", 20.0, "1h 15m")),
@@ -257,7 +237,7 @@ class UsageWatchUnscopedTests(unittest.TestCase):
             # Low window beside a None/None window: alert and exit 0, printing both cleanly.
             [make_window("5-hour session", None, None), make_window("Weekly (all models)", 10.0, "2d 3h")],
         ]
-        code, output, sleeps = self.run_watch(readings, threshold=25.0, minutes=3.0)
+        code, output, sleeps = run_watch(usage_watch.watch, readings, threshold=25.0, minutes=3.0)
         self.assertEqual(code, 0)
         self.assertEqual(sleeps, [180.0, 180.0])
         self.assertIn("USAGE ALERT: Weekly (all models): 10% left", output)
@@ -269,7 +249,7 @@ class UsageWatchUnscopedTests(unittest.TestCase):
         readings = [
             [make_window("5-hour session", None, None), make_window("Weekly (all models)", 0.0, None)],
         ]
-        code, output, sleeps = self.run_watch(readings, threshold=25.0, minutes=3.0)
+        code, output, sleeps = run_watch(usage_watch.watch, readings, threshold=25.0, minutes=3.0)
         self.assertEqual(code, 0)
         self.assertEqual(sleeps, [])
         self.assertIn("  5-hour session: unknown, resets in unknown", output)
@@ -281,7 +261,7 @@ class UsageWatchUnscopedTests(unittest.TestCase):
             RuntimeError("temporary outage"),
             [make_window("5-hour session", None, None), make_window("Weekly (all models)", 15.0, "1d 4h")],
         ]
-        code, output, sleeps = self.run_watch(readings, threshold=25.0, minutes=2.0)
+        code, output, sleeps = run_watch(usage_watch.watch, readings, threshold=25.0, minutes=2.0)
         self.assertEqual(code, 0)
         self.assertEqual(sleeps, [120.0])
         self.assertIn("[usage-watch-unscoped] transient: temporary outage", output)
