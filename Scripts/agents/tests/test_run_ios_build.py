@@ -239,7 +239,9 @@ SCAN_ERROR = ("error: Failed to query serialized dependencies at '/Users/runner/
 
 # A missing header, as Clang words it: a file, a line and a column in front of "fatal error:" (TL08).
 MISSING_HEADER = "/Users/runner/work/TextMouth/TextMouth/TextMouthBraille/TextMouthBrailleLibrary.c:12:10: fatal error: 'liblouis.h' file not found"
-# The stale-module error in the same located form (the toolchain's header, as train 1116-1349's was built from it).
+# The stale-module error with a file in front of it. A made-up line: no train's line kept here has that error so (train
+# 1116-1349's came after "error: Clang dependency scanner failure:", trains 1116-2122's and 1130-1802's as "<unknown>:0:
+# error:"); only its module's name is 1116-1349's.
 STALE_LOCATED_ERROR = ("/Users/runner/work/TextMouth/TextMouth/TextMouthBraille/TextMouthBrailleLibrary.c:1:1: fatal error: file "
                        "'/r/TextMouthBraille/include/module.modulemap' has been modified since the module file '/r/dd/"
                        "ModuleCache.noindex/A/_Builtin_stdbool-FTUUUU4ZHFEK.pcm' was built: mtime changed (was 1, now 2)")
