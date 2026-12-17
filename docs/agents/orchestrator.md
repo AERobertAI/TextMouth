@@ -347,7 +347,7 @@ For a wave of small tasks, the orchestrator can launch team leads in place of ta
 - Under 10 GB free, run one heavy job at a time and delete `build/DerivedData-main` right after each merge suite: an idle one blocked a team for 45 minutes.
 - Keep your scripts and working files in `build/orchestrator/`, never in the session's scratch folder: a restart of the Mac or of the session empties it, and the old session's agents cannot be resumed ("No transcript found").
   Agents commit small and often, and a fresh agent finishes from the branches.
-- **The usage override before the weekly reset** (Saturdays at 8:00 a.m. Eastern).
+- **The usage override before the weekly reset** (Saturdays at 12:00 UTC).
   On a Friday night or Saturday morning, keep a full set of agents going until the limit runs out, and tell every agent so in its launch message.
   An agent that follows the usage rule stops itself at a "critical" reading, so say in the launch message whenever the user has overridden it.
   Keep a background task that exits after the reset, so you are re-invoked to resume agents that were cut off.

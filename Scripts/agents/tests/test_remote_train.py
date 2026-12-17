@@ -1018,6 +1018,66 @@ class RemoteTrainLostConnectionTests(RemoteTrainCase):
 class RemoteTrainRetryTests(RemoteTrainCase):
     """A build that fails to compile is retried without the branch that broke it, on GitHub again."""
 
+    def test_a_failed_remote_retry_requeues_only_requests_without_a_build_error(self):
+        """TL41: neither the broken request nor an older request for that branch should ride again."""
+        self.branch("broken", {"Broken.swift": "does not compile"})
+        # The train takes only the latest request for an agent and branch, but archives both files.
+        original, = train.QUEUE.glob("*.json")
+        original.with_name("0000000000000-broken.json").write_text(original.read_text())
+        self.branch("fine", {"fine.txt": "fine"})
+        self.gh_runs(results(BROKEN_SUMMARY, "compile error\n"), {"fail": True}, view=DONE_FAILED)
+        self.assertEqual(self.run_train(), "failed")
+        self.assertEqual(self.queued(), ["0000000000002-fine.json"])
+        broken = self.result_of("broken")
+        self.assertIn("first build failed to compile", broken)
+        self.assertIn("ERROR Broken.swift:1: does not compile", broken)
+        self.assertIn("run-with-all.log", broken)
+        self.assertIn("Fix the errors, then request again", broken)
+        self.assertNotIn("back in the queue", broken)
+        self.assertTrue(any("LEFT OUT" in topic for topic in self.posts_to("broken")), self.posts)
+        self.assertIn("back in the queue", self.result_of("fine"))
+        self.assertTrue(any("1 request queued" in topic for topic in self.posts_to("orchestrator")), self.posts)
+
+    def test_a_failed_remote_retry_preserves_each_earlier_builds_errors_and_log(self):
+        """The second broken branch becomes visible only after the first one is gone."""
+        self.branch("broken", {"Broken.swift": "first"})
+        self.branch("second", {"Second.swift": "second"})
+        self.branch("fine", {"fine.txt": "fine"})
+        self.gh_runs(results(BROKEN_SUMMARY, "first\n"),
+                     results(BROKEN_SUMMARY.replace("Broken.swift", "Second.swift"), "second\n"),
+                     {"fail": True}, view=DONE_FAILED)
+        self.assertEqual(self.run_train(), "failed")
+        self.assertEqual(self.queued(), ["0000000000003-fine.json"])
+        for agent, file, log in (("broken", "Broken.swift", "run-with-all.log"),
+                                 ("second", "Second.swift", "run-with-all-2.log")):
+            with self.subTest(agent=agent):
+                result = self.result_of(agent)
+                self.assertEqual([line.strip() for line in result.splitlines() if "ERROR " in line],
+                                 [f"- ERROR {file}:1: does not compile"])
+                self.assertIn(log, result)
+                self.assertNotIn("back in the queue", result)
+
+    def test_a_failed_remote_retry_tells_the_orchestrator_which_branches_it_left_out(self):
+        """A failed train writes no summary.md, so a notice of its own names each branch left out for compile errors, in
+        the order they were found, and none that waits; a run that fails before any build failed sends no such notice."""
+        self.branch("broken", {"Broken.swift": "first"})
+        self.branch("second", {"Second.swift": "second"})
+        self.branch("fine", {"fine.txt": "fine"})
+        self.gh_runs(results(BROKEN_SUMMARY, "first\n"),
+                     results(BROKEN_SUMMARY.replace("Broken.swift", "Second.swift"), "second\n"),
+                     {"fail": True}, view=DONE_FAILED)
+        self.assertEqual(self.run_train(), "failed")
+        left_out = [topic for topic in self.posts_to("orchestrator") if "left out for compile errors" in topic]
+        self.assertEqual(len(left_out), 1, self.posts)
+        self.assertTrue(left_out[0].endswith("not queued again: broken (broken), second (second)"), left_out)
+        self.assertNotIn("fine", left_out[0])
+        # The next train's first run fails on GitHub with nothing left out: only the plain notice.
+        self.posts.clear()
+        self.gh_runs({"fail": True}, view=DONE_FAILED)
+        self.assertEqual(self.run_train(), "failed")
+        self.assertEqual([topic for topic in self.posts_to("orchestrator") if "left out" in topic], [], self.posts)
+        self.assertTrue(any("1 request queued" in topic for topic in self.posts_to("orchestrator")), self.posts)
+
     def test_the_branch_that_broke_the_build_is_left_out_and_the_rest_run_in_a_second_run(self):
         self.branch("broken", {"Broken.swift": "does not compile"})
         self.branch("fine", {"fine.txt": "fine"})

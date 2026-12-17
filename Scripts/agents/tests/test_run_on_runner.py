@@ -119,6 +119,16 @@ class AreaRunTests(RunnerTestCase):
         verdict, _, failures, _, _ = train.summarize((self.out / "run-summary.txt").read_text())
         self.assertEqual((verdict, len(failures)), ("FAILED", 1))
 
+    def test_a_timeout_without_a_location_counts_once_on_the_page(self):
+        """The closing elapsed time must neither add a failure nor stand in for the missing name."""
+        printed = "Executed 1 test, with 1 failure\nFAILED ReaderTests.testWait\nFAILED in 2 minutes 1 seconds\n"
+        with mock.patch.object(test_command, "area_command", self.child(printed, None, status=1)):
+            self.run_main()
+        page = (self.out / "summary.md").read_text()
+        self.assertIn("- Failures and errors: 1\n  - FAILED ReaderTests.testWait\n", page)
+        self.assertNotIn("FAILED in ", page)
+        self.assertNotIn("no test failed", page)
+
     def test_the_pages_executed_line_is_the_trains_reading_and_not_a_failure_whose_name_holds_the_word(self):
         # The page and the train read the Executed line alike (build-train.py's summarize): only a line that begins with
         # "Executed ". The suite has a test named testAToolThatCannotBeExecutedCouldNotStart.
