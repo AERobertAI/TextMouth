@@ -124,8 +124,11 @@ RERUN_LINES_KEPT = 150
 # The scheme and destination: the committed TextMouthiOS scheme, and any iOS Simulator (no device needs to exist).
 SCHEME = "TextMouthiOS"
 DESTINATION = "generic/platform=iOS Simulator"
-# A compiler or linker diagnostic with a file: "<path>:<line>:<column>: error: <message>".
-LOCATED_ERROR = re.compile(r"^(?P<path>/[^:\n]+?):(?P<line>\d+):(?P<column>\d+): error: (?P<message>.*)$")
+# A compiler or linker diagnostic with a file: "<path>:<line>:<column>: error: <message>", or "... fatal error: <message>"
+# as Clang words one that stops it (a header that is not found: "'foo.h' file not found"; TL08). The group "fatal" is
+# set for the second form, which parse_errors writes in the first form's words so that every reader of ios-errors.txt
+# (files_of, run_suite's per-file counts) finds its file.
+LOCATED_ERROR = re.compile(r"^(?P<path>/[^:\n]+?):(?P<line>\d+):(?P<column>\d+): (?P<fatal>fatal )?error: (?P<message>.*)$")
 # An error that names no file ("error: ...", "ld: ...", "clang: error: ..."), such as a missing SDK or a link failure.
 # "<unknown>:0: error: ..." is the Swift frontend's error about a module or setting rather than a line of source (train
 # 1116-2122's stale-module errors came so, and the build was reported as ending "with no error line").
@@ -168,11 +171,16 @@ def relative(path, root):
 def parse_errors(log_text, root=ROOT):
     """The errors in an xcodebuild log, each once and in the order first seen, as "path:line:col: error: message"
     with the path relative to `root`, or "error: message" for one that names no file. xcodebuild prints a
-    diagnostic again in its closing summary of the failed commands, so repeats are dropped."""
+    diagnostic again in its closing summary of the failed commands, so repeats are dropped. A located "fatal error:"
+    is listed as an "error:" of its file, except one that names a module-cache failure (a precompiled module "not
+    found", or one built before a file changed): the runner's cache caused it, not the branch's code, so it is left
+    out and write_results blames the cache for a log that holds no other error (TL06)."""
     found = {}
     for raw in log_text.splitlines():
         line = raw.strip()
         located = LOCATED_ERROR.match(line)
+        if located and located["fatal"] and runner_module_cache.cache_failure(located["message"]):
+            continue
         if located:
             error = (f"{relative(located['path'], root)}:{located['line']}:{located['column']}: "
                      f"error: {located['message']}")
@@ -242,9 +250,9 @@ def write_results(out, errors, log_text, status, timed_out, seconds, limit_minut
     failure = runner_module_cache.cache_failure(log_text)
     if failure and not passed and not timed_out and not reasons \
             and (not errors or runner_module_cache.stale_cache_only(errors)):
-        # The error has a file in front of it ("fatal error: ..."), which the error census does not read as an error
-        # line, so a build of this failure used to be reported as ending "with no error line" (train 1117-0527). The
-        # cache is blamed only when no other error is listed: a real error beside it is the branch's to fix.
+        # The error has a file in front of it ("fatal error: ..."), which the error census leaves out on purpose
+        # (parse_errors), so this failure is not counted as the branch's errors (train 1117-0527). The cache is
+        # blamed only when no other error is listed: a real error beside it is the branch's to fix.
         reasons.append(f"the module cache failed the build (\"{failure}\"), not this branch's code; "
                        "nothing to fix in any file")
     if not passed and not errors and not timed_out and not reasons:
