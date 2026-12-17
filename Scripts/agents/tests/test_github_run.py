@@ -7,8 +7,11 @@ temporary folder, `gh` is a stand-in, and the clock is pretend, so no test waits
 """
 import json
 import os
+import queue
 import subprocess
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 # remote_case puts the scripts' folder on the path, so it is imported first.
@@ -721,14 +724,9 @@ class PushLockTests(RemoteTestCase):
 
     def setUp(self):
         super().setUp()
-        import threading
-        import time
         self.events = []
         self.shown = set()      # the commits whose run GitHub lists
         self.lock = threading.Lock()
-        # Real time and real threads for the lock; the pause is tiny.
-        self.patch_github(CLOCK=time.monotonic, SLEEP=lambda seconds: time.sleep(0.005), LOCK_POLL_SECONDS=0.005,
-                          REGISTER_POLL_SECONDS=0.005)
         self.patch_github(check_public_tree=lambda cwd, commit: None, check_workflows=lambda cwd, commit: None,
                           check_remote=lambda cwd: None)
         self.patch_github(wait_until_idle=lambda minutes, progress=None: self.note("idle"))
@@ -737,7 +735,6 @@ class PushLockTests(RemoteTestCase):
 
     def note(self, what):
         """Records an event with the name of the thread it happened in."""
-        import threading
         with self.lock:
             self.events.append((what, threading.current_thread().name))
 
@@ -757,38 +754,51 @@ class PushLockTests(RemoteTestCase):
             return [{"databaseId": 1, "headSha": commit, "workflowName": github_run.WORKFLOW_NAME}]
         return []
 
-    def start(self, name, commit, **options):
-        """Starts a push of `commit` in a thread called `name`; returns the thread."""
-        import threading
-        thread = threading.Thread(name=name, target=lambda: github_run.push(self.repo, commit, **options))
-        thread.start()
-        self.addCleanup(thread.join, 30)
-        return thread
+    def test_three_waiters_push_in_arrival_order_even_when_the_newest_polls_first(self):
+        """Hold registration open, then poll in reverse order after each release."""
+        names = ("holder", "first", "second", "third")
+        commits = dict(zip(names, ("a" * 40, "b" * 40, "c" * 40, "d" * 40)))
+        messages = []
+        steps = queue.Queue()
+        resume = {name: threading.Event() for name in names}
 
-    def wait_for(self, condition, what):
-        """Waits (really, up to 10 seconds) until `condition()` holds."""
-        import time
-        deadline = time.monotonic() + 10
-        while not condition():
-            self.assertLess(time.monotonic(), deadline, f"never happened: {what}")
-            time.sleep(0.005)
+        def pause(seconds):
+            """Give control back to the test until it chooses this sender to poll."""
+            self.pause(seconds)
+            name = threading.current_thread().name
+            steps.put((name, "waiting"))
+            self.assertTrue(resume[name].wait(timeout=10), name)
+            resume[name].clear()
 
-    def test_a_second_push_waits_until_the_first_ones_run_is_seen(self):
-        first = self.start("first", "a" * 40)
-        self.wait_for(lambda: ("push", "first") in self.events, "the first push")
-        second = self.start("second", "b" * 40)
-        # The first run is not yet shown: the second must not even check for an idle branch, let alone push.
-        import time
-        time.sleep(0.3)
-        self.assertNotIn(("idle", "second"), self.events, "the second push checked the branch before the first run was seen")
-        self.assertNotIn(("push", "second"), self.events)
-        self.shown.add("a" * 40)
-        first.join(10)
-        self.shown.add("b" * 40)
-        second.join(10)
-        order = [event for event in self.events if event[0] in ("idle", "push", "seen")]
-        self.assertEqual(order, [("idle", "first"), ("push", "first"), ("seen", "first"), ("idle", "second"),
-                                 ("push", "second"), ("seen", "second")])
+        def send(name):
+            """Report completion as well as pauses so an out-of-turn push fails immediately."""
+            threading.current_thread().name = name
+            github_run.push(self.repo, commits[name], progress=messages.append)
+            steps.put((name, "done"))
+
+        self.patch_github(SLEEP=pause)
+        with ThreadPoolExecutor(max_workers=len(names)) as pool:
+            jobs = {}
+            for name in names:
+                jobs[name] = pool.submit(send, name)
+                self.assertEqual(steps.get(timeout=10), (name, "waiting"))
+            # Until GitHub lists the holder's run, nobody else may even check for idle.
+            self.assertEqual(self.events, [("idle", "holder"), ("push", "holder")])
+            self.shown.update(commits.values())
+            for index, name in enumerate(names):
+                # No push holds the flock after the previous turn. Give every
+                # later ticket a chance to steal it before waking the oldest.
+                if index:
+                    for later in reversed(names[index + 1:]):
+                        resume[later].set()
+                        self.assertEqual(steps.get(timeout=10), (later, "waiting"))
+                resume[name].set()
+                self.assertEqual(steps.get(timeout=10), (name, "done"))
+                jobs[name].result(timeout=10)
+        self.assertEqual(self.events, [(step, name) for name in names for step in ("idle", "push", "seen")])
+        self.assertEqual(len(messages), 3)
+        for message in messages:
+            self.assertIn("aaaaaaaa", message)
 
     def test_the_lock_is_let_go_when_the_run_is_seen_and_a_later_push_takes_it_at_once(self):
         self.shown.update({"a" * 40, "b" * 40})
@@ -797,8 +807,6 @@ class PushLockTests(RemoteTestCase):
         self.assertEqual([event[0] for event in self.events], ["idle", "push", "seen", "idle", "push", "seen"])
 
     def test_a_run_that_never_shows_is_given_about_ninety_seconds_then_said_plainly_and_the_lock_is_let_go(self):
-        # Pretend time for this test: each pause moves the clock on.
-        self.patch_github(CLOCK=lambda: self.now, SLEEP=self.pause, REGISTER_POLL_SECONDS=5)
         messages = []
         github_run.push(self.repo, "a" * 40, progress=messages.append)
         self.assertEqual(len(messages), 1)
@@ -839,7 +847,6 @@ class PushLockTests(RemoteTestCase):
 
     def test_a_push_that_cannot_get_the_lock_in_time_is_a_remote_failure_that_pushes_nothing(self):
         import fcntl
-        self.patch_github(CLOCK=lambda: self.now, SLEEP=self.pause)
         with open(github_run.push_lock_path(self.repo), "a") as holder:
             fcntl.flock(holder, fcntl.LOCK_EX)
             with self.assertRaises(github_run.RemoteFailure) as caught:
@@ -881,7 +888,7 @@ class PushLockTests(RemoteTestCase):
             other = {"databaseId": 2, "headSha": "a" * 40, "workflowName": "Check"}
             return [other]
 
-        self.patch_github(gh_json=recording, CLOCK=lambda: self.now, SLEEP=self.pause, REGISTER_POLL_SECONDS=30)
+        self.patch_github(gh_json=recording, REGISTER_POLL_SECONDS=30)
         self.assertFalse(github_run.wait_for_registration("a" * 40))
         first = asked[0]
         self.assertEqual(first[:2], ("run", "list"))
