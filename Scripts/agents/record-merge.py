@@ -21,6 +21,13 @@
 Every anchor must be found exactly where expected, and every issue must close,
 or nothing is written.
 
+--reorder-notes, run once, repairs a counts line whose notes drifted out of
+merge order (TL53): it sorts the line's sentences by the first-parent commit
+that wrote each one there (`git log -L` follows the line, and a sentence
+reworded or moved in place keeps its first date), with the line's lead-in first
+and its closing sentences last. Sentences one commit wrote keep their order.
+--dry-run prints the new line instead of writing it.
+
 Usage:
   record-merge.py --entry ENTRY.md --counts "After the reading-list merge: **4700 tests, 56 skipped, 0 failures**."
                   [--followups FOLLOWUPS.txt] [--tick FR09 --hash 1a2b3c4d --date "October 7"]
@@ -31,6 +38,7 @@ Usage:
 import argparse
 import collections
 import datetime
+import difflib
 import re
 import subprocess
 import sys
@@ -49,6 +57,12 @@ FOLLOWUPS_ANCHOR = "**Open follow-ups noted on October 3 afternoon and evening**
 COUNTS_PATTERN = re.compile(r"After the [^*]*?merge[^*]*?: \*\*\d+ tests[^*]*\*\*")
 # A note sentence on the counts line: "After the <something> merge<anything before colon>:"
 NOTE_PATTERN = re.compile(r"^After the [^:]*?merge[^:]*?:")
+# How alike (difflib's ratio) a sentence a commit wrote in the place of one it removed from the
+# counts line must be to be that sentence reworded, keeping its date for --reorder-notes. Measured
+# on main's history to December 17, 2026: the eleven sentences it rewrote in place scored 0.54 to
+# 0.996 against their old wording, and the one unrelated sentence removed beside two of them 0.28
+# and 0.29.
+REWORD_RATIO = 0.5
 
 
 def fail(message):
@@ -129,90 +143,145 @@ def line_sentence_spans(line, strict=False, ignore_unterminated=False):
     return spans
 
 
-def sentence_commit_ranks(todo_path, sentences):
-    """Commit-order rank for each sentence on the counts line, oldest first.
+def run_git(folder, *args):
+    """git's output for `args`, run in `folder`; stops without writing when git fails or takes over 2 minutes."""
+    try:
+        result = subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True,
+                                encoding="utf-8", errors="replace", timeout=120)
+    except subprocess.TimeoutExpired:
+        fail(f"git {args[0]} took over 2 minutes")
+    if result.returncode != 0:
+        fail(f"git {args[0]} failed: {result.stderr.strip() or f'exit {result.returncode}'}")
+    return result.stdout
 
-    Reads the TODO's first-parent git history in one reverse patch pass (same
-    first-appearance commit as `git log --first-parent --reverse -S`, without
-    spawning a git process per sentence). A sentence not yet in git history
-    (an uncommitted local edit) gets `commit_count`, placing it after all
-    committed sentences.
+
+def split_sentences(line):
+    """The sentences of one version of the counts line; text after its last period is left out."""
+    return [line[start:end] for start, end in line_sentence_spans(line, ignore_unterminated=True)]
+
+
+def counts_line_history(todo_path):
+    """The counts line before and after each first-parent commit that changed it, oldest first.
+
+    `git log -L` follows the line, found in the committed TODO in case the working copy has moved it,
+    back through every commit that changed it, and only that line, so a sentence that stood
+    elsewhere in the TODO earlier is dated by its arrival here. Each item is (before, after), each a
+    list of the traced lines: `before` is empty for the commit that wrote the line, and both are
+    empty for a merge whose change git does not show (the next item's `before` holds it).
     """
     resolved = todo_path.resolve()
+    folder, name = str(resolved.parent), resolved.name
+    if not run_git(folder, "log", "-1", "--format=%H", "--", name).strip():
+        fail(f"no git history found for {name}")
+    committed = run_git(folder, "show", f"HEAD:./{name}")
+    start, _ = counts_line_span(committed)
+    number = committed.count("\n", 0, start) + 1
     marker = "<<<RECORD-MERGE-COMMIT>>>"
-    result = subprocess.run(
-        ["git", "-C", str(resolved.parent), "-c", "core.quotepath=false",
-         "log", "--first-parent", "-m", "--reverse", "--no-ext-diff",
-         "--no-textconv", "--no-color", f"--format={marker}%H", "-p", "-U0",
-         "--", resolved.name],
-        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
-    )
-    if result.returncode != 0:
-        detail = result.stderr.strip() or f"exit {result.returncode}"
-        fail(f"git log failed for {resolved.name}: {detail}")
-
-    needed = collections.Counter(sentences)
-    remaining = set(needed)
-    ranks_by_sentence = collections.defaultdict(list)
-    commit_count = 0
+    log = run_git(folder, "log", "--first-parent", "--no-color", "--no-ext-diff", "--no-textconv",
+                  f"--format={marker}%H", "-L", f"{number},{number}:{name}")
+    history = []
     in_hunk = False
-    for raw in result.stdout.splitlines():
+    # split("\n"), not splitlines(), which would also break the line at characters such as U+2028.
+    for raw in log.split("\n"):
         if raw.startswith(marker):
-            commit_count += 1
+            history.append(([], []))
             in_hunk = False
         elif raw.startswith("@@ "):
             in_hunk = True
-        elif raw.startswith("diff --git "):
-            in_hunk = False
-        elif in_hunk and raw.startswith("+") and remaining:
-            content = raw[1:]
-            # Quick substring filter before splitting the line into exact sentences.
-            if not any(s in content for s in remaining):
+        elif in_hunk and raw[:1] in ("-", "+", " "):
+            before, after = history[-1]
+            if raw[0] != "+":
+                before.append(raw[1:])
+            if raw[0] != "-":
+                after.append(raw[1:])
+    history.reverse()
+    return history
+
+
+def carry_dates(old, old_dates, new, date):
+    """Dates for the sentences `new`, the version of the counts line a commit made from `old`.
+
+    A sentence the commit kept, or moved elsewhere on the line, keeps its date (`old_dates` holds the
+    dates of `old`). A sentence written in the place of sentences the commit removed is one of them
+    reworded when it is at least REWORD_RATIO alike, the most alike pairs first, and keeps that one's
+    date. Every other sentence is new and gets `date`.
+    """
+    matcher = difflib.SequenceMatcher(a=old, b=new, autojunk=False)
+    dates = [None] * len(new)
+    places = []  # (removed indexes in old, written indexes in new) of each place the commit changed
+    for tag, old_start, old_end, new_start, new_end in matcher.get_opcodes():
+        if tag == "equal":
+            dates[new_start:new_end] = old_dates[old_start:old_end]
+        else:
+            places.append((range(old_start, old_end), range(new_start, new_end)))
+    # A moved sentence: the same text removed from one place and written in another.
+    removed = collections.defaultdict(list)
+    for olds, _ in places:
+        for i in olds:
+            removed[old[i]].append(i)
+    taken = set()
+    for _, news in places:
+        for j in news:
+            if removed.get(new[j]):
+                i = removed[new[j]].pop(0)
+                taken.add(i)
+                dates[j] = old_dates[i]
+    # A reworded sentence: the most alike pairs of one place, each sentence paired at most once.
+    for olds, news in places:
+        pairs = sorted(((difflib.SequenceMatcher(a=old[i], b=new[j], autojunk=False).ratio(), i, j)
+                        for i in olds if i not in taken for j in news if dates[j] is None), reverse=True)
+        for ratio, i, j in pairs:
+            if ratio < REWORD_RATIO:
+                break
+            if i not in taken and dates[j] is None:
+                taken.add(i)
+                dates[j] = old_dates[i]
+    return [date if found is None else found for found in dates]
+
+
+def sentence_dates(todo_path, sentences):
+    """When each of `sentences`, the counts line as the TODO holds it now, was first written there.
+
+    A date is (commit, step), oldest first: the index of the first-parent commit that wrote the
+    sentence (or the sentence it rewords) on the counts line, and 1 for that commit's change, or 0
+    for a merge's change shown only by the next commit. A sentence not committed yet is dated after
+    every commit. Sentences one commit wrote share a date.
+    """
+    history = counts_line_history(todo_path)
+    previous_lines, previous, dates = None, [], []
+    for index, (before, after) in enumerate(history):
+        for step, lines in enumerate((before, after)):
+            # Most `before` lines repeat the last `after`; comparing the raw lines skips their split.
+            if not lines or lines == previous_lines:
                 continue
-            line_counts = collections.Counter(
-                content[start:end] for start, end in line_sentence_spans(content, ignore_unterminated=True)
-            )
-            for s in list(remaining):
-                occ = line_counts.get(s, 0)
-                have = len(ranks_by_sentence[s])
-                if occ > have:
-                    add = min(occ, needed[s]) - have
-                    ranks_by_sentence[s].extend([commit_count - 1] * add)
-                    if len(ranks_by_sentence[s]) >= needed[s]:
-                        remaining.remove(s)
-
-    if commit_count == 0:
-        fail(f"no git history found for {resolved.name}")
-
-    cursors = collections.Counter()
-    ranks = []
-    for s in sentences:
-        index = cursors[s]
-        cursors[s] += 1
-        found = ranks_by_sentence.get(s, [])
-        ranks.append(found[index] if index < len(found) else commit_count)
-    return ranks
+            version = [sentence for line in lines for sentence in split_sentences(line)]
+            dates = carry_dates(previous, dates, version, (index, step))
+            previous_lines, previous = lines, version
+    return carry_dates(previous, dates, sentences, (len(history), 0))
 
 
-def reorder_counts_line(line, ranks):
-    """Return `line` with its sentences ordered by `ranks`, keeping lead-in and closing sentences in place."""
+def reorder_counts_line(line, dates):
+    """Return `line` with its sentences ordered by `dates`, keeping lead-in and closing sentences in place.
+
+    Sentences with the same date keep their order on the line.
+    """
     spans = line_sentence_spans(line, strict=True)
     sentences = [line[start:end] for start, end in spans]
     indent = line[:spans[0][0]]
     first_counts_idx = next((i for i, s in enumerate(sentences) if COUNTS_PATTERN.search(s)), None)
     if first_counts_idx is None:
         fail("no 'After the ... merge: **N tests' sentence was found")
-    first_counts_rank = ranks[first_counts_idx]
+    first_counts_date = dates[first_counts_idx]
 
     # Pin a leading bullet or prose lead-in at the start of the line.
     pin_first = sentences[0].startswith("- ") or not is_record_sentence(sentences[0])
     head = [sentences[0]] if pin_first else []
     start_index = 1 if pin_first else 0
-    rest = [(sentences[i], ranks[i], i) for i in range(start_index, len(sentences))]
+    rest = [(sentences[i], dates[i], i) for i in range(start_index, len(sentences))]
 
     # Keep closing boilerplate added with (or before) the first counts sentence at the end.
     closing = []
-    while rest and rest[-1][1] <= first_counts_rank and not is_record_sentence(rest[-1][0]):
+    while rest and rest[-1][1] <= first_counts_date and not is_record_sentence(rest[-1][0]):
         closing.append(rest.pop()[0])
     closing.reverse()
 
@@ -222,14 +291,13 @@ def reorder_counts_line(line, ranks):
 
 
 def reorder_notes(todo_path, dry_run=False):
-    """Reorder drifted notes on the counts line of `todo_path` by the commits that recorded them."""
+    """Reorder drifted notes on the counts line of `todo_path` by the commits that wrote them there."""
     text = todo_path.read_text(encoding="utf-8")
     line_start, line_end = counts_line_span(text)
     line = text[line_start:line_end]
     spans = line_sentence_spans(line, strict=True)
     sentences = [line[start:end] for start, end in spans]
-    ranks = sentence_commit_ranks(todo_path, sentences)
-    new_line = reorder_counts_line(line, ranks)
+    new_line = reorder_counts_line(line, sentence_dates(todo_path, sentences))
     if dry_run:
         print(new_line)
         return

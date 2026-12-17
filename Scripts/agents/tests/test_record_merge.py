@@ -414,6 +414,70 @@ class ReorderNotesTests(RecordMergeCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout, f"{c1} {n1} {c2}\n")
 
+    def test_reorder_keeps_a_reworded_note_at_its_merge(self):
+        # As on December 9: a drifted note was reworded in place to name its merge, in the same
+        # commit that removed another sentence beside it. The new wording keeps the note's date.
+        c1 = "- Baseline. After the first merge: **10 tests, 0 skipped, 0 failures**."
+        note = "Markdown only, so no suite ran; the docs lint passed on the merged tree."
+        stray = "The first merge stopped at two tools tests of its own."
+        reworded = "After the docs merge (a1b2c3d): " + note
+        c2 = "After the second merge: **12 tests, 0 skipped, 0 failures**."
+        self._init_repo_with_counts_line(c1)
+        self._commit_counts_line(f"{c1} {note}", "Docs note")
+        self._commit_counts_line(f"{c1} {c2} {stray} {note}", "Second merge, before the note")
+        self._commit_counts_line(f"{c1} {c2} {reworded}", "Name the docs note's merge; drop the stray sentence")
+
+        result = self.run_script("--reorder-notes", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{c1} {reworded} {c2}\n")
+
+    def test_reorder_dates_a_sentence_by_the_counts_line_alone(self):
+        # The sentence stood in another paragraph from the start, but reached the counts line only
+        # after the second merge's counts.
+        c1 = "- Baseline. After the first merge: **10 tests, 0 skipped, 0 failures**."
+        same = "Checked by the same suite above."
+        c2 = "After the second merge: **12 tests, 0 skipped, 0 failures**."
+        c3 = "After the third merge: **14 tests, 0 skipped, 0 failures**."
+        followups = "**Open follow-ups noted on October 3 afternoon and evening**: none yet."
+        self._git("init", "-q")
+        self.todo.write_text(TODO.replace(followups, f"{followups} {same}"), encoding="utf-8")
+        self._git("add", self.todo.name)
+        self._git("commit", "-q", "-m", "A sentence in the follow-ups paragraph")
+        for line, message in ((f"{c1} {c2}", "Second merge"), (f"{c1} {c2} {same}", "The sentence on the counts line"),
+                              (f"{c1} {c2} {c3} {same}", "Third merge, before it")):
+            self.todo.write_text(TODO.replace(followups, f"{followups} {same}").replace(
+                "- Baseline. After the first merge: **10 tests, 0 skipped, 0 failures**.", line), encoding="utf-8")
+            self._git("commit", "-q", "-am", message)
+
+        result = self.run_script("--reorder-notes", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{c1} {c2} {same} {c3}\n")
+
+    def test_reorder_keeps_a_moved_note_dated_by_its_merge(self):
+        # A drifted note moved one place back by hand is still dated by the commit that wrote it.
+        c1 = "- Baseline. After the first merge: **10 tests, 0 skipped, 0 failures**."
+        note = "After the docs merge (a1b2c3d): Markdown only."
+        c2 = "After the second merge: **12 tests, 0 skipped, 0 failures**."
+        c3 = "After the third merge: **14 tests, 0 skipped, 0 failures**."
+        self._init_repo_with_counts_line(c1)
+        self._commit_counts_line(f"{c1} {note}", "Docs note")
+        self._commit_counts_line(f"{c1} {c2} {note}", "Second merge")
+        self._commit_counts_line(f"{c1} {c2} {c3} {note}", "Third merge")
+        self._commit_counts_line(f"{c1} {c2} {note} {c3}", "Move the docs note back one place")
+
+        result = self.run_script("--reorder-notes", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, f"{c1} {note} {c2} {c3}\n")
+
+    def test_reorder_finds_the_counts_line_when_the_working_copy_has_moved_it(self):
+        # An uncommitted line above the counts line moves it down; the history is still the line's.
+        drifted, expected = self._build_drifted_history()
+        self.todo.write_text("A line not committed yet.\n" + self.todo.read_text(encoding="utf-8"), encoding="utf-8")
+
+        result = self.run_script("--reorder-notes", "--dry-run")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, expected + "\n")
+
 
 if __name__ == "__main__":
     unittest.main()
