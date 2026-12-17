@@ -214,6 +214,77 @@ class StartGuardTests(HeavyLockTestCase):
         heavy_lock.release()
 
 
+class MakeRoomTests(HeavyLockTestCase):
+    """A holder that waits for disk calls `make_room` (TL67), and goes on once the disk is enough."""
+
+    def setUp(self):
+        super().setUp()
+        env = mock.patch.dict(os.environ, {"TEXTMOUTH_GUARD_MIN_FREE_DISK_GB": "10", "TEXTMOUTH_GUARD_MIN_MEMORY_LEVEL": "25"})
+        env.start()
+        self.addCleanup(env.stop)
+        # A fake disk: 9.9 GB free, and `step` bytes more for each call of `free_one` (a fake removal).
+        self.freed = 0
+        self.step = GIB
+        mock.patch.object(resource_guard, "readings", side_effect=self.reading).start()
+        self.addCleanup(mock.patch.stopall)
+
+    def reading(self):
+        """The fake Mac's readings now."""
+        return {"disk": int(9.9 * GIB) + self.freed * self.step, "memory": 60, "swap": 0}
+
+    def free_one(self, enough):
+        """A `make_room` that frees one gigabyte per call, up to three, when the disk is not enough."""
+        if enough() or self.freed >= 3:
+            return False
+        self.freed += 1
+        return True
+
+    def test_a_holder_waiting_for_disk_frees_room_and_goes_on_at_once(self):
+        calls = []
+        started = time.monotonic()
+        taken = heavy_lock.acquire("job", 5, make_room=lambda enough: calls.append(enough) or self.free_one(enough))
+        self.assertTrue(taken)
+        self.assertEqual(self.freed, 1, "it kept freeing after the line was met")
+        self.assertEqual(len(calls), 1)
+        self.assertLess(time.monotonic() - started, 2, "it waited instead of looking again at once")
+        self.assertIsNone(heavy_lock.REFUSAL)
+        heavy_lock.release()
+
+    def test_without_make_room_the_same_holder_is_refused_as_before(self):
+        self.assertFalse(heavy_lock.acquire("job", 0.2))
+        self.assertIn("9.9 GB of disk", heavy_lock.REFUSAL)
+        self.assertFalse(heavy_lock.LOCK.exists())
+
+    def test_make_room_is_not_called_when_only_memory_is_short(self):
+        calls = []
+        with mock.patch.object(resource_guard, "readings", return_value={"disk": 50 * GIB, "memory": 5, "swap": 0}):
+            taken = heavy_lock.acquire("job", 0.2, make_room=lambda enough: calls.append(1) or True)
+        self.assertFalse(taken)
+        self.assertEqual(calls, [])
+
+    def test_make_room_is_not_called_when_the_disk_cannot_be_read(self):
+        calls = []
+        with mock.patch.object(resource_guard, "readings", return_value={"disk": None, "memory": 60, "swap": 0}):
+            taken = heavy_lock.acquire("job", 0.2, make_room=lambda enough: calls.append(1) or True)
+        self.assertFalse(taken)
+        self.assertEqual(calls, [])
+
+    def test_a_holder_with_nothing_to_remove_waits_and_then_refuses(self):
+        calls = []
+        taken = heavy_lock.acquire("job", 0.3, make_room=lambda enough: calls.append(1) and False)
+        self.assertFalse(taken)
+        self.assertGreaterEqual(len(calls), 2, "it asked only once, though it waited")
+        self.assertIn("of disk is free", heavy_lock.REFUSAL)
+        self.assertFalse(heavy_lock.LOCK.exists(), "a refused caller kept the lock")
+
+    def test_a_holder_whose_removals_do_not_make_enough_is_refused_after_the_last_one(self):
+        self.step = GIB // 100  # Three removals of 0.01 GB cannot make 9.9 into 10 GB.
+        taken = heavy_lock.acquire("job", 0.3, make_room=lambda enough: self.free_one(lambda: False))
+        self.assertFalse(taken)
+        self.assertEqual(self.freed, 3)
+        self.assertIn("of disk is free", heavy_lock.REFUSAL)
+
+
 class RunningGuardTests(HeavyLockTestCase):
     """guard_process stops a child's whole group when a stop line is crossed."""
 
