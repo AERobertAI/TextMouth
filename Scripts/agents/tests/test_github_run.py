@@ -854,6 +854,25 @@ class PushLockTests(RemoteTestCase):
         self.assertIn("held the push lock", str(caught.exception))
         self.assertEqual(self.events, [], "nothing was checked or pushed")
 
+    def test_a_lock_let_go_during_the_last_pause_is_taken_not_given_up(self):
+        """The limit ends a wait only after the look that follows the last pause, as it did before the tickets: the
+        last pause ends at the limit, and a sender whose way clears during it goes on rather than giving up."""
+        import fcntl
+        poll = github_run.LOCK_POLL_SECONDS
+        with open(github_run.push_lock_path(self.repo), "a") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+
+            def pause(seconds):
+                """Moves the pretend clock on; the holder (a sender with no ticket) lets go as the limit comes."""
+                self.pause(seconds)
+                if self.now >= 2 * poll:
+                    fcntl.flock(holder, fcntl.LOCK_UN)
+
+            self.patch_github(SLEEP=pause)
+            with github_run.push_lock(self.repo, 2 * poll):
+                self.assertEqual(self.now, 2 * poll)
+        self.assertEqual(self.pauses, [poll, poll])
+
     def test_a_push_waiting_for_the_lock_says_so_once(self):
         import fcntl
         messages = []

@@ -352,12 +352,13 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None):
                 else:
                     progress("waiting for another push from this Mac to be seen by GitHub before pushing")
                 told = True
+            # Give up only after a look that found the way still blocked, as main's loop did: the last pause ends at the
+            # limit, and the look after it still takes a lock let go during that pause.
             remaining = deadline - CLOCK()
-            if remaining > 0:
-                SLEEP(min(LOCK_POLL_SECONDS, remaining))
-            if CLOCK() >= deadline:
+            if remaining <= 0:
                 raise RemoteFailure(f"not pushed: another push from this Mac held the push lock or was ahead in line "
                                     f"for {limit_seconds // 60} minutes")
+            SLEEP(min(LOCK_POLL_SECONDS, remaining))
         try:
             yield
         finally:
