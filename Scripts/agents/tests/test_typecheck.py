@@ -578,6 +578,23 @@ class ModuleTests(TypecheckTestsCase):
             self.assertEqual(typecheck.unavailable_imports(self.src, "/sdk", "26.0", lambda text: None, modules), {})
 
 
+# A link failure, in the lines the linker and SwiftPM print for it (b48check's run of December 8 showed them: the host-free
+# bundle named two helpers of the app that its fixtures file now used). None names a source file, so no compile error is among them.
+LINK_FAILURE_LOG = """\
+[41/42] Compiling TextMouthModuleTests AudioTestFixtures.swift
+Undefined symbols for architecture arm64:
+  "_$s9TextMouth18AudioEngineServiceC4shared_WZ", referenced from:
+      _$s21TextMouthModuleTests17makeEngineFixtureyyF in AudioTestFixtures.swift.o
+  "_$s9TextMouth13SpeechServiceCMa", referenced from:
+      _$s21TextMouthModuleTests18makeSpeechFixtureyyF in AudioTestFixtures.swift.o
+ld: symbol(s) not found for architecture arm64
+clang: error: linker command failed with exit code 1 (use -v to see invocation)
+error: link command failed with exit code 1 (use -v to see invocation)
+"""
+HOSTED_CLEAN = "Build of target: 'TextMouthProductionTests' complete! (1s)\n"
+MODULE_CLEAN = "Build of target: 'TextMouthModuleTests' complete! (1s)\n"
+
+
 class SummaryTests(TypecheckTestsCase):
     """Errors and warnings in the tests' files, as the summary reports them."""
 
@@ -675,7 +692,92 @@ class SummaryTests(TypecheckTestsCase):
         summary, count, _ = self.summarize(["Build complete! (1.0s)"])
         self.assertEqual(count, 0)
         self.assertIn("BUILD SUCCEEDED", summary)
-        self.assertIn("compiled, not linked", summary)
+        self.assertIn("- Link: ok\n", summary)
+
+    def marked(self, *builds):
+        """A log of builds as main() writes it: each (target, text) under its mark."""
+        return "".join(typecheck.marked_log(["swift", "build", "--target", name], text) + "\n" for name, text in builds)
+
+    def summary_of(self, log, builds=2):
+        """Summarizes `log`; returns (summary text, error count, link failed, build succeeded)."""
+        return typecheck.summarize(log, self.src, "# header", self.folder / "out", True, builds=builds, platform="macos")
+
+    def test_a_link_failure_with_no_compile_error_fails_the_run_and_names_the_bundle(self):
+        # TL52: the bundle that did not link printed 0 errors and passed.
+        log = self.marked(("TextMouthProductionTests", HOSTED_CLEAN), ("TextMouthModuleTests", LINK_FAILURE_LOG))
+        summary, count, link_failed, succeeded = self.summary_of(log)
+        self.assertEqual((count, link_failed, succeeded), (0, True, False))
+        self.assertIn("- Result: FAILED", summary)
+        self.assertIn("- Link: FAILED in TextMouthModuleTests\n", summary)
+        self.assertIn("- TextMouthProductionTests: no linker error\n", summary)
+        self.assertIn("- TextMouthModuleTests: link FAILED (2 undefined symbols)\n", summary)
+        # The linker's own lines and its first undefined symbols, under the bundle's name.
+        self.assertIn("### TextMouthModuleTests\n\nThe first 2 of 2 undefined symbols:\n\n"
+                      "- `_$s9TextMouth18AudioEngineServiceC4shared_WZ`\n- `_$s9TextMouth13SpeechServiceCMa`\n", summary)
+        self.assertIn("    ld: symbol(s) not found for architecture arm64\n", summary)
+        self.assertNotIn("### TextMouthProductionTests", summary)
+
+    def test_a_link_failure_fails_the_run_even_when_every_build_printed_complete(self):
+        # SwiftPM may print a target's completion before its link fails: the finished count must not decide it.
+        log = self.marked(("TextMouthProductionTests", HOSTED_CLEAN), ("TextMouthModuleTests", MODULE_CLEAN + LINK_FAILURE_LOG))
+        _, count, link_failed, succeeded = self.summary_of(log)
+        self.assertEqual((count, link_failed, succeeded), (0, True, False))
+
+    def test_a_log_without_marks_that_fails_to_link_fails_too(self):
+        summary, _, link_failed, succeeded = self.summary_of("Build complete! (1s)\n" + LINK_FAILURE_LOG, builds=1)
+        self.assertEqual((link_failed, succeeded), (True, False))
+        self.assertIn("- Link: FAILED in the build\n", summary)
+
+    def test_clean_builds_that_link_succeed_and_say_so_for_each_build(self):
+        log = self.marked(("TextMouthProductionTests", HOSTED_CLEAN), ("TextMouthModuleTests", MODULE_CLEAN))
+        summary, count, link_failed, succeeded = self.summary_of(log)
+        self.assertEqual((count, link_failed, succeeded), (0, False, True))
+        self.assertIn("- Link: ok in TextMouthProductionTests, TextMouthModuleTests\n", summary)
+        self.assertIn("- TextMouthModuleTests: no linker error\n", summary)
+        self.assertNotIn("## Linker", summary)
+        self.assertNotIn("not linked", summary)
+
+    def test_a_compile_error_says_the_link_was_not_reached_and_still_fails(self):
+        error = self.line("TextMouthProductionTests/FirstTests.swift", "error", "oops", 713)
+        log = self.marked(("TextMouthProductionTests", error + "\n"), ("TextMouthModuleTests", MODULE_CLEAN))
+        summary, count, link_failed, succeeded = self.summary_of(log)
+        self.assertEqual((count, link_failed, succeeded), (1, False, False))
+        self.assertIn("- Link: not reached in TextMouthProductionTests\n", summary)
+        self.assertIn("- TextMouthProductionTests: link not reached (a compile error stopped the build first)\n", summary)
+
+    def test_a_compile_error_in_one_bundle_and_a_link_failure_in_another_are_both_reported(self):
+        error = self.line("TextMouthProductionTests/FirstTests.swift", "error", "oops", 713)
+        log = self.marked(("TextMouthProductionTests", error + "\n"), ("TextMouthModuleTests", LINK_FAILURE_LOG))
+        summary, count, link_failed, succeeded = self.summary_of(log)
+        self.assertEqual((count, link_failed, succeeded), (1, True, False))
+        self.assertIn("- Link: FAILED in TextMouthModuleTests\n", summary)
+        self.assertIn("## Errors by file", summary)
+
+    def test_only_the_first_undefined_symbols_are_listed_but_all_are_counted(self):
+        symbols = "".join(f'  "_sym{n}", referenced from:\n      _user in A.o\n' for n in range(8))
+        summary, *_ = self.summary_of(self.marked(("TextMouthModuleTests", f"Undefined symbols for architecture arm64:\n{symbols}"
+                                                   "ld: symbol(s) not found for architecture arm64\n")), builds=1)
+        self.assertIn(f"The first {typecheck.SYMBOLS_SHOWN} of 8 undefined symbols:", summary)
+        self.assertIn("link FAILED (8 undefined symbols)", summary)
+        self.assertIn("- `_sym4`\n", summary)
+        self.assertNotIn("_sym5", summary)
+
+    def test_a_build_that_never_finished_is_unknown_not_ok(self):
+        log = self.marked(("TextMouthProductionTests", HOSTED_CLEAN), ("TextMouthModuleTests", "[3/9] Compiling A.swift\n"))
+        summary, _, link_failed, succeeded = self.summary_of(log)
+        self.assertEqual((link_failed, succeeded), (False, False))
+        self.assertIn("- Link: unknown in TextMouthModuleTests\n", summary)
+
+    def test_marked_log_names_the_target_or_the_whole_package(self):
+        self.assertEqual(typecheck.marked_log(["swift", "build", "--target", "X", "--disable-index-store"], "log"),
+                         f"{typecheck.BUILD_MARK}X\nlog")
+        self.assertEqual(typecheck.marked_log(["swift", "build", "-j", "2"], "log"), f"{typecheck.BUILD_MARK}the app's package\nlog")
+
+    def test_split_builds_gives_each_mark_its_own_text_and_an_unmarked_log_one_build(self):
+        self.assertEqual(typecheck.split_builds(f"{typecheck.BUILD_MARK}A\none\n{typecheck.BUILD_MARK}B\ntwo\nthree\n"),
+                         [("A", "one"), ("B", "two\nthree")])
+        self.assertEqual(typecheck.split_builds("plain\nlog\n"), [(typecheck.UNNAMED_BUILD, "plain\nlog")])
+        self.assertEqual(typecheck.split_builds(""), [(typecheck.UNNAMED_BUILD, "")])
 
 
 class MainTests(TypecheckTestsCase):
@@ -811,6 +913,42 @@ class MainTests(TypecheckTestsCase):
             self.assertEqual(self.main("--platform", "macos", "--tests"), 0)
         with self.canned_builds(hosted, "error: something odd\n"):
             self.assertEqual(self.main("--platform", "macos", "--tests"), 1)
+
+    def test_a_host_free_bundle_that_fails_to_link_fails_the_run_and_the_summary_names_it(self):
+        # TL52, end to end: the hosted bundle is clean, the module bundle fails to link with no compile error.
+        self.commit_host_free_bundle()
+        output = io.StringIO()
+        with self.canned_builds(HOSTED_CLEAN, LINK_FAILURE_LOG), contextlib.redirect_stdout(output):
+            status = typecheck.main(["--agent", "t", "--ref", self.commit, "--platform", "macos", "--tests"])
+        self.assertEqual(status, 1)
+        saved = next(typecheck.RESULTS.glob("*/summary.md")).read_text()
+        for text in (output.getvalue(), saved):
+            self.assertIn("- Errors in the app and its tests: **0**", text)
+            self.assertIn("- Link: FAILED in TextMouthModuleTests", text)
+            self.assertIn("`_$s9TextMouth13SpeechServiceCMa`", text)
+        self.assertEqual(next(typecheck.RESULTS.glob("*/errors.txt")).read_text(), "")
+
+    def test_both_macs_bundles_that_link_exit_0_and_a_compile_error_with_no_link_exits_1(self):
+        self.commit_host_free_bundle()
+        with self.canned_builds(HOSTED_CLEAN, MODULE_CLEAN):
+            self.assertEqual(self.main("--platform", "macos", "--tests"), 0)
+        listed = typecheck.WORK_ROOT / "macos-tests" / "src" / typecheck.MODULE_LISTED_FOLDER / "FirstTests.swift"
+        output = io.StringIO()
+        with self.canned_builds(HOSTED_CLEAN, f"{listed}:9:5: error: cannot find 'AppSourceFile' in scope\n"), \
+                contextlib.redirect_stdout(output):
+            status = typecheck.main(["--agent", "t", "--ref", self.commit, "--platform", "macos", "--tests"])
+        self.assertEqual(status, 1)
+        self.assertIn("- TextMouthModuleTests: link not reached", output.getvalue())
+
+    def test_an_iphone_interface_test_bundle_that_fails_to_link_fails_the_run(self):
+        # The iPhone's tests have the same gap closed: the second build's linker failure fails the run.
+        with self.canned_builds("Build of target: 'TextMouthiOSTests' complete! (1s)\n", LINK_FAILURE_LOG):
+            self.assertEqual(self.main("--platform", "ios", "--tests"), 1)
+        self.assertIn("- Link: FAILED in TextMouthiOSUITests", next(typecheck.RESULTS.glob("*/summary.md")).read_text())
+
+    def test_the_plain_check_that_fails_to_link_fails_the_run(self):
+        with self.canned_builds("Build complete! (1s)\n" + LINK_FAILURE_LOG):
+            self.assertEqual(self.main("--platform", "macos"), 1)
 
     def test_an_interface_test_build_that_never_finishes_fails_the_run(self):
         """A second build that stops with no recognizable error (a package problem) is not a pass."""

@@ -39,7 +39,8 @@ drift apart); errors in those files are reported under their repository paths.
 Once the tree has the Mac's host-free test bundle, TextMouthModuleTests (TL43),
 its folder is a test target too, on the modules alone, built after the hosted one,
 with the hosted support files project.yml lists for it by path.
-It compiles the tests and the app, but links no test bundle and runs nothing.
+It compiles the tests and the app and runs nothing. Each build's log is checked for linker failures too (TL52): a build
+that fails to link fails the run, and the summary names the build and its first undefined symbols.
 On iOS, `--tests` also compiles the iPhone's interface-test bundle,
 TextMouthiOSUITests (XCUITest code that drives the app from outside, so it needs
 XCTest and nothing of the app), in a second build of the same package: a compile
@@ -162,6 +163,75 @@ def without_terminal_escapes(text):
 
 # The linker's own failures, which name no source line.
 LINK_FAILURE = re.compile(r"(^ld: |Undefined symbols|linker command failed|error: link command failed)")
+# One undefined symbol in the linker's list ("Undefined symbols for architecture arm64:"), as it names the symbol and its first user.
+UNDEFINED_SYMBOL = re.compile(r'^\s+"(.+)", referenced from:')
+# How many undefined symbols, and how many of the linker's own lines, the summary shows for each build that failed to link.
+SYMBOLS_SHOWN = 5
+LINK_LINES_SHOWN = 10
+# The line main() writes above each build's log, so that the summary can say which build a failure belongs to (TL52).
+BUILD_MARK = "typecheck: the log of the build of "
+BUILD_MARKED = re.compile("^" + re.escape(BUILD_MARK) + "(.+)$")
+# What a log without marks (one build, or a caller that wrote none) calls its one build.
+UNNAMED_BUILD = "the build"
+
+
+def marked_log(command, log):
+    """`log`, the text of the `swift build` run by `command`, under a mark naming what it built: its `--target`, or the whole package."""
+    name = command[command.index("--target") + 1] if "--target" in command else "the app's package"
+    return f"{BUILD_MARK}{name}\n{log}"
+
+
+def split_builds(log_text):
+    """The log of a run as [(the build's name, its text)], one for each mark main() wrote; a log with no mark is one build."""
+    builds = []
+    for line in log_text.splitlines():
+        if marked := BUILD_MARKED.match(line):
+            builds.append((marked.group(1), []))
+        else:
+            if not builds:
+                builds.append((UNNAMED_BUILD, []))
+            builds[-1][1].append(line)
+    return [(name, "\n".join(lines)) for name, lines in builds] or [(UNNAMED_BUILD, "")]
+
+
+class BuildLink:
+    """How the linker did in one build of the log: `state` is "failed" (the linker's lines are in the log), "not reached"
+    (a compile error stopped the build first), "ok" (the build finished and the log has no linker error), or "unknown"."""
+
+    def __init__(self, name, text):
+        self.name = name
+        lines = text.splitlines()
+        self.link_lines = [line for line in lines if LINK_FAILURE.search(line)]
+        self.symbols = [match.group(1) for line in lines if (match := UNDEFINED_SYMBOL.match(line))]
+        compile_error = any((match := DIAGNOSTIC.match(line)) and match.group(4) == "error" for line in lines)
+        finished = "Build complete!" in text or re.search(r"Build of target: '[^']*' complete!", text)
+        self.state = ("failed" if self.link_lines else "not reached" if compile_error
+                      else "ok" if finished else "unknown")
+
+    def describe(self):
+        """One line for the summary's list of builds."""
+        if self.state == "failed":
+            count = len(self.symbols)
+            return f"link FAILED ({count} undefined symbol{'s' if count != 1 else ''})" if count else "link FAILED"
+        return {"not reached": "link not reached (a compile error stopped the build first)",
+                "ok": "no linker error", "unknown": "the log ended before the build finished"}[self.state]
+
+    def failure_lines(self):
+        """The summary's lines about a build that failed to link: its first undefined symbols, then the linker's own lines."""
+        lines = [f"### {self.name}", ""]
+        if self.symbols:
+            lines += [f"The first {min(len(self.symbols), SYMBOLS_SHOWN)} of {len(self.symbols)} undefined symbols:", "",
+                      *[f"- `{symbol}`" for symbol in self.symbols[:SYMBOLS_SHOWN]], ""]
+        return lines + [f"    {line}" for line in self.link_lines[:LINK_LINES_SHOWN]] + [""]
+
+
+def link_overview(links):
+    """The summary's one-word Link line for the builds' `BuildLink`s: the worst state, with the builds in it."""
+    for state, say in (("failed", "FAILED in"), ("not reached", "not reached in"), ("unknown", "unknown in")):
+        names = [link.name for link in links if link.state == state]
+        if names:
+            return f"{say} {', '.join(names)}"
+    return "ok" if len(links) == 1 else f"ok in {', '.join(link.name for link in links)}"
 # A quoted name inside a message, folded to 'X' to group messages by kind.
 QUOTED = re.compile(r"'[^']*'")
 # Where a tests census lists the test files that import AppKit (inside the copy, beside the target's folder).
@@ -772,7 +842,8 @@ MAC_WARNINGS_FAIL = ("Any Swift warning fails make check and the build train (TL
 
 def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, platform="ios"):
     """Writes errors.txt and summary.md into `out` from the build's log, and
-    returns (summary text, error count, link failed, build succeeded). `origins`
+    returns (summary text, error count, link failed, build succeeded: every build finished, with no compile error and no
+    link failure). A log whose builds are marked (marked_log) says which of them failed to link. `origins`
     maps a listed test file's place in the copy (inside the test target's folder)
     to its repository path, which the diagnostics are shown under. `builds` is how many builds the log holds (one per test
     target): each must have finished for the run to succeed. `platform` is the check's ("ios" or "macos"): a Mac check
@@ -803,10 +874,12 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, p
                 continue
         entry = (relative, int(match.group(2)), int(match.group(3)), match.group(5))
         (errors if match.group(4) == "error" else warnings).add(entry)
-    link_lines = [l for l in log_text.splitlines() if LINK_FAILURE.search(l)]
+    links = [BuildLink(name, text) for name, text in split_builds(log_text)]
+    link_failed = any(link.state == "failed" for link in links)
     # "Build complete!" ends a whole-package build; a build of one target (--tests) ends "Build of target: 'X' complete!".
     finished = "Build complete!" in log_text or len(re.findall(r"Build of target: '[^']*' complete!", log_text)) >= builds
-    succeeded = bool(finished) and not errors
+    # A build that failed to link has not succeeded, whatever else its log says (TL52): with no compile error, it was passing.
+    succeeded = bool(finished) and not errors and not link_failed
     ordered = sorted(errors)
     per_file = {}
     for entry in ordered:
@@ -824,22 +897,24 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, p
              f"- Errors in the app{' and its tests' if tests else ''}: **{len(ordered)}** in **{len(per_file)}** files",
              f"- Warnings in the app{' and its tests' if tests else ''}: {len(warnings)}",
              f"- Errors inside the Swift packages: {package_problems}",
-             f"- Link: {'not attempted (the tests are compiled, not linked)' if tests else 'failed' if link_lines and not ordered else 'not reached' if ordered else 'ok' if succeeded else 'unknown'}",
+             f"- Link: {link_overview(links)}",
              ""]
-    if link_lines and not ordered:
-        lines += ["## Linker", "", *[f"    {l}" for l in link_lines[:20]], ""]
+    # One line for each build the run made (the hosted bundle and the host-free one on the Mac, the iPhone's two bundles).
+    lines += ["## Builds", "", *[f"- {link.name}: {link.describe()}" for link in links], ""]
+    if link_failed:
+        lines += ["## Linker", "", *[line for link in links if link.state == "failed" for line in link.failure_lines()]]
     if per_file:
         lines += ["## Errors by file", "", *[f"- {f}: {n}" for f, n in sorted(per_file.items(), key=lambda i: (-i[1], i[0]))], ""]
         lines += ["## Kinds of error", "", *[f"- {n}: {k}" for k, n in sorted(kinds.items(), key=lambda i: -i[1])[:25]], ""]
     if warnings:
         gates = [MAC_WARNINGS_FAIL, ""] if platform == "macos" else []
         lines += ["## Warnings", "", *gates, *[f"- {f}:{l}: {m}" for f, l, c, m in sorted(warnings)[:40]], ""]
-    if not succeeded and not ordered and not link_lines:
+    if not succeeded and not ordered and not link_failed:
         tail = log_text.splitlines()[-30:]
         lines += ["## The build's last lines (no error was recognized)", "", *[f"    {l}" for l in tail], ""]
     summary = "\n".join(lines)
     (out / "summary.md").write_text(summary + "\n")
-    return summary, len(ordered), bool(link_lines), succeeded
+    return summary, len(ordered), link_failed, succeeded
 
 
 # The most builds a tests census makes: each leaves out the files that did not compile in the one before, until a build is clean.
@@ -1205,7 +1280,7 @@ def main(argv):
             logs = []
             for one in commands:
                 log, reason = build_once(one, src)
-                logs.append(log)
+                logs.append(marked_log(one, log))
                 if reason:
                     raise BuildStopped(reason)
             return "\n".join(logs)
