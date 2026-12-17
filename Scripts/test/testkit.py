@@ -27,9 +27,11 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 # Importing a sibling module must leave no __pycache__ folder in the repository (set before the import below).
 sys.dont_write_bytecode = True
-# The reader of a retried test's tries, and make check's rule for Swift warnings, live beside the agents' scripts; this
-# folder's scripts run with `python3 -I`, which leaves their own folder out of the path, so it is added by location.
+# The reader of a retried test's tries, the mender of the lines the app's log lines cut in two, and make check's rule for
+# Swift warnings live beside the agents' scripts; this folder's scripts run with `python3 -I`, which leaves their own
+# folder out of the path, so it is added by location.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agents"))
+import app_log_lines  # noqa: E402
 import swift_warnings  # noqa: E402
 import test_bundles  # noqa: E402
 import test_tries  # noqa: E402
@@ -531,7 +533,10 @@ def summarize_log(text: str, root: Path) -> Summary:
     when its time allowance came first, no file and the allowance's words
     (TL41). Compile
     errors are de-duplicated (xcodebuild prints errors twice). The Swift
-    warnings are make check's, by its rule (_swift_warnings).
+    warnings are make check's, by its rule (_swift_warnings), read from the
+    log as written. Everything else is read once the lines the app's own log
+    lines cut in two are put back together (app_log_lines.rejoin, TL71): a
+    passed try cut in two read as a failed one.
     """
     executed_line, executed, failures = None, 0, 0
     test_errors: Dict[str, Tuple[str, str, str]] = {}   # "Class.test" -> first (file, line, message); file "" for a timeout
@@ -539,6 +544,8 @@ def summarize_log(text: str, root: Path) -> Summary:
     errors: Dict[Tuple[str, str, str], None] = {}
     crash = None
     succeeded = False
+    # make check's rule reads the warnings from the log as it was written.
+    written, text = text, app_log_lines.rejoin(text)
     lines = text.splitlines()
     # A board message the wrapper copied into the log is no xcodebuild output, however it speaks of crashes or results.
     for line in _without_board_messages(lines):
@@ -605,7 +612,7 @@ def summarize_log(text: str, root: Path) -> Summary:
     failed_tests = tuple((key,) + test_errors.get(key, ("", "", "")) for key in failed_order)
     return Summary(
         executed_line=executed_line, executed=executed, failures=failures, retried=retried,
-        failed_tests=failed_tests, errors=tuple(errors), warnings=_swift_warnings(text, root),
+        failed_tests=failed_tests, errors=tuple(errors), warnings=_swift_warnings(written, root),
         crash=crash, succeeded=succeeded,
         tail=tuple(l.strip() for l in lines if l.strip())[-3:])
 

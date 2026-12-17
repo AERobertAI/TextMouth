@@ -1,0 +1,67 @@
+"""app_log_lines.py: the app's own log lines in an xcodebuild log, and the test lines they cut in two.
+
+The app under test prints its own log lines, such as "2026-12-05 20:12:24.782009+0000 TextMouth[17934:61462]
+[VoiceDBClient] Error fetching voices: ...": a time stamp with its zone, the process, [pid:tid], and its words. They go
+into the same output as XCTest's lines, and the two can meet in the middle of a line:
+
+- train 1205-1453's iPhone log read "Tes", a whole [VoiceDBClient] line, and then "t Case '-[...]' passed (0.025
+  seconds).", so a passed test was called unfinished and the train failed (TL48);
+- train 1213-1651's Mac log read "Test Case '-[TextMouthPro", a whole FigAirPlay line, and then "ductionTests.
+  WindowFocusPolicyTests testEmptyBookmarkControlHasInteractiveFocusMetadata]' passed", so a passed test went uncounted;
+- train 1205-0306's Mac log had three app lines inside one test's name, one of them cut in two by the next;
+- train 1213-0236's Mac log had app lines cut by other app lines inside their time stamp and inside their [pid:tid],
+  each finished several lines later.
+
+`rejoin` puts such lines back together. It moves each app line that begins in the middle of another line to the front
+of that line, which then reads whole. It deletes nothing: an app line keeps its words, a test's line that landed inside
+an app line is still there for a reader that searches for it, and a line nothing cut is left as it is. So every reader
+of a log's test lines reads the log through `rejoin` first: testkit.py (the Mac's summary), merge_shards.py (the
+shards' counts), run-ios-ui-tests.py (the iPhone's summary), and build-train.py and run_suite.py (a retried run's last
+results).
+
+Python 3 standard library only; importing it leaves no __pycache__ folder.
+"""
+import re
+import sys
+
+# Importing this module must leave no __pycache__ folder in the repository.
+sys.dont_write_bytecode = True
+
+# One of the app's own log lines, whole: its time stamp with the zone, the process (whose name may hold spaces), and
+# [pid:tid] with a space after it, then its words to its end of line. A line whose time stamp or [pid:tid] another line
+# cut into does not match until a pass of `rejoin` has put it back together.
+APP_LOG_LINE = re.compile(r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+[+-]\d{4} [^\[\n]+\[\d+:[0-9a-fx]+\] [^\n]*\n")
+
+# The most passes `rejoin` makes. One pass mends every line that whole app lines cut; a line cut by an app line that was
+# itself cut needs a second, and a third finds nothing left to move: the 31 train logs kept from December 13 to 17, 2026
+# needed 3 passes at most. The limit is a guess with room to spare, so that no log can keep the reader going.
+MAX_PASSES = 10
+
+
+def _moved_once(text):
+    """One pass of `rejoin`: (the text with each app line that begins after the start of its line moved to the front of
+    that line, whether any was moved). The text of the line it landed in waits until that line's end of line comes, so
+    two app lines in one line both go to its front, in the order they came, and the line's own text follows them."""
+    pieces, held, end, moved = [], [], 0, False
+    for app_line in APP_LOG_LINE.finditer(text):
+        # The text since the last app line: whole lines up to its last end of line, then the start of the line this app
+        # line landed in (empty when the app line begins its line).
+        whole, newline, start = text[end:app_line.start()].rpartition("\n")
+        if newline:
+            pieces += held + [whole, newline]
+            held = []
+        held.append(start)
+        moved = moved or bool(start)
+        pieces.append(app_line.group())
+        end = app_line.end()
+    return "".join(pieces + held + [text[end:]]), moved
+
+
+def rejoin(text):
+    """`text`, an xcodebuild log, with every line that the app's own log lines cut in two put back together (see the
+    module's comment). A text no app line cut is returned as it is."""
+    for _ in range(MAX_PASSES):
+        text, moved = _moved_once(text)
+        if not moved:
+            break
+    return text

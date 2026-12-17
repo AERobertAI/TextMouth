@@ -13,6 +13,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 
 import retry_logs
+import split_logs
 from remote_case import RemoteTestCase  # noqa: F401  (puts the scripts' folder on the path)
 import merge_shards  # noqa: E402
 import run_suite  # noqa: E402
@@ -207,17 +208,25 @@ class TimeAllowanceTests(unittest.TestCase):
         self.assertEqual(merge_shards.case_counts(log), (1, 0, 0))
 
 
-class CutLinesAndIterationRunsTests(unittest.TestCase):
-    """TL66: a cut result line hides no try, and a deliberate iteration run is no retry. The excerpts are made here,
-    in the form of train 1212-0856's log (a failed try whose line lost its start to a log splice)."""
+class PitchTryLines:
+    """The lines of one made-up test's tries, in the forms of the trains' logs, for the test classes below."""
 
     PREFIX = "Test Case '-[TextMouthProductionTests.PitchTests testPitch]'"
+    ERROR = ("/Users/reader/TextMouth/TextMouthProductionTests/PitchTests.swift:12: error: "
+             "-[TextMouthProductionTests.PitchTests testPitch] : XCTAssertTrue failed - the first try fails\n")
 
     def started(self, number, of=3):
+        """The line that starts try `number` of `of`."""
         return f"{self.PREFIX} started (Iteration {number} of {of}).\n"
 
     def result(self, word):
+        """A try's result line: `word` is passed, failed or skipped."""
         return f"{self.PREFIX} {word} (0.5 seconds).\n"
+
+
+class CutLinesAndIterationRunsTests(PitchTryLines, unittest.TestCase):
+    """TL66: a cut result line hides no try, and a deliberate iteration run is no retry. The excerpts are made here,
+    in the form of train 1212-0856's log (a failed try whose line lost its start to a log splice)."""
 
     # The failed result as the splice left it: only the end of the line survives, and app log lines surround it.
     SPLICED = ("2026-12-12 14:23:25.9+0000 TextMouth[1:2] [] noise\n"
@@ -306,6 +315,56 @@ class CutLinesAndIterationRunsTests(unittest.TestCase):
         failed = test_tries.outcomes("".join(self.started(n) + self.result("failed") for n in (1, 2, 3)))
         self.assertEqual((failed["PitchTests.testPitch"].result, failed["PitchTests.testPitch"].tries), ("failed", 3))
         self.assertIsNone(test_tries.iterated_line(failed))
+
+
+class SplitLinesTests(PitchTryLines, unittest.TestCase):
+    """TL71's second item and TL48: every reader of a log's tries puts back the lines the app's own log lines cut in two
+    (app_log_lines.rejoin) before it reads them. The cut is TL48's: "Tes", the app's whole line, then "t Case ...". The
+    iPhone runner's reading of TL48's own lines is in test_run_ios_ui_tests.py."""
+
+    # A pass cut in two by the app's line, as train 1205-1453's was.
+    CUT_PASS = "Tes" + split_logs.VOICES + "t Case '-[TextMouthProductionTests.PitchTests testPitch]' passed (0.5 seconds).\n"
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+
+    def iterations_with_a_cut_middle_pass(self):
+        """Three iterations that all passed, the second's result cut in two."""
+        return (self.started(1) + self.result("passed") + self.started(2) + self.CUT_PASS + self.started(3)
+                + self.result("passed"))
+
+    def retry_with_a_cut_last_pass(self):
+        """A test that failed its first try and passed its second, the pass cut in two, its suite line saying failed."""
+        return (self.started(1) + self.ERROR + self.result("failed") + self.started(2) + self.CUT_PASS
+                + "Test Suite 'Selected tests' failed at 2026-12-17 20:00:00.000.\n"
+                + "\t Executed 2 tests, with 1 failure (0 unexpected) in 1.0 (1.0) seconds\n")
+
+    def test_an_iteration_run_whose_middle_pass_is_cut_reads_0_failures_and_passes(self):
+        log = self.iterations_with_a_cut_middle_pass() + "\t Executed 3 tests, with 0 failures (0 unexpected) in 1.5 (1.5) seconds\n"
+        lines = summary_of(log + "** TEST SUCCEEDED **\n")
+        self.assertEqual(lines[0], "Executed 3 tests, with 0 tests skipped and 0 failures (0 unexpected) in 1.5 (1.5) seconds")
+        self.assertIn("ITERATIONS 1 tests ran up to 3 times each (3 tries, 0 failed); not retries", lines)
+        self.assertFalse(any(line.startswith("FAILED ") for line in lines), lines)
+        self.assertEqual(lines[-1], "PASSED")
+        self.assertEqual(merge_shards.case_counts(log), (3, 0, 0))
+
+    def test_a_retry_whose_last_pass_is_cut_passes_and_is_listed_as_retried(self):
+        lines = summary_of(self.retry_with_a_cut_last_pass() + "** TEST SUCCEEDED **\n")
+        self.assertIn("RETRIED PitchTests.testPitch passed on try 2 of 3", lines)
+        self.assertFalse(any(line.startswith("FAILED ") for line in lines), "no FAILED line under TEST SUCCEEDED")
+        self.assertEqual(lines[-1], "PASSED")
+
+    def test_the_train_and_the_suite_read_a_cut_last_pass_as_a_pass(self):
+        # A run stopped before xcodebuild's verdict: the train judges it by the tests' last results.
+        path = self.folder / "run.log"
+        path.write_text(self.retry_with_a_cut_last_pass())
+        self.assertTrue(test_command.load_build_train().tests_all_passed(path))
+        printed = io.StringIO()
+        with redirect_stdout(printed):
+            run_suite.report_retried(path)
+        self.assertEqual(printed.getvalue(), "run_suite: RETRIED PitchTests.testPitch passed on try 2 of 3\n")
 
 
 class MergedShardsTests(unittest.TestCase):

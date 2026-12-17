@@ -41,7 +41,8 @@ Outcome = namedtuple("Outcome", "name result tries allowed results unread iterat
 
 
 def outcomes(text):
-    """{Class.test: Outcome} from a log's text, in the order each test first appeared.
+    """{Class.test: Outcome} from a log's text, in the order each test first appeared. Every caller passes the text
+    through app_log_lines.rejoin first, so that a line the app's own log lines cut in two still counts (TL71).
 
     Tries are counted by the STARTED lines' Iteration numbers as well as the result lines, because a log splice can
     cut lines out (train 1212-0856 lost the front of a failed try's result line but kept `started (Iteration 2 of

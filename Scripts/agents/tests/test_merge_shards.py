@@ -185,7 +185,8 @@ class MergeShardsTests(unittest.TestCase):
         cases += ("Test Case '-[FooTests testNameSpl" + log_line + log_line
                   + "2026-12-05 08:45:43.831769+0000 TextMouth[41832:222024] [crashhandler] Error Dom" + log_line
                   + "itAndFailed]' failed (0.091 seconds).\n" + "ain=NSCocoaErrorDomain Code=4099\n")
-        # A split "started" line is no result; a result at the end of a log line is kept (only lines with none are cut).
+        # A split "started" line is no result; a result at the end of a log line is read where it stands (only an app line
+        # that begins inside another line is moved, app_log_lines.rejoin).
         cases += "Test Case '-[FooTests testStartedOnly]' sta" + log_line + "rted (Iteration 1 of 3).\n"
         cases += "2026-12-05 08:45:44.1+0000 TextMouth[41832:1] logTest Case '-[FooTests testAtLogEnd]' passed (0.1 seconds).\n"
         self.shard(1, PASSING.format(n=3, s=0, t=1.0), log=cases + LOG_PASSED)

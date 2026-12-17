@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
+import split_logs  # noqa: E402
 import test_command  # noqa: E402
 
 AGENTS = Path(test_command.AGENTS)
@@ -322,7 +323,8 @@ class ReadingTheLogTests(unittest.TestCase):
 
 
 class SplitResultLineTests(unittest.TestCase):
-    """TL17: an app log line that lands in the middle of a start or result line must not make a passed test 'never finished'."""
+    """TL17 and TL48: an app log line that lands in the middle of a start or result line must not make a passed test 'never
+    finished'. The script puts such lines back together with app_log_lines.rejoin, which test_app_log_lines.py tests."""
 
     APP = "2026-11-25 17:06:45.859092+0000 TextMouth[65200:169312] [Client] XPC connection interrupted\n"
     START = "Test Case '-[TextMouthiOSTests.BrailleFileReaderTests testUnseenCharactersAreNamedByTheirCode]' started.\n"
@@ -344,7 +346,20 @@ class SplitResultLineTests(unittest.TestCase):
         parsed = self.parsed(log)
         self.assertEqual(parsed["cases"], {self.NAME: "passed"})
         self.assertEqual(parsed["failures"], [])
-        self.assertIn(self.APP, uitests.rejoin_split_results(log), "the app's line is kept, not dropped")
+        self.assertIn(self.APP, uitests.app_log_lines.rejoin(log), "the app's line is kept, not dropped")
+
+    def test_tl48s_lines_read_as_a_pass(self):
+        # Train 1205-1453: "Tes", the app's whole line, then "t Case ... passed"; the runner called the test unfinished.
+        parsed = self.parsed(split_logs.TL48)
+        self.assertEqual(parsed["cases"], {split_logs.TL48_NAME: "passed"})
+        self.assertEqual(parsed["failures"], [], "not called unfinished")
+
+    def test_a_cut_anywhere_in_the_words_test_case_is_read(self):
+        for where in ("Test Case", "est Case", "st Case", "t Case", " Case", "Case", "ase '", " '-["):
+            with self.subTest(split_before=where):
+                parsed = self.parsed(self.START + self.split_at(self.RESULT, where))
+                self.assertEqual(parsed["cases"], {self.NAME: "passed"})
+                self.assertEqual(parsed["failures"], [])
 
     def test_a_split_in_the_class_the_method_or_the_status_is_read(self):
         for where in (".BrailleFileReaderTests", " testUnseen", "passed", "(0.003", "seconds)."):
@@ -396,9 +411,9 @@ class SplitResultLineTests(unittest.TestCase):
 
     def test_a_whole_line_and_text_that_only_looks_like_one_are_left_alone(self):
         whole = self.START + self.APP + self.RESULT + self.APP
-        self.assertEqual(uitests.rejoin_split_results(whole), whole)
-        self.assertEqual(uitests.rejoin_split_results("no tests here\n" + self.APP), "no tests here\n" + self.APP)
-        self.assertEqual(uitests.rejoin_split_results(""), "")
+        self.assertEqual(uitests.app_log_lines.rejoin(whole), whole)
+        self.assertEqual(uitests.app_log_lines.rejoin("no tests here\n" + self.APP), "no tests here\n" + self.APP)
+        self.assertEqual(uitests.app_log_lines.rejoin(""), "")
 
 
 class TheTwoBundlesTests(unittest.TestCase):
