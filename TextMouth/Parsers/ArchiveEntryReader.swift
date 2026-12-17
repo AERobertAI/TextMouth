@@ -160,8 +160,10 @@ extension Entry {
     /// refuses: such an entry would trap it. So no entry that answers true is
     /// handed to `Archive.extract` (`ArchiveEntryReader`, `KFXPackage`).
     /// An entry with a data descriptor can show other sizes here than the
-    /// ones its central directory gives ZIPFoundation; ZIPFoundation 0.9.21
-    /// guards those itself.
+    /// ones its central directory gives ZIPFoundation. ZIPFoundation 0.9.21
+    /// guards those itself, and since B65's upgrade each of its own reads
+    /// refuses such a size too; this one names the member in the sentence
+    /// a damaged file gets, before ZIPFoundation is asked.
     package var recordsSizePastInt64: Bool {
         let largest = UInt64(Int64.max)
         return compressedSize > largest || uncompressedSize > largest

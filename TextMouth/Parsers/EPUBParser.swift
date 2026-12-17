@@ -402,6 +402,10 @@ package enum EPUBParser {
     ///   `Int64` behind a guard that never refuses (B65), so a size near
     ///   2^63 or past it would trap.
     ///
+    /// ZIPFoundation 0.9.21 (B65) stops at the file's end and refuses a size
+    /// past an `Int64` itself. The refusal here stays, as it names the
+    /// member in the sentence a damaged book gets, before a copy is made.
+    ///
     /// An entry that fits can step past the end no more times than the file
     /// has 16 KiB pieces.
     private static func recordsMoreThanFits(_ entry: Entry, inFileOf fileBytes: UInt64) -> Bool {
