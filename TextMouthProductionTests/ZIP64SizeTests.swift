@@ -11,6 +11,9 @@ import ZIPFoundation
 /// the BARD braille and eBraille readers) must refuse such a book, never trap;
 /// so must the reads ZIPFoundation 0.9.20 would trap on (`ArchiveEntryReader`,
 /// `KFXPackage`), and the password-protected ZIP reader's map of its entries.
+/// ZIPFoundation 0.9.21 (B65) guards the rest itself, in its own listing and
+/// in `Archive.remove`, and the tests of "ZIPFoundation Refuses What It Cannot
+/// Read" call it directly, with no guard of TextMouth's in front, to prove it.
 ///
 /// A test whose code under test would trap if it were broken (a conversion or
 /// a sum of sizes that overflows) calls `TestMachine.skipUnlessGitHubRunner`
@@ -29,11 +32,15 @@ final class ZIP64SizeTests: XCTestCase {
     /// An archive of `entries` (by default `member` and `other`, ten bytes
     /// each), stored or compressed by `method`, whose central directory
     /// declares the ZIP64 sizes `sizes` (uncompressed) and `compressed` give
-    /// (path → size) for the files they name. It is removed after the test.
+    /// (path → size) for the files they name, and the local header offsets
+    /// and data descriptors `offsets` and `dataDescriptors` name. It is
+    /// removed after the test.
     private func craftedArchive(
         of entries: [TestZIPEntry]? = nil,
         declaring sizes: [String: UInt64] = [:],
         compressed: [String: UInt64] = [:],
+        offsets: [String: UInt64] = [:],
+        dataDescriptors: Set<String> = [],
         method: CompressionMethod = .none
     ) throws -> URL {
         let zip = try makeTemporaryZip(
@@ -42,7 +49,7 @@ final class ZIP64SizeTests: XCTestCase {
             compressionMethod: method
         )
         addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
-        try setRecordedZIP64Values(sizes: sizes, compressed: compressed, in: zip)
+        try setRecordedZIP64Values(sizes: sizes, compressed: compressed, offsets: offsets, dataDescriptors: dataDescriptors, in: zip)
         return zip
     }
 
@@ -170,6 +177,74 @@ final class ZIP64SizeTests: XCTestCase {
         let crafted = try craftedArchive(of: container, compressed: ["book.kfx": 1 << 63], method: .deflate)
         XCTAssertEqual(try KFXPackage.kind(ofArchiveAt: crafted), .other)
         XCTAssertEqual(try KFXPackage.containers(inArchiveAt: crafted).count, 0)
+    }
+
+    // MARK: - ZIPFoundation Refuses What It Cannot Read (B65)
+
+    /// The values a crafted ZIP64 record can hold that no `Int64` holds, and
+    /// the one it holds exactly: ZIPFoundation 0.9.20 trapped on each of the
+    /// first three (`off_t(x)` or `Int64(x)` behind a guard that compared
+    /// with `UInt64.max`).
+    private static let valuesPastAnInt64: [UInt64] = [1 << 63, (1 << 63) + 12_345, .max]
+
+    /// A member whose local header the central directory puts at 2^63 or
+    /// more cannot be read, so the archive's listing ends before it, never
+    /// trapping (`Data.readStruct`'s `off_t(offset)` did). Every import of a
+    /// ZIP lists it (`IndexedArchive`, `PackageGuard`, `for entry in archive`);
+    /// the member before it is still listed, and one at an offset an
+    /// `Int64` holds but the file does not reaches is not listed either.
+    func testAnEntryStartingAt2To63OrMoreEndsTheListingNeverTraps() throws {
+        try TestMachine.skipUnlessGitHubRunner("ZIPFoundation 0.9.20 traps on such an offset")
+        for offset in Self.valuesPastAnInt64 + [UInt64(Int64.max)] {
+            let zip = try craftedArchive(offsets: [other: offset])
+            let archive = try Archive(url: zip, accessMode: .read)
+            XCTAssertEqual(archive.map(\.path), [member], "an offset of \(offset)")
+            XCTAssertEqual(IndexedArchive(archive).entries.map(\.path), [member], "the index, for an offset of \(offset)")
+        }
+    }
+
+    /// An offset an `Int64` holds, as an honest ZIP64 archive records one,
+    /// still lists both members: the guard refuses only what cannot be read.
+    func testAnOffsetThatAnInt64HoldsAndTheFileReachesStillLists() throws {
+        // The first member starts at 0, which ZIP64 may record as an 8-byte field.
+        let zip = try craftedArchive(offsets: [member: 0])
+        let archive = try Archive(url: zip, accessMode: .read)
+        XCTAssertEqual(archive.map(\.path), [member, other])
+    }
+
+    /// A member that says a data descriptor follows its data, whose recorded
+    /// size puts the descriptor's place past what 64 bits hold or what an
+    /// `Int64` holds, is listed without a descriptor, never a trap: the place
+    /// is the entry's offset plus its header plus its size, and `+` overflowed
+    /// (a sum) or `off_t(x)` trapped (a position).
+    func testADataDescriptorPlacedPast2To63IsLeftOutNeverTraps() throws {
+        try TestMachine.skipUnlessGitHubRunner("ZIPFoundation 0.9.20 traps on such a position")
+        for size in Self.valuesPastAnInt64 {
+            let zip = try craftedArchive(compressed: [member: size], dataDescriptors: [member])
+            let archive = try Archive(url: zip, accessMode: .read)
+            XCTAssertEqual(archive.map(\.path), [member, other], "a compressed size of \(size)")
+        }
+    }
+
+    /// `Archive.remove` (which Edit Book Info's save into an EPUB ends in)
+    /// copies each member it keeps by its recorded size: one recording 2^63
+    /// bytes or more is refused with ZIPFoundation's own error, never a trap
+    /// (`Int64(localSize)` did), and the archive stays as it was. The test
+    /// calls it with no guard of TextMouth's in front: `EPUBParser`'s refusal
+    /// of such a book is tried in `EPUBMetadataKeptBytesTests`.
+    func testRemovingAnEntryFromAnArchiveHoldingASizeBeyondAnInt64IsRefusedNeverTrapped() throws {
+        try TestMachine.skipUnlessGitHubRunner("ZIPFoundation 0.9.20 traps on such a size")
+        for size in Self.valuesPastAnInt64 {
+            let zip = try craftedArchive(compressed: [other: size], method: .deflate)
+            let bytesBefore = try Data(contentsOf: zip)
+            let archive = try Archive(url: zip, accessMode: .update)
+            let kept = try XCTUnwrap(archive[member], "the member to remove")
+
+            XCTAssertThrowsError(try archive.remove(kept), "a compressed size of \(size)") {
+                XCTAssertEqual($0 as? Archive.ArchiveError, .invalidLocalHeaderSize, "\($0)")
+            }
+            XCTAssertEqual(try Data(contentsOf: zip), bytesBefore, "the refused removal left the archive as it was (\(size))")
+        }
     }
 
     // MARK: - The Decryptor's Map of Its Entries
