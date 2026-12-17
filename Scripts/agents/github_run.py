@@ -300,8 +300,11 @@ def _push_ticket(lock, commit):
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
             handle.write(f"process {os.getpid()}" + (f" pushing {commit[:8]}" if commit else ""))
             handle.flush()
-            # A monotonic number orders arrivals. Keep the unique suffix for ties.
-            ticket = folder / f"{time.monotonic_ns():020d}-{pending.name}.ticket"
+            # The arrival number, on CLOCK_MONOTONIC: one clock for every process on the Mac (POSIX). Not
+            # time.monotonic_ns(), whose reference point Python leaves undefined: Apple's Python 3.9 counts it from
+            # each process's own start, so a sender started later got a smaller number and went ahead of every
+            # older one (measured December 17, 2026). The unique suffix breaks a tie.
+            ticket = folder / f"{time.clock_gettime_ns(time.CLOCK_MONOTONIC):020d}-{pending.name}.ticket"
             pending.rename(ticket)
             yield ticket
         finally:

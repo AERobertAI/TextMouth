@@ -717,21 +717,33 @@ class PushTicketTests(RemoteTestCase):
             self.assertIsNone(github_run._push_ahead(ticket))
             self.assertFalse(dead.exists())
 
+    def in_another_process(self, body):
+        """Runs the Python `body` in a new process of this interpreter, where `os`, `github_run` (this checkout's) and
+        `repo` (this test's repository, as a Path) are defined; returns what it printed."""
+        script = ("import os, sys\nfrom pathlib import Path\nsys.path.insert(0, sys.argv[1])\nimport github_run\n"
+                  "repo = Path(sys.argv[2])\n" + body)
+        return subprocess.run([sys.executable, "-I", "-B", "-c", script, str(Path(github_run.__file__).resolve().parent),
+                               str(self.repo)], capture_output=True, text=True, check=True, timeout=60).stdout
+
     def test_a_real_process_that_ends_holding_the_lock_leaves_no_turn_to_wait_for(self):
         """A sender's process that ends while it holds the lock (os._exit, so no `finally` runs) leaves its ticket
         file, but the kernel has let go of both its locks: the next sender removes the ticket and goes at once."""
-        holder = ("import os, sys\n"
-                  "from pathlib import Path\n"
-                  "sys.path.insert(0, sys.argv[1])\n"
-                  "import github_run\n"
-                  "with github_run.push_lock(Path(sys.argv[2]), 5, commit='d' * 40):\n"
-                  "    os._exit(0)\n")
-        subprocess.run([sys.executable, "-I", "-B", "-c", holder, str(Path(github_run.__file__).resolve().parent),
-                        str(self.repo)], check=True, timeout=60)
+        self.in_another_process("with github_run.push_lock(repo, 5, commit='d' * 40):\n    os._exit(0)\n")
         dead, = (self.repo / ".git" / (github_run.PUSH_LOCK_NAME + "-line")).glob("*.ticket")
         with github_run.push_lock(self.repo, 5):
             self.assertEqual(self.now, 0, "the next sender waited for a process that had ended")
         self.assertFalse(dead.exists())
+
+    def test_a_ticket_taken_later_in_a_newer_process_stands_behind_an_older_ones(self):
+        """Tickets of different processes are numbered on one clock. This process has run longer than the new one
+        will have when it takes its ticket, so a clock counted from each process's start (Apple's Python 3.9's
+        time.monotonic_ns) would put the newer process's ticket first."""
+        lock = github_run.push_lock_path(self.repo)
+        with github_run._push_ticket(lock, "a" * 40):
+            ahead = self.in_another_process("lock = github_run.push_lock_path(repo)\n"
+                                            "with github_run._push_ticket(lock, 'b' * 40) as ticket:\n"
+                                            "    print(github_run._push_ahead(ticket))\n")
+        self.assertIn("aaaaaaaa", ahead)
 
 
 class PushLockTests(RemoteTestCase):
