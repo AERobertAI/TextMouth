@@ -9,7 +9,6 @@ import contextlib
 import importlib.util
 import io
 import os
-import re
 import shlex
 import shutil
 import sys
@@ -253,11 +252,14 @@ class LocatedFatalErrorTests(unittest.TestCase):
         self.assertEqual(ios.parse_errors(MISSING_HEADER + "\n", RUNNER_ROOT),
                          ["TextMouthBraille/TextMouthBrailleLibrary.c:12:10: error: 'liblouis.h' file not found"])
 
-    def test_the_file_of_a_located_fatal_error_is_found_by_files_of_and_every_other_reader(self):
+    def test_the_file_of_a_located_fatal_error_is_found_by_files_of_and_by_the_joined_count_a_train_reports(self):
         errors = ios.parse_errors(MISSING_HEADER + f"\n{RUNNER_ROOT}/A.swift:1:2: error: x\n", RUNNER_ROOT)
         self.assertEqual(ios.files_of(errors), ["A.swift", "TextMouthBraille/TextMouthBrailleLibrary.c"])
-        # run_suite counts a train's errors per file with this pattern: the line is not "(no file)".
-        self.assertTrue(all(re.match(r"^[^ :]+:\d+:\d+: error", error) for error in errors), errors)
+        # A train reports the count of the joined iPhone jobs (merge_ios_shards.join_build), which finds each error's
+        # file with a pattern of its own; the train's other readers (run_suite, build-train) take the same form.
+        lines, joined = ios.merge_ios_shards.join_build({1: ["iOS build: FAILED"]}, {1: errors}, 1)
+        self.assertEqual(joined, errors)
+        self.assertIn("Errors in the app: 2 in 2 files", lines)
 
     def test_a_located_fatal_error_printed_twice_is_listed_once(self):
         # xcodebuild repeats a diagnostic in its closing summary of the failed commands.
