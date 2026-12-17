@@ -4,8 +4,19 @@ import SwiftSoup
 import TextMouthArchives
 import TextMouthBase
 
+/// The Kindle refusal names its format. Keep the same sentence for EPUB
+/// with a separate translation so each language can name the book naturally.
+private enum EPUBProtectionWording {
+    static var copyProtected: String {
+        // Translators: Why an EPUB book could not be imported. Use the Kindle copy-protection refusal with EPUB as the format.
+        InterfaceText.line("epubParserError.copyProtected", "This EPUB book is copy-protected, and TextMouth can't read copy-protected books.")
+    }
+}
+
 package enum EPUBParserError: LocalizedError, LogDescribing {
     case invalidArchive
+    /// The book declares encrypted content. TextMouth never decrypts it.
+    case copyProtected
     case fileNotFound(String)
     case missingContainer
     case missingOPF
@@ -33,6 +44,8 @@ package enum EPUBParserError: LocalizedError, LogDescribing {
         case .invalidArchive:
             // Translators: Why an EPUB book could not be imported: it could not be opened as a ZIP archive.
             return InterfaceText.line("epubParserError.invalidArchive", "The EPUB file could not be opened as a ZIP archive.")
+        case .copyProtected:
+            return EPUBProtectionWording.copyProtected
         case .fileNotFound(let path):
             // Translators: Why an EPUB book could not be imported: there is no file at its path. %@ is the path.
             return InterfaceText.line("epubParserError.fileNotFound", "The EPUB file was not found at: \(path)")
@@ -81,6 +94,7 @@ package enum EPUBParserError: LocalizedError, LogDescribing {
     package var logDescription: String {
         switch self {
         case .invalidArchive: return "The EPUB file could not be opened as a ZIP archive." // l10n: no (debug log)
+        case .copyProtected: return "This EPUB book is copy-protected, and TextMouth can't read copy-protected books." // l10n: no (debug log)
         case .fileNotFound(let path): return "The EPUB file was not found at: \(path)" // l10n: no (debug log)
         case .missingContainer: return "The EPUB is missing META-INF/container.xml." // l10n: no (debug log)
         case .missingOPF: return "The EPUB is missing its package document (OPF file)." // l10n: no (debug log)
@@ -164,7 +178,7 @@ package enum EPUBParser {
                 obfuscatesFont = false
                 namesFile = false
             case ["encryption", "EncryptedData", "EncryptionMethod"]:
-                let method = attributes["Algorithm"]
+                let method = attributes["Algorithm"] // l10n: no (XML Encryption attribute)
                 obfuscatesFont = method == "http://www.idpf.org/2008/embedding"
                     || method == "http://ns.adobe.com/pdf/enc#RC"
             case ["encryption", "EncryptedData", "CipherData", "CipherReference"]:

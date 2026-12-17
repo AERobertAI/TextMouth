@@ -19,6 +19,16 @@ final class EPUBStructureFailureTests: XCTestCase {
 
     // MARK: - Copy Protection
 
+    /// The refusal follows Kindle's wording but must name the right format
+    /// both in the import alert and in the English log.
+    func testProtectionRefusalNamesEPUB() {
+        XCTAssertEqual(EPUBParserError.copyProtected.localizedDescription, Self.protectedSentence)
+        XCTAssertEqual(EPUBParserError.copyProtected.logDescription, Self.protectedSentence)
+        XCTAssertEqual(MOBIError.copyProtected.localizedDescription, Self.protectedSentence.replacingOccurrences(of: "EPUB", with: "Kindle"))
+    }
+
+    private static let protectedSentence = "This EPUB book is copy-protected, and TextMouth can't read copy-protected books."
+
     /// A method belongs only to its own resource. A font may come first,
     /// and neither the navigation nor a picture has to be in the spine.
     func testEncryptionListRecognizesResourcesByTheirArchivePaths() throws {

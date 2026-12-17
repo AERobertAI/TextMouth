@@ -207997,6 +207997,162 @@
         }
       }
     },
+    "epubParserError.copyProtected" : {
+      "comment" : "Why an EPUB book could not be imported. Use the Kindle copy-protection refusal with EPUB as the format.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "كتاب EPUB هذا محمي من النسخ، ولا يستطيع TextMouth قراءة الكتب المحمية من النسخ."
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "এই EPUB বইটি কপি-সুরক্ষিত, এবং TextMouth কপি-সুরক্ষিত বই পড়তে পারে না।"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dieses EPUB-Buch ist kopiergeschützt, und TextMouth kann kopiergeschützte Bücher nicht lesen."
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This EPUB book is copy-protected, and TextMouth can't read copy-protected books."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este libro EPUB tiene protección contra copia, y TextMouth no puede leer libros con protección contra copia."
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "این کتاب EPUB حفاظت از کپی دارد و TextMouth نمی‌تواند کتاب‌های دارای حفاظت از کپی را بخواند."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ce livre EPUB est protégé contre la copie, et TextMouth ne peut pas lire les livres protégés contre la copie."
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "ספר EPUB זה מוגן מפני העתקה, ו-TextMouth אינו יכול לקרוא ספרים מוגנים מפני העתקה."
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "यह EPUB पुस्तक कॉपी-सुरक्षित है, और TextMouth कॉपी-सुरक्षित पुस्तकें नहीं पढ़ सकता।"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Buku EPUB ini dilindungi dari penyalinan, dan TextMouth tidak dapat membaca buku yang dilindungi dari penyalinan."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Questo libro EPUB è protetto da copia e TextMouth non può leggere i libri protetti da copia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "この EPUB ブックはコピー防止されており、TextMouth はコピー防止されたブックを読み取れません。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "이 EPUB 책은 복사 방지가 되어 있으며, TextMouth는 복사 방지된 책을 읽을 수 없습니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Dit EPUB-boek is kopieerbeveiligd, en TextMouth kan geen kopieerbeveiligde boeken lezen."
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ta książka EPUB jest zabezpieczona przed kopiowaniem, a TextMouth nie potrafi odczytywać takich książek."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Este livro EPUB tem proteção contra cópia, e o TextMouth não consegue ler livros com proteção contra cópia."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Эта книга EPUB защищена от копирования, а TextMouth не читает книги с такой защитой."
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Den här EPUB-boken är kopieringsskyddad, och TextMouth kan inte läsa kopieringsskyddade böcker."
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "หนังสือ EPUB เล่มนี้มีการป้องกันการคัดลอก และ TextMouth อ่านหนังสือที่มีการป้องกันการคัดลอกไม่ได้"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Bu EPUB kitabı kopya korumalı ve TextMouth kopya korumalı kitapları okuyamaz."
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Ця книга EPUB захищена від копіювання, а TextMouth не може читати книги із захистом від копіювання."
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "یہ EPUB کتاب کاپی سے محفوظ ہے، اور TextMouth کاپی سے محفوظ کتابیں نہیں پڑھ سکتا۔"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "Sách EPUB này được bảo vệ chống sao chép, và TextMouth không thể đọc sách được bảo vệ chống sao chép."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 EPUB 图书受复制保护，TextMouth 无法读取受复制保护的图书。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "此 EPUB 書籍受拷貝保護，TextMouth 無法讀取受拷貝保護的書籍。"
+          }
+        }
+      }
+    },
     "epubParserError.fileNotFound" : {
       "comment" : "Why an EPUB book could not be imported: there is no file at its path. %@ is the path.",
       "extractionState" : "manual",
