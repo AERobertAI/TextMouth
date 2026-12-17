@@ -451,6 +451,36 @@ class FailureThenSkipTests(PitchTryLines, unittest.TestCase):
             self.assertEqual(test_tries.retried(test_tries.outcomes(twice)), [], word)
 
 
+class SharedLineTests(PitchTryLines, unittest.TestCase):
+    """TL71's sixth item and its last comment: two lines the reader reads, printed on one line, are both read, in order."""
+
+    TIMEOUT = ("Test Case '-[TextMouthProductionTests.PitchTests testPitch]' exceeded execution time allowance of 2 minutes. "
+               "The test may have hung; try to restructure it so that it is quicker.")
+
+    @staticmethod
+    def glued(*lines):
+        """The lines with no end of line between them, as one line."""
+        return "".join(line.rstrip("\n") for line in lines) + "\n"
+
+    def test_a_result_glued_to_the_next_tries_start_is_read(self):
+        log = self.RETRIES + self.started(1) + self.ERROR + self.glued(self.result("failed"), self.started(2)) + self.result("passed")
+        pitch = test_tries.outcomes(log)["PitchTests.testPitch"]
+        self.assertEqual((pitch.result, pitch.results, pitch.unread), ("passed", ("failed", "passed"), 0))
+        self.assertIn("RETRIED PitchTests.testPitch passed on try 2 of 3", summary_of(log + "** TEST SUCCEEDED **\n"))
+        # In a hunt, the glued pass is a try like any other.
+        hunt = self.hunt(2) + self.glued(self.started(1, 2), self.result("passed"), self.started(2, 2)) + self.result("passed")
+        self.assertEqual(test_tries.counts(test_tries.outcomes(hunt)), (2, 0, 0))
+
+    def test_a_time_allowance_glued_to_its_own_late_pass_is_a_failure(self):
+        log = self.RETRIES + self.started(1) + self.glued(self.TIMEOUT, self.result("passed"))
+        pitch = test_tries.outcomes(log)["PitchTests.testPitch"]
+        self.assertEqual((pitch.result, pitch.results), ("failed", ("failed",)))
+        self.assertEqual(merge_shards.case_counts(log), (1, 0, 1))
+        lines = summary_of(log + "\t Executed 1 test, with 1 failure (0 unexpected) in 120.5 (120.5) seconds\n"
+                           "** TEST FAILED **\n")
+        self.assertIn("FAILED PitchTests.testPitch at (no location): exceeded execution time allowance of 2 minutes", lines)
+
+
 class SplitLinesTests(PitchTryLines, unittest.TestCase):
     """TL71's second item and TL48: every reader of a log's tries puts back the lines the app's own log lines cut in two
     (app_log_lines.rejoin) before it reads them. The cut is TL48's: "Tes", the app's whole line, then "t Case ...". The

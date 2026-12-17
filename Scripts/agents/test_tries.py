@@ -34,6 +34,9 @@ STARTED = re.compile(CASE + r"started \(Iteration (\d+) of (\d+)\)")
 # A failed assertion, printed while its try runs, before the try's result: "<path>:<line>: error: -[Module.Class test] :
 # <message>". It shows that a try whose result line is lost had failed.
 ASSERTION = re.compile(r"error: -\[(?:[\w.]+\.)?(\w+) (\w+)\] : ")
+# The lines the try reader reads. Each is found wherever it stands, not once a line: two can share a line (TL71: a
+# result glued to the next try's STARTED line, a time allowance glued to its own late "passed").
+_READ = (STARTED, RESULT, TIMED_OUT, ASSERTION)
 
 # The command each xcodebuild run was given, which it prints as its run begins: "Command line invocation:" and, on the
 # next line, indented, the command (every train's log, December 2026). Two of its settings say how the tries are read:
@@ -75,6 +78,11 @@ def _iterates(command):
     """Whether one xcodebuild command runs every test more than once (see iterations_asked)."""
     count = ITERATIONS_SETTING.search(command)
     return bool(count) and int(count.group(1)) > 1 and not RETRY_SETTING.search(command)
+
+
+def _events(text):
+    """Every start, result, time allowance and assertion in the log (_READ), as matches in the order they stand."""
+    return sorted((match for pattern in _READ for match in pattern.finditer(text)), key=lambda match: match.start())
 
 
 def outcomes(text, iterations=None):
@@ -119,18 +127,14 @@ def outcomes(text, iterations=None):
         else:
             runs.pop()
 
-    for line in text.splitlines():
-        started = STARTED.search(line)
-        found = started or RESULT.search(line) or TIMED_OUT.search(line) or ASSERTION.search(line)
-        if not found:
-            continue
+    for found in _events(text):
         name = f"{found.group(1)}.{found.group(2)}"
         runs = tries.setdefault(name, [])
         running = runs[-1] if runs and runs[-1].result is None else None
-        if started:
-            number = int(started.group(3))
+        if found.re is STARTED:
+            number = int(found.group(3))
             timed_out.discard(name)
-            allowed[name] = int(started.group(4))
+            allowed[name] = int(found.group(4))
             if number == 1:
                 # A try numbered 1 follows nothing: a start before it that showed no result was a crash, which is not
                 # tried again (or it is the same test in another shard's log, joined on).
