@@ -87,6 +87,18 @@ class WaveCase(GitCase):
 class BranchTests(WaveCase):
     """Partition ownership, completeness and merge safety."""
 
+    def test_merge_never_touches_main_or_a_dirty_integration_checkout(self):
+        """The worktree option alone does not authorize merging into the wrong branch."""
+        self.translator("ready", {"book.open": {"de": plain("Aufmachen")}})
+        spec = ["--branch", "ready", "de", self.keys]
+        self.git("switch", "-q", "main")
+        self.assertIn("integration branch", self.wave("merge-wave", *spec, status=1))
+        self.git("switch", "-q", "integration")
+        self.put(GLOSSARY, "uncommitted work")
+        self.assertIn("tracked edits", self.wave("merge-wave", *spec, status=1))
+        self.assertEqual(self.glossary.read_text(encoding="utf-8"), "uncommitted work")
+        self.assertEqual(self.git("rev-parse", "HEAD").stdout, self.git("rev-parse", "main").stdout)
+
     def test_merge_checked_tip_with_caller_trailer(self):
         """A branch may start before the integration branch advances."""
         self.translator("first", {"book.open": {"de": plain("Aufmachen", "machine_translated")}})
@@ -130,6 +142,17 @@ class BranchTests(WaveCase):
 @unittest.skipUnless(HAS_GIT, "requires git")
 class ReviewTests(WaveCase):
     """The reviewer's scratch files and what a native speaker will read afterwards."""
+
+    def test_untracked_review_is_not_folded_into_a_commit(self):
+        """An existing draft in the output location belongs to its author."""
+        self.translator("review", {"book.open": {"de": plain("Aufmachen")}})
+        path = self.put("Scripts/l10n/reviews/de.json", "unfinished")
+        record = self.write("record.json", [])
+        message = self.wave("merge-review", "--branch", "review", "de", self.keys, "--part", "1",
+                            "--reviewer", "Team", "--record", record, status=1)
+        self.assertIn("untracked", message)
+        self.assertEqual(path.read_text(encoding="utf-8"), "unfinished")
+        self.assertEqual(self.git("rev-parse", "HEAD").stdout, self.git("rev-parse", "main").stdout)
 
     def test_dump_and_batch_apply_by_id_with_plural_english(self):
         """Use real apply on a temporary catalog to check the batch contract end to end."""
@@ -225,6 +248,8 @@ class Terms(unittest.TestCase):
         """An unexplained failure cannot leave a bad glossary in the integration tree."""
         original, head = self.glossary.read_bytes(), self.git("rev-parse", "HEAD").stdout
         changes = self.write("changes.json", [{"term": "Book", "text": "Rejected"}])
+        self.assertIn("choose a new file", self.wave("fit-glossary", "--lang", "de", changes,
+                                                    "--out", changes, status=1))
         self.assertIn("glossary tests failed", self.wave("fit-glossary", "--lang", "de", changes, status=1))
         self.assertEqual(self.glossary.read_bytes(), original)
         self.assertEqual(self.git("rev-parse", "HEAD").stdout, head)

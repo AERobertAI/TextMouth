@@ -132,7 +132,7 @@ def git(root, *args):
     return result.stdout
 
 
-def integration_tree(args):
+def integration_tree(args, target=None):
     """Refuse a mistaken subdirectory, main, detached HEAD or outstanding edits."""
     root = args.root
     if Path(git(root, "rev-parse", "--show-toplevel").strip()).resolve() != root:
@@ -142,6 +142,14 @@ def integration_tree(args):
         raise l10n.Refused("switch to an integration branch before committing")
     if git(root, "status", "--porcelain", "--untracked-files=no"):
         raise l10n.Refused("commit or set aside tracked edits in the integration worktree first")
+    # Scratch files elsewhere are fine. Never adopt an untracked output as
+    # part of a review, or follow a redirected review or glossary directory.
+    if target is not None:
+        if target.resolve() != target:
+            raise l10n.Refused(f"refusing a redirected output: {target}")
+        name = str(target.relative_to(root))
+        if target.exists() and not git(root, "ls-files", "--", name):
+            raise l10n.Refused(f"set aside the untracked {name} first")
     if not args.trailer.strip():
         raise l10n.Refused("supply a commit trailer")
 
@@ -350,8 +358,10 @@ def test_glossary(root, path, text):
 
 def consistency(args):
     """Preflight every pass and its glossary before merging or committing anything."""
-    integration_tree(args)
     path = args.root / glossary.GLOSSARY_PATH.relative_to(l10n.ROOT)
+    integration_tree(args, path)
+    if args.command == "fit-glossary" and args.out and args.out.exists():
+        raise l10n.Refused(f"choose a new file for the accepted list: {args.out}")
     glossary.Glossary.load(path)
     original = catalog.read_text(path)
     data = json.loads(original)
@@ -449,10 +459,11 @@ def review_batch(args):
 
 def merge_review(args):
     """Read both records before merging. Preserve the first text and the last proposal per ID."""
-    integration_tree(args)
     branch, code, *files = args.branch
-    tip, mine = check_branch(args.root, args.base, branch, code, files)
+    language(code)
     path = args.root / "Scripts/l10n/reviews" / f"{code}.json"
+    integration_tree(args, path)
+    tip, mine = check_branch(args.root, args.base, branch, code, files)
     data = read_json(path, dict) if path.exists() else {"language": code, "reviews": []}
     if (data.get("language") != code or not isinstance(data.get("reviews"), list)
             or any(not isinstance(r, dict) or not isinstance(r.get("part"), int) for r in data["reviews"])):
@@ -488,7 +499,8 @@ def parser():
         """Only a command with an explicit integration checkout and trailer can commit."""
         sub = commands.add_parser(name, help=summary, description=summary)
         sub.set_defaults(handler=handler, base="HEAD")
-        sub.add_argument("--worktree", required=writes, help="checkout root (default: this script's checkout)")
+        sub.add_argument("--worktree", required=writes, help="integration checkout root" if writes
+                         else "checkout root (default: this script's checkout)")
         if writes:
             sub.add_argument("--trailer", required=True, help="attribution line for every commit")
         return sub
@@ -506,7 +518,7 @@ def parser():
     fit = add("fit-glossary", "fit, test and commit one language's glossary changes", consistency, writes=True)
     fit.add_argument("--lang", required=True)
     fit.add_argument("changes", help="JSON list of {term, text} with optional match, note and check")
-    fit.add_argument("--out", type=Path, help="save the accepted change list here")
+    fit.add_argument("--out", type=Path, help="save the accepted change list in a new file")
     for name, summary, handler in (
         ("partition", "split pending IDs by app area into translator assignments", partition),
         ("review-dump", "write numbered review chunks and an ID index", review_dump),
