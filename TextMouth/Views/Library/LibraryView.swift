@@ -860,7 +860,7 @@ struct LibraryView: View {
                         text: text,
                         toFolder: currentFolderPath,
                         from: ImportOrigin(window: hostWindow),
-                        addingToReadingList: showsReadingList
+                        addingToReadingList: location.addsImportedBooksToReadingList
                     )
                     showTextInput = false
                 },

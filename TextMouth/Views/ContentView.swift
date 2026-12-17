@@ -226,7 +226,7 @@ struct LibraryWindowView: View {
                     urls: urls,
                     toFolder: currentFolderPath,
                     from: ImportOrigin(window: hostWindow),
-                    addingToReadingList: shownView.kind == .readingList
+                    addingToReadingList: shownView.addsImportedBooksToReadingList
                 )
             case .failure(let error):
                 libraryViewModel.errorMessage = error.localizedDescription
@@ -530,7 +530,7 @@ struct LibraryWindowView: View {
         let panel = LibraryViewModel.makeDAISYFolderPanel().makePanel()
         let destination = currentFolderPath
         let origin = ImportOrigin(window: hostWindow)
-        let addsToReadingList = shownView.kind == .readingList
+        let addsToReadingList = shownView.addsImportedBooksToReadingList
         let viewModel = libraryViewModel
         let importChosenFolders: (NSApplication.ModalResponse) -> Void = { response in
             guard response == .OK else { return }
