@@ -13,6 +13,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import tempfile
 import unittest
@@ -333,6 +334,34 @@ class FreeWorkFoldersTests(HeavyLockTestCase):
         self.assertTrue(heavy_lock.acquire("typecheck a macos", 5, make_room=self.make_room))
         self.assertEqual(self.left(), ["macos-tests", "results"], "it removed more than the line needed")
         self.assertEqual(words.getvalue().count("removed its unused work folder"), 3)
+        heavy_lock.release()
+
+    def test_the_job_waiting_in_line_takes_the_lock_once_the_holder_has_freed_the_disk(self):
+        # The brief's proof that the line moves: a second job comes while the holder holds the lock and waits for disk
+        # (make_room starts it, and frees folders once its ticket is in the line); when the holder is done, the job
+        # waiting in line takes the lock on the disk the holder freed.
+        self.short_disk(7)
+        waiter = {}
+        thread = threading.Thread(target=lambda: waiter.update(taken=heavy_lock.acquire("typecheck b ios", 10)), daemon=True)
+        self.addCleanup(lambda: thread.is_alive() and thread.join(15))  # Joined before the fakes go (cleanups run last first).
+        def make_room(enough):
+            if thread.ident is None:
+                thread.start()
+                deadline = time.time() + 5
+                while not self.tickets() and time.time() < deadline:
+                    time.sleep(0.005)
+                waiter["in line"] = bool(self.tickets())
+            return self.make_room(enough)
+        self.assertTrue(heavy_lock.acquire("typecheck a macos", 5, make_room=make_room), "the holder never made room")
+        self.assertTrue(waiter.get("in line"), "the second job never stood in line behind the holder")
+        self.assertTrue(thread.is_alive(), "the second job stopped waiting while the holder held the lock")
+        heavy_lock.release()
+        # The waiter takes the lock at its next look (POLL_SECONDS); one that only gets it when its own 10 seconds are
+        # spent (its ticket gone stale) is not a line that moves, and is still waiting when these 5 run out.
+        thread.join(5)
+        self.assertTrue(waiter.get("taken"), "the job waiting in line never took the lock")
+        self.assertEqual(heavy_lock.owner()["name"], "typecheck b ios")
+        self.assertEqual((self.left(), self.tickets()), (["macos-tests", "results"], []))
         heavy_lock.release()
 
     def test_a_holder_leaves_a_folder_in_use_and_is_refused_when_that_is_all_that_is_left(self):
