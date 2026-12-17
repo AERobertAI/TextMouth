@@ -308,36 +308,38 @@ class FreeWorkFoldersTests(HeavyLockTestCase):
                 raise RuntimeError("build failed")
         self.assertFalse((shared / typecheck.IN_USE).exists())
 
-    def test_a_holder_waiting_for_disk_frees_folders_and_the_line_moves_again(self):
-        # The fake disk: 7 GB free and one more for each work folder gone, so the 10 GB line needs three gone.
+    def short_disk(self, free_gb):
+        """Fakes, until the test ends, a disk short of a 10 GB start line: `free_gb` GB free and one more for each work
+        folder gone, with memory to spare (60 against a line of 25). stderr is kept quiet; the buffer it goes to is
+        returned."""
         start = len(self.left())
-        def reading():
-            return {"disk": 7 * GIB + (start - len(self.left())) * GIB, "memory": 60, "swap": 0}
-        env = mock.patch.dict(os.environ, {"TEXTMOUTH_GUARD_MIN_FREE_DISK_GB": "10", "TEXTMOUTH_GUARD_MIN_MEMORY_LEVEL": "25"})
-        env.start()
-        self.addCleanup(env.stop)
-        errors = io.StringIO()
-        with mock.patch.object(resource_guard, "readings", side_effect=reading), contextlib.redirect_stderr(errors):
-            taken = heavy_lock.acquire("typecheck a macos", 5, make_room=lambda enough: bool(typecheck.free_work_folders(
-                "macos", enough, typecheck.say_error, self.root)))
-        self.assertTrue(taken)
+        words = io.StringIO()
+        fakes = contextlib.ExitStack()
+        self.addCleanup(fakes.close)
+        fakes.enter_context(mock.patch.dict(os.environ, {"TEXTMOUTH_GUARD_MIN_FREE_DISK_GB": "10",
+                                                         "TEXTMOUTH_GUARD_MIN_MEMORY_LEVEL": "25"}))
+        fakes.enter_context(mock.patch.object(resource_guard, "readings", side_effect=lambda: {
+            "disk": (free_gb + start - len(self.left())) * GIB, "memory": 60, "swap": 0}))
+        fakes.enter_context(contextlib.redirect_stderr(words))
+        return words
+
+    def make_room(self, enough):
+        """The callback a macos run hands the lock, as typecheck's main() makes it: frees work folders until `enough`."""
+        return bool(typecheck.free_work_folders("macos", enough, typecheck.say_error, self.root))
+
+    def test_a_holder_waiting_for_disk_frees_folders_and_the_line_moves_again(self):
+        # 7 GB free and one more for each work folder gone, so the 10 GB line needs three gone.
+        words = self.short_disk(7)
+        self.assertTrue(heavy_lock.acquire("typecheck a macos", 5, make_room=self.make_room))
         self.assertEqual(self.left(), ["macos-tests", "results"], "it removed more than the line needed")
-        self.assertEqual(errors.getvalue().count("removed its unused work folder"), 3)
+        self.assertEqual(words.getvalue().count("removed its unused work folder"), 3)
         heavy_lock.release()
 
     def test_a_holder_leaves_a_folder_in_use_and_is_refused_when_that_is_all_that_is_left(self):
         # Three folders are free to go but the fourth is in use, and the disk needs all four: refused, not stuck.
-        start = len(self.left())
         (self.root / "macos-tests" / typecheck.IN_USE).write_text(json.dumps({"pid": os.getpid()}))
-        def reading():
-            return {"disk": 6 * GIB + (start - len(self.left())) * GIB, "memory": 60, "swap": 0}
-        env = mock.patch.dict(os.environ, {"TEXTMOUTH_GUARD_MIN_FREE_DISK_GB": "10", "TEXTMOUTH_GUARD_MIN_MEMORY_LEVEL": "25"})
-        env.start()
-        self.addCleanup(env.stop)
-        with mock.patch.object(resource_guard, "readings", side_effect=reading), contextlib.redirect_stderr(io.StringIO()):
-            taken = heavy_lock.acquire("typecheck a macos", 0.3, make_room=lambda enough: bool(typecheck.free_work_folders(
-                "macos", enough, typecheck.say_error, self.root)))
-        self.assertFalse(taken)
+        self.short_disk(6)
+        self.assertFalse(heavy_lock.acquire("typecheck a macos", 0.3, make_room=self.make_room))
         self.assertEqual(self.left(), ["macos-tests", "results"])
         self.assertIn("of disk is free", heavy_lock.REFUSAL)
 
