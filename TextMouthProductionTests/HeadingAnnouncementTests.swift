@@ -165,6 +165,23 @@ final class HeadingAnnouncementTests: XCTestCase {
         XCTAssertEqual(reader.timeEstimateForHeading(Self.groupedHeadings[1]), 0, "no text, no time")
     }
 
+    /// In a book with no text at all, read aloud or played, every heading,
+    /// the last among them, spans nothing and takes no time: the estimate's
+    /// guard (kept by R86) answers 0 rather than dividing by the book's 0
+    /// characters, which would give not-a-number.
+    func testABookWithNoTextEstimatesNoTimeForAnyHeading() {
+        let noSpans = [Int](repeating: 0, count: Self.groupedHeadings.count)
+        let noTimes = [TimeInterval](repeating: 0, count: Self.groupedHeadings.count)
+        for format in [BookFormat.txt, .audio] {
+            let reader = makeReader(format: format, chapterLength: 0)
+            defer { reader.close() }
+            XCTAssertEqual(reader.isAudioBook, format.isAudio, "the fixture must read the book as \(format)")
+            XCTAssertEqual(try XCTUnwrap(reader.content).totalCharacterCount, 0, "\(format)")
+            XCTAssertEqual(Self.groupedHeadings.map(reader.estimatedCharsInHeading), noSpans, "\(format)")
+            XCTAssertEqual(Self.groupedHeadings.map(reader.timeEstimateForHeading), noTimes, "\(format)")
+        }
+    }
+
     // MARK: - Fixtures
 
     /// The headings of a book arranged as an audiobook's manifest arranges
@@ -179,14 +196,15 @@ final class HeadingAnnouncementTests: XCTestCase {
         Heading(level: 2, text: "King Nine Will Not Return", chapterIndex: 3, characterOffset: 0),
     ]
 
-    /// A stopped reader of a book of four chapters, each a hundred letters
-    /// long, with `groupedHeadings`, read from memory: nothing plays, and
-    /// nothing is read from disk.
-    private func makeReader() -> ReaderViewModel {
+    /// A stopped reader of a book of four chapters, each `chapterLength`
+    /// letters long (a hundred unless a test asks for another length), with
+    /// `groupedHeadings`, read from memory: nothing plays, and nothing is
+    /// read from disk. The book is a text file unless `format` is another.
+    private func makeReader(format: BookFormat = .txt, chapterLength: Int = 100) -> ReaderViewModel {
         let book = Book(
             title: "Grouped Headings",
-            format: .txt,
-            filePath: "/tmp/\(UUID().uuidString)-grouped-headings.txt",
+            format: format,
+            filePath: "/tmp/\(UUID().uuidString)-grouped-headings.\(format.isAudio ? "m4b" : "txt")",
             md5Hash: UUID().uuidString
         )
         let library = LibraryViewModel(initializeServices: false)
@@ -199,7 +217,7 @@ final class HeadingAnnouncementTests: XCTestCase {
         let chapters = (0..<4).map { index in
             Chapter(
                 title: "Part \(index + 1)",
-                text: String(repeating: "x", count: 100),
+                text: String(repeating: "x", count: chapterLength),
                 headings: Self.groupedHeadings.filter { $0.chapterIndex == index }
             )
         }
