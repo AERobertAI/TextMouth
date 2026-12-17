@@ -53,9 +53,9 @@ With --remote (November 9, 2026, after the user, finding the builds hard on this
 for GitHub Actions to do them) the train merges here as always, but then pushes the merged tree
 plus a request file to the branch TestBuild, waits for that commit's run (github_run.py), and
 reads the log and summary the run uploads. It takes no heavy-work lock, since it loads this Mac
-with a merge and a push only. If the push or the run fails, every agent is told and the requests
-go back in the queue for the next train. With --soon MINUTES the loop leaves MINUTES after a
-request comes instead of on the hour. The tests' command is made in test_command.py, the one
+with a merge and a push only. If the push or the run fails, every agent is told and requests
+go back in the queue except those already left out for compile errors. With --soon MINUTES the loop
+leaves MINUTES after a request comes instead of on the hour. The tests' command is made in test_command.py, the one
 place the train, run_suite.py, and the workflow all take it from. A name in --classes may be
 Class/testMethod, one test method of a Mac or iPhone class (see unknown_names), to retry one failing
 test; with --now the loop (with --soon) leaves at once, not MINUTES after the request. The run also builds the iPhone
@@ -353,6 +353,11 @@ def release_lock():
     shutil.rmtree(LOCK, ignore_errors=True)
 
 
+def request_key(request):
+    """Requests for the same agent and branch travel together, with the latest one deciding what to run."""
+    return request["agent"], request["branch"]
+
+
 def take_requests(train_dir):
     """Moves every waiting request into the train's folder and returns them,
     keeping only the latest request for each agent and branch."""
@@ -364,7 +369,7 @@ def take_requests(train_dir):
         taken.append(json.loads(target.read_text()))
     latest = {}
     for request in taken:
-        latest[(request["agent"], request["branch"])] = request
+        latest[request_key(request)] = request
     return list(latest.values())
 
 
@@ -665,22 +670,24 @@ def remote_run_tests(merged, train_dir):
 
 
 def keep_aside(path, stem, suffix):
-    """Renames a run's file to `stem` plus `suffix`, or to `stem-2` and on when an
+    """Renames a run's file and returns its path, using `stem` plus `suffix`, or `stem-2` and on when an
     earlier retry of the same train already took that name, so every run's log is kept."""
     target = path.with_name(stem + suffix)
     number = 2
     while target.exists():
         target = path.with_name(f"{stem}-{number}{suffix}")
         number += 1
-    path.rename(target)
+    return path.rename(target)
 
 
-def without_broken_branches(base, train_id, train_dir, merged, conflicts, output, requests=None, runner=None):
-    """Builds the train again without the branches that broke its build.
+def without_broken_branches(base, train_id, train_dir, merged, conflicts, output, requests=None):
+    """Prepares the next build without the branches that broke the last one.
 
     When the run compiled nothing and every compile error lies in a file that
     a merged branch changes, the branches whose files hold errors are taken
-    out, and the rest are merged and run again, once. A branch that merged
+    out, and the rest are merged again, ready for the caller to run them (it
+    records the branches taken out first, so that a run that then fails on
+    GitHub still tells them their errors). A branch that merged
     another one, as a reader branch may merge its neighbour to settle a
     conflict, changes that branch's files too, so it goes with it. Nothing is
     retried when every branch would go, or when an error lies in a file no
@@ -691,32 +698,35 @@ def without_broken_branches(base, train_id, train_dir, merged, conflicts, output
     the order the requests came, with the branches that stay. Those that merge
     cleanly are kept (taken back); those that still conflict stay left out.
     `requests` is the train's requests in that order; without it, the merged
-    branches come before the conflicting ones. `runner` runs the tests as
-    run_tests (the default) or remote_run_tests do.
+    branches come before the conflicting ones.
 
-    The first run's log and summary are kept beside the new ones, as
-    run-with-all.log and run-summary-with-all.txt.
+    The run's log and summary are kept beside the next ones, as
+    run-with-all.log and run-summary-with-all.txt for the first run, then
+    run-with-all-2.log and on (keep_aside); each branch taken out gets the
+    name of the log that holds its errors as its request's "build_log".
 
-    Returns (merged, conflicts, output, broken, taken_back): the branches the
-    final run holds, the branches still left out for a conflict (with the files
-    that conflict), the final run's output, the branches left out for breaking
+    Returns (merged, conflicts, broken, taken_back): the branches to run, the
+    branches still left out for a conflict (with the files that conflict), the branches left out for breaking
     the build, each as (request, its errors), and the requests taken back."""
     _, executed, _, errors, _ = summarize(output)
     if not errors or not ran_no_tests(executed):
-        return merged, conflicts, output, [], []
+        return merged, conflicts, [], []
     blamed = [(request, errors_in_branch(errors, base, request["head"])) for request in merged]
     broken = [(request, mine) for request, mine in blamed if mine]
     kept = [request for request, mine in blamed if not mine]
     explained = {error for _, mine in broken for error in mine}
     if not broken or not kept or explained != set(errors):
-        return merged, conflicts, output, [], []
+        return merged, conflicts, [], []
     # Every request that can be tried again, in its original order: the branches
     # that stay, and those left out only for a conflict (by identity, since a
     # request is a dict).
     left_for_conflict = [request for request, _ in conflicts.values()]
     candidates = [request for request in (requests if requests is not None else merged + left_for_conflict)
                   if any(request is other for other in kept + left_for_conflict)]
-    keep_aside(train_dir / "run.log", "run-with-all", ".log")
+    # A later build can expose another branch's errors. Point each branch at the log that contains its own.
+    build_log = keep_aside(train_dir / "run.log", "run-with-all", ".log")
+    for request, _ in broken:
+        request["build_log"] = build_log.name
     keep_aside(train_dir / "run-summary.txt", "run-summary-with-all", ".txt")
     prepare_worktree(base, train_id)
     with open(train_dir / "merge.log", "a") as log:
@@ -731,8 +741,7 @@ def without_broken_branches(base, train_id, train_dir, merged, conflicts, output
     if kept and regenerate_project():
         git("add", "TextMouth.xcodeproj", cwd=WORKTREE)
         git("commit", "-q", "-m", f"Regenerate the project for train {train_id}", cwd=WORKTREE)
-    output = (runner or run_tests)(kept, train_dir) if kept else ""
-    return kept, conflicts, output, broken, taken_back
+    return kept, conflicts, broken, taken_back
 
 
 def ios_census(train_dir):
@@ -998,16 +1007,16 @@ def ran_no_tests(executed):
 def summarize(output):
     """The run's verdict, its Executed line, its failures, and its compile errors. The Executed line is the last line
     that begins with "Executed ", as run-area.py and merge_shards.py print it, or "no tests ran" when there is none."""
-    lines = output.splitlines()
+    lines = [line.strip() for line in output.splitlines()]
     # Only a line that begins so. The failures and errors come after it, and one that names a test or a symbol with the
     # word inside (the suite has WatchedProcessSafetyTests.testAToolThatCannotBeExecutedCouldNotStart) was read as the
     # Executed line: a result then showed a FAILED line for the count, and in a build that failed, ran_no_tests did not see
     # that no test ran, so the train kept the branch that broke the build (TL40).
-    executed = next((l.strip() for l in reversed(lines) if l.strip().startswith("Executed ")), "no tests ran")
-    failures = [l.strip() for l in lines if l.strip().startswith("FAILED ") and " at " in l]
-    errors = [l.strip() for l in lines if l.strip().startswith("ERROR ")]
-    crashed = any(l.strip().startswith("CRASH") for l in lines)
-    verdict = "PASSED" if lines and lines[-1].strip().startswith("PASSED") else "FAILED"
+    executed = next((line for line in reversed(lines) if line.startswith("Executed ")), "no tests ran")
+    failures = [line for line in lines if test_tries.FAILED_TEST.fullmatch(line)]
+    errors = [line for line in lines if line.startswith("ERROR ")]
+    crashed = any(line.startswith("CRASH") for line in lines)
+    verdict = "PASSED" if lines and lines[-1].startswith("PASSED") else "FAILED"
     return verdict, executed, failures, errors, crashed
 
 
@@ -1019,14 +1028,14 @@ def retried_tests(output):
 
 def failure_class(line):
     """The test class a FAILED line names ("FAILED FooTests.testBar at …")."""
-    match = re.match(r"FAILED\s+([A-Za-z0-9_]+)\.", line)
+    match = test_tries.FAILED_TEST.fullmatch(line)
     return match.group(1) if match else ""
 
 
 def failed_in(line, names):
     """Whether the FAILED `line` is in one of the `names` an agent asked for: a class named whole, or the one test
     method named as `Class/testMethod`."""
-    match = re.match(r"FAILED\s+([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)", line)
+    match = test_tries.FAILED_TEST.fullmatch(line)
     return bool(match) and (match.group(1) in names or f"{match.group(1)}/{match.group(2)}" in names)
 
 
@@ -1126,8 +1135,8 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
     for agent, (request, files) in conflicts.items():
         summary += [f"## Left out: {request['branch']} ({agent}) conflicts in", *[f"- {f}" for f in files], ""]
     for request, mine in broken:
-        summary += [f"## Left out: {request['branch']} ({request['agent']}) broke the first build, which then "
-                    f"ran again without it (log: {train_dir / 'run-with-all.log'})",
+        summary += [f"## Left out: {request['branch']} ({request['agent']}) broke the build "
+                    f"(log: {train_dir / request['build_log']})",
                     *[f"- {e}" for e in mine], ""]
     for request in taken_back:
         summary += [f"## Taken back: {request['branch']} ({request['agent']}) first conflicted with a branch that "
@@ -1206,37 +1215,46 @@ def report(train_id, base, merged, conflicts, output, train_dir, census=None, br
             "- Rebase it onto the base, or ask the orchestrator, then request again.\n")
         post(agent, f"train {train_id}: {request['branch']} LEFT OUT; see {short_path(RESULTS / (agent + '.md'))}; "
                     f"conflicts in {', '.join(Path(f).name for f in files)}")
-    for request, mine in broken:
-        agent = request["agent"]
-        (RESULTS / f"{agent}.md").write_text(
-            f"# {agent}: train {train_id}\n\n- Your branch: {request['branch']} at {request['head'][:8]}\n"
-            f"- The train's first build failed to compile, with errors in files your branch changes, so it was "
-            f"built and tested again without your branch:\n" + "".join(f"  - {e}\n" for e in mine) +
-            f"- The first build's log: {train_dir / 'run-with-all.log'}\n"
-            "- Fix the errors, then request again.\n")
-        post(agent, f"train {train_id}: {request['branch']} LEFT OUT, {len(mine)} compile errors in your files; "
-                    f"see {short_path(RESULTS / (agent + '.md'))}")
+    report_broken(train_id, train_dir, broken)
     print("\n".join(summary))
 
 
-def requeue(train_dir):
-    """Puts every request the train took back in the queue, under the name it had,
-    so the next train takes them in their old order. Nothing is deleted: the
-    files are moved."""
+def report_broken(train_id, train_dir, broken):
+    """Give each excluded branch its own compile errors even if the retry never ran."""
+    for request, mine in broken:
+        agent = request["agent"]
+        build = "first build" if request["build_log"] == "run-with-all.log" else "retry"
+        (RESULTS / f"{agent}.md").write_text(
+            f"# {agent}: train {train_id}\n\n- Your branch: {request['branch']} at {request['head'][:8]}\n"
+            f"- The train's {build} failed to compile, with errors in files your branch changes. "
+            "The train left your branch out.\n" + "".join(f"  - {e}\n" for e in mine) +
+            f"- Build log: {train_dir / request['build_log']}\n"
+            "- Fix the errors, then request again.\n")
+        post(agent, f"train {train_id}: {request['branch']} LEFT OUT, {counted(len(mine), 'compile error')} in your files; "
+                    f"see {short_path(RESULTS / (agent + '.md'))}")
+
+
+def requeue(train_dir, excluded):
+    """Restore the old queue order, leaving even superseded copies of excluded requests in the train's archive."""
     QUEUE.mkdir(parents=True, exist_ok=True)
     for path in sorted((train_dir / "requests").glob("*.json")):
+        if excluded and request_key(json.loads(path.read_text())) in excluded:
+            continue
         path.rename(QUEUE / path.name)
 
 
-def give_up_remote(train_id, train_dir, requests, reason):
+def give_up_remote(train_id, train_dir, requests, reason, broken=()):
     """Ends a remote train whose push or run failed, leaving nothing half done:
-    its requests go back in the queue for the next train, each agent is told, and
-    the orchestrator gets a notice. A branch pushed to TestBuild stays there, which
+    requests without known compile errors go back in the queue, each agent is told, and
+    the orchestrator gets a notice, and a second one naming the branches left out for
+    compile errors when there are any. A branch pushed to TestBuild stays there, which
     is harmless; the next push replaces it."""
-    requeue(train_dir)
+    excluded = {request_key(request) for request, _ in broken}
+    waiting = [request for request in requests if request_key(request) not in excluded]
+    requeue(train_dir, excluded)
     (train_dir / "remote-failure.txt").write_text(reason + "\n")
     RESULTS.mkdir(parents=True, exist_ok=True)
-    for request in requests:
+    for request in waiting:
         agent = request["agent"]
         (RESULTS / f"{agent}.md").write_text(
             f"# {agent}: train {train_id}\n\n- Your branch: {request['branch']} at {request['head'][:8]}\n"
@@ -1244,17 +1262,28 @@ def give_up_remote(train_id, train_dir, requests, reason):
             "- Your request is back in the queue and goes with the next train. You need not ask again.\n")
         post(agent, f"train {train_id}: the run on GitHub failed, so your request waits for the next train; "
                     f"see {short_path(RESULTS / (agent + '.md'))}")
-    message = f"build-train: remote train {train_id} failed ({reason}); {len(requests)} requests wait for the next train"
+    # As in report(), leave the compile errors in the result file even if the agent requested another branch too.
+    report_broken(train_id, train_dir, broken)
+    message = (f"build-train: remote train {train_id} failed ({reason}); "
+               f"{counted(len(waiting), 'request')} queued for the next train")
     print(message)
     post("orchestrator", message, tag="notice")
+    if broken:
+        # A failed train writes no summary.md, so this is where the orchestrator learns which branches it left out
+        # for their compile errors. A notice of its own, since the first one's reason can fill the board's limit.
+        left_out = (f"build-train: remote train {train_id} left out for compile errors, not queued again: "
+                    + ", ".join(f"{request['branch']} ({request['agent']})" for request, _ in broken))
+        print(left_out)
+        post("orchestrator", left_out, tag="notice")
 
 
 def run_one_train(args):
     """Runs one train now, if anything waits, and says what happened: "none" (nothing
     waited), "skipped" (no disk, or the heavy-work lock stayed busy), "busy" (another
-    train is running), "failed" (a remote train's push or run failed, and its requests
-    went back in the queue), or "ran". Its requests wait in every case but "ran" and
-    "none".
+    train is running), "failed" (a remote train's push or run failed, and requests
+    without known compile errors went back in the queue), or "ran". The requests
+    wait in the queue after "skipped" and "busy" (the train never took them) and
+    after "failed" (all but those left out for compile errors, give_up_remote).
 
     With `args.remote` the tests run on GitHub Actions (remote_run_tests): the train
     still merges here, but it loads this Mac with a merge and a push only, so it takes
@@ -1300,8 +1329,8 @@ def run_one_train(args):
             set_state(f"train {train_id}: merging")
             requests = take_requests(train_dir)
             runner = remote_run_tests if remote else run_tests
-            # Only a remote train's push or run can fail in this way; a failure leaves the
-            # requests in the queue and tells the agents, and no report is written.
+            # A remote failure can happen on the first attempt or after several compile failures.
+            broken = []
             try:
                 prepare_worktree(args.base, train_id)
                 with open(train_dir / "merge.log", "w") as log:
@@ -1309,7 +1338,7 @@ def run_one_train(args):
                 if merged and regenerate_project():
                     git("add", "TextMouth.xcodeproj", cwd=WORKTREE)
                     git("commit", "-q", "-m", f"Regenerate the project for train {train_id}", cwd=WORKTREE)
-                output, census, broken, taken_back = "", None, [], []
+                output, census, taken_back = "", None, []
                 if merged:
                     set_state(f"train {train_id}: building and testing "
                               + ", ".join(f"{r['branch']} ({r['agent']})" for r in merged))
@@ -1320,20 +1349,21 @@ def run_one_train(args):
                     # to three times, while each pass finds branches to leave out.
                     # (A remote train's retry runs on GitHub again.)
                     for _ in range(3):
-                        merged, conflicts, output, more, back = without_broken_branches(
-                            args.base, train_id, train_dir, merged, conflicts, output, requests,
-                            **({"runner": runner} if remote else {}))
+                        merged, conflicts, more, back = without_broken_branches(
+                            args.base, train_id, train_dir, merged, conflicts, output, requests)
                         if not more:
                             break
+                        # Record the compiler's verdict before a failed push or download can interrupt the retry.
                         broken += more
                         taken_back += back
+                        output = runner(merged, train_dir) if merged else ""
                     # A branch taken back may itself have broken a later build.
                     taken_back = [request for request in taken_back if any(request is other for other in merged)]
                     # A train on this Mac counts the iOS errors with a census here; a remote train keeps clear
                     # of that and reports the iPhone build its run made on GitHub, if the run made one.
                     census = remote_ios_result(train_dir) if remote else ios_census(train_dir)
             except github_run.RemoteFailure as failure:
-                give_up_remote(train_id, train_dir, requests, str(failure))
+                give_up_remote(train_id, train_dir, requests, str(failure), broken)
                 return "failed"
         report(train_id, args.base, merged, conflicts, output, train_dir, census, broken, taken_back)
     finally:
