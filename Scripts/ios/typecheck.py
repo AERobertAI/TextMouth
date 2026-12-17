@@ -1140,6 +1140,17 @@ def remove_whole(folder):
     shutil.rmtree(folder)
 
 
+def work_folders(work_root):
+    """This script's work folders directly under `work_root`, in no order: those its modes name (WORK_FOLDER) and what a
+    removal cut short left (REMOVING). Never results/, a file, or a link (a link named like a work folder may reach
+    anything); an empty list when `work_root` cannot be read. What free_work_folders may remove and disk_advice names."""
+    try:
+        return [p for p in work_root.iterdir() if p.is_dir() and not p.is_symlink()
+                and (WORK_FOLDER.fullmatch(p.name) or p.name.startswith(REMOVING))]
+    except OSError:
+        return []
+
+
 def free_work_folders(platform, enough, say, work_root=None, needed=()):
     """Removes this script's work folders that no run is using, until `enough()` says the disk is
     enough; returns the folders removed, as (name, bytes freed) pairs (empty when nothing was removed).
@@ -1152,12 +1163,7 @@ def free_work_folders(platform, enough, say, work_root=None, needed=()):
     would then build again from nothing), a folder at a time, stopping as soon as the disk is enough. Only
     those folders directly under `work_root` are removed (remove_whole): never results/, never a file or a
     link. `say` is told what was removed and how much that freed."""
-    work_root = WORK_ROOT if work_root is None else work_root
-    try:
-        folders = [p for p in work_root.iterdir() if p.is_dir() and not p.is_symlink()
-                   and (WORK_FOLDER.fullmatch(p.name) or p.name.startswith(REMOVING))]
-    except OSError:
-        return []
+    folders = work_folders(WORK_ROOT if work_root is None else work_root)
     # What a removal cut short left goes first; a work folder is named for its platform ("ios", "macos-tests"), and the
     # other platform's go next; the caller's own `needed` folders go last.
     folders.sort(key=lambda p: (not p.name.startswith(REMOVING), p.name in needed, p.name.split("-")[0] == platform, p.name))
@@ -1181,16 +1187,13 @@ def free_work_folders(platform, enough, say, work_root=None, needed=()):
 
 def disk_advice(work_root=None, now=None):
     """What to tell a person whose disk is short: the work folders of this script that could be
-    removed (everything under build/typecheck except results/), or None when the disk is fine.
-    It only names them; it removes nothing."""
+    removed (work_folders: never results/, nor a folder of the person's own), or None when the disk
+    is fine. It only names them; it removes nothing."""
     work_root = WORK_ROOT if work_root is None else work_root
     now = resource_guard.readings() if now is None else now
     if not any("disk" in line for line in resource_guard.shortfalls(now, resource_guard.start_limits())):
         return None
-    try:
-        folders = sorted(p.name for p in work_root.iterdir() if p.is_dir() and p.name != "results")
-    except OSError:
-        folders = []
+    folders = sorted(p.name for p in work_folders(work_root))
     if not folders:
         return "the disk is short, and typecheck has no work folders of its own to remove"
     return (f"the disk is short; typecheck's own work folders in {work_root} can be removed to free room "

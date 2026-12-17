@@ -146,6 +146,19 @@ class DiskAdviceTests(unittest.TestCase):
             self.assertNotIn(", results", advice)
             self.assertEqual(sorted(p.name for p in root.iterdir()), ["ios", "macos-tests", "results"])
 
+    def test_it_names_only_the_folders_free_work_folders_would_remove(self):
+        # A person's ios-backup, a file, and a link named like a work folder are not typecheck's to offer for removal; the
+        # old --emit-strings mode's macos-strings is.
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("ios-backup", "macos-strings", "results"):
+                (root / name).mkdir()
+            (root / "ios.log").write_text("log")
+            (root / "ios").symlink_to(root / "results", target_is_directory=True)
+            with mock.patch.dict(os.environ, {"TEXTMOUTH_GUARD_MIN_FREE_DISK_GB": "20"}):
+                advice = typecheck.disk_advice(root, LOW_DISK)
+            self.assertTrue(advice.endswith("(results/ is the one to keep): macos-strings"), advice)
+
     def test_it_says_nothing_when_the_disk_is_fine(self):
         with mock.patch.dict(os.environ, {"TEXTMOUTH_GUARD_MIN_FREE_DISK_GB": "20"}):
             self.assertIsNone(typecheck.disk_advice(Path("/nonexistent"), FINE))
