@@ -76,6 +76,15 @@ class RunSuiteTests(HeavyLockTestCase):
         self.assertEqual(out.strip(), "Executed 8230 tests, with 0 failures (0 unexpected) in 250.0 (250.5) seconds")
         self.assertFalse(self.lock_exists(), "the lock was still held after the run")
 
+    def test_a_passing_child_that_lingers_after_its_last_line_is_not_warned_about(self):
+        # The race of Q66, made certain: the child's last line is out, and the watchdog (looking every 50 ms) sees it
+        # before the child exits. A run is silent only after the threshold, which no test reaches, so the Executed
+        # line stays the one thing printed and the child is left to end by itself.
+        self.fake_command(PASSED, then_sleep=0.4)
+        status, out, _ = self.run_runner()
+        self.assertEqual(status, 0, out)
+        self.assertEqual(out.strip(), "Executed 8230 tests, with 0 failures (0 unexpected) in 250.0 (250.5) seconds")
+
     def test_a_failing_run_exits_nonzero_and_says_xcodebuild_said_so(self):
         self.fake_command(FAILED, status=65)
         status, out, _ = self.run_runner()
