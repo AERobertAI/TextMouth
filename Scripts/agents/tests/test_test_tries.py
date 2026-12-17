@@ -150,11 +150,17 @@ class TrainAndSuiteReadingTests(unittest.TestCase):
 
 
 class TimeAllowanceTests(unittest.TestCase):
-    """The Mac timeout quoted on the board (#6291, runs 43764147812 and 43771704246), with the bundle restored."""
+    """The Mac timeout quoted on the board (#6291, runs 43764147812 and 43771704246), with the bundle restored: run
+    43764147812's job log, whose artifacts have expired, shows the line's start with that bundle."""
 
     NAME = "PersistenceFailureCenterTests.testAnOperationThatTakesTheWorkBeforeTheKeptRetrysTurnIsWaitedForToo"
     CASE = f"Test Case '-[TextMouthProductionTests.{NAME.replace('.', ' ')}]'"
     TIMEOUT = f"{CASE} exceeded execution time allowance of 2 minutes. The test may have hung.\n"
+    # What the summary says of a test stopped at its allowance, in the iPhone summary's words (run-ios-ui-tests.py).
+    WHY = "at (no location): exceeded execution time allowance of 2 minutes"
+    # An assertion of the same test, in a made-up checkout.
+    ERROR = (f"/Users/reader/TextMouth/TextMouthProductionTests/PersistenceFailureCenterTests.swift:88: error: "
+             f"-[TextMouthProductionTests.{NAME.replace('.', ' ')}] : XCTAssertTrue failed - the kept retry never ran\n")
 
     def test_a_timeout_without_a_location_reaches_the_train_once(self):
         """A test may never finish or may print a late result after XCTest has failed that try."""
@@ -167,9 +173,21 @@ class TimeAllowanceTests(unittest.TestCase):
                         log += f"{self.CASE} {late} (121.000 seconds).\n"
                     log += ("Test Case '-[M.ReaderTests testRead]' passed (0.001 seconds).\n"
                             "Executed 2 tests, with 1 failure (0 unexpected) in 121.0 (121.0) seconds\n")
-                    self.assertEqual(train.summarize("\n".join(summary_of(log)))[2], [f"FAILED {self.NAME}"])
+                    self.assertEqual(train.summarize("\n".join(summary_of(log)))[2], [f"FAILED {self.NAME} {self.WHY}"])
                     self.assertEqual(merge_shards.case_counts(log), (2, 0, 1))
                     self.assertEqual(test_tries.outcomes(log)[self.NAME].results, ("failed",))
+
+    def test_the_line_says_the_allowance_unless_an_error_came_first(self):
+        """The first message is the cause, as on the iPhone (TL38): an assertion made before the allowance ran out keeps
+        its place and words, and an error that the allowance's end caused afterwards does not replace the allowance."""
+        for start in ("started.", "started (Iteration 1 of 3)."):
+            with self.subTest(start=start):
+                head = f"{self.CASE} {start}\n"
+                before = [line for line in summary_of(head + self.ERROR + self.TIMEOUT) if line.startswith("FAILED ")]
+                self.assertEqual(before, [f"FAILED {self.NAME} at PersistenceFailureCenterTests.swift:88: "
+                                          "XCTAssertTrue failed - the kept retry never ran"])
+                after = [line for line in summary_of(head + self.TIMEOUT + self.ERROR) if line.startswith("FAILED ")]
+                self.assertEqual(after, [f"FAILED {self.NAME} {self.WHY}"])
 
     def test_a_new_try_after_a_timeout_can_pass(self):
         """Only a new try can replace the timeout with a pass."""
