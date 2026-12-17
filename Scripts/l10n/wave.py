@@ -16,6 +16,7 @@ from pathlib import Path
 # Isolated Python omits the script's directory from the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog
+import glossary
 import ids
 import l10n
 import translate
@@ -161,6 +162,148 @@ def branches(args):
             merge_tip(args, *item)
 
 
+def proposed_terms(data, code, changes):
+    """Overlay language entries in memory, keeping other languages and term metadata."""
+    terms = {term["term"]: term for term in data["terms"]}
+    for name, change in changes.items():
+        term = terms.get(name, {"term": name})
+        translations = term.get("translations", {})
+        entry = {key: change[key] for key in ("text", "match", "check", "note") if key in change}
+        entry.setdefault("check", True)
+        terms[name] = {**term, "translations": {**translations, code: entry}}
+    candidate = glossary.Glossary(data.get("doNotTranslate", []), terms.values())
+    if candidate.problems():
+        raise l10n.Refused("; ".join(candidate.problems()))
+    return candidate
+
+
+def collisions(candidate, known, code, changes):
+    """Keep established words first, then changed terms in proposal order, then new ones."""
+    groups = {}
+    for term in candidate.terms:
+        entry = term["translations"].get(code)
+        if entry:
+            groups.setdefault(glossary._fold(entry["text"]), []).append(term["term"])
+    order = {name: index for index, name in enumerate(changes)}
+    dropped = set()
+    for names in groups.values():
+        if len(names) == 1:
+            continue
+        keeper = min(names, key=lambda name: (name not in known, order.get(name, -1)))
+        for name in names:
+            if name == keeper or name not in changes:
+                continue
+            dropped.add(name)
+            # An extra spelling for the same word belongs on the retained entry.
+            if name not in known and keeper in known and changes[name].get("match"):
+                if keeper not in changes:
+                    changes[keeper] = {"term": keeper, **known[keeper]["translations"][code]}
+                entry = changes[keeper]
+                fragments = glossary.Glossary.fragments(entry) + changes[name]["match"]
+                entry["match"] = list(dict.fromkeys(fragments))
+    return dropped
+
+
+def fitted(data, code, source):
+    """Drop conflicting proposals until each translated term also uses its English subterms."""
+    known = {term["term"]: term for term in data["terms"]}
+    changes, dropped = {}, []
+    for change in read_json(source, list):
+        if not isinstance(change, dict) or not isinstance(change.get("term"), str) or not change["term"].strip():
+            raise l10n.Refused(f"{source}: each change needs a term and text")
+        name = change["term"]
+        if name in changes:
+            raise l10n.Refused(f"{source}: repeated term {name!r}")
+        changes[name] = change
+    # Each retry removes at least one proposal. Rebuild from the original so a
+    # rejected change to an existing term restores its previous translation.
+    while True:
+        candidate = proposed_terms(data, code, changes)
+        victims = collisions(candidate, known, code, changes)
+        if not victims:
+            for term in candidate.terms:
+                name = term["term"]
+                entry = term["translations"].get(code)
+                if not entry:
+                    continue
+                missing = candidate.unused_terms(name, entry["text"], code)
+                if missing:
+                    if name in changes:
+                        victims.add(name)
+                    else:
+                        # An unchanged compound can expose a bad change to its shorter term.
+                        victims.update(t["term"] for t, e in candidate.found_in(name, code)
+                                       if e["text"] in missing and t["term"] in changes)
+        if not victims:
+            return {**data, "terms": candidate.terms}, list(changes.values()), dropped
+        dropped.extend(sorted(victims))
+        for name in victims:
+            del changes[name]
+
+
+def glossary_text(original, data):
+    """Keep the shipped glossary's header and single line per term for small diffs."""
+    header, marker, _ = original.partition('  "terms": [\n')
+    if marker:
+        rows = ",\n".join("    " + json.dumps(term, ensure_ascii=False) for term in data["terms"])
+        text = header + marker + rows + "\n  ]\n}\n"
+        if json.loads(text) == data:
+            return text
+    return json.dumps(data, ensure_ascii=False, indent=2) + "\n"
+
+
+def test_glossary(root, path, text):
+    """Run the integration checkout's glossary tests and always put back the original bytes."""
+    original = catalog.read_text(path)
+    tests = path.parent / "tests"
+    if not any(tests.glob("test_glossary*.py")):
+        raise l10n.Refused(f"no glossary tests in {tests}")
+    catalog.write_text_atomic(path, text)
+    try:
+        result = subprocess.run([sys.executable, "-I", "-B", "-m", "unittest", "discover",
+                                 "-s", str(tests), "-p", "test_glossary*.py"],
+                                cwd=root, capture_output=True, text=True, timeout=120)
+        if result.returncode or "Ran 0 tests" in result.stderr:
+            raise l10n.Refused("glossary tests failed:\n" + result.stderr[-2500:])
+    finally:
+        catalog.write_text_atomic(path, original)
+
+
+def consistency(args):
+    """Preflight every pass and its glossary before merging or committing anything."""
+    integration_tree(args)
+    path = args.root / glossary.GLOSSARY_PATH.relative_to(l10n.ROOT)
+    glossary.Glossary.load(path)
+    original = catalog.read_text(path)
+    data = json.loads(original)
+    merging = args.command == "merge-consistency"
+    passes = args.branch if merging else [(None, args.lang, args.changes)]
+    checked, plans = [], {}
+    for branch, code, source in passes:
+        language(code)
+        if code in plans:
+            raise l10n.Refused(f"two consistency passes for {code}")
+        if merging:
+            tip, _ = check_branch(args.root, args.base, branch, code, [])
+            checked.append((tip, branch, code))
+        previous = data
+        data, accepted, dropped = fitted(data, code, source)
+        text = glossary_text(original, data) if data != previous else original
+        test_glossary(args.root, path, text)
+        plans[code] = text, accepted, dropped
+        original = text
+    for item in checked:
+        merge_tip(args, *item)
+    for code, (text, accepted, dropped) in plans.items():
+        if not merging and args.out:
+            write_json(args.out, accepted)
+        summary = f"{code}: {len(accepted)} glossary entries, dropped: {', '.join(dropped) or 'none'}"
+        if text != catalog.read_text(path):
+            catalog.write_text_atomic(path, text)
+            commit_file(args, path, f"Fit {summary}")
+        print(summary)
+
+
 def displayed(value):
     """Keep all plural forms on one line, with line breaks visible to the reviewer."""
     if isinstance(value, dict):
@@ -280,6 +423,13 @@ def parser():
                          help="a branch, its language and its ID file (repeat for each translator)")
         if name == "check-branch":
             sub.add_argument("--base", default="HEAD", help="compare from the merge base with this ref (default HEAD)")
+    passes = add("merge-consistency", "check and merge whole languages and fit their terms", consistency, writes=True)
+    passes.add_argument("--branch", nargs=3, required=True, action="append", metavar=("NAME", "LANG", "CHANGES"),
+                        help="branch, language and glossary changes file (repeat for each pass)")
+    fit = add("fit-glossary", "fit, test and commit one language's glossary changes", consistency, writes=True)
+    fit.add_argument("--lang", required=True)
+    fit.add_argument("changes", help="JSON list of {term, text} with optional match, note and check")
+    fit.add_argument("--out", type=Path, help="save the accepted change list here")
     for name, summary, handler in (
         ("review-dump", "write numbered review chunks and an ID index", review_dump),
         ("review-batch", "write a batch for l10n.py apply and append to record.json", review_batch),

@@ -73,12 +73,13 @@ class WaveCase(GitCase):
     def wave(self, command, *args, status=0):
         """Use the isolated interpreter, with an explicit target and caller-chosen trailer."""
         argv = [sys.executable, "-I", "-B", str(WAVE), command, "--worktree", str(self.repo)]
-        if command.startswith("merge-"):
+        if command.startswith("merge-") or command == "fit-glossary":
             argv += ["--trailer", TRAILER]
         result = subprocess.run(argv + list(map(str, args)), env=self.env, cwd=self.repo,
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
-        self.assertNotIn("Traceback", result.stderr)
+        # A failed child unittest may include its own traceback in wave's diagnostic.
+        self.assertFalse(result.stderr.startswith("Traceback"), result.stderr)
         return result.stdout + result.stderr
 
 
@@ -182,4 +183,61 @@ class ReviewTests(WaveCase):
         self.assertEqual(reviews[1]["reviewer"], "Team")
         self.assertEqual(reviews[1]["fixes"], [dict(records[1], before="Öffnen")])
         self.assertEqual(reviews[1]["fixes"][0]["key"], "Open")
+        self.assertEqual(self.git("log", "-2", "--format=%B").stdout.count(TRAILER), 2)
+
+
+@unittest.skipUnless(HAS_GIT, "requires git")
+class ConsistencyTests(WaveCase):
+    """Fit changes in memory, then require the target repository's tests to agree."""
+
+    def setUp(self):
+        """A tiny independent glossary test rejects one spelling and checks the file it actually reads."""
+        super().setUp()
+        test = "Scripts/l10n/tests/test_glossary_file.py"
+        self.put(test, '''import unittest
+from pathlib import Path
+
+class Terms(unittest.TestCase):
+    def test_no_rejected_spelling(self):
+        """A repository rule unknown to the fitter."""
+        self.assertNotIn("Rejected", Path("Scripts/l10n/glossary.json").read_text(encoding="utf-8"))
+''')
+        self.save("Glossary rules", test)
+
+    def test_collisions_and_subterms(self):
+        """Keep an alternate match, reject a misleading compound and accept a new word."""
+        changes = self.write("changes.json", [
+            {"term": "Volume", "text": "BÚCH", "match": ["Band"]},
+            {"term": "Book List", "text": "Liste"},
+            {"term": "Chapter", "text": "Kapitel"},
+            {"term": "Part", "text": "Kapitel"},
+        ])
+        result = self.wave("fit-glossary", "--lang", "de", changes, "--out", "accepted.json")
+        for term in ("Book List", "Volume", "Part"):
+            self.assertIn(term, result)
+        self.assertEqual({item["term"] for item in read(self.repo / "accepted.json")}, {"Book", "Chapter"})
+        terms = read(self.glossary)["terms"]
+        self.assertEqual(terms[0]["translations"]["de"]["match"], ["Buch", "Band"])
+        self.assertEqual(terms[1]["translations"]["de"], {"text": "Kapitel", "check": True})
+        self.assertEqual(self.git("diff", "--name-only", "HEAD^", "HEAD").stdout.strip(), GLOSSARY)
+
+    def test_failing_glossary_tests_preserve_original_and_head(self):
+        """An unexplained failure cannot leave a bad glossary in the integration tree."""
+        original, head = self.glossary.read_bytes(), self.git("rev-parse", "HEAD").stdout
+        changes = self.write("changes.json", [{"term": "Book", "text": "Rejected"}])
+        self.assertIn("glossary tests failed", self.wave("fit-glossary", "--lang", "de", changes, status=1))
+        self.assertEqual(self.glossary.read_bytes(), original)
+        self.assertEqual(self.git("rev-parse", "HEAD").stdout, head)
+
+    def test_consistency_requires_whole_language_then_commits_glossary(self):
+        """An incomplete pass cannot merge even when the edited ID is complete."""
+        changes = self.write("terms.json", [{"term": "Book", "text": "Band"}])
+        self.translator("partial", {"book.close": {"de": plain("Schließen")}})
+        self.assertIn("book.count", self.wave("merge-consistency", "--branch", "partial", "de", changes, status=1))
+        self.translator("complete", {"book.close": {"de": plain("Schließen")},
+                                     "book.count": {"de": translate.plural_localization(
+                                         {"one": "%lld Band", "other": "%lld Bände"}, "translated")}})
+        self.wave("merge-consistency", "--branch", "complete", "de", changes)
+        self.assertEqual(read(self.glossary)["terms"][0]["translations"]["de"]["text"], "Band")
+        self.assertEqual(self.git("rev-parse", "HEAD^^2").stdout, self.git("rev-parse", "complete").stdout)
         self.assertEqual(self.git("log", "-2", "--format=%B").stdout.count(TRAILER), 2)
