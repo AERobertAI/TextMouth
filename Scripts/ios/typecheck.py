@@ -68,10 +68,13 @@ Exit status: 0 when the build succeeded, 1 when it found errors, 2 for a
 problem setting it up, 3 when the lock stayed busy for the whole wait or the Mac stayed short of
 free disk (under 10 GB) or memory (level under 34) for it, 4 when the build was stopped to protect
 the Mac (memory level under 10 or free disk under 5 GB while it ran; see resource_guard.py).
-When the disk is short it prints which of its own work folders under build/typecheck could be
-removed (never results/); it removes nothing itself.
+While it holds the lock and waits for free disk it removes its own work folders under build/typecheck
+that no run is using (the other platform's first, then its own; never results/), one at a time and only
+until the disk is enough, and says on stderr what it removed and how much that freed (TL67). When the
+disk stays short it also prints which folders are left.
 """
 import argparse
+import contextlib
 import datetime
 import json
 import os
@@ -1068,10 +1071,93 @@ def build_once(command, cwd):
     # The log goes to a file, not a pipe, since the guard polls instead of reading.
     with tempfile.TemporaryFile("w+") as log:
         _status, reason = resource_guard.run_guarded(
-            command, say=lambda text: print(f"typecheck: {text}", file=sys.stderr), cwd=cwd, stdout=log,
+            command, say=say_error, cwd=cwd, stdout=log,
             stderr=subprocess.STDOUT, text=True, env={**os.environ, "SWIFTCI_USE_LOCAL_DEPS": "1"})
         log.seek(0)
         return log.read(), reason
+
+
+def say_error(text):
+    """Prints `text` as this script's own line on stderr (what a person waiting for it reads)."""
+    print(f"typecheck: {text}", file=sys.stderr, flush=True)
+
+
+# The names of this script's work folders: the platform, then the mode ("ios", "macos-tests", "ios-tests-census").
+# Anything else under build/typecheck (results/ above all) is not the script's to remove.
+WORK_FOLDER = re.compile(r"(ios|macos)(-[a-z]+)*")
+# The file a run keeps in each work folder it uses, while it uses it: {"pid": the run's process ID}.
+IN_USE = ".in-use"
+
+
+@contextlib.contextmanager
+def in_use(folders):
+    """Marks each of `folders` as used by this process for the `with` block (see IN_USE), so that a
+    holder waiting for disk (free_work_folders) leaves it alone. A mark whose process has ended
+    protects nothing, so a killed run never keeps a folder for good."""
+    marks = [folder / IN_USE for folder in dict.fromkeys(folders)]
+    for mark in marks:
+        mark.parent.mkdir(parents=True, exist_ok=True)
+        mark.write_text(json.dumps({"pid": os.getpid()}))
+    try:
+        yield
+    finally:
+        for mark in marks:
+            mark.unlink(missing_ok=True)
+
+
+def folder_in_use(folder):
+    """Whether a running process has marked `folder` as in use (see in_use)."""
+    try:
+        return heavy_lock.process_runs(json.loads((folder / IN_USE).read_text())["pid"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False  # No mark, or one that cannot be read: nobody is using it.
+
+
+def tree_bytes(folder):
+    """The bytes `folder` takes on disk (its files' allocated blocks; links are not followed)."""
+    total = 0
+    for here, _folders, names in os.walk(folder):
+        for name in names:
+            try:
+                total += os.lstat(os.path.join(here, name)).st_blocks * 512
+            except OSError:
+                pass  # Gone since it was listed.
+    return total
+
+
+def free_work_folders(platform, enough, say, work_root=None):
+    """Removes this script's work folders that no run is using, until `enough()` says the disk is
+    enough; returns the folders removed, as (name, bytes freed) pairs (empty when nothing was removed).
+
+    TL67: on December 12, 2026 a type-check holding the heavy-work lock waited 23 minutes for free
+    disk inside the lock, and nothing frees disk while it waits. No other run uses a folder now (each
+    touches its folders only after the lock and the disk wait; in_use marks the one that does without
+    the lock), so they can go: the other platform's first, then `platform`'s own, a folder at a time,
+    stopping as soon as the disk is enough. Only folders named like a work folder (WORK_FOLDER) directly
+    under `work_root` are removed: never results/, never a file. `say` is told what was removed and how much that freed."""
+    work_root = WORK_ROOT if work_root is None else work_root
+    try:
+        folders = [p for p in work_root.iterdir() if p.is_dir() and not p.is_symlink() and WORK_FOLDER.fullmatch(p.name)]
+    except OSError:
+        return []
+    # A folder is named for its platform ("ios", "macos-tests"); the other platform's go first.
+    folders.sort(key=lambda p: (p.name.split("-")[0] == platform, p.name))
+    removed = []
+    for folder in folders:
+        if enough():
+            break
+        if folder_in_use(folder):
+            continue
+        size = tree_bytes(folder)
+        try:
+            shutil.rmtree(folder)
+        except OSError as error:
+            say(f"could not remove its work folder {folder.name}: {error}")
+            continue
+        removed.append((folder.name, size))
+        say(f"the disk is short while it holds the lock: removed its unused work folder {folder.name} "
+            f"({size / resource_guard.GIB:.1f} GB freed)")
+    return removed
 
 
 def disk_advice(work_root=None, now=None):
@@ -1162,7 +1248,8 @@ def main(argv):
 
     taken = True
     if not args.no_lock:
-        taken = heavy_lock.acquire(f"typecheck {args.agent} {args.platform}", args.wait * 60, waiting)
+        taken = heavy_lock.acquire(f"typecheck {args.agent} {args.platform}", args.wait * 60, waiting,
+                                   make_room=lambda enough: bool(free_work_folders(args.platform, enough, say_error)))
         if not taken:
             why = heavy_lock.REFUSAL or f"the heavy-work lock stayed busy for {args.wait:g} minutes"
             print(f"typecheck: {why}; try again later", file=sys.stderr)
@@ -1172,7 +1259,10 @@ def main(argv):
     if args.no_lock and (advice := disk_advice()):
         # A caller holding the lock itself (the train) skipped the start guard, so look here.
         print(f"typecheck: {advice}", file=sys.stderr)
+    # The folders this run uses are marked from here, so that a holder waiting for disk never removes them.
+    marks = contextlib.ExitStack()
     try:
+        marks.enter_context(in_use((work, pkgs.parent)))
         say(f"{args.platform} {mode} check of {commit} from {repo}")
         prepare_packages(pkgs, pins, say)
         src = work / "src"
@@ -1234,6 +1324,7 @@ def main(argv):
         # The reason was already printed; the partial build is not summarized.
         return resource_guard.STOPPED_EXIT_CODE
     finally:
+        marks.close()
         if taken and not args.no_lock:
             heavy_lock.release()
     print(summary)
