@@ -12,12 +12,15 @@ import io
 import json
 import sys
 import tempfile
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
 
 # The Scripts/agents folder holds the hyphenated watcher scripts, loaded by path below.
 AGENTS = Path(__file__).resolve().parents[1]
+# How long the fake usage script lingers after closing its output (see write_fake_usage_script).
+FAKE_SCRIPT_LINGER_SECONDS = 0.02
 
 
 def load_script(module_name, filename):
@@ -53,20 +56,30 @@ def make_window(name, left_pct, reset_in_human=None, model=None, summary=None):
 
 
 def write_fake_usage_script(folder, payloads):
-    """Write a fake claude-usage-left script in `folder` that prints one payload per call."""
+    """Write a fake claude-usage-left script in `folder` that prints one payload per call.
+
+    After printing, the script closes its output and lingers before it exits, as a real process may
+    between its last write and its exit. subprocess.run (given a timeout) then waits for it in a loop
+    that calls time.sleep on every call, not now and then (2 of 300 calls on December 17, 2026), so a
+    test that recorded the watcher's pauses by patching the time module's own sleep fails every time.
+    """
     queue_file = Path(folder) / "payloads.json"
     index_file = Path(folder) / "index.txt"
     queue_file.write_text(json.dumps(payloads), encoding="utf-8")
     index_file.write_text("0", encoding="utf-8")
     script = Path(folder) / "fake_claude_usage.py"
     script.write_text(
-        "import json, sys\n"
+        "import json, os, time\n"
         "from pathlib import Path\n"
         f"queue = json.loads(Path({str(queue_file)!r}).read_text(encoding='utf-8'))\n"
         f"idx_path = Path({str(index_file)!r})\n"
         "idx = int(idx_path.read_text(encoding='utf-8'))\n"
         "idx_path.write_text(str(min(idx + 1, len(queue) - 1)), encoding='utf-8')\n"
-        "print(json.dumps(queue[idx]))\n",
+        "print(json.dumps(queue[idx]), flush=True)\n"
+        "os.close(1)\n"
+        "os.close(2)\n"
+        f"time.sleep({FAKE_SCRIPT_LINGER_SECONDS})\n"
+        "os._exit(0)\n",
         encoding="utf-8",
     )
     return script
@@ -91,6 +104,25 @@ def run_watch(watch, readings, **arguments):
     out = io.StringIO()
     with contextlib.redirect_stdout(out):
         code = watch(read_windows=read_next, sleep=pauses.append, **arguments)
+    return code, out.getvalue(), pauses
+
+
+def run_main(watcher, argv, payloads):
+    """Run a watcher's main() with `argv` against a fake usage script that prints `payloads` in turn.
+
+    Returns (the exit code, the printed output, the pauses in seconds), each pause recorded instead of slept.
+    Only the watcher's own name `time` is replaced: subprocess, which runs the fake script, calls time.sleep
+    in its own wait loop, and those calls are not the watcher's pauses.
+    """
+    pauses = []
+    out = io.StringIO()
+    with tempfile.TemporaryDirectory() as folder:
+        fake_script = write_fake_usage_script(folder, payloads)
+        with mock.patch.object(watcher, "SCRIPT", str(fake_script)), \
+                mock.patch.object(watcher, "time", types.SimpleNamespace(sleep=pauses.append)), \
+                mock.patch.object(sys, "argv", argv), \
+                contextlib.redirect_stdout(out):
+            code = watcher.main()
     return code, out.getvalue(), pauses
 
 
@@ -188,16 +220,7 @@ class WaitForUsageResetTests(unittest.TestCase):
                 ]
             },
         ]
-        sleeps = []
-        out = io.StringIO()
-        with tempfile.TemporaryDirectory() as folder:
-            fake_script = write_fake_usage_script(folder, payloads)
-            with mock.patch.object(wait_for_reset, "SCRIPT", str(fake_script)), \
-                    mock.patch.object(wait_for_reset.time, "sleep", side_effect=sleeps.append), \
-                    mock.patch.object(sys, "argv", ["wait-for-usage-reset.py", "0.1"]), \
-                    contextlib.redirect_stdout(out):
-                code = wait_for_reset.main()
-        output = out.getvalue()
+        code, output, sleeps = run_main(wait_for_reset, ["wait-for-usage-reset.py", "0.1"], payloads)
         self.assertEqual(code, 0)
         # 0.1 minutes was clamped up to 1.0 minute (60 seconds), and Fable's reset on poll 2 did not exit.
         self.assertEqual(sleeps, [60.0, 60.0])
@@ -286,16 +309,7 @@ class UsageWatchUnscopedTests(unittest.TestCase):
                 ]
             },
         ]
-        sleeps = []
-        out = io.StringIO()
-        with tempfile.TemporaryDirectory() as folder:
-            fake_script = write_fake_usage_script(folder, payloads)
-            with mock.patch.object(usage_watch, "SCRIPT", str(fake_script)), \
-                    mock.patch.object(usage_watch.time, "sleep", side_effect=sleeps.append), \
-                    mock.patch.object(sys, "argv", ["usage-watch-unscoped.py", "20", "4"]), \
-                    contextlib.redirect_stdout(out):
-                code = usage_watch.main()
-        output = out.getvalue()
+        code, output, sleeps = run_main(usage_watch, ["usage-watch-unscoped.py", "20", "4"], payloads)
         self.assertEqual(code, 0)
         self.assertEqual(sleeps, [240.0])
         self.assertIn("USAGE ALERT: Weekly (all models): 12% left", output)
