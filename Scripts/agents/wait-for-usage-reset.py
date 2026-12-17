@@ -41,39 +41,66 @@ SPENT_LEFT = 2.0
 BACK_LEFT = 50.0
 
 
-def counted_windows():
+def counted_windows(script=None):
     """Return the windows that are not scoped to a single model."""
-    out = subprocess.run(["python3", SCRIPT, "--json"], capture_output=True, text=True, timeout=120)
+    out = subprocess.run(["python3", SCRIPT if script is None else str(script), "--json"],
+                         capture_output=True, text=True, timeout=120)
     data = json.loads(out.stdout)
     return [w for w in data["windows"] if not (w.get("scope") or {}).get("model")]
 
 
-def main():
-    # Never poll faster than once a minute: a tight loop would hammer the usage endpoint.
-    minutes = max(1.0, float(sys.argv[1])) if len(sys.argv) > 1 else 5.0
-    spent_left = float(sys.argv[2]) if len(sys.argv) > 2 else SPENT_LEFT
+def format_window(window):
+    """Format one window's reading, writing 'unknown' for a missing percentage or reset time."""
+    # While a window resets or is absent from a plan, left_pct and reset_in_human are None.
+    name = window.get("name") or "unknown"
+    left = window.get("left_pct")
+    left_text = "unknown" if left is None else f"{left:.0f}% LEFT"
+    reset = window.get("reset_in_human")
+    reset_text = "unknown" if not reset else str(reset)
+    return f"  {name}: {left_text}, resets in {reset_text}"
+
+
+def window_summary(window):
+    """Return a window's summary line, falling back to its formatted reading if absent."""
+    summary = window.get("summary")
+    return summary if summary else format_window(window).strip()
+
+
+def watch(minutes=5.0, spent_left=SPENT_LEFT, read_windows=None, sleep=None):
+    """Poll counted windows until one seen at or below spent_left has at least BACK_LEFT left."""
+    read = counted_windows if read_windows is None else read_windows
+    pause = time.sleep if sleep is None else sleep
     print(f"[wait-for-usage-reset] exits once a window seen at <= {spent_left:.0f}% left has >= {BACK_LEFT:.0f}% left; polling every {minutes:g} min", flush=True)
     spent = set()
     while True:
         try:
-            windows = counted_windows()
+            windows = read()
         except Exception as error:  # a transient network or parse problem: try again later
             print(f"[wait-for-usage-reset] transient: {error}", flush=True)
-            time.sleep(minutes * 60)
+            pause(minutes * 60)
             continue
         for window in windows:
+            # A window resetting or absent from a plan reports left_pct=None: treat it as not yet known and keep waiting.
             left = window.get("left_pct")
             if left is None:
                 continue
             if left <= spent_left and window["name"] not in spent:
                 spent.add(window["name"])
-                print(f"[wait-for-usage-reset] spent: {window['summary']}", flush=True)
+                print(f"[wait-for-usage-reset] spent: {window_summary(window)}", flush=True)
             elif window["name"] in spent and left >= BACK_LEFT:
-                print(f"USAGE BACK: {window['summary']}", flush=True)
+                print(f"USAGE BACK: {window_summary(window)}", flush=True)
                 for each in windows:
-                    print(f"  {each['name']}: {each['left_pct']:.0f}% LEFT, resets in {each['reset_in_human']}", flush=True)
+                    print(format_window(each), flush=True)
                 return 0
-        time.sleep(minutes * 60)
+        pause(minutes * 60)
+
+
+def main():
+    """Parse CLI arguments and wait until a spent counted window has headroom again."""
+    # Never poll faster than once a minute: a tight loop would hammer the usage endpoint.
+    minutes = max(1.0, float(sys.argv[1])) if len(sys.argv) > 1 else 5.0
+    spent_left = float(sys.argv[2]) if len(sys.argv) > 2 else SPENT_LEFT
+    return watch(minutes=minutes, spent_left=spent_left)
 
 
 if __name__ == "__main__":
