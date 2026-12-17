@@ -10,10 +10,10 @@ Nothing here runs `make` with no target, or as a dry run, which still runs a rec
 once, as `make -p -q -f Makefile Makefile`, in a temporary folder that holds only a copy of the Makefile, so nothing
 could build there even if a command ran (as in test_mac_size.py). -p prints make's database, its own reading of the
 Makefile. The goal is the Makefile itself, a file no rule makes, so question mode (-q) finds it up to date and runs no
-recipe at all; with help as the goal, -q would still run a line of help's that calls `$(MAKE)` (measured with make
-3.81 and 4.3, December 17, 2026). Unlike a reading of the Makefile's text, make's own reading also sees an `override`
-or a `$(eval ...)` that sets the default goal again, and a prerequisite that a rule naming help among other targets
-gives it.
+recipe at all. With help as the goal, make 3.81's -q would still run a line of help's that calls `$(MAKE)` (measured on
+December 17, 2026; make 4.3's did not). Unlike a reading of the Makefile's text, make's own reading also sees an
+`override` or a `$(eval ...)` that sets the default goal again, and a prerequisite that a rule naming help among other
+targets gives it.
 """
 import os
 import re
