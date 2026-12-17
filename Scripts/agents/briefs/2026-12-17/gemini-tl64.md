@@ -1,7 +1,7 @@
 # TL64 and TL46: the usage watchers crash when a window has no reading (Gemini 4 Neon)
 
 Slug: `gemini-tl64`. Issues: TL64 and TL46 (`issuelib show TL64 TL46`), the same bug filed twice, assigned to you.
-Branch: make `fix/tl64-usage-none-gemini` from **70462b1f4** (`git switch -c fix/tl64-usage-none-gemini 70462b1f4`).
+Branch: make `fix/tl64-usage-none-gemini` from local `main` (`git switch -c fix/tl64-usage-none-gemini main`).
 
 The orchestrator runs two small Python watchers in the background: `Scripts/agents/wait-for-usage-reset.py` (exits when a spent usage window has headroom again, so the orchestrator is woken at the weekly reset) and `Scripts/agents/usage-watch-unscoped.py` (exits when a window runs low). Both read the JSON of the `claude-usage-left` script, whose windows each have `left_pct`, `used_pct`, `resets_at`, `reset_in_human`, and `status`. While a window resets, and whenever a plan has no such window, `left_pct` and the reset fields are `None` (on December 17 the "5-hour session" window read `None` all afternoon).
 

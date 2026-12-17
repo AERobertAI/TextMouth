@@ -1,6 +1,6 @@
 # What every agent of December 17-19, 2026 follows
 
-Local main is **70462b1f4**: version 0.6.8 is tagged and pushed (29af2c1b3), and gates B1c and B2 merged after it (FR84 to FR90, FR53 F2 to F4, DR27, B67, B70, Q63, Q64, TL66).
+Local main is **5c915262c** (this wave's briefs and issue assignments on 70462b1f4): version 0.6.8 is tagged and pushed (29af2c1b3), and gates B1c and B2 merged after it (FR84 to FR90, FR53 F2 to F4, DR27, B67, B70, Q63, Q64, TL66).
 They wait for 0.6.9, which FU62 holds (the iPhone half of a feed episode's Book Information).
 The user is blind and reads with VoiceOver and a braille display, so what VoiceOver and braille read is the design.
 This Mac and GitHub's runners both build with **Xcode 27.2** (GitHub's image `xcode-27`; the iPhone simulator is iOS 27.2).
@@ -21,7 +21,7 @@ The user: "if something is not added to the IOS port for the changelog the reaso
 
 ## Start
 
-1. Make your branch at the commit your brief names with `git switch -c <your branch> <that commit>`, and check `git log -1` afterwards: a new worktree can start on an older commit.
+1. Make your branch from what your brief names, local `main` by name unless it says otherwise (`git switch -c <your branch> main`), and check `git log -1` afterwards: a new worktree can start on an older commit, and only local main holds this wave's issue assignments.
 2. Briefs: `Scripts/agents/briefs/2026-12-17/` (`common.md`, `outside.md` if you are not Claude, and your own).
 3. Read `AGENTS.md` first: "The user's standing rules", "How a task agent works", and "Lessons that cost time".
 4. Find the docs your work touches with the doc-library script (`python3 -I -B .claude/skills/doc-library/scripts/doclib.py find <word>`, `where <SwiftName>`, `show <id>`), not by reading whole pages.

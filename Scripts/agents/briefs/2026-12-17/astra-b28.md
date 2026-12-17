@@ -1,7 +1,7 @@
 # B28: an EPUB with DRM is told as copy-protected, not as damaged (GPT-6.3 Astra)
 
 Slug: `astra-b28`. Issue: B28 (`issuelib show B28`), assigned to you.
-Branch: make `fix/b28-epub-drm-astra` from **70462b1f4** (`git switch -c fix/b28-epub-drm-astra 70462b1f4`).
+Branch: make `fix/b28-epub-drm-astra` from local `main` (`git switch -c fix/b28-epub-drm-astra main`).
 
 TextMouth tells a copy-protected Kindle book and a copy-protected audio file apart from a damaged one, but it never reads an EPUB's `META-INF/encryption.xml`. An EPUB whose content documents are encrypted (Adobe ADEPT, Readium LCP, Apple FairPlay) is therefore refused as if it were damaged, or read with chapters missing. Breaking or removing DRM stays out of scope.
 

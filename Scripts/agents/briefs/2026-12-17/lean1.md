@@ -1,7 +1,7 @@
 # R07, R86, R96: three lean fixes in Book and ReaderViewModel (Sonnet)
 
 Slug: `lean1`. Issues: R07, R86, R96 (`issuelib show R07 R86 R96`), assigned to you. Each is a draft of the lean audit, `research/LEAN-AUDIT-2026-11-28.md` (drafts L01, L83, L94).
-Branch: make `refactor/lean1-hash-heading-commands` from **70462b1f4** (`git switch -c refactor/lean1-hash-heading-commands 70462b1f4`).
+Branch: make `refactor/lean1-hash-heading-commands` from local `main` (`git switch -c refactor/lean1-hash-heading-commands main`).
 
 ## Items (one commit each, with its test)
 
