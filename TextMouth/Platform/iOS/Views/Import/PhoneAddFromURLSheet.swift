@@ -13,23 +13,25 @@ final class PhoneAddFromURLHub: ObservableObject {
 
     /// The sheet's work while the sheet shows.
     @Published var model: AddFromURLModel?
-    /// The library folder a sheet asked for and not yet shown puts its book in.
-    private var requestedFolder: String?
+    /// The library folder, and whether the reading list, that a sheet asked
+    /// for and not yet shown puts its book in.
+    private var requestedPlace: (folderPath: String, addsToReadingList: Bool)?
 
-    /// Asks for the sheet, its book going in the folder at `folderPath`,
-    /// for `showRequested(in:)` to open once the Add to Library sheet has gone.
-    func request(folderPath: String) {
-        requestedFolder = folderPath
+    /// Asks for the sheet, its book going in the folder at `folderPath` and,
+    /// when `addsToReadingList`, onto the reading list (FU64), for
+    /// `showRequested(in:)` to open once the Add to Library sheet has gone.
+    func request(folderPath: String, addsToReadingList: Bool) {
+        requestedPlace = (folderPath, addsToReadingList)
     }
 
     /// Opens the sheet that was asked for, if one was, adding to `library`.
     func showRequested(in library: LibraryViewModel) {
-        guard let folderPath = requestedFolder else { return }
-        requestedFolder = nil
+        guard let place = requestedPlace else { return }
+        requestedPlace = nil
         // A turn later, so the sheet that has just closed has finished going.
         DispatchQueue.main.async { [self] in
             guard model == nil else { return }
-            model = AddFromURLModel(library: library, folderPath: folderPath)
+            model = AddFromURLModel(library: library, folderPath: place.folderPath, addsToReadingList: place.addsToReadingList)
         }
     }
 }

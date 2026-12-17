@@ -473,8 +473,9 @@ struct PhoneLibraryView: View {
         .accessibilityFocused($focus, equals: .sort)
         Button {
             // Slice 3's sheet, importing into the folder this screen shows,
-            // as on the Mac; "" at the top and in any other view.
-            PhoneImportCopier.shared.showAddToLibrary(inFolder: rows.location.folderPath)
+            // as on the Mac; "" at the top and in any other view. Shown at the
+            // Reading List, what it adds joins that list too, as on the Mac (FU64).
+            PhoneImportCopier.shared.showAddToLibrary(at: rows.location)
         } label: {
             // The Mac's own Label, its plus and its title (`LibraryView`).
             Label(AddToLibraryWording.buttonTitle, systemImage: "plus")

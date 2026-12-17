@@ -7,8 +7,9 @@ import XCTest
 /// List is shown joins its end, a book added anywhere else does not, and a
 /// book the import skips as a duplicate joins nothing.
 ///
-/// The rule itself is pure. The books are made by `createBookFromText`, the
-/// path New from Text… takes on both apps, in a library folder of its own,
+/// The rule itself is pure. The books are made through the iPhone's New from
+/// Text… hub into `createBookFromText`, the path New from Text… takes on both
+/// apps, in a library folder of its own,
 /// with the library index put back afterwards as `PhoneNewFromTextImportTests`
 /// does; the files the Files picker and Add from URL… hand over end in the
 /// same `addImportedBooksToReadingList`, which `ImportDecisionFlowTests`
@@ -48,18 +49,22 @@ final class ReadingListImportRuleTests: XCTestCase {
         return model
     }
 
-    /// Makes a book of `text` titled `title` in the test's folder, as a New
-    /// from Text… made while `location` was shown does: the location's own
-    /// rule says whether it joins the reading list.
+    /// Makes a book of `text` titled `title` in the test's folder, as the
+    /// iPhone's New from Text… does while `location` is shown: the location's
+    /// own rule says whether the book joins the reading list, the hub carries
+    /// the answer from the screen's opening to the book's making, and the
+    /// Mac's path makes the book.
     @MainActor
     private func addText(_ text: String, titled title: String, at location: LibraryLocation, to library: LibraryViewModel) {
-        library.createBookFromText(
-            title: title,
-            author: "",
-            text: text,
-            toFolder: folderPath,
-            addingToReadingList: location.addsImportedBooksToReadingList
-        )
+        let hub = PhoneNewFromTextHub()
+        hub.request(folderPath: folderPath, addsToReadingList: location.addsImportedBooksToReadingList)
+        hub.showRequested()
+        waitForMainQueueTurn()
+        guard let screen = hub.model else { return XCTFail("The screen never opened") }
+        screen.title = title
+        screen.text = text
+        hub.add(screen)
+        XCTAssertTrue(hub.screenClosed(in: library), "The closed screen set no book going")
     }
 
     // MARK: - The Rule
