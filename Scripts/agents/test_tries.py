@@ -197,12 +197,13 @@ def retried_line(outcome):
 
 def iterated_line(found):
     """The one line that tells a summary's reader the run was a deliberate iteration run, not a retry run, or
-    None when it was not: how many tests, the most iterations asked, and how many tries failed."""
+    None when it was not: how many tests, the most iterations asked (or, where no STARTED line said, the most tries
+    a test had), and how many tries failed."""
     if not is_iteration_run(found):
         return None
     tries = sum(o.tries for o in found.values())
     failed = sum(o.results.count("failed") for o in found.values())
-    most = max(o.allowed for o in found.values())
+    most = max(o.allowed or o.tries for o in found.values())
     return f"ITERATIONS {len(found)} tests ran up to {most} times each ({tries} tries, {failed} failed); not retries"
 
 

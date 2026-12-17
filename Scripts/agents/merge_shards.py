@@ -154,8 +154,9 @@ def merge_ios_ui(ios_dir, out_dir):
     """Passes the iPhone tests' summary (the unit tests' and the interface tests') on into `out_dir` (merge_ios copies
     the files), and returns the lines summary.md shows for it: the verdict with the Executed line and the count of each
     bundle, then each failed test, then each test that passed on a second try (TL49's SpringBoard crash; listed, as the
-    Mac's retries are, so that it stays visible). With no summary in `ios_dir` (the step was cut off), writes one that
-    says NOT RUN. The iPhone tests never decide whether the Mac tests passed: their verdict is shown beside it."""
+    Mac's retries are, so that it stays visible), then the ITERATIONS line of a run that ran every test several times.
+    With no summary in `ios_dir` (the step was cut off), writes one that says NOT RUN. The iPhone tests never decide
+    whether the Mac tests passed: their verdict is shown beside it."""
     ios_dir, out_dir = Path(ios_dir), Path(out_dir)
     path = ios_dir / "ios-ui-summary.txt"
     if not path.exists():
@@ -169,11 +170,13 @@ def merge_ios_ui(ios_dir, out_dir):
     executed = ios_ui_tests.executed_with_counts(lines)
     failures = [line for line in lines if line.startswith("FAILED ")]
     retried = [line for line in lines if line.startswith("RETRIED ")]
+    iterations = [line for line in lines if line.startswith("ITERATIONS ")]
     reasons = [line for line in lines if line.startswith("Reason: ")]
     shown = f"- {verdict}" + (f"; {executed[0].lower()}{executed[1:]}" if executed else "")
     return [shown, *[f"- {reason}" for reason in reasons],
             f"- iOS UI test failures: {len(failures)}", *[f"  - {line}" for line in failures[:IOS_UI_FAILURES_NAMED]],
-            f"- iOS UI tests passed on a later try: {len(retried)}", *[f"  - {line}" for line in retried]]
+            f"- iOS UI tests passed on a later try: {len(retried)}", *[f"  - {line}" for line in retried],
+            *[f"- iOS UI tests: {line}" for line in iterations]]
 
 
 def join_sizes(size_dir, out_dir, request, iphone_built):
