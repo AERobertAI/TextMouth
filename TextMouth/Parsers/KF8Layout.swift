@@ -301,13 +301,13 @@ package struct KF8Layout {
         return pieces
     }
 
-    /// The byte of the text that each of `positions` lands on once its part is joined, nil for
+    /// The safe byte of the text for each page in `positions` once its part is joined, nil for
     /// one that lies in no part. A position counts bytes of the book's markup with every part's
     /// fragments put back (as a page file's do, `KindlePageFile.Text.kf8`): a part's joined
     /// markup starts where its skeleton does, since a fragment's place counts from there, and is
     /// as long as its skeleton and fragments together.
     /// - Throws: as `markup(of:in:anchors:)` does, for a part that holds a position.
-    package func textPositions(ofJoined positions: [Int]) throws -> [Int?] {
+    package func textPositions(ofJoined positions: [Int], in text: [UInt8]) throws -> [Int?] {
         var found = [Int?](repeating: nil, count: positions.count)
         // The positions in ascending order, each with its index in `positions`.
         let ascending = positions.enumerated().sortedStably { $0.element < $1.element }
@@ -322,17 +322,23 @@ package struct KF8Layout {
                 if ascending[middle].element < start { low = middle + 1 } else { high = middle }
             }
             guard low < ascending.count, ascending[low].element < end else { continue }
+            // A word, reference or tag may cross a fragment boundary. Choose
+            // the page's place in reading order before mapping back to storage.
+            let ranges = try pieces(of: part)
+            let joined = Self.bytes(of: ranges, in: text, anchors: [])
+            let pages = ascending[low...].prefix { $0.element < end }
+            let offsets = pages.map { $0.element - start }
+            let anchors = MOBIMarkup.anchors(for: offsets, in: joined, atWordStarts: true)
             // One walk over the part's pieces places every position in it, in order.
             var pieceStart = 0
-            var remaining = try pieces(of: part)[...]
-            for (index, position) in ascending[low...] {
-                guard position < end else { break }
-                let place = position - start
+            var remaining = ranges[...]
+            for (page, anchor) in zip(pages, anchors) {
+                let place = anchor.position
                 while let piece = remaining.first, pieceStart + piece.count <= place {
                     pieceStart += piece.count
                     remaining = remaining.dropFirst()
                 }
-                if let piece = remaining.first { found[index] = piece.lowerBound + (place - pieceStart) }
+                if let piece = remaining.first { found[page.offset] = piece.lowerBound + (place - pieceStart) }
             }
         }
         return found

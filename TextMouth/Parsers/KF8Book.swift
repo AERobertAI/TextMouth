@@ -79,7 +79,7 @@ package enum KF8Book {
         let layout = try KF8Layout(database: database, headers: headers, textLength: text.count)
         let contents = readContents(of: layout, headers: headers, database: database)
         // The byte of the text each printed page begins at, once its document is joined.
-        let pagePlaces = try printPages.map { try layout.textPositions(ofJoined: $0.pages.map(\.position)) } ?? []
+        let pagePlaces = try printPages.map { try layout.textPositions(ofJoined: $0.pages.map(\.position), in: text) } ?? []
 
         // A document that a contents entry names as a whole takes the
         // entry's label as its title; the first such entry names it.
@@ -92,7 +92,6 @@ package enum KF8Book {
                 places.insert(destination.position)
             }
         }
-        places.formUnion(pagePlaces.compactMap { $0 })
         // The entries that name a place inside a document are headings
         // there. Each place gets one anchor, and an anchor is named for the
         // place it is written at: all the places inside one tag (which an
@@ -109,12 +108,15 @@ package enum KF8Book {
                 headingTargets[id] = MarkdownHeadingAnnotation(level: min(destination.depth + 1, 6), text: destination.label)
             }
         }
-        let anchors = Set(positionOfPlace.values).sortedStably().map {
+        // Page places already took account of tags in the joined document.
+        // Moving them again in storage order could put them in another fragment.
+        let positions = Set(positionOfPlace.values).union(pagePlaces.compactMap { $0 })
+        let anchors = positions.sortedStably().map {
             KF8Layout.Anchor(position: $0, id: MOBIMarkup.anchorID(forOffset: $0))
         }
         // Each printed page at the anchor of its place; without a page file, the page-break elements are the pages.
         let pages = printPages?.pageTargets(anchorIDs: pagePlaces.map { place in
-            place.flatMap { positionOfPlace[$0] }.map(MOBIMarkup.anchorID(forOffset:))
+            place.map(MOBIMarkup.anchorID(forOffset:))
         }) ?? HTMLPageTargets()
         // The last document may be a contents page a converter added (see `isGeneratedContents`).
         let contentsPageCandidate = generatedContentsCandidate(of: layout, headers: headers, database: database)

@@ -66,8 +66,7 @@ package enum MOBIMarkup {
     }
 
     /// A place to put an anchor: the offset the book names, and the place
-    /// the anchor goes, which is the start of the tag that offset lies in
-    /// (an offset in the middle of a tag cannot take an anchor there).
+    /// the anchor goes, which may be the start of a tag or word.
     package struct Anchor: Equatable {
         package var offset: Int
         package var position: Int
@@ -226,23 +225,47 @@ package enum MOBIMarkup {
 
     // MARK: Anchors
 
-    /// The places the offsets in `offsets` (ascending, without repeats) take
-    /// anchors: each offset itself, unless it lies inside a tag, when it is
-    /// that tag's start. An offset at or past the end of the text names no
-    /// place and is left out.
-    package static func anchors(for offsets: [Int], in text: [UInt8]) -> [Anchor] {
+    /// Places in ascending order, moved out of tags. A page file can name
+    /// any byte, even inside a character, so its places also move to word
+    /// starts. Links and contents entries keep their exact text positions.
+    /// An offset outside the text names no place and is left out.
+    package static func anchors(for offsets: [Int], in text: [UInt8], atWordStarts: Bool = false) -> [Anchor] {
         let wanted = offsets.filter { $0 >= 0 && $0 < text.count }
         var anchors = wanted.map { Anchor(offset: $0, position: $0) }
+        guard !anchors.isEmpty else { return [] }
         var next = 0
+        var textStart = 0
+
+        /// Between tags, ASCII white space separates runs without ever
+        /// splitting a UTF-8 character or a named or numeric reference.
+        /// Walk back only to the preceding page, reusing its start if the
+        /// two share a run. Even a page at every byte costs one pass.
+        func placeInText(before end: Int) {
+            while next < anchors.count, anchors[next].offset < end {
+                let offset = anchors[next].offset
+                if atWordStarts, !isSpace(text[offset]) {
+                    var start = offset
+                    while start > textStart, !isSpace(text[start - 1]) { start -= 1 }
+                    if start == textStart, next > 0, anchors[next - 1].offset == start {
+                        start = anchors[next - 1].position
+                    }
+                    anchors[next].position = start
+                    textStart = offset
+                }
+                next += 1
+            }
+        }
+
         forEachTag(in: text, within: 0..<text.count) { tag in
-            // Offsets up to the tag's start are outside it, in the text.
-            while next < anchors.count, anchors[next].position <= tag.lowerBound { next += 1 }
+            placeInText(before: tag.lowerBound)
             // Offsets inside the tag take the tag's start.
             while next < anchors.count, anchors[next].position < tag.upperBound {
                 anchors[next].position = tag.lowerBound
                 next += 1
             }
+            textStart = tag.upperBound
         }
+        placeInText(before: text.count)
         return anchors
     }
 

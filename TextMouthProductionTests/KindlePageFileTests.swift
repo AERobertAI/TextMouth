@@ -184,6 +184,42 @@ final class KindlePageFileTests: XCTestCase {
 
     // MARK: - Books Read With Their Page File
 
+    /// Read a fixture with one printed page, or without a page file for comparison.
+    /// Keep the repeated reads in memory, through the same conversion as an import.
+    private func chapters(of bytes: [UInt8], format: String, pageAt position: Int? = nil) throws -> [Chapter] {
+        let pages = try position.map {
+            try XCTUnwrap(KindlePageFile(bytes: Self.pageFile(format: format, pageMap: "(1,a,7)", positions: [$0])))
+        }
+        let book = try MOBIBook(bytes: bytes, printPages: pages)
+        return try MOBIParser.preparedBook(
+            sections: book.sections, metadata: book.metadata, fallbackTitle: "Test book", includesPages: book.includesPages
+        ).chapters.map(\.chapter)
+    }
+
+    /// Try each byte separately so two places that move to the same word cannot hide a lost page.
+    /// The KF8 cuts put part of a word and the middle of a reference in separate fragments.
+    func testAPageAtEveryByteOfAParagraphKeepsItsWordsInBothKindsOfBook() throws {
+        let paragraph = "<p>Привет café—📖 &amp; &#233; &#x2605; again.</p>"
+        var mobi = MOBIFixture()
+        mobi.html = "<html><body>\(paragraph)</body></html>"
+        let kf8 = KF8Fixture(body: paragraph, cutting: ["рив", "amp"])
+        let joined = try XCTUnwrap(kf8.documents.first).html
+        for (format, bytes, html) in [("MOBI_7", mobi.data(), mobi.html), ("MOBI_8", kf8.data(), joined)] {
+            let alone = try XCTUnwrap(chapters(of: bytes, format: format).first)
+            let start = try offset(of: paragraph, in: html)
+            let word = try offset(of: "Привет", in: html)
+            for position in start..<(start + paragraph.utf8.count) {
+                let context = "\(format) byte \(position - start) of \(paragraph)"
+                let chapter = try XCTUnwrap(chapters(of: bytes, format: format, pageAt: position).first, context)
+                XCTAssertEqual(chapter.text, alone.text, context)
+                XCTAssertEqual(chapter.pages.map(\.label), ["7"], context)
+                if (word..<(word + "Привет".utf8.count)).contains(position) {
+                    XCTAssertTrue(words(from: 0, of: chapter).hasPrefix("Привет"), context)
+                }
+            }
+        }
+    }
+
     /// A MOBI 6 book of front matter and a chapter.
     private func harbourBook() -> MOBIFixture {
         var fixture = MOBIFixture()
