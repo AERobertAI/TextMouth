@@ -327,24 +327,37 @@ def _push_ahead(ticket):
 
 
 @contextlib.contextmanager
-def push_lock(cwd, limit_seconds, progress=None):
-    """Holds the push lock (an exclusive `flock` on push_lock_path) for the `with` block. Waits for another holder, looking
-    again every LOCK_POLL_SECONDS, and raises RemoteFailure after `limit_seconds`. `progress`, when given, is told once
-    that it is waiting. The lock goes when the block ends, and when the process does, whatever happens."""
-    with open(push_lock_path(cwd), "a") as handle:
-        started = CLOCK()
+def push_lock(cwd, limit_seconds, progress=None, commit=None):
+    """Give only the oldest live ticket a turn at the exclusive push lock.
+
+    Keep the ticket through the whole push so later callers can name the holder.
+    Older scripts take no ticket, so even the head of the line must try the flock.
+    A timeout, interruption or failed push closes both files and removes our ticket.
+    """
+    lock = push_lock_path(cwd)
+    with _push_ticket(lock, commit) as ticket, lock.open("a") as handle:
+        deadline = CLOCK() + limit_seconds
         told = False
         while True:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if not told and progress:
+            ahead = _push_ahead(ticket)
+            if ahead is None:
+                try:
+                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    pass  # A sender without a ticket still holds the lock.
+            if not told and progress:
+                if ahead:
+                    progress(f"waiting behind {ahead} before pushing to {BRANCH}")
+                else:
                     progress("waiting for another push from this Mac to be seen by GitHub before pushing")
-                    told = True
-                if CLOCK() - started > limit_seconds:
-                    raise RemoteFailure(f"not pushed: another push from this Mac held the push lock for {limit_seconds // 60} minutes")
-                SLEEP(LOCK_POLL_SECONDS)
+                told = True
+            remaining = deadline - CLOCK()
+            if remaining > 0:
+                SLEEP(min(LOCK_POLL_SECONDS, remaining))
+            if CLOCK() >= deadline:
+                raise RemoteFailure(f"not pushed: another push from this Mac held the push lock or was ahead in line "
+                                    f"for {limit_seconds // 60} minutes")
         try:
             yield
         finally:
@@ -386,7 +399,7 @@ def push(cwd, commit, idle_minutes=IDLE_WAIT_MINUTES, progress=None):
     check_public_tree(cwd, commit)
     check_workflows(cwd, commit)
     check_remote(cwd)
-    with push_lock(cwd, idle_minutes * 60 + REGISTER_SECONDS + 60, progress):
+    with push_lock(cwd, idle_minutes * 60 + REGISTER_SECONDS + 60, progress, commit=commit):
         wait_until_idle(idle_minutes, progress)
         began = CLOCK()
         result = call(["git", "push", "--force", "--no-follow-tags", PUSH_REMOTE, f"{commit}:refs/heads/{BRANCH}"], cwd=cwd)

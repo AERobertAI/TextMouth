@@ -660,6 +660,38 @@ class WaitingForAnIdleBranchTests(RemoteTestCase):
 class PushTicketTests(RemoteTestCase):
     """Each test's tickets live only under its temporary repository's .git folder."""
 
+    def test_a_waiter_times_out_behind_an_older_ticket_even_with_the_flock_free(self):
+        """A later poll cannot steal an older waiter's turn or remove its ticket."""
+        messages = []
+        lock = github_run.push_lock_path(self.repo)
+        with github_run._push_ticket(lock, "a" * 40) as first:
+            with self.assertRaises(github_run.RemoteFailure):
+                with github_run.push_lock(self.repo, 5, messages.append):
+                    self.fail("the older ticket was skipped")
+            self.assertEqual(self.now, 5)
+            self.assertEqual(len(messages), 1)
+            self.assertIn("aaaaaaaa", messages[0])
+            self.assertEqual(list(first.parent.iterdir()), [first])
+        with github_run.push_lock(self.repo, 5):
+            self.assertEqual(self.now, 5, "the next ticket should enter immediately")
+        self.assertEqual(list(first.parent.iterdir()), [])
+
+    def test_interrupted_waiter_removes_only_its_own_ticket(self):
+        """Ctrl-C while waiting leaves the holder alone and no stale turn behind."""
+        def interrupt(seconds):
+            """Interrupt the first poll without a real sleep."""
+            raise KeyboardInterrupt
+
+        self.patch_github(SLEEP=interrupt)
+        with github_run.push_lock(self.repo, 5):
+            folder = self.repo / ".git" / (github_run.PUSH_LOCK_NAME + "-line")
+            holder, = folder.iterdir()
+            with self.assertRaises(KeyboardInterrupt):
+                with github_run.push_lock(self.repo, 5):
+                    self.fail("the holder has not released the lock")
+            self.assertEqual(list(folder.iterdir()), [holder])
+        self.assertEqual(list(folder.iterdir()), [])
+
     def test_only_older_live_pushes_count_and_the_oldest_is_named(self):
         """A holder and two waiting pushes may even come from the same process."""
         lock = github_run.push_lock_path(self.repo)
