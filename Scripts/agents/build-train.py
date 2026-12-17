@@ -685,7 +685,9 @@ def without_broken_branches(base, train_id, train_dir, merged, conflicts, output
 
     When the run compiled nothing and every compile error lies in a file that
     a merged branch changes, the branches whose files hold errors are taken
-    out, and the rest are merged and run again, once. A branch that merged
+    out, and the rest are merged again, ready for the caller to run them (it
+    records the branches taken out first, so that a run that then fails on
+    GitHub still tells them their errors). A branch that merged
     another one, as a reader branch may merge its neighbour to settle a
     conflict, changes that branch's files too, so it goes with it. Nothing is
     retried when every branch would go, or when an error lies in a file no
@@ -698,8 +700,10 @@ def without_broken_branches(base, train_id, train_dir, merged, conflicts, output
     `requests` is the train's requests in that order; without it, the merged
     branches come before the conflicting ones.
 
-    The first run's log and summary are kept beside the new ones, as
-    run-with-all.log and run-summary-with-all.txt.
+    The run's log and summary are kept beside the next ones, as
+    run-with-all.log and run-summary-with-all.txt for the first run, then
+    run-with-all-2.log and on (keep_aside); each branch taken out gets the
+    name of the log that holds its errors as its request's "build_log".
 
     Returns (merged, conflicts, broken, taken_back): the branches to run, the
     branches still left out for a conflict (with the files that conflict), the branches left out for breaking
@@ -1269,7 +1273,9 @@ def run_one_train(args):
     """Runs one train now, if anything waits, and says what happened: "none" (nothing
     waited), "skipped" (no disk, or the heavy-work lock stayed busy), "busy" (another
     train is running), "failed" (a remote train's push or run failed, and requests
-    without known compile errors went back in the queue), or "ran".
+    without known compile errors went back in the queue), or "ran". The requests
+    wait in the queue after "skipped" and "busy" (the train never took them) and
+    after "failed" (all but those left out for compile errors, give_up_remote).
 
     With `args.remote` the tests run on GitHub Actions (remote_run_tests): the train
     still merges here, but it loads this Mac with a merge and a push only, so it takes
