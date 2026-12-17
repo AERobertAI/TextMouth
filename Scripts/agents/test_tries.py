@@ -21,9 +21,16 @@ from collections import namedtuple
 sys.dont_write_bytecode = True
 
 # One result line, wherever it starts on its line (the app's own log lines can land before it).
-RESULT = re.compile(r"Test Case '-\[(?:[\w.]+\.)?(\w+) (\w+)\]' (passed|failed|skipped) \(")
+CASE = r"Test Case '-\[(?:[\w.]+\.)?(\w+) (\w+)\]' "
+RESULT = re.compile(CASE + r"(passed|failed|skipped) \(")
+# XCTest can stop a try without printing any ordinary result (TL41).
+TIMED_OUT = re.compile(CASE + r"exceeded execution time allowance of ")
 # The line that starts a try, with the try's number and the most tries a retrying run allows.
-STARTED = re.compile(r"Test Case '-\[(?:[\w.]+\.)?(\w+) (\w+)\]' started \(Iteration (\d+) of (\d+)\)")
+STARTED = re.compile(CASE + r"started \(Iteration (\d+) of (\d+)\)")
+
+# A summary names a failed test even when XCTest gave no source location (a timeout, TL41).
+# The iPhone can add its bundle. Requiring Class.test excludes the closing "FAILED in 5 seconds".
+FAILED_TEST = re.compile(r"FAILED (\w+)\.(\w+)(?: \(\w+\))?(?: at .*)?")
 
 # A test's outcome: its name as Class.test, its outcome, how many tries it had, the most tries allowed (0 when
 # the log never said), every try's result in order (a try whose result line is unreadable is "failed"), how many
@@ -47,10 +54,12 @@ def outcomes(text):
     # `fresh` is how many results a test had when its newest Iteration 1 started: a log can hold a test twice
     # (two shards' logs joined, a bundle run again), and a try's number counts from that start.
     results, allowed, unread, fresh, iterated = {}, {}, {}, {}, False
+    timed_out = set()
     for line in text.splitlines():
         started = STARTED.search(line)
         if started:
             name, number = f"{started.group(1)}.{started.group(2)}", int(started.group(3))
+            timed_out.discard(name)
             allowed[name] = int(started.group(4))
             tries = results.setdefault(name, [])
             # A try numbered 1 follows nothing: a start before it that showed no result was a crash, which is not
@@ -66,9 +75,17 @@ def outcomes(text):
                     # Every earlier try is read and the last one passed: xcodebuild retries only after a failure.
                     iterated = True
             continue
-        found = RESULT.search(line)
+        # The timeout decides this try even if the test eventually prints "passed" (as on the iPhone, TL38).
+        # A late result is neither another try nor a reason to undo the failure.
+        result = RESULT.search(line)
+        found = result or TIMED_OUT.search(line)
         if found:
-            results.setdefault(f"{found.group(1)}.{found.group(2)}", []).append(found.group(3))
+            name = f"{found.group(1)}.{found.group(2)}"
+            if name in timed_out:
+                continue
+            if not result:
+                timed_out.add(name)
+            results.setdefault(name, []).append(result.group(3) if result else "failed")
     # A test whose only evidence is one STARTED line (a crash: it is not tried again) has no result and stays out.
     results = {name: tries for name, tries in results.items() if tries}
     return {name: Outcome(name, _outcome_of(tries, iterated), len(tries), allowed.get(name, 0), tuple(tries),

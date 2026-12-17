@@ -526,7 +526,7 @@ def summarize_log(text: str, root: Path) -> Summary:
     The last "Executed" line wins (several print, one per suite, the total
     last). A run of several test bundles prints one total for each bundle and
     none for the run, so there the bundles' totals are added up
-    (test_bundles.py). A failed test is named by its "Test Case ... failed"
+    (test_bundles.py). A failed test is named by its failure or timeout
     line and gets the file, line and message of its first error line. Compile
     errors are de-duplicated (xcodebuild prints errors twice). The Swift
     warnings are make check's, by its rule (_swift_warnings).
@@ -556,7 +556,7 @@ def summarize_log(text: str, root: Path) -> Summary:
             if key not in failed_order:
                 failed_order.append(key)
             continue
-        match = _TEST_FAILED.search(line)
+        match = _TEST_FAILED.search(line) or test_tries.TIMED_OUT.search(line)
         if match:
             key = f"{match.group(1)}.{match.group(2)}"
             if key not in failed_order:

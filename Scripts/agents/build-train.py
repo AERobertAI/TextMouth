@@ -998,16 +998,16 @@ def ran_no_tests(executed):
 def summarize(output):
     """The run's verdict, its Executed line, its failures, and its compile errors. The Executed line is the last line
     that begins with "Executed ", as run-area.py and merge_shards.py print it, or "no tests ran" when there is none."""
-    lines = output.splitlines()
+    lines = [line.strip() for line in output.splitlines()]
     # Only a line that begins so. The failures and errors come after it, and one that names a test or a symbol with the
     # word inside (the suite has WatchedProcessSafetyTests.testAToolThatCannotBeExecutedCouldNotStart) was read as the
     # Executed line: a result then showed a FAILED line for the count, and in a build that failed, ran_no_tests did not see
     # that no test ran, so the train kept the branch that broke the build (TL40).
-    executed = next((l.strip() for l in reversed(lines) if l.strip().startswith("Executed ")), "no tests ran")
-    failures = [l.strip() for l in lines if l.strip().startswith("FAILED ") and " at " in l]
-    errors = [l.strip() for l in lines if l.strip().startswith("ERROR ")]
-    crashed = any(l.strip().startswith("CRASH") for l in lines)
-    verdict = "PASSED" if lines and lines[-1].strip().startswith("PASSED") else "FAILED"
+    executed = next((line for line in reversed(lines) if line.startswith("Executed ")), "no tests ran")
+    failures = [line for line in lines if test_tries.FAILED_TEST.fullmatch(line)]
+    errors = [line for line in lines if line.startswith("ERROR ")]
+    crashed = any(line.startswith("CRASH") for line in lines)
+    verdict = "PASSED" if lines and lines[-1].startswith("PASSED") else "FAILED"
     return verdict, executed, failures, errors, crashed
 
 
@@ -1019,14 +1019,14 @@ def retried_tests(output):
 
 def failure_class(line):
     """The test class a FAILED line names ("FAILED FooTests.testBar at …")."""
-    match = re.match(r"FAILED\s+([A-Za-z0-9_]+)\.", line)
+    match = test_tries.FAILED_TEST.fullmatch(line)
     return match.group(1) if match else ""
 
 
 def failed_in(line, names):
     """Whether the FAILED `line` is in one of the `names` an agent asked for: a class named whole, or the one test
     method named as `Class/testMethod`."""
-    match = re.match(r"FAILED\s+([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)", line)
+    match = test_tries.FAILED_TEST.fullmatch(line)
     return bool(match) and (match.group(1) in names or f"{match.group(1)}/{match.group(2)}" in names)
 
 

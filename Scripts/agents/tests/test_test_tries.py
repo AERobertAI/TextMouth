@@ -149,6 +149,37 @@ class TrainAndSuiteReadingTests(unittest.TestCase):
         self.assertEqual(self.train.retried_tests(output), ["RETRIED CountWordingTests.testFlaky passed on try 2 of 3"])
 
 
+class TimeAllowanceTests(unittest.TestCase):
+    """The Mac timeout quoted on the board (#6291, runs 43764147812 and 43771704246), with the bundle restored."""
+
+    NAME = "PersistenceFailureCenterTests.testAnOperationThatTakesTheWorkBeforeTheKeptRetrysTurnIsWaitedForToo"
+    CASE = f"Test Case '-[TextMouthProductionTests.{NAME.replace('.', ' ')}]'"
+    TIMEOUT = f"{CASE} exceeded execution time allowance of 2 minutes. The test may have hung.\n"
+
+    def test_a_timeout_without_a_location_reaches_the_train_once(self):
+        """A test may never finish or may print a late result after XCTest has failed that try."""
+        train = test_command.load_build_train()
+        for start in ("started.", "started (Iteration 1 of 3)."):
+            for late in ("", "failed", "passed"):
+                with self.subTest(start=start, late=late):
+                    log = f"{self.CASE} {start}\n" + self.TIMEOUT
+                    if late:
+                        log += f"{self.CASE} {late} (121.000 seconds).\n"
+                    log += ("Test Case '-[M.ReaderTests testRead]' passed (0.001 seconds).\n"
+                            "Executed 2 tests, with 1 failure (0 unexpected) in 121.0 (121.0) seconds\n")
+                    self.assertEqual(train.summarize("\n".join(summary_of(log)))[2], [f"FAILED {self.NAME}"])
+                    self.assertEqual(merge_shards.case_counts(log), (2, 0, 1))
+                    self.assertEqual(test_tries.outcomes(log)[self.NAME].results, ("failed",))
+
+    def test_a_new_try_after_a_timeout_can_pass(self):
+        """Only a new try can replace the timeout with a pass."""
+        log = (f"{self.CASE} started (Iteration 1 of 3).\n{self.TIMEOUT}"
+               f"{self.CASE} started (Iteration 2 of 3).\n{self.CASE} passed (0.001 seconds).\n")
+        outcome = test_tries.outcomes(log)[self.NAME]
+        self.assertEqual((outcome.results, outcome.unread, outcome.result), (("failed", "passed"), 0, "passed"))
+        self.assertEqual(merge_shards.case_counts(log), (1, 0, 0))
+
+
 class CutLinesAndIterationRunsTests(unittest.TestCase):
     """TL66: a cut result line hides no try, and a deliberate iteration run is no retry. The excerpts are made here,
     in the form of train 1212-0856's log (a failed try whose line lost its start to a log splice)."""

@@ -551,6 +551,17 @@ class RerunNoteTests(unittest.TestCase):
 class SummarizeTests(unittest.TestCase):
     """The train's reading of a run's summary, which every caller shares (test_command.load_build_train)."""
 
+    def test_a_timeout_without_a_location_is_a_named_failure(self):
+        """TL41's bare result belongs to its class and method. Neither closing verdict names a test."""
+        timeout = "FAILED ReaderTests.testWait"
+        assertion = "FAILED ReaderTests.testRead at ReaderTests.swift:9: wrong"
+        output = (f"Executed 3 tests, with 2 failures\n  {timeout}\n{assertion}\n"
+                  "FAILED in 2 minutes 1 seconds\nFAILED: the tests did not pass\n")
+        self.assertEqual(train.summarize(output)[2], [timeout, assertion])
+        self.assertTrue(train.failed_in(timeout, ["ReaderTests"]))
+        self.assertTrue(train.failed_in(timeout, ["ReaderTests/testWait"]))
+        self.assertFalse(train.failed_in(timeout, ["ReaderTests/testRead"]))
+
     def test_a_failed_test_whose_name_holds_executed_is_no_executed_line(self):
         output = ("Executed 9 tests, with 1 failures (0 unexpected) in 3.0 (3.0) seconds\n"
                   "FAILED WatchedProcessSafetyTests.testAToolThatCannotBeExecutedCouldNotStart at "
