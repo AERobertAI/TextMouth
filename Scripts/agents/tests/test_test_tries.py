@@ -317,6 +317,80 @@ class CutLinesAndIterationRunsTests(PitchTryLines, unittest.TestCase):
         self.assertIsNone(test_tries.iterated_line(failed))
 
 
+class IterationSettingTests(PitchTryLines, unittest.TestCase):
+    """TL71's first item: whether a run repeated every test on purpose is the run's own setting, read from the command
+    its log begins with (or given by the caller), and the order of the tries is only the fallback. The commands are the
+    Mac's, as train 1217-1621's log shows its own, with the arguments that do not matter here left out."""
+
+    COMMAND = ("Command line invocation:\n    /Applications/Xcode_27.2.app/Contents/Developer/usr/bin/xcodebuild test "
+               "-project TextMouth.xcodeproj -scheme TextMouth -destination platform=macOS {settings} "
+               "-test-timeouts-enabled YES \"-only-testing:TextMouthProductionTests/PitchTests\"\n\n")
+    # Every Mac run retries a failed test; a request's "test_iterations" runs every test that many times instead.
+    RETRIES = COMMAND.format(settings="-retry-tests-on-failure -test-iterations 3")
+
+    def hunt(self, count):
+        """The command of a run that asked for every test `count` times."""
+        return self.COMMAND.format(settings=f"-test-iterations {count}")
+
+    def tries(self, count, *words):
+        """`count` tries' lines, try n ending with words[n - 1], each failure with its assertion line first."""
+        return "".join(self.started(n, count) + (self.ERROR if word == "failed" else "") + self.result(word)
+                       for n, word in enumerate(words, 1))
+
+    def test_a_hunt_of_2_whose_first_try_failed_is_a_failure_and_no_retry(self):
+        log = self.hunt(2) + self.tries(2, "failed", "passed")
+        found = test_tries.outcomes(log)
+        self.assertEqual(found["PitchTests.testPitch"].result, "failed")
+        self.assertEqual(test_tries.retried(found), [])
+        self.assertEqual(test_tries.counts(found), (2, 0, 1))
+        lines = summary_of(log + "\t Executed 2 tests, with 1 failure (0 unexpected) in 1.0 (1.0) seconds\n"
+                           "** TEST FAILED **\n")
+        self.assertEqual(lines[0], "Executed 2 tests, with 0 tests skipped and 1 failures (0 unexpected) in 1.0 (1.0) seconds")
+        self.assertIn("FAILED PitchTests.testPitch at PitchTests.swift:12: XCTAssertTrue failed - the first try fails", lines)
+        self.assertIn("ITERATIONS 1 tests ran up to 2 times each (2 tries, 1 failed); not retries", lines)
+        self.assertFalse(any(line.startswith("RETRIED") for line in lines), lines)
+        self.assertEqual(merge_shards.case_counts(log), (2, 0, 1))
+
+    def test_two_failures_then_a_pass_are_two_failures(self):
+        found = test_tries.outcomes(self.hunt(3) + self.tries(3, "failed", "failed", "passed"))
+        self.assertEqual((found["PitchTests.testPitch"].result, test_tries.counts(found)), ("failed", (3, 0, 2)))
+
+    def test_20_failed_iterations_are_20_tries_and_20_failures(self):
+        log = self.hunt(20) + self.tries(20, *["failed"] * 20)
+        self.assertEqual(test_tries.counts(test_tries.outcomes(log)), (20, 0, 20))
+        self.assertEqual(merge_shards.case_counts(log), (20, 0, 20))
+        lines = summary_of(log + "\t Executed 20 tests, with 20 failures (0 unexpected) in 1.0 (1.0) seconds\n")
+        self.assertIn("ITERATIONS 1 tests ran up to 20 times each (20 tries, 20 failed); not retries", lines)
+
+    def test_a_retry_runs_command_outweighs_the_order_of_its_tries(self):
+        # A try 2 straight after a pass, which the order rule reads as an iteration run: the command says retries.
+        found = test_tries.outcomes(self.RETRIES + self.tries(3, "passed", "passed"))
+        self.assertFalse(test_tries.is_iteration_run(found))
+        self.assertTrue(test_tries.is_iteration_run(test_tries.outcomes(self.tries(3, "passed", "passed"))))
+        # And a retry run's pass on try 2 stays a retry.
+        retry = test_tries.outcomes(self.RETRIES + self.tries(3, "failed", "passed"))
+        self.assertEqual([test_tries.retried_line(o) for o in test_tries.retried(retry)],
+                         ["RETRIED PitchTests.testPitch passed on try 2 of 3"])
+
+    def test_the_caller_can_give_the_setting(self):
+        # The iPhone's runner knows it from the request, and its log's many commands say nothing of it.
+        found = test_tries.outcomes(self.tries(2, "failed", "passed"), iterations=True)
+        self.assertEqual((found["PitchTests.testPitch"].result, found["PitchTests.testPitch"].iterated), ("failed", True))
+        found = test_tries.outcomes(self.tries(3, "passed", "passed"), iterations=False)
+        self.assertFalse(test_tries.is_iteration_run(found))
+
+    def test_each_command_is_read_for_its_setting(self):
+        iphone = ("Command line invocation:\n    /Applications/Xcode_27.2.app/Contents/Developer/usr/bin/xcodebuild "
+                  "test-without-building -project TextMouth.xcodeproj -scheme TextMouthiOS -parallel-testing-enabled NO "
+                  "-test-timeouts-enabled YES CODE_SIGNING_ALLOWED=NO\n")
+        cases = {self.RETRIES: False, self.hunt(3): True, self.hunt(1): False, iphone: False, iphone * 2: False,
+                 self.hunt(2) + self.hunt(2): True, self.RETRIES + self.hunt(3): None, "": None,
+                 "Command line invocation: nothing on the next line\n\n": None}
+        for text, asked in cases.items():
+            with self.subTest(text=text[-90:]):
+                self.assertIs(test_tries.iterations_asked(text), asked)
+
+
 class SplitLinesTests(PitchTryLines, unittest.TestCase):
     """TL71's second item and TL48: every reader of a log's tries puts back the lines the app's own log lines cut in two
     (app_log_lines.rejoin) before it reads them. The cut is TL48's: "Tes", the app's whole line, then "t Case ...". The

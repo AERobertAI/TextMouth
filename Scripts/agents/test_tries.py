@@ -11,8 +11,10 @@ passes when a later try passes. A log from a real run (November 15, 2026) holds:
   failed once and passed on try 2 adds one test and one failure) and so cannot be believed;
 - a crashed test is not tried again: the host restarts and goes on with the next test.
 
-So the Test Case lines are the count to trust: a test's last result is its outcome. Python 3
-standard library only, and importing it leaves no __pycache__ folder.
+So the Test Case lines are the count to trust: a test's last result is its outcome. A run given
+`-test-iterations N` with no retry (a request's "test_iterations") runs every test N times instead, and
+there every try counts (see outcomes). Python 3 standard library only, and importing it leaves no
+__pycache__ folder.
 """
 import re
 import sys
@@ -30,6 +32,14 @@ TIMED_OUT = re.compile(CASE + r"exceeded execution time allowance of ([^.\n]*)")
 # The line that starts a try, with the try's number and the most tries a retrying run allows.
 STARTED = re.compile(CASE + r"started \(Iteration (\d+) of (\d+)\)")
 
+# The command each xcodebuild run was given, which it prints as its run begins: "Command line invocation:" and, on the
+# next line, indented, the command (every train's log, December 2026). Two of its settings say how the tries are read:
+# how many times a test may run, and whether only a failed test runs again (a retry run, the Mac's every run) rather
+# than every test, every time (an iteration run, a request's "test_iterations", to hunt a flaky test).
+INVOCATION = re.compile(r"^Command line invocation:\n[ \t]+(\S[^\n]*)", re.M)
+ITERATIONS_SETTING = re.compile(r"(?<!\S)-test-iterations\s+(\d+)")
+RETRY_SETTING = re.compile(r"(?<!\S)-retry-tests-on-failure(?!\S)")
+
 # A summary names a failed test even when XCTest gave no source location (a timeout, TL41).
 # The iPhone can add its bundle. Requiring Class.test excludes the closing "FAILED in 5 seconds".
 FAILED_TEST = re.compile(r"FAILED (\w+)\.(\w+)(?: \(\w+\))?(?: at .*)?")
@@ -40,7 +50,21 @@ FAILED_TEST = re.compile(r"FAILED (\w+)\.(\w+)(?: \(\w+\))?(?: at .*)?")
 Outcome = namedtuple("Outcome", "name result tries allowed results unread iterated", defaults=((), 0, False))
 
 
-def outcomes(text):
+def iterations_asked(text):
+    """Whether the log's xcodebuild runs repeated every test on purpose, as their own commands say (INVOCATION): True when
+    each was given `-test-iterations N` (N above 1) with no `-retry-tests-on-failure`, False when each retries a failed
+    test or repeats nothing, and None when the log holds no command, or commands that disagree."""
+    asked = {_iterates(command) for command in INVOCATION.findall(text)}
+    return asked.pop() if len(asked) == 1 else None
+
+
+def _iterates(command):
+    """Whether one xcodebuild command runs every test more than once (see iterations_asked)."""
+    count = ITERATIONS_SETTING.search(command)
+    return bool(count) and int(count.group(1)) > 1 and not RETRY_SETTING.search(command)
+
+
+def outcomes(text, iterations=None):
     """{Class.test: Outcome} from a log's text, in the order each test first appeared. Every caller passes the text
     through app_log_lines.rejoin first, so that a line the app's own log lines cut in two still counts (TL71).
 
@@ -50,10 +74,18 @@ def outcomes(text):
     result for counts as failed: a run only goes on to another try after a failure. That holds when the earlier
     try's STARTED line is lost as well as its result.
 
-    A run is a deliberate iteration run when some test started try 2 or later straight after a pass (a retry never
-    does). The pass must be the try before, in the same run of that test: a pass from an earlier appearance of the
-    name, before a try whose result was cut, would turn a retry run into an iteration run and hide every retry. Its tests are not retried: a test's outcome is failed if any try failed, so a later pass hides nothing.
+    In a deliberate iteration run, every test runs N times and none is retried: a test's outcome is failed if any try
+    failed, so a later pass hides nothing. Whether the run was one is its own setting: `iterations` (True or False)
+    when the caller knows it (the iPhone's runner, from its request), else the commands the log holds
+    (iterations_asked). Only a log with neither falls back on the order of its tries, and calls the run an iteration
+    run when some test started try 2 or later straight after a pass (a retry never does). The pass must be the try
+    before, in the same run of that test: a pass from an earlier appearance of the name, before a try whose result was
+    cut, would turn a retry run into an iteration run and hide every retry. The order cannot tell an iteration run
+    whose every try after the first followed a failure: [failed, passed] of 2 read as a retry (TL71).
     """
+    if iterations is None:
+        iterations = iterations_asked(text)
+    by_order = iterations is None
     # `fresh` is how many results a test had when its newest Iteration 1 started: a log can hold a test twice
     # (two shards' logs joined, a bundle run again), and a try's number counts from that start.
     results, allowed, unread, fresh, iterated = {}, {}, {}, {}, False
@@ -74,7 +106,7 @@ def outcomes(text):
                 if missing > 0:  # earlier tries whose result lines were cut out
                     tries.extend(["failed"] * missing)
                     unread[name] = unread.get(name, 0) + missing
-                elif tries[-1] == "passed":
+                elif by_order and tries[-1] == "passed":
                     # Every earlier try is read and the last one passed: xcodebuild retries only after a failure.
                     iterated = True
             continue
@@ -91,6 +123,7 @@ def outcomes(text):
             results.setdefault(name, []).append(result.group(3) if result else "failed")
     # A test whose only evidence is one STARTED line (a crash: it is not tried again) has no result and stays out.
     results = {name: tries for name, tries in results.items() if tries}
+    iterated = iterated if by_order else iterations
     return {name: Outcome(name, _outcome_of(tries, iterated), len(tries), allowed.get(name, 0), tuple(tries),
                           unread.get(name, 0), iterated)
             for name, tries in results.items()}
