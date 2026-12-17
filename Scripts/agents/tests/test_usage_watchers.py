@@ -29,6 +29,7 @@ def load_script(module_name, filename):
 
 
 wait_for_reset = load_script("wait_for_usage_reset", "wait-for-usage-reset.py")
+usage_watch = load_script("usage_watch_unscoped", "usage-watch-unscoped.py")
 
 
 def make_window(name, left_pct, reset_in_human=None, model=None, summary=None):
@@ -201,6 +202,125 @@ class WaitForUsageResetTests(unittest.TestCase):
         self.assertEqual(sleeps, [60.0, 60.0])
         self.assertIn("  5-hour session: unknown, resets in unknown", output)
         self.assertIn("  Weekly (all models): 100% LEFT, resets in 6d 23h", output)
+        self.assertNotIn("Weekly (Fable)", output)
+        self.assertNotIn("None", output)
+
+
+class UsageWatchUnscopedTests(unittest.TestCase):
+    """usage-watch-unscoped.py skips None windows while waiting and prints them as 'unknown' on alert."""
+
+    def run_watch(self, readings, threshold=25.0, minutes=3.0):
+        """Run watch() over a sequence of readings (or exceptions); return (code, stdout, sleeps)."""
+        steps = iter(readings)
+        sleeps = []
+
+        def read_next():
+            step = next(steps)
+            if isinstance(step, Exception):
+                raise step
+            return step
+
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            code = usage_watch.watch(
+                threshold=threshold,
+                minutes=minutes,
+                read_windows=read_next,
+                sleep=sleeps.append,
+            )
+        return code, out.getvalue(), sleeps
+
+    def test_format_window_prints_unknown_for_missing_percentage_and_reset_time(self):
+        self.assertEqual(
+            usage_watch.format_window(make_window("5-hour session", 20.0, "1h 15m")),
+            "  5-hour session: 20% LEFT, resets in 1h 15m",
+        )
+        self.assertEqual(
+            usage_watch.format_window(make_window("5-hour session", 0.0, "10m")),
+            "  5-hour session: 0% LEFT, resets in 10m",
+        )
+        self.assertEqual(
+            usage_watch.format_window(make_window("5-hour session", None, None)),
+            "  5-hour session: unknown, resets in unknown",
+        )
+        self.assertEqual(
+            usage_watch.format_window(make_window("Weekly (all models)", 10.0, None)),
+            "  Weekly (all models): 10% LEFT, resets in unknown",
+        )
+
+    def test_none_window_does_not_alert_and_alert_beside_none_prints_unknown(self):
+        readings = [
+            # All unknown: never triggers an alert; keep waiting.
+            [make_window("5-hour session", None, None), make_window("Weekly (all models)", None, None)],
+            # One unknown, one above threshold: still keep waiting.
+            [make_window("5-hour session", None, None), make_window("Weekly (all models)", 40.0, "3d 2h")],
+            # Low window beside a None/None window: alert and exit 0, printing both cleanly.
+            [make_window("5-hour session", None, None), make_window("Weekly (all models)", 10.0, "2d 3h")],
+        ]
+        code, output, sleeps = self.run_watch(readings, threshold=25.0, minutes=3.0)
+        self.assertEqual(code, 0)
+        self.assertEqual(sleeps, [180.0, 180.0])
+        self.assertIn("USAGE ALERT: Weekly (all models): 10% left", output)
+        self.assertIn("  5-hour session: unknown, resets in unknown", output)
+        self.assertIn("  Weekly (all models): 10% LEFT, resets in 2d 3h", output)
+        self.assertNotIn("None", output)
+
+    def test_alert_prints_unknown_when_low_window_also_lacks_reset_time(self):
+        readings = [
+            [make_window("5-hour session", None, None), make_window("Weekly (all models)", 0.0, None)],
+        ]
+        code, output, sleeps = self.run_watch(readings, threshold=25.0, minutes=3.0)
+        self.assertEqual(code, 0)
+        self.assertEqual(sleeps, [])
+        self.assertIn("  5-hour session: unknown, resets in unknown", output)
+        self.assertIn("  Weekly (all models): 0% LEFT, resets in unknown", output)
+        self.assertNotIn("None", output)
+
+    def test_transient_read_error_sleeps_and_retries(self):
+        readings = [
+            RuntimeError("temporary outage"),
+            [make_window("5-hour session", None, None), make_window("Weekly (all models)", 15.0, "1d 4h")],
+        ]
+        code, output, sleeps = self.run_watch(readings, threshold=25.0, minutes=2.0)
+        self.assertEqual(code, 0)
+        self.assertEqual(sleeps, [120.0])
+        self.assertIn("[usage-watch-unscoped] transient: temporary outage", output)
+        self.assertIn("USAGE ALERT: Weekly (all models): 15% left", output)
+        self.assertIn("  5-hour session: unknown, resets in unknown", output)
+
+    def test_main_uses_fake_script_and_ignores_model_scoped_windows(self):
+        payloads = [
+            {
+                "windows": [
+                    make_window("5-hour session", None, None),
+                    make_window("Weekly (all models)", 50.0, "4d 1h"),
+                    # Model-scoped window at 0% must not trigger an alert.
+                    make_window("Weekly (Fable)", 0.0, "1d 0h", model="fable"),
+                ]
+            },
+            {
+                "windows": [
+                    make_window("5-hour session", None, None),
+                    make_window("Weekly (all models)", 12.0, "3d 20h"),
+                    make_window("Weekly (Fable)", 0.0, "1d 0h", model="fable"),
+                ]
+            },
+        ]
+        sleeps = []
+        out = io.StringIO()
+        with tempfile.TemporaryDirectory() as folder:
+            fake_script = write_fake_usage_script(folder, payloads)
+            with mock.patch.object(usage_watch, "SCRIPT", str(fake_script)), \
+                    mock.patch.object(usage_watch.time, "sleep", side_effect=sleeps.append), \
+                    mock.patch.object(sys, "argv", ["usage-watch-unscoped.py", "20", "4"]), \
+                    contextlib.redirect_stdout(out):
+                code = usage_watch.main()
+        output = out.getvalue()
+        self.assertEqual(code, 0)
+        self.assertEqual(sleeps, [240.0])
+        self.assertIn("USAGE ALERT: Weekly (all models): 12% left", output)
+        self.assertIn("  5-hour session: unknown, resets in unknown", output)
+        self.assertIn("  Weekly (all models): 12% LEFT, resets in 3d 20h", output)
         self.assertNotIn("Weekly (Fable)", output)
         self.assertNotIn("None", output)
 
