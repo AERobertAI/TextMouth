@@ -303,9 +303,7 @@ class RebuildTests(ThrowawayRepoTestCase):
         (self.train_dir / "run.log").write_text("first run\n")
         (self.train_dir / "run-summary.txt").write_text("first summary\n")
         # The retry's steps that need Xcode, stood in for. Its worktree is the throwaway repository.
-        self.tested = []
         for name, value in (("regenerate_project", lambda: False),
-                            ("run_tests", self.fake_run_tests),
                             ("RESULTS", self.repo / "results"),
                             ("post", lambda *args, **more: None)):
             self.addCleanup(setattr, train, name, getattr(train, name))
@@ -333,11 +331,6 @@ class RebuildTests(ThrowawayRepoTestCase):
         with open(self.train_dir / "merge.log", "w") as log:
             return train.merge_requests(self.requests, log)
 
-    def fake_run_tests(self, merged, train_dir):
-        """The rebuilt train's tests: they pass, and note which branches were in the build."""
-        self.tested.append([request["branch"] for request in merged])
-        return "Executed 3 tests, with 0 failures\nPASSED"
-
     def rebuild(self, requests="in order"):
         """Runs without_broken_branches on a first build that failed to compile in Broken.swift."""
         output = "ERROR Broken.swift:1:1: error: does not compile\nFAILED\n"
@@ -354,15 +347,16 @@ class RebuildTests(ThrowawayRepoTestCase):
         self.assertEqual(sorted(request["branch"] for request, _ in self.conflicts.values()), ["rival", "stay-rival"])
 
     def test_a_branch_that_conflicted_only_with_the_branch_that_broke_the_build_is_taken_back(self):
-        merged, conflicts, _, broken, taken_back = self.rebuild()
+        """The next build includes the former rival and excludes the branch with the compile error."""
+        merged, conflicts, broken, taken_back = self.rebuild()
         self.assertEqual(self.branches(taken_back), ["rival"])
-        self.assertIn("rival", self.branches(merged), "the branch was not taken back into the build")
-        self.assertEqual(self.tested, [["rival", "stay"]], "the rebuild did not test the taken-back branch")
+        self.assertEqual(self.branches(merged), ["rival", "stay"])
         self.assertEqual([request["branch"] for request, _ in broken], ["broken"])
         self.assertEqual((self.repo / "shared.txt").read_text(), "rival\n")
 
     def test_a_branch_that_conflicts_with_one_that_stays_is_not_taken_back(self):
-        merged, conflicts, _, _, taken_back = self.rebuild()
+        """A conflict that persists still names the file."""
+        merged, conflicts, _, taken_back = self.rebuild()
         self.assertNotIn("stay-rival", self.branches(merged))
         self.assertNotIn("stay-rival", self.branches(taken_back))
         self.assertEqual([request["branch"] for request, _ in conflicts.values()], ["stay-rival"])
@@ -381,7 +375,8 @@ class RebuildTests(ThrowawayRepoTestCase):
         self.assertEqual([request["branch"] for request, _ in conflicts.values()], ["stay"])
 
     def test_without_the_requests_the_merged_branches_come_first(self):
-        _, _, _, _, taken_back = self.rebuild(requests=None)
+        """Without an explicit queue order, retry the previously merged branches first."""
+        _, _, _, taken_back = self.rebuild(requests=None)
         self.assertEqual(self.branches(taken_back), ["rival"])
 
     def test_a_remote_run_that_executed_no_test_leaves_out_the_branch_that_broke_its_build(self):
@@ -390,13 +385,11 @@ class RebuildTests(ThrowawayRepoTestCase):
         output = ("ERROR Broken.swift:1:1: error: does not compile\n"
                   "Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 (0.000) seconds\n"
                   "FAILED\n")
-        merged, _, rerun, broken, _ = train.without_broken_branches(
+        merged, _, broken, _ = train.without_broken_branches(
             "main", "1", self.train_dir, self.merged, self.conflicts, output, self.requests)
         self.assertEqual([request["branch"] for request, _ in broken], ["broken"])
         self.assertNotIn("broken", self.branches(merged))
-        self.assertEqual(len(self.tested), 1, "the rest ran again once")
-        self.assertNotIn("broken", self.tested[0])
-        self.assertIn("PASSED", rerun)
+        self.assertEqual(self.branches(merged), ["rival", "stay"])
 
     def test_only_an_executed_line_that_counts_no_test_means_none_ran(self):
         self.assertTrue(train.ran_no_tests("no tests ran"))
@@ -406,12 +399,13 @@ class RebuildTests(ThrowawayRepoTestCase):
         self.assertFalse(train.ran_no_tests("Executed 100 tests, with 1 failure (0 unexpected) in 9.0 (9.0) seconds"))
 
     def test_an_error_naming_a_symbol_with_executed_in_it_still_leaves_out_the_branch_that_broke_the_build(self):
+        """The word Executed in a symbol cannot override the zero test count."""
         # Only a line that begins with "Executed " is the Executed line. The suite has a test named
         # testAToolThatCannotBeExecutedCouldNotStart, and an error after the Executed line that named it was read as one.
         output = ("Executed 0 tests, with 0 tests skipped and 0 failures (0 unexpected) in 0.000 (0.000) seconds\n"
                   "shards: 1\nERROR Broken.swift:1: cannot find 'testAToolThatCannotBeExecutedCouldNotStart' in scope\n"
                   "FAILED\n")
-        merged, _, _, broken, _ = train.without_broken_branches(
+        merged, _, broken, _ = train.without_broken_branches(
             "main", "1", self.train_dir, self.merged, self.conflicts, output, self.requests)
         self.assertEqual([request["branch"] for request, _ in broken], ["broken"])
         self.assertNotIn("broken", self.branches(merged))
@@ -420,13 +414,14 @@ class RebuildTests(ThrowawayRepoTestCase):
         # A build that compiled leaves everything as it was, and merges nothing again.
         result = train.without_broken_branches("main", "1", self.train_dir, self.merged, self.conflicts,
                                                "Executed 3 tests, with 0 failures\nPASSED", self.requests)
-        self.assertEqual(result, (self.merged, self.conflicts, "Executed 3 tests, with 0 failures\nPASSED", [], []))
-        self.assertEqual(self.tested, [])
+        self.assertEqual(result, (self.merged, self.conflicts, [], []))
 
     def test_the_summary_says_which_were_taken_back(self):
-        merged, conflicts, output, broken, taken_back = self.rebuild()
+        """The report distinguishes a resolved conflict from a persistent one."""
+        merged, conflicts, broken, taken_back = self.rebuild()
         with redirect_stdout(io.StringIO()):
-            train.report("1", "main", merged, conflicts, output, self.train_dir, None, broken, taken_back)
+            train.report("1", "main", merged, conflicts, "Executed 3 tests, with 0 failures\nPASSED",
+                         self.train_dir, None, broken, taken_back)
         summary = (self.train_dir / "summary.md").read_text()
         self.assertIn("## Taken back: rival (agent-rival)", summary)
         self.assertNotIn("Taken back: stay-rival", summary)
@@ -473,11 +468,13 @@ class RebuildIsGivenTheRequestsTests(TrainTestCase):
     """command_run hands the retry the requests in the order they were queued."""
 
     def test_the_retry_gets_every_request_in_queue_order_and_the_report_gets_those_taken_back(self):
+        """The retry sees the original request order and can decide there is nothing to drop."""
         calls = []
 
         def fake_retry(base, train_id, train_dir, merged, conflicts, output, requests=None):
+            """Record the requests without changing the merge."""
             calls.append([request["agent"] for request in requests])
-            return merged, conflicts, output, [], []
+            return merged, conflicts, [], []
 
         self.patch(train, without_broken_branches=fake_retry)
         self.queue("first", branch="a")
@@ -487,22 +484,32 @@ class RebuildIsGivenTheRequestsTests(TrainTestCase):
         self.assertEqual(list(self.reported.taken_back), [])
 
     def test_a_branch_taken_back_that_then_breaks_the_build_is_not_reported_as_taken_back(self):
+        """Run only the surviving branches on each retry and report only the final survivors."""
+        tested = []
+
+        def run_tests(merged, train_dir):
+            """Record the branches the local runner actually tested on each attempt."""
+            tested.append([request["agent"] for request in merged])
+            return "ERROR Broken.swift:1: does not compile\nFAILED"
+
         script = iter([
             # Pass 1: the retry takes "second" back, and drops "first".
-            lambda merged, requests: (merged[1:], {}, "o", [({"agent": "first"}, ["e"])], [merged[1]]),
+            lambda merged, requests: (merged[1:], {}, [({"agent": "first"}, ["e"])], [merged[1]]),
             # Pass 2: "second" breaks the build and is dropped in turn (nothing is left to run, so none merged).
-            lambda merged, requests: ([], {}, "o", [({"agent": "second"}, ["e"])], []),
+            lambda merged, requests: ([], {}, [({"agent": "second"}, ["e"])], []),
             # Pass 3: nothing more to drop, so the loop ends.
-            lambda merged, requests: (merged, {}, "o", [], []),
+            lambda merged, requests: (merged, {}, [], []),
         ])
 
         def fake_retry(base, train_id, train_dir, merged, conflicts, output, requests=None):
+            """Prepare the next merge without running any build."""
             return next(script)(merged, requests)
 
-        self.patch(train, without_broken_branches=fake_retry)
+        self.patch(train, without_broken_branches=fake_retry, run_tests=run_tests)
         self.queue("first", branch="a")
         self.queue("second", branch="b")
         self.run_train()
+        self.assertEqual(tested, [["first", "second"], ["second"]])
         self.assertEqual(list(self.reported.taken_back), [], "a branch that was dropped again was listed as taken back")
 
 
@@ -550,6 +557,17 @@ class RerunNoteTests(unittest.TestCase):
 
 class SummarizeTests(unittest.TestCase):
     """The train's reading of a run's summary, which every caller shares (test_command.load_build_train)."""
+
+    def test_a_timeout_without_a_location_is_a_named_failure(self):
+        """TL41's bare result belongs to its class and method. Neither closing verdict names a test."""
+        timeout = "FAILED ReaderTests.testWait"
+        assertion = "FAILED ReaderTests.testRead at ReaderTests.swift:9: wrong"
+        output = (f"Executed 3 tests, with 2 failures\n  {timeout}\n{assertion}\n"
+                  "FAILED in 2 minutes 1 seconds\nFAILED: the tests did not pass\n")
+        self.assertEqual(train.summarize(output)[2], [timeout, assertion])
+        self.assertTrue(train.failed_in(timeout, ["ReaderTests"]))
+        self.assertTrue(train.failed_in(timeout, ["ReaderTests/testWait"]))
+        self.assertFalse(train.failed_in(timeout, ["ReaderTests/testRead"]))
 
     def test_a_failed_test_whose_name_holds_executed_is_no_executed_line(self):
         output = ("Executed 9 tests, with 1 failures (0 unexpected) in 3.0 (3.0) seconds\n"
