@@ -184,15 +184,18 @@ def is_iteration_run(found):
 
 
 def retried(found):
-    """The Outcomes (from `outcomes`) of tests that passed on a later try, in order. An iteration run has none."""
-    return [o for o in found.values() if not o.iterated and o.result == "passed" and o.tries > 1]
+    """The Outcomes (from `outcomes`) of tests that failed a try and did not fail in the end, in order: a pass on a
+    later try, or a skip (TL71: [failed, skipped] under TEST SUCCEEDED named no test). A test that passed each time
+    the log holds it was never retried. An iteration run has none."""
+    return [o for o in found.values() if not o.iterated and o.result != "failed" and "failed" in o.results[:-1]]
 
 
 def retried_line(outcome):
-    """The line a summary gives a test that passed on a later try; it says when a try's result was unreadable."""
+    """The line a summary gives a test that failed a try and then passed or skipped (`retried`); it says when a try's
+    result was unreadable."""
     of = f" of {outcome.allowed}" if outcome.allowed else ""
     note = f" ({outcome.unread} failed try's result line unreadable, counted as failed)" if outcome.unread else ""
-    return f"RETRIED {outcome.name} passed on try {outcome.tries}{of}{note}"
+    return f"RETRIED {outcome.name} {outcome.result} on try {outcome.tries}{of}{note}"
 
 
 def iterated_line(found):

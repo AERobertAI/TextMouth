@@ -426,6 +426,31 @@ class CutLastTryTests(PitchTryLines, unittest.TestCase):
         self.assertEqual(found["PitchTests.testPitch"].results, ("passed",))
 
 
+class FailureThenSkipTests(PitchTryLines, unittest.TestCase):
+    """TL71's fifth item: a test that failed a try and skipped the next is named on a RETRIED line, as a later pass is,
+    though xcodebuild calls the run a success; so is one whose try ran out of time before the skip."""
+
+    TIMEOUT = ("Test Case '-[TextMouthProductionTests.PitchTests testPitch]' exceeded execution time allowance of 2 minutes. "
+               "The test may have hung; try to restructure it so that it is quicker.\n")
+    SUCCEEDED = "\t Executed 2 tests, with 1 failure (0 unexpected) in 1.0 (1.0) seconds\n** TEST SUCCEEDED **\n"
+
+    def test_a_failure_then_a_skip_is_named(self):
+        lines = summary_of(self.RETRIES + self.tries(3, "failed", "skipped") + self.SUCCEEDED)
+        self.assertIn("RETRIED PitchTests.testPitch skipped on try 2 of 3", lines)
+        self.assertEqual(lines[0], "Executed 1 tests, with 1 tests skipped and 0 failures (0 unexpected) in 1.0 (1.0) seconds")
+        self.assertEqual(lines[-1], "PASSED", "xcodebuild's verdict stands")
+
+    def test_a_timeout_then_a_skip_is_named(self):
+        log = self.RETRIES + self.started(1) + self.TIMEOUT + self.started(2) + self.result("skipped")
+        self.assertIn("RETRIED PitchTests.testPitch skipped on try 2 of 3", summary_of(log + self.SUCCEEDED))
+
+    def test_a_test_that_never_failed_was_not_retried(self):
+        # The same test twice in one log (a bundle run again), each time passing or skipping at once.
+        for word in ("passed", "skipped"):
+            twice = self.RETRIES + self.tries(3, word) + self.tries(3, word)
+            self.assertEqual(test_tries.retried(test_tries.outcomes(twice)), [], word)
+
+
 class SplitLinesTests(PitchTryLines, unittest.TestCase):
     """TL71's second item and TL48: every reader of a log's tries puts back the lines the app's own log lines cut in two
     (app_log_lines.rejoin) before it reads them. The cut is TL48's: "Tes", the app's whole line, then "t Case ...". The
