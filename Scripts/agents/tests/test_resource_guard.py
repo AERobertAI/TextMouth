@@ -225,9 +225,17 @@ class FreeWorkFoldersTests(HeavyLockTestCase):
     def test_only_work_folders_are_removed_not_other_folders_files_or_links(self):
         (self.root / "notes").mkdir()
         (self.root / "ios.log").write_text("log")
-        (self.root / "link-to-results").symlink_to(self.root / "results", target_is_directory=True)
+        # A link named like a work folder, to a folder outside the work root: neither is a candidate, so neither the link
+        # nor what it reaches is touched, and nothing is said of it.
+        outside = self.folder / "outside"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep")
+        (self.root / "ios-tests-census").symlink_to(outside, target_is_directory=True)
         self.free()
-        self.assertEqual(self.left(), ["ios.log", "link-to-results", "notes", "results"])
+        self.assertEqual(self.left(), ["ios-tests-census", "ios.log", "notes", "results"])
+        self.assertTrue((self.root / "ios-tests-census").is_symlink())
+        self.assertTrue((outside / "keep.txt").exists())
+        self.assertEqual([line for line in self.said if "ios-tests-census" in line], [])
         self.assertTrue((self.root / "results" / "file.txt").exists())
 
     def test_a_folder_that_cannot_be_removed_is_said_and_the_rest_go(self):
