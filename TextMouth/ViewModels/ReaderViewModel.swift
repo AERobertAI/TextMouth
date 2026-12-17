@@ -1160,21 +1160,12 @@ final class ReaderViewModel: ObservableObject {
         String(format: "%.1f%%", percentComplete)
     }
 
-    /// Time estimate for a specific heading (time from heading start to next heading or end of doc)
+    /// Time estimate for a specific heading (time from heading start to next
+    /// heading or end of doc). The heading's span is `estimatedCharsInHeading`,
+    /// the one place that finds it.
     func timeEstimateForHeading(_ heading: Heading) -> TimeInterval {
         guard let content = content else { return 0 }
-        let allHeadings = headings
-        let headingGlobalOffset = content.globalOffset(chapterIndex: heading.chapterIndex, localOffset: heading.characterOffset)
-
-        // Find the next heading's global offset
-        var nextOffset = content.totalCharacterCount
-        if let idx = allHeadings.firstIndex(where: { $0.id == heading.id }),
-           idx + 1 < allHeadings.count {
-            let next = allHeadings[idx + 1]
-            nextOffset = content.globalOffset(chapterIndex: next.chapterIndex, localOffset: next.characterOffset)
-        }
-
-        let charCount = nextOffset - headingGlobalOffset
+        let charCount = estimatedCharsInHeading(heading)
 
         if isAudioBook {
             guard content.totalCharacterCount > 0 else { return 0 }

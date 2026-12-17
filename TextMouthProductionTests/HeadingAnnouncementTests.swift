@@ -142,6 +142,29 @@ final class HeadingAnnouncementTests: XCTestCase {
         XCTAssertEqual(reader.estimatedCharsInHeading(only), 190)
     }
 
+    /// A heading's time estimate takes its span from `estimatedCharsInHeading`
+    /// (R86), the one place that finds it: every heading of the fixture, the
+    /// last one and the ones with no text before the next heading among them,
+    /// gets the time its own span's share of the book's words takes at the
+    /// reader's speed.
+    func testTheTimeEstimateOfEveryHeadingFollowsItsSpan() throws {
+        let reader = makeReader()
+        defer { reader.close() }
+        let content = try XCTUnwrap(reader.content)
+        // Each chapter is 100 characters; a heading's span runs to the next
+        // heading, which begins at the same place for two of them.
+        let spans = [100, 0, 100, 100, 0, 100]
+        XCTAssertEqual(Self.groupedHeadings.map(reader.estimatedCharsInHeading), spans)
+        XCTAssertGreaterThan(content.totalWordCount, 0, "the fixture must have words, or every estimate is 0")
+
+        for (heading, span) in zip(Self.groupedHeadings, spans) {
+            let words = Double(span) / Double(content.totalCharacterCount) * Double(content.totalWordCount)
+            let expected = words / reader.speechService.wordsPerMinute * 60.0
+            XCTAssertEqual(reader.timeEstimateForHeading(heading), expected, accuracy: 1e-9, heading.text)
+        }
+        XCTAssertEqual(reader.timeEstimateForHeading(Self.groupedHeadings[1]), 0, "no text, no time")
+    }
+
     // MARK: - Fixtures
 
     /// The headings of a book arranged as an audiobook's manifest arranges
