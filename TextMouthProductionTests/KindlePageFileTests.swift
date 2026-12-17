@@ -237,6 +237,27 @@ final class KindlePageFileTests: XCTestCase {
         }
     }
 
+    /// Even at a word boundary, a page anchor inside this two-word link
+    /// would close it early and leave the generated contents to be read.
+    func testAPageInsideAKF8ContentsLinkDoesNotAddTheContentsToTheBook() throws {
+        let chapter = "<p>Read these words.</p>"
+        let link = #"<a href="kindle:pos:fid:0000:off:0000000000">Chapter One</a>"#
+        let first = "<html><body>\(chapter)</body></html>"
+        let last = "<html><head><title>Contents</title></head><body><h2>Contents</h2>\(link)</body></html>"
+        var fixture = KF8Fixture(documents: [
+            .init(html: first, cutting: [chapter]),
+            .init(html: last, cutting: [link]),
+        ])
+        fixture.entries = [.init(label: "Chapter One", document: 0)]
+        fixture.guide = [(type: "toc", document: 1)]
+        let bytes = fixture.data()
+        let position = try offset(of: "One", in: first + last)
+        let alone = try chapters(of: bytes, format: "MOBI_8")
+        let paged = try chapters(of: bytes, format: "MOBI_8", pageAt: position)
+        XCTAssertEqual(alone.map(\.text), ["Read these words."])
+        XCTAssertEqual(paged.map(\.text), alone.map(\.text))
+    }
+
     /// A MOBI 6 book of front matter and a chapter.
     private func harbourBook() -> MOBIFixture {
         var fixture = MOBIFixture()

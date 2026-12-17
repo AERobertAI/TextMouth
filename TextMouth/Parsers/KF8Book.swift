@@ -135,13 +135,16 @@ package enum KF8Book {
         for (index, part) in layout.parts.enumerated() {
             // A very large book is cancelled between its documents.
             try checkCancellation()
-            let joined = try layout.markup(of: part, in: text, anchors: anchors)
+            // Inspect the original links. An inserted anchor's closing tag
+            // would end a contents link before the rest of its label.
             if index == contentsPageCandidate,
-               isGeneratedContents(joined, labels: contents.labels, encoding: headers.encoding) {
+               isGeneratedContents(try layout.markup(of: part, in: text, anchors: []),
+                                   labels: contents.labels, encoding: headers.encoding) {
                 // Left out, so the piece after it is not the section the piece before it opened.
                 previousOpensThisSection = false
                 continue
             }
+            let joined = try layout.markup(of: part, in: text, anchors: anchors)
             let markup = rewritingTags(in: joined, layout: layout, text: text, inlinedFlows: &inlinedFlows)
             // Whether a piece with words came before this one: a chapter for this piece to go on with.
             let hasChapterBefore = anyWords
