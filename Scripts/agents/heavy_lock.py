@@ -81,6 +81,18 @@ def _ticket_pid(ticket):
         return None
 
 
+def process_runs(pid):
+    """Whether the process `pid` is running (a process that exists but is not ours to signal runs): what a ticket
+    (_ticket_live) and typecheck.py's in-use mark of a work folder ask of the process that made them."""
+    try:
+        os.kill(int(pid), 0)
+    except (ProcessLookupError, ValueError, TypeError):
+        return False
+    except OSError:
+        pass
+    return True
+
+
 def _ticket_live(ticket):
     """The ticket's record when it still counts, else None.
 
@@ -88,14 +100,8 @@ def _ticket_live(ticket):
     process ID comes from the file name, so a ticket seen between its creation
     and its contents being written still counts."""
     pid = _ticket_pid(ticket)
-    if pid is None:
+    if pid is None or not process_runs(pid):
         return None
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return None
-    except OSError:
-        pass  # A process that exists but is not ours to signal still runs.
     try:
         record = json.loads(ticket.read_text())
         if time.time() > float(record["deadline"]):
@@ -229,17 +235,6 @@ def _waited_for(record, ticket):
     count, names = place_in_line(ticket)
     # The one holding the lock (or first in line) comes before the tickets.
     return {**record, "place": count + 1, "behind": [record.get("name", "?")] + names}
-
-
-def process_runs(pid):
-    """Whether the process `pid` is running (a process that exists but is not ours to signal runs)."""
-    try:
-        os.kill(int(pid), 0)
-    except (ProcessLookupError, ValueError, TypeError):
-        return False
-    except OSError:
-        pass
-    return True
 
 
 def disk_is_enough():
