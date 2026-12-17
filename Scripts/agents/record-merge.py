@@ -96,14 +96,6 @@ def find_sentence_end(text, start):
     return None
 
 
-def sentence_end(text, start):
-    """Index just past the period that ends the sentence running from `start`, failing if none."""
-    end = find_sentence_end(text, start)
-    if end is None:
-        fail("the last counts sentence has no end")
-    return end
-
-
 def counts_line_span(text):
     """Return (start, end) of the single line holding the last counts sentence in `text`."""
     matches = list(COUNTS_PATTERN.finditer(text))
