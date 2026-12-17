@@ -511,6 +511,15 @@ class MakeRoomTests(HeavyLockTestCase):
         self.assertEqual(self.freed, 3)
         self.assertIn("of disk is free", heavy_lock.REFUSAL)
 
+    def test_a_wait_cut_short_gives_the_lock_back_at_once(self):
+        # The run is stopped while make_room removes a folder: the lock must not stay held until the process has ended
+        # and a waiter has seen it stale twice.
+        def interrupted(enough):
+            raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            heavy_lock.acquire("job", 5, make_room=interrupted)
+        self.assertFalse(heavy_lock.LOCK.exists(), "the interrupted holder kept the lock")
+
     def test_a_make_room_that_always_removes_something_still_meets_its_deadline(self):
         # A folder that keeps coming back (a killed run's compilers still writing into it) is removed at every look and
         # the disk never gains: the holder must still sleep between looks and give the lock back at its deadline.

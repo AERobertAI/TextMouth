@@ -340,11 +340,16 @@ def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
                         waiting_for = owner()
                 else:
                     # The lock is ours; the Mac must also have the disk and memory for the job, or the
-                    # lock goes back and the caller is refused, as by a busy lock (see REFUSAL).
-                    if _wait_for_resources(name, deadline, make_room):
-                        return True
-                    shutil.rmtree(LOCK, ignore_errors=True)
-                    return False
+                    # lock goes back and the caller is refused, as by a busy lock (see REFUSAL). It goes
+                    # back at once, too, when the wait is cut short (an interrupt during make_room's removals
+                    # or a sleep), instead of when a waiter has seen it stale twice after this process ends.
+                    ready = False
+                    try:
+                        ready = _wait_for_resources(name, deadline, make_room)
+                    finally:
+                        if not ready:
+                            shutil.rmtree(LOCK, ignore_errors=True)
+                    return ready
             if waiting_for is not None and not first and (ticket is None or not ticket.exists()):
                 # The caller has to wait: it takes its place at the back of the line.
                 ticket = _take_ticket(name, deadline)
