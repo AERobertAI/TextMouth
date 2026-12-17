@@ -122,14 +122,15 @@ final class WebContentTypeTests: XCTestCase {
         XCTAssertEqual(WebFetcher.fileName(headers: long, fileExtension: "html").count, 85)
     }
 
+    /// The name a PDF gets that its answer suggests is `name`.
+    private func named(_ name: String) throws -> String {
+        WebFetcher.fileName(headers: try headers("application/pdf", disposition: "attachment; filename=\"\(name)\""), fileExtension: "pdf")
+    }
+
     /// A name a server suggests is never a path, never hidden, and never
     /// longer than a file name may be in bytes, whatever its characters;
     /// with nothing left of it, the file is named for the host.
     func testASuggestedNameIsAPlainFileNameOfAFewBytes() throws {
-        /// The name a PDF gets that its answer suggests is `name`.
-        func named(_ name: String) throws -> String {
-            WebFetcher.fileName(headers: try headers("application/pdf", disposition: "attachment; filename=\"\(name)\""), fileExtension: "pdf")
-        }
         XCTAssertEqual(try named("../../etc/passwd.pdf"), "passwd.pdf")
         XCTAssertEqual(try named(".."), "books.example.pdf")
         XCTAssertEqual(try named(".profile.pdf"), "profile.pdf")
@@ -146,6 +147,20 @@ final class WebContentTypeTests: XCTestCase {
         let stem = String(long.dropLast(".pdf".count))
         XCTAssertFalse(stem.isEmpty, long)
         XCTAssertTrue(marked.hasPrefix(stem), long)
+    }
+
+    /// A suggested name is held to the UTF-16 units the file system counts,
+    /// too (B44), since Foundation hands it a name decomposed: a Greek letter
+    /// under three marks, three bytes as written, is four units then, so 70
+    /// of them, which 200 bytes alone would cut to 66 (264 units), keep the
+    /// 62 that the 251 units ".pdf" leaves can hold. A name the file system
+    /// takes keeps every character it had: 80 "ǖ", 164 bytes and 244 units.
+    func testASuggestedNameIsHeldToTheUnitsTheFileSystemCounts() throws {
+        let greek = try named(String(repeating: "\u{1F82}", count: 70) + ".pdf")
+        XCTAssertEqual(greek, String(repeating: "\u{1F82}", count: 62) + ".pdf", "\(FileNameLength(of: greek))")
+        XCTAssertTrue(FileNameLength(of: greek).fits(in: .limit), "\(FileNameLength(of: greek))")
+        let pinyin = String(repeating: "\u{1D6}", count: 80) + ".pdf"
+        XCTAssertEqual(try named(pinyin), pinyin, "\(FileNameLength(of: pinyin))")
     }
 
     /// Addresses on the listener's own network are known by their host, in
