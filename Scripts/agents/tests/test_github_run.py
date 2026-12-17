@@ -6,6 +6,7 @@ Nothing reaches GitHub (see remote_case.py): the push goes to a bare repository 
 temporary folder, `gh` is a stand-in, and the clock is pretend, so no test waits.
 """
 import json
+import os
 import subprocess
 import unittest
 from pathlib import Path
@@ -654,6 +655,31 @@ class WaitingForAnIdleBranchTests(RemoteTestCase):
         messages = []
         self.push_it(progress=messages.append)
         self.assertEqual(messages, ["waiting for https://github.example/runs/6001 to end before pushing"])
+
+
+class PushTicketTests(RemoteTestCase):
+    """Each test's tickets live only under its temporary repository's .git folder."""
+
+    def test_only_older_live_pushes_count_and_the_oldest_is_named(self):
+        """A holder and two waiting pushes may even come from the same process."""
+        lock = github_run.push_lock_path(self.repo)
+        with github_run._push_ticket(lock, "a" * 40) as first, \
+                github_run._push_ticket(lock, "b" * 40) as second, \
+                github_run._push_ticket(lock, "c" * 40) as third:
+            self.assertEqual(first.parent.parent, self.repo / ".git")
+            self.assertIsNone(github_run._push_ahead(first))
+            self.assertIn(str(os.getpid()), github_run._push_ahead(second))
+            self.assertIn("aaaaaaaa", github_run._push_ahead(third))
+        self.assertEqual(list(first.parent.iterdir()), [])
+
+    def test_an_ended_process_leaves_no_turn_to_wait_for(self):
+        """An unlocked ticket is dead even when the PID on it has been reused."""
+        lock = github_run.push_lock_path(self.repo)
+        with github_run._push_ticket(lock, "a" * 40) as ticket:
+            dead = ticket.parent / f"{1:020d}-gone.ticket"
+            dead.write_text(f"process {os.getpid()}")
+            self.assertIsNone(github_run._push_ahead(ticket))
+            self.assertFalse(dead.exists())
 
 
 class PushLockTests(RemoteTestCase):

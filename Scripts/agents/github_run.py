@@ -280,6 +280,52 @@ def push_lock_path(cwd):
     return (common if common.is_absolute() else Path(cwd) / common) / PUSH_LOCK_NAME
 
 
+# heavy_lock.line() and first_in_line() always use the main checkout's heavy-work
+# queue and priority mark. A push needs its own line in the caller's git common
+# folder, with no priority and with the holder still in line until registration.
+@contextlib.contextmanager
+def _push_ticket(lock, commit):
+    """Publish a numbered ticket and remove it on every exit, including interruption."""
+    folder = lock.with_name(lock.name + "-line")
+    folder.mkdir(exist_ok=True)
+    # Lock this ticket before publishing it. The kernel lets go on process
+    # death, even if the PID has since been reused. Only the separate push
+    # lock below decides who may check TestBuild and push.
+    with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as handle:
+        pending = Path(handle.name)
+        ticket = None
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            handle.write(f"process {os.getpid()}" + (f" pushing {commit[:8]}" if commit else ""))
+            handle.flush()
+            # A monotonic number orders arrivals. Keep the unique suffix for ties.
+            ticket = folder / f"{time.monotonic_ns():020d}-{pending.name}.ticket"
+            pending.rename(ticket)
+            yield ticket
+        finally:
+            if ticket is not None:
+                ticket.unlink(missing_ok=True)
+            pending.unlink(missing_ok=True)
+
+
+def _push_ahead(ticket):
+    """Name the oldest live push ahead of this one, clearing abandoned tickets on the way."""
+    for older in sorted(ticket.parent.glob("*.ticket")):
+        if older.name >= ticket.name:
+            break
+        try:
+            with older.open() as handle:
+                try:
+                    # Shared probes cannot mistake each other for a live owner.
+                    fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    return handle.read()
+                older.unlink(missing_ok=True)
+        except FileNotFoundError:
+            continue  # Released since we listed the directory.
+    return None
+
+
 @contextlib.contextmanager
 def push_lock(cwd, limit_seconds, progress=None):
     """Holds the push lock (an exclusive `flock` on push_lock_path) for the `with` block. Waits for another holder, looking
