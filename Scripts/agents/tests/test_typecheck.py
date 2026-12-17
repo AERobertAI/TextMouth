@@ -882,6 +882,7 @@ class SummaryTests(TypecheckTestsCase):
         self.assertIn("- TextMouthModuleTests: link not reached (a compile error stopped the build first)\n", summary)
 
     def test_a_diagnostic_in_the_build_systems_form_reads_as_the_compilers_and_other_lines_are_kept(self):
+        # Swift Build writes the kind first and no colon after the column; DIAGNOSTIC reads the compiler's order.
         self.assertEqual(typecheck.readable_log("error: /a/B.swift:3:8 unable to resolve module dependency: 'X'\nnext\n"),
                          "/a/B.swift:3:8: error: unable to resolve module dependency: 'X'\nnext\n")
         self.assertEqual(typecheck.readable_log("\x1b[1mwarning: /a/B.swift:1:2 odd\x1b[0m"), "/a/B.swift:1:2: warning: odd")
@@ -891,6 +892,7 @@ class SummaryTests(TypecheckTestsCase):
             self.assertEqual(typecheck.readable_log(line), line)
 
     def test_a_census_names_the_test_file_whose_import_no_target_provides(self):
+        # The census leaves out each file its build's errors name, so it must read Swift Build's form too.
         unresolved = f"error: {self.src / typecheck.TEST_TARGET / 'Power.swift'}:3:8 unable to resolve module dependency: 'IOKit'\n"
         found, elsewhere = typecheck.errors_by_test_file(unresolved, self.src, typecheck.TEST_TARGET)
         self.assertEqual((found, elsewhere), ({"Power.swift": ["unable to resolve module dependency: 'IOKit'"]}, 0))
