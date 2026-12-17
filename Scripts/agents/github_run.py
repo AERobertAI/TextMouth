@@ -16,7 +16,9 @@ suite (run_suite.py --remote) go through here:
    this repository on this Mac, from before its idle check until GitHub shows the run of its own push (matched
    by the commit's SHA): GitHub takes a few seconds to register a run, and a second sender whose idle check ran
    in that gap found nothing queued, pushed, and cancelled the first (November 11, 2026: run 43000459553, 3
-   seconds after it began).
+   seconds after it began). Senders wait for that lock in the order they came, each with a numbered ticket
+   beside it (`push_lock`): on December 12, 2026 a waiting train lost its turn to three hand-sent runs that
+   asked after it (TL63).
 4. `find_run` and `wait_for_run` find the run that push started, by the
    commit's SHA, and wait for it, up to a limit.
 5. `download` brings the run's artifacts to a folder.
@@ -328,12 +330,16 @@ def _push_ahead(ticket):
 
 @contextlib.contextmanager
 def push_lock(cwd, limit_seconds, progress=None, commit=None):
-    """Give only the oldest live ticket a turn at the exclusive push lock.
+    """Holds the push lock (an exclusive `flock` on push_lock_path) for the `with` block; waiting senders take it in
+    the order they came (TL63).
 
-    Keep the ticket through the whole push so later callers can name the holder.
-    Older scripts take no ticket, so even the head of the line must try the flock.
-    A timeout, interruption or failed push closes both files and removes our ticket.
-    """
+    Each sender takes a numbered ticket (_push_ticket) and tries the flock only while no live older ticket remains
+    (_push_ahead). The flock alone decides who pushes: a sender running a copy of this script from before the tickets
+    takes none and polls the flock directly, so even the head of the line must take it. The ticket stays through the
+    whole push, so later senders can name the holder. A waiter looks again every LOCK_POLL_SECONDS and raises
+    RemoteFailure after `limit_seconds`; `progress`, when given, is told once that it is waiting, and whom it waits
+    behind. The lock and the ticket go when the block ends (a timeout, an interruption, or a failed push included).
+    A process that ends any other way loses both locks with it, and the next sender removes the ticket it left."""
     lock = push_lock_path(cwd)
     with _push_ticket(lock, commit) as ticket, lock.open("a") as handle:
         deadline = CLOCK() + limit_seconds
