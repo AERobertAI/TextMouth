@@ -343,6 +343,11 @@ class TypecheckMainWiringTests(HeavyLockTestCase):
             self.addCleanup(setattr, typecheck, name, getattr(typecheck, name))
             setattr(typecheck, name, value)
         self.assertTrue(str(typecheck.WORK_ROOT).startswith(str(self.folder)))
+        # main() reads the disk for its advice: a fake reading, and a trip wire on the Mac's real disk.
+        for patch in (mock.patch.object(resource_guard, "readings", return_value=FINE),
+                      mock.patch.object(resource_guard, "free_bytes", side_effect=AssertionError("a test read the real disk"))):
+            patch.start()
+            self.addCleanup(patch.stop)
 
     def test_the_lock_is_asked_with_a_callback_that_frees_this_platforms_work_folders(self):
         for name in ("ios", "macos", "macos-tests"):
