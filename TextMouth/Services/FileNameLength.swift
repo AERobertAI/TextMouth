@@ -29,8 +29,8 @@ struct FileNameLength: Equatable, Sendable {
 
     /// The most combining marks (scalars of a nonzero canonical combining
     /// class) a file name may hold in a row, counted once decomposed, as the
-    /// file system counts them: Apple's file systems refuse a longer run with
-    /// EILSEQ ("Illegal byte sequence"), however short the name. Measured
+    /// file system counts them: APFS refuses a longer run with EILSEQ
+    /// ("Illegal byte sequence"), however short the name. Measured
     /// with mkdir on macOS 27: a letter under 31 acute accents was made and
     /// one under 32 refused, as were 32 marks with no letter before them, "ǖ"
     /// (two marks of its own) under 30, and the angstrom sign (one) under 31;
