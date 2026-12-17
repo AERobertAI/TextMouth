@@ -1302,18 +1302,23 @@ final class ReaderViewModel: ObservableObject {
         )
     }
 
-    /// Check whether a notification should be handled by this reader instance.
-    /// - Keyboard shortcuts include `sourceWindow`: accept the reader or one
-    ///   of its attached sheets.
-    /// - Menu commands have no source window: follow the current key window,
-    ///   including a sheet attached to this reader.
-    private func isTargetedNotification(_ notification: Notification) -> Bool {
-        let sourceWindow = notification.userInfo?["sourceWindow"] as? PlatformWindow
-        return WindowCommandRouting.shouldAccept(
-            sourceWindow: sourceWindow,
-            hostWindow: hostWindow,
-            keyWindow: PlatformApplication.keyWindow
-        )
+    /// Runs `action` for each of the window commands `names`, in this reader
+    /// only when the command is its to take (`acceptsCommand(_:)`): a key
+    /// carries the window it was pressed in (`sourceWindow`), the reader or
+    /// one of its sheets; a menu command has none and follows the key window.
+    /// A command for another reader's window does nothing here. Several names
+    /// share one `action`, which tells them apart by `notification.name`.
+    /// `action` gets the reader, so it holds nothing of it strongly.
+    private func onTargetedCommand(
+        _ names: Notification.Name...,
+        perform action: @escaping (ReaderViewModel, Notification) -> Void
+    ) {
+        Publishers.MergeMany(names.map { notificationCenter.publisher(for: $0) })
+            .sink { [weak self] notification in
+                guard let self, self.acceptsCommand(notification) else { return }
+                action(self, notification)
+            }
+            .store(in: &cancellables)
     }
 
     /// Whether a Restart Sleep Timer is this reader's to act on, on its own
@@ -1341,7 +1346,7 @@ final class ReaderViewModel: ObservableObject {
         )
         let refusal: String?
         if hasSourceWindow {
-            refusal = isTargetedNotification(notification) ? nil : "source-window-mismatch"
+            refusal = acceptsCommand(notification) ? nil : "source-window-mismatch"
         } else if let mediaOwner {
             refusal = mediaOwner == readerID ? nil : "media-owner-mismatch"
         } else {
@@ -1365,168 +1370,45 @@ final class ReaderViewModel: ObservableObject {
             .sink { [weak self] _ in self?.lookForOutsideManifestEdit() }
             .store(in: &cancellables)
 
-        nc.publisher(for: .togglePlayback)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                // The key or the menu: from VoiceOver's place, if the person
-                // has Play start there (FR78).
-                self.togglePlayPauseFromVoiceOverPlace()
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .releaseMediaControls)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.releaseMediaControls()
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .skipForward)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                let shiftHeld = notification.userInfo?["shiftHeld"] as? Bool ?? false
-                self.skipForward(useShiftUnit: shiftHeld)
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .skipBackward)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                let shiftHeld = notification.userInfo?["shiftHeld"] as? Bool ?? false
-                self.skipBackward(useShiftUnit: shiftHeld)
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .cycleForwardNavigationUnit)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.cyclePlaybackSkipUnit(direction: .forward)
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .cycleBackwardNavigationUnit)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.cyclePlaybackSkipUnit(direction: .backward)
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .increaseSpeed)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.stepSpeed(forward: true)
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .decreaseSpeed)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.stepSpeed(forward: false)
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .nextHeading)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.nextHeading()
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .previousHeading)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.previousHeading()
-            }
-            .store(in: &cancellables)
-
+        // The window commands, each taken only by the reader it is for
+        // (`onTargetedCommand`).
+        // The key or the menu: Play starts from VoiceOver's place, if the
+        // person has Play start there (FR78).
+        onTargetedCommand(.togglePlayback) { reader, _ in reader.togglePlayPauseFromVoiceOverPlace() }
+        onTargetedCommand(.releaseMediaControls) { reader, _ in reader.releaseMediaControls() }
+        onTargetedCommand(.skipForward) { reader, note in reader.skipForward(useShiftUnit: note.shiftHeld) }
+        onTargetedCommand(.skipBackward) { reader, note in reader.skipBackward(useShiftUnit: note.shiftHeld) }
+        onTargetedCommand(.cycleForwardNavigationUnit) { reader, _ in reader.cyclePlaybackSkipUnit(direction: .forward) }
+        onTargetedCommand(.cycleBackwardNavigationUnit) { reader, _ in reader.cyclePlaybackSkipUnit(direction: .backward) }
+        onTargetedCommand(.increaseSpeed) { reader, _ in reader.stepSpeed(forward: true) }
+        onTargetedCommand(.decreaseSpeed) { reader, _ in reader.stepSpeed(forward: false) }
+        onTargetedCommand(.nextHeading) { reader, _ in reader.nextHeading() }
+        onTargetedCommand(.previousHeading) { reader, _ in reader.previousHeading() }
         // Go to Page… (PG03).
-        nc.publisher(for: .goToPage)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.requestGoToPage()
-            }
-            .store(in: &cancellables)
-
+        onTargetedCommand(.goToPage) { reader, _ in reader.requestGoToPage() }
         // Next in Reading List and Previous in Reading List (FR09).
-        nc.publisher(for: .nextInReadingList)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.goThroughReadingList(.down)
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .previousInReadingList)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.goThroughReadingList(.up)
-            }
-            .store(in: &cancellables)
-
+        onTargetedCommand(.nextInReadingList) { reader, _ in reader.goThroughReadingList(.down) }
+        onTargetedCommand(.previousInReadingList) { reader, _ in reader.goThroughReadingList(.up) }
         // Next in Folder and Previous in Folder (0.2.5).
-        nc.publisher(for: .nextInFolder)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.goThroughFolder(.down)
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .previousInFolder)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.goThroughFolder(.up)
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .addBookmark)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.toggleBookmarkAtCurrentPosition()
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .nextBookmark)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.goToNextBookmark()
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .previousBookmark)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.goToPreviousBookmark()
-            }
-            .store(in: &cancellables)
-
+        onTargetedCommand(.nextInFolder) { reader, _ in reader.goThroughFolder(.down) }
+        onTargetedCommand(.previousInFolder) { reader, _ in reader.goThroughFolder(.up) }
+        onTargetedCommand(.addBookmark) { reader, _ in reader.toggleBookmarkAtCurrentPosition() }
+        onTargetedCommand(.nextBookmark) { reader, _ in reader.goToNextBookmark() }
+        onTargetedCommand(.previousBookmark) { reader, _ in reader.goToPreviousBookmark() }
         // W, and Playback > Where Am I?, speak the brief summary; W twice,
         // and Playback > Where Am I? Full Summary, the full one (FR12).
-        nc.publisher(for: .whereAmI)
-            .merge(with: nc.publisher(for: .whereAmIFull))
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.whereAmI(notification.name == .whereAmIFull ? .full : .brief)
-            }
-            .store(in: &cancellables)
-
+        onTargetedCommand(.whereAmI, .whereAmIFull) { reader, note in
+            reader.whereAmI(note.name == .whereAmIFull ? .full : .brief)
+        }
         // Shift-Command-I speaks this reader's book's brief information,
         // and Shift-Command-I twice (Speak Full Info) its full information,
         // as the Library window speaks its selected row's (October 17).
         // Only the reader the key was pressed in, or the key one for a
-        // menu command, speaks (`isTargetedNotification`).
-        nc.publisher(for: .speakInfo)
-            .merge(with: nc.publisher(for: .speakFullInfo))
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.speakInfo(notification.name == .speakFullInfo ? .full : .brief)
-            }
-            .store(in: &cancellables)
-
-        nc.publisher(for: .copyReadingPosition)
-            .sink { [weak self] notification in
-                guard let self = self, self.isTargetedNotification(notification) else { return }
-                self.copyReadingPosition()
-            }
-            .store(in: &cancellables)
+        // menu command, speaks.
+        onTargetedCommand(.speakInfo, .speakFullInfo) { reader, note in
+            reader.speakInfo(note.name == .speakFullInfo ? .full : .brief)
+        }
+        onTargetedCommand(.copyReadingPosition) { reader, _ in reader.copyReadingPosition() }
 
         // Restart-sleep-timer notification — fires from either the
         // keyboard shortcut or the experimental media-gesture detector, and
@@ -2779,5 +2661,13 @@ final class WhereAmIDelegateHelper: NSObject, AVSpeechSynthesizerDelegate, @unch
         DispatchQueue.main.async { [weak self] in
             self?.onCancelled(cancelled)
         }
+    }
+}
+
+private extension Notification {
+    /// Whether the key that posted this command was pressed with Shift held
+    /// (the skip commands then use their Shift unit).
+    var shiftHeld: Bool {
+        userInfo?["shiftHeld"] as? Bool ?? false // l10n: no (a user-info key)
     }
 }

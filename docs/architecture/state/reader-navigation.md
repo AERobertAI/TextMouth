@@ -212,7 +212,7 @@ Moving to another book on a command, and Next in Folder and Previous in Folder (
 <!-- id: moving-another-book-folder; keys: goThroughFolder, nextInFolder, previousInFolder, FolderNavigationWording, NextEpisodeCause; src: TextMouth/ViewModels/ReaderViewModel+FolderNavigation.swift, TextMouth/Models/FolderNavigationWording.swift, TextMouth/ViewModels/ReaderViewModel+BookMoves.swift -->
 
 ReaderViewModel.goThroughFolder(_:) serves ShortcutAction.nextInFolder and .previousInFolder.
-They are the notifications nextInFolder and previousInFolder, which every reader hears and the targeted one takes (isTargetedNotification).
+They are the notifications nextInFolder and previousInFolder, which every reader hears and the targeted one takes (onTargetedCommand, which asks acceptsCommand).
 They are in Navigation with no default keys, offered by the Navigate menu through the isReaderWindow scene value the reader's window publishes.
 The way looked is the way the end of this book would go on (EndOfBookRule.direction, down for a book's own choice, a Stop, and the global setting) for Next, and the opposite way for Previous.
 The item is LibraryViewModel.succession(after:going:skippingFinished:), the one search the end of a book asks, so a book read from the reading list goes through its own folder or feed.
