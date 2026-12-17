@@ -112,6 +112,81 @@ package enum EPUBParser {
     /// document.
     package static let containerPath = "META-INF/container.xml"
 
+    /// Check the protection list without opening any of the resources it
+    /// names. Most books have no list, so the usual cost is one index lookup.
+    static func isCopyProtected(_ archive: IndexedArchive) throws -> Bool {
+        let path = "META-INF/encryption.xml"
+        guard let entry = archive.file(at: path) else { return false }
+        let reader = EncryptionReader(
+            data: try data(of: entry, in: archive.archive), file: path, archive: archive
+        )
+        try reader.parseDocument()
+        return reader.isProtected
+    }
+
+    /// Stream the list through the package XML guard. Keep only the open
+    /// names and the evidence for one EncryptedData at a time, even for a
+    /// list as large as the archive's text limit.
+    private final class EncryptionReader: PackageSAXParser {
+        private let archive: IndexedArchive
+        private let hasLicense: Bool
+        private var path: [String] = []
+        private var obfuscatesFont = false
+        private var namesFile = false
+        private(set) var isProtected = false
+
+        /// A rights or license file corroborates encryption even if a
+        /// referenced resource is missing. Alone it proves nothing.
+        init(data: Data, file: String, archive: IndexedArchive) {
+            self.archive = archive
+            hasLicense = archive.file(at: "META-INF/rights.xml")?.type == .file
+                || archive.file(at: "META-INF/license.lcpl")?.type == .file
+            super.init(
+                data: data, file: file,
+                malformedXMLError: EPUBParserError.damagedFile,
+                refusedXMLError: EPUBParserError.unsafeFile
+            )
+        }
+
+        /// Match by local name so a default namespace and any prefix work
+        /// alike. An EncryptedKey's method and references are not the book's.
+        func parser(
+            _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
+            qualifiedName: String?, attributes: [String: String]
+        ) {
+            guard path.count < PortableXMLDocument.maximumDepth else {
+                parser.abortParsing()
+                return
+            }
+            path.append(ParserUtilities.stripNamespacePrefix(elementName))
+            switch path {
+            case ["encryption", "EncryptedData"]:
+                obfuscatesFont = false
+                namesFile = false
+            case ["encryption", "EncryptedData", "EncryptionMethod"]:
+                let method = attributes["Algorithm"]
+                obfuscatesFont = method == "http://www.idpf.org/2008/embedding"
+                    || method == "http://ns.adobe.com/pdf/enc#RC"
+            case ["encryption", "EncryptedData", "CipherData", "CipherReference"]:
+                // OCF references start at the archive root, not META-INF.
+                // A stale reference alone must not condemn a readable book.
+                guard let uri = attributes["URI"] else { return }
+                let member = ParserUtilities.resolvedPackagePath(uri, relativeTo: "", preserveFragment: false)
+                if archive.file(at: member)?.type == .file { namesFile = true }
+            default: break
+            }
+        }
+
+        /// Decide only after reading the whole entry, so a font exemption
+        /// never applies to another resource in a mixed list.
+        func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
+            if path == ["encryption", "EncryptedData"], !obfuscatesFont, namesFile || hasLicense {
+                isProtected = true
+            }
+            _ = path.popLast()
+        }
+    }
+
     /// An EPUB read in reading order: its package metadata, the chapters that
     /// could be read, and a report of the chapters that could not.
     package struct PreparedBook {

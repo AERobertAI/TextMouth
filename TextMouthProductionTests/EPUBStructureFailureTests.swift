@@ -17,6 +17,42 @@ import ZIPFoundation
 /// reported to the bughunt team against EPUBParser.swift.
 final class EPUBStructureFailureTests: XCTestCase {
 
+    // MARK: - Copy Protection
+
+    /// A method belongs only to its own resource. A font may come first,
+    /// and neither the navigation nor a picture has to be in the spine.
+    func testEncryptionListRecognizesResourcesByTheirArchivePaths() throws {
+        let font = Self.encrypted("OEBPS/font.otf", method: "http://www.idpf.org/2008/embedding")
+        for (uri, member) in [
+            ("./OEBPS/ch1.xhtml", "OEBPS/ch1.xhtml"),
+            ("OEBPS/nav.xhtml", "OEBPS/nav.xhtml"),
+            ("OEBPS/fig%201.png", "OEBPS/fig 1.png")
+        ] {
+            var extras = [TestZIPEntry("OEBPS/font.otf", Data())]
+            if member != "OEBPS/ch1.xhtml" { extras.append(TestZIPEntry(member, Data())) }
+            let epub = try encryptionBook(font + Self.encrypted(uri), extras: extras)
+            let archive = IndexedArchive(try EPUBParser.openArchive(at: epub))
+            XCTAssertTrue(try EPUBParser.isCopyProtected(archive), uri)
+        }
+    }
+
+    /// A stale reference on its own is inconclusive. ADEPT or LCP rights
+    /// beside it identify a protected book, even in an incomplete copy.
+    func testOnlyALicenseAlongsideEncryptionConfirmsAMissingResource() throws {
+        let stale = Self.encrypted("OEBPS/gone.xhtml")
+        for license in ["META-INF/rights.xml", "META-INF/license.lcpl"] {
+            let sidecar = TestZIPEntry(license, Data())
+            let cases: [(String, [TestZIPEntry], Bool)] = [
+                (stale, [], false), ("", [sidecar], false), (stale, [sidecar], true)
+            ]
+            for (list, extras, expected) in cases {
+                let epub = try encryptionBook(list, extras: extras)
+                let archive = IndexedArchive(try EPUBParser.openArchive(at: epub))
+                XCTAssertEqual(try EPUBParser.isCopyProtected(archive), expected, "\(license), \(list)")
+            }
+        }
+    }
+
     // MARK: - The Container
 
     /// An EPUB without META-INF/container.xml says that file is missing.
@@ -230,6 +266,28 @@ final class EPUBStructureFailureTests: XCTestCase {
 
     // MARK: - Fixtures
 
+    /// A declaration only. The chapter stays readable so a missed check
+    /// would import it successfully.
+    private static func encrypted(_ uri: String, method: String = "http://www.w3.org/2001/04/xmlenc#aes256-cbc") -> String {
+        """
+        <x:EncryptedData><x:EncryptionMethod Algorithm="\(method)"/>
+        <x:CipherData><x:CipherReference URI="\(uri)"/></x:CipherData></x:EncryptedData>
+        """
+    }
+
+    /// Add the protection list and any resources or license files it needs.
+    private func encryptionBook(_ list: String, extras: [TestZIPEntry] = []) throws -> URL {
+        let xml = """
+        <encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:x="http://www.w3.org/2001/04/xmlenc#">
+        \(list)
+        </encryption>
+        """
+        return try makeEPUB(
+            container: Self.container(), packageDocument: Self.packageDocument(),
+            extras: extras + [TestZIPEntry("META-INF/encryption.xml", Data(xml.utf8))]
+        )
+    }
+
     /// A container document holding `rootfiles`, by default the one that
     /// names the package document at OEBPS/content.opf, as the container
     /// `ArchiveEntryReaderTests` builds its EPUBs with.
@@ -272,7 +330,7 @@ final class EPUBStructureFailureTests: XCTestCase {
     /// then `container` at META-INF/container.xml and `packageDocument` at
     /// OEBPS/content.opf (each left out when nil), then the chapter, stored
     /// in that order with `TestZIPEntry`.
-    private func makeEPUB(container: String?, packageDocument: String?) throws -> URL {
+    private func makeEPUB(container: String?, packageDocument: String?, extras: [TestZIPEntry] = []) throws -> URL {
         var entries = [TestZIPEntry("mimetype", Data("application/epub+zip".utf8))]
         if let container {
             entries.append(TestZIPEntry("META-INF/container.xml", Data(container.utf8)))
@@ -281,6 +339,7 @@ final class EPUBStructureFailureTests: XCTestCase {
             entries.append(TestZIPEntry("OEBPS/content.opf", Data(packageDocument.utf8)))
         }
         entries.append(TestZIPEntry("OEBPS/ch1.xhtml", Data(Self.chapter.utf8)))
+        entries += extras
         let zip = try makeTemporaryZip(prefix: "EPUBStructureFailure", orderedEntries: entries)
         addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
         let epub = try makeSandboxDirectory("EPUBStructureFailure").appendingPathComponent("Rope and Splice.epub")
