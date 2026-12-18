@@ -289,6 +289,27 @@ final class MarkdownTableReadingTests: XCTestCase {
         }
     }
 
+    /// A table read inline, as the words of a heading that holds it are, is
+    /// read with commas too, and the book records that it was (B26), as for
+    /// a table of its own: its content.md is marked, and lost, it is read
+    /// again byte for byte, the heading's words with their commas.
+    func testATableInAHeadingIsRecordedAsReadWithCommas() throws {
+        let book = try importBookFile(
+            Data("<h2>Fares<table><tr><td>Port</td><td>Fee</td></tr></table></h2><p>Ferries leave at dawn.</p>".utf8),
+            named: "Fares \(UUID().uuidString.prefix(8)).html"
+        )
+        let cacheURL = MarkdownCacheService.cacheURL(for: book)
+        let written = try Data(contentsOf: cacheURL)
+        let opened = try BookContentAnalysisService.load(book: book)
+        XCTAssertTrue(opened.content.chapters.first?.text.contains("Port, Fee") == true, "\(opened.content.chapters)")
+        XCTAssertTrue(written.starts(with: Data(ContentMarkdown.tableMarker.utf8)))
+        XCTAssertEqual(book.tableReading, .commas)
+
+        MarkdownCacheService.deleteCache(for: book)
+        _ = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book))
+        XCTAssertEqual(try Data(contentsOf: cacheURL), written)
+    }
+
     /// The reading a new import records (B26): in its row and its record,
     /// written only for a book whose text held a table, so every other row
     /// and record is exactly as before. A row that lost it takes the

@@ -243,7 +243,11 @@ package struct HTMLReadingText {
 
     /// Apply the same cell boundaries to direct HTML text as to its
     /// Markdown. Measure headings after adding each cell's separator.
+    /// The extraction notes the table, as the Markdown converter's rows do,
+    /// so a content.md whose only table was read here, inline (a table in
+    /// a heading's label), still records its commas (B26).
     private mutating func appendRow(_ element: Element) {
+        TableExtraction.current?.noteTable()
         var hasWords = false
         for child in element.getChildNodes() {
             var cell = HTMLReadingText(recordsHeadings: recordsHeadings)
