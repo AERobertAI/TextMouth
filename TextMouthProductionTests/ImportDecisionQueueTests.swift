@@ -1,5 +1,7 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthFeeds
 
 /// The queue of import questions and their words (TODO I01): questions are
 /// asked one at a time in the order they arose, a question an answer raises
@@ -437,6 +439,44 @@ final class ImportDecisionQueueTests: XCTestCase {
             FileManager.default.fileExists(atPath: file.path),
             "chosen file should still be deleted by Delete After Import"
         )
+    }
+
+    /// Add from URL's size refusal names a web page as a page and any other
+    /// file as a file (B45). Runs on both Mac and iPhone unit bundles.
+    func testWebFetchSizeRefusalNamesAPageOrAFile() throws {
+        let host = "books.example"
+        XCTAssertEqual(
+            WebFetchError.fetch(.tooLarge(host: host)).message(about: host),
+            "The page at books.example is larger than TextMouth reads."
+        )
+        XCTAssertEqual(
+            WebFetchError.fileTooLarge(host: host).message(about: host),
+            "The file at books.example is larger than TextMouth reads."
+        )
+        let address = try XCTUnwrap(URL(string: "https://\(host)/novel.epub"))
+        let folder = MachineLocalPaths.webDownloads.appendingPathComponent("b45-size", isDirectory: true)
+        var limits = ArchiveLimits.standard
+        limits.freeSpace = { _ in 10 * WebFetcher.maximumFileBytes }
+
+        let pageResponse = try XCTUnwrap(HTTPURLResponse(
+            url: address, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "text/html", "Content-Length": "\(FeedParser.maximumBytes + 1)"]
+        ))
+        if case .admit(_, let overLimit) = WebFetcher.admission(of: pageResponse, savingIn: folder, limits: limits) {
+            XCTAssertNil(overLimit, "a page over the limit uses the feed fetch's page refusal")
+        } else {
+            XCTFail("expected page admission with limit")
+        }
+
+        let fileResponse = try XCTUnwrap(HTTPURLResponse(
+            url: address, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/epub+zip", "Content-Length": "\(WebFetcher.maximumFileBytes + 1)"]
+        ))
+        if case .admit(_, let overLimit) = WebFetcher.admission(of: fileResponse, savingIn: folder, limits: limits) {
+            XCTAssertEqual(overLimit as? WebFetchError, .fileTooLarge(host: host))
+        } else {
+            XCTFail("expected file admission with fileTooLarge overLimit")
+        }
     }
 
     // MARK: - What Replacing Keeps, as VoiceOver Reads It

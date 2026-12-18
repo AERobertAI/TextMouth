@@ -185,11 +185,18 @@ final class WebFetcherTests: XCTestCase {
     }
 
     /// A web page declared larger than a feed may be is refused before its
-    /// body comes.
+    /// body comes as a page, and a non-page file declared larger than
+    /// `maximumFileBytes` is refused as a file (B45).
     func testAPageOverAFeedsLimitIsTooLarge() async {
         server.serve("/huge", StubResponse(headers: ["Content-Type": "text/html", "Content-Length": "\(FeedParser.maximumBytes + 1)"], body: Self.page))
         let huge = await failure(fetching: "/huge")
         XCTAssertEqual(huge, .fetch(.tooLarge(host: server.host)))
+        XCTAssertEqual(huge?.message(about: server.host), "The page at \(server.host) is larger than TextMouth reads.")
+
+        server.serve("/huge.epub", StubResponse(headers: ["Content-Type": "application/epub+zip", "Content-Length": "\(WebFetcher.maximumFileBytes + 1)"], body: Data(count: 16)))
+        let hugeFile = await failure(fetching: "/huge.epub")
+        XCTAssertEqual(hugeFile, .fileTooLarge(host: server.host))
+        XCTAssertEqual(hugeFile?.message(about: server.host), "The file at \(server.host) is larger than TextMouth reads.")
     }
 
     /// A file larger than the disk has room for, the imports' reserve left
@@ -223,10 +230,11 @@ final class WebFetcherTests: XCTestCase {
         let reserve = ArchiveLimits.standard.freeSpaceReserve
         let rows: [(type: String, length: Int64?, room: Int64, limit: Int64?, reason: WebFetchError?)] = [
             ("text/html; charset=utf-8", nil, plenty, page, nil),
-            ("application/epub+zip", nil, plenty, file, nil),
+            ("application/epub+zip", nil, plenty, file, .fileTooLarge(host: "news.example")),
             ("text/html", overAPage, plenty, page, nil),
+            ("application/epub+zip", file + 1, plenty, file, .fileTooLarge(host: "news.example")),
             ("application/epub+zip", nil, 50_000_000, 50_000_000, .noRoom(bytes: 50_000_000)),
-            ("application/epub+zip", 40_000_000, 50_000_000, file, nil),
+            ("application/epub+zip", 40_000_000, 50_000_000, file, .fileTooLarge(host: "news.example")),
             ("application/epub+zip", 60_000_000, 50_000_000, nil, .noRoom(bytes: 60_000_000)),
             ("application/x-msdownload", nil, plenty, nil, .unreadableKind("application/x-msdownload")),
         ]

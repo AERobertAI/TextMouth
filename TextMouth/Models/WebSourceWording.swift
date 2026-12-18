@@ -86,6 +86,13 @@ enum WebSourceWording {
         InterfaceText.line("webSource.unreadableKind", "TextMouth can't read the kind of file at that address.")
     }
 
+    /// Why an address was not added or reloaded: the file (not a web page)
+    /// at `host` is larger than TextMouth reads (`WebFetcher.maximumFileBytes`).
+    static func fileTooLarge(host: String) -> String {
+        // Translators: Why a web address could not be added or reloaded: the file (not a web page) is larger than TextMouth reads. %@ is the server's host name.
+        InterfaceText.line("webSource.fileTooLarge", "The file at \(host) is larger than TextMouth reads.")
+    }
+
     /// Why an address was not added or reloaded: the disk lacks room for
     /// the file of `bytes` bytes.
     static func noRoom(bytes: Int64) -> String {
