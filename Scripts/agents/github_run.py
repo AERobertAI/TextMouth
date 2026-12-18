@@ -402,8 +402,9 @@ def _attempt_seconds(limit_minutes):
 
 
 def _can_rerun(state):
-    """Only an unsuccessful first attempt needs a check for jobs lost to a runner shortage."""
-    return state.get("conclusion") != "success" and state.get("attempt", RERUN_ONLY_ATTEMPT) == RERUN_ONLY_ATTEMPT
+    """Never restart a cancelled run over the push that replaced it, even if it also lost a job."""
+    return (state.get("conclusion") not in ("success", "cancelled")
+            and state.get("attempt", RERUN_ONLY_ATTEMPT) == RERUN_ONLY_ATTEMPT)
 
 
 @contextlib.contextmanager
@@ -489,6 +490,29 @@ def find_run(sha):
             raise RemoteFailure(f"GitHub started no run for {sha[:8]} in {RUN_APPEARS_SECONDS // 60} minutes; "
                                 f"is the workflow on TestBuild, and are Actions on?")
         SLEEP(min(POLL_SECONDS, 10))
+
+
+def cancelling_push(run_id):
+    """Find the first newer TestBuild push that overlapped this cancelled attempt.
+
+    The workflow cancels its predecessor on a push. GitHub also allows manual cancellation,
+    so require a matching workflow and overlapping times before naming another run. The
+    timestamps from the same listing are UTC. A failed lookup must not hide the cancellation.
+    """
+    try:
+        runs = gh_json("run", "list", "-R", REPO, "--branch", BRANCH, "--json",
+                       "databaseId,url,workflowName,event,startedAt,createdAt,updatedAt", "--limit", "10")
+    except RemoteFailure:
+        return None
+    ours = next((run for run in runs if run.get("databaseId") == run_id), None)
+    if not ours or not ours.get("updatedAt"):
+        return None
+    start = ours.get("startedAt") or ours.get("createdAt")
+    if not start:
+        return None
+    pushes = (run for run in runs if run.get("workflowName") == WORKFLOW_NAME and run.get("event") == "push"
+              and run.get("databaseId", 0) > run_id and start <= run.get("createdAt", "") <= ours["updatedAt"])
+    return min(pushes, key=lambda run: (run["createdAt"], run["databaseId"]), default={}).get("url")
 
 
 def wait_for_run(run, limit_minutes=RUN_LIMIT_MINUTES, progress=None, attempt=1):
@@ -619,7 +643,9 @@ def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline=N
         return state, {"lost": lost, "lost_again": [], "refused": said}
     again = wait_for_run({"databaseId": run["databaseId"], "url": run["url"], "status": "queued"}, limit_minutes, progress,
                          attempt=RERUN_ONLY_ATTEMPT + 1)
-    lost_again, _ = failed_jobs(run["databaseId"], again.get("conclusion")) if again.get("conclusion") != "success" else ([], [])
+    lost_again = []
+    if again.get("conclusion") not in ("success", "cancelled"):
+        lost_again, _ = failed_jobs(run["databaseId"], again.get("conclusion"))
     return again, {"lost": lost, "lost_again": lost_again}
 
 
@@ -715,6 +741,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     push to the end, "downloaded" (whether the results artifact came), and
     "lost_minutes" when GitHub could not be asked for a while (see wait_for_run), and "collected": True
     when the run was an earlier send's, collected rather than pushed (see `pending`).
+    "cancelled_by" names the run of a newer push when the cancellation can be traced to one.
     A run that ends without results (cancelled, timed out, or broken before the
     tests) comes back with downloaded False, and the caller decides what that
     means; a step that could not finish raises RemoteFailure.
@@ -740,6 +767,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
         progress(f"run {run['url']}")
         state = wait_for_run(run, limit_minutes, progress)
         state, rerun = rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline)
+        cancelled_by = cancelling_push(run["databaseId"]) if state.get("conclusion") == "cancelled" else None
     downloaded = download(run["databaseId"], destination)
     if pending:
         # The run is over and its results are in hand, or it has none to collect: nothing is left to collect later.
@@ -752,6 +780,8 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
         result["lost_minutes"] = state["lost_minutes"]
     if rerun:
         result["rerun"] = rerun
+    if cancelled_by:
+        result["cancelled_by"] = cancelled_by
     if collected:
         # The run was an earlier send's: its minutes count from this send's start, not from a push.
         result["collected"] = True

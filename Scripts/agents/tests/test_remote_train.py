@@ -935,11 +935,32 @@ class RemoteTrainFailureTests(RemoteTrainCase):
         self.assertEqual(self.gh_calls_about_the_run(), [])
 
     def test_a_run_cancelled_by_a_newer_push_puts_the_requests_back(self):
+        """The train and the agent can follow both links, even if another push has come since."""
         requests = [self.branch("alpha", {"a.txt": "a"})]
-        self.gh_runs({"fail": True}, view=DONE_CANCELLED)
+        ours = {**STARTED, "startedAt": "2026-12-18T14:08:00Z", "updatedAt": "2026-12-18T15:59:58Z"}
+        push = {**STARTED, "databaseId": 7003, "url": "https://github.example/runs/7003",
+                "event": "push", "createdAt": "2026-12-18T15:59:57Z"}
+        other = {**push, "workflowName": "Other", "databaseId": 7002, "url": "other"}
+        later = {**push, "databaseId": 7004, "createdAt": "2026-12-18T16:00:00Z", "url": "later"}
+        self.gh_state({"list": [[STARTED]], "view": [DONE_CANCELLED], "active": [[], [later, push, other, ours]]})
         self.assertEqual(self.run_train(), "failed")
         self.assert_put_back(requests)
-        self.assertIn("cancelled", next(train.TRAINS.iterdir()).joinpath("remote-failure.txt").read_text())
+        folder = next(train.TRAINS.iterdir())
+        for report in ((folder / "remote-failure.txt").read_text(), self.result_of("alpha")):
+            self.assertIn("cancelled by a newer push to TestBuild", report)
+            self.assertIn(ours["url"], report)
+            self.assertIn(push["url"], report)
+        self.assertEqual(json.loads((folder / "remote.json").read_text())["cancelled_by"], push["url"])
+
+    def test_a_push_after_cancellation_is_not_blamed_for_it(self):
+        """Another sender may legitimately push after a manual cancellation."""
+        self.branch("alpha", {"a.txt": "a"})
+        ours = {**STARTED, "startedAt": "2026-12-18T14:08:00Z", "updatedAt": "2026-12-18T15:59:58Z"}
+        later = {**STARTED, "event": "push", "databaseId": 7002, "createdAt": "2026-12-18T16:00:00Z", "url": "later"}
+        self.gh_state({"list": [[STARTED]], "view": [DONE_CANCELLED], "active": [[], [later, ours]]})
+        self.assertEqual(self.run_train(), "failed")
+        self.assertIn("ended cancelled", self.result_of("alpha"))
+        self.assertNotIn("cancelled by", self.result_of("alpha"))
 
     def test_a_cancelled_run_is_no_verdict_even_when_it_uploaded_partial_results(self):
         # The workflow uploads whatever it has even when it is cancelled; a half-run is not a result.
