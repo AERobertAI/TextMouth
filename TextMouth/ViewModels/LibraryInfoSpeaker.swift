@@ -14,7 +14,9 @@ protocol LibraryInfoSynthesizing: AnyObject {
     var delegate: (any AVSpeechSynthesizerDelegate)? { get set }
     /// Speaks `utterance`.
     func speak(_ utterance: AVSpeechUtterance)
-    /// Stops speaking at `boundary`; whether anything was speaking.
+    /// Stops speaking at `boundary`; whether the stop was taken: false with
+    /// nothing speaking, and, from a `StoppableSynthesizer`, before its
+    /// system synthesizer has started, which is then stopped at its start.
     @discardableResult
     func stopSpeaking(at boundary: AVSpeechBoundary) -> Bool
 }
