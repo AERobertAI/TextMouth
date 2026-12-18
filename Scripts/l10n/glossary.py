@@ -41,8 +41,8 @@ GLOSSARY_PATH = Path(__file__).resolve().parent / "glossary.json"
 _SPACELESS = "ᄀ-ᇿ぀-ヿ㄰-㆏㐀-䶿一-鿿가-힯豈-﫿＀-￯"
 # A word character that would join a name into a longer word: any but those of the scripts above.
 _JOINING = r"[^\W" + _SPACELESS + r"]"
-# What may follow a name or term in a text without making it another word: an optional plural `s`, then no joining
-# word character.
+# What may follow a name or term in a text without making it another word: an optional plural `s` (or an inflectional
+# ending of the language, see `_word_pattern`), then no joining word character.
 _WORD_END = r"(?:s)?(?!" + _JOINING + r")"
 
 
@@ -57,12 +57,27 @@ def _fold(text):
 
 
 @functools.lru_cache(maxsize=None)
-def _word_pattern(text, flags=0):
-    """A regular expression for `text` standing as a word of its own (with an optional plural `s` after it). Japanese,
-    Chinese, or Korean text right beside it counts as a word edge (see _SPACELESS); a Latin or Cyrillic letter does not.
-    Kept once made: `check` asks for the same few hundred patterns millions of times, and building each again (the escape
-    and re's own cache lookup) was most of its time on an eleven-language catalog."""
-    return re.compile(r"(?<!" + _JOINING + r")" + re.escape(text) + _WORD_END, flags)
+def _compiled_word_pattern(text, flags, rule):
+    """The compiled pattern of `_word_pattern` for a language's name rule (`catalog.name_rule`; None keeps whole words),
+    cached by rule so languages that share one (or keep whole words) share one compiled regular expression. Kept once
+    made: `check` asks for the same few hundred patterns millions of times, and building each again was most of its time
+    on an eleven-language catalog."""
+    if rule is None:
+        return re.compile(r"(?<!" + _JOINING + r")" + re.escape(text) + _WORD_END, flags)
+    ending, stem_endings = rule
+    # The name with one of the language's endings or a plural `s`, or with its last letters replaced where the language's
+    # spelling changes them ("iPhon" and "ie"); then, as for a whole word, no joining word character.
+    forms = [re.escape(text) + r"(?:" + (ending + r"|" if ending else r"") + r"s)?"]
+    forms += [re.escape(text[:-len(last)]) + r"(?:" + replacement + r")"
+              for last, replacement in stem_endings if text.endswith(last) and len(text) > len(last)]
+    return re.compile(r"(?<!" + _JOINING + r")(?:" + r"|".join(forms) + r")(?!" + _JOINING + r")", flags)
+
+
+def _word_pattern(text, flags=0, language=None):
+    """A regular expression for `text` standing as a word of its own (with an optional plural `s`, and the endings
+    `language` gives a name: see `catalog.name_rule`). Japanese, Chinese, or Korean text right beside it counts as a word
+    edge (see _SPACELESS); a Latin or Cyrillic letter does not, unless it is an ending of `language`."""
+    return _compiled_word_pattern(text, flags, catalog.name_rule(language))
 
 
 # The words a title-case phrase leaves in lower case ("Open Without the Index", "Open %@ in TextMouth").
@@ -169,41 +184,45 @@ class Glossary:
 
     # ---- what a text holds ----
 
-    def mask_names(self, text):
-        """`text` with each do-not-translate name replaced by a space, so that a term is never found inside one. A name
-        whose letters the text doesn't hold can't match (the pattern is case-sensitive), so it is passed over unread."""
-        if text in self._masked:
-            return self._masked[text]
+    def mask_names(self, text, language=None):
+        """`text` with each do-not-translate name (and any ending `language` attaches) replaced by a space, so that a
+        term is never found inside one. A name whose letters the text doesn't hold can't match a whole word (the pattern
+        is case-sensitive), so it is passed over unread; a language's own forms may change a name's last letters
+        ("iPhonie"), so with a language every name's pattern is run."""
+        rule = catalog.name_rule(language)
+        key = text if rule is None else (text, rule)
+        if key in self._masked:
+            return self._masked[key]
         masked = text
         for name in self.names:
-            if name in masked:
-                masked = _word_pattern(name).sub(" ", masked)
-        self._masked[text] = masked
+            if rule is not None or name in masked:
+                masked = _word_pattern(name, language=language).sub(" ", masked)
+        self._masked[key] = masked
         return masked
 
-    def term_in(self, term, english):
-        """Whether `term` (a glossary entry) is found in `english`: as a word of its own, in any case, with an optional plural
-        `s`, outside the do-not-translate names; and, for an `ordinary` term, only as a whole label or in a title-case phrase
-        (see the module's note)."""
-        text = self.mask_names(english)
+    def term_in(self, term, english, language=None):
+        """Whether `term` (a glossary entry) is found in `english`: as a word of its own, in any case, with an optional
+        plural `s`, outside the do-not-translate names (with any ending `language` attaches); and, for an `ordinary`
+        term, only as a whole label or in a title-case phrase (see the module's note)."""
+        text = self.mask_names(english, language)
         if not term.get("ordinary"):
             return bool(_word_pattern(term["term"], re.IGNORECASE).search(text))
         return is_whole_label(text, term["term"]) or (is_title_case(text) and bool(_word_pattern(term["term"]).search(text)))
 
-    def names_in(self, text):
-        """The do-not-translate names `text` holds, in the glossary's order (case matters: "VoiceOver" is not "voiceover")."""
-        return [name for name in self.names if _word_pattern(name).search(text)]
+    def names_in(self, text, language=None):
+        """The do-not-translate names `text` holds (with any ending `language` attaches), in the glossary's order (case
+        matters: "VoiceOver" is not "voiceover")."""
+        return [name for name in self.names if _word_pattern(name, language=language).search(text)]
 
-    def missing_names(self, english, translation):
-        """The names the English holds that the translation lacks."""
-        return [name for name in self.names_in(english) if not _word_pattern(name).search(translation)]
+    def missing_names(self, english, translation, language=None):
+        """The names the English holds that `translation` (in `language`, when given) lacks."""
+        return [name for name in self.names_in(english) if not _word_pattern(name, language=language).search(translation)]
 
-    def nothing_to_translate(self, english):
-        """Whether `english` has nothing to put in another language: only do-not-translate names, placeholders, digits,
-        and punctuation or symbols remain once those are taken out. Such a text may stay as the English."""
-        rest = english
-        for name in self.names:
-            rest = _word_pattern(name).sub(" ", rest)
+    def nothing_to_translate(self, english, language=None):
+        """Whether `english` has nothing to put in another language: only do-not-translate names (with any ending
+        `language` attaches), placeholders, digits, and punctuation or symbols remain once those are taken out. Such a
+        text may stay as the English."""
+        rest = self.mask_names(english, language)
         for placeholder in catalog.placeholders(rest):
             rest = rest.replace(placeholder.raw, " ")
         return not any(character.isalpha() for character in rest)
