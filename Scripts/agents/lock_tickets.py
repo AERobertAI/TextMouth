@@ -3,6 +3,10 @@
 Each caller locks its own ticket before publishing it. The kernel releases that
 lock on process death, regardless of PID reuse. A ticket only orders waiters.
 The caller must still take the underlying lock, including beside older scripts.
+
+Two clocks: tickets are numbered on CLOCK_MONOTONIC, as TL63's push tickets
+(which copies from before TL75 still take) are, so both kinds sort into one
+line; deadlines are on clock(), the Mac's waking time.
 """
 import contextlib
 import fcntl
@@ -14,8 +18,14 @@ from pathlib import Path
 
 
 def clock():
-    """Deadline clock shared by all processes, unlike Apple's Python 3.9 time.monotonic()."""
-    return time.clock_gettime(time.CLOCK_MONOTONIC)
+    """Seconds the Mac has been awake since it started, read alike by every process: the clock of every wait's limit
+    and every ticket's deadline, in both locks and in github_run.
+
+    CLOCK_UPTIME_RAW is mach_absolute_time, which time.monotonic() reads too: it stops while the Mac sleeps, when no
+    holder makes progress either, so no wait runs out in its sleep (github_run's waits have not counted sleep since
+    November 17, 2026, TL07). time.monotonic() itself will not do here: Apple's Python 3.9 counts it from each
+    process's own start, and a deadline in a ticket is read by other processes."""
+    return time.clock_gettime(time.CLOCK_UPTIME_RAW)
 
 
 def locked(handle):
@@ -40,7 +50,9 @@ def ticket(folder, name, deadline):
                        "since": time.strftime("%Y-%m-%d %H:%M:%S")}, handle)
             handle.flush()
             # CLOCK_MONOTONIC orders different processes even across wall-clock
-            # changes. The random suffix distinguishes tickets at the same tick.
+            # changes, and TL63's tickets are numbered on it (not on clock(),
+            # whose numbers would sort before theirs). The random suffix
+            # distinguishes tickets at the same tick.
             number = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
             path = folder / f"{number:020d}-{pending.name}.ticket"
             pending.rename(path)

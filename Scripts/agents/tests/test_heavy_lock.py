@@ -477,6 +477,10 @@ class StatusTests(HeavyLockTestCase):
         self.assertEqual(len(lines), 4, "a dead waiter should not be listed")
         self.assertTrue(dead.exists(), "status must change nothing, not even a dead ticket")
 
+    def test_waits_are_on_the_clock_every_process_reads_alike(self):
+        # The real default (no test clock here): the Mac's waking time, as github_run's waits (test_lock_tickets.py).
+        self.assertIs(heavy_lock.CLOCK, heavy_lock.lock_tickets.clock)
+
     def test_main_prints_the_status_and_refuses_other_commands(self):
         output = io.StringIO()
         with contextlib.redirect_stdout(output):

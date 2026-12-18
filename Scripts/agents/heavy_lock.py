@@ -66,6 +66,9 @@ OWNER_LOCK = "owner.lock"
 FIRST = ROOT / "build" / "orchestrator" / "heavy-lock-first.json"
 # How often a waiting caller looks again, in seconds.
 POLL_SECONDS = 10
+# The clock of every deadline (the Mac's waking time, which every process reads alike: lock_tickets.clock) and the pause
+# between looks; tests replace both. The first-in-line mark's `until` stays on the wall clock, which copies from before
+# TL75 read.
 CLOCK = lock_tickets.clock
 SLEEP = time.sleep
 # The folder of waiting callers' tickets, beside the lock (so a test that points

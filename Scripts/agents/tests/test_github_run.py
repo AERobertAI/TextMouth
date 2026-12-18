@@ -766,13 +766,11 @@ class PushTicketTests(RemoteTestCase):
         return subprocess.run([sys.executable, "-I", "-B", "-c", script, str(Path(github_run.__file__).resolve().parent),
                                str(self.repo)], capture_output=True, text=True, check=True, timeout=60).stdout
 
-    def test_ticket_deadlines_share_an_origin_but_run_time_excludes_mac_sleep(self):
-        """Check the real defaults in a fresh process, outside the test clock patches."""
-        clocks = self.in_another_process(
-            "import time\n"
-            "print(github_run.PUSH_CLOCK is github_run.lock_tickets.clock, "
-            "github_run.CLOCK is time.monotonic)\n")
-        self.assertEqual(clocks.strip(), "True True")
+    def test_the_run_limits_and_the_push_deadlines_share_one_clock(self):
+        """The real default, in a fresh process outside the test clock patches: lock_tickets.clock, which every process
+        reads alike and which stops while the Mac sleeps (test_lock_tickets.py), for the run's limits and the tickets."""
+        self.assertEqual(self.in_another_process("print(github_run.CLOCK is github_run.lock_tickets.clock)\n").strip(),
+                         "True")
 
     def test_a_real_process_that_ends_holding_the_lock_leaves_no_turn_to_wait_for(self):
         """A sender's process that ends while it holds the lock (os._exit, so no `finally` runs) leaves its ticket
@@ -790,7 +788,7 @@ class PushTicketTests(RemoteTestCase):
         lock = github_run.push_lock_path(self.repo)
         with github_run._push_ticket(lock, "a" * 40, github_run.lock_tickets.clock() + 60):
             ahead = self.in_another_process("lock = github_run.push_lock_path(repo)\n"
-                                            "with github_run._push_ticket(lock, 'b' * 40, github_run.PUSH_CLOCK() + 60) as ticket:\n"
+                                            "with github_run._push_ticket(lock, 'b' * 40, github_run.CLOCK() + 60) as ticket:\n"
                                             "    print(github_run._push_ahead(ticket))\n")
         self.assertIn("aaaaaaaa", ahead)
 

@@ -160,7 +160,7 @@ class RemoteTestCase(unittest.TestCase):
         self.now = 0.0
         self.pauses = []
         self.patch_github(PUSH_REMOTE=str(self.remote), GH=str(self.gh), CLOCK=lambda: self.now,
-                          PUSH_CLOCK=lambda: self.now, SLEEP=self.pause)
+                          SLEEP=self.pause)
         # The real remote and the real gh must be out of reach, whatever a test does.
         self.assertTrue(github_run.PUSH_REMOTE.startswith(str(self.folder)))
         self.assertTrue(github_run.GH.startswith(str(self.folder)))

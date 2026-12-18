@@ -37,6 +37,13 @@ class TicketTests(unittest.TestCase):
                 self.assertTrue(first.name.startswith(f"{17:020d}-"))
             self.assertEqual(number.call_args_list, [mock.call(lock_tickets.time.CLOCK_MONOTONIC)] * 2)
 
+    def test_deadlines_are_on_the_macs_waking_time_which_every_process_reads_alike(self):
+        """CLOCK_UPTIME_RAW: what time.monotonic() reads, so no wait runs out while the Mac sleeps, but from one origin,
+        unlike Apple's Python 3.9 time.monotonic(), which counts from each process's own start."""
+        with mock.patch.object(lock_tickets.time, "clock_gettime", return_value=42.0) as reading:
+            self.assertEqual(lock_tickets.clock(), 42.0)
+        reading.assert_called_once_with(lock_tickets.time.CLOCK_UPTIME_RAW)
+
     def test_an_old_push_ticket_counts_only_while_locked(self):
         """TL63's plain text has no deadline, but its owner holds the same kind of flock."""
         path = self.folder / "0001-old.ticket"

@@ -127,11 +127,10 @@ RERUN_ONLY_ATTEMPT = 1
 JOIN_JOB_NAME = "join the results"
 # The step of the workflow's last job that must say `overwrite: true` for a re-run to be safe (see rerun_supported).
 RERUN_UPLOAD_STEP = "name: Upload the results"
-# The clock and the pause, which tests replace so that no test really waits.
-# Run time excludes Mac sleep. Only ticket deadlines need a common origin
-# across processes, including on Apple's Python 3.9.
-CLOCK = time.monotonic
-PUSH_CLOCK = lock_tickets.clock
+# The clock and the pause, which tests replace so that no test really waits. The clock counts the Mac's waking time
+# only, as time.monotonic() does, and every process reads it alike, so a push ticket's deadline means the same to the
+# senders behind it (lock_tickets.clock).
+CLOCK = lock_tickets.clock
 SLEEP = time.sleep
 
 
@@ -297,7 +296,7 @@ def _push_ticket(lock, commit, deadline, description=None):
 
 def _push_ahead(ticket):
     """Name the oldest live sender ahead of this one, if any."""
-    ahead = lock_tickets.line(ticket.parent, PUSH_CLOCK(), before=ticket)
+    ahead = lock_tickets.line(ticket.parent, CLOCK(), before=ticket)
     return next((record["name"] for _, record in ahead), None)
 
 
@@ -315,7 +314,7 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
     releases the exclusive push lock. Both locks go when the block ends, including on interruption or failure.
     A process that ends any other way loses both locks with it, and the next sender removes the ticket it left."""
     lock = push_lock_path(cwd)
-    deadline = PUSH_CLOCK() + limit_seconds
+    deadline = CLOCK() + limit_seconds
     with _push_ticket(lock, commit, deadline, description) as ticket, lock.open("a") as handle:
         told = False
         while True:
@@ -334,12 +333,12 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
                 told = True
             # Give up only after a look that found the way still blocked, as main's loop did: the last pause ends at the
             # limit, and the look after it still takes a lock let go during that pause.
-            remaining = deadline - PUSH_CLOCK()
+            remaining = deadline - CLOCK()
             if remaining > 0:
                 SLEEP(min(LOCK_POLL_SECONDS, remaining))
                 # At the exact limit the last poll still counts. After it another
                 # caller may have discarded our ticket, so never reclaim that turn.
-                if PUSH_CLOCK() <= deadline:
+                if CLOCK() <= deadline:
                     continue
             raise RemoteFailure(f"not pushed: another push from this Mac held the push lock or was ahead in line "
                                 f"for {limit_seconds // 60} minutes")
