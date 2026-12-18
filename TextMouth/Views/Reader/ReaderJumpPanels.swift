@@ -72,7 +72,8 @@ enum JumpInputValidator {
     static func percent(_ raw: String) -> PercentResult {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return .error(emptyPercent) }
-        guard let value = Double(trimmed) else { return .error(notANumber(trimmed)) }
+        // Accept a point or the interface language's decimal mark, keeping the original input for a refusal.
+        guard let value = Double(InterfaceLanguage.decimalInput(trimmed)) else { return .error(notANumber(trimmed)) }
         guard (0...100).contains(value) else {
             return .error(percentOutOfRange)
         }

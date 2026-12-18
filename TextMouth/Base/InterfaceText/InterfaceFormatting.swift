@@ -17,6 +17,20 @@ extension InterfaceLanguage {
     package static var decimalLocale: Locale {
         Locale(identifier: Locale.Language(identifier: current.language).maximalIdentifier)
     }
+
+    /// Translate decimal digits and the interface language's mark to the spelling Int and Double read.
+    /// Leave points and all other punctuation in place. A second mark must fail, never become grouping.
+    package static func decimalInput(_ text: String) -> String {
+        let mark = decimalLocale.decimalSeparator ?? "." // l10n: no (decimal point fallback)
+        let normalized = text.replacingOccurrences(of: mark, with: ".")
+        return String(normalized.map { character in
+            // Only decimal digits, excluding fractions, superscripts and other numeric symbols.
+            guard !character.isASCII, character.unicodeScalars.count == 1,
+                  character.unicodeScalars.first?.properties.numericType == .decimal,
+                  let digit = character.wholeNumberValue else { return character }
+            return Character(String(digit))
+        })
+    }
 }
 
 extension Double {

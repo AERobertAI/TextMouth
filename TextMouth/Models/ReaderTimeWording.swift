@@ -112,8 +112,8 @@ enum ReaderTimeWording {
     /// What Go to Percent announces once it has jumped: "Jumped to 47.5
     /// percent."
     static func jumped(toPercent percent: Double) -> String {
-        // One decimal place, written as the region writes numbers.
-        let shown = percent.formatted(.number.precision(.fractionLength(1)).locale(InterfaceLanguage.current.locale))
+        // Say the percent as the field writes it, including its decimal mark.
+        let shown = percent.interfaceTenths()
         // Translators: Announcement after Go to Percent jumped. %@ is the percent reached with one decimal place, such as 47.5.
         return InterfaceText.line("readerTime.jumped", "Jumped to \(shown) percent.")
     }

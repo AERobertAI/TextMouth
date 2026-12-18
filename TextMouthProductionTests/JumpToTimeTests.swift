@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Go to Time's one field and Go to Percent's labelled field (P08, REV13): a
@@ -313,6 +314,12 @@ final class JumpToTimeTests: XCTestCase {
         reader.refreshPlaybackUI()
         let starting = reader.goToPercentStartingText
         XCTAssertEqual(starting, "47.0")
+        // After a language switch the field, its parser and the announcement agree on a comma.
+        InterfaceLanguage.$scopedLanguage.withValue("fr") {
+            XCTAssertEqual(reader.goToPercentStartingText, "47,0")
+            XCTAssertEqual(JumpInputValidator.percent(reader.goToPercentStartingText), .value(47))
+            XCTAssertEqual(ReaderTimeWording.jumped(toPercent: 47.5), "Saut à 47,5 pour cent.")
+        }
         XCTAssertNotEqual(reader.percentComplete, 47.0, "The place is on a tenth of a percent")
 
         assertJumpOnTheStartingValueMovesNothing(reader, startingText: starting, submit: reader.goToPercent(typed:), "Go to Percent")

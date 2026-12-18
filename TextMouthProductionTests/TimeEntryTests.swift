@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// A time typed or pasted into one field is read as people write it
 /// (`TimeEntry`): the audio editor's Go to Time and its length of silence
@@ -18,6 +19,37 @@ final class TimeEntryTests: XCTestCase {
         XCTAssertEqual(TimeEntry.reading("1:60:00"), .problem("Minutes must be less than 60."))
         for text in ["", "  ", "-5", "1e3", ":5", "12:", "1.5:00", "a:b", "1:2:3:4", "."] {
             XCTAssertEqual(TimeEntry.reading(text), .problem(TimeEntry.howToType), text)
+        }
+    }
+
+    /// Both Go To fields take the selected language's decimal mark or a point. Even where a comma
+    /// groups thousands, a typed 1,5 must never move the reader to 15.
+    func testLocalizedDecimals() {
+        for (language, mark) in [("fr", ","), ("de", ","), ("pt-BR", ","), ("ar", "٫")] {
+            InterfaceLanguage.$scopedLanguage.withValue(language) {
+                for separator in [mark, "."] {
+                    let fraction = "1\(separator)5"
+                    XCTAssertEqual(TimeEntry.reading(fraction), .seconds(1.5), language)
+                    XCTAssertEqual(TimeEntry.reading("1:02:0" + fraction), .seconds(3_721.5), language)
+                    XCTAssertEqual(JumpInputValidator.percent(" " + fraction + " "), .value(1.5), language)
+                }
+
+                // Refuse two marks without losing the spelling in the error, and keep the field-specific limits.
+                let mixed = "1\(mark)2.5"
+                XCTAssertEqual(TimeEntry.reading(mixed), .problem(TimeEntry.howToType), language)
+                XCTAssertEqual(TimeEntry.reading("1\(mark)5:00"), .problem(TimeEntry.howToType), language)
+                XCTAssertEqual(TimeEntry.reading("1:60\(mark)5"), .problem(TimeEntry.secondsTooLarge), language)
+                XCTAssertEqual(JumpInputValidator.percent(mixed), .error(JumpInputValidator.notANumber(mixed)), language)
+                XCTAssertEqual(JumpInputValidator.percent("100\(mark)5"), .error(JumpInputValidator.percentOutOfRange), language)
+            }
+        }
+        InterfaceLanguage.$scopedLanguage.withValue("ar") {
+            XCTAssertEqual(TimeEntry.reading("١:٠٢:٠٣٫٥"), .seconds(3_723.5))
+            XCTAssertEqual(JumpInputValidator.percent("٢٫٥"), .value(2.5))
+        }
+        InterfaceLanguage.$scopedLanguage.withValue("en") {
+            XCTAssertEqual(TimeEntry.reading("1,5"), .problem(TimeEntry.howToType))
+            XCTAssertEqual(JumpInputValidator.percent("1,5"), .error(JumpInputValidator.notANumber("1,5")))
         }
     }
 

@@ -1,4 +1,5 @@
 import Foundation
+import TextMouthBase
 import TextMouthParsers
 
 // MARK: - Jump-to-Percent / Jump-to-Time
@@ -151,10 +152,10 @@ extension ReaderViewModel {
     }
 
     /// Go to Percent's starting value: the reading position's percent
-    /// through the book as the status row shows it, to a tenth ("47.0"). It
+    /// through the book to a tenth in the interface language ("47.0" in English). It
     /// falls up to 0.05 percent from the place, so Jump on it unchanged moves
     /// nothing (`JumpFieldOutcome.unchanged`, REV14).
     var goToPercentStartingText: String {
-        String(format: "%.1f", displayPercentComplete)
+        displayPercentComplete.interfaceTenths()
     }
 }
