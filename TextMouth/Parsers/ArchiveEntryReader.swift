@@ -206,16 +206,16 @@ package enum ArchiveListing {
 extension Entry {
     /// Whether a size the archive records for the entry is past what an
     /// `Int64` holds, which only a crafted ZIP64 entry can be (B61).
-    /// ZIPFoundation 0.9.20 turns the recorded size into an `Int64` to read
+    /// ZIPFoundation 0.9.20 turned the recorded size into an `Int64` to read
     /// an entry (`Archive.readCompressed`, `readUncompressed`), behind a
-    /// guard, `size <= .max`, that compares with `UInt64.max` and so never
-    /// refuses: such an entry would trap it. So no entry that answers true is
-    /// handed to `Archive.extract` (`ArchiveEntryReader`, `KFXPackage`).
-    /// An entry with a data descriptor can show other sizes here than the
-    /// ones its central directory gives ZIPFoundation. ZIPFoundation 0.9.21
-    /// guards those itself, and since B65's upgrade each of its own reads
-    /// refuses such a size too; this one names the member in the sentence
-    /// a damaged file gets, before ZIPFoundation is asked.
+    /// guard, `size <= .max`, that compared with `UInt64.max` and so never
+    /// refused: such an entry trapped it. ZIPFoundation 0.9.21 (B65) refuses
+    /// it with `Archive.ArchiveError.invalidEntrySize` instead, and both
+    /// sizes are the central directory's, which it reads by. No entry that
+    /// answers true is handed to `Archive.extract` all the same
+    /// (`ArchiveEntryReader`, `KFXPackage`): the guard here throws the same
+    /// error before ZIPFoundation is asked, and refuses an uncompressed size
+    /// past an `Int64` too, which ZIPFoundation's reads leave alone.
     package var recordsSizePastInt64: Bool {
         let largest = UInt64(Int64.max)
         return compressedSize > largest || uncompressedSize > largest
@@ -327,8 +327,8 @@ package enum ArchiveEntryReader {
     /// passing on the chunk that takes the entry past `maximumBytes`.
     /// - Throws: also `Archive.ArchiveError.invalidEntrySize`, before any
     ///   byte is read, for an entry that records a size past what an `Int64`
-    ///   holds (`Entry.recordsSizePastInt64`): the error ZIPFoundation's own
-    ///   guard means to throw, which each caller meets as it meets any entry
+    ///   holds (`Entry.recordsSizePastInt64`): the error ZIPFoundation 0.9.21's
+    ///   own guard throws, which each caller meets as it meets any entry
     ///   ZIPFoundation cannot read.
     private static func stream(
         _ entry: Entry,
