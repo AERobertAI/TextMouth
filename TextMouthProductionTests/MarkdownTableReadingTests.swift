@@ -467,6 +467,22 @@ final class MarkdownTableReadingTests: XCTestCase {
         assertSameHTMLReading(cached: cached, direct: direct)
     }
 
+    /// A table in a heading's label is read as the label's plain words, one
+    /// line with no paragraph for a cell to stand apart in, so a cell holding
+    /// a block of its own (a list) joins its row with a comma there (B26), as
+    /// the direct reading of the heading joins it. Set apart, the label read
+    /// "Fares Port Fee" where the direct reading's words were "Port, Fee".
+    func testACellHoldingABlockInAHeadingsTableJoinsItsRow() throws {
+        let html = "<h2>Fares<table><tr><td>Port</td><td><ul><li>Fee</li></ul></td></tr></table></h2><p>Ferries leave at dawn.</p>"
+
+        let markdown = try commaMarkdown(html)
+        let cached = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+
+        XCTAssertEqual(cached.text, "Fares Port, Fee\n\nFerries leave at dawn.", markdown)
+        XCTAssertEqual(cached.headings.map(\.text), ["Fares Port, Fee"])
+        assertSameHTMLReading(cached: cached, direct: try commaDirectReading(html))
+    }
+
     /// A page that begins at a cell's first word, and a destination that a
     /// cell holds alone, keep their row one paragraph, with one comma
     /// between each two cells (B26). A cell's Markdown is written apart, so
