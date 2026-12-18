@@ -183,6 +183,40 @@ package enum ArchiveStandIn {
         return true
     }
 
+    /// Hosted launches must never sweep a running app's temporary folder.
+    private static var temporaryFolder: URL {
+        let runtime = TextMouthRuntime.current
+        return runtime.isHostedTest ? runtime.homeDirectory : FileManager.default.temporaryDirectory
+    }
+
+    /// The one name all our on-disk stand-ins use, including 7z and tar.
+    private static func temporaryName(_ id: UUID) -> String {
+        "rar-\(id.uuidString).zip" // l10n: no (temporary file name)
+    }
+
+    /// Clears the temporary ZIPs a quit or crash left behind (B46).
+    package static func removeLeftovers() {
+        removeLeftovers(in: temporaryFolder)
+    }
+
+    /// Match only direct children with the exact spelling the writer generates.
+    static func removeLeftovers(in folder: URL) {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in names where name.hasPrefix("rar-") && name.hasSuffix(".zip") {
+            guard let id = UUID(uuidString: String(name.dropFirst(4).dropLast(4))),
+                  name == temporaryName(id) else { continue }
+            let path = folder.appendingPathComponent(name, isDirectory: false).path
+            // A writer or the minute-long cache here or in another copy
+            // holds the lock. Never wait, follow a link or remove a tree.
+            var info = stat()
+            guard lstat(path, &info) == 0, info.st_mode & S_IFMT == S_IFREG else { continue }
+            let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
+            guard descriptor >= 0 else { continue }
+            defer { close(descriptor) }
+            unlink(path)
+        }
+    }
+
     /// The stand-in of the RAR archive at `url`, opened for reading from a
     /// temporary file: the one made last when it was made from this very
     /// file (`RecentStandIn`), or a new one.
@@ -191,13 +225,22 @@ package enum ArchiveStandIn {
     package static func temporaryArchive(ofFileAt url: URL) throws -> Archive {
         let source = RecentStandIn.Source(of: url)
         if let source, let archive = RecentStandIn.reopen(made: source) { return archive }
-        let file = FileManager.default.temporaryDirectory.appendingPathComponent("rar-\(UUID().uuidString).zip")
+        // A hosted process can open an archive before it has made its library.
+        if TextMouthRuntime.current.isHostedTest {
+            try FileManager.default.createDirectory(at: temporaryFolder, withIntermediateDirectories: true)
+        }
+        let file = temporaryFolder.appendingPathComponent(temporaryName(UUID()))
+        let output = try FileArchiveOutput(creatingLockedFileAt: file)
         do {
-            try writeStandIn(ofFileAt: url, to: file)
+            try writeStandIn(of: OwnArchives.open(at: url), passwordGiven: false, to: file, lockedOutput: output)
             let archive = try Archive(url: file, accessMode: .read)
             // A file that cannot be told again (its size or date unread) is
             // not kept: the open archive reads through its own descriptor.
-            if let source { RecentStandIn.keep(file, madeFrom: source) } else { try? FileManager.default.removeItem(at: file) }
+            if let source {
+                RecentStandIn.keep(file, lockedBy: output.handle, madeFrom: source)
+            } else {
+                try? FileManager.default.removeItem(at: file)
+            }
             return archive
         } catch {
             try? FileManager.default.removeItem(at: file)
@@ -237,6 +280,8 @@ package enum ArchiveStandIn {
         /// The stand-in kept, what it was made from, and when it was last used.
         private struct Kept: Sendable {
             let file: URL
+            /// Keeps the writer's lock until replacement or expiry.
+            let lock: FileHandle
             let source: Source
             var lastUsed: Date
         }
@@ -269,9 +314,9 @@ package enum ArchiveStandIn {
 
         /// Keeps `file`, the stand-in just made from `source`, in place of the
         /// one kept before, which is removed.
-        package static func keep(_ file: URL, madeFrom source: Source) {
+        package static func keep(_ file: URL, lockedBy lock: FileHandle, madeFrom source: Source) {
             let replaced = state.withLock { state -> URL? in
-                defer { state = (Kept(file: file, source: source, lastUsed: Date()), state.made + 1) }
+                defer { state = (Kept(file: file, lock: lock, source: source, lastUsed: Date()), state.made + 1) }
                 return state.kept?.file
             }
             if let replaced { try? FileManager.default.removeItem(at: replaced) }
@@ -305,13 +350,16 @@ package enum ArchiveStandIn {
     /// a batch import keeps, as `writeStandIn(ofFileAt:to:isCancelled:)` does.
     /// - Parameter limit: the most bytes the stand-in may hold, and the most
     ///   that may be unpacked for it (`largestArchive`); tests give less.
+    /// - Parameter lockedOutput: For a cached ZIP, write through the handle
+    ///   the caller already locked and will keep open.
     package static func writeStandIn<Source: OwnArchive>(
         of archive: Source, passwordGiven: Bool, to file: URL, limit: Int64 = largestArchive,
+        lockedOutput: FileArchiveOutput? = nil,
         isCancelled: ImportCancellationCheck = { false }
     ) throws {
         try ArchiveBudget().admit(ArchiveInspection(of: archive), extractingInto: file.deletingLastPathComponent())
-        var output = try FileArchiveOutput(creatingFileAt: file)
-        defer { output.close() }
+        var output = try lockedOutput ?? FileArchiveOutput(creatingFileAt: file)
+        defer { if lockedOutput == nil { output.close() } }
         try write(archive, to: &output, limit: limit, passwordGiven: passwordGiven, isCancelled: isCancelled)
     }
 
