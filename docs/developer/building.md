@@ -109,7 +109,7 @@ Run these from the repository root:
 - `make install-ios` builds the iPhone app signed and installs it on your own iPhone, with no Xcode window; the one-time steps are under [Installing on your own iPhone](building-ios.md#installing-on-your-own-iphone).
 - `make xcode` regenerates the project and opens it in Xcode.
 - `make clean` removes the build products.
-- `make help` lists these targets.
+- `make help`, or a plain `make` with no target, lists these targets and builds nothing; `make build` builds the app.
 
 ## The FFmpeg build
 <!-- id: ffmpeg-build; keys: FFmpeg, build.py, libtmffmpeg.a, Build FFmpeg, FFmpegLibrary, tmff-cc, configure, patches; src: Scripts/vendor/ffmpeg/build.py, Scripts/vendor/ffmpeg/test_build.py, Scripts/vendor/ffmpeg/patches/, project.yml, Scripts/check.sh, Scripts/ios/typecheck.py; status: incomplete; issues: FU01 -->

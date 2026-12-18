@@ -147,7 +147,6 @@ all: build
 ## Show available targets
 help:
 	@echo "TextMouth Build System"
-	@echo "====================="
 	@echo ""
 	@echo "  make            - List the targets without building anything"
 	@echo "  make build      - Build the app (Release)"

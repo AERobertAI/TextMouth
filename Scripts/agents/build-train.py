@@ -85,6 +85,7 @@ sys.dont_write_bytecode = True
 
 # The heavy-work lock, beside this script (python3 -I leaves its folder out of sys.path).
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import app_log_lines  # noqa: E402
 import github_run  # noqa: E402
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)
 import ios_ui_tests  # noqa: E402
@@ -467,8 +468,11 @@ def tests_all_passed(log):
     speaks for the last bundle alone: a bundle whose own suite failed (test_bundles.py) is not passed, unless the run
     retries and every test's last result passed. And a run stopped inside a bundle, whose suite started and never
     ended, is not passed, whatever the bundles before it said; xcodebuild prints TEST SUCCEEDED only when every
-    bundle ended, so a log with it is judged by its suites alone, as before."""
-    text = Path(log).read_text(encoding="utf-8", errors="replace")
+    bundle ended, so a log with it is judged by its suites alone, as before.
+
+    The log is read once the lines the app's own log lines cut in two are put back together (app_log_lines.rejoin,
+    TL71): a passed last try cut in two read as a failed one."""
+    text = app_log_lines.rejoin(Path(log).read_text(encoding="utf-8", errors="replace"))
     if "Restarting after unexpected exit, crash, or test timeout" in text:
         return False
     lines = text.splitlines()
