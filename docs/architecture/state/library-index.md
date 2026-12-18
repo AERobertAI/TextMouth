@@ -74,9 +74,10 @@ The value witness functions (copy, destroy) of Book and of every type that holds
 Writing a field of a shared book copies its box once; nothing writes every book of a copy often (the launch refresh, renumbering and a folder rename write only the books they change).
 Storage is `@unchecked Sendable` because a shared box is never written (UncheckedConcurrencyPolicyTests pins it).
 
-- Book's Codable, `==` and hash(into:) are written out by hand, field by field, in declaration order.
+- Book's `Codable` and `==` use every field in order, including `id`.
+  `hash(into:)` uses only `id`.
   The encoder uses encodeIfPresent for exactly the optional fields, so library.json and each record are byte for byte what the synthesized versions wrote (OnDiskContractTests).
-- Adding a field to Book: add it to Storage with its default and to Storage.copy(), give Book an accessor (get, set and `_modify`, each calling makeUnique()), and add it to CodingKeys, init(from:), encode(to:), `==`, hash(into:), and the initializers.
+- Adding a field to Book: add it to Storage with its default and to Storage.copy(), give Book an accessor (get, set and `_modify`, each calling makeUnique()), and add it to CodingKeys, init(from:), encode(to:), `==`, and the initializers.
   BookBoxTests fails when a field is missing from `==` (testEqualityComparesEveryField, whose edit list testTheEditsNameEveryField pins to the fields) or from copy() (testCopyOnWriteKeepsEveryOtherField), and OnDiskContractTests fails when the contract does not name it.
   The tests read the fields through Book.reflectedFields (in BookBoxTests.swift), which looks inside the box.
 
