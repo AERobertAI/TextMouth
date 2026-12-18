@@ -461,6 +461,44 @@ final class DAISYMalformedXMLTests: XCTestCase {
         XCTAssertFalse(partialSpoken.contains("The first sounding came up at nine fathoms."), partialMarkdown)
     }
 
+    /// In a book kept as loose files, a link that leads to a folder names a
+    /// missing file, passed over as a missing SMIL file is, and never a file
+    /// that could not be opened, which refuses the whole book once such
+    /// errors are no longer swallowed (B71). A heading with no link, and a
+    /// page whose link is a fragment alone, both lead to the book's own
+    /// folder; the text and the audio still read in full.
+    func testALinkToAFolderInABookOfLooseFilesIsAMissingFile() throws {
+        // A heading with no link, then a page whose link is "#p1", before the second heading.
+        let secondHeading = "<h1 id=\"h2\">"
+        let ncc = Self.ncc.replacingOccurrences(
+            of: secondHeading,
+            with: "<h1 id=\"h0\">Soundings Log</h1>\n<span class=\"page-normal\" id=\"pg1\"><a href=\"#p1\">1</a></span>\n"
+                + secondHeading
+        )
+        XCTAssertNotEqual(ncc, Self.ncc, "the fixture's second heading is not where this test looks")
+        let folder = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        for (path, contents) in Self.daisy202Package(Self.audioFiles.merging(["ncc.html": ncc]) { _, new in new }) {
+            try Data(contents.utf8).write(to: folder.appendingPathComponent(path))
+        }
+        try FileManager.default.createDirectory(at: folder.appendingPathComponent("notes"), withIntermediateDirectories: false)
+
+        // The book's own folder, and a folder inside it, are no file.
+        let provider = DirectoryFileProvider(baseURL: folder)
+        XCTAssertNil(try provider.readFileIfPresent(at: ""), "the book's own folder")
+        XCTAssertNil(try provider.readFileIfPresent(at: "notes"), "a folder inside the book")
+
+        let spoken = try Self.spokenText(of: DAISYParser.extractMarkdown(from: folder))
+        XCTAssertTrue(spoken.contains("The first sounding came up at nine fathoms."), spoken)
+        XCTAssertTrue(spoken.contains("The second sounding struck gravel near the breakwater."), spoken)
+
+        // The heading with no link has no audio, so it makes no section.
+        let audioDirectory = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: audioDirectory) }
+        let manifest = try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audioDirectory)
+        XCTAssertEqual(manifest.segments?.map(\.title), ["Leadline Readings", "Breakwater Survey"])
+    }
+
     /// A DAISY 2.02 book whose text or SMIL file declares 2^63 bytes (either
     /// uncompressed or compressed) is refused with the damaged-book sentence
     /// naming that file and never imported as NCC headings. Runs only on

@@ -350,31 +350,37 @@ package class DirectoryFileProvider: DAISYFileProvider {
         return (try? target.resourceValues(forKeys: [.fileSizeKey]))?.fileSize.map(Int64.init)
     }
 
+    /// The bytes of the file at `path`.
+    /// - Throws: as `fileURL(at:)` throws, or the file system's error
+    ///   reading it (one it may not open, say).
     package func readFile(at path: String) throws -> Data {
-        let fullURL = baseURL.appendingPathComponent(path)
-        guard FileManager.default.fileExists(atPath: fullURL.path) else {
-            throw DAISYParserError.missingContent("File not found: \(path)")
-        }
-        return try Data(contentsOf: fullURL)
+        try Data(contentsOf: fileURL(at: path))
     }
 
     /// Copy the file at `path` to `destination` as the file system copies a
     /// file: on APFS a clone, which shares the file's blocks rather than
     /// reading them, so an audio file costs neither time nor memory to copy
     /// (PERF24). A symbolic link is followed, as reading the file follows it.
-    /// - Throws: as `readFile(at:)` throws, or the error copying threw.
+    /// - Throws: as `fileURL(at:)` throws, or the error copying threw.
     package func copyFile(at path: String, to destination: URL) throws {
-        let fullURL = baseURL.appendingPathComponent(path)
+        try FileManager.default.copyItem(at: fileURL(at: path).resolvingSymlinksInPath(), to: destination)
+    }
+
+    /// Where the file at `path` is, following a symbolic link to it.
+    /// - Throws: `DAISYParserError.missingContent` when there is no file
+    ///   there: nothing at all, or a folder, which `listFiles()` never lists
+    ///   as a file either. A link that resolves to a folder (a heading with
+    ///   no link, or a link that is a fragment alone, resolves to the book's
+    ///   own folder) so names a missing file, which a reader passes over,
+    ///   never a file that could not be opened, which refuses the book
+    ///   (`readFileIfPresent(at:)`, B71).
+    private func fileURL(at path: String) throws -> URL {
+        let url = baseURL.appendingPathComponent(path)
         var isFolder: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: fullURL.path, isDirectory: &isFolder) else {
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isFolder), !isFolder.boolValue else {
             throw DAISYParserError.missingContent("File not found: \(path)")
         }
-        guard !isFolder.boolValue else {
-            // A folder is not a file: reading it fails, as it always has.
-            try readFile(at: path).write(to: destination)
-            return
-        }
-        try FileManager.default.copyItem(at: fullURL.resolvingSymlinksInPath(), to: destination)
+        return url
     }
 }
 
