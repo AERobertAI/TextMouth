@@ -522,7 +522,7 @@ final class DAISYMalformedXMLTests: XCTestCase {
                 compressionMethod: .deflate
             )
             defer { try? FileManager.default.removeItem(at: uncompressedZip) }
-            try setRecordedZIP64Sizes([member: 1 << 63], in: uncompressedZip)
+            try setRecordedZIP64Values(sizes: [member: 1 << 63], in: uncompressedZip)
             let limitReason = ArchiveEntryOverflow.pastLimit(path: member, limit: ArchiveEntryLimits.standard.text).reason
             try assertDAISY202ArchiveRefusedAsDamaged(
                 at: uncompressedZip,
@@ -537,7 +537,7 @@ final class DAISYMalformedXMLTests: XCTestCase {
                 compressionMethod: .deflate
             )
             defer { try? FileManager.default.removeItem(at: compressedZip) }
-            try setRecordedZIP64Sizes([:], compressed: [member: 1 << 63], in: compressedZip)
+            try setRecordedZIP64Values(compressed: [member: 1 << 63], in: compressedZip)
             try assertDAISY202ArchiveRefusedAsDamaged(
                 at: compressedZip,
                 naming: member,
