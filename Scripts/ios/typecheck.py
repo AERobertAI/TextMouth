@@ -228,18 +228,22 @@ def build_errors(lines):
             yield line
 
 
+def first_cache_error(lines):
+    """The first cache diagnostic for the summary and its short reason for the retry notice, if any."""
+    for line in build_errors(lines):
+        if failure := runner_module_cache.cache_failure(line):
+            return line, failure
+    return None, None
+
+
 def cache_retry_reason(log):
-    """Name the cache failure only when it accounts for every error of this failed build (TL83)."""
+    """Name the first module cache error in a failed build, even alongside other diagnostics (TL84)."""
     text = without_terminal_escapes(log)
     if FINISHED_BUILD.search(text):
         return None
-    lines = text.splitlines()
-    if any(LINK_FAILURE.search(line) for line in lines):
-        return None
-    errors = list(build_errors(lines))
-    if runner_module_cache.stale_cache_only(errors):
-        return runner_module_cache.cache_failure(errors[0])
-    return None
+    # A stale module can hide a newly declared function. Only the retry can tell which errors remain.
+    _, reason = first_cache_error(text.splitlines())
+    return reason
 
 
 def split_builds(log_text):
@@ -272,7 +276,7 @@ class BuildLink:
         compile_error = any((match := DIAGNOSTIC.match(line)) and match.group(4) == "error" for line in lines)
         self.finished = len(FINISHED_BUILD.findall(text)) >= builds
         # A cache error may name no source file at all. Keep its full diagnostic even far above the log's last lines.
-        self.cache_error = next((line for line in build_errors(lines) if runner_module_cache.cache_failure(line)), None)
+        self.cache_error, _ = first_cache_error(lines)
         self.state = ("failed" if self.link_lines else "not reached" if compile_error or self.cache_error
                       else "ok" if self.finished else "unknown")
 
@@ -1486,7 +1490,7 @@ def main(argv):
             say("building (about two minutes for the app alone)")
             logs = []
             for one in commands:
-                # A newer ref's precompiled module can survive a switch to an older header in the shared scratch folder.
+                # The shared scratch folder can hold a module built from another ref's header.
                 # Retry just this target under the same lock. Only its final log counts, including in a census.
                 for attempt in range(2):
                     log, reason = build_once(one, src)

@@ -1094,10 +1094,25 @@ class MainTests(TypecheckTestsCase):
         self.assertEqual((out / "errors.txt").read_text(), "")
         self.assertEqual(json.loads((out / "census.json").read_text())["skipped"], {})
 
-    def check_compile_error(self, *before, extra=""):
+    def test_a_mixed_census_build_reports_the_retry_and_keeps_the_test(self):
+        """The census counts one round with all files when a cache retry clears a test's apparent source error."""
+        test = typecheck.WORK_ROOT / "ios-tests-census/src" / typecheck.TEST_TARGET / "FirstTests.swift"
+        mixed = f"{MISSING_SCAN}\n{test}:7:2: error: cannot find 'helper' in scope\n{FAILED_STEP}"
+        with self.canned_builds(mixed, SWIFT_BUILD_CLEAN):
+            self.assertEqual(self.main("--platform", "ios", "--tests-census", "--quiet"), 0)
+        out = next(typecheck.RESULTS.iterdir())
+        census = json.loads((out / "census.json").read_text())
+        self.assertEqual(census["rounds"], [{}])
+        self.assertEqual(census["skipped"], {})
+        self.assertIn("FirstTests.swift", census["compiles"])
+        summary = (out / "summary.md").read_text()
+        self.assertIn(f"Retried {typecheck.TEST_TARGET} once", summary)
+        self.assertIn(typecheck.runner_module_cache.MISSING_SCAN_MARKER, summary)
+
+    def check_compile_error(self, *before):
         """A real error ends this target's build. An unwanted extra attempt would return a false success."""
         error = "TextMouth/Reader.swift:9:5: error: cannot find 'book' in scope"
-        log = f"{extra}{typecheck.WORK_ROOT}/ios/src/{error}\n{FAILED_STEP}"
+        log = f"{typecheck.WORK_ROOT}/ios/src/{error}\n{FAILED_STEP}"
         with self.canned_builds(*before, log, SWIFT_BUILD_CLEAN):
             self.assertEqual(self.main("--platform", "ios"), 1)
         self.assertEqual(len(self.commands), len(before) + 1)
@@ -1109,13 +1124,31 @@ class MainTests(TypecheckTestsCase):
         """A failed compiler step alone gives no reason to clear the cache."""
         self.check_compile_error()
 
-    def test_a_cache_error_beside_a_real_compile_error_is_never_retried(self):
-        """A cache error first must not hide a source error later in the same build."""
-        self.check_compile_error(extra=STALE_MODULE + "\n")
+    def test_a_stale_module_that_hides_a_function_is_retried(self):
+        """TL84: the cached header lacks a function the checked ref declares. Both errors disappear together."""
+        src = typecheck.WORK_ROOT / "ios-tests/src/TextMouth/Platform/iOS/Services"
+        missing = f"{src}/FFmpegInProcessRun.swift:339:9: error: cannot find 'tmff_mpeg4_audio' in scope"
+        with self.canned_builds(f"{missing}\n{STALE_MODULE}\n{FAILED_STEP}", SWIFT_BUILD_CLEAN, SWIFT_BUILD_CLEAN):
+            self.assertEqual(self.main("--platform", "ios", "--tests"), 0)
+        self.assertEqual(len(self.commands), 3)
+        self.assertEqual(self.commands[0], self.commands[1])
+        out = next(typecheck.RESULTS.iterdir())
+        self.assertEqual((out / "errors.txt").read_text(), "")
+        self.assertNotIn("tmff_mpeg4_audio", (out / "build.log").read_text())
 
     def test_a_retry_that_finds_a_real_compile_error_reports_it_and_stops(self):
         """Only the second attempt diagnoses the missing name."""
         self.check_compile_error(MISSING_SCAN)
+
+    def test_a_mixed_failure_reports_only_the_second_attempts_errors(self):
+        """Even linker output beside a missing module allows one retry. A source error on that retry fails the check."""
+        first = f"{typecheck.WORK_ROOT}/ios/src/TextMouth/App.swift:4:1: error: no such module 'Session'"
+        self.check_compile_error(f"{MISSING_MODULE}\n{first}\n{LINK_FAILURE_LOG}")
+        summary = next(typecheck.RESULTS.glob("*/summary.md")).read_text()
+        self.assertIn(typecheck.runner_module_cache.MISSING_MARKER, summary)
+        self.assertIn("cannot find 'X' in scope", summary)
+        self.assertNotIn("no such module", summary)
+        self.assertNotIn("link FAILED", summary)
 
     def test_an_interface_test_that_does_not_compile_fails_the_run_even_when_the_unit_tests_do(self):
         """The unit tests' build is clean and the interface tests' is not: the run fails and names the file, as GitHub would."""
