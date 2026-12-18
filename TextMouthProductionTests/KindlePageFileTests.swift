@@ -544,6 +544,11 @@ final class KindlePageFileTests: XCTestCase {
         }
         let upperPageFile = book.tmbDirectory.appendingPathComponent("HARBOUR.APNX")
         try Data(pageBytes).write(to: upperPageFile)
+        // A second, differently named page map neither competes for the
+        // book's place nor supplies the printed pages. Preserve its bytes.
+        let unrelated = book.tmbDirectory.appendingPathComponent("Elsewhere.Apnx")
+        let unrelatedPages = try Data(harbourPages(startingAt: 90))
+        try unrelatedPages.write(to: unrelated)
         let cacheURL = book.tmbDirectory.appendingPathComponent(TextMouthPaths.contentMarkdownFileName)
         if FileManager.default.fileExists(atPath: cacheURL.path) {
             try FileManager.default.removeItem(at: cacheURL)
@@ -556,6 +561,7 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertEqual(returned.id, book.id)
         XCTAssertEqual(returned.bookFileURL.lastPathComponent, "HARBOUR.mobi")
         XCTAssertTrue(FileManager.default.fileExists(atPath: upperPageFile.path))
+        XCTAssertEqual(try Data(contentsOf: unrelated), unrelatedPages)
         try assertHarbourPages(of: returned)
 
         // Even when the book's own stem uses different capitals, HARBOUR.APNX is passed over as content.
@@ -585,6 +591,7 @@ final class KindlePageFileTests: XCTestCase {
                 )
             )
             try marker.write(into: package)
+            let before = try FileManager.default.contentsOfDirectory(atPath: package.path).sorted()
 
             XCTAssertThrowsError(try FileImportService.retainedContentURL(in: package), pageName) { error in
                 assertNoBookFileRefusal(error)
@@ -596,7 +603,13 @@ final class KindlePageFileTests: XCTestCase {
                 }
                 XCTAssertEqual(failure.step, .checkingPackage, pageName)
                 assertNoBookFileRefusal(failure.underlying)
+                XCTAssertTrue(failure.localizedDescription.contains("the package holds no book file"), failure.localizedDescription)
             }
+            // Identification must not write a record, clear the marker or
+            // consume the original while checking this unusable package.
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: package.path).sorted(), before)
+            XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent(pageName)), pageBytes)
+            XCTAssertEqual(try RemovedFromLibraryMarker.read(in: package).bookID, marker.bookID)
         }
     }
 
