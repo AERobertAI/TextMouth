@@ -155,10 +155,10 @@ A book that leaves the library leaves the list too, one taken out with Remove fr
 ### Importing at the Reading List
 <!-- id: importing-at-reading-list; keys: import to reading list, duplicate, Replace, Library Root, ZIP; src: TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Models/ReadingListWording.swift -->
 
-At the Reading List, the Mac adds books from Open Book…, Import Folder…, New from Text… and Add from URL… to the list's end in the last folder shown.
-The iPhone adds books from Files, text or a URL to the end and keeps them in Library Root.
+At the Reading List, Open Book…, Import Folder…, New from Text… and Add from URL… add their books to the end of the reading list, whether chosen in the Add to Library sheet or, on the Mac, from their menus.
+The Mac puts the books in the folder the window showed last, as anywhere else, and the iPhone puts them in Library Root.
 VoiceOver says where the books themselves went, as in "Added to reading list: Moby-Dick.
-The book is in Essays/Sea.", calling the top folder Library Root.
+The book is in Essays/Sea.", calling the top folder Library Root, and says it after the import's own words, not over them.
 A ZIP archive's books join together, a duplicate joins once you keep both, and a book opened from Finder never joins.
 Replace on a duplicate gives the new copy the old one's place on the reading list, wherever you import it; at the Reading List, the new copy of a book that wasn't on the list joins its end, and VoiceOver says so.
 

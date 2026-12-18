@@ -83,7 +83,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [Reading List Options on the iPhone](library-window.md#on-the-iphone), [Moving to another book](reader-on-iphone.md#moving-to-another-book) and [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone).
 
 ### Adding books at the Reading List
-- On the iPhone, books you add from Files, New from Text… or Add from URL… while viewing the Reading List join its end.
+- On the iPhone, books you add with Open Book…, Import Folder…, New from Text… or Add from URL… while viewing the Reading List join its end.
   VoiceOver names the folder, Library Root.
 - On the Mac, Add from URL… now adds books to the list too, in the last folder that window showed.
 - See [Importing at the Reading List](library-window.md#importing-at-the-reading-list).
