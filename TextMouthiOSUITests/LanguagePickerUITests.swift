@@ -26,11 +26,11 @@ final class LanguagePickerUITests: TextMouthUITestCase {
 
     /// How a choice row in the Interface Language sheet is recognized by its accessibility label, matched in memory against
     /// one snapshot instead of repeating predicate IPC queries across the whole app tree.
-    private struct ChoiceMatcher {
+    private struct ChoiceMatcher: Sendable {
         /// A short description for failure messages.
         let description: String
         /// Returns whether `label` is the choice wanted.
-        let matches: (String) -> Bool
+        let matches: @Sendable (String) -> Bool
         /// Whether the choice is usually further down the list (`true`) or near its top (`false`, for System at row 0).
         let prefersScrollingDownward: Bool
 
