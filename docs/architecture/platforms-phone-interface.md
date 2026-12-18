@@ -247,12 +247,15 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
     The status line holds the same words for anyone who flicks to it.
 
 ### Going to a result, and the phone's words
-<!-- id: going-result-phone-words; keys: transcript jump, Return place, farewell, noTextToSearch, offersTranscription, isTranscribable; src: TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
+<!-- id: going-result-phone-words; keys: transcript jump, Return place, farewell, noTextToSearch, offersTranscription, isTranscribable; src: TextMouthiOSTests/PhoneSheetFarewellTests.swift, TextMouth/ViewModels/ReaderViewModel+Bookmarks.swift, TextMouth/Phone/PhoneReaderModel.swift, TextMouth/Views/Reader/BookSearchView.swift, TextMouth/Search/BookSearchWording.swift, TextMouth/Platform/iOS/Views/Reader/PhoneSearchSheet.swift, TextMouthProductionTests/PhoneReaderModelTests.swift -->
 
 - A result goes to its place with `ReaderViewModel.goToSearchResult(chapterIndex:characterOffset:inTranscript:)`, which the Mac's sheet now calls too, so one place decides the move.
   A transcript's result moves the audio to the start of the sentence holding the match, and any other book's moves the place to the match.
   - The Return place is kept, the sheet closes, and the session counts the book as opened (`PhoneReaderModel.noteJumped`).
   - What the jump says is collected and said after the sheet has closed (`PhoneSheetFarewell`).
+    The same helper joins a sheet's sentences once and waits for the exact words it posts.
+    A matching finish or interruption starts playback, with a four-second limit for the sleep timer.
+    Without VoiceOver or words it starts at once.
     A transcript jump says "Moved to TIME, HEADING."
     (`BookSearchWording.movedTo(time:location:)`), and a text book's jump says nothing beyond what the reader says, as on the Mac.
     It plays on from the result if Auto-play after navigation is on.

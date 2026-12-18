@@ -58,6 +58,8 @@ It is the main area of the screen, about twelve lines by default (see Settings f
 
 - Book Actions is a menu: double tap it, then choose Search in Book, Sleep Timer, Voice, Book Info, or Export this book.
   Each opens its sheet, and when the sheet closes, VoiceOver's focus returns to Book Actions.
+- When setting the Sleep Timer starts the book, playback waits for VoiceOver to finish the announcement, up to four seconds.
+  If you interrupt the announcement, playback starts then.
 - Speak Info and Speak Full Info are the menu's last two items, for every book, and are also actions of the Book Actions button: swipe up or down on it to one of them, then double tap.
   Each says the book's summary and opens nothing.
   With VoiceOver on, it speaks behind VoiceOver's own speech while the book goes on playing; with VoiceOver off, it speaks in TextMouth's voice, with the book paused until the summary ends (see Speak Info on the iPhone in [Letter keys and Speak Info](library-typing-and-speak-info.md)).
