@@ -488,6 +488,10 @@ final class LogContentPolicyTests: XCTestCase {
         // A start of the live utterance while speech showed itself paused, its pause lost: the synthesizer
         // stopped, and the place kept for Play (B53).
         "DIRECT_PAUSED_START_STOPPED",
+        // A start on a synthesizer its owner let go of (Where Am I?, Speak Info, a voice preview, or speech freed),
+        // stopped by its SynthesizerKeeper (FU38): the text's length and the milliseconds since the stop, never its
+        // words; the runs of StoppableSynthesizerSpeechTests on GitHub show it.
+        "LET_GO_START_STOPPED",
         // The formatted Book content (FR78): keyboard focus, and so VoiceOver's cursor, reaching a block (its number,
         // never its text; the hand tests read these lines), a page whose text is not its map's length (counts), the
         // content rules, a load, or a call of the script that failed (a system error's words), and a page whose web
