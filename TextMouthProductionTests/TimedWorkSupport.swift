@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouthBase
 
@@ -59,4 +60,63 @@ private final class CarriedWork<T>: @unchecked Sendable {
 /// thread has signalled that it is done.
 final class TimedOutcome<T>: @unchecked Sendable {
     var result: Result<T, Error>?
+}
+
+// MARK: - GCD's Shared Thread Pool, Full
+
+/// GCD's shared pool of threads, filled for a test: as many blocks as the
+/// kernel lets one process run on its shared queues at once
+/// (`kern.wq_max_constrained_threads`), each waiting at a gate, so a test can
+/// show that work it waits for never needs that pool. A coordinated call of
+/// the sync folder's (B54) and a fetch of Compare Libraries' (B39) once waited
+/// there, at utility QoS: on GitHub's iPhone simulator a write began 53
+/// seconds late, its limit long gone. A probe block queued after the blockers
+/// says whether the pool stayed full (`isFull`). Every blocker lets go at
+/// `release()`, or by itself after 20 seconds, so none outlives its test for
+/// long.
+final class FilledThreadPool: Sendable {
+    /// How many blockers hold the pool.
+    let size: Int
+    /// The gate every blocker waits at.
+    private let gate = DispatchSemaphore(value: 0)
+    /// Whether the probe queued after the blockers has run.
+    private let probeRan = OSAllocatedUnfairLock(initialState: false)
+
+    /// Fills the pool: queues the blockers, waits until every one waits at
+    /// the gate, or for 5 seconds (fewer start only when the process holds
+    /// some of the pool already), then queues the probe.
+    init() {
+        size = Self.sharedPoolSize()
+        let waiting = OSAllocatedUnfairLock(initialState: 0)
+        for _ in 0..<size {
+            DispatchQueue.global(qos: .utility).async { [gate] in
+                waiting.withLock { $0 += 1 }
+                _ = gate.wait(timeout: .now() + 20)
+            }
+        }
+        let filling = ContinuousClock.now
+        while waiting.withLock({ $0 }) < size, filling.duration(to: ContinuousClock.now) < .seconds(5) { usleep(10_000) }
+        DispatchQueue.global(qos: .utility).async { [probeRan] in probeRan.withLock { $0 = true } }
+    }
+
+    /// Whether the pool is full still: the probe has not run. A test that
+    /// finds it false proved nothing.
+    var isFull: Bool {
+        !probeRan.withLock { $0 }
+    }
+
+    /// Lets every blocker go.
+    func release() {
+        for _ in 0..<size { gate.signal() }
+    }
+
+    /// How many threads GCD runs at once for one process's shared queues: the
+    /// kernel's `kern.wq_max_constrained_threads`, or its long-standing 64
+    /// where the value can't be read.
+    private static func sharedPoolSize() -> Int {
+        var value: Int32 = 0
+        var size = MemoryLayout<Int32>.size
+        guard sysctlbyname("kern.wq_max_constrained_threads", &value, &size, nil, 0) == 0, value > 0 else { return 64 }
+        return Int(value)
+    }
 }
