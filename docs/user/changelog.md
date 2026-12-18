@@ -64,9 +64,9 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [Book Information for a feed's episode or article](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article).
 
 ### Feed details with VoiceOver on macOS 27
-- VoiceOver now recognizes each detail in Feed Info, a feed item's Book Information and Folder Settings as text.
-  It reads the name and value once, as it does for the web address in Show Description.
-- The iPhone already reads each Feed Info detail as one line.
+- On the Mac, VoiceOver now recognizes each detail in Feed Info, a feed item's Book Information and Folder Settings, and the web address in Show Description, as text.
+  It reads each one's name and value once.
+- The iPhone already reads each detail of Feed Info and of a feed item's Book Information, and Show Description's web address, as one line.
 - See [Feed Info](feed-commands.md#feed-info) and [Show Description](feed-commands.md#show-description).
 
 ### Listening from the Reading List on the iPhone
