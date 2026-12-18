@@ -86,6 +86,11 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Both apps refuse to rewrite a damaged EPUB that lists one of its files as taking up more space in the EPUB than the whole book.
 - See [Book Information on the iPhone](book-information.md#on-the-iphone) and [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
 
+### Playing the next file in an audiobook
+- On the Mac and the iPhone, if you start playing near the end of one file, the book goes on to the next file instead of stopping between them.
+  You may hear a short pause before the next file starts.
+- See [How audiobook chapters follow one another](speed-and-memory.md#audiobooks).
+
 ## 0.6.8 (December 14, 2026)
 
 ### Formatted text: a book's own pages
