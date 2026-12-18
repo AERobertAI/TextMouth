@@ -224,9 +224,11 @@ package class DOCXStylesParser: DOCXSAXParser {
         return styles
     }
 
+    /// Count even elements this part ignores so a long part hears Cancel.
     package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
+        if stopIfCancelled(parser) { return }
         let localName = ParserUtilities.stripNamespacePrefix(elementName)
         elementStack.append(localName)
         if localName.hasSuffix("Change") {
@@ -518,9 +520,11 @@ package class DOCXFontTableParser: DOCXSAXParser {
         return fonts
     }
 
+    /// Count even elements this part ignores so a long part hears Cancel.
     package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
+        if stopIfCancelled(parser) { return }
         switch ParserUtilities.stripNamespacePrefix(elementName) {
         case "font":
             currentFont = attributes["w:name"]

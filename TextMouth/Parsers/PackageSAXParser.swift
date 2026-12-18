@@ -57,8 +57,27 @@ package class PackageSAXParser: NSObject, XMLParserDelegate {
         self.refusedXMLError = refusedXMLError
     }
 
+    /// Each part counts its own callbacks. Once stopped, ignore any callbacks
+    /// XMLParser delivers before returning from parse().
+    private var eventsRead = 0
+    private var wasCancelled = false
+
+    /// Call first in each counted callback. Word and ComicInfo count start
+    /// tags. At 1,024 even Word tags with the maximum attributes left Cancel
+    /// waiting under half a second. DTBook counts starts and ends more often.
+    final func stopIfCancelled(_ parser: XMLParser, every interval: Int = 1_024) -> Bool {
+        if wasCancelled { return true }
+        eventsRead += 1
+        guard eventsRead.isMultiple(of: interval),
+              ImportCancellation.current?.isCancelled == true else { return false }
+        wasCancelled = true
+        parser.abortParsing()
+        return true
+    }
+
     /// Stream the file through `XMLParser`, delivering events to this delegate.
-    /// - Throws: the format's refusal when the part defines entities of its own
+    /// - Throws: `ImportCancelled` if the guard or a callback stopped for Cancel,
+    ///   the format's refusal when the part defines entities of its own
     ///   or is in an encoding `XMLInputGuard` cannot see through, its
     ///   malformed-XML error when the part has a tag with more attributes than
     ///   it allows, or when the parser stops before the end of the document.
@@ -93,6 +112,8 @@ package class PackageSAXParser: NSObject, XMLParserDelegate {
         parser.shouldResolveExternalEntities = false
 
         let finished = parser.parse()
+        // An intentional stop must reach even readers that salvage damaged XML.
+        if wasCancelled { throw ImportCancelled() }
         if finished && firstError == nil && parser.parserError == nil { return }
         throw malformedXMLError(file, failureReason(finalError: parser.parserError))
     }

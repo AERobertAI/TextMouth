@@ -74,6 +74,15 @@ package enum ZipCentralDirectory {
     /// can be read this way: too short, no end record, a directory that
     /// reaches outside the file, or a header that does not fit.
     package static func records(ofFileAt url: URL) -> [ZipDirectoryRecord]? {
+        records(ofFileAt: url, checkingCancellation: {})
+    }
+
+    /// The import's password check can stop a large directory scan. Other
+    /// callers need a complete answer even outside an import, for instance
+    /// when remembering whether a file needs a password.
+    static func records(
+        ofFileAt url: URL, checkingCancellation check: () throws -> Void
+    ) rethrows -> [ZipDirectoryRecord]? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         guard let size = try? handle.seekToEnd(), size >= 22 else { return nil }
@@ -99,7 +108,7 @@ package enum ZipCentralDirectory {
         }
         guard directorySize <= largestDirectory, directoryOffset <= size, directorySize <= size - directoryOffset,
               let directory = read(handle, at: directoryOffset, count: Int(directorySize)) else { return nil }
-        return parse(directory, count: count)
+        return try parse(directory, count: count, checkingCancellation: check)
     }
 
     /// The offset in `tail` of the last end-of-central-directory record
@@ -119,9 +128,15 @@ package enum ZipCentralDirectory {
 
     /// The records in `directory`, `count` of them at most, or nil when a
     /// header does not fit in the bytes.
-    private static func parse(_ directory: [UInt8], count: UInt64) -> [ZipDirectoryRecord]? {
+    private static func parse(
+        _ directory: [UInt8], count: UInt64, checkingCancellation check: () throws -> Void
+    ) rethrows -> [ZipDirectoryRecord]? {
         var records: [ZipDirectoryRecord] = []
         var position = 0
+        // Count bytes so long names and extra fields cannot delay the next
+        // check. Even a directory of tiny records checks every few thousand.
+        let interval = 256 * 1_024
+        var nextCheck = interval
         // Every record takes at least 46 bytes, so the bytes bound the count.
         while UInt64(records.count) < count {
             guard position + 46 <= directory.count, directory.u32(position) == headerSignature else { return nil }
@@ -151,6 +166,10 @@ package enum ZipCentralDirectory {
             applyZip64Extra(to: &record)
             records.append(record)
             position = end
+            if position >= nextCheck {
+                try check()
+                nextCheck = position + interval
+            }
         }
         return records
     }

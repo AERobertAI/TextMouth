@@ -232,7 +232,13 @@ package enum ArchiveStandIn {
         let file = temporaryFolder.appendingPathComponent(temporaryName(UUID()))
         let output = try FileArchiveOutput(creatingLockedFileAt: file)
         do {
-            try writeStandIn(of: OwnArchives.open(at: url), passwordGiven: false, to: file, lockedOutput: output)
+            // Stored members may never invoke a decoder. Ask between their
+            // chunks too, and let the catch below discard any partial file.
+            let cancellation = ImportCancellation.current
+            try writeStandIn(
+                of: OwnArchives.open(at: url), passwordGiven: false, to: file,
+                lockedOutput: output, isCancelled: { cancellation?.isCancelled ?? false }
+            )
             let archive = try Archive(url: file, accessMode: .read)
             // A file that cannot be told again (its size or date unread) is
             // not kept: the open archive reads through its own descriptor.

@@ -80,14 +80,6 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// before, which a line of megabytes made slow for every one.
     private var markerRun = MarkdownMarkerWriter.RunMemo()
 
-    /// How many parser events (elements started and ended, and runs of text)
-    /// have been heard, to ask now and then whether the import was cancelled.
-    private var eventsRead = 0
-
-    /// Whether the import running this conversion was cancelled, so the parse
-    /// was stopped for it.
-    private var wasCancelled = false
-
     /// How many events pass between asks. A page marker after a line of
     /// megabytes can take milliseconds, so the ask is often.
     private static let eventsBetweenCancellationChecks = 256
@@ -122,9 +114,6 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         do {
             try parseDocument()
             return DTBookConversion(markdown: normalizeWhitespace(markdown), diagnostic: nil, pagesRead: pagesRead)
-        } catch where wasCancelled {
-            // The import was cancelled and the parse stopped for it.
-            throw ImportCancelled()
         } catch let damage as DAISYParserError where producedText {
             closeOpenElements()
             return DTBookConversion(markdown: normalizeWhitespace(markdown), diagnostic: damage, pagesRead: pagesRead)
@@ -134,7 +123,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
-        if stopIfCancelled(parser) { return }
+        if stopIfCancelled(parser, every: Self.eventsBetweenCancellationChecks) { return }
         let localName = ParserUtilities.stripNamespacePrefix(elementName).lowercased()
         elementStack.append(localName)
 
@@ -310,7 +299,7 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
 
     package func parser(_ parser: XMLParser, didEndElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?) {
-        if stopIfCancelled(parser) { return }
+        if stopIfCancelled(parser, every: Self.eventsBetweenCancellationChecks) { return }
         endElement(ParserUtilities.stripNamespacePrefix(elementName).lowercased())
     }
 
@@ -446,19 +435,6 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         MarkdownMarkerWriter.write(
             marker, inline: !atBlockBoundary, keepingWordsApart: true, remembering: &markerRun, into: &markdown)
         dropsLeadingSpace = !atBlockBoundary
-    }
-
-    /// Counts the event and, every `eventsBetweenCancellationChecks`, ends the
-    /// parse if the import running on this thread was cancelled (as the DOCX
-    /// converter does), so `convert()` throws `ImportCancelled`. A conversion
-    /// outside an import is never stopped. True when the parse was stopped.
-    private func stopIfCancelled(_ parser: XMLParser) -> Bool {
-        eventsRead += 1
-        guard eventsRead % Self.eventsBetweenCancellationChecks == 0,
-              ImportCancellation.current?.isCancelled == true else { return wasCancelled }
-        wasCancelled = true
-        parser.abortParsing()
-        return true
     }
 
     // MARK: - Helpers

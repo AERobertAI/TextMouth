@@ -35,9 +35,11 @@ package class DOCXMetadataParser: DOCXSAXParser {
         )
     }
 
+    /// Count even elements this part ignores so a long part hears Cancel.
     package func parser(_ parser: XMLParser, didStartElement elementName: String,
                 namespaceURI: String?, qualifiedName: String?,
                 attributes: [String: String] = [:]) {
+        if stopIfCancelled(parser) { return }
         // Strip namespace prefix (e.g. "dc:title" -> "title", "cp:lastModifiedBy" -> "lastModifiedBy")
         let localName = ParserUtilities.stripNamespacePrefix(elementName)
         currentElement = localName
