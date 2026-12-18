@@ -9,9 +9,6 @@ so the repository's config and the working tree are never touched.
 import contextlib
 import io
 import json
-import os
-import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
