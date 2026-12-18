@@ -40,6 +40,35 @@ final class FFmpegInAppTests: XCTestCase {
         XCTAssertTrue(FFmpegAudioConverter.sessionEngine.clock === RunningClock.app)
     }
 
+    // MARK: - MPEG-4 at Import
+
+    /// Time the complete iPhone check on the repository's chaptered AAC
+    /// book, including the engine hop. The runner's load varies, so report
+    /// the cost without imposing a wall-clock threshold. Each check must
+    /// use the probe budget and leave the decoder unopened.
+    func testTheChapteredM4BNeedsOnlyAHeaderCheck() async throws {
+        let file = try requireFile("format-samples/m4b-chapters/three-tones.m4b")
+        let (counted, starts) = countingSessionStarts(of: try bundledFFmpegTool())
+        let checks = OSAllocatedUnfairLock(initialState: 0)
+        var tool = counted
+        tool.probeLimits = { bytes in
+            checks.withLock { $0 += 1 }
+            return counted.probeLimits(bytes)
+        }
+        let runs = 10
+        let elapsed = try await FFmpegAudioConverter.$tool.withValue(tool) {
+            try await ContinuousClock().measure {
+                for _ in 0..<runs {
+                    let conversions = try await ImportAudioConverter.needsConversion(among: [file])
+                    XCTAssertEqual(conversions, [])
+                }
+            }
+        }
+        NSLog("%@", "B66: \(runs) checks of \(file.lastPathComponent) in \(elapsed)")
+        XCTAssertEqual(checks.withLock { $0 }, runs)
+        XCTAssertEqual(starts(), 0, "AAC went through a full probe or decode")
+    }
+
     /// The header check has the session's memory floor. A stop must never
     /// look like permission to play the unchecked file (B66).
     func testAnInterruptedMPEG4CheckCannotClearTheFileForPlayback() async throws {
