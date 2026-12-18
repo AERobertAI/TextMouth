@@ -99,6 +99,14 @@ struct PhoneSettingsView: View {
         self.library = library
     }
 
+    #if DEBUG
+    /// Only the sandboxed language picker tests start partway through this long form.
+    private static let testingLanguagePicker: Bool = {
+        let environment = ProcessInfo.processInfo.environment
+        return PhoneLaunchRequest.runsInSandbox(environment) && environment["TEXTMOUTH_UI_LANGUAGE_PICKER"] == "1" // l10n: no (test launch flag)
+    }()
+    #endif
+
     var body: some View {
         // See `changeCount`.
         let _ = changeCount
@@ -116,6 +124,15 @@ struct PhoneSettingsView: View {
                     }
                 }
             }
+            #if DEBUG
+            // Save the six or seven initial swipes on the runner. Only position the list on entry.
+            // The test still opens the row, chooses a language and returns to the row itself.
+            .onAppear {
+                if Self.testingLanguagePicker {
+                    proxy.scrollTo(PhoneSettingsRow.interfaceLanguage, anchor: .top)
+                }
+            }
+            #endif
             // A row may not have been made by the list when focus is asked
             // for, so the shared helper scrolls it into being first (the
             // engineering review's F12), then asks after VoiceOver has landed.

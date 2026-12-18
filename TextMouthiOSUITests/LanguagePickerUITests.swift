@@ -16,9 +16,10 @@ final class LanguagePickerUITests: TextMouthUITestCase {
     /// The row's label, and the choices' title, in the catalog's Arabic.
     private static let arabicRow = "لغة الواجهة"
 
-    /// Opens Settings from the library and scrolls to the Language row, which waits among the later sections.
+    /// Start Settings at Interface Language in the test sandbox. Keep the normal search as a fallback
+    /// if the form hasn't laid out that row when it first receives the scroll request.
     private func openSettingsAtTheLanguageRow() throws -> XCUIApplication {
-        let app = try launch(sendingTheBook: false)
+        let app = try launch(sendingBookAt: nil, environment: ["TEXTMOUTH_UI_LANGUAGE_PICKER": "1"])
         tap(app.buttons["Settings"], until: app.navigationBars["Settings"], in: app, what: "Settings")
         try scrollToTheLanguageRow(in: app)
         return app
@@ -313,19 +314,20 @@ final class LanguagePickerUITests: TextMouthUITestCase {
         return elements
     }
 
-    /// Returns `initial` if an element matching `predicate` is already on screen; otherwise scrolls Settings (up first,
+    /// Returns `initial` if an element matching `predicate` is already on screen; otherwise scrolls Settings (in the given direction,
     /// reversing once at the list's end) until one appears, with one snapshot per swipe and no fixed sleep.
     private func ensureElement(
         describedAs name: String,
         startingFrom initial: [Element],
         in app: XCUIApplication,
+        goingUp: Bool = true,
         matching predicate: (Element) -> Bool
     ) throws -> [Element] {
         var elements = initial
         if elements.contains(where: predicate) {
             return elements
         }
-        var direction = ScrollDirection(goingUp: true)
+        var direction = ScrollDirection(goingUp: goingUp)
         let found = try Self.repeatUntilOrStopped(elements.contains(where: predicate), atMost: 20) {
             guard direction.nextTurn(labels: elements.map(\.label)) else { return false }
             if direction.goingUp { app.swipeUp() } else { app.swipeDown() }
@@ -386,6 +388,11 @@ final class LanguagePickerUITests: TextMouthUITestCase {
         keepScreenshot(of: app, named: "Settings in Arabic")
         let arabic = try ensureLabel("حول", startingFrom: withRow, in: app)
         XCTAssertTrue(arabic.contains { $0.label.contains("الإصدار") }, "Arabic Settings: \(Self.describe(arabic))")
+        // Times is several sections above Language. Read a heading the form has to make afresh
+        // in Arabic, without first swiping to the bottom and waiting there to turn around.
+        _ = try ensureElement(describedAs: "Times (الأوقات)", startingFrom: arabic, in: app, goingUp: false) {
+            $0.label == "الأوقات"
+        }
         let back = app.navigationBars.buttons.element(boundBy: 0)
         XCTAssertGreaterThan(back.frame.midX, app.frame.midX, "Back moved to the right, the reading direction of Arabic")
 
