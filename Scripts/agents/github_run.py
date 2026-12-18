@@ -285,9 +285,10 @@ def push_lock_path(cwd):
     return (common if common.is_absolute() else Path(cwd) / common) / PUSH_LOCK_NAME
 
 
-def _push_ticket(lock, commit, deadline):
+def _push_ticket(lock, commit, deadline, description=None):
     """Join the line shared by all worktrees of the caller's repository."""
-    name = f"process {os.getpid()}" + (f" pushing {commit[:8]}" if commit else "")
+    # Direct callers of push() may have only a commit, unlike run_remotely().
+    name = description or f"process {os.getpid()}" + (f" pushing {commit[:8]}" if commit else "")
     return lock_tickets.ticket(lock.with_name(lock.name + "-line"), name, deadline)
 
 
@@ -298,7 +299,7 @@ def _push_ahead(ticket):
 
 
 @contextlib.contextmanager
-def push_lock(cwd, limit_seconds, progress=None, commit=None):
+def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
     """Holds the push lock (an exclusive `flock` on push_lock_path) for the `with` block; waiting senders take it in
     the order they came (TL63).
 
@@ -307,11 +308,12 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None):
     takes none and polls the flock directly, so even the head of the line must take it. The ticket stays through the
     whole push, so later senders can name the holder. A waiter looks again every LOCK_POLL_SECONDS and raises
     RemoteFailure after `limit_seconds`; `progress`, when given, is told once that it is waiting, and whom it waits
-    behind. The lock and the ticket go when the block ends (a timeout, an interruption, or a failed push included).
+    behind. A waiter past its deadline no longer counts, even if its process is frozen. Expiring a ticket never
+    releases the exclusive push lock. Both locks go when the block ends, including on interruption or failure.
     A process that ends any other way loses both locks with it, and the next sender removes the ticket it left."""
     lock = push_lock_path(cwd)
     deadline = CLOCK() + limit_seconds
-    with _push_ticket(lock, commit, deadline) as ticket, lock.open("a") as handle:
+    with _push_ticket(lock, commit, deadline, description) as ticket, lock.open("a") as handle:
         told = False
         while True:
             ahead = _push_ahead(ticket)
@@ -330,10 +332,14 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None):
             # Give up only after a look that found the way still blocked, as main's loop did: the last pause ends at the
             # limit, and the look after it still takes a lock let go during that pause.
             remaining = deadline - CLOCK()
-            if remaining <= 0:
-                raise RemoteFailure(f"not pushed: another push from this Mac held the push lock or was ahead in line "
-                                    f"for {limit_seconds // 60} minutes")
-            SLEEP(min(LOCK_POLL_SECONDS, remaining))
+            if remaining > 0:
+                SLEEP(min(LOCK_POLL_SECONDS, remaining))
+                # At the exact limit the last poll still counts. After it another
+                # caller may have discarded our ticket, so never reclaim that turn.
+                if CLOCK() <= deadline:
+                    continue
+            raise RemoteFailure(f"not pushed: another push from this Mac held the push lock or was ahead in line "
+                                f"for {limit_seconds // 60} minutes")
         try:
             yield
         finally:
@@ -363,7 +369,7 @@ def wait_for_registration(commit, progress=None):
         SLEEP(REGISTER_POLL_SECONDS)
 
 
-def push(cwd, commit, idle_minutes=IDLE_WAIT_MINUTES, progress=None):
+def push(cwd, commit, idle_minutes=IDLE_WAIT_MINUTES, progress=None, description=None):
     """Pushes `commit` to the branch TestBuild with --force, and to nothing else, once no other run is on it
     (wait_until_idle). Returns the clock's reading as the push began, which a caller measures its run from. The
     refspec is built here, from the constant, and from no caller's text; --no-follow-tags keeps a user's
@@ -375,7 +381,7 @@ def push(cwd, commit, idle_minutes=IDLE_WAIT_MINUTES, progress=None):
     check_public_tree(cwd, commit)
     check_workflows(cwd, commit)
     check_remote(cwd)
-    with push_lock(cwd, idle_minutes * 60 + REGISTER_SECONDS + 60, progress, commit=commit):
+    with push_lock(cwd, idle_minutes * 60 + REGISTER_SECONDS + 60, progress, commit=commit, description=description):
         wait_until_idle(idle_minutes, progress)
         began = CLOCK()
         result = call(["git", "push", "--force", "--no-follow-tags", PUSH_REMOTE, f"{commit}:refs/heads/{BRANCH}"], cwd=cwd)
@@ -670,7 +676,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     else:
         commit = commit_with_request(cwd, parent, request, message)
         # The minutes count from the push itself, not from the wait for the run in front of it.
-        started = push(cwd, commit, progress=progress)
+        started = push(cwd, commit, progress=progress, description=message)
         progress(f"pushed {commit[:8]} to {BRANCH}; waiting for its run")
         run = find_run(commit)
         if pending:

@@ -680,6 +680,47 @@ class PushTicketTests(RemoteTestCase):
             self.assertEqual(self.now, 5, "the next ticket should enter immediately")
         self.assertEqual(list(first.parent.iterdir()), [])
 
+    def test_run_remotely_names_the_train_to_the_sender_behind_it(self):
+        """Observe the ticket during the idle check, before any transfer can happen."""
+        description = "Test build: train 1217-1800"
+        messages = []
+
+        def observe(minutes, progress=None):
+            """A second sender gets the first run's description on its first blocked poll."""
+            with self.assertRaises(github_run.RemoteFailure):
+                with github_run.push_lock(self.repo, 0, messages.append):
+                    self.fail("second sender entered during the first idle check")
+            raise github_run.RemoteFailure("stop before transfer")
+
+        self.patch_github(wait_until_idle=observe)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "stop before transfer"):
+            github_run.run_remotely(self.repo, self.head, REQUEST, self.folder, description)
+        self.assertEqual(messages, [f"waiting behind {description} before pushing to TestBuild"])
+
+    def test_a_frozen_sender_stops_counting_at_its_own_limit(self):
+        """The older process and its ticket descriptor stay alive while a later caller proceeds."""
+        lock = github_run.push_lock_path(self.repo)
+        with github_run._push_ticket(lock, None, self.now + 1, "frozen") as frozen:
+            with github_run.push_lock(self.repo, 60):
+                self.assertEqual(self.pauses, [github_run.LOCK_POLL_SECONDS])
+                self.assertFalse(frozen.exists())
+
+    def test_an_expired_waiter_cannot_resume_and_steal_a_turn(self):
+        """Freeze a waiter until another caller has passed and cleaned its ticket."""
+        lock = github_run.push_lock_path(self.repo)
+
+        def resume_late(seconds):
+            """After both waiters expire, let a third take and release the free flock."""
+            self.pause(10)
+            with github_run.push_lock(self.repo, 5):
+                pass
+
+        self.patch_github(SLEEP=resume_late)
+        with github_run._push_ticket(lock, None, self.now + 1):
+            with self.assertRaises(github_run.RemoteFailure):
+                with github_run.push_lock(self.repo, 5):
+                    self.fail("an expired waiter reclaimed its discarded ticket")
+
     def test_interrupted_waiter_removes_only_its_own_ticket(self):
         """Ctrl-C while waiting leaves the holder alone and no stale turn behind."""
         def interrupt(seconds):
