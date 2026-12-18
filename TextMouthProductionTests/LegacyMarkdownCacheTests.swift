@@ -373,7 +373,8 @@ final class LegacyMarkdownCacheTests: XCTestCase {
     /// direct parser, and afterwards reuse the rebuilt index.
     func testHTMLCacheFromFormat306IsRebuiltWithLiteralTextAndBoundaries() throws {
         let source = "<h1>Tides</h1><table><tr><td>Name</td><td>Depth</td></tr></table><p>*Starred* -- words</p>"
-        var book = try importHTMLBook(source)
+        // A package written at format 3.0.6 was read before B26.
+        var book = try TextPipelineFixtures.asReadBeforeB26(try importHTMLBook(source))
         let direct = try BookParser.parse(url: URL(fileURLWithPath: book.filePath), format: .html)
         // Recreate what format 3.0.6 stored: the cells fused into one word
         // and the paragraph copied verbatim for the Markdown reader.

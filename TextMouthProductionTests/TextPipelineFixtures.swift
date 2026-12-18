@@ -975,11 +975,8 @@ enum TextPipelineFixtures {
         let marked = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(marked.hasPrefix(ContentMarkdown.tableMarker), name)
         // Reproduce an ordinary rebuild of the package as a book read before
-        // B26 has it: without the opt-in, the marker, or a table reading
-        // recorded, any of which reads the tables with commas again.
-        var asBeforeB26 = book
-        asBeforeB26.tableReading = nil
-        try Data().write(to: url, options: .atomic)
+        // B26 has it, without the opt-in, the marker, or a recorded reading.
+        let asBeforeB26 = try asReadBeforeB26(book)
         let generated = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: asBeforeB26))
         try asBeforeB26.saveBookInfoThrowing(contentIndex: generated.content.contentIndex)
         let original = try String(contentsOf: url, encoding: .utf8)
@@ -1042,6 +1039,19 @@ enum TextPipelineFixtures {
         let book = try FileImportService.importFile(from: source)
         testCase.addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
         return book
+    }
+
+    /// `book`, a fresh import, as a book read before B26 has it: no table
+    /// reading recorded, and its content.md emptied, so no marker is left
+    /// in it. An import records its commas in both places, and either one
+    /// reads the tables with commas again, so a test that compares with a
+    /// record made before B26, or recreates a package written then, starts
+    /// from this. The caller writes the content.md the old package had.
+    static func asReadBeforeB26(_ book: Book) throws -> Book {
+        var old = book
+        old.tableReading = nil
+        try Data().write(to: MarkdownCacheService.cacheURL(for: book), options: .atomic)
+        return old
     }
 }
 
