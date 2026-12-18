@@ -9,7 +9,7 @@ Part of [TextMouth's documentation](../../README.md).
 <!-- id: markup-guard-tests; keys: SwiftSoup, nesting depth, stack overflow, onLargeStack, MarkupGuard.Limits, fuzz, trap, big stack; src: TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/HTMLParser.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouthProductionTests/MarkupFuzzGenerator.swift, TextMouthProductionTests/EPUBHeadingRecoveryTests.swift, TextMouthProductionTests/EPUBPageListTests.swift, TextMouthProductionTests/DAISYMalformedXMLTests.swift -->
 
 `EPUBStructureFailureTests` builds its own protected EPUBs to test refusal without reading a real protected book.
-`MarkupGuardTests` checks the guard on every SwiftSoup parse with documents designed to fail an assertion safely.
+`MarkupGuardTests` checks the guard on every SwiftSoup parse; a failure is a failed assertion, never a trap.
 
 - Every shape of broken declaration reads with the words around it, `testWhichDeclarationsTrap` holds the table of which trap SwiftSoup, and `testTheParserIsTheOneSwiftSoupWouldChoose` holds the choice of parser.
 - `testTheDepthLimitIsExact` checks the guard's own count at the limit and one level past it, without converting more than 38 levels.
@@ -208,7 +208,7 @@ Every other MOBI test reads books that `MOBIFixture` builds in code, with PalmDO
 <!-- id: kindle-page-file-tests; keys: APNX, .apnx, KindlePageFile, page map, DR13, damaged copies; src: TextMouthProductionTests/KindlePageFileTests.swift, TextMouthProductionTests/PhoneImportCopyTests.swift -->
 
 `KindlePageFileTests` builds each .apnx in both bundles' readers area.
-Truncations and byte changes give only in-range pages or none.
+Truncations and byte changes give only in-range pages or none, never a trap.
 Damaged, misplaced or mismatched files leave the text alone, a pipe link fails at once and a case-folded match imports only with its book.
 Tests put a page at every byte in MOBI 6, fragmented KF8, Windows-1252 and a paragraph calibre cut.
 They check headings, tables, notes, split words and references, hidden titles, generated contents, Chinese and Japanese labels and Thai phrases.
@@ -274,7 +274,7 @@ Both platforms test take-back, adoption, a package with only a page file, cloud 
 
 - FFmpegInAppTests (`TextMouthiOSTests`) test what is the iPhone's own, on GitHub's simulator only:
   - where the session runs and its engine;
-  - the MPEG-4 check on a chaptered M4B header, a memory stop and a stop at each check of a long PCM track before Opus, all interruptions reported as stopped,
+  - the MPEG-4 check on a chaptered M4B header, a memory stop and a stop at each check of a long PCM track before Opus, all interruptions reported as stopped;
   - the stop check that reads, seeks, and FFmpeg's interrupt callback ask;
   - a call that hangs abandoned and every later call refused;
   - each call's time and the run's whole time;
