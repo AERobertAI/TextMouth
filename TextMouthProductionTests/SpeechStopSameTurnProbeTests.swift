@@ -358,9 +358,7 @@ final class SpeechStopSameTurnProbeTests: XCTestCase {
         try TestMachine.skipUnlessGitHubRunner(Self.speaksWhenItFails)
         let speech = SpeechService(userDefaults: makeSandboxedPreferences("speech-stop.\(label)"))
         Self.keptForTheProcess.append(speech)
-        let voice = try speech.currentVoice ?? OfflineRenderProbe.compactVoice()
-        let warmUp = render(OfflineRenderProbe("Ready.", voice: voice))
-        print("SPEECHSTOP [\(label)] voice \(voice.identifier) warmed up: \(String(describing: warmUp))")
+        try warmedUp(speech.currentVoice, printingAs: "SPEECHSTOP [\(label)]")
         return speech
     }
 
