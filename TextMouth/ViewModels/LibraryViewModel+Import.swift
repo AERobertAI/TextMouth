@@ -905,15 +905,24 @@ extension LibraryViewModel {
         folderPath: String,
         request: ImportRequest = ImportRequest()
     ) {
-        let priorIDs = Set(library.books.map(\.id))
-        for book in result.books { library.addBook(book) }
-        let acceptedBooks = result.books.filter { book in
-            !priorIDs.contains(book.id) && library.books.contains { $0.id == book.id }
+        // A duplicate can arrive after the archive took its snapshot. Count
+        // each insertion once, without searching the library again for it.
+        var listedIDs = Set(library.books.map(\.id))
+        var acceptedBooks: [Book] = []
+        for book in result.books {
+            guard !listedIDs.contains(book.id), library.addBook(book) else { continue }
+            listedIDs.insert(book.id)
+            acceptedBooks.append(book)
         }
         save()
-        // VoiceOver hears the end of a batch that ran long, before its
-        // alert and its questions (FR10).
-        importProgress.end(.batch(result))
+        // VoiceOver counts only the books that joined. Keep the original
+        // result for the file reports and the decision to retain the ZIP.
+        let progressResult = ZipImportResult(
+            books: acceptedBooks, failures: result.failures, cancellation: result.cancellation,
+            skippedDuplicates: result.skippedDuplicates + (result.books.count - acceptedBooks.count),
+            nonBookFiles: result.nonBookFiles
+        )
+        importProgress.end(.batch(progressResult))
         if let failureSummary = result.failureSummary {
             // Never the bare "Error": the books that came in are in the
             // library, so the title says what the batch left out.
@@ -921,9 +930,9 @@ extension LibraryViewModel {
                 failureSummary,
                 title: ImportProgressWording.zipAlertTitle(for: result, addedBooks: acceptedBooks.count)
             )
-        } else if result.foundNoNewBook {
+        } else if progressResult.foundNoNewBook {
             presentImportMessage(
-                ImportProgressWording.nothingImported(from: originalURL.lastPathComponent, result: result),
+                ImportProgressWording.nothingImported(from: originalURL.lastPathComponent, result: progressResult),
                 title: ImportProgressWording.nothingImportedTitle
             )
         }

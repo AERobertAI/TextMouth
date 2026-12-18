@@ -93,6 +93,28 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(model.importProgress.state, ImportProgressState())
     }
 
+    /// A ZIP can finish after a matching book joins the library. Only
+    /// additions count in its announcement. With none, the alert suffices.
+    func testABatchCountsOnlyBooksTheLibraryAccepted() {
+        let archive = URL(fileURLWithPath: "/Users/reader/Rosters.zip")
+        let first = Book(title: "One", format: .txt, filePath: "/Users/reader/One.txt", md5Hash: "one")
+        let second = Book(title: "Two", format: .txt, filePath: "/Users/reader/Two.txt", md5Hash: "two")
+        model.library = Library(books: [first])
+        let result = ZipImportResult(books: [first, second], failures: [], skippedDuplicates: 1)
+        model.importProgress.showArchive(archive.lastPathComponent)
+        model.completeZIPImport(result, originalURL: archive, folderPath: "")
+        XCTAssertEqual(heard.map(\.words), [
+            ImportProgressWording.finished(batch: archive.lastPathComponent, imported: 1, skippedDuplicates: 2, failed: 0)
+        ])
+        XCTAssertEqual(heard.map(\.packages.count), [2])
+
+        heard = []
+        model.importProgress.showArchive(archive.lastPathComponent)
+        model.completeZIPImport(result, originalURL: archive, folderPath: "")
+        XCTAssertTrue(heard.isEmpty)
+        XCTAssertEqual(model.errorMessage, ImportProgressWording.noNewBooks(in: archive.lastPathComponent, alreadyInLibrary: 3))
+    }
+
     // MARK: - A Duplicate Skipped
 
     /// A copy of a book the library holds waits for its answer in silence,
