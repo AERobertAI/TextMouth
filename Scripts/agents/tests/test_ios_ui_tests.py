@@ -123,6 +123,16 @@ class WhichTestsAreAskedForTests(TreeCase):
         self.assertEqual(self.wanted({"ios_ui": "yes"}), [])
         self.assertEqual(self.wanted({"ios_ui": "no", "full": True}), self.EVERY)
 
+    def test_a_class_name_that_is_not_a_string_stops_the_request_as_the_macs_reading_does(self):
+        # The Mac's runner reads "classes" with split_classes, which fails on such a name, so the iPhone's reading fails on
+        # it too: the plan job then stops a malformed request before any job builds, as it did before Q67.
+        for odd in (5, None, ["ReaderUITests"]):
+            with self.subTest(odd=odd), self.assertRaisesRegex(TypeError, "not a test class's name"):
+                self.wanted({"classes": [odd, "ReaderUITests"]})
+        # A request that reads no iPhone class reads none of its names either.
+        self.assertEqual(self.wanted({"ios": False, "classes": [5]}), [])
+        self.assertEqual(self.wanted({"ios_ui": False, "classes": [5]}), [])
+
 
 class TheUnitTestsTests(TreeCase):
     """The unit bundle (TextMouthiOSTests) is asked for with the interface bundle, and found by its own rule."""
@@ -459,6 +469,10 @@ class OneTestMethodTests(TreeCase):
         self.assertEqual(ui.wanted({"classes": ["ReaderUITests/testPlay"]}, root), ["ReaderUITests/testPlay"])
         self.assertEqual(ui.wanted({"classes": ["UnitsTests/testY", "ReaderUITests/testStop", "ReaderUITests/testOpen"]}, root),
                          ["UnitsTests/testY", "ReaderUITests/testStop", "ReaderUITests/testOpen"])
+        # The iPhone's own list comes first within a class, a repeated method runs once, and a Mac-only name drops out.
+        mixed = {"ios_ui_classes": ["ReaderUITests/testOpen", "UnitsTests/testX"],
+                 "classes": ["MacOnlyTests", "ReaderUITests/testStop", "ReaderUITests/testOpen", "UnitsTests"]}
+        self.assertEqual(ui.wanted(mixed, root), ["UnitsTests", "ReaderUITests/testOpen", "ReaderUITests/testStop"])
 
     def test_a_method_whose_class_is_also_named_runs_with_its_class(self):
         root = self.tree_with_methods()
