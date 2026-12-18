@@ -455,18 +455,21 @@ class NameEndingTests(unittest.TestCase):
             with self.subTest(refused=refused):
                 self.assertEqual(gl.missing_names(name, refused, "pl"), [name])
 
-    def test_czech_drops_a_silent_final_e_before_its_endings(self):
-        """Apple's Czech writes "na iPhonu", "s iPhonem", and "iPhonů": the silent final e drops before each Czech ending
-        (Apple too: "s Applem"). Polish, which keeps the e ("iPhone’a"), and English still refuse those forms."""
+    def test_czech_and_slovak_drop_a_silent_final_e_before_their_endings(self):
+        """Apple's Czech writes "na iPhonu", "s iPhonem", and "iPhonů", and its Slovak "modely iPhonu" and "s iPhonom": the
+        silent final e drops before each of the language's endings ("s Applem" too). Polish, which keeps the e
+        ("iPhone’a"), and English still refuse those forms."""
         gl = glossary.Glossary(["iPhone", "Apple"], [])
-        for name, form in (("iPhone", "na iPhonu"), ("iPhone", "s iPhonem"), ("iPhone", "modely iPhonů"),
-                           ("iPhone", "iPhony"), ("Apple", "s Applem")):
-            with self.subTest(form=form):
-                self.assertEqual(gl.missing_names(name, form, "cs"), [])
-                self.assertEqual(gl.missing_names(name, form, "cs-CZ"), [])
+        for language, name, form in (("cs", "iPhone", "na iPhonu"), ("cs", "iPhone", "s iPhonem"),
+                                     ("cs", "iPhone", "modely iPhonů"), ("cs", "iPhone", "iPhony"), ("cs", "Apple", "s Applem"),
+                                     ("sk", "iPhone", "modely iPhonu"), ("sk", "iPhone", "s iPhonom")):
+            with self.subTest(language=language, form=form):
+                self.assertEqual(gl.missing_names(name, form, language), [])
+                self.assertEqual(gl.missing_names(name, form, language + "-" + language.upper()), [])
                 for other in ("pl", "en", None):
                     self.assertEqual(gl.missing_names(name, form, other), [name], other)
         self.assertEqual(gl.missing_names("iPhone", "iPhonx", "cs"), ["iPhone"], "only a Czech ending takes the e's place")
+        self.assertEqual(gl.missing_names("iPhone", "s iPhonů", "sk"), ["iPhone"], "Slovak has its own endings")
 
     def test_swedish_takes_the_plural_r_of_a_name_ending_in_a_vowel(self):
         """Swedish writes the plural of a name ending in a vowel with -r ("iPhoner", "iPhonerna"), as "Macar" and

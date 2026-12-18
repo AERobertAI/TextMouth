@@ -558,8 +558,10 @@ _HU_STEMS = (
 # Estonian's 14 cases, directly attached, after an `i` stem vowel, or after a plural `de`/`te`/`ide` stem.
 _ET_CASES = ("sse", "st", "lt", "le", "ga", "ta", "ni", "na", "ks", "s", "l", "t", "d")
 
-# Czech case endings, for a name as it is written and for one whose silent final "e" drops (see NAME_STEM_ENDINGS).
+# Czech and Slovak case endings, for a name as it is written and for one whose silent final "e" drops (see
+# NAME_STEM_ENDINGS).
 _CS_ENDINGS = ("u", "a", "e", "ě", "i", "y", "em", "ovi", "ů", "ům", "ech", "ích", "ami", "mi", "ou")
+_SK_ENDINGS = ("u", "a", "e", "i", "y", "om", "em", "ovi", "ov", "och", "ami", "mi", "ou")
 
 # Per-language rules for inflectional endings attached to do-not-translate names (TL21): Polish "Macu", Swedish "Macen"
 # and "EPUB:erna", Finnish "Macissa" and "EPUB:ia", Hungarian "Macen" and "iPhone-on", Czech "Macu", Turkish "Mac'te"
@@ -595,7 +597,7 @@ NAME_ENDINGS = {
                           ("", "-")),
     "ru": _ending_pattern(("а", "я", "у", "ю", "е", "и", "ы", "ом", "ем", "ём", "ой", "ей", "ою", "ею", "ов", "ев", "ёв",
                            "ам", "ям", "ами", "ями", "ах", "ях"), ("", "-")),
-    "sk": _ending_pattern(("u", "a", "e", "i", "y", "om", "em", "ovi", "ov", "och", "ami", "mi", "ou"), ("", "-", "'", "’")),
+    "sk": _ending_pattern(_SK_ENDINGS, ("", "-", "'", "’")),
     # Swedish: a name ending in a vowel takes the plural -r ("iPhoner", "iPhonerna").
     "sv": _ending_pattern(
         ("s", "n", "t", "en", "et", "ns", "ts", "ens", "ets", "ar", "er", "or", "ars", "ers", "ors",
@@ -613,12 +615,14 @@ NAME_ENDINGS = {
 # Endings that take the place of a name's last letters (TL21), where a language's spelling changes the end of the name
 # before an ending, as Apple's own interface writes it (support.apple.com/pl-pl): Polish drops the silent final "e" of
 # "iPhone" before the locative "-ie" ("na iPhonie"), and writes the "c" of "Mac", read as k, as "k" before the
-# instrumental "-iem" ("z Makiem"); Czech drops a silent final "e" before each of its endings ("na iPhonu", "s iPhonem",
-# "iPhonů"; support.apple.com/cs-cz). Each value lists (the name's last letters, a regular-expression fragment for what
-# takes their place); a name that does not end in those letters keeps only its NAME_ENDINGS.
+# instrumental "-iem" ("z Makiem"); Czech and Slovak drop a silent final "e" before each of their endings (Czech "na
+# iPhonu", "s iPhonem", support.apple.com/cs-cz; Slovak "modely iPhonu", "s iPhonom", support.apple.com/sk-sk). Each
+# value lists (the name's last letters, a regular-expression fragment for what takes their place); a name that does
+# not end in those letters keeps only its NAME_ENDINGS.
 NAME_STEM_ENDINGS = {
     "cs": (("e", _ending_pattern(_CS_ENDINGS)),),
     "pl": (("e", "ie"), ("c", "kiem")),
+    "sk": (("e", _ending_pattern(_SK_ENDINGS)),),
 }
 
 
