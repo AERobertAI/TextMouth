@@ -6,8 +6,13 @@ Nothing reaches GitHub (see remote_case.py): the push goes to a bare repository 
 temporary folder, `gh` is a stand-in, and the clock is pretend, so no test waits.
 """
 import json
+import os
+import queue
 import subprocess
+import sys
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 # remote_case puts the scripts' folder on the path, so it is imported first.
@@ -656,6 +661,91 @@ class WaitingForAnIdleBranchTests(RemoteTestCase):
         self.assertEqual(messages, ["waiting for https://github.example/runs/6001 to end before pushing"])
 
 
+class PushTicketTests(RemoteTestCase):
+    """Each test's tickets live only under its temporary repository's .git folder."""
+
+    def test_a_waiter_times_out_behind_an_older_ticket_even_with_the_flock_free(self):
+        """A later poll cannot steal an older waiter's turn or remove its ticket."""
+        messages = []
+        lock = github_run.push_lock_path(self.repo)
+        with github_run._push_ticket(lock, "a" * 40) as first:
+            with self.assertRaises(github_run.RemoteFailure):
+                with github_run.push_lock(self.repo, 5, messages.append):
+                    self.fail("the older ticket was skipped")
+            self.assertEqual(self.now, 5)
+            self.assertEqual(len(messages), 1)
+            self.assertIn("aaaaaaaa", messages[0])
+            self.assertEqual(list(first.parent.iterdir()), [first])
+        with github_run.push_lock(self.repo, 5):
+            self.assertEqual(self.now, 5, "the next ticket should enter immediately")
+        self.assertEqual(list(first.parent.iterdir()), [])
+
+    def test_interrupted_waiter_removes_only_its_own_ticket(self):
+        """Ctrl-C while waiting leaves the holder alone and no stale turn behind."""
+        def interrupt(seconds):
+            """Interrupt the first poll without a real sleep."""
+            raise KeyboardInterrupt
+
+        self.patch_github(SLEEP=interrupt)
+        with github_run.push_lock(self.repo, 5):
+            folder = self.repo / ".git" / (github_run.PUSH_LOCK_NAME + "-line")
+            holder, = folder.iterdir()
+            with self.assertRaises(KeyboardInterrupt):
+                with github_run.push_lock(self.repo, 5):
+                    self.fail("the holder has not released the lock")
+            self.assertEqual(list(folder.iterdir()), [holder])
+        self.assertEqual(list(folder.iterdir()), [])
+
+    def test_only_older_live_pushes_count_and_the_oldest_is_named(self):
+        """A holder and two waiting pushes may even come from the same process."""
+        lock = github_run.push_lock_path(self.repo)
+        with github_run._push_ticket(lock, "a" * 40) as first, \
+                github_run._push_ticket(lock, "b" * 40) as second, \
+                github_run._push_ticket(lock, "c" * 40) as third:
+            self.assertEqual(first.parent.parent, self.repo / ".git")
+            self.assertIsNone(github_run._push_ahead(first))
+            self.assertIn(str(os.getpid()), github_run._push_ahead(second))
+            self.assertIn("aaaaaaaa", github_run._push_ahead(third))
+        self.assertEqual(list(first.parent.iterdir()), [])
+
+    def test_an_ended_process_leaves_no_turn_to_wait_for(self):
+        """An unlocked ticket is dead even when the PID on it has been reused."""
+        lock = github_run.push_lock_path(self.repo)
+        with github_run._push_ticket(lock, "a" * 40) as ticket:
+            dead = ticket.parent / f"{1:020d}-gone.ticket"
+            dead.write_text(f"process {os.getpid()}")
+            self.assertIsNone(github_run._push_ahead(ticket))
+            self.assertFalse(dead.exists())
+
+    def in_another_process(self, body):
+        """Runs the Python `body` in a new process of this interpreter, where `os`, `github_run` (this checkout's) and
+        `repo` (this test's repository, as a Path) are defined; returns what it printed."""
+        script = ("import os, sys\nfrom pathlib import Path\nsys.path.insert(0, sys.argv[1])\nimport github_run\n"
+                  "repo = Path(sys.argv[2])\n" + body)
+        return subprocess.run([sys.executable, "-I", "-B", "-c", script, str(Path(github_run.__file__).resolve().parent),
+                               str(self.repo)], capture_output=True, text=True, check=True, timeout=60).stdout
+
+    def test_a_real_process_that_ends_holding_the_lock_leaves_no_turn_to_wait_for(self):
+        """A sender's process that ends while it holds the lock (os._exit, so no `finally` runs) leaves its ticket
+        file, but the kernel has let go of both its locks: the next sender removes the ticket and goes at once."""
+        self.in_another_process("with github_run.push_lock(repo, 5, commit='d' * 40):\n    os._exit(0)\n")
+        dead, = (self.repo / ".git" / (github_run.PUSH_LOCK_NAME + "-line")).glob("*.ticket")
+        with github_run.push_lock(self.repo, 5):
+            self.assertEqual(self.now, 0, "the next sender waited for a process that had ended")
+        self.assertFalse(dead.exists())
+
+    def test_a_ticket_taken_later_in_a_newer_process_stands_behind_an_older_ones(self):
+        """Tickets of different processes are numbered on one clock. This process has run longer than the new one
+        will have when it takes its ticket, so a clock counted from each process's start (Apple's Python 3.9's
+        time.monotonic_ns) would put the newer process's ticket first."""
+        lock = github_run.push_lock_path(self.repo)
+        with github_run._push_ticket(lock, "a" * 40):
+            ahead = self.in_another_process("lock = github_run.push_lock_path(repo)\n"
+                                            "with github_run._push_ticket(lock, 'b' * 40) as ticket:\n"
+                                            "    print(github_run._push_ahead(ticket))\n")
+        self.assertIn("aaaaaaaa", ahead)
+
+
 class PushLockTests(RemoteTestCase):
     """Every push holds one lock from before its idle check until GitHub shows the run of its own push, so that a second
     push cannot check for an idle branch in the gap and cancel the first (November 11, 2026: run 43000459553 was cancelled
@@ -663,14 +753,9 @@ class PushLockTests(RemoteTestCase):
 
     def setUp(self):
         super().setUp()
-        import threading
-        import time
         self.events = []
         self.shown = set()      # the commits whose run GitHub lists
         self.lock = threading.Lock()
-        # Real time and real threads for the lock; the pause is tiny.
-        self.patch_github(CLOCK=time.monotonic, SLEEP=lambda seconds: time.sleep(0.005), LOCK_POLL_SECONDS=0.005,
-                          REGISTER_POLL_SECONDS=0.005)
         self.patch_github(check_public_tree=lambda cwd, commit: None, check_workflows=lambda cwd, commit: None,
                           check_remote=lambda cwd: None)
         self.patch_github(wait_until_idle=lambda minutes, progress=None: self.note("idle"))
@@ -679,7 +764,6 @@ class PushLockTests(RemoteTestCase):
 
     def note(self, what):
         """Records an event with the name of the thread it happened in."""
-        import threading
         with self.lock:
             self.events.append((what, threading.current_thread().name))
 
@@ -699,38 +783,51 @@ class PushLockTests(RemoteTestCase):
             return [{"databaseId": 1, "headSha": commit, "workflowName": github_run.WORKFLOW_NAME}]
         return []
 
-    def start(self, name, commit, **options):
-        """Starts a push of `commit` in a thread called `name`; returns the thread."""
-        import threading
-        thread = threading.Thread(name=name, target=lambda: github_run.push(self.repo, commit, **options))
-        thread.start()
-        self.addCleanup(thread.join, 30)
-        return thread
+    def test_three_waiters_push_in_arrival_order_even_when_the_newest_polls_first(self):
+        """Hold registration open, then poll in reverse order after each release."""
+        names = ("holder", "first", "second", "third")
+        commits = dict(zip(names, ("a" * 40, "b" * 40, "c" * 40, "d" * 40)))
+        messages = []
+        steps = queue.Queue()
+        resume = {name: threading.Event() for name in names}
 
-    def wait_for(self, condition, what):
-        """Waits (really, up to 10 seconds) until `condition()` holds."""
-        import time
-        deadline = time.monotonic() + 10
-        while not condition():
-            self.assertLess(time.monotonic(), deadline, f"never happened: {what}")
-            time.sleep(0.005)
+        def pause(seconds):
+            """Give control back to the test until it chooses this sender to poll."""
+            self.pause(seconds)
+            name = threading.current_thread().name
+            steps.put((name, "waiting"))
+            self.assertTrue(resume[name].wait(timeout=10), name)
+            resume[name].clear()
 
-    def test_a_second_push_waits_until_the_first_ones_run_is_seen(self):
-        first = self.start("first", "a" * 40)
-        self.wait_for(lambda: ("push", "first") in self.events, "the first push")
-        second = self.start("second", "b" * 40)
-        # The first run is not yet shown: the second must not even check for an idle branch, let alone push.
-        import time
-        time.sleep(0.3)
-        self.assertNotIn(("idle", "second"), self.events, "the second push checked the branch before the first run was seen")
-        self.assertNotIn(("push", "second"), self.events)
-        self.shown.add("a" * 40)
-        first.join(10)
-        self.shown.add("b" * 40)
-        second.join(10)
-        order = [event for event in self.events if event[0] in ("idle", "push", "seen")]
-        self.assertEqual(order, [("idle", "first"), ("push", "first"), ("seen", "first"), ("idle", "second"),
-                                 ("push", "second"), ("seen", "second")])
+        def send(name):
+            """Report completion as well as pauses so an out-of-turn push fails immediately."""
+            threading.current_thread().name = name
+            github_run.push(self.repo, commits[name], progress=messages.append)
+            steps.put((name, "done"))
+
+        self.patch_github(SLEEP=pause)
+        with ThreadPoolExecutor(max_workers=len(names)) as pool:
+            jobs = {}
+            for name in names:
+                jobs[name] = pool.submit(send, name)
+                self.assertEqual(steps.get(timeout=10), (name, "waiting"))
+            # Until GitHub lists the holder's run, nobody else may even check for idle.
+            self.assertEqual(self.events, [("idle", "holder"), ("push", "holder")])
+            self.shown.update(commits.values())
+            for index, name in enumerate(names):
+                # No push holds the flock after the previous turn. Give every
+                # later ticket a chance to steal it before waking the oldest.
+                if index:
+                    for later in reversed(names[index + 1:]):
+                        resume[later].set()
+                        self.assertEqual(steps.get(timeout=10), (later, "waiting"))
+                resume[name].set()
+                self.assertEqual(steps.get(timeout=10), (name, "done"))
+                jobs[name].result(timeout=10)
+        self.assertEqual(self.events, [(step, name) for name in names for step in ("idle", "push", "seen")])
+        self.assertEqual(len(messages), 3)
+        for message in messages:
+            self.assertIn("aaaaaaaa", message)
 
     def test_the_lock_is_let_go_when_the_run_is_seen_and_a_later_push_takes_it_at_once(self):
         self.shown.update({"a" * 40, "b" * 40})
@@ -739,8 +836,6 @@ class PushLockTests(RemoteTestCase):
         self.assertEqual([event[0] for event in self.events], ["idle", "push", "seen", "idle", "push", "seen"])
 
     def test_a_run_that_never_shows_is_given_about_ninety_seconds_then_said_plainly_and_the_lock_is_let_go(self):
-        # Pretend time for this test: each pause moves the clock on.
-        self.patch_github(CLOCK=lambda: self.now, SLEEP=self.pause, REGISTER_POLL_SECONDS=5)
         messages = []
         github_run.push(self.repo, "a" * 40, progress=messages.append)
         self.assertEqual(len(messages), 1)
@@ -781,13 +876,31 @@ class PushLockTests(RemoteTestCase):
 
     def test_a_push_that_cannot_get_the_lock_in_time_is_a_remote_failure_that_pushes_nothing(self):
         import fcntl
-        self.patch_github(CLOCK=lambda: self.now, SLEEP=self.pause)
         with open(github_run.push_lock_path(self.repo), "a") as holder:
             fcntl.flock(holder, fcntl.LOCK_EX)
             with self.assertRaises(github_run.RemoteFailure) as caught:
                 github_run.push(self.repo, "a" * 40, idle_minutes=1)
         self.assertIn("held the push lock", str(caught.exception))
         self.assertEqual(self.events, [], "nothing was checked or pushed")
+
+    def test_a_lock_let_go_during_the_last_pause_is_taken_not_given_up(self):
+        """The limit ends a wait only after the look that follows the last pause, as it did before the tickets: the
+        last pause ends at the limit, and a sender whose way clears during it goes on rather than giving up."""
+        import fcntl
+        poll = github_run.LOCK_POLL_SECONDS
+        with open(github_run.push_lock_path(self.repo), "a") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+
+            def pause(seconds):
+                """Moves the pretend clock on; the holder (a sender with no ticket) lets go as the limit comes."""
+                self.pause(seconds)
+                if self.now >= 2 * poll:
+                    fcntl.flock(holder, fcntl.LOCK_UN)
+
+            self.patch_github(SLEEP=pause)
+            with github_run.push_lock(self.repo, 2 * poll):
+                self.assertEqual(self.now, 2 * poll)
+        self.assertEqual(self.pauses, [poll, poll])
 
     def test_a_push_waiting_for_the_lock_says_so_once(self):
         import fcntl
@@ -823,7 +936,7 @@ class PushLockTests(RemoteTestCase):
             other = {"databaseId": 2, "headSha": "a" * 40, "workflowName": "Check"}
             return [other]
 
-        self.patch_github(gh_json=recording, CLOCK=lambda: self.now, SLEEP=self.pause, REGISTER_POLL_SECONDS=30)
+        self.patch_github(gh_json=recording, REGISTER_POLL_SECONDS=30)
         self.assertFalse(github_run.wait_for_registration("a" * 40))
         first = asked[0]
         self.assertEqual(first[:2], ("run", "list"))
