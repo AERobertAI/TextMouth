@@ -414,14 +414,14 @@ class ThreadedTests(HeavyLockTestCase):
 # beside this copy. A fixed commit, so these tests still compare the two copies once main has this one.
 PRE_TL75 = "08bb8c64bbde35b8f7e2889b2bebfca1dbd92aec"
 # A caller in a process of its own: the heavy_lock.py in the folder argv[1], pointed at the test's lock (argv[2]) and
-# first-in-line mark (argv[3]), waits up to argv[5] seconds as argv[4] (first in line when argv[6] is "first"), prints
-# whether it took the lock, and holds it until it is killed.
+# first-in-line mark (argv[3]), waits up to argv[5] seconds as argv[4] (first in line when argv[6] is "first"), looking
+# every 5 ms, prints whether it took the lock, and holds it until it is killed.
 CALLER = """
 import sys, time
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 import heavy_lock
-heavy_lock.LOCK, heavy_lock.FIRST, heavy_lock.POLL_SECONDS = Path(sys.argv[2]), Path(sys.argv[3]), 0.02
+heavy_lock.LOCK, heavy_lock.FIRST, heavy_lock.POLL_SECONDS = Path(sys.argv[2]), Path(sys.argv[3]), 0.005
 heavy_lock._wait_for_resources = lambda *args: True
 taken = heavy_lock.acquire(sys.argv[4], float(sys.argv[5]), first=sys.argv[6] == "first")
 print("taken" if taken else "gave up", flush=True)
@@ -471,6 +471,8 @@ class OldCopyTests(HeavyLockTestCase):
         old = self.caller(self.old, "old holder", 0)
         self.assertEqual(self.said(old), "taken")
         self.assertFalse(heavy_lock.acquire("waiter", 0))
+        # A second look at the same folder, as a poll later: a waiter that judged the live holder gone takes it now.
+        self.assertFalse(heavy_lock._try_acquire("waiter", heavy_lock._generation())[0])
         self.assertEqual(heavy_lock.owner()["name"], "old holder", "this copy took a live old holder's lock")
         self.end(old)
         self.assertTrue(heavy_lock.acquire("waiter", 5), "the dead old holder's lock was never taken over")
@@ -478,7 +480,8 @@ class OldCopyTests(HeavyLockTestCase):
     def test_a_holder_of_this_copy_keeps_an_old_copy_out_until_it_ends(self):
         new = self.caller(AGENTS, "holder", 0)
         self.assertEqual(self.said(new), "taken")
-        self.assertEqual(self.said(self.caller(self.old, "old waiter", 0)), "gave up")
+        # Two looks, 5 ms apart: an old copy that judged the live holder gone would take its lock at the second.
+        self.assertEqual(self.said(self.caller(self.old, "old waiter", 0.01)), "gave up")
         self.assertEqual(heavy_lock.owner()["name"], "holder", "the old copy took a live holder's lock")
         self.end(new)
         self.assertEqual(self.said(self.caller(self.old, "old waiter", 5)), "taken",
