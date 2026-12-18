@@ -329,6 +329,9 @@ class Terms(unittest.TestCase):
             {"term": "Library", "translations": {"de": {"text": "Bibliothek"}}},
             {"term": "Chapter", "translations": {"de": {"text": "Kapitel", "check": True}}}]})
         self.save("Settled words", GLOSSARY)
+        # A change with no text is malformed, settled word or not.
+        textless = self.write("textless.json", [{"term": "Book", "match": ["buch"]}])
+        self.assertIn("needs a `text`", self.wave("fit-glossary", "--lang", "de", textless, status=1))
         changes = self.write("changes.json", [{"term": "Book", "text": "Buch"}, {"term": "Library", "text": "Mediathek"},
                                               {"term": "Chapter", "text": "Abschnitt"}])
         self.assertIn("dropped: Library", self.wave("fit-glossary", "--lang", "de", changes))

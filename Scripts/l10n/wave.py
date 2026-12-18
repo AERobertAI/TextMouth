@@ -329,7 +329,7 @@ def fitted(data, code, source):
     # and a person changes it in glossary.json, so a change of its text is dropped.
     for name, change in list(changes.items()):
         old = known.get(name, {}).get("translations", {}).get(code)
-        if old and not old.get("check") and change.get("text") != old["text"]:
+        if old and not old.get("check") and "text" in change and change["text"] != old["text"]:
             dropped.append(name)
             del changes[name]
     # Each retry removes at least one proposal. Rebuild from the original so a
