@@ -300,6 +300,22 @@ def _push_ahead(ticket):
     return next((record["name"] for _, record in ahead), None)
 
 
+def _take_turn(handle, ticket):
+    """Takes the push lock (the flock on `handle`) for the sender at the head of the line; True when taken.
+
+    A sender frozen past its deadline (stopped, say), wherever it was in its wait, may find on waking that a sender
+    behind it dropped its ticket and had the turn: then it lets the lock go again, and its wait ends (the deadline has
+    passed)."""
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False  # A sender without a ticket still holds the lock.
+    if ticket.exists():
+        return True
+    fcntl.flock(handle, fcntl.LOCK_UN)
+    return False
+
+
 @contextlib.contextmanager
 def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
     """Holds the push lock (an exclusive `flock` on push_lock_path) for the `with` block; waiting senders take it in
@@ -310,8 +326,9 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
     takes none and polls the flock directly, so even the head of the line must take it. The ticket stays through the
     whole push, so later senders can name the holder. A waiter looks again every LOCK_POLL_SECONDS and raises
     RemoteFailure after `limit_seconds`; `progress`, when given, is told once that it is waiting, and whom it waits
-    behind. A waiter past its deadline no longer counts, even if its process is frozen. Expiring a ticket never
-    releases the exclusive push lock. Both locks go when the block ends, including on interruption or failure.
+    behind. A waiter past its deadline no longer counts, even if its process is frozen, and one whose ticket was
+    dropped so never takes its turn back (_take_turn). Expiring a ticket never releases the exclusive push lock. Both
+    locks go when the block ends, including on interruption or failure.
     A process that ends any other way loses both locks with it, and the next sender removes the ticket it left."""
     lock = push_lock_path(cwd)
     deadline = CLOCK() + limit_seconds
@@ -319,12 +336,8 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
         told = False
         while True:
             ahead = _push_ahead(ticket)
-            if ahead is None:
-                try:
-                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except BlockingIOError:
-                    pass  # A sender without a ticket still holds the lock.
+            if ahead is None and _take_turn(handle, ticket):
+                break
             if not told and progress:
                 if ahead:
                     progress(f"waiting behind {ahead} before pushing to {BRANCH}")
@@ -334,14 +347,10 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
             # Give up only after a look that found the way still blocked, as main's loop did: the last pause ends at the
             # limit, and the look after it still takes a lock let go during that pause.
             remaining = deadline - CLOCK()
-            if remaining > 0:
-                SLEEP(min(LOCK_POLL_SECONDS, remaining))
-                # At the exact limit the last poll still counts. After it another
-                # caller may have discarded our ticket, so never reclaim that turn.
-                if CLOCK() <= deadline:
-                    continue
-            raise RemoteFailure(f"not pushed: another push from this Mac held the push lock or was ahead in line "
-                                f"for {limit_seconds // 60} minutes")
+            if remaining <= 0:
+                raise RemoteFailure(f"not pushed: another push from this Mac held the push lock or was ahead in line "
+                                    f"for {limit_seconds // 60} minutes")
+            SLEEP(min(LOCK_POLL_SECONDS, remaining))
         try:
             yield
         finally:

@@ -393,8 +393,12 @@ def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
                     stale_seen = None
                 else:
                     taken, stale_seen = _try_acquire(name, stale_seen)
-                    if taken:
+                    if taken and (ticket is None or ticket.exists()):
                         break
+                    if taken:
+                        # Frozen past its deadline (stopped, say) wherever it was, this waiter's ticket was dropped by
+                        # a waiter behind it, whose turn it then was: the lock goes back (finally) and the wait ends.
+                        return False
                 if on_wait and not stale_seen:
                     holder = owner()
                     if priority:
@@ -408,9 +412,9 @@ def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
                 remaining = deadline - CLOCK()
                 if remaining <= 0:
                     return False
+                # The look after the last pause still counts, as before tickets: the pause ends past the deadline
+                # (a real sleep never ends early), and a lock let go during it is taken rather than given up.
                 SLEEP(min(POLL_SECONDS, remaining))
-                if CLOCK() > deadline:
-                    return False  # A frozen waiter cannot reclaim an expired turn.
         # No longer in line, but still holding the lock while checking resources.
         ready = _wait_for_resources(name, deadline, make_room)
         return ready

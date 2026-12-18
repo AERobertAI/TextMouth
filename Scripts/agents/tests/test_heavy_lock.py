@@ -174,18 +174,54 @@ heavy_lock._wait_for_resources = lambda *args: True
         self.assertTrue(heavy_lock.acquire("later", 0))
 
     def test_waiter_past_its_deadline_cannot_take_a_newly_free_lock(self):
-        """A frozen caller wakes after its deadline and cannot reclaim a discarded turn."""
+        """A frozen caller wakes after its deadline and cannot reclaim a discarded turn: it takes the free lock only to
+        hand it back."""
         self.hold_lock(os.getpid())
 
         def resume_late(seconds):
-            """Make the lock available only after the waiter has expired."""
+            """Freeze past the deadline; meanwhile a later caller's look drops the expired ticket, and the lock comes
+            free."""
             self.now += 10
+            heavy_lock.line()
             self.free_lock()
 
         self.stub(heavy_lock, "SLEEP", resume_late)
         self.assertFalse(heavy_lock.acquire("frozen", 1))
         self.assertFalse(heavy_lock.LOCK.exists())
         self.assertEqual(self.tickets(), [])
+
+    def test_a_waiter_frozen_between_its_look_and_the_lock_hands_the_lock_back(self):
+        """Its look found no one ahead; frozen right there past its deadline, it wakes after a later caller dropped its
+        ticket and had the turn."""
+        look = heavy_lock.line
+
+        def look_then_freeze(before=None, clean=True):
+            """The waiter's own look, then the freeze and a later caller's look."""
+            names = look(before, clean)
+            self.now += 10
+            look()
+            return names
+
+        self.stub(heavy_lock, "line", look_then_freeze)
+        self.assertFalse(heavy_lock.acquire("frozen", 1))
+        self.assertFalse(heavy_lock.LOCK.exists(), "the lock was kept out of turn")
+        self.assertEqual(self.tickets(), [])
+
+    def test_a_lock_let_go_during_the_last_pause_is_taken_not_given_up(self):
+        """The look after the last pause still counts, as before tickets, although a real pause ends a little past the
+        deadline: a lock let go during it is taken."""
+        self.hold_lock(os.getpid())
+        deadline = self.now + 0.1
+
+        def real_pause(seconds):
+            """A pause that ends a little late, as time.sleep does; the holder lets go during the last one."""
+            self.now += seconds + 0.001
+            if self.now >= deadline:
+                self.free_lock()
+
+        self.stub(heavy_lock, "SLEEP", real_pause)
+        self.assertTrue(heavy_lock.acquire("waiter", 0.1))
+        self.assertEqual(heavy_lock.owner()["name"], "waiter")
 
     def test_old_holder_is_stale_only_when_reuse_is_known(self):
         """A failed start lookup leaves the old holder alone. A later start proves reuse."""

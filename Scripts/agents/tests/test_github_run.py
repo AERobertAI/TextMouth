@@ -721,6 +721,26 @@ class PushTicketTests(RemoteTestCase):
                 with github_run.push_lock(self.repo, 5):
                     self.fail("an expired waiter reclaimed its discarded ticket")
 
+    def test_a_sender_frozen_between_its_look_and_the_lock_lets_the_lock_go(self):
+        """Its look found no one ahead; frozen right there past its deadline, it wakes after a later sender dropped its
+        ticket and had the turn: it takes the free flock only to let it go, and pushes nothing."""
+        import fcntl
+        look = github_run._push_ahead
+
+        def look_then_freeze(ticket):
+            """The sender's own look, then the freeze and a later sender's look."""
+            ahead = look(ticket)
+            self.now += 10
+            list(github_run.lock_tickets.line(ticket.parent, self.now))
+            return ahead
+
+        self.patch_github(_push_ahead=look_then_freeze)
+        with self.assertRaises(github_run.RemoteFailure):
+            with github_run.push_lock(self.repo, 5):
+                self.fail("a sender whose ticket was dropped pushed out of turn")
+        with open(github_run.push_lock_path(self.repo), "a") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)  # It was let go: the next sender takes it at once.
+
     def test_interrupted_waiter_removes_only_its_own_ticket(self):
         """Ctrl-C while waiting leaves the holder alone and no stale turn behind."""
         def interrupt(seconds):
@@ -948,6 +968,23 @@ class PushLockTests(RemoteTestCase):
             with github_run.push_lock(self.repo, 2 * poll):
                 self.assertEqual(self.now, 2 * poll)
         self.assertEqual(self.pauses, [poll, poll])
+
+    def test_a_lock_let_go_during_a_last_pause_that_ends_past_the_limit_is_taken(self):
+        """As above, with pauses that end a little late, as time.sleep's do: the look after the last one still counts."""
+        import fcntl
+        poll = github_run.LOCK_POLL_SECONDS
+        with open(github_run.push_lock_path(self.repo), "a") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+
+            def real_pause(seconds):
+                """Moves the pretend clock on a little past the pause; the holder lets go during the last one."""
+                self.pause(seconds + 0.001)
+                if self.now >= 2 * poll:
+                    fcntl.flock(holder, fcntl.LOCK_UN)
+
+            self.patch_github(SLEEP=real_pause)
+            with github_run.push_lock(self.repo, 2 * poll):
+                self.assertGreater(self.now, 2 * poll)
 
     def test_a_push_waiting_for_the_lock_says_so_once(self):
         import fcntl
