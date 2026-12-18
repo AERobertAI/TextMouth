@@ -668,7 +668,7 @@ class PushTicketTests(RemoteTestCase):
         """A later poll cannot steal an older waiter's turn or remove its ticket."""
         messages = []
         lock = github_run.push_lock_path(self.repo)
-        with github_run._push_ticket(lock, "a" * 40) as first:
+        with github_run._push_ticket(lock, "a" * 40, self.now + 60) as first:
             with self.assertRaises(github_run.RemoteFailure):
                 with github_run.push_lock(self.repo, 5, messages.append):
                     self.fail("the older ticket was skipped")
@@ -679,6 +679,81 @@ class PushTicketTests(RemoteTestCase):
         with github_run.push_lock(self.repo, 5):
             self.assertEqual(self.now, 5, "the next ticket should enter immediately")
         self.assertEqual(list(first.parent.iterdir()), [])
+
+    def test_run_remotely_names_the_train_to_the_sender_behind_it(self):
+        """Observe the ticket during the idle check, before any transfer can happen."""
+        description = "Test build: train 1217-1800"
+        messages = []
+
+        def observe(minutes, progress=None):
+            """A second sender gets the first run's description on its first blocked poll."""
+            with self.assertRaises(github_run.RemoteFailure):
+                with github_run.push_lock(self.repo, 0, messages.append):
+                    self.fail("second sender entered during the first idle check")
+            raise github_run.RemoteFailure("stop before transfer")
+
+        self.patch_github(wait_until_idle=observe)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "stop before transfer"):
+            github_run.run_remotely(self.repo, self.head, REQUEST, self.folder, description)
+        self.assertEqual(messages, [f"waiting behind {description} before pushing to TestBuild"])
+
+    def test_a_frozen_sender_stops_counting_at_its_own_limit(self):
+        """The older process and its ticket descriptor stay alive while a later caller proceeds."""
+        lock = github_run.push_lock_path(self.repo)
+        with github_run._push_ticket(lock, None, self.now + 1, "frozen") as frozen:
+            with github_run.push_lock(self.repo, 60):
+                self.assertEqual(self.pauses, [github_run.LOCK_POLL_SECONDS])
+                self.assertFalse(frozen.exists())
+
+    def test_an_expired_waiter_cannot_resume_and_steal_a_turn(self):
+        """Freeze a waiter until another caller has passed and cleaned its ticket."""
+        lock = github_run.push_lock_path(self.repo)
+
+        def resume_late(seconds):
+            """After both waiters expire, let a third take and release the free flock."""
+            self.pause(10)
+            with github_run.push_lock(self.repo, 5):
+                pass
+
+        self.patch_github(SLEEP=resume_late)
+        with github_run._push_ticket(lock, None, self.now + 1):
+            with self.assertRaises(github_run.RemoteFailure):
+                with github_run.push_lock(self.repo, 5):
+                    self.fail("an expired waiter reclaimed its discarded ticket")
+
+    def test_a_sender_frozen_between_its_look_and_the_lock_lets_the_lock_go(self):
+        """Its look found no one ahead; frozen right there past its deadline, it wakes after a later sender dropped its
+        ticket and had the turn: it takes the free flock only to let it go, and pushes nothing."""
+        import fcntl
+        look = github_run._push_ahead
+
+        def look_then_freeze(ticket):
+            """The sender's own look, then the freeze and a later sender's look."""
+            ahead = look(ticket)
+            self.now += 10
+            list(github_run.lock_tickets.line(ticket.parent, self.now))
+            return ahead
+
+        self.patch_github(_push_ahead=look_then_freeze)
+        with self.assertRaises(github_run.RemoteFailure):
+            with github_run.push_lock(self.repo, 5):
+                self.fail("a sender whose ticket was dropped pushed out of turn")
+        with open(github_run.push_lock_path(self.repo), "a") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)  # It was let go: the next sender takes it at once.
+
+    def test_a_sender_whose_ticket_went_before_its_limit_still_pushes(self):
+        """Only a sender behind drops a ticket, and only one past its limit: a ticket removed before (by hand, say)
+        costs its sender nothing."""
+        look = github_run._push_ahead
+
+        def lose_the_ticket_then_look(ticket):
+            """The sender's own ticket is removed just before its look."""
+            ticket.unlink(missing_ok=True)
+            return look(ticket)
+
+        self.patch_github(_push_ahead=lose_the_ticket_then_look)
+        with github_run.push_lock(self.repo, 5):
+            self.assertEqual(self.now, 0, "the sender waited")
 
     def test_interrupted_waiter_removes_only_its_own_ticket(self):
         """Ctrl-C while waiting leaves the holder alone and no stale turn behind."""
@@ -699,9 +774,9 @@ class PushTicketTests(RemoteTestCase):
     def test_only_older_live_pushes_count_and_the_oldest_is_named(self):
         """A holder and two waiting pushes may even come from the same process."""
         lock = github_run.push_lock_path(self.repo)
-        with github_run._push_ticket(lock, "a" * 40) as first, \
-                github_run._push_ticket(lock, "b" * 40) as second, \
-                github_run._push_ticket(lock, "c" * 40) as third:
+        with github_run._push_ticket(lock, "a" * 40, self.now + 60) as first, \
+                github_run._push_ticket(lock, "b" * 40, self.now + 60) as second, \
+                github_run._push_ticket(lock, "c" * 40, self.now + 60) as third:
             self.assertEqual(first.parent.parent, self.repo / ".git")
             self.assertIsNone(github_run._push_ahead(first))
             self.assertIn(str(os.getpid()), github_run._push_ahead(second))
@@ -711,7 +786,7 @@ class PushTicketTests(RemoteTestCase):
     def test_an_ended_process_leaves_no_turn_to_wait_for(self):
         """An unlocked ticket is dead even when the PID on it has been reused."""
         lock = github_run.push_lock_path(self.repo)
-        with github_run._push_ticket(lock, "a" * 40) as ticket:
+        with github_run._push_ticket(lock, "a" * 40, self.now + 60) as ticket:
             dead = ticket.parent / f"{1:020d}-gone.ticket"
             dead.write_text(f"process {os.getpid()}")
             self.assertIsNone(github_run._push_ahead(ticket))
@@ -724,6 +799,13 @@ class PushTicketTests(RemoteTestCase):
                   "repo = Path(sys.argv[2])\n" + body)
         return subprocess.run([sys.executable, "-I", "-B", "-c", script, str(Path(github_run.__file__).resolve().parent),
                                str(self.repo)], capture_output=True, text=True, check=True, timeout=60).stdout
+
+    def test_the_run_limits_and_the_push_waits_are_on_the_macs_waking_time(self):
+        """The real default, in a fresh process outside the test clock patches: CLOCK_UPTIME_RAW, which stops while the
+        Mac sleeps, as time.monotonic() does, and which every process reads alike, as the push tickets' deadlines need."""
+        clock = self.in_another_process("import time\nprint(github_run.CLOCK.func is time.clock_gettime, "
+                                        "github_run.CLOCK.args == (time.CLOCK_UPTIME_RAW,))\n")
+        self.assertEqual(clock.strip(), "True True")
 
     def test_a_real_process_that_ends_holding_the_lock_leaves_no_turn_to_wait_for(self):
         """A sender's process that ends while it holds the lock (os._exit, so no `finally` runs) leaves its ticket
@@ -739,9 +821,10 @@ class PushTicketTests(RemoteTestCase):
         will have when it takes its ticket, so a clock counted from each process's start (Apple's Python 3.9's
         time.monotonic_ns) would put the newer process's ticket first."""
         lock = github_run.push_lock_path(self.repo)
-        with github_run._push_ticket(lock, "a" * 40):
+        # A deadline no clock reaches (this process's clock is the test's): only the order is tested.
+        with github_run._push_ticket(lock, "a" * 40, 1e12):
             ahead = self.in_another_process("lock = github_run.push_lock_path(repo)\n"
-                                            "with github_run._push_ticket(lock, 'b' * 40) as ticket:\n"
+                                            "with github_run._push_ticket(lock, 'b' * 40, github_run.CLOCK() + 60) as ticket:\n"
                                             "    print(github_run._push_ahead(ticket))\n")
         self.assertIn("aaaaaaaa", ahead)
 
@@ -901,6 +984,23 @@ class PushLockTests(RemoteTestCase):
             with github_run.push_lock(self.repo, 2 * poll):
                 self.assertEqual(self.now, 2 * poll)
         self.assertEqual(self.pauses, [poll, poll])
+
+    def test_a_lock_let_go_during_a_last_pause_that_ends_past_the_limit_is_taken(self):
+        """As above, with pauses that end a little late, as time.sleep's do: the look after the last one still counts."""
+        import fcntl
+        poll = github_run.LOCK_POLL_SECONDS
+        with open(github_run.push_lock_path(self.repo), "a") as holder:
+            fcntl.flock(holder, fcntl.LOCK_EX)
+
+            def real_pause(seconds):
+                """Moves the pretend clock on a little past the pause; the holder lets go during the last one."""
+                self.pause(seconds + 0.001)
+                if self.now >= 2 * poll:
+                    fcntl.flock(holder, fcntl.LOCK_UN)
+
+            self.patch_github(SLEEP=real_pause)
+            with github_run.push_lock(self.repo, 2 * poll):
+                self.assertGreater(self.now, 2 * poll)
 
     def test_a_push_waiting_for_the_lock_says_so_once(self):
         import fcntl

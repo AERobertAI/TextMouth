@@ -6,7 +6,7 @@ What it holds:
 - loading and saving a catalog in the exact layout `xcstringstool` writes (`dumps`, `Catalog.save`, `canonicalize`);
 - the format specifiers of a value, read as Foundation reads them, and whether a translation's agree with the English
   (`placeholders`, `slots`, `placeholder_problems`, `compare_placeholders`);
-- the plural categories of each language, from CLDR (`plural_categories`);
+- the plural categories and name-ending rules of each language (`plural_categories`, `name_rule`);
 - the English text of the catalog, counted once per unique text in UTF-8 bytes (`Catalog.english_texts`,
   `Catalog.english_bytes`);
 - the states of a translation (`unit_done`, `Catalog.status`).
@@ -28,6 +28,7 @@ with no strings, or with strings the catalog already holds, leaves the file as i
 One thing `xcstringstool` does that this does not: two keys that are equal as Swift strings (canonically
 equivalent, such as a precomposed é and e followed by U+0301) are merged into one; no key of ours is written so.
 """
+import functools
 import json
 import os
 import re
@@ -502,6 +503,155 @@ def one_is_exactly_one(language):
         return [number for number in range(1001) if one_selects(language, number)] == [1]
     except KeyError:
         return False
+
+
+def _choice(items):
+    """A non-capturing alternation of `items`, sorted longest first so a longer ending matches before a shorter prefix."""
+    ordered = sorted(set(items), key=len, reverse=True)
+    return "(?:" + "|".join(re.escape(item) for item in ordered) + ")"
+
+
+def _ending_pattern(endings, joiners=("",)):
+    """A regular-expression fragment for an inflectional ending: any of `joiners` (such as a hyphen, a colon, or an
+    apostrophe; `""` means directly attached) followed by any of `endings`."""
+    marks = [re.escape(joiner) for joiner in joiners if joiner]
+    if "" in joiners:
+        prefix = "(?:" + "|".join(marks) + ")?" if marks else ""
+    else:
+        prefix = "(?:" + "|".join(marks) + ")"
+    return prefix + _choice(endings)
+
+
+# Finnish case endings (direct, `i`-stem/plural, and `ei`-plural), plus optional possessive and clitic suffixes.
+_FI_CASES = (
+    "ssa", "ssä", "sta", "stä", "lla", "llä", "lta", "ltä", "lle", "na", "nä", "ksi", "tta", "ttä",
+    "issa", "issä", "ista", "istä", "illa", "illä", "ilta", "iltä", "ille", "ina", "inä", "iksi", "itta", "ittä",
+    "eissa", "eissä", "eista", "eistä", "eilla", "eillä", "eilta", "eiltä", "eille", "eina", "einä", "eiksi",
+    "aan", "ään", "een", "iin", "oon", "öön", "uun", "yyn", "seen", "siin", "eihin", "eiin",
+    "han", "hän", "hen", "hin", "hon", "hön", "hun", "hyn",
+    "ineen", "neen", "ien", "jen", "ten", "den", "tten", "ein",
+    "ita", "itä", "eita", "eitä", "eja", "ejä", "ta", "tä", "ia", "iä", "ja", "jä",
+    "an", "än", "en", "in", "on", "ön", "un", "yn", "it", "n", "t", "a", "ä",
+)
+_FI_POSSESSIVE = ("nsa", "nsä", "mme", "nne", "ni", "si", "an", "än")
+_FI_CLITIC = ("kaan", "kään", "kin", "han", "hän", "ko", "kö", "pa", "pä")
+
+# Hungarian case endings (including consonant-assimilated `-val`/`-vel`, e.g. "Maccel", "VoiceOverrel") and the plural,
+# possessive, and adjectival stems that may stand alone or precede a case ending.
+_HU_CASES = (
+    "stul", "stül", "ként", "ban", "ben", "ból", "ből", "nak", "nek", "hoz", "hez", "höz",
+    "tól", "től", "nál", "nél", "ról", "ről", "kor", "ért", "val", "vel",
+    "ba", "be", "ra", "re", "ig", "ul", "ül", "vá", "vé",
+    "on", "en", "ön", "at", "et", "ot", "öt", "n", "t",
+)
+_HU_ASSIMILATED = r"(?:dzs|sz|cs|[bcdfghjklmnprstvz])[ae]l"
+_HU_CASE_OR_ASSIMILATED = "(?:" + _choice(_HU_CASES) + "|" + _HU_ASSIMILATED + ")"
+_HU_STEMS = (
+    "jaitok", "jeitek", "jaink", "jeink", "aitok", "eitek", "jaim", "jeim", "jaid", "jeid", "jaik", "jeik",
+    "atok", "etek", "otok", "ötök", "aink", "eink", "itek", "aim", "eim", "aid", "eid", "aik", "eik",
+    "unk", "ünk", "tok", "tek", "tök", "juk", "jük", "jai", "jei", "ink",
+    "ak", "ek", "ok", "ök", "as", "es", "os", "ös", "am", "em", "om", "öm", "ad", "ed", "od", "öd",
+    "ja", "je", "já", "jé", "uk", "ük", "ai", "ei", "im", "id", "ik", "nk",
+    "k", "s", "a", "e", "á", "é", "m", "d", "i",
+)
+
+# Estonian's 14 cases, directly attached, after an `i` stem vowel, or after a plural `de`/`te`/`ide` stem.
+_ET_CASES = ("sse", "st", "lt", "le", "ga", "ta", "ni", "na", "ks", "s", "l", "t", "d")
+
+# Czech and Slovak case endings, for a name as it is written and for one whose silent final "e" drops (see
+# NAME_STEM_ENDINGS).
+_CS_ENDINGS = ("u", "a", "e", "ě", "i", "y", "em", "ovi", "ů", "ům", "ech", "ích", "ami", "mi", "ou")
+_SK_ENDINGS = ("u", "a", "e", "i", "y", "om", "em", "ovi", "ov", "och", "ami", "mi", "ou")
+
+# Per-language rules for inflectional endings attached to do-not-translate names (TL21): Polish "Macu", Swedish "Macen"
+# and "EPUB:erna", Finnish "Macissa" and "EPUB:ia", Hungarian "Macen" and "iPhone-on", Czech "Macu", Turkish "Mac'te"
+# and "Macler", Bengali "Mac-এ" and "Macএ", Russian/Ukrainian "EPUBа". Each value is a regular-expression fragment for
+# the ending (with its language's joiner: direct, hyphen, colon, or apostrophe), matched case-sensitively before a
+# non-joining word boundary (glossary._word_pattern). Languages omitted here keep whole words (with optional plural
+# `s`). Listing real endings rather than arbitrary letters ensures a different name starting with a name's letters
+# ("Macintosh" for "Mac") never matches in any language.
+_NORWEGIAN_ENDINGS = _ending_pattern(
+    ("s", "n", "t", "a", "en", "et", "ns", "ts", "ens", "ets", "er", "ar", "ers", "ars", "ene", "ane", "enes", "anes", "ne", "nes"),
+    ("", "-", "'", "’"),
+)
+NAME_ENDINGS = {
+    "bn": _ending_pattern(
+        ("এ", "এর", "কে", "তে", "য়ে", "য়ের", "র", "য়", "টা", "টি", "গুলো", "গুলি", "দের", "রা", "এরা", "এই", "ই", "ও",
+         "টার", "টির", "গুলোর", "গুলির", "গুলোতে", "গুলিতে", "টাকে", "টিকে", "টাতে", "টিতে"),
+        ("", "-"),
+    ),
+    "cs": _ending_pattern(_CS_ENDINGS, ("", "-", "'", "’")),
+    "da": _ending_pattern(
+        ("s", "n", "t", "en", "et", "ns", "ts", "ens", "ets", "er", "ers", "e", "es", "ne", "nes", "ene", "enes", "erne", "ernes"),
+        ("", "-", "'", "’"),
+    ),
+    "et": r"(?:-|'|’)?(?:(?:i?de|te)" + _choice(_ET_CASES) + r"?|i" + _choice(_ET_CASES) + r"?|" + _choice(_ET_CASES) + r")",
+    "fi": r"(?::)?" + _choice(_FI_CASES) + _choice(_FI_POSSESSIVE) + r"?" + _choice(_FI_CLITIC) + r"?",
+    "hu": r"(?:-)?" + r"(?:" + _HU_CASE_OR_ASSIMILATED + r"|" + _choice(_HU_STEMS) + _HU_CASE_OR_ASSIMILATED + r"?)",
+    "nb": _NORWEGIAN_ENDINGS,
+    "nn": _NORWEGIAN_ENDINGS,
+    "no": _NORWEGIAN_ENDINGS,
+    "pl": _ending_pattern(("a", "u", "i", "y", "e", "ę", "ą", "em", "iem", "ie", "owi", "ów", "om", "ami", "ach", "ze", "zie"),
+                          ("", "-", "'", "’")),
+    "ro": _ending_pattern(("ul", "ului", "le", "lui", "a", "ei", "uri", "urile", "urilor", "i", "ii", "ilor", "e", "ele", "elor"),
+                          ("", "-")),
+    "ru": _ending_pattern(("а", "я", "у", "ю", "е", "и", "ы", "ом", "ем", "ём", "ой", "ей", "ою", "ею", "ов", "ев", "ёв",
+                           "ам", "ям", "ами", "ями", "ах", "ях"), ("", "-")),
+    "sk": _ending_pattern(_SK_ENDINGS, ("", "-", "'", "’")),
+    # Swedish: a name ending in a vowel takes the plural -r ("iPhoner", "iPhonerna").
+    "sv": _ending_pattern(
+        ("s", "n", "t", "en", "et", "ns", "ts", "ens", "ets", "ar", "er", "or", "ars", "ers", "ors",
+         "na", "nas", "arna", "erna", "orna", "arnas", "ernas", "ornas", "r", "rs", "rna", "rnas"),
+        ("", ":"),
+    ),
+    # Turkish (TDK's spelling rules, "Kesme işareti"): a case or possessive ending on a name follows an apostrophe
+    # ("Mac'te", "TextMouth'u"), while the plural and whatever follows it are written straight on ("Macler", "Maclerde").
+    "tr": r"(?:'|’)[a-zçğıöşü]+|(?:lar|ler)[a-zçğıöşü]*",
+    "uk": _ending_pattern(("а", "я", "у", "ю", "ові", "еві", "єві", "ом", "ем", "єм", "ою", "ею", "єю", "і", "ї", "и", "е", "є",
+                           "ів", "їв", "ей", "ам", "ям", "ами", "ями", "ах", "ях"), ("", "-", "'", "’")),
+}
+
+
+# Endings that take the place of a name's last letters (TL21), where a language's spelling changes the end of the name
+# before an ending, as Apple's own interface writes it (support.apple.com/pl-pl): Polish drops the silent final "e" of
+# "iPhone" before the locative "-ie" ("na iPhonie"), and writes the "c" of "Mac", read as k, as "k" before the
+# instrumental "-iem" ("z Makiem"); Czech and Slovak drop a silent final "e" before each of their endings (Czech "na
+# iPhonu", "s iPhonem", support.apple.com/cs-cz; Slovak "modely iPhonu", "s iPhonom", support.apple.com/sk-sk). Each
+# value lists (the name's last letters, a regular-expression fragment for what takes their place); a name that does
+# not end in those letters keeps only its NAME_ENDINGS.
+NAME_STEM_ENDINGS = {
+    "cs": (("e", _ending_pattern(_CS_ENDINGS)),),
+    "pl": (("e", "ie"), ("c", "kiem")),
+    "sk": (("e", _ending_pattern(_SK_ENDINGS)),),
+}
+
+
+def _entry_or(table, language, default):
+    """The entry of `table` for `language` (see by_language), or `default` when `language` is empty or the table has none
+    for it."""
+    if not language:
+        return default
+    try:
+        return by_language(table, language)
+    except KeyError:
+        return default
+
+
+def name_ending_pattern(language):
+    """The regular-expression fragment for the inflectional endings `language` attaches to a do-not-translate name (see
+    NAME_ENDINGS), or None when `language` is None or keeps whole words. A region or script code falls back to its base
+    language (`pl-PL` to `pl`, `sv_SE` to `sv`)."""
+    return _entry_or(NAME_ENDINGS, language, None)
+
+
+@functools.lru_cache(maxsize=None)
+def name_rule(language):
+    """How `language` writes a do-not-translate name with an ending: (its NAME_ENDINGS fragment or None, its
+    NAME_STEM_ENDINGS pairs), or None when it has neither, so that a name stands only as a whole word (English, and a
+    `language` of None). A region or script code falls back to its base language. The one rule every name check reads
+    (glossary._word_pattern); kept once made, since `check` asks for it for each name of each string."""
+    ending, stems = name_ending_pattern(language), _entry_or(NAME_STEM_ENDINGS, language, ())
+    return (ending, stems) if ending or stems else None
 
 
 # ---------------------------------------------------------------------------------------------------------------
