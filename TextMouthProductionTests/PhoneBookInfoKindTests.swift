@@ -28,7 +28,8 @@ final class PhoneBookInfoKindTests: XCTestCase {
 
     /// An episode or article in its feed gets the read-only details, whatever
     /// its format. That they offer nothing to edit is the sheet's, which the
-    /// hosted tests read (`PhoneTextFieldScalingTests`, `FeedInfoUITests`).
+    /// iPhone's hosted test (`PhoneTextFieldScalingTests`) and interface test
+    /// (`FeedInfoUITests`) read.
     func testAFeedItemGetsTheReadOnlyDetails() {
         for book in [episode, epubArticle] {
             XCTAssertEqual(PhoneBookInfoKind(of: book), .readOnly, book.title)
