@@ -476,7 +476,8 @@ class IterationRunTests(unittest.TestCase):
     def test_a_later_try_that_started_and_never_ended_fails_its_test_and_counts(self):
         # The host app crashed in the third try of a test whose first two passed, or the run was stopped there: the test
         # had a result, so only the try reader knows of the cut try. It is a failed try, counted and named, as a plain
-        # run's test that never ended is; it was neither, and the summary said "3 tries, 0 failed" under a failed run.
+        # run's test that never ended is; it was neither, and under a failed run the summary named no test and said
+        # "2 tries, 0 failed" and "Executed 2 tests, with 0 tests skipped and 0 failures".
         log = self.tries(self.UNIT, "passed", "passed") + f"{self.UNIT}started (Iteration 3 of 3).\n** TEST FAILED **\n"
         parsed = uitests.parse_results(log, RUNNER_ROOT, iterations=3)
         self.assertEqual(parsed["cases"], {"BrailleCellsTests.testDots": "failed"})
