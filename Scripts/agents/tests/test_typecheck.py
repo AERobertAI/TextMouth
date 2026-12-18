@@ -600,6 +600,12 @@ MODULE_CLEAN = "Build of target: 'TextMouthModuleTests' complete! (1s)\n"
 # 2026 (TL52 check), with the names and paths made up; the progress lines hold thin spaces, as SwiftPM writes them.
 # A build that finished ends "Build complete!", whichever target it built.
 SWIFT_BUILD_CLEAN = "Building for debugging...\n[1180\u2009/\u20091184] TextMouthModuleTests-product\nBuild complete! (95.12 sec)\n"
+# TL83's diagnostic has no source location. Swift Build follows it with the failed step and its own verdict.
+STALE_MODULE = ("<unknown>:0: error: file '/work/src/TextMouthFFmpegSession.h' has been modified since the module file "
+                "'/work/spm/out/Intermediates.noindex/SwiftExplicitPrecompiledModules/Session.pcm' was built: "
+                "size changed from expected 7272 to 6712")
+FAILED_STEP = ("error: SwiftCompile normal arm64 failed with a nonzero exit code. Command line:     cd /work/src\n"
+               "error: Build failed\n")
 # A bundle that does not link: the linker's lines (the first of its output, and clang's, under the package and the
 # step), Swift Build's line about the step with the whole link command, then "error: Build failed", and no "Build complete!".
 SWIFT_BUILD_LINK_FAILURE = """\
@@ -1013,6 +1019,51 @@ class MainTests(TypecheckTestsCase):
         self.assertEqual(self.lock_seen, [True, True])
         self.assertTrue((typecheck.WORK_ROOT / "ios-tests" / "src" / typecheck.IOS_UI_TEST_TARGET).is_dir())
         self.assertTrue((typecheck.WORK_ROOT / "ios-tests" / "src" / typecheck.IOS_TEST_TARGET / "_SharedWithTheMac").is_dir())
+
+    def test_a_stale_iphone_module_retries_only_its_target_from_empty_caches(self):
+        """The second try sees empty caches under the same lock, and the interface tests still get their own build."""
+        scratch = typecheck.WORK_ROOT / "ios-tests" / "spm"
+        intermediates = scratch / "out/Intermediates.noindex"
+        caches = [scratch / "ModuleCache.noindex", scratch / "SDKStatCaches.noindex",
+                  intermediates / "SwiftExplicitPrecompiledModules", intermediates / "ExplicitPrecompiledModules",
+                  intermediates / "PrecompiledHeaders"]
+        product = scratch / "out/Products"
+        for folder in [*caches, product]:
+            folder.mkdir(parents=True)
+            (folder / "probe").touch()
+
+        def build(command, cwd):
+            """The first build hits a newer ref's precompiled module. Check the scratch folder before rebuilding."""
+            if not self.commands:
+                self.commands.append(command)
+                return STALE_MODULE + "\n" + FAILED_STEP, None
+            for folder in caches:
+                self.assertFalse((folder / "probe").exists(), folder)
+            self.assertTrue((product / "probe").exists())
+            return self.fake_build(command, cwd)
+
+        with mock.patch.object(typecheck, "build_once", build):
+            self.assertEqual(self.main("--platform", "ios", "--tests", "--quiet"), 0)
+        self.assertEqual([c[c.index("--target") + 1] for c in self.commands],
+                         [typecheck.IOS_TEST_TARGET, typecheck.IOS_TEST_TARGET, typecheck.IOS_UI_TEST_TARGET])
+        self.assertEqual(self.lock_seen, [True, True])
+        out = next(typecheck.RESULTS.iterdir())
+        summary = (out / "summary.md").read_text()
+        self.assertIn("Retried TextMouthiOSTests once", summary)
+        self.assertIn("has been modified since the module file", summary)
+        self.assertNotIn(STALE_MODULE, (out / "build.log").read_text())
+
+    def test_a_retry_never_empties_another_build_through_a_link(self):
+        """Even a link above the cache must keep its destination intact."""
+        scratch = typecheck.WORK_ROOT / "ios/spm"
+        scratch.mkdir(parents=True)
+        elsewhere = self.folder / "other-build"
+        cache = elsewhere / "Intermediates.noindex/SwiftExplicitPrecompiledModules"
+        cache.mkdir(parents=True)
+        (scratch / "out").symlink_to(elsewhere)
+        with self.canned_builds(STALE_MODULE, SWIFT_BUILD_CLEAN):
+            self.assertEqual(self.main("--platform", "ios"), 0)
+        self.assertTrue(cache.is_dir())
 
     def test_an_interface_test_that_does_not_compile_fails_the_run_even_when_the_unit_tests_do(self):
         """The unit tests' build is clean and the interface tests' is not: the run fails and names the file, as GitHub would."""

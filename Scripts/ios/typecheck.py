@@ -96,6 +96,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agents"))
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)
 import resource_guard  # noqa: E402
+import runner_module_cache  # noqa: E402  (the same Clang diagnostics and cache folders as the GitHub builds)
 import ios_ui_tests  # noqa: E402  (the iPhone test classes, and what a unit test may not name)
 import project_sources  # noqa: E402  (the one reader of a target's sources in project.yml, TL61)
 import repo_paths  # noqa: E402
@@ -203,10 +204,40 @@ BUILD_MARKED = re.compile("^" + re.escape(BUILD_MARK) + "(.+)$")
 UNNAMED_BUILD = "the build"
 
 
+def build_name(command):
+    """The name shared by a build's log mark and its retry notice."""
+    return command[command.index("--target") + 1] if "--target" in command else "the app's package"
+
+
 def marked_log(command, log):
-    """`log`, the text of the `swift build` run by `command`, under a mark naming what it built: its `--target`, or the whole package."""
-    name = command[command.index("--target") + 1] if "--target" in command else "the app's package"
-    return f"{BUILD_MARK}{name}\n{log}"
+    """The text of one `swift build` under a mark naming what it built."""
+    return f"{BUILD_MARK}{build_name(command)}\n{log}"
+
+
+def build_errors(lines):
+    """Error lines, including '<unknown>:0: error:' and Clang's 'fatal error:' that have no Swift source location."""
+    for line in lines:
+        line = line.strip()
+        # Swift Build repeats that the step and build failed. Neither line diagnoses a second problem.
+        if line == "error: Build failed" or (line.startswith("error: ") and
+                                             " failed with a nonzero exit code. Command line:" in line):
+            continue
+        if re.search(r"\berror:", line):
+            yield line
+
+
+def cache_retry_reason(log):
+    """Name the cache failure only when it accounts for every error of this failed build (TL83)."""
+    text = without_terminal_escapes(log)
+    if FINISHED_BUILD.search(text):
+        return None
+    lines = text.splitlines()
+    if any(LINK_FAILURE.search(line) for line in lines):
+        return None
+    errors = list(build_errors(lines))
+    if runner_module_cache.stale_cache_only(errors):
+        return runner_module_cache.cache_failure(errors[0])
+    return None
 
 
 def split_builds(log_text):
@@ -1417,7 +1448,8 @@ def main(argv):
         if modules:
             say(f"modules: {', '.join(module.name for module in modules)}")
         sdk = run(["xcrun", "--sdk", "iphoneos" if args.platform == "ios" else "macosx", "--show-sdk-path"]).stdout.strip()
-        command = ["swift", "build", "--sdk", sdk, "-j", str(args.jobs), "--scratch-path", str(work / "spm")]
+        scratch = work / "spm"
+        command = ["swift", "build", "--sdk", sdk, "-j", str(args.jobs), "--scratch-path", str(scratch)]
         if args.platform == "ios":
             command += ["--triple", f"arm64-apple-ios{args.ios_target}"]
         # One build command for each test target (see test_targets), or the one plain build.
@@ -1434,16 +1466,27 @@ def main(argv):
             extra = ["--disable-index-store"] if tests == "census" else []
             commands = [command + ["--target", name, *extra] for name in test_targets(test_kind(tests), src)]
 
+        retries = []
+
         def build(skipped=()):
             """Writes the package (without the `skipped` test files), builds each target, and returns the logs' text, joined."""
             write_package(src, pkgs, args.platform, args.ios_target, tests, skipped, modules)
             say("building (about two minutes for the app alone)")
             logs = []
             for one in commands:
-                log, reason = build_once(one, src)
+                # A newer ref's precompiled module can survive a switch to an older header in the shared scratch folder.
+                # Retry just this target under the same lock. Only its final log counts, including in a census.
+                for attempt in range(2):
+                    log, reason = build_once(one, src)
+                    if reason:
+                        raise BuildStopped(reason)
+                    if attempt or not (failure := cache_retry_reason(log)):
+                        break
+                    note = f"Retried {build_name(one)} once after a module cache failure ({failure})."
+                    say(note)
+                    retries.append(note)
+                    runner_module_cache.empty_module_caches(scratch, say_error, swiftpm=True)
                 logs.append(marked_log(one, log))
-                if reason:
-                    raise BuildStopped(reason)
             return "\n".join(logs)
 
         out.mkdir(parents=True, exist_ok=True)
@@ -1460,6 +1503,8 @@ def main(argv):
         (out / "build.log").write_text(log_text)
         header = (f"# {args.platform} {mode} check of {commit} ({args.agent}, {stamp})"
                   + (f"\n\nThe census read {rewritten} AppKit imports as UIKit." if args.census else ""))
+        if retries:
+            header += "\n\n" + "\n".join(f"- {note}" for note in retries)
         origins = {}
         if tests:
             origins = {f"{listed_folder}/{Path(path).name}": path
