@@ -1094,6 +1094,21 @@ class MainTests(TypecheckTestsCase):
         self.assertEqual((out / "errors.txt").read_text(), "")
         self.assertEqual(json.loads((out / "census.json").read_text())["skipped"], {})
 
+    def test_a_mixed_census_build_reports_the_retry_and_keeps_the_test(self):
+        """The census counts one round with all files when a cache retry clears a test's apparent source error."""
+        test = typecheck.WORK_ROOT / "ios-tests-census/src" / typecheck.TEST_TARGET / "FirstTests.swift"
+        mixed = f"{MISSING_SCAN}\n{test}:7:2: error: cannot find 'helper' in scope\n{FAILED_STEP}"
+        with self.canned_builds(mixed, SWIFT_BUILD_CLEAN):
+            self.assertEqual(self.main("--platform", "ios", "--tests-census", "--quiet"), 0)
+        out = next(typecheck.RESULTS.iterdir())
+        census = json.loads((out / "census.json").read_text())
+        self.assertEqual(census["rounds"], [{}])
+        self.assertEqual(census["skipped"], {})
+        self.assertIn("FirstTests.swift", census["compiles"])
+        summary = (out / "summary.md").read_text()
+        self.assertIn(f"Retried {typecheck.TEST_TARGET} once", summary)
+        self.assertIn(typecheck.runner_module_cache.MISSING_SCAN_MARKER, summary)
+
     def check_compile_error(self, *before):
         """A real error ends this target's build. An unwanted extra attempt would return a false success."""
         error = "TextMouth/Reader.swift:9:5: error: cannot find 'book' in scope"
