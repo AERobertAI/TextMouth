@@ -30,13 +30,12 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     private var heard: [(words: String, booksInLibrary: Int)] = []
     /// The library model under test, inert: it starts no services, so only
     /// the imports under test run.
-    private var model: LibraryViewModel!
+    private let model = LibraryViewModel(initializeServices: false)
 
     override func setUp() async throws {
         sandbox = try LibraryIndexSandbox.capture()
         keepDeletionsOutOfTheTrash()
         useAfterImportingBehavior(.keepOriginal)
-        model = LibraryViewModel(initializeServices: false)
         model.library = Library()
         // Every reading of the clock is a minute later than the last, so an
         // import has run long by the time it ends.
@@ -46,7 +45,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             return Date(timeIntervalSince1970: seconds)
         }
         previousPoster = VoiceOverAnnouncer.poster
-        VoiceOverAnnouncer.poster = { [unowned self] announcement, _ in
+        VoiceOverAnnouncer.poster = { [weak self] announcement, _ in
+            guard let self else { return }
             heard.append((announcement.message, model.library.books.count))
         }
     }
@@ -212,9 +212,11 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// until the main queue has run the work those imports sent it.
     private func drainImports() {
         let imported = expectation(description: "the import queue ran everything queued before")
+        imported.assertForOverFulfill = false
         model.importOperationQueue.enqueue { imported.fulfill() }
         wait(for: [imported], timeout: 60)
         let mainQueue = expectation(description: "the main queue ran what the imports sent it")
+        mainQueue.assertForOverFulfill = false
         DispatchQueue.main.async { mainQueue.fulfill() }
         wait(for: [mainQueue], timeout: 10)
     }
