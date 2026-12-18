@@ -832,6 +832,36 @@ final class DOCXStructureTests: XCTestCase {
         XCTAssertEqual(reading.headings, ["1 Brake Pads"])
     }
 
+    // MARK: - Table Reading
+
+    /// Only marked content.md uses commas. A cell's words stay together,
+    /// empty cells add nothing, and the formatted walk measures the same text.
+    func testTableReadingFollowsTheCacheAcrossChapters() throws {
+        let source = """
+        <!-- chapter: Introduction -->
+        Notes.
+
+        <!-- chapter: Crossings -->
+        | Port | Quay | Fee | Time |
+        | --- | --- | --- | --- |
+        | **Alder** Quay | | 4.2! | 0.6 |
+        | | One berth | | |
+        | | | | |
+
+        # Tickets
+        """
+        for (prefix, separator) in [("", " "), (ContentMarkdown.tableMarker, ", ")] {
+            let markdown = prefix + source
+            let expected = "Port\(separator)Quay\(separator)Fee\(separator)Time\n\n"
+                + "Alder Quay\(separator)4.2!\(separator)0.6\n\nOne berth\n\nTickets"
+            let book = ContentMarkdown.parseMultiChapterMarkdown(markdown, bookTitle: "Routes", bookAuthor: "")
+            let formatted = try XCTUnwrap(ContentMarkdown.chapterWithStructure(in: markdown, at: 1, bookTitle: "Routes"))
+            XCTAssertEqual(book.chapters.map(\.text), ["Notes.", expected])
+            XCTAssertEqual(formatted.chapter.text, expected)
+            XCTAssertEqual(formatted.chapter.headings.first?.characterOffset, (expected as NSString).range(of: "Tickets").location)
+        }
+    }
+
     // MARK: - Nested Tables
 
     /// A table nested in a cell keeps its rows apart from the row holding

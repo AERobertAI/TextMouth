@@ -8,6 +8,11 @@ import TextMouthBase
 /// directly; `MarkdownCacheService`, which writes and loads the file, keeps
 /// each of these names for the app's callers.
 package enum ContentMarkdown {
+    /// A leading comment opts only this copy of content.md into comma-separated
+    /// tables (B26). It travels with snapshots and sync, changes the digest
+    /// used by both caches, and adds no words when an older app reads it.
+    package static let tableMarker = "<!-- TextMouth: table commas -->\n\n" // l10n: no (cache marker)
+
     /// The comment prefix used to separate chapters in the cached Markdown file.
     /// Each chapter begins with <!-- chapter: Title --> on its own line.
     private static let chapterMarkerPrefix = "<!-- chapter: "
@@ -128,6 +133,7 @@ package enum ContentMarkdown {
         bookAuthor: String,
         contentIndex: BookContentIndex?
     ) -> ParsedChapters {
+        let usesTableCommas = markdown.hasPrefix(tableMarker)
         let sections = splitChapters(markdown)
         var refusedCount = 0
         var firstRefusal: RefusedChapter?
@@ -138,7 +144,9 @@ package enum ContentMarkdown {
         /// for the refusal to name; nil for a text without markers.
         func chapter(of text: String, titled title: String, number: Int?) -> Chapter {
             do {
-                return try MarkdownDocParser.parseChapter(markdown: text, title: title, includeNavigationHeadings: true)
+                return try MarkdownDocParser.parseChapter(
+                    markdown: text, title: title, includeNavigationHeadings: true, usesTableCommas: usesTableCommas
+                )
             } catch {
                 // The parser refuses only what nests too deeply, but whatever it
                 // threw, a chapter is never dropped: it stays as written.
@@ -210,12 +218,14 @@ package enum ContentMarkdown {
         at index: Int,
         bookTitle: String
     ) throws -> (chapter: Chapter, structure: MarkdownStructure)? {
+        let usesTableCommas = markdown.hasPrefix(tableMarker)
         let sections = splitChapters(markdown)
         // A file without chapter markers is one chapter, the whole of it.
         let chapters = sections.isEmpty ? [(title: bookTitle, content: markdown)] : sections
         guard chapters.indices.contains(index) else { return nil }
         return try MarkdownDocParser.parseChapterWithStructure(
-            markdown: chapters[index].content, title: chapters[index].title, includeNavigationHeadings: true
+            markdown: chapters[index].content, title: chapters[index].title, includeNavigationHeadings: true,
+            usesTableCommas: usesTableCommas
         )
     }
 
