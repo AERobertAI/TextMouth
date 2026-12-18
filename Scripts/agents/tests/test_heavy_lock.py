@@ -6,15 +6,19 @@ Every test points the module at a temporary folder before it calls anything, so
 the Mac's real lock in build/orchestrator/ is never read, taken, or removed.
 """
 import contextlib
+import importlib.util
 import io
 import json
 import os
+import subprocess
+import sys
 import threading
 import time
 import unittest
+from unittest import mock
 
 # The shared base class is beside this file; unittest discover puts the folder on sys.path.
-from heavy_lock_case import HeavyLockTestCase
+from heavy_lock_case import AGENTS, HeavyLockTestCase
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)
 
 
@@ -46,6 +50,90 @@ class AcquireTests(HeavyLockTestCase):
         self.hold_lock(self.ended_pid())
         self.assertTrue(heavy_lock.acquire("a type-check", 1))
         self.assertEqual(heavy_lock.owner()["name"], "a type-check")
+
+
+class OwnerTests(HeavyLockTestCase):
+    """Kernel ownership for new jobs and PID checks during the transition."""
+
+    def setUp(self):
+        """Skip machine readings and advance a fake clock at every poll."""
+        super().setUp()
+        self.now = time.time()
+        self.stub(heavy_lock, "_wait_for_resources", lambda *args: True)
+        self.stub(heavy_lock, "time", self.fake_time())
+
+    def stub(self, module, name, value):
+        """Replace a dependency for this test only."""
+        patch = mock.patch.object(module, name, value)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def fake_time(self):
+        """Only waiting is simulated. Format real timestamps for the owner records."""
+        clock = mock.Mock(wraps=time)
+        clock.time.side_effect = lambda: self.now
+        clock.sleep.side_effect = self.pause
+        return clock
+
+    def pause(self, seconds):
+        """Advance the deadline clock without a real sleep."""
+        self.now += seconds
+
+    def test_new_holder_uses_the_kernel_lock_even_if_the_pid_looks_stale(self):
+        """PID guesses must never displace a live owner."""
+        self.assertTrue(heavy_lock.acquire("holder", 0))
+        self.stub(heavy_lock, "_legacy_alive", lambda *args: False)
+        self.assertFalse(heavy_lock.acquire("waiter", 1))
+        self.assertEqual(heavy_lock.owner()["name"], "holder")
+
+    def test_dead_holder_with_reused_pid_is_taken_over(self):
+        """Exit without finally, then give the abandoned record the ID of a live process."""
+        script = """
+import os, sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import heavy_lock
+heavy_lock.LOCK = Path(sys.argv[2])
+heavy_lock.FIRST = heavy_lock.LOCK.parent / "first.json"
+heavy_lock._wait_for_resources = lambda *args: True
+os._exit(0 if heavy_lock.acquire("child", 0) else 1)
+"""
+        subprocess.run([sys.executable, "-I", "-B", "-c", script, str(AGENTS), str(heavy_lock.LOCK)],
+                       check=True, timeout=10)
+        record = heavy_lock.owner()
+        record["pid"] = os.getpid()
+        (heavy_lock.LOCK / "owner.json").write_text(json.dumps(record))
+        self.assertTrue(heavy_lock.acquire("successor", 1))
+        self.assertEqual(heavy_lock.owner()["name"], "successor")
+
+    def test_old_holder_is_stale_only_when_reuse_is_known(self):
+        """A failed start lookup leaves the old holder alone. A later start proves reuse."""
+        self.hold_lock(os.getpid())
+        self.stub(heavy_lock, "_started_at", lambda pid: None)
+        self.assertFalse(heavy_lock.acquire("waiter", 1))
+        self.stub(heavy_lock, "_started_at", lambda pid: time.time() + 60)
+        self.assertTrue(heavy_lock.acquire("successor", 1))
+
+    def test_main_and_this_copy_keep_each_other_out(self):
+        """Load main's script in a private directory and share only the temporary lock."""
+        source = subprocess.check_output(["git", "show", "main:Scripts/agents/heavy_lock.py"],
+                                         cwd=AGENTS, timeout=10)
+        path = self.folder / "heavy_lock.py"
+        path.write_bytes(source)
+        spec = importlib.util.spec_from_file_location("main_heavy_lock", path)
+        other = importlib.util.module_from_spec(spec)
+        with mock.patch.object(sys, "path", sys.path.copy()):
+            spec.loader.exec_module(other)
+        other.LOCK, other.FIRST = heavy_lock.LOCK, heavy_lock.FIRST
+        other.POLL_SECONDS = heavy_lock.POLL_SECONDS
+        other.time = self.fake_time()
+        other._wait_for_resources = lambda *args: True
+        for holder, waiter in ((other, heavy_lock), (heavy_lock, other)):
+            with holder.held("holder", 0) as taken:
+                self.assertTrue(taken)
+                self.assertFalse(waiter.acquire("waiter", 0.1))
+                self.assertEqual(holder.owner()["name"], "holder")
+            self.assertFalse(heavy_lock.LOCK.exists())
 
 
 class FirstInLineTests(HeavyLockTestCase):

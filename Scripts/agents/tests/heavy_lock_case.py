@@ -43,6 +43,8 @@ class HeavyLockTestCase(unittest.TestCase):
         self.assertTrue(str(heavy_lock.LOCK).startswith(str(self.folder)))
         self.assertTrue(str(heavy_lock.FIRST).startswith(str(self.folder)))
         self.assertTrue(str(heavy_lock._line_dir()).startswith(str(self.folder)))
+        # Close a holder even when a test stops at an assertion, before restoring LOCK.
+        self.addCleanup(heavy_lock.release)
 
     def live_pid(self):
         """The process ID of another process that runs until the test ends."""

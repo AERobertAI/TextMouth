@@ -36,10 +36,13 @@ and changes nothing.
 Used as a module (`held(owner, wait_seconds)`), it is imported by path, since
 `python3 -I` leaves the script's own folder out of sys.path.
 """
+import calendar
 import contextlib
+import fcntl
 import json
 import os
 import shutil
+import subprocess
 import sys
 import time
 from pathlib import Path
@@ -48,12 +51,16 @@ from pathlib import Path
 sys.dont_write_bytecode = True
 # repo_paths.py is beside this script; python3 -I leaves its folder out of sys.path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lock_tickets  # noqa: E402
 import repo_paths  # noqa: E402  (imported by path, after sys.path is set)
 import resource_guard  # noqa: E402
 
 # The main checkout, where the lock lives whichever worktree calls.
 ROOT = repo_paths.main_checkout()
 LOCK = ROOT / "build" / "orchestrator" / "heavy-lock"
+# One open descriptor for the lifetime of the job, including its wait for resources.
+_OWNER = None
+OWNER_LOCK = "owner.lock"
 # The mark of the caller waiting first in line: its process ID, name, start
 # time, and the time its wait ends, after which the mark counts for nothing.
 FIRST = ROOT / "build" / "orchestrator" / "heavy-lock-first.json"
@@ -174,17 +181,56 @@ def describe_wait(record):
     return f"{ordinal} in line, behind {_join(behind)}"
 
 
-def _owner_alive(lock):
-    """Whether the process named in `lock`'s owner file is still running."""
+def _started_at(pid):
+    """The process start in epoch seconds, or None when ps cannot establish it."""
     try:
-        owner = json.loads((lock / "owner.json").read_text())
-        os.kill(int(owner["pid"]), 0)
-        return True
-    except (OSError, ValueError, KeyError, TypeError):
-        # No owner file yet, an unreadable one, or a process that has ended:
-        # the lock is stale. (A lock made a moment ago may not have its owner
-        # file yet; the caller's next look, POLL_SECONDS later, sees it.)
+        # Request only this PID's start. Use the same timezone across DST changes.
+        result = subprocess.run(["ps", "-p", str(pid), "-o", "lstart="], capture_output=True,
+                                text=True, timeout=2, env={**os.environ, "LC_ALL": "C", "TZ": "UTC0"})
+        return calendar.timegm(time.strptime(result.stdout.strip(), "%a %b %d %H:%M:%S %Y"))
+    except (OSError, subprocess.TimeoutExpired, ValueError):
+        return None
+
+
+def _legacy_alive(pid, path):
+    """A PID that started after the old lock was made belongs to someone else."""
+    if not process_runs(pid):
         return False
+    stat = path.stat()
+    started = _started_at(pid)
+    # A failed lookup or two events within one second cannot prove reuse.
+    return started is None or started <= getattr(stat, "st_birthtime", stat.st_ctime)
+
+
+def _owner_alive(lock):
+    """Probe a new holder's kernel lock, falling back to PID and start time for old copies."""
+    try:
+        with (lock / OWNER_LOCK).open() as handle:
+            return lock_tickets.locked(handle)
+    except FileNotFoundError:
+        pass  # Older scripts write only owner.json.
+    try:
+        record = json.loads((lock / "owner.json").read_text())
+        return _legacy_alive(int(record["pid"]), lock)
+    except (FileNotFoundError, ValueError, KeyError, TypeError):
+        # An incomplete directory must still be observed twice before takeover.
+        return False
+
+
+def _publish_owner(name):
+    """Keep the PID record old scripts expect, plus an exclusive lock until release."""
+    global _OWNER
+    handle = None
+    try:
+        (LOCK / "owner.json").write_text(json.dumps(_record(name)))
+        handle = (LOCK / OWNER_LOCK).open("x")
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        _OWNER = handle
+    except BaseException:
+        if handle is not None:
+            handle.close()
+        shutil.rmtree(LOCK, ignore_errors=True)
+        raise
 
 
 def owner():
@@ -324,7 +370,6 @@ def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
             else:
                 try:
                     LOCK.mkdir()
-                    (LOCK / "owner.json").write_text(json.dumps(_record(name)))
                 except FileExistsError:
                     if not _owner_alive(LOCK):
                         # Seen stale twice in a row (POLL_SECONDS apart), so it is not
@@ -339,6 +384,7 @@ def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
                         stale_seen = False
                         waiting_for = owner()
                 else:
+                    _publish_owner(name)
                     # The lock is ours; the Mac must also have the disk and memory for the job, or the
                     # lock goes back and the caller is refused, as by a busy lock (see REFUSAL). It goes
                     # back at once, too, when the wait is cut short (an interrupt during make_room's removals
@@ -369,10 +415,20 @@ def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
 
 
 def release():
-    """Releases the lock, if this process holds it."""
-    record = owner()
-    if record and int(record.get("pid", -1)) == os.getpid():
-        shutil.rmtree(LOCK, ignore_errors=True)
+    """Close our descriptor and remove only the folder that still belongs to this job."""
+    global _OWNER
+    handle, _OWNER = _OWNER, None
+    if handle is None:
+        return
+    with handle:
+        record = owner()
+        if record and record.get("pid") == os.getpid():
+            try:
+                # A replacement owner can even be another caller in this process.
+                if os.path.samestat(os.fstat(handle.fileno()), (LOCK / OWNER_LOCK).stat()):
+                    shutil.rmtree(LOCK, ignore_errors=True)
+            except FileNotFoundError:
+                pass  # Already removed.
 
 
 @contextlib.contextmanager
