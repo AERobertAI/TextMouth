@@ -34,6 +34,9 @@ A book's files are copied into `Books/<book id>/` as blobs named by their SHA-25
 - the manifest, named by the SHA-256 of its own bytes, lists every file with its path, digest, blob, size, and role (content, record, other), and is written only when the traveling files' digests differ from the existing one's (`StoreBackup.travels`, below);
 - the pointer lists every file before the first fetch, and marks one present only by its digest;
 - a package holding a symbolic link isn't backed up, and one with `cachedAudio` leaves that out.
+- Backup and fetch carry top-level .apnx files as companions.
+  `StoreManifest.contentPath` skips them even when an older manifest calls them content.
+  `StoreUpdate` also refreshes a changed page file when the book itself is unchanged.
 
 Which books go when, in `SyncCenter.backUpBooks`:
 - text books first, then smaller first, ties by ID, so the order is the same every run;

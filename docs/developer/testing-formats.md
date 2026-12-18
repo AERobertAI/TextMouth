@@ -212,6 +212,7 @@ Truncations and byte changes give only in-range pages or none.
 Damaged, misplaced or mismatched files leave the text alone, a pipe link fails at once and a case-folded match imports only with its book.
 Tests put a page at every byte in MOBI 6, fragmented KF8, Windows-1252 and a paragraph calibre cut.
 They check headings, tables, notes, split words and references, hidden titles, generated contents, Chinese and Japanese labels and Thai phrases.
+Both platforms test take-back, adoption, a package with only a page file, cloud checks, backup, fetch, removal and page-only updates.
 `PhoneImportCopyTests` checks the first companion beside the book under its name and a second in its own folder, including a real copy.
 
 ## Pictures, playlists, lexicons, and refusal advice

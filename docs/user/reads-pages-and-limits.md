@@ -144,6 +144,9 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
   A page after its last words starts with the next document's first words if there is another document.
   A page where calibre cut a paragraph in two leaves the paragraph whole.
 - The .apnx file is kept with the book in the library, so Redo Text Extraction keeps the pages.
+  After Remove from Library Only, opening the package again brings the book back with its printed pages.
+  Sync carries the page file and updates it even if only the pages changed.
+  An older backup that includes the file still opens as the book.
 - On the Mac, choosing the book alone is enough: TextMouth finds the .apnx file beside it.
   If the book is in Downloads, Documents, or Desktop, macOS may ask once whether TextMouth may open files there; if you don't allow it, the book has no pages.
 - On the iPhone, choose the book and its .apnx file together in Files.

@@ -209,6 +209,7 @@ KindlePageFile reads the .apnx file the Kindle keeps beside a book (DR13), from 
   A file none of whose pages lands in the book leaves it as it reads without one.
 - Bounds: the file is read through SmallTextFile.data (a regular file, or a link to one, at most 4 MB), every offset and count is held to its length, positions may not go back, and a first page number lies in 0 to 1,000,000,000; any broken rule gives no pages, never a trap.
 - Import: FileImportService.stageContent keeps a page file that reads beside a MOBI book's copy in its package (KindlePageFile.keepCompanion, a link copied as its target), so Redo Text Extraction keeps the pages; MOBIParser reads it only when pages are written.
+  Take-back and adoption skip every top-level .apnx file in any case when choosing the book.
 - A page file chosen with its book is dropped from the list of items to import (`CompanionFiles.droppingCompanionsChosenWithTheirFiles`, shared with the transcript pairing), its path compared case-folded (`CompanionFiles.caseFolded`); one chosen alone is refused as an unsupported format.
 - The Mac looks beside a book chosen alone, which may make macOS ask once for Downloads, Documents, or Desktop; an import TextMouth makes itself reads from its own folders.
 - The iPhone's copier puts the first page file picked with a book in the book's scratch folder (`PhoneImportCopyPlan.copyPlaces`); a book picked alone can't reach its page file, since the picker grants only the files picked.
