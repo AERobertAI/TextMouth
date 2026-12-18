@@ -610670,157 +610670,157 @@
       }
     },
     "readerTime.percentFieldHint" : {
-      "comment" : "Hint of the Go to Percent field: what the user may type. 47.5 is an example number; write it as the language writes numbers.",
+      "comment" : "Hint of the Go to Percent field: what the user may type. %@ is an example percent, such as 47.5, already written with the decimal mark of the person's region.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اكتب نسبة مئوية من 0 إلى 100، مثل 47.5."
+            "value" : "اكتب نسبة مئوية من 0 إلى 100، مثل %@."
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0 থেকে 100-এর মধ্যে একটি শতাংশ লিখুন, যেমন 47.5।"
+            "value" : "0 থেকে 100-এর মধ্যে একটি শতাংশ লিখুন, যেমন %@।"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Gib einen Prozentwert von 0 bis 100 ein, etwa 47,5."
+            "value" : "Gib einen Prozentwert von 0 bis 100 ein, etwa %@."
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Type a percent from 0 to 100, such as 47.5."
+            "value" : "Type a percent from 0 to 100, such as %@."
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Escribe un porcentaje de 0 a 100, por ejemplo 47,5."
+            "value" : "Escribe un porcentaje de 0 a 100, por ejemplo %@."
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "درصدی از 0 تا 100 بنویسید، مانند 47.5."
+            "value" : "درصدی از 0 تا 100 بنویسید، مانند %@."
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Saisissez un pourcentage de 0 à 100, par exemple 47,5."
+            "value" : "Saisissez un pourcentage de 0 à 100, par exemple %@."
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "הקלד אחוז בין 0 ל-100, כגון 47.5."
+            "value" : "הקלד אחוז בין 0 ל-100, כגון %@."
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0 से 100 तक का प्रतिशत टाइप करें, जैसे 47.5।"
+            "value" : "0 से 100 तक का प्रतिशत टाइप करें, जैसे %@।"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Ketik persentase dari 0 sampai 100, misalnya 47.5."
+            "value" : "Ketik persentase dari 0 sampai 100, misalnya %@."
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Digita una percentuale da 0 a 100, ad esempio 47,5."
+            "value" : "Digita una percentuale da 0 a 100, ad esempio %@."
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0から100までのパーセントを入力します。例：47.5。"
+            "value" : "0から100までのパーセントを入力します。例：%@。"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0에서 100 사이의 퍼센트를 입력하십시오(예: 47.5)."
+            "value" : "0에서 100 사이의 퍼센트를 입력하십시오(예: %@)."
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Typ een percentage van 0 tot 100, zoals 47,5."
+            "value" : "Typ een percentage van 0 tot 100, zoals %@."
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Wpisz wartość procentową od 0 do 100, na przykład 47,5."
+            "value" : "Wpisz wartość procentową od 0 do 100, na przykład %@."
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Digite uma porcentagem de 0 a 100, como 47,5."
+            "value" : "Digite uma porcentagem de 0 a 100, como %@."
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Введите процент от 0 до 100, например 47,5."
+            "value" : "Введите процент от 0 до 100, например %@."
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Skriv en procentsats från 0 till 100, till exempel 47.5."
+            "value" : "Skriv en procentsats från 0 till 100, till exempel %@."
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "พิมพ์เปอร์เซ็นต์ตั้งแต่ 0 ถึง 100 เช่น 47.5"
+            "value" : "พิมพ์เปอร์เซ็นต์ตั้งแต่ 0 ถึง 100 เช่น %@"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0 ile 100 arasında bir yüzde yazın, örneğin 47.5."
+            "value" : "0 ile 100 arasında bir yüzde yazın, örneğin %@."
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Введіть відсоток від 0 до 100, наприклад 47,5."
+            "value" : "Введіть відсоток від 0 до 100, наприклад %@."
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "0 سے 100 تک فیصد لکھیں، جیسے 47.5۔"
+            "value" : "0 سے 100 تک فیصد لکھیں، جیسے %@۔"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Nhập phần trăm từ 0 đến 100, chẳng hạn 47.5."
+            "value" : "Nhập phần trăm từ 0 đến 100, chẳng hạn %@."
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "请输入 0 到 100 之间的百分比，如 47.5。"
+            "value" : "请输入 0 到 100 之间的百分比，如 %@。"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "請輸入 0 到 100 的百分比，例如 47.5。"
+            "value" : "請輸入 0 到 100 的百分比，例如 %@。"
           }
         }
       }

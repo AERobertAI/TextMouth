@@ -91,6 +91,20 @@ final class JumpToTimeTests: XCTestCase {
         XCTAssertEqual(ReaderTimeWording.wordsAMinute(.infinity), "0 words a minute")
     }
 
+    /// Go to Percent's hint writes its example as the field writes a percent, so the example is one the field takes:
+    /// a comma in Germany, and a point in Mexico, where a comma groups thousands, though Spain writes a comma.
+    func testThePercentHintsExampleIsOneTheFieldTakes() {
+        for (language, region, hint, example) in [
+            ("de", "DE", "Gib einen Prozentwert von 0 bis 100 ein, etwa 47,5.", "47,5"),
+            ("es", "MX", "Escribe un porcentaje de 0 a 100, por ejemplo 47.5.", "47.5")
+        ] {
+            InterfaceLanguage.withScope(language: language, region: region) {
+                XCTAssertEqual(ReaderTimeWording.percentFieldHint, hint, "\(language)_\(region)")
+                XCTAssertEqual(JumpInputValidator.percent(example), .value(47.5), "\(language)_\(region)")
+            }
+        }
+    }
+
     // MARK: - Through the Reader
 
     /// The design's book, one file of 9:41:07.4 with the reading position
