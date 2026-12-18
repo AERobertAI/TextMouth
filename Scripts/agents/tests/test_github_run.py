@@ -1420,6 +1420,28 @@ class ReRunningLostJobsTests(RemoteTestCase):
         self.assertEqual(result["conclusion"], "cancelled")
         self.assertNotIn("cancelled_by", result)
 
+    def test_a_second_attempt_cancelled_by_a_push_is_judged_cancelled_without_asking_for_its_jobs(self):
+        """TL85: gate B's second attempt was cancelled by a newer push. A cancelled run is never re-run, so none of its
+        jobs counts as lost again, and its jobs are not asked for: a failed ask (GitHub lost, here) would end the send in a
+        RemoteFailure that hid the cancellation, and so the push that caused it, from the train's result."""
+        original = github_run.gh_json
+        asked = []
+
+        def answer(*args):
+            """The first attempt's jobs come back; any later ask for the run's jobs fails."""
+            if args[0] == "api" and "/jobs" in args[1]:
+                asked.append(args)
+                if len(asked) > 1:
+                    raise github_run.RemoteFailure("gh api failed: error connecting to api.github.com")
+            return original(*args)
+
+        self.patch_github(gh_json=answer)
+        cancelled = {**self.DONE_2, "conclusion": "cancelled"}
+        result, _ = self.run_it([job(1, IPHONE_1, "cancelled", 0)], views=[self.DONE_1, self.STALE, cancelled])
+        self.assertEqual(len(self.reruns()), 1)
+        self.assertEqual((result["conclusion"], result["rerun"]["lost_again"]), ("cancelled", []))
+        self.assertEqual(len(asked), 1, "the cancelled second attempt's jobs were asked for")
+
     def test_a_job_that_began_and_failed_keeps_a_run_with_lost_jobs_from_being_rerun(self):
         """TL39: `--failed` would run the failed job again, and a pass on its second try would hide its first failure."""
         result, messages = self.run_it([job(1, SHARD, "cancelled", 0), job(2, IPHONE_1, "failure", 19),
