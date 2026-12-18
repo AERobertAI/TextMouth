@@ -604,9 +604,10 @@ NAME_ENDINGS = {
     "ru": _ending_pattern(("а", "я", "у", "ю", "е", "и", "ы", "ом", "ем", "ём", "ой", "ей", "ою", "ею", "ов", "ев", "ёв",
                            "ам", "ям", "ами", "ями", "ах", "ях"), ("", "-")),
     "sk": _ending_pattern(("u", "a", "e", "i", "y", "om", "em", "ovi", "ov", "och", "ami", "mi", "ou"), ("", "-", "'", "’")),
+    # Swedish: a name ending in a vowel takes the plural -r ("iPhoner", "iPhonerna").
     "sv": _ending_pattern(
         ("s", "n", "t", "en", "et", "ns", "ts", "ens", "ets", "ar", "er", "or", "ars", "ers", "ors",
-         "na", "nas", "arna", "erna", "orna", "arnas", "ernas", "ornas"),
+         "na", "nas", "arna", "erna", "orna", "arnas", "ernas", "ornas", "r", "rs", "rna", "rnas"),
         ("", ":"),
     ),
     "tr": r"(?:'|’)[a-zçğıöşü]+|(?:lar|ler)[a-zçğıöşü]*|" + _choice(_TR_DIRECT),

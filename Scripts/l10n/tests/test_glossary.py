@@ -468,6 +468,15 @@ class NameEndingTests(unittest.TestCase):
                     self.assertEqual(gl.missing_names(name, form, other), [name], other)
         self.assertEqual(gl.missing_names("iPhone", "iPhonx", "cs"), ["iPhone"], "only a Czech ending takes the e's place")
 
+    def test_swedish_takes_the_plural_r_of_a_name_ending_in_a_vowel(self):
+        """Swedish writes the plural of a name ending in a vowel with -r ("iPhoner", "iPhonerna"), as "Macar" and
+        "Macarna" take -ar; English still refuses them."""
+        gl = self.make_glossary()
+        for name, form in (("iPhone", "iPhoner"), ("iPhone", "iPhonerna"), ("iPhone", "iPhonernas"), ("Mac", "Macarna")):
+            with self.subTest(form=form):
+                self.assertEqual(gl.missing_names(name, form, "sv"), [])
+                self.assertEqual(gl.missing_names(name, form, "en"), [name])
+
     def test_macintosh_and_other_prefix_sharing_words_are_refused_in_every_language(self):
         gl = self.make_glossary()
         languages = [None] + sorted(catalog.PLURAL_CATEGORIES)
