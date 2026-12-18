@@ -568,8 +568,10 @@ void tmff_session_set_stop_check(tmff_session *session, tmff_stop_check check, v
 }
 
 /* Open just the container, sharing the session's I/O and limits with the iPhone's MPEG-4
-   check. Even avformat_find_stream_info can decode packets, so it belongs to the caller. */
-static tmff_session *open_container(int descriptor, const char *demuxer_name,
+   check. Even avformat_find_stream_info can decode packets, so it belongs to the caller.
+   `header_only`, which that check alone passes, has the mov demuxer read no further than the
+   tracks' descriptions (see below). */
+static tmff_session *open_container(int descriptor, const char *demuxer_name, int header_only,
                                     tmff_stop_check check, void *context, int *status) {
     int failure = TMFF_EXIT_MEMORY;
     unsigned char *buffer = NULL;
@@ -620,6 +622,13 @@ static tmff_session *open_container(int descriptor, const char *demuxer_name,
     session->format->interrupt_callback.callback = interrupted;
     session->format->interrupt_callback.opaque = session;
 
+    /* The MPEG-4 check needs only the sample descriptions in the movie header (B66 check).
+       AVFMT_FLAG_IGNIDX lets the mov demuxer stop once it has the movie header and the start of
+       the media data, as it stops on a stream it can't seek; without it, the demuxer reads on
+       through a fragmented file's every fragment to the end (81 of 82 MB of a ten-hour book). */
+    if (header_only) {
+        session->format->flags |= AVFMT_FLAG_IGNIDX;
+    }
     /* On a failure avformat_open_input frees the context and sets it to NULL; the I/O context
        stays the session's to free. */
     int error = avformat_open_input(&session->format, NULL, demuxer, NULL);
@@ -640,7 +649,7 @@ failed:
    allowing the original file through. Conversion itself keeps the usual choose_stream policy. */
 int tmff_mpeg4_audio(int descriptor, tmff_stop_check check, void *context, int *convert) {
     int status;
-    tmff_session *session = open_container(descriptor, "mov", check, context, &status);
+    tmff_session *session = open_container(descriptor, "mov", 1, check, context, &status);
     if (!session) {
         return status;
     }
@@ -668,7 +677,7 @@ int tmff_mpeg4_audio(int descriptor, tmff_stop_check check, void *context, int *
 /* A full probe or decode also needs the stream's sample format and a working decoder. */
 tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name, tmff_session_mode mode,
                                         tmff_stop_check check, void *context, int *status) {
-    tmff_session *session = open_container(descriptor, demuxer_name, check, context, status);
+    tmff_session *session = open_container(descriptor, demuxer_name, 0, check, context, status);
     if (!session) {
         return NULL;
     }

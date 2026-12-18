@@ -1,3 +1,4 @@
+import os
 import XCTest
 @testable import TextMouthBase
 @testable import TextMouth
@@ -199,6 +200,48 @@ final class AppleConvertedInAppTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: imported.book.filePath)), before)
     }
 
+    /// The bundled tool, whose memory floor counts the asks of its sessions'
+    /// stop check, which a session asks before every read and seek of its
+    /// file (`SessionStopCheck`): how often the session went to the file. It
+    /// reports memory to spare, so the check never says stop.
+    private func countingFileAsks() throws -> (tool: FFmpegAudioConverter.Tool, asks: @Sendable () -> Int) {
+        var tool = try bundledFFmpegTool()
+        let asks = OSAllocatedUnfairLock(initialState: 0)
+        let megabyte = 1_048_576
+        tool.memoryFloor = SessionMemoryFloor(bytes: 512 * megabyte, available: {
+            asks.withLock { $0 += 1 }
+            return 4_096 * megabyte
+        })
+        return (tool, { asks.withLock { $0 } })
+    }
+
+    /// The check reads a fragmented file only up to its first fragment (the
+    /// B66 check). Such a file, which a recorder or the download of a
+    /// streamed book writes, lists its packets in a box before each piece of
+    /// its sound, and FFmpeg's opening of it reads every one of those boxes,
+    /// to the end of the file, unless told it needs no index. A full probe of
+    /// the file goes to it more than once a fragment, which shows the file is
+    /// long enough to tell; the check goes only a few times.
+    func testTheMPEG4CheckStopsAtAFragmentedFilesFirstFragment() throws {
+        let sound = try mpeg4Sound(opus: true)
+        let fragments = 40
+        let bytes = Self.fragmentedMovie(rate: sound.rate, packet: sound.packet, fragments: fragments)
+        let source = try AppleConvertedSamples.write(bytes, named: "Streamed.m4a", in: makeSandboxDirectory("mpeg4-fragments"))
+        let (tool, asks) = try countingFileAsks()
+        let report = try AsyncBridge.waitForResult {
+            try await FFmpegAudioConverter.probe(source, as: .mpeg4, kind: "MPEG-4", using: tool)
+        }
+        XCTAssertEqual(report.codecName, "opus")
+        let probeAsks = asks()
+        XCTAssertGreaterThan(probeAsks, fragments, "The full probe read too little of the file to show the check's reads")
+        let convert = try AsyncBridge.waitForResult {
+            try await FFmpegAudioConverter.mpeg4NeedsConversion(source, using: tool)
+        }
+        XCTAssertTrue(convert, "The fragmented Opus file was cleared for Apple's player")
+        let checkAsks = asks() - probeAsks
+        XCTAssertLessThan(checkAsks, fragments / 4, "The check read on through the fragments: \(checkAsks) asks for \(fragments)")
+    }
+
     // MARK: - MPEG-4 Boxes
 
     /// Four-byte fields in file order.
@@ -213,6 +256,24 @@ final class AppleConvertedInAppTests: XCTestCase {
 
     /// An ISO MPEG-4 file's type box.
     private static let fileType = box("ftyp", Array("isom".utf8) + words(512) + Array("isomiso2mp41".utf8))
+
+    /// The identity matrix of a movie's or a track's header.
+    private static let unityMatrix = words(0x0001_0000, 0, 0, 0, 0x0001_0000, 0, 0, 0, 0x4000_0000)
+
+    /// A movie header, version 0: a time scale of 1,000, no duration, the
+    /// normal rate and volume, and `nextTrack` as the next free track ID.
+    private static func movieHeader(nextTrack: UInt32) -> [UInt8] {
+        box("mvhd", words(0, 0, 0, 1_000, 0, 0x0001_0000, 0x0100_0000, 0, 0) + unityMatrix + words(0, 0, 0, 0, 0, 0, nextTrack))
+    }
+
+    /// A track of ID `id` holding `media`, with the track references
+    /// `references` (the contents of a 'tref' box), if any.
+    private static func track(id: UInt32, references: [UInt8] = [], media: [UInt8]) -> [UInt8] {
+        // Version 0, enabled, in the movie and its preview; no times or
+        // duration; full volume; no picture size.
+        let header = box("tkhd", words(7, 0, 0, id, 0, 0, 0, 0, 0, 0x0100_0000) + unityMatrix + words(0, 0))
+        return box("trak", header + (references.isEmpty ? [] : box("tref", references)) + media)
+    }
 
     /// An AudioSampleEntry of codec `type`, mono, 16 bits, at `rate`, with
     /// its configuration box `config`.
@@ -244,6 +305,39 @@ final class AppleConvertedInAppTests: XCTestCase {
         let header = box("mdhd", words(0, 0, 0, rate, duration, 0x55c40000))
         let handler = box("hdlr", words(0, 0) + Array("soun".utf8) + words(0, 0, 0) + [0])
         return box("mdia", header + handler + box("minf", box("stbl", box("stsd", words(0, 1) + entry) + table)))
+    }
+
+    /// A fragmented movie of `fragments` fragments of 1,500 Opus packets
+    /// `packet`, as a recorder or the download of a streamed book writes
+    /// one: a movie header that lists no samples, with the fragments'
+    /// defaults ('mvex'), then for each fragment a box that lists its
+    /// packets ('moof') and the media data box that holds them, 103 KB, more
+    /// than the session's 64 KB read buffer and FFmpeg's 32 KB short seek,
+    /// so that reading each further fragment takes a seek and a read.
+    private static func fragmentedMovie(rate: UInt32, packet: [UInt8], fragments: Int) -> [UInt8] {
+        let perFragment: UInt32 = 1_500
+        let frames: UInt32 = 960
+        let noSamples = box("stts", words(0, 0)) + box("stsc", words(0, 0)) + box("stsz", words(0, 0, 0)) + box("stco", words(0, 0))
+        let media = soundMedia(entry: codedEntry(opus: true, rate: rate), rate: rate, duration: 0, table: noSamples)
+        // Each fragment's samples are of the first sample entry, 960 frames each.
+        let defaults = box("mvex", box("trex", words(0, 1, 1, frames, 0, 0)))
+        var bytes = fileType + box("moov", movieHeader(nextTrack: 2) + track(id: 1, media: media) + defaults)
+        let sizes = Array(repeating: UInt32(clamping: packet.count), count: Int(perFragment)).flatMap { AppleConvertedSamples.big($0) }
+        let sound = box("mdat", Array(Array(repeating: packet, count: Int(perFragment)).joined()))
+        /// The box of fragment `index`, whose packets start `offset` bytes
+        /// from its own start (tfhd's default-base-is-moof), each sized in
+        /// its run (trun's data offset and sample sizes).
+        func fragment(_ index: UInt32, packetsAt offset: UInt32) -> [UInt8] {
+            let run = box("trun", words(0x0000_0201, perFragment, offset) + sizes)
+            let trackFragment = box("traf", box("tfhd", words(0x0002_0000, 1)) + box("tfdt", words(0, index * perFragment * frames)) + run)
+            return box("moof", box("mfhd", words(0, index + 1)) + trackFragment)
+        }
+        for index in 0..<UInt32(fragments) {
+            // The packets follow the fragment's box and the media data box's own eight bytes.
+            let offset = UInt32(clamping: fragment(index, packetsAt: 0).count + 8)
+            bytes += fragment(index, packetsAt: offset) + sound
+        }
+        return bytes
     }
 
     // MARK: - Damage
