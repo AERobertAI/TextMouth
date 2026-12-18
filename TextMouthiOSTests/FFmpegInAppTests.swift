@@ -98,6 +98,32 @@ final class FFmpegInAppTests: XCTestCase {
         }
     }
 
+    /// A check told to stop at any of its asks, as one past its time is, ends
+    /// with the session's stop (11), never with a verdict (the B66 check).
+    /// FFmpeg's mov demuxer takes a read the check refused for the end of the
+    /// file, and can finish the movie header without the tracks after it:
+    /// here a long PCM track, whose size table fills several of the session's
+    /// reads, before an Opus track
+    /// (`AppleConvertedInAppTests.pcmThenOpusMovie`), so a stop passed on as
+    /// done would clear the Opus file for Apple's player. The session's last
+    /// ask, once FFmpeg is done, is what keeps such a stop a stop.
+    func testAStopAtAnyAskOfTheMPEG4CheckEndsItStopped() throws {
+        let sound = try mpeg4Sound(opus: true)
+        let bytes = AppleConvertedInAppTests.pcmThenOpusMovie(rate: sound.rate, frames: 200_000, opus: sound.packet)
+        let file = try AppleConvertedSamples.write(bytes, named: "Two tracks.m4a", in: makeSandboxDirectory("mpeg4-stops"))
+        let whole = try checkMPEG4(file, stopAt: 0)
+        XCTAssertEqual(whole.status, TMFF_EXIT_DONE)
+        XCTAssertEqual(whole.convert, 1, "The check missed the Opus track after the PCM track")
+        XCTAssertGreaterThan(whole.asks, 3, "The movie header fit one read, so the file no longer shows a stop between its tracks")
+        for ask in 1...whole.asks {
+            let stopped = try checkMPEG4(file, stopAt: ask)
+            XCTAssertEqual(
+                stopped.status, TMFF_EXIT_STOPPED,
+                "A stop at ask \(ask) of \(whole.asks) ended with status \(stopped.status) and convert \(stopped.convert)"
+            )
+        }
+    }
+
     // MARK: - The Stop Check
 
     /// A call of the test's engine whose work has ended, which never says
@@ -172,6 +198,21 @@ final class FFmpegInAppTests: XCTestCase {
         }
         guard let opened else { return (TMFF_EXIT_UNREADABLE, 0, -1) }
         return (opened.value.status, opened.asks, opened.value.offset)
+    }
+
+    /// What the iPhone's MPEG-4 check (`tmff_mpeg4_audio`) of the file at
+    /// `file` gave, on the test's engine, with a check that says stop from
+    /// its `stopAt`th ask (0: never): the session's status, its verdict (1 to
+    /// convert, 0 to leave, -1 when it gave none), and how often the check
+    /// was asked.
+    private func checkMPEG4(_ file: URL, stopAt: Int32) throws -> (status: Int32, convert: Int32, asks: Int32) {
+        let checked = try withStopAtAsk(file, stopAt: stopAt) { (descriptor, context) -> (status: Int32, convert: Int32) in
+            var convert: Int32 = -1
+            let status = tmff_mpeg4_audio(descriptor, Self.stopAtAsk, context, &convert)
+            return (status: status, convert: convert)
+        }
+        guard let checked else { return (TMFF_EXIT_UNREADABLE, -1, 0) }
+        return (checked.value.status, checked.value.convert, checked.asks)
     }
 
     /// The session's check is asked as a file opens, and its answer ends the
