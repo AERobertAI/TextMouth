@@ -710,6 +710,15 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// (`replaceDirectSynthesizer()`): after the speech engine refuses an
     /// utterance, the synthesizer that held it never speaks again.
     private var directSynth = AVSpeechSynthesizer()
+    /// The delegate of the synthesizer speech speaks with, and of each one
+    /// it replaced (`replaceDirectSynthesizer(after:)`): it tells speech what
+    /// they report while speech lives. Speech hands them every utterance,
+    /// and sends them every stop, through it (`handToSynthesizer(_:at:)`,
+    /// `sendStop(to:)`), so it holds what they may still report. Freed,
+    /// speech has it let go of that (`deinit`), so one that starts any of it
+    /// all the same is stopped, and calls the keeper, never a freed service
+    /// (FU38).
+    private let synthesizerKeeper = SynthesizerKeeper()
     /// Whether speech comes straight from the synthesizer rather than from
     /// rendered audio. Readable outside this class so tests can tell which
     /// backend a seek or resume chose.
@@ -1145,7 +1154,8 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         self.userDefaults = userDefaults
         self.voiceLookup = voiceLookup
         super.init()
-        directSynth.delegate = self
+        synthesizerKeeper.owner = self
+        synthesizerKeeper.attach(directSynth)
 
         // Read speed and pitch through the settings policy, so a value
         // stored with `defaults write` is clamped exactly as the Settings
@@ -1438,11 +1448,12 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     }
 
     /// Hand `utterance`, which begins at UTF-16 offset `offset` of the text
-    /// being spoken, to the direct synthesizer, which speaks it after any it
-    /// is speaking already; in tests, to the recorder standing in for the
-    /// synthesizer (`_directUtteranceRecorderForTesting`). Either way it is
-    /// kept among the handed utterances (`handedUtterances`) until the
-    /// synthesizer reports its end, or it can start no more.
+    /// being spoken, to the direct synthesizer, through its keeper
+    /// (`synthesizerKeeper`), which speaks it after any it is speaking
+    /// already; in tests, to the recorder standing in for the synthesizer
+    /// (`_directUtteranceRecorderForTesting`). Either way it is kept among
+    /// the handed utterances (`handedUtterances`) until the synthesizer
+    /// reports its end, or it can start no more.
     private func handToSynthesizer(_ utterance: AVSpeechUtterance, at offset: Int) {
         handedUtterances.append(
             HandedUtterance(
@@ -1458,7 +1469,7 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
         if let record = _directUtteranceRecorderForTesting {
             record(utterance)
         } else {
-            directSynth.speak(utterance)
+            synthesizerKeeper.speak(utterance, on: directSynth)
         }
     }
 
@@ -2048,16 +2059,16 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// line gives, says what the old one did: by default, that the system
     /// cancelled the live utterance.
     ///
-    /// The old synthesizer keeps this service as its delegate, so that an
-    /// utterance it starts all the same is seen, and that synthesizer
-    /// stopped (`stopLetGoUtterance(_:)`); its other
-    /// callbacks are of utterances speech no longer holds, which count for
-    /// nothing. It goes once nothing it was handed is kept
-    /// (`handedUtterances`).
+    /// The old synthesizer keeps reporting to this service, through its
+    /// keeper (`synthesizerKeeper`), so that an utterance it starts all the
+    /// same is seen, and that synthesizer stopped (`stopLetGoUtterance(_:)`);
+    /// its other callbacks are of utterances speech no longer holds, which
+    /// count for nothing. It goes once nothing it was handed is kept, by
+    /// speech (`handedUtterances`) or by the keeper.
     private func replaceDirectSynthesizer(after reason: String = "the system cancelled the live utterance") { // l10n: no (written to the debug log)
         stopDirectSynthesizer()
         directSynth = AVSpeechSynthesizer()
-        directSynth.delegate = self
+        synthesizerKeeper.attach(directSynth)
         directSynthHasStarted = false
         transitionLog(.event, "DIRECT_SYNTH_REPLACED: fresh synthesizer after \(reason)")
     }
@@ -2169,9 +2180,11 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// its end; sent once it reported itself speaking, the stop returned
     /// true and held (B53, train 1207-0325). While a recorder stands in for
     /// the synthesizer, the test says what the stop returns
-    /// (`_directStopRefusedForTesting`).
+    /// (`_directStopRefusedForTesting`). The stop goes through the
+    /// synthesizer's keeper (`synthesizerKeeper`), which so forgets what a
+    /// stop it takes removes from its queue (FU38).
     private func sendStop(to synthesizer: AVSpeechSynthesizer) -> Bool {
-        let stopped = synthesizer.stopSpeaking(at: .immediate)
+        let stopped = synthesizerKeeper.stop(synthesizer, at: .immediate)
         guard _directUtteranceRecorderForTesting == nil else { return !_directStopRefusedForTesting }
         return stopped
     }
@@ -3344,6 +3357,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// tests can see it replaced after the system cancelled an utterance.
     var _directSynthesizerForTesting: AVSpeechSynthesizer { directSynth }
 
+    /// Whether `synthesizer` reports to this service: its delegate is the
+    /// service's keeper (`synthesizerKeeper`), which tells the service, so
+    /// hosted tests can see that a fresh synthesizer is heard.
+    func _reportsToSpeechForTesting(_ synthesizer: AVSpeechSynthesizer) -> Bool {
+        synthesizer.delegate === synthesizerKeeper && synthesizerKeeper.owner === self
+    }
+
     /// Starts the timers direct speech's watchdogs tick on, given the
     /// interval and the tick, in place of the main run loop's, so hosted
     /// tests tick them by hand and never wait for one. Nil, as in the app,
@@ -3358,8 +3378,16 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
     /// the plain engine.
     var _makeAudioEngineForTesting: (() -> AudioEngineService)?
 
+    /// Stops speech, and has its keeper let go of what speech's synthesizers
+    /// may still report (`SynthesizerKeeper.letGoAsTheOwnerGoes()`): a
+    /// synthesizer refuses a stop sent before it has started what it was
+    /// handed, and speaks it all the same (B53), and with speech gone nothing
+    /// else would stop it, nor outlive it as its delegate (FU38). While a
+    /// recorder stands in for the synthesizer
+    /// (`_directUtteranceRecorderForTesting`), the keeper holds nothing.
     deinit {
         stop()
+        synthesizerKeeper.letGoAsTheOwnerGoes()
     }
 }
 
@@ -3372,8 +3400,10 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
 /// what reaches the main queue `Sendable`: each callback hands its utterance
 /// over as a `ReportedUtterance`, and the main queue reads the synthesizer's
 /// state from `directSynth`, the synthesizer speech speaks with, never from
-/// the callback's own `synthesizer`. A synthesizer speech has replaced
-/// stays its delegate while it holds an utterance speech handed it
+/// the callback's own `synthesizer`. The callbacks come through the
+/// service's keeper (`synthesizerKeeper`), which every synthesizer speech
+/// speaks with reports to. A synthesizer speech has replaced reports to it
+/// still while it holds an utterance speech handed it
 /// (`replaceDirectSynthesizer(after:)`): its callbacks are of utterances
 /// speech let go of, of which a start stops it
 /// (`stopLetGoUtterance(_:)`), and the main queue reaches it
