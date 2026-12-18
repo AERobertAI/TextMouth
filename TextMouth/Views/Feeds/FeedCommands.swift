@@ -856,7 +856,8 @@ extension FeedWording {
             // Translators: First clause after Unsubscribe for a mixed feed. %@ is its title. The app adds the punctuation.
             item: InterfaceText.line("feed.unsubscribed.stoppedItems", "Unsubscribed from \(title): TextMouth no longer checks it for new items"))
 
-        // Japanese and Korean start another sentence here, unlike their semicolon-separated status lines.
+        // The two clauses join through a line of their own, so each language puts its own separator between them: a
+        // no-break space before the semicolon in French, a full stop in Japanese and Korean (B23).
         let announcement: String
         if outcome.downloadCount > 0 {
             let phrase = downloadsPhrase(outcome.downloadCount, noun)
