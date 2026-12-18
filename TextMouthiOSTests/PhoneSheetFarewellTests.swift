@@ -2,226 +2,122 @@ import UIKit
 import XCTest
 @testable import TextMouth
 
-/// `PhoneSheetFarewell`: a reader sheet's farewell announces its sentences once
-/// through `PhoneAnnouncer`, and waits for VoiceOver to finish that exact
-/// joined announcement before starting the book, or starts at the wait limit
-/// if VoiceOver never reports it finished (B50).
-///
-/// Nothing here plays audio, speaks aloud, or requires VoiceOver to run: each
-/// test runs `PhoneAnnouncer`'s scheduler immediately (which records under
-/// hosted tests), supplies a private `NotificationCenter`, and posts
-/// `UIAccessibility.announcementDidFinishNotification` directly.
+/// A reader sheet posts one announcement. Only the finish of those exact
+/// words or the wait limit should start the book while VoiceOver runs (B50).
 @MainActor
 final class PhoneSheetFarewellTests: XCTestCase {
+    /// Each test sends finish notices only to its own waiting farewells.
+    private let center = NotificationCenter()
 
-    // MARK: - Helpers
-
-    /// Runs `body` with `PhoneAnnouncer.schedule` executing immediately and
-    /// returns every announcement recorded during `body`.
-    private func recordingAnnouncements(during body: () -> Void) -> [VoiceOverAnnouncement] {
+    /// Collect the actual announcement synchronously without posting to VoiceOver.
+    /// Check its words independently of the app's joining rule.
+    private func say(
+        _ words: [String],
+        expecting expected: String?,
+        voiceOverRunning: Bool = true,
+        atMost limit: TimeInterval = PhoneSleepTimerModel.longestWaitBeforePlaying,
+        thenRun start: @escaping @MainActor () -> Void
+    ) {
         let previous = PhoneAnnouncer.schedule
         PhoneAnnouncer.schedule = { _, work in work() }
         defer { PhoneAnnouncer.schedule = previous }
-        let before = VoiceOverAnnouncer.recordedAnnouncements.count
-        body()
-        return Array(VoiceOverAnnouncer.recordedAnnouncements.dropFirst(before))
+        let said = VoiceOverAnnouncer.collectingAnnouncements {
+            PhoneSheetFarewell.say(
+                words, thenRun: start, voiceOverRunning: voiceOverRunning,
+                atMost: limit, notificationCenter: center
+            )
+        }
+        let announcements = expected.map { [VoiceOverAnnouncement(message: $0, priority: .low)] } ?? []
+        XCTAssertEqual(said, announcements, "Farewell for \(words)")
     }
 
-    /// Posts VoiceOver's announcement-finished notification for `words` on
-    /// `center`.
-    private func postFinished(_ words: String, on center: NotificationCenter) {
+    /// Send both fields of UIKit's finish notice, including when speech was cut off.
+    private func postFinished(_ words: String, successful: Bool = true) {
         center.post(
             name: UIAccessibility.announcementDidFinishNotification,
             object: nil,
-            userInfo: [UIAccessibility.announcementStringValueUserInfoKey: words]
+            userInfo: [
+                UIAccessibility.announcementStringValueUserInfoKey: words,
+                UIAccessibility.announcementWasSuccessfulUserInfoKey: successful
+            ]
         )
     }
 
-    // MARK: - Joined Words
-
-    /// A two-sentence farewell announces the joined words and starts the book
-    /// as soon as those joined words finish, not when only the last sentence
-    /// finishes and not at the 4-second limit.
+    /// Trimming, stops and the single separating space belong to the posted
+    /// words. Neither a fragment nor a duplicate should start the book.
     func testTwoSentenceFarewellStartsBookWhenJoinedWordsFinishNotAtLimit() {
-        let center = NotificationCenter()
-        let sentences = ["Timer set for 15 minutes", "Sleep timer cancelled."]
         let expected = "Timer set for 15 minutes. Sleep timer cancelled."
-        var startCount = 0
-
-        let said = recordingAnnouncements {
-            PhoneSheetFarewell.say(
-                sentences,
-                thenRun: { startCount += 1 },
-                voiceOverRunning: true,
-                atMost: PhoneSleepTimerModel.longestWaitBeforePlaying,
-                notificationCenter: center
-            )
-        }
-
-        XCTAssertEqual(
-            said,
-            [VoiceOverAnnouncement(message: expected, priority: .low)],
-            "Expected one low-priority announcement of the joined words"
-        )
-        XCTAssertEqual(startCount, 0, "The book started before VoiceOver finished the farewell")
-
-        // Finishing only the last sentence must not satisfy a wait for the
-        // joined announcement.
-        postFinished("Sleep timer cancelled.", on: center)
-        XCTAssertEqual(startCount, 0, "Finishing only the last sentence started the book")
-
-        // Finishing the exact joined announcement starts the book at once.
-        postFinished(expected, on: center)
-        XCTAssertEqual(startCount, 1, "Finishing the joined announcement did not start the book before the limit")
-
-        // A duplicate finish notification must not start the book a second time.
-        postFinished(expected, on: center)
-        XCTAssertEqual(startCount, 1, "A second finish notification started the book again")
+        var starts = 0
+        say(["  Timer set for 15 minutes\n", "Sleep timer cancelled."], expecting: expected) { starts += 1 }
+        XCTAssertEqual(starts, 0, "Started before the farewell ended")
+        postFinished("Sleep timer cancelled.")
+        XCTAssertEqual(starts, 0, "Started on the last sentence alone")
+        postFinished(expected)
+        XCTAssertEqual(starts, 1, "Missed the joined announcement")
+        postFinished(expected)
+        XCTAssertEqual(starts, 1, "Started again on a duplicate notice")
     }
 
-    // MARK: - One Sentence
-
-    /// A one-sentence farewell still starts the book when its announced words
-    /// finish, including when joining trims surrounding spaces or drops a
-    /// trailing empty sentence.
+    /// A single nonempty message keeps its punctuation. Neither removed
+    /// whitespace nor a trailing empty message belongs to the wait.
     func testOneSentenceFarewellStartsBookWhenItsWordsFinish() {
-        let cases: [(name: String, input: [String], unmatched: String, expected: String)] = [
-            (
-                name: "plain sentence",
-                input: ["Timer set for 15 minutes."],
-                unmatched: "Something else.",
-                expected: "Timer set for 15 minutes."
-            ),
-            (
-                name: "surrounding whitespace",
-                input: ["  Timer set for 15 minutes.  "],
-                unmatched: "  Timer set for 15 minutes.  ",
-                expected: "Timer set for 15 minutes."
-            ),
-            (
-                name: "trailing empty sentence",
-                input: ["Timer set for 15 minutes.", ""],
-                unmatched: "",
-                expected: "Timer set for 15 minutes."
-            ),
-        ]
-
-        for entry in cases {
-            let center = NotificationCenter()
-            var startCount = 0
-
-            let said = recordingAnnouncements {
-                PhoneSheetFarewell.say(
-                    entry.input,
-                    thenRun: { startCount += 1 },
-                    voiceOverRunning: true,
-                    atMost: PhoneSleepTimerModel.longestWaitBeforePlaying,
-                    notificationCenter: center
-                )
-            }
-
-            XCTAssertEqual(
-                said,
-                [VoiceOverAnnouncement(message: entry.expected, priority: .low)],
-                "\(entry.name): expected one low-priority announcement of '\(entry.expected)', got \(said.map(\.message))"
-            )
-            XCTAssertEqual(startCount, 0, "\(entry.name): started before VoiceOver finished")
-
-            postFinished(entry.unmatched, on: center)
-            XCTAssertEqual(startCount, 0, "\(entry.name): started on non-matching words '\(entry.unmatched)'")
-
-            postFinished(entry.expected, on: center)
-            XCTAssertEqual(startCount, 1, "\(entry.name): did not start when '\(entry.expected)' finished")
+        let expected = "Timer set for 15 minutes"
+        let padded = "  \(expected)  "
+        for (input, other) in [([expected], "Something else."), ([padded], padded), ([expected, ""], "")] {
+            var starts = 0
+            say(input, expecting: expected) { starts += 1 }
+            XCTAssertEqual(starts, 0, "Started before \(input) finished")
+            postFinished(other)
+            XCTAssertEqual(starts, 0, "Started on unrelated words for \(input)")
+            postFinished(expected)
+            XCTAssertEqual(starts, 1, "Missed the single announcement for \(input)")
         }
     }
 
-    // MARK: - Wait Limit and Immediate Start
-
-    /// A farewell whose words never finish still starts the book once the wait
-    /// limit passes, and ignores any late finish notification after that.
+    /// Without a report for the whole farewell, even a report for its final
+    /// sentence leaves the timer responsible for starting the book once.
     func testFarewellWhoseWordsNeverFinishStartsBookAtTheLimit() async {
-        let center = NotificationCenter()
-        let sentences = ["Timer set for 15 minutes", "Previous timer replaced."]
+        let last = "Previous timer replaced."
         let expected = "Timer set for 15 minutes. Previous timer replaced."
         let limit: TimeInterval = 0.2
-        var startCount = 0
+        var starts = 0
         let started = expectation(description: "the book started at the wait limit")
         started.assertForOverFulfill = false
         let began = ContinuousClock.now
-
-        let said = recordingAnnouncements {
-            PhoneSheetFarewell.say(
-                sentences,
-                thenRun: {
-                    startCount += 1
-                    started.fulfill()
-                },
-                voiceOverRunning: true,
-                atMost: limit,
-                notificationCenter: center
-            )
+        say(["Timer set for 15 minutes", last], expecting: expected, atMost: limit) {
+            starts += 1
+            XCTAssertGreaterThanOrEqual(ContinuousClock.now - began, .seconds(limit), "Started before the limit")
+            started.fulfill()
         }
-
-        XCTAssertEqual(said, [VoiceOverAnnouncement(message: expected, priority: .low)])
-        XCTAssertEqual(startCount, 0, "The book started before the wait limit passed")
-
-        postFinished("Unrelated announcement.", on: center)
-        XCTAssertEqual(startCount, 0, "An unrelated announcement ended the wait early")
-
+        XCTAssertEqual(starts, 0, "Started without a finish notice or a timeout")
+        postFinished(last)
+        XCTAssertEqual(starts, 0, "The last sentence ended the wait early")
         await fulfillment(of: [started], timeout: 10)
-        let elapsed = ContinuousClock.now - began
-
-        XCTAssertEqual(startCount, 1, "The book did not start once at the wait limit")
-        XCTAssertGreaterThanOrEqual(
-            elapsed,
-            .milliseconds(150),
-            "The book started before the \(limit)s wait limit (\(elapsed))"
-        )
-
-        // A finish notice arriving after the limit must not start the book again.
-        postFinished(expected, on: center)
-        XCTAssertEqual(startCount, 1, "A late finish notice started the book a second time")
+        XCTAssertEqual(starts, 1, "Expected one start at the wait limit")
+        postFinished(expected)
+        XCTAssertEqual(starts, 1, "A late finish notice started the book again")
     }
 
-    /// A farewell with only blank strings announces nothing and starts the book
-    /// immediately rather than waiting until the limit for words never posted.
+    /// Empty input and an all-blank list both skip the announcement and wait.
     func testBlankFarewellStartsBookAtOnceWithoutWaiting() {
-        let center = NotificationCenter()
-        var startCount = 0
-
-        let said = recordingAnnouncements {
-            PhoneSheetFarewell.say(
-                ["", "   "],
-                thenRun: { startCount += 1 },
-                voiceOverRunning: true,
-                atMost: PhoneSleepTimerModel.longestWaitBeforePlaying,
-                notificationCenter: center
-            )
+        for input in [[], ["", "   "]] {
+            var starts = 0
+            say(input, expecting: nil) { starts += 1 }
+            XCTAssertEqual(starts, 1, "Waited for unposted words in \(input)")
         }
-
-        XCTAssertEqual(said, [], "A blank farewell announced \(said.map(\.message))")
-        XCTAssertEqual(startCount, 1, "A blank farewell waited instead of starting the book at once")
     }
 
-    /// With VoiceOver off, a farewell announces its joined words and starts the
-    /// book at once without waiting for a finish notification.
+    /// The same farewell needs no wait with VoiceOver off. With it on, a
+    /// matching interruption ends the wait even though speech did not finish.
     func testFarewellStartsBookAtOnceWhenVoiceOverIsOff() {
-        let center = NotificationCenter()
-        let sentences = ["Timer set for 15 minutes", "Previous timer replaced."]
+        let input = ["Timer set for 15 minutes", "Previous timer replaced."]
         let expected = "Timer set for 15 minutes. Previous timer replaced."
-        var startCount = 0
-
-        let said = recordingAnnouncements {
-            PhoneSheetFarewell.say(
-                sentences,
-                thenRun: { startCount += 1 },
-                voiceOverRunning: false,
-                atMost: PhoneSleepTimerModel.longestWaitBeforePlaying,
-                notificationCenter: center
-            )
+        for running in [false, true] {
+            var starts = 0
+            say(input, expecting: expected, voiceOverRunning: running) { starts += 1 }
+            XCTAssertEqual(starts, running ? 0 : 1, "Wrong initial count with VoiceOver running = \(running)")
+            postFinished(expected, successful: false)
+            XCTAssertEqual(starts, 1, "Wrong count after interruption with VoiceOver running = \(running)")
         }
-
-        XCTAssertEqual(said, [VoiceOverAnnouncement(message: expected, priority: .low)])
-        XCTAssertEqual(startCount, 1, "With VoiceOver off, the book waited instead of starting at once")
     }
 }
