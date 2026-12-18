@@ -165,7 +165,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [A book that is already in the library](duplicate-books.md#a-book-that-is-already-in-the-library).
 
 ### Cancelling a comic book or Word import
-- On both the Mac and the iPhone, Cancel Import stops a comic book archive or a Word document (.docx) even while TextMouth reads the list of files or the book's details.
+- On both the Mac and the iPhone, Cancel Import, on the import's progress overlay, stops a comic book archive or a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads the list of files or the book's details.
   The cancelled book stays out of the library and brings no failure alert.
 - See [Cancelling an import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) and [Pictures of pages and comic book archives](reads-text-files.md#pictures-of-pages-and-comic-book-archives).
 
@@ -211,10 +211,11 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [RAR archives](reads-text-files.md#rar-archives).
 
 ### Damaged ZIP files and EPUBs
-- On the Mac and the iPhone, a ZIP that gives a file an impossibly large size or starting position no longer crashes TextMouth during import or when saving Book Information into an EPUB.
-- If TextMouth can't list every file in an EPUB, it refuses to rewrite the book and names the first missing file when it can.
-  Before, the saved copy could lose that file and everything after it.
-- Both apps refuse a ZIP link that leads outside the import folder through another link.
+- On the Mac and the iPhone, a ZIP that puts a file's start impossibly far into the archive no longer crashes an import.
+  On the Mac, neither does saving Book Information into an EPUB whose ZIP gives a file an impossibly large size or start, and the iPhone's new save has the same check.
+- When Book Information's Save also writes to the library's copy of an EPUB, and TextMouth can't list every file in it, nothing changes and the message names the first missing file when it can.
+  Before, the Mac's saved copy could lose that file and everything after it.
+- Both apps refuse a ZIP archive holding a link that leads outside it through another link: "The archive holds a link to a file outside it, which is never extracted."
 - See [Checks on ZIP files and EPUBs](import-progress-and-errors.md#a-book-package-that-is-too-large).
 
 ### More audiobooks on the iPhone
