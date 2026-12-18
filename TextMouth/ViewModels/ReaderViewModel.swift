@@ -465,8 +465,11 @@ final class ReaderViewModel: ObservableObject {
     /// Replaced with a fresh one when the system cancels an announcement on
     /// its own (`replaceWhereAmISynthesizer()`): after the speech engine
     /// refuses an utterance, the synthesizer that held it never speaks again.
+    /// A `StoppableSynthesizer`, so a stop sent before the synthesizer has
+    /// started an announcement holds, and one stopped as the reader closes
+    /// is not heard after it is freed (FU38).
     /// Accessed from WhereAmI and Playback extensions.
-    var whereAmISynth = AVSpeechSynthesizer()
+    var whereAmISynth = StoppableSynthesizer()
     /// The announcement the Where Am I synthesizer speaks now, so that its
     /// end and its cancel are told apart from those of one the reader
     /// stopped or replaced (`stopWhereAmISynthesizer()`); nil while none

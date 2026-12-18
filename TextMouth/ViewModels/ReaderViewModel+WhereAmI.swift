@@ -571,7 +571,7 @@ extension ReaderViewModel {
     private func replaceWhereAmISynthesizer() {
         whereAmISynth.delegate = nil
         whereAmISynth.stopSpeaking(at: .immediate)
-        whereAmISynth = AVSpeechSynthesizer()
+        whereAmISynth = StoppableSynthesizer()
     }
 
     /// End a Where Am I announcement that finished by itself: play the end
