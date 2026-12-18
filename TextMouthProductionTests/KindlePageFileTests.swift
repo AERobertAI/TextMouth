@@ -325,4 +325,57 @@ final class KindlePageFileTests: XCTestCase {
     func testThePageFileIsOfferedInTheFilePickers() {
         XCTAssertTrue(FileImportService.supportedTypes.contains { $0.identifier == "com.textmouth.apnx" })
     }
+
+    // MARK: - Packages
+
+    /// A top-level page file in any capitals is never the book's own content
+    /// (`PackageFileNames.isPackageContentName`, B74), while sync and backup still carry it beside
+    /// the book and still name the book itself as the manifest's content.
+    func testPageFilesAreNotPackageContentButTravelWithSyncAndBackup() async throws {
+        for name in ["Harbour.apnx", "HARBOUR.APNX", "Harbour.Apnx", ".apnx"] {
+            XCTAssertFalse(PackageFileNames.isPackageContentName(name), name)
+            XCTAssertFalse(FileImportService.isPackageContentName(name), name)
+        }
+        for name in ["Harbour.mobi", "Harbour.azw3", "Harbour.apnx.txt", "apnx"] {
+            XCTAssertTrue(PackageFileNames.isPackageContentName(name), name)
+            XCTAssertTrue(FileImportService.isPackageContentName(name), name)
+        }
+
+        XCTAssertEqual(BookDataTravel.verdict(forFile: "Harbour.apnx"), .travels(.files))
+        XCTAssertFalse(StoreBackup.isLeftOut("Harbour.apnx"))
+        XCTAssertTrue(StoreBackup.travels("Harbour.apnx"))
+        XCTAssertEqual(StoreBackup.role(of: "Harbour.apnx"), "other")
+        XCTAssertEqual(StoreBackup.role(of: "Harbour.mobi"), "content")
+
+        // Backup and fetch carry the page file byte for byte and name the book, not the page file, as content.
+        let sandbox = try makeSandboxDirectory("KindlePageBackup")
+        let bookID = UUID()
+        let storeID = UUID()
+        let original = sandbox.appendingPathComponent("Harbour.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: original, withIntermediateDirectories: true)
+        let bookBytes = Data(harbourBook().data())
+        let pageBytes = Data(Self.pageFile(pageMap: "(1,a,1)", positions: [10, 20]))
+        try bookBytes.write(to: original.appendingPathComponent("Harbour.mobi"))
+        try pageBytes.write(to: original.appendingPathComponent("Harbour.apnx"))
+        try Data("{\"title\":\"Harbour\"}".utf8).write(to: original.appendingPathComponent(TextMouthPaths.bookInfoFileName))
+
+        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        let backup = try StoreBackup(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("StagingA"))
+            .back(up: original, bookID: bookID)
+        let roles = Dictionary(uniqueKeysWithValues: backup.manifest.files.map { ($0.path, $0.role) })
+        XCTAssertEqual(roles["Harbour.apnx"], "other")
+        XCTAssertEqual(roles["Harbour.mobi"], "content")
+
+        let placeholder = sandbox.appendingPathComponent("Fetched.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: placeholder, withIntermediateDirectories: true)
+        try Data("{\"title\":\"Harbour\"}".utf8).write(to: placeholder.appendingPathComponent(TextMouthPaths.bookInfoFileName))
+        let pointer = StoreFetch.placeholderPointer(storeID: storeID, manifestName: backup.manifestName, manifest: backup.manifest)
+        try StoreFetch.write(pointer, in: placeholder)
+        let fetch = StoreFetch(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("StagingB"))
+        let contentPath = try await fetch.fetch(package: placeholder)
+        XCTAssertEqual(contentPath, "Harbour.mobi")
+        XCTAssertEqual(try Data(contentsOf: placeholder.appendingPathComponent("Harbour.apnx")), pageBytes)
+        XCTAssertEqual(try Data(contentsOf: placeholder.appendingPathComponent("Harbour.mobi")), bookBytes)
+    }
 }
