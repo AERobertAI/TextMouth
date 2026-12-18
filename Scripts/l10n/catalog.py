@@ -566,6 +566,9 @@ _TR_DIRECT = (
     "te", "ta", "le", "la", "i", "ı", "u", "ü", "e", "a",
 )
 
+# Czech case endings, for a name as it is written and for one whose silent final "e" drops (see NAME_STEM_ENDINGS).
+_CS_ENDINGS = ("u", "a", "e", "ě", "i", "y", "em", "ovi", "ů", "ům", "ech", "ích", "ami", "mi", "ou")
+
 # Per-language rules for inflectional endings attached to do-not-translate names (TL21): Polish "Macu", Swedish "Macen"
 # and "EPUB:erna", Finnish "Macissa" and "EPUB:ia", Hungarian "Macen" and "iPhone-on", Czech "Macu", Turkish "Mac'te"
 # and "Macler", Bengali "Mac-এ" and "Macএ", Russian/Ukrainian "EPUBа". Each value is a regular-expression fragment for
@@ -583,7 +586,7 @@ NAME_ENDINGS = {
          "টার", "টির", "গুলোর", "গুলির", "গুলোতে", "গুলিতে", "টাকে", "টিকে", "টাতে", "টিতে"),
         ("", "-"),
     ),
-    "cs": _ending_pattern(("u", "a", "e", "ě", "i", "y", "em", "ovi", "ů", "ům", "ech", "ích", "ami", "mi", "ou"), ("", "-", "'", "’")),
+    "cs": _ending_pattern(_CS_ENDINGS, ("", "-", "'", "’")),
     "da": _ending_pattern(
         ("s", "n", "t", "en", "et", "ns", "ts", "ens", "ets", "er", "ers", "e", "es", "ne", "nes", "ene", "enes", "erne", "ernes"),
         ("", "-", "'", "’"),
@@ -615,9 +618,11 @@ NAME_ENDINGS = {
 # Endings that take the place of a name's last letters (TL21), where a language's spelling changes the end of the name
 # before an ending, as Apple's own interface writes it (support.apple.com/pl-pl): Polish drops the silent final "e" of
 # "iPhone" before the locative "-ie" ("na iPhonie"), and writes the "c" of "Mac", read as k, as "k" before the
-# instrumental "-iem" ("z Makiem"). Each value lists (the name's last letters, a regular-expression fragment for what
+# instrumental "-iem" ("z Makiem"); Czech drops a silent final "e" before each of its endings ("na iPhonu", "s iPhonem",
+# "iPhonů"; support.apple.com/cs-cz). Each value lists (the name's last letters, a regular-expression fragment for what
 # takes their place); a name that does not end in those letters keeps only its NAME_ENDINGS.
 NAME_STEM_ENDINGS = {
+    "cs": (("e", _ending_pattern(_CS_ENDINGS)),),
     "pl": (("e", "ie"), ("c", "kiem")),
 }
 

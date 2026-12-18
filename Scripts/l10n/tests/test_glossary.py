@@ -455,6 +455,19 @@ class NameEndingTests(unittest.TestCase):
             with self.subTest(refused=refused):
                 self.assertEqual(gl.missing_names(name, refused, "pl"), [name])
 
+    def test_czech_drops_a_silent_final_e_before_its_endings(self):
+        """Apple's Czech writes "na iPhonu", "s iPhonem", and "iPhonů": the silent final e drops before each Czech ending
+        (Apple too: "s Applem"). Polish, which keeps the e ("iPhone’a"), and English still refuse those forms."""
+        gl = glossary.Glossary(["iPhone", "Apple"], [])
+        for name, form in (("iPhone", "na iPhonu"), ("iPhone", "s iPhonem"), ("iPhone", "modely iPhonů"),
+                           ("iPhone", "iPhony"), ("Apple", "s Applem")):
+            with self.subTest(form=form):
+                self.assertEqual(gl.missing_names(name, form, "cs"), [])
+                self.assertEqual(gl.missing_names(name, form, "cs-CZ"), [])
+                for other in ("pl", "en", None):
+                    self.assertEqual(gl.missing_names(name, form, other), [name], other)
+        self.assertEqual(gl.missing_names("iPhone", "iPhonx", "cs"), ["iPhone"], "only a Czech ending takes the e's place")
+
     def test_macintosh_and_other_prefix_sharing_words_are_refused_in_every_language(self):
         gl = self.make_glossary()
         languages = [None] + sorted(catalog.PLURAL_CATEGORIES)
