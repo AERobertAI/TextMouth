@@ -1,5 +1,5 @@
 # The heavy-work lock
-<!-- id: heavy-work-lock; keys: heavy_lock.py, run_locked.py, lock folder, build train, 8 GB memory, run_suite.py, free disk, resource_guard.py; src: Scripts/agents/heavy_lock.py, Scripts/agents/resource_guard.py, Scripts/agents/run_locked.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py, Scripts/agents/tests/test_resource_guard.py -->
+<!-- id: heavy-work-lock; keys: heavy_lock.py, run_locked.py, lock folder, build train, 8 GB memory, run_suite.py, free disk, resource_guard.py; src: Scripts/agents/heavy_lock.py, Scripts/agents/resource_guard.py, Scripts/agents/run_locked.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/ios/typecheck.py -->
 
 Part of [TextMouth's documentation](../../README.md).
 
@@ -29,10 +29,17 @@ Both lines come from measurements on this 8 GB Mac (TL47).
 When the wait ends first, the lock goes back and the job is refused with a sentence naming the line it crossed.
 While a type-check's build or a `run_locked.py` command runs, `Scripts/agents/resource_guard.py` looks every second and stops the job's whole process group, within about 3 seconds, when the memory level falls under 10 or free disk under 5 GB: exit status 4, "stopped to protect the Mac".
 A reading that cannot be had counts as short at the start, and stops a running job after three looks in a row.
-When free disk measures below the start line, a type-check holding the lock removes unused work folders under `build/typecheck/` (never `results/` or links), reports each folder's size and checks the disk again.
+When free disk measures below the start line, a type-check holding the lock removes unused work folders directly under `build/typecheck/`, reporting each folder's size and checking the disk before each removal.
+It starts with interrupted removals (`.removing-*`), then tries the other platform's folders, then its own, saving the folders it needs for packages and the build for last.
+Only `ios` and `macos` folders, with or without `-tests`, `-tests-census` or `-strings`, and `.removing-*` folders qualify.
+It skips `results/`, files, symbolic links and folders whose `.in-use` names a running process.
+A stale or unreadable mark gives no protection.
 If disk is short, `--no-lock` only lists work folders, while a refusal lists what remains after any cleanup.
 A remote train or suite takes no lock, so neither is held back.
 `python3 -I -B Scripts/agents/resource_guard.py` prints the readings and any line crossed; the `TEXTMOUTH_GUARD_*` variables move the lines, and 0 turns one off.
+
+## Testing the heavy-work lock
+<!-- id: testing-heavy-work-lock; keys: test discovery, temporary locks; src: Scripts/agents/tests/test_heavy_lock.py, Scripts/agents/tests/test_run_locked.py, Scripts/agents/tests/test_resource_guard.py, Scripts/agents/tests/heavy_lock_case.py, Makefile -->
 
 `Scripts/agents/tests` holds the tests of the lock, the train, `run_locked.py`, `run_suite.py`, `copy_phases.py`, and `regenerate-project.py`: `python3 -I -B -m unittest discover -s Scripts/agents/tests`.
 They use temporary locks and folders, a fake command for the suite, and a stand-in for xcodegen, so none runs xcodebuild or touches the real lock.

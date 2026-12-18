@@ -63,7 +63,7 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
 
 The two type-checks print their result and write it to `build/typecheck/results/` in the main checkout, which git ignores, in a folder for each run, named by who ran it, the platform, the mode, the commit, and the time.
 The folder holds `summary.md` (the result, the errors and warnings in the app, the link, the errors by file, and the kinds of error), `errors.txt`, `warnings.txt`, and `build.log`, and the last line of the output names it.
-While holding the lock and waiting for disk, `typecheck.py` removes its own unused work folders under `build/typecheck/` (interrupted `.removing-*` folders first, then the other platform's, then its own, and its needed folders last; never `results/` or links), printing what each freed.
+While waiting for disk under [the heavy-work lock](heavy-work-lock.md), `typecheck.py` can remove unused work folders, including those it will have to rebuild, but always keeps `results/`.
 A run exits with status 0 when the build succeeded, 1 when it found errors, 2 when it could not set up, 3 when the lock stayed busy or the Mac stayed short of disk or memory for the whole wait, and 4 when it was stopped to protect the Mac (see [the heavy-work lock](heavy-work-lock.md)).
 
 ## Builds on GitHub Actions
