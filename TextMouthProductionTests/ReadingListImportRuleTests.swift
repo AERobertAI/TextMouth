@@ -110,6 +110,41 @@ final class ReadingListImportRuleTests: XCTestCase {
         }
     }
 
+    /// A call omitting the list argument can still compile and import a
+    /// book. Check the private SwiftUI actions that the model tests cannot
+    /// drive without presenting system panels. Ignore wrapping and spacing.
+    func testLibraryActionsPassTheShownViewToEachImport() throws {
+        let routes = [
+            ("Views/ContentView.swift", [
+                "addingToReadingList: shownView.addsImportedBooksToReadingList",
+                "let addsToReadingList = shownView.addsImportedBooksToReadingList",
+                "addingToReadingList: addsToReadingList"
+            ]),
+            ("Views/Library/LibraryView.swift", [
+                "addingToReadingList: location.addsImportedBooksToReadingList",
+                "addsToReadingList: location.addsImportedBooksToReadingList"
+            ]),
+            ("Views/Library/AddFromURLSheet.swift", [
+                "folderPath: folderPath, addsToReadingList: addsToReadingList"
+            ]),
+            ("Platform/iOS/Views/Library/PhoneLibraryView.swift", [
+                "showAddToLibrary(at: rows.location)"
+            ]),
+            ("Platform/iOS/Services/PhoneImportCopier.swift", [
+                "addToLibraryFolder = PhoneAddToLibraryRequest(location: location)",
+                "destination: .library(request)",
+                "importWithoutOpening(copies, into: library, for: request)"
+            ])
+        ]
+        for (path, arguments) in routes {
+            let source = try String(contentsOf: AppSourceFile.folder.appendingPathComponent(path), encoding: .utf8)
+            let compact = source.filter { !$0.isWhitespace }
+            for argument in arguments {
+                XCTAssertTrue(compact.contains(argument.filter { !$0.isWhitespace }), "\(path) lost \(argument)")
+            }
+        }
+    }
+
     // MARK: - The Books
 
     /// A book added while the Reading List is shown is on the list, at its
