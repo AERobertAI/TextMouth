@@ -21,11 +21,13 @@ final class ReadingListImportRuleTests: XCTestCase {
     /// The library folder this test's books go in.
     private var folderPath: String!
 
+    /// Keep the index and each test's books separate from other tests.
     override func setUpWithError() throws {
         sandbox = try LibraryIndexSandbox.capture()
         folderPath = "Reading List Adds \(UUID().uuidString.prefix(8))"
     }
 
+    /// Restore the index and remove only the folder made for this test.
     override func tearDownWithError() throws {
         // Optional: tear-down also runs when set-up failed partway.
         sandbox?.restore()
@@ -65,6 +67,12 @@ final class ReadingListImportRuleTests: XCTestCase {
         screen.text = text
         hub.add(screen)
         XCTAssertTrue(hub.screenClosed(in: library), "The closed screen set no book going")
+    }
+
+    /// Keep only the list's announcements. Import progress can also speak.
+    @MainActor
+    private func listMessages(since start: Int) -> [String] {
+        VoiceOverAnnouncer.recordedAnnouncements.dropFirst(start).map(\.message).filter { $0.contains("reading list") }
     }
 
     // MARK: - The Rule
@@ -112,6 +120,7 @@ final class ReadingListImportRuleTests: XCTestCase {
         let atList = LibraryLocation(category: .readingList, folderPath: "")
         let inFolders = LibraryLocation(category: .folders, folderPath: folderPath)
 
+        let start = VoiceOverAnnouncer.recordedAnnouncements.count
         addText("Tide tables for the north shore.", titled: "North Tides", at: atList, to: library)
         XCTAssertTrue(eventually(within: Self.patience) { library.library.books.count == 1 }, "The first book was never added")
         addText("Knots, and what each one is for.", titled: "Knot Notes", at: inFolders, to: library)
@@ -120,29 +129,39 @@ final class ReadingListImportRuleTests: XCTestCase {
         XCTAssertTrue(eventually(within: Self.patience) { library.library.books.count == 3 }, "The third book was never added")
 
         XCTAssertEqual(library.readingListBooks.map(\.title), ["North Tides", "Shoal Charts"])
-        XCTAssertFalse(library.readingListBooks.contains { $0.title == "Knot Notes" })
+        let folder = try XCTUnwrap(folderPath)
+        XCTAssertEqual(listMessages(since: start), [
+            "Added to reading list: North Tides. The book is in \(folder).",
+            "Added to reading list: Shoal Charts. The book is in \(folder)."
+        ])
     }
 
-    /// A book skipped as a duplicate joins nothing: the copy the question
-    /// discards is not on the list, and the book already there stays once.
+    /// Cancelling a duplicate must not add even the original. With an
+    /// already listed original, the list would hide that mistake.
     @MainActor
     func testADuplicateSkippedAtTheReadingListJoinsNothing() throws {
+        keepDeletionsOutOfTheTrash()
         let library = emptyLibrary()
         let atList = LibraryLocation(category: .readingList, folderPath: "")
         let text = "The same words, added twice."
 
-        addText(text, titled: "First Copy", at: atList, to: library)
+        addText(text, titled: "First Copy", at: LibraryLocation(category: .folders, folderPath: folderPath), to: library)
         XCTAssertTrue(eventually(within: Self.patience) { library.library.books.count == 1 }, "The first book was never added")
         let first = try XCTUnwrap(library.library.books.first)
+        let start = VoiceOverAnnouncer.recordedAnnouncements.count
         addText(text, titled: "Second Copy", at: atList, to: library)
         XCTAssertTrue(eventually(within: Self.patience) { !library.importDecisions.isEmpty }, "No duplicate question was asked")
-        XCTAssertEqual(library.readingList.bookIDs, [first.id], "The copy joined before its question was answered")
+        let decision = try XCTUnwrap(library.importDecisions.current)
+        XCTAssertEqual(decision.duplicate?.existing.id, first.id)
+        XCTAssertTrue(decision.request.addsToReadingList, "The question lost the import's destination")
+        XCTAssertTrue(library.readingList.bookIDs.isEmpty, "A book joined before the question was answered")
 
-        // Cancel discards the new copy: no second book, and nothing joins.
-        library.answerImportDecision(try XCTUnwrap(library.importDecisions.current).id, with: .cancel)
+        XCTAssertNil(library.answerImportDecision(decision.id, with: .cancel).failureMessage)
         waitForMainQueueTurn()
 
-        XCTAssertEqual(library.library.books.count, 1)
-        XCTAssertEqual(library.readingList.bookIDs, [first.id])
+        XCTAssertTrue(library.importDecisions.isEmpty)
+        XCTAssertEqual(library.library.books.map(\.id), [first.id])
+        XCTAssertTrue(library.readingList.bookIDs.isEmpty)
+        XCTAssertEqual(listMessages(since: start), [])
     }
 }
