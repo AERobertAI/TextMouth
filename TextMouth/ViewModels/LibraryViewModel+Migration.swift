@@ -841,7 +841,7 @@ extension LibraryViewModel {
         let booksToExtract = library.books.filter { book in
             !book.format.isAudio && !book.tmbDirectoryName.isEmpty
         }
-        rebuildTextCaches(books: booksToExtract, force: true, access: access) { skippedInCloud, heldByEdits in
+        rebuildTextCaches(books: booksToExtract, force: true, adoptingTableCommas: true, access: access) { skippedInCloud, heldByEdits in
             completion?(Self.textReextractionOutcome(skippedInCloud: skippedInCloud, heldByEdits: heldByEdits))
         }
         return true
@@ -927,9 +927,12 @@ extension LibraryViewModel {
     /// left as it is and counted. `completion` is told, on the main actor
     /// once every book is done and every summary has reached the library,
     /// how many books the batch left in the cloud, and how many over edits.
+    /// Only Storage's Redo sets adoptingTableCommas. A rewrite after
+    /// describing pictures also forces extraction but keeps the old rule.
     private func rebuildTextCaches(
         books: [Book],
         force: Bool,
+        adoptingTableCommas: Bool = false,
         access: MaintenanceFileAccess,
         completion: (@MainActor @Sendable (_ skippedInCloud: Int, _ heldByEdits: Int) -> Void)? = nil
     ) {
@@ -970,7 +973,8 @@ extension LibraryViewModel {
         TextCacheUpdateQueue.run(books: Self.openBooksFirst(books, open: openBookIDsNow), update: { book in
             let update = autoreleasepool {
                 Self.updateTextCache(
-                    of: book, force: force, reading: files, access: access, skips: skips, held: held, pages: pages,
+                    of: book, force: force, adoptingTableCommas: adoptingTableCommas,
+                    reading: files, access: access, skips: skips, held: held, pages: pages,
                     isOpenInReader: isOpenInReader
                 )
             }
@@ -1053,6 +1057,7 @@ extension LibraryViewModel {
     nonisolated private static func updateTextCache(
         of book: Book,
         force: Bool,
+        adoptingTableCommas: Bool,
         reading files: MaintainedFiles,
         access: MaintenanceFileAccess,
         skips: CloudSkips,
@@ -1066,7 +1071,8 @@ extension LibraryViewModel {
             try access.requireOnThisMac(book, reading: files)
             return try access.read(book.bookFileURL) {
                 try committedTextCache(
-                    of: book, force: force, reading: files, access: access, pages: pages, isOpenInReader: isOpenInReader
+                    of: book, force: force, adoptingTableCommas: adoptingTableCommas,
+                    reading: files, access: access, pages: pages, isOpenInReader: isOpenInReader
                 )
             }
         } catch where DatalessFiles.isDownloadRefusal(error) {
@@ -1102,6 +1108,7 @@ extension LibraryViewModel {
     nonisolated private static func committedTextCache(
         of book: Book,
         force: Bool,
+        adoptingTableCommas: Bool,
         reading files: MaintainedFiles,
         access: MaintenanceFileAccess,
         pages: PageUpgradeTally?,
@@ -1193,7 +1200,7 @@ extension LibraryViewModel {
         // Redo Text Extraction reads the book's file over an edit too (B12);
         // no automatic pass does.
         guard let generated = try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
-            for: &updatedBook, replacingEditedText: force
+            for: &updatedBook, replacingEditedText: force, adoptingTableCommas: adoptingTableCommas
         ) else {
             return .summaryOnly(nil)
         }
