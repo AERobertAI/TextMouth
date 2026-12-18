@@ -25,9 +25,9 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     private let folderPath = "Finished After Duplicate \(UUID().uuidString.prefix(8))"
     /// The poster that was in place, put back when the test ends.
     private var previousPoster: VoiceOverAnnouncer.Poster?
-    /// What was announced, each with how many books the library held as it
-    /// was said, in order.
-    private var heard: [(words: String, booksInLibrary: Int)] = []
+    /// The packages in the library at each post. A replacement changes the
+    /// package while keeping both the number of books and the book's ID.
+    private var heard: [(words: String, packages: [String])] = []
     /// The library model under test, inert: it starts no services, so only
     /// the imports under test run.
     private let model = LibraryViewModel(
@@ -43,7 +43,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         previousPoster = VoiceOverAnnouncer.poster
         VoiceOverAnnouncer.poster = { [weak self] announcement, _ in
             guard let self else { return }
-            heard.append((announcement.message, model.library.books.count))
+            heard.append((announcement.message, model.library.books.map(\.tmbDirectoryName)))
         }
     }
 
@@ -62,7 +62,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         makeBookFromText("Deck Notes")
 
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Deck Notes")])
-        XCTAssertEqual(heard.map(\.booksInLibrary), [1], "the book was not in the library when its end was said")
+        XCTAssertEqual(heard.map(\.packages.count), [1], "the book was not in the library when its end was said")
         XCTAssertTrue(model.importDecisions.isEmpty)
     }
 
@@ -72,7 +72,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         try importFile("Atlas of Tides")
 
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Atlas of Tides.txt")])
-        XCTAssertEqual(heard.map(\.booksInLibrary), [1], "the book was not in the library when its end was said")
+        XCTAssertEqual(heard.map(\.packages.count), [1], "the book was not in the library when its end was said")
     }
 
     // MARK: - A Duplicate Skipped
@@ -113,7 +113,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Deck Notes")])
-        XCTAssertEqual(heard.map(\.booksInLibrary), [3], "the copy was not in the library when its end was said")
+        XCTAssertEqual(heard.map(\.packages.count), [3], "the copy was not in the library when its end was said")
 
         XCTAssertTrue(model.answerCurrentImportDecision(.keepBoth).succeeded)
         XCTAssertEqual(
@@ -121,7 +121,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
             [ImportProgressWording.finished(book: "Deck Notes"), ImportProgressWording.finished(book: "Atlas of Tides.txt")],
             "each kept copy says its own end, once"
         )
-        XCTAssertEqual(heard.map(\.booksInLibrary), [3, 4])
+        XCTAssertEqual(heard.map(\.packages.count), [3, 4])
     }
 
     /// Replace Existing keeps the new copy in the old one's place, so it says
@@ -132,10 +132,20 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         makeBookFromText("Deck Notes")
         XCTAssertTrue(heard.isEmpty)
 
-        XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+        let decision = try XCTUnwrap(model.importDecisions.current)
+        let duplicate = try XCTUnwrap(decision.duplicate)
+        XCTAssertNotEqual(duplicate.existing.tmbDirectoryName, duplicate.book.tmbDirectoryName)
+
+        // The old copy is open. Its question must keep its words until the
+        // reader closes it and tries again.
+        model.openBookIDs = [duplicate.existing.id]
+        XCTAssertFalse(model.answerImportDecision(decision.id, with: .replaceExisting).succeeded)
+        XCTAssertTrue(heard.isEmpty)
+        model.openBookIDs = []
+        XCTAssertTrue(model.answerImportDecision(decision.id, with: .replaceExisting).succeeded)
 
         XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Deck Notes")])
-        XCTAssertEqual(heard.map(\.booksInLibrary), [1], "the book replaced held its place")
+        XCTAssertEqual(heard.map(\.packages), [[duplicate.book.tmbDirectoryName]])
     }
 
     // MARK: - What the Import Held
