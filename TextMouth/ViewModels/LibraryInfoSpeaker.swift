@@ -79,10 +79,13 @@ final class LibraryInfoSpeechDelegate: NSObject, AVSpeechSynthesizerDelegate {
 @MainActor
 final class LibraryInfoSpeaker {
     /// Makes the synthesizers a speaker made without a factory of its own
-    /// speaks through: the app's own. A test replaces it with one making
-    /// recorders that play nothing before the first press in a hosted
-    /// Library window, whose speaker makes its synthesizer at that press.
-    static var makeSynthesizer: @MainActor () -> any LibraryInfoSynthesizing = { AVSpeechSynthesizer() }
+    /// speaks through: the app's own, a `StoppableSynthesizer` (FU38), so a
+    /// summary stopped before the synthesizer started it is not heard, and
+    /// one still speaking when the speaker is freed stops. A test replaces
+    /// it with one making recorders that play nothing before the first press
+    /// in a hosted Library window, whose speaker makes its synthesizer at
+    /// that press.
+    static var makeSynthesizer: @MainActor () -> any LibraryInfoSynthesizing = { StoppableSynthesizer() }
 
     /// An announcement speaking.
     private struct Announcement {
