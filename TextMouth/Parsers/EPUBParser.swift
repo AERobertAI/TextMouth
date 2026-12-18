@@ -126,16 +126,37 @@ package enum EPUBParser {
     /// document.
     package static let containerPath = "META-INF/container.xml"
 
+    /// Where an EPUB lists the resources it holds encrypted (EPUB 3.3,
+    /// 4.2.6.3.2, the encryption file).
+    package static let encryptionListPath = "META-INF/encryption.xml"
+
     /// Check the protection list without opening any of the resources it
     /// names. Most books have no list, so the usual cost is one index lookup.
+    ///
+    /// The list can only stop a book, so a list TextMouth can't read (empty,
+    /// damaged, larger than TextMouth reads from one file, nested too deep,
+    /// defining entities of its own, or in an encoding the XML guard can't
+    /// see through) declares nothing: the book is read as it was before
+    /// TextMouth read lists, as a book whose navigation can't be read is,
+    /// and one `EPUB_ENCRYPTION_LIST_IGNORED` line in the debug log says why.
+    /// No part of such a list is trusted, so it can neither stop a book nor
+    /// name a file through an entity.
+    /// - Throws: `ImportCancelled` when the import is cancelled while the
+    ///   list is checked, and nothing else.
     static func isCopyProtected(_ archive: IndexedArchive) throws -> Bool {
-        let path = "META-INF/encryption.xml"
-        guard let entry = archive.file(at: path) else { return false }
-        let reader = EncryptionReader(
-            data: try data(of: entry, in: archive.archive), file: path, archive: archive
-        )
-        try reader.parseDocument()
-        return reader.isProtected
+        guard let entry = archive.file(at: encryptionListPath) else { return false }
+        do {
+            let reader = EncryptionReader(
+                data: try data(of: entry, in: archive.archive), file: encryptionListPath, archive: archive
+            )
+            try reader.parseDocument()
+            return reader.isProtected
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
+        } catch {
+            PackageDamage.log(error, tag: "EPUB_ENCRYPTION_LIST_IGNORED")
+            return false
+        }
     }
 
     /// Stream the list through the package XML guard. Keep only the open

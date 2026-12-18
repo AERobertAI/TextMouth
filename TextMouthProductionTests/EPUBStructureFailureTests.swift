@@ -150,50 +150,55 @@ final class EPUBStructureFailureTests: XCTestCase {
         }
     }
 
-    /// Lower the archive's text limit for this read so a small, valid
-    /// protection list exercises the refusal for an oversized entry.
-    func testOversizedEncryptionListIsRefusedBeforeParsing() throws {
-        let epub = try encryptionBook(String(repeating: " ", count: 4_096))
-        var limits = ArchiveEntryLimits.standard
-        limits.text = 4_096
-        try ArchiveEntryLimits.$current.withValue(limits) {
-            XCTAssertThrowsError(try EPUBParser.parse(url: epub)) { error in
-                guard case let EPUBParserError.damagedFile(file, reason) = error else {
-                    return XCTFail("Expected the text limit refusal, got \(error)")
+    /// A list TextMouth can't read declares nothing: the book reads as it did
+    /// before TextMouth read lists, and one line in the debug log says why
+    /// (B28). Each list here would name the first chapter, which holds
+    /// ciphertext, were it read: so a list read in part, or an entity
+    /// expanded, would stop the book as copy-protected, and a list taken for
+    /// damage would stop it as damaged. The second chapter is readable text,
+    /// which every book here must keep. The list too large to read is
+    /// measured against a text limit lowered to 4,096 bytes, which every
+    /// other file of the book is under.
+    func testAListTextMouthCannotReadDeclaresNothing() throws {
+        let entries = Self.encrypted("OEBPS/ch1.xhtml")
+        let deep = PortableXMLDocument.maximumDepth
+        let unreadable: [(shape: String, list: String, textLimit: Int64?)] = [
+            ("empty", "", nil),
+            ("not well-formed", Self.encryptionList(entries + "<broken"), nil),
+            ("larger than TextMouth reads from one file",
+             Self.encryptionList(entries + String(repeating: " ", count: 4_096)), 4_096),
+            ("nested too deep",
+             Self.encryptionList(entries + String(repeating: "<e>", count: deep) + String(repeating: "</e>", count: deep)), nil),
+            ("defining an entity of its own", """
+             <!DOCTYPE encryption [<!ENTITY book "OEBPS/ch1.xhtml">]>
+             \(Self.encryptionList(Self.encrypted("&book;")))
+             """, nil),
+            ("in an encoding the XML guard can't see through",
+             #"<?xml version="1.0" encoding="UNICODE-1-1-UTF-7"?>"# + Self.encryptionList(entries), nil),
+        ]
+        for testCase in unreadable {
+            let epub = try makeEPUB(
+                container: Self.container(), packageDocument: Self.twoChapterPackage, chapter: Self.ciphertext,
+                extras: [
+                    TestZIPEntry("OEBPS/ch2.xhtml", Data(Self.secondChapter.utf8)),
+                    TestZIPEntry(EPUBParser.encryptionListPath, Data(testCase.list.utf8)),
+                ]
+            )
+            var limits = ArchiveEntryLimits.standard
+            limits.text = testCase.textLimit ?? limits.text
+            let ignoredBefore = debugLogLines(containing: "EPUB_ENCRYPTION_LIST_IGNORED: ").count
+            ArchiveEntryLimits.$current.withValue(limits) {
+                do {
+                    let text = try EPUBParser.parse(url: epub).chapters.map(\.text).joined(separator: "\n")
+                    XCTAssertTrue(text.contains(Self.secondChapterWords), "a list \(testCase.shape) lost the readable chapter: \(text)")
+                } catch {
+                    XCTFail("a list \(testCase.shape) stopped the book: \(error)")
                 }
-                XCTAssertEqual(file, "META-INF/encryption.xml")
-                XCTAssertTrue(reason.contains("the most TextMouth reads from one file"), reason)
             }
-        }
-    }
-
-    /// The streaming reader stops at the same depth as the portable tree.
-    /// No recursive walk or release of the crafted tree is required.
-    func testDeepEncryptionListIsRefusedByName() throws {
-        let depth = PortableXMLDocument.maximumDepth + 1
-        let epub = try encryptionBook(String(repeating: "<e>", count: depth) + String(repeating: "</e>", count: depth))
-        XCTAssertThrowsError(try EPUBParser.parse(url: epub)) { error in
-            guard case let EPUBParserError.damagedFile(file, _) = error else {
-                return XCTFail("Expected the XML reader to refuse deep nesting, got \(error)")
-            }
-            XCTAssertEqual(file, "META-INF/encryption.xml")
-        }
-    }
-
-    /// An internal entity must be refused before it can supply a path.
-    func testEncryptionListCannotDefineEntities() throws {
-        let xml = """
-        <!DOCTYPE encryption [<!ENTITY book "OEBPS/ch1.xhtml">]>
-        <encryption xmlns:x="http://www.w3.org/2001/04/xmlenc#">\(Self.encrypted("&book;"))</encryption>
-        """
-        let epub = try makeEPUB(
-            container: Self.container(), packageDocument: Self.packageDocument(),
-            extras: [TestZIPEntry("META-INF/encryption.xml", Data(xml.utf8))]
-        )
-        XCTAssertThrowsError(try EPUBParser.parse(url: epub)) { error in
-            guard case EPUBParserError.unsafeFile("META-INF/encryption.xml", .ownDefinitions) = error else {
-                return XCTFail("Expected an entity refusal for the protection list, got \(error)")
-            }
+            XCTAssertEqual(
+                debugLogLines(containing: "EPUB_ENCRYPTION_LIST_IGNORED: ").count, ignoredBefore + 1,
+                "a list \(testCase.shape) was not logged once as ignored"
+            )
         }
     }
 
@@ -421,18 +426,46 @@ final class EPUBStructureFailureTests: XCTestCase {
         """
     }
 
-    /// Add the protection list and any resources or license files it needs.
-    private func encryptionBook(_ list: String, extras: [TestZIPEntry] = []) throws -> URL {
-        let xml = """
+    /// An encryption list holding `entries` under its root, which declares
+    /// the container's namespace and XML Encryption's as `x`.
+    private static func encryptionList(_ entries: String) -> String {
+        """
         <encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:x="http://www.w3.org/2001/04/xmlenc#">
-        \(list)
+        \(entries)
         </encryption>
         """
-        return try makeEPUB(
+    }
+
+    /// Add the protection list and any resources or license files it needs.
+    private func encryptionBook(_ list: String, extras: [TestZIPEntry] = []) throws -> URL {
+        try makeEPUB(
             container: Self.container(), packageDocument: Self.packageDocument(),
-            extras: extras + [TestZIPEntry("META-INF/encryption.xml", Data(xml.utf8))]
+            extras: extras + [TestZIPEntry(EPUBParser.encryptionListPath, Data(Self.encryptionList(list).utf8))]
         )
     }
+
+    /// Bytes as an encrypted file holds them, an initialization vector and
+    /// cipher blocks: they begin with no byte markup begins with. Made up
+    /// for these tests, not any cipher's output; read as text, they make
+    /// gibberish, as an encrypted chapter did before B28.
+    private static let ciphertext = Data((0..<256).map { UInt8(truncatingIfNeeded: 0x9D &+ $0 &* 37) })
+
+    /// The second chapter of a two-chapter book, readable text that stays
+    /// whatever becomes of the first.
+    private static let secondChapter = """
+    <?xml version="1.0" encoding="UTF-8"?>
+    <html xmlns="http://www.w3.org/1999/xhtml"><head><title>Whipping</title></head>
+    <body><h1>Whipping</h1><p>\(secondChapterWords)</p></body></html>
+    """
+
+    /// The words of `secondChapter`'s paragraph.
+    private static let secondChapterWords = "Bind the cut end with waxed twine so it cannot fray."
+
+    /// A package document of two chapters, ch1 then ch2 (`secondChapter`).
+    private static let twoChapterPackage = packageDocument(
+        spine: #"<itemref idref="ch1"/><itemref idref="ch2"/>"#,
+        items: #"<item id="ch2" href="ch2.xhtml" media-type="application/xhtml+xml"/>"#
+    )
 
     /// A container document holding `rootfiles`, by default the one that
     /// names the package document at OEBPS/content.opf, as the container
@@ -448,9 +481,10 @@ final class EPUBStructureFailureTests: XCTestCase {
         """
     }
 
-    /// A package document whose manifest lists the one chapter and whose
-    /// spine holds `spine`, by default an itemref naming that chapter.
-    private static func packageDocument(spine: String = #"<itemref idref="ch1"/>"#) -> String {
+    /// A package document whose manifest lists the one chapter, then
+    /// `items`, and whose spine holds `spine`, by default an itemref naming
+    /// that chapter.
+    private static func packageDocument(spine: String = #"<itemref idref="ch1"/>"#, items: String = "") -> String {
         """
         <?xml version="1.0" encoding="UTF-8"?>
         <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
@@ -458,7 +492,7 @@ final class EPUBStructureFailureTests: XCTestCase {
         <dc:identifier id="id">urn:uuid:5e0b7c1a-93d2-4f68-b0a4-2c7d91e3f856</dc:identifier>
         <dc:title>Rope and Splice</dc:title><dc:creator>Folasade Brandvold</dc:creator><dc:language>en</dc:language>
         </metadata>
-        <manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest>
+        <manifest><item id="ch1" href="ch1.xhtml" media-type="application/xhtml+xml"/>\(items)</manifest>
         <spine>\(spine)</spine>
         </package>
         """
@@ -474,9 +508,15 @@ final class EPUBStructureFailureTests: XCTestCase {
 
     /// "Rope and Splice.epub" in a sandbox folder of its own: the mimetype,
     /// then `container` at META-INF/container.xml and `packageDocument` at
-    /// OEBPS/content.opf (each left out when nil), then the chapter, stored
+    /// OEBPS/content.opf (each left out when nil), then `chapter` at
+    /// OEBPS/ch1.xhtml (when nil, the readable one), then `extras`, stored
     /// in that order with `TestZIPEntry`.
-    private func makeEPUB(container: String?, packageDocument: String?, extras: [TestZIPEntry] = []) throws -> URL {
+    private func makeEPUB(
+        container: String?,
+        packageDocument: String?,
+        chapter: Data? = nil,
+        extras: [TestZIPEntry] = []
+    ) throws -> URL {
         var entries = [TestZIPEntry("mimetype", Data("application/epub+zip".utf8))]
         if let container {
             entries.append(TestZIPEntry("META-INF/container.xml", Data(container.utf8)))
@@ -484,7 +524,7 @@ final class EPUBStructureFailureTests: XCTestCase {
         if let packageDocument {
             entries.append(TestZIPEntry("OEBPS/content.opf", Data(packageDocument.utf8)))
         }
-        entries.append(TestZIPEntry("OEBPS/ch1.xhtml", Data(Self.chapter.utf8)))
+        entries.append(TestZIPEntry("OEBPS/ch1.xhtml", chapter ?? Data(Self.chapter.utf8)))
         entries += extras
         let zip = try makeTemporaryZip(prefix: "EPUBStructureFailure", orderedEntries: entries)
         addTeardownBlock { try? FileManager.default.removeItem(at: zip) }
