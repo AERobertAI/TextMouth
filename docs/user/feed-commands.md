@@ -180,7 +180,6 @@ Feed Info… shows the feed's address, web site, publisher, episodes, counted as
 Its last check then reads "Not checked since …".
 It also shows a plain-http warning when it applies.
 VoiceOver reads each detail as one line, name then value, as in a feed item's Book Information and Folder Settings.
-Each of these is read as one line.
 And its description, under a Description heading, as formatted text named with the feed's title, as "Description of Planet Money", so VoiceOver says Description once (see [Feed Info and Show Description as formatted text](#feed-info-and-show-description-as-formatted-text)).
 It chooses the library folder that lists the feed's episodes and articles, its downloads included, all of them at once, since the downloads stay in the feed's own folder in the data directory; a feed whose library folder is gone downloads nothing until you choose another.
 It holds This Feed's Settings:
