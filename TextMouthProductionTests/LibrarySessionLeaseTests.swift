@@ -459,11 +459,16 @@ private final class RecordingItemStatus: CloudItemStatusProviding {
         questions.withLock { $0.append(pthread_main_np() != 0) }
         questionHandler.withLock { $0 }?()
         if let heldAt = gate.withLock({ $0 }) {
-            heldAt.wait()
+            _ = heldAt.wait(timeout: .now() + Self.longestHold)
             held.withLock { $0.append(HeldPriority(before: before, after: Self.basePriority())) }
         }
         return .cloud(.iCloudDrive)
     }
+
+    /// The longest an answer waits at the gate, in seconds: longer than any
+    /// wait of a test's own (`hangLimit`), so it decides no test, and only an
+    /// answer whose test never opens the gate meets it.
+    private static let longestHold: TimeInterval = 60
 
     /// The calling thread's base priority as the kernel has it now, with any
     /// QoS override GCD has applied (`pth_priority`), or -1 when it can't be
