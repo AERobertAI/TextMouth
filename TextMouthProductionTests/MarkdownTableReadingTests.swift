@@ -239,6 +239,38 @@ final class MarkdownTableReadingTests: XCTestCase {
 
     // MARK: - Through the Cache
 
+    /// A new Markdown file remains a pipe table in the package. Its
+    /// first reading and an ordinary regeneration use the same rule.
+    func testNewMarkdownImportKeepsCommasAcrossRebuilds() throws {
+        let source = """
+        | Port | Fee | Time |
+        | --- | --- | --- |
+        | Alder Quay | | 4.2! |
+        | | Closed | |
+        """
+        let book = try importBook(writingMarkdown: source)
+        let expected = "Port, Fee, Time\n\nAlder Quay, 4.2!\n\nClosed"
+        let first = try BookContentAnalysisService.load(book: book)
+        XCTAssertEqual(first.content.chapters.first?.text, expected)
+        XCTAssertTrue(first.usedPersistedIndex)
+        let bytes = try Data(contentsOf: MarkdownCacheService.cacheURL(for: book))
+        XCTAssertEqual(bytes, Data((ContentMarkdown.tableMarker + source).utf8))
+        let rebuilt = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book))
+        XCTAssertEqual(rebuilt.content.chapters.first?.text, expected)
+        XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), bytes)
+    }
+
+    /// A new HTML import flattens cells once. Empty cells and the
+    /// paragraph wrappers used by rich text do not add separators.
+    func testNewHTMLImportSeparatesOnlyCellsThatHaveWords() throws {
+        let html = "<table><tr><td><p>Alder Quay</p></td><td></td><td>4.2!</td><td hidden>5</td></tr>"
+            + "<tr><td>Closed</td></tr></table>"
+        let book = try importBookFile(Data(html.utf8), named: "Quays.html")
+        let opened = try BookContentAnalysisService.load(book: book)
+        XCTAssertEqual(opened.content.chapters.first?.text, "Alder Quay, 4.2!\n\nClosed")
+        XCTAssertTrue(opened.usedPersistedIndex)
+    }
+
     /// The DOCX fixture's table, read through its cache as the reader reads
     /// it, is heard row by row: the header row and each reading are
     /// paragraphs of their own, between the heading before the table and
@@ -259,15 +291,15 @@ final class MarkdownTableReadingTests: XCTestCase {
         XCTAssertTrue(reading.contains("""
         Barometer Readings Reference
 
-        Reading (hPa) Trend Expected Conditions
+        Reading (hPa), Trend, Expected Conditions
 
-        1013-1023 Steady Fair weather, light winds
+        1013-1023, Steady, Fair weather, light winds
 
-        1003-1013 Falling Clouds increasing, rain likely
+        1003-1013, Falling, Clouds increasing, rain likely
 
-        993-1003 Falling rapidly Storm approaching, high winds
+        993-1003, Falling rapidly, Storm approaching, high winds
 
-        Below 993 Very low Severe storm, seek shelter
+        Below 993, Very low, Severe storm, seek shelter
 
         Chapter 3: Communication
         """), reading)
@@ -302,9 +334,9 @@ final class MarkdownTableReadingTests: XCTestCase {
         XCTAssertTrue(reading.contains("""
         The first ferry leaves the north pier at ten past six.
 
-        Pier Departs
+        Pier, Departs
 
-        North 6:10
+        North, 6:10
 
         The Evening Return
         """), reading)
@@ -325,7 +357,7 @@ final class MarkdownTableReadingTests: XCTestCase {
         After the table.
         """)
         let fused = "Before the table.ReadingTrend1013Steady\n\nAfter the table."
-        let separated = "Before the table.\n\nReading Trend\n\n1013 Steady\n\nAfter the table."
+        let separated = "Before the table.\n\nReading, Trend\n\n1013, Steady\n\nAfter the table."
         let imported = try XCTUnwrap(book.storedBookInfo()?.contentIndex)
         var fusedIndex = BookContentIndex.build(
             fromChapters: [Chapter(title: book.title, text: fused, headings: [])],
