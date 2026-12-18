@@ -30,7 +30,8 @@ What a pitch other than 1 costs (FU47):
   A DAISY clip that does not run on into the next within 5 milliseconds loses its last 93 milliseconds too.
 - TextMouth does not make up for this delay.
 - If the Mac has no unit to shift pitch with, or one that can't take the recording's format, the book plays at its own pitch and the debug log says AUDIO_PITCH_BYPASSED (see [The diagnostic logs](library-logs.md)), and AUDIO_PITCH_FAULTS when part of its audio could not be shifted.
-  If the player never calls the shifting, which testing has not seen since 0.6.8 (before it, a pitch changed just as a file began could do it), the playback stops after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.
+- When you change the pitch from 1 just as a file starts, TextMouth waits until it can play at the new pitch.
+  If the player says it is playing but its clock stops moving, TextMouth stops playback after about 8 to 10 seconds with "Playback stopped: the audio stopped responding.
   Press Play to try again; if it stops again, quit and reopen TextMouth."
 
 Not yet checked:

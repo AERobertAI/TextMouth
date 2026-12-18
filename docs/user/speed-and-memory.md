@@ -37,11 +37,12 @@ Long chapters:
 - A coming chapter too long to render ahead has its speech prepared in the background meanwhile.
 
 ## Audiobooks
-<!-- id: speed-audiobooks; keys: gapless, chapter files, End of heading, sleep timer, iCloud download; src: TextMouth/Services/AudioEngineService.swift, TextMouth/Services/SleepTimerService.swift -->
+<!-- id: speed-audiobooks; keys: gapless, chapter files, End of heading, sleep timer, iCloud download; src: TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioEngineService.swift, TextMouth/Services/SleepTimerService.swift -->
 
 Audiobooks:
 
-- In an audiobook whose chapters are files of their own, each chapter follows the one before without the short silence of starting the player again.
+- When each chapter has its own file, the next usually starts without a pause.
+  If less than a tenth of a second remains when TextMouth is ready to line up the next file, it starts that file separately, which can add about a quarter of a second of silence.
   Where playback may have to stop or wait, it does so as before:
   - at the book's last chapter;
   - while the reader's own End of heading sleep timer stops at the chapter's end, as it does in an audiobook, whose chapters are its headings;

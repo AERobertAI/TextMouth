@@ -44,7 +44,8 @@ Move to Library…, on a downloaded episode's or article's row, makes it a book 
 <!-- id: iphone-feeds-info; keys: Feed Info, Show Description, description, Unsubscribe, Delete Feed, address, web site, web link; src: TextMouth/Platform/iOS/Views/Feeds/PhoneFeedInfoSheet.swift, TextMouth/Platform/iOS/Views/Feeds/PhoneFeedItemDescriptionSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Platform/iOS/Views/Reader/PhoneFormattedTextView.swift; status: incomplete; issues: FU46 -->
 
 - Feed Info… reads its title as a heading, Done, rows for the address, web site, author, items, last check, subscription date, and a warning for a plain-http address, then the description as formatted text.
-- "Downloads go to" is a row that says the folder the feed's episodes are listed in and opens the list of folders; choosing another lists them there, those already downloaded too.
+- VoiceOver calls the "Downloads go to" row "Folder the feed's downloads go to".
+  Choose a folder there to list the feed's episodes and articles in it, including those already downloaded.
 - Under the heading "This Feed's Settings" are the feed's two exceptions to [Settings for feeds](#settings-for-feeds), each begun by a switch that names the setting it follows, as in "Use the global setting (Every item listed, newest 5 downloaded)".
   While a switch is on, the feed's own controls after it are dimmed; turn it off to give the feed its own.
   - "List and download", a row that opens the three choices worded for this feed's episodes or articles, then "How many of the newest".

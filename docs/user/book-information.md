@@ -84,15 +84,16 @@ It says nothing about a download then, since the file is on this Mac; the messag
 ## Text Encoding
 <!-- id: text-encoding; keys: character set, charset, garbled text, mojibake, Read Again; src: TextMouth/Models/LibraryInfoWording.swift, TextMouth/Models/TextEncodingChoice.swift, TextMouth/ViewModels/TextEncodingChoiceModel.swift, TextMouth/ViewModels/LibraryViewModel+TextEncoding.swift -->
 
-Text Encoding, in Book Information, is a pop-up button that names the encoding a plain text, Markdown, or HTML book's file is read in, and reads the file again in another when you choose one.
+Text Encoding in Book Information names the encoding of a plain text, Markdown, HTML, CSV or TSV file and lets you read it again in another encoding.
 Book Info opens it, from the Library window or from a reader.
-On the iPhone it is a row that opens a list (see The rows that read a book again, on the iPhone, above).
-VoiceOver says its value first, then its label, as in "Windows-1251 (Cyrillic), guessed, Text Encoding", and its hint is "Choose another encoding to read the book's file again in it."
+On the Mac, VoiceOver reads the pop-up button's value first, then its label, as in "Windows-1251 (Cyrillic), guessed, Text Encoding".
+On the iPhone, VoiceOver reads the row's label first, then its value (see The rows that read a book again, on the iPhone, above).
+On both, the hint is "Choose another encoding to read the book's file again in it."
 
 ### Which books have a Text Encoding pop-up
-<!-- id: which-books-have-text-encoding; keys: encoding recorded, plain text, Markdown, HTML, New from Text; src: TextMouth/Models/TextEncodingRecord.swift, TextMouth/Models/TextEncodingChoice.swift -->
+<!-- id: which-books-have-text-encoding; keys: encoding recorded, plain text, Markdown, HTML, CSV, TSV, New from Text; src: TextMouth/Parsers/BookFormat.swift, TextMouth/Models/TextEncodingRecord.swift, TextMouth/Models/TextEncodingChoice.swift -->
 
-Which books have it: a plain text, Markdown, or HTML book you added from a file, with Open Book…, from Finder, or in a ZIP of books, and any other book of those formats that records an encoding.
+Text Encoding appears for a plain text, Markdown, HTML, CSV or TSV book you added from a file, with Open Book…, from Finder, or in a ZIP of books, and any other book of those formats that records an encoding.
 Text you typed or pasted with New from Text…, a feed's article, a book of any other format, and a book added back after Remove from Library Only that recorded no encoding have none.
 
 ### The Text Encoding items
