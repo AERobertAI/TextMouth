@@ -16,7 +16,9 @@ suite (run_suite.py --remote) go through here:
    this repository on this Mac, from before its idle check until GitHub shows the run of its own push (matched
    by the commit's SHA): GitHub takes a few seconds to register a run, and a second sender whose idle check ran
    in that gap found nothing queued, pushed, and cancelled the first (November 11, 2026: run 43000459553, 3
-   seconds after it began).
+   seconds after it began). Senders wait for that lock in the order they came, each with a numbered ticket
+   beside it (`push_lock`): on December 12, 2026 a waiting train lost its turn to three hand-sent runs that
+   asked after it (TL63).
 4. `find_run` and `wait_for_run` find the run that push started, by the
    commit's SHA, and wait for it, up to a limit.
 5. `download` brings the run's artifacts to a folder.
@@ -30,6 +32,7 @@ done. Python 3 standard library only.
 """
 import contextlib
 import fcntl
+import functools
 import json
 import os
 import subprocess
@@ -40,6 +43,9 @@ from pathlib import Path
 
 # Importing this module must leave no __pycache__ folder in the repository.
 sys.dont_write_bytecode = True
+# python3 -I leaves the script's folder out of the search path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lock_tickets  # noqa: E402
 
 # The public repository, and the one branch anything is ever pushed to.
 REPO = "AERobertAI/TextMouth"
@@ -122,8 +128,12 @@ RERUN_ONLY_ATTEMPT = 1
 JOIN_JOB_NAME = "join the results"
 # The step of the workflow's last job that must say `overwrite: true` for a re-run to be safe (see rerun_supported).
 RERUN_UPLOAD_STEP = "name: Upload the results"
-# The clock and the pause, which tests replace so that no test really waits.
-CLOCK = time.monotonic
+# The clock and the pause, which tests replace so that no test really waits. The clock is the Mac's waking time
+# (CLOCK_UPTIME_RAW, mach_absolute_time, which time.monotonic() reads too): it stops while the Mac sleeps, so no run
+# limit or push wait runs out in its sleep (TL07, November 17, 2026), and every process reads it alike, so a push
+# ticket's deadline means the same to the senders behind it (Apple's Python 3.9 counts time.monotonic() from each
+# process's own start).
+CLOCK = functools.partial(time.clock_gettime, time.CLOCK_UPTIME_RAW)
 SLEEP = time.sleep
 
 
@@ -280,25 +290,70 @@ def push_lock_path(cwd):
     return (common if common.is_absolute() else Path(cwd) / common) / PUSH_LOCK_NAME
 
 
+def _push_ticket(lock, commit, deadline, description=None):
+    """Join the line shared by all worktrees of the caller's repository."""
+    # Direct callers of push() may have only a commit, unlike run_remotely().
+    name = description or f"process {os.getpid()}" + (f" pushing {commit[:8]}" if commit else "")
+    return lock_tickets.ticket(lock.with_name(lock.name + "-line"), name, deadline)
+
+
+def _push_ahead(ticket):
+    """Name the oldest live sender ahead of this one, if any."""
+    ahead = lock_tickets.line(ticket.parent, CLOCK(), before=ticket)
+    return next((record["name"] for _, record in ahead), None)
+
+
+def _take_turn(handle, ticket, deadline):
+    """Takes the push lock (the flock on `handle`) for the sender at the head of the line; True when taken.
+
+    A sender frozen past its deadline (stopped, say), wherever it was in its wait, may find on waking that a sender
+    behind it dropped its ticket and had the turn: then it lets the lock go again, and its wait ends (the deadline has
+    passed). Only such a sender drops a ticket, so one gone before the deadline (removed by hand) costs nothing."""
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False  # A sender without a ticket still holds the lock.
+    if ticket.exists() or CLOCK() <= deadline:
+        return True
+    fcntl.flock(handle, fcntl.LOCK_UN)
+    return False
+
+
 @contextlib.contextmanager
-def push_lock(cwd, limit_seconds, progress=None):
-    """Holds the push lock (an exclusive `flock` on push_lock_path) for the `with` block. Waits for another holder, looking
-    again every LOCK_POLL_SECONDS, and raises RemoteFailure after `limit_seconds`. `progress`, when given, is told once
-    that it is waiting. The lock goes when the block ends, and when the process does, whatever happens."""
-    with open(push_lock_path(cwd), "a") as handle:
-        started = CLOCK()
+def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
+    """Holds the push lock (an exclusive `flock` on push_lock_path) for the `with` block; waiting senders take it in
+    the order they came (TL63).
+
+    Each sender takes a numbered ticket (_push_ticket) and tries the flock only while no live older ticket remains
+    (_push_ahead). The flock alone decides who pushes: a sender running a copy of this script from before the tickets
+    takes none and polls the flock directly, so even the head of the line must take it. The ticket stays through the
+    whole push, so later senders can name the holder. A waiter looks again every LOCK_POLL_SECONDS and raises
+    RemoteFailure after `limit_seconds`; `progress`, when given, is told once that it is waiting, and whom it waits
+    behind. A waiter past its deadline no longer counts, even if its process is frozen, and one whose ticket was
+    dropped so never takes its turn back (_take_turn). Expiring a ticket never releases the exclusive push lock. Both
+    locks go when the block ends, including on interruption or failure.
+    A process that ends any other way loses both locks with it, and the next sender removes the ticket it left."""
+    lock = push_lock_path(cwd)
+    deadline = CLOCK() + limit_seconds
+    with _push_ticket(lock, commit, deadline, description) as ticket, lock.open("a") as handle:
         told = False
         while True:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            ahead = _push_ahead(ticket)
+            if ahead is None and _take_turn(handle, ticket, deadline):
                 break
-            except BlockingIOError:
-                if not told and progress:
+            if not told and progress:
+                if ahead:
+                    progress(f"waiting behind {ahead} before pushing to {BRANCH}")
+                else:
                     progress("waiting for another push from this Mac to be seen by GitHub before pushing")
-                    told = True
-                if CLOCK() - started > limit_seconds:
-                    raise RemoteFailure(f"not pushed: another push from this Mac held the push lock for {limit_seconds // 60} minutes")
-                SLEEP(LOCK_POLL_SECONDS)
+                told = True
+            # Give up only after a look that found the way still blocked, as main's loop did: the last pause ends at the
+            # limit, and the look after it still takes a lock let go during that pause.
+            remaining = deadline - CLOCK()
+            if remaining <= 0:
+                raise RemoteFailure(f"not pushed: another push from this Mac held the push lock or was ahead in line "
+                                    f"for {limit_seconds // 60} minutes")
+            SLEEP(min(LOCK_POLL_SECONDS, remaining))
         try:
             yield
         finally:
@@ -328,7 +383,7 @@ def wait_for_registration(commit, progress=None):
         SLEEP(REGISTER_POLL_SECONDS)
 
 
-def push(cwd, commit, idle_minutes=IDLE_WAIT_MINUTES, progress=None):
+def push(cwd, commit, idle_minutes=IDLE_WAIT_MINUTES, progress=None, description=None):
     """Pushes `commit` to the branch TestBuild with --force, and to nothing else, once no other run is on it
     (wait_until_idle). Returns the clock's reading as the push began, which a caller measures its run from. The
     refspec is built here, from the constant, and from no caller's text; --no-follow-tags keeps a user's
@@ -340,7 +395,7 @@ def push(cwd, commit, idle_minutes=IDLE_WAIT_MINUTES, progress=None):
     check_public_tree(cwd, commit)
     check_workflows(cwd, commit)
     check_remote(cwd)
-    with push_lock(cwd, idle_minutes * 60 + REGISTER_SECONDS + 60, progress):
+    with push_lock(cwd, idle_minutes * 60 + REGISTER_SECONDS + 60, progress, commit=commit, description=description):
         wait_until_idle(idle_minutes, progress)
         began = CLOCK()
         result = call(["git", "push", "--force", "--no-follow-tags", PUSH_REMOTE, f"{commit}:refs/heads/{BRANCH}"], cwd=cwd)
@@ -635,7 +690,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     else:
         commit = commit_with_request(cwd, parent, request, message)
         # The minutes count from the push itself, not from the wait for the run in front of it.
-        started = push(cwd, commit, progress=progress)
+        started = push(cwd, commit, progress=progress, description=message)
         progress(f"pushed {commit[:8]} to {BRANCH}; waiting for its run")
         run = find_run(commit)
         if pending:

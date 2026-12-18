@@ -255,7 +255,7 @@ The second run's result bundle, `ios-ui-rerun.xcresult`, is not uploaded: the wo
   They compile no test file.
 - `make typecheck-tests` compiles the Mac's hosted tests too.
   It builds the app and `TextMouthProductionTests` (the folder of that name and the files of `TextMouthTests/Sources/Tests` that `project.yml` lists for it) with SwiftPM and `swift build --target TextMouthProductionTests`.
-  It links no test bundle and runs nothing.
+  It links each test bundle, so one that does not link fails the run, and runs nothing.
   Run it, once for a batch and after committing, before asking the build train for a build.
   `make typecheck-tests REF=<commit>` checks that commit from any worktree.
   It takes the heavy-work lock itself, so never wrap it in `run_locked.py`.

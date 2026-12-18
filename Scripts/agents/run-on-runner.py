@@ -423,12 +423,12 @@ def enforce_no_warnings(request, output, passed, log):
 
 
 def write_results(train, request, out, output, passed, seconds, left_out=0):
-    """Writes request.json, run-summary.txt and summary.md into `out`. The page's Executed line is the train's own
-    reading of `output` (summarize), so that the page and the train never name different lines."""
+    """Writes request.json, run-summary.txt and summary.md into `out`. The page uses the train's own
+    reading of the Executed line, failed tests and errors, so both count the same failures."""
     (out / "request.json").write_text(json.dumps(request, indent=2) + "\n")
     (out / "run-summary.txt").write_text(output)
-    executed = train.summarize(output)[1]
-    failed = [l.strip() for l in output.splitlines() if l.strip().startswith(("FAILED ", "ERROR "))]
+    _, executed, failures, errors, _ = train.summarize(output)
+    failed = failures + errors
     wanted = "the full suite" if request["full"] else (
         "areas " + (", ".join(request["areas"]) or "none") + "; classes " + (", ".join(request["classes"][:20]) or "none")
         + (f" and {len(request['classes']) - 20} more" if len(request["classes"]) > 20 else ""))
@@ -444,6 +444,8 @@ def write_results(train, request, out, output, passed, seconds, left_out=0):
     # Tests that passed on a later try (test_tries.py): no failure, but listed so that they stay visible.
     retried = [l.strip() for l in output.splitlines() if l.strip().startswith("RETRIED ")]
     lines += [f"- Passed on a later try: {len(retried)}", *[f"  - {line}" for line in retried[:40]]]
+    # A run of iterations (a request's "test_iterations") says so, with its counts, as the merged page does (TL71).
+    lines += [f"- {line.strip()}" for line in output.splitlines() if line.strip().startswith("ITERATIONS ")]
     # Why a run with no failed test failed (a host that restarted, a time limit, a Swift warning the gate allows none of),
     # on the run's page and in the job's log, where the next reader looks first.
     lines += [f"- Reason: {line.strip()[len('FAILED:'):].strip()}" for line in output.splitlines()
