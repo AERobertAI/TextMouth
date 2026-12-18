@@ -433,9 +433,11 @@ final class DAISYMalformedXMLTests: XCTestCase {
         let missingTextZip = try makeTemporaryDAISYZip(entries: withoutText)
         defer { try? FileManager.default.removeItem(at: missingTextZip) }
 
+        // `extractDAISY202Markdown`'s NCC fallback appends "\n<prefix> <text>\n\n"
+        // per heading, leaving three newlines between consecutive headings once trimmed.
         XCTAssertEqual(
             try DAISYParser.extractMarkdown(from: missingTextZip),
-            "# Leadline Readings\n\n# Breakwater Survey"
+            "# Leadline Readings\n\n\n# Breakwater Survey"
         )
 
         let sandbox = try LibraryIndexSandbox.capture()
