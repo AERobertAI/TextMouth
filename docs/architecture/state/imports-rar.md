@@ -83,6 +83,7 @@ No reader of a ZIP needed code of its own: `ArchiveStandIn` writes a plain ZIP o
 - The library's file stays the RAR archive, so a protected one stays protected on disk and its checksum is the one the library knows.
 - A protected archive of a collection is asked for its password once, before its stand-in is written to a file (see [Protected and large collections](protected-books.md#protected-and-large-collections)).
 - A plain archive's stand-in is a temporary file, kept for 60 seconds after its last use and only one at a time (`RecentStandIn`, told apart by path, file number, size, and date), so a comic's names and then its pages unpack it once.
+  If Cancel stops the writer, it removes the partial file and leaves no entry in `RecentStandIn`.
   A protected archive's stand-in is made in memory, as a protected ZIP's is.
 - The import's messages and books name the RAR archive, not its stand-in: the importers take `standingInFor:` with the original URL.
 - A RAR archive found inside a ZIP batch is unpacked as a ZIP inside is.

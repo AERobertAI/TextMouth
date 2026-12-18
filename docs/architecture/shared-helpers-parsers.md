@@ -4,12 +4,15 @@
 Part of [TextMouth's architecture](../../ARCHITECTURE.md).
 
 ## ImportCancellation.throwIfCancelled
-<!-- id: importcancellation-throwifcancelled; keys: cooperative cancellation, abort import, long loop, cancel check, finishingImport; src: TextMouth/Base/ImportCancellation.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift -->
+<!-- id: importcancellation-throwifcancelled; keys: cooperative cancellation, abort import, long loop, cancel check, finishingImport; src: TextMouth/Parsers/PackageSAXParser.swift, TextMouth/Parsers/PageImageArchive.swift, TextMouthProductionTests/PackageImportCancellationTests.swift, TextMouth/Base/ImportCancellation.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/FileImportService+ChapterNaming.swift -->
 
 ImportCancellation.throwIfCancelled() (Base/ImportCancellation.swift): the one question a reader that starts no helper process asks to hear Cancel in the import overlay.
 It throws ImportCancelled, as a cancelled textutil conversion ends, and does nothing outside an import (a reader window, startup maintenance, Redo Text Extraction).
 Call it in a loop of a reader that can run long.
 The rich text, DOCX, MOBI, KFX, OpenDocument, Word 2003 XML, and Word 97-2003 readers ask it.
+`PackageSAXParser.stopIfCancelled(_:every:)` aborts parsing every 1,024 start tags in Word and ComicInfo when cancelled, or every 256 starts and ends in DTBook.
+`parseDocument()` throws `ImportCancelled` whether the input guard or a callback stopped it.
+`PageImageArchive` propagates both through the optional ComicInfo read (`PackageImportCancellationTests`).
 `importDAISYAudioZipWithReport` asks it once after a DAISY book's audio is converted, so a Cancel during the conversion stops the import (FMT63, D2); before then the conversion ignored Cancel.
 A Cancel that comes after, during the naming of the chapters, stops only the naming: `FileImportService.finishingImport(afterNaming:)` runs the rest of that book's import with `ImportCancellation.current` unset, which the conversion of its audio (`convertTracks`) reads as well, so both finish.
 The books after it in a batch still read the Cancel.

@@ -103,6 +103,11 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Both apps refuse to rewrite a damaged EPUB that lists one of its files as taking up more space in the EPUB than the whole book.
 - See [Book Information on the iPhone](book-information.md#on-the-iphone) and [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
 
+### Cancelling a comic book or Word import
+- On both the Mac and the iPhone, Cancel Import stops a comic book archive or a Word document (.docx) even while TextMouth reads the list of files or the book's details.
+  The cancelled book stays out of the library and brings no failure alert.
+- See [Cancelling an import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) and [Pictures of pages and comic book archives](reads-text-files.md#pictures-of-pages-and-comic-book-archives).
+
 ### Long file names
 - On the Mac and the iPhone, TextMouth shortens book folder names and the names of files downloaded from the web to fit the disk's limits.
   This helps with long Chinese, Japanese and Korean names and letters with many accents.
