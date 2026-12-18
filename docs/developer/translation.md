@@ -167,14 +167,17 @@ Commands that commit (`merge-wave`, `merge-consistency`, `fit-glossary`, `merge-
 7. Check each branch before merging with `check-branch --worktree DIR --branch NAME LANG IDS` (repeat `--branch`), with `DIR` the integration checkout (or `--base REF` naming the integration branch, since `--base` defaults to that checkout's `HEAD`).
    It checks that each branch changed only the catalog, only its assigned active IDs, and only its language, with none missing or wrong, and names every refused branch.
 8. Merge the wave with `merge-wave` and the same `--branch` assignments: it checks every branch again, merges only when all pass through the catalog's merge driver (`make l10n-merge-driver` once per clone), and aborts a merge git cannot finish while keeping earlier merges.
-   Then one agent makes a whole-language consistency pass (catalog only, on its own branch) matching controls to labels, unifying terms, keeping do-not-translate names intact, and writing glossary changes to a file.
-   `merge-consistency --branch NAME LANG CHANGES` checks each pass, fits and tests its glossary changes before merging, merges the branch, and commits the glossary.
+   One agent then checks the whole language on a catalog-only branch, matching controls to labels, unifying terms and keeping names intact.
+   Put glossary proposals in a separate `CHANGES` file, a JSON list of objects with `term` and `text` and optional `match`, `note` and `check`.
+   `merge-consistency --branch NAME LANG CHANGES` checks every pass and tests the proposed glossaries before merging any branch.
+   It commits glossary changes only after all merges succeed, so if a later merge fails, use `fit-glossary` for the passes already merged.
 9. A consistency pass writes its own batch (`{"language": ..., "items": [{"key": <an ID>, "english": ..., "translation": ...}]}`) for `apply`, since `todo` lists only missing strings.
    A review uses `review-dump --lang LANG --out DIR IDS ...`, `review-batch --lang LANG --out DIR FIXES` (then `l10n.py apply`), and `merge-review --branch NAME LANG [IDS ...] --part N --record DIR/record.json --reviewer NAME`.
    With no `IDS`, `merge-review` takes the whole language (part 4); `record.json` names its language, and another language's record is refused.
 10. `fit-glossary --lang LANG CHANGES` fits, runs `test_glossary*.py`, and commits a standalone glossary pass (`--out FILE` writes the accepted list to a new file).
-    Both `fit-glossary` and `merge-consistency` drop and name a change that collides with another term, leaves an English subterm untranslated, or changes a settled word (no `check`).
-    A change that keeps a word's text keeps its `match`, `note`, and `check`.
+    Both commands name the proposals they drop for duplicate translations, missing translations of shorter terms or changes to settled wording.
+    If `check` is absent or false, propose a new word in the report so a person can edit `Scripts/l10n/glossary.json` by hand.
+    Restating a word preserves its `match`, `note` and `check` unless the proposal supplies replacements.
 
 ## Adding a language
 <!-- id: translation-adding-language; keys: new language, checklist, plural categories, CFBundleLocalizations, verify_packs, language code, picker; src: Scripts/l10n/wave.py, Scripts/l10n/l10n.py, Scripts/l10n/catalog.py, Scripts/l10n/glossary.json, Scripts/l10n/verify_packs.py, Scripts/ios/sync-info-plist.py, TextMouth/Resources/Info.plist, TextMouth/Base/InterfaceText/PluralRules.swift, Scripts/l10n/tests/test_plural_rules_swift.py, Makefile -->
