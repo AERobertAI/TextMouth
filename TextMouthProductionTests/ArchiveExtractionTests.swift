@@ -153,7 +153,7 @@ final class ArchiveExtractionTests: XCTestCase {
 
     // MARK: - Paths and Links
 
-    /// ZIP-slip probe, recording what the pinned ZIPFoundation (0.9.20)
+    /// ZIP-slip probe, recording what the pinned ZIPFoundation (0.9.21)
     /// does itself: its writer keeps an entry path that climbs out of the
     /// archive exactly as given, and its `unzipItem` refuses that entry
     /// with Cocoa's invalid-file-name error before writing it, so nothing
@@ -250,6 +250,31 @@ final class ArchiveExtractionTests: XCTestCase {
 
         let link = destination.appendingPathComponent("Ferry/latest.txt")
         XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: link.path), "timetable.txt")
+    }
+
+    /// A link that climbs out through a link made before it is refused, and
+    /// nothing is written outside: "here" points at its own folder, so
+    /// "up", pointing at "here/..", reads as inside but leads to the folder
+    /// above, where a file extracted under "up" would land. ZIPFoundation
+    /// 0.9.20 judged a link by how its path is spelled and made both links;
+    /// 0.9.21 follows the links already made, as the file system does, and
+    /// refuses "up" (B65 check).
+    func testALinkClimbingOutThroughAnEarlierLinkIsRefused() throws {
+        let escapeName = "escape-\(UUID().uuidString).txt"
+        let archive = try makeArchive([
+            .link("here", to: "."),
+            .link("up", to: "here/.."),
+            TestZIPEntry("up/\(escapeName)", Data("outside".utf8))
+        ])
+
+        XCTAssertThrowsError(try ArchiveExtractor.extract(archiveAt: archive, into: destination, budget: Self.budget())) { error in
+            guard case .archiveLinksOutside? = error as? FileImportError else {
+                return XCTFail("Expected a link leading outside, got \(error)")
+            }
+        }
+        XCTAssertEqual(try FileManager.default.destinationOfSymbolicLink(atPath: destination.appendingPathComponent("here").path), ".")
+        XCTAssertNil(try? FileManager.default.destinationOfSymbolicLink(atPath: destination.appendingPathComponent("up").path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: workspace.appendingPathComponent(escapeName).path))
     }
 
     /// A second entry of the same path is refused, as unzipItem refused it,

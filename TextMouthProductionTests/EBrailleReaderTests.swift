@@ -265,7 +265,7 @@ final class EBrailleReaderTests: XCTestCase {
         files["package.opf"] = EBrailleFixtures.packageDocument(contentFiles: ["ebraille/vol0.html", "ebraille/vol1.html"])
         files["ebraille/vol1.html"] = EBrailleFixtures.contentDocument("<p>\(c("B"))</p>")
         let archive = try EBrailleFixtures.archive(files, for: self)
-        try setRecordedZIP64Sizes(sizes, in: archive)
+        try setRecordedZIP64Values(sizes: sizes, in: archive)
         let unguarded = PackageLimits(maximumEntries: PackageLimits.standard.maximumEntries, maximumInflatedBytes: .max)
         return try PackageLimits.$current.withValue(unguarded) {
             try EBrailleReader.structure(of: EBraillePackage.open(at: archive))

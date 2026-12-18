@@ -85,30 +85,59 @@ package enum ZipCentralDirectory {
     ) rethrows -> [ZipDirectoryRecord]? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
-        guard let size = try? handle.seekToEnd(), size >= 22 else { return nil }
+        guard let size = try? handle.seekToEnd(), let end = endRecord(in: handle, fileSize: size) else { return nil }
+        guard end.directorySize <= largestDirectory, end.directoryOffset <= size,
+              end.directorySize <= size - end.directoryOffset,
+              let directory = read(handle, at: end.directoryOffset, count: Int(end.directorySize)) else { return nil }
+        return try parse(directory, count: end.count, checkingCancellation: check)
+    }
 
+    /// How many entries the ZIP archive at `url` says its central directory
+    /// holds: the count in its end record, or in the ZIP64 end record that
+    /// one defers to. Nil when no end record can be read. The count is the
+    /// archive's own word, read without the directory itself, so a listing
+    /// that ends early can be held to it (`ArchiveListing`, B65).
+    package static func declaredEntryCount(ofFileAt url: URL) -> UInt64? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        guard let size = try? handle.seekToEnd() else { return nil }
+        return endRecord(in: handle, fileSize: size)?.count
+    }
+
+    /// What an end record says of its central directory: how many entries
+    /// it holds, how many bytes it takes, and where it starts.
+    private struct EndRecord {
+        var count: UInt64
+        var directorySize: UInt64
+        var directoryOffset: UInt64
+    }
+
+    /// The end record of the ZIP archive open in `handle`, `fileSize` bytes
+    /// long, with the ZIP64 end record's figures in place of any field at
+    /// its maximum; nil when the file is too short, holds no end record in
+    /// its last 65,557 bytes, or defers to a ZIP64 record that is not there.
+    private static func endRecord(in handle: FileHandle, fileSize size: UInt64) -> EndRecord? {
+        guard size >= 22 else { return nil }
         // The end record is the last 22 bytes plus a comment of up to 65,535.
         let tailLength = min(size, 22 + 65_535)
         guard let tail = read(handle, at: size - tailLength, count: Int(tailLength)),
               let endOffset = findEndRecord(in: tail) else { return nil }
-        var count = UInt64(tail.u16(endOffset + 10))
-        var directorySize = UInt64(tail.u32(endOffset + 12))
-        var directoryOffset = UInt64(tail.u32(endOffset + 16))
+        var end = EndRecord(
+            count: UInt64(tail.u16(endOffset + 10)),
+            directorySize: UInt64(tail.u32(endOffset + 12)),
+            directoryOffset: UInt64(tail.u32(endOffset + 16))
+        )
 
         // Any field at its maximum says the real value is in the ZIP64 record.
-        if count == 0xFFFF || directorySize == 0xFFFF_FFFF || directoryOffset == 0xFFFF_FFFF {
+        if end.count == 0xFFFF || end.directorySize == 0xFFFF_FFFF || end.directoryOffset == 0xFFFF_FFFF {
             let locator = endOffset - 20
             guard locator >= 0, tail.u32(locator) == zip64LocatorSignature else { return nil }
             let zip64Offset = tail.u64(locator + 8)
             guard zip64Offset < size, let record = read(handle, at: zip64Offset, count: 56),
                   record.u32(0) == zip64EndSignature else { return nil }
-            count = record.u64(32)
-            directorySize = record.u64(40)
-            directoryOffset = record.u64(48)
+            end = EndRecord(count: record.u64(32), directorySize: record.u64(40), directoryOffset: record.u64(48))
         }
-        guard directorySize <= largestDirectory, directoryOffset <= size, directorySize <= size - directoryOffset,
-              let directory = read(handle, at: directoryOffset, count: Int(directorySize)) else { return nil }
-        return try parse(directory, count: count, checkingCancellation: check)
+        return end
     }
 
     /// The offset in `tail` of the last end-of-central-directory record
