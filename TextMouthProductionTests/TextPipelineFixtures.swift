@@ -986,7 +986,10 @@ enum TextPipelineFixtures {
         let old = try BookContentAnalysisService.load(book: asBeforeB26)
         let flattened = book.format != .markdown && book.format != .docx
         let unmarked = String(marked.dropFirst(ContentMarkdown.tableMarker.count))
-        XCTAssertEqual(addedCommas(from: original, to: unmarked)?.count, flattened ? expected : 0, "content.md of \(name)")
+        XCTAssertEqual(
+            addedCommas(from: original, to: unmarked, droppingLineEndSpaces: true)?.count, flattened ? expected : 0,
+            "content.md of \(name)"
+        )
         XCTAssertEqual(fresh.index.totalWordCount, old.index.totalWordCount, name)
         XCTAssertEqual(fresh.index.totalCharacterCount, old.index.totalCharacterCount + expected, name)
         XCTAssertEqual(fresh.content.chapters.count, old.content.chapters.count, name)
@@ -1008,17 +1011,29 @@ enum TextPipelineFixtures {
     }
 
     /// Locate commas inserted immediately before an existing space, in
-    /// the same UTF-16 offsets as headings. Reject every other change.
-    private static func addedCommas(from old: String, to new: String) -> [Int]? {
-        var units = new.utf16.makeIterator()
+    /// the same UTF-16 offsets as headings. Reject every other change but,
+    /// with `droppingLineEndSpaces`, a space left out before a line feed.
+    /// content.md written with spaces ends a table row's line with the
+    /// space that parts each cell from the next
+    /// (`HTMLToMarkdownConverter.separate(at:in:context:)`), which a row
+    /// written with commas, joined from its trimmed cells, leaves out. No
+    /// reader reads a space at a line's end, so the readings of the two
+    /// still differ by their commas alone, which the reading's check holds.
+    private static func addedCommas(from old: String, to new: String, droppingLineEndSpaces: Bool = false) -> [Int]? {
+        let old = Array(old.utf16), new = Array(new.utf16)
         var offsets: [Int] = []
-        for (offset, unit) in old.utf16.enumerated() {
-            let next = units.next()
-            if next == unit { continue }
-            guard next == 44, unit == 32, units.next() == unit else { return nil }
-            offsets.append(offset)
+        var position = 0
+        for (offset, unit) in old.enumerated() {
+            if position < new.count, new[position] == unit {
+                position += 1
+            } else if unit == 32, position + 1 < new.count, new[position] == 44, new[position + 1] == 32 {
+                offsets.append(offset)
+                position += 2
+            } else if !(droppingLineEndSpaces && unit == 32 && offset + 1 < old.count && old[offset + 1] == 10) {
+                return nil
+            }
         }
-        return units.next() == nil ? offsets : nil
+        return position == new.count ? offsets : nil
     }
 
     /// Import `source` as a reader imports it, into the hosted tests'
