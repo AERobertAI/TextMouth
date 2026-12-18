@@ -57,20 +57,27 @@ def _fold(text):
 
 
 @functools.lru_cache(maxsize=None)
-def _compiled_word_pattern(text, flags, ending):
-    """The compiled pattern of `_word_pattern`, cached by resolved ending rule so languages that share a rule (or keep
-    whole words) share one compiled regular expression. Kept once made: `check` asks for the same few hundred patterns
-    millions of times, and building each again was most of its time on an eleven-language catalog."""
-    tail = r"(?:" + ending + r"|s)?(?!" + _JOINING + r")" if ending else _WORD_END
-    return re.compile(r"(?<!" + _JOINING + r")" + re.escape(text) + tail, flags)
+def _compiled_word_pattern(text, flags, rule):
+    """The compiled pattern of `_word_pattern` for a language's name rule (`catalog.name_rule`; None keeps whole words),
+    cached by rule so languages that share one (or keep whole words) share one compiled regular expression. Kept once
+    made: `check` asks for the same few hundred patterns millions of times, and building each again was most of its time
+    on an eleven-language catalog."""
+    if rule is None:
+        return re.compile(r"(?<!" + _JOINING + r")" + re.escape(text) + _WORD_END, flags)
+    ending, stem_endings = rule
+    # The name with one of the language's endings or a plural `s`, or with its last letters replaced where the language's
+    # spelling changes them ("iPhon" and "ie"); then, as for a whole word, no joining word character.
+    forms = [re.escape(text) + r"(?:" + (ending + r"|" if ending else r"") + r"s)?"]
+    forms += [re.escape(text[:-len(last)]) + r"(?:" + replacement + r")"
+              for last, replacement in stem_endings if text.endswith(last) and len(text) > len(last)]
+    return re.compile(r"(?<!" + _JOINING + r")(?:" + r"|".join(forms) + r")(?!" + _JOINING + r")", flags)
 
 
 def _word_pattern(text, flags=0, language=None):
-    """A regular expression for `text` standing as a word of its own (with an optional plural `s`, and any inflectional
-    ending `language` attaches to a name: see `catalog.NAME_ENDINGS`). Japanese, Chinese, or Korean text right beside
-    it counts as a word edge (see _SPACELESS); a Latin or Cyrillic letter does not unless it is an ending of `language`."""
-    ending = catalog.name_ending_pattern(language) if language else None
-    return _compiled_word_pattern(text, flags, ending)
+    """A regular expression for `text` standing as a word of its own (with an optional plural `s`, and the endings
+    `language` gives a name: see `catalog.name_rule`). Japanese, Chinese, or Korean text right beside it counts as a word
+    edge (see _SPACELESS); a Latin or Cyrillic letter does not, unless it is an ending of `language`."""
+    return _compiled_word_pattern(text, flags, catalog.name_rule(language))
 
 
 # The words a title-case phrase leaves in lower case ("Open Without the Index", "Open %@ in TextMouth").
@@ -179,15 +186,16 @@ class Glossary:
 
     def mask_names(self, text, language=None):
         """`text` with each do-not-translate name (and any ending `language` attaches) replaced by a space, so that a
-        term is never found inside one. A name whose letters the text doesn't hold can't match (the pattern is
-        case-sensitive), so it is passed over unread."""
-        ending = catalog.name_ending_pattern(language) if language else None
-        key = text if ending is None else (text, ending)
+        term is never found inside one. A name whose letters the text doesn't hold can't match a whole word (the pattern
+        is case-sensitive), so it is passed over unread; a language's own forms may change a name's last letters
+        ("iPhonie"), so with a language every name's pattern is run."""
+        rule = catalog.name_rule(language)
+        key = text if rule is None else (text, rule)
         if key in self._masked:
             return self._masked[key]
         masked = text
         for name in self.names:
-            if name in masked:
+            if rule is not None or name in masked:
                 masked = _word_pattern(name, language=language).sub(" ", masked)
         self._masked[key] = masked
         return masked

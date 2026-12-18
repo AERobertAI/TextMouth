@@ -15,6 +15,7 @@ sys.path.insert(0, str(HERE.parent))
 sys.path.insert(0, str(HERE))
 import catalog  # noqa: E402  (imported by path, after sys.path is set)
 import glossary  # noqa: E402
+import translate  # noqa: E402
 import test_l10n as base  # noqa: E402  (its helpers: entry, unit)
 import test_translate as shared  # noqa: E402  (its CatalogCase and run)
 
@@ -432,6 +433,27 @@ class NameEndingTests(unittest.TestCase):
         # A hyphenated compound in Swedish keeps the second word intact.
         self.assertEqual(gl.mask_names("Mac-datorn", "sv"), " -datorn")
         self.assertFalse(gl.nothing_to_translate("Mac-datorn", "sv"))
+
+    def test_polish_takes_apples_two_forms_that_change_a_names_last_letter(self):
+        """Apple's Polish writes "na iPhonie" (the silent final e of iPhone drops before the locative -ie) and "z Makiem"
+        (the c of Mac, read as k, is written k before the instrumental -iem). Polish takes both, through apply's and
+        check's own call; English, Spanish, and the inflecting languages without that spelling still refuse them, and
+        only a name ending in those letters changes, and only into that ending."""
+        gl = self.make_glossary()
+        for name, english, polish in (("iPhone", "On iPhone", "Na iPhonie"), ("Mac", "With a Mac", "Z Makiem")):
+            with self.subTest(polish=polish):
+                self.assertEqual(gl.missing_names(english, polish, "pl"), [])
+                self.assertEqual(gl.missing_names(english, polish, "pl-PL"), [])
+                self.assertEqual(translate.text_problems(gl, english, polish, False, language="pl")[0], [])
+                self.assertEqual(gl.names_in(polish, "pl"), [name])
+                self.assertEqual(gl.mask_names(polish, "pl"), polish.split()[0] + "  ", "the form is masked whole")
+                for other in (None, "en", "es", "sv", "fi", "cs"):
+                    self.assertEqual(gl.missing_names(english, polish, other), [name], other)
+        for name, refused in (("iPhone", "na iPhonu"), ("iPhone", "na iPhoniem"), ("Mac", "z Makami"), ("Mac", "z Mak"),
+                              ("Mac", "z Maciekiem"), ("EPUB", "w EPUie"), ("VoiceOver", "z VoiceOviem"),
+                              ("Mac", "na Macintoshu")):
+            with self.subTest(refused=refused):
+                self.assertEqual(gl.missing_names(name, refused, "pl"), [name])
 
     def test_macintosh_and_other_prefix_sharing_words_are_refused_in_every_language(self):
         gl = self.make_glossary()

@@ -6,7 +6,7 @@ What it holds:
 - loading and saving a catalog in the exact layout `xcstringstool` writes (`dumps`, `Catalog.save`, `canonicalize`);
 - the format specifiers of a value, read as Foundation reads them, and whether a translation's agree with the English
   (`placeholders`, `slots`, `placeholder_problems`, `compare_placeholders`);
-- the plural categories and name-ending rules of each language (`plural_categories`, `name_ending_pattern`);
+- the plural categories and name-ending rules of each language (`plural_categories`, `name_rule`);
 - the English text of the catalog, counted once per unique text in UTF-8 bytes (`Catalog.english_texts`,
   `Catalog.english_bytes`);
 - the states of a translation (`unit_done`, `Catalog.status`).
@@ -28,6 +28,7 @@ with no strings, or with strings the catalog already holds, leaves the file as i
 One thing `xcstringstool` does that this does not: two keys that are equal as Swift strings (canonically
 equivalent, such as a precomposed é and e followed by U+0301) are merged into one; no key of ours is written so.
 """
+import functools
 import json
 import os
 import re
@@ -611,16 +612,42 @@ NAME_ENDINGS = {
 }
 
 
+# Endings that take the place of a name's last letters (TL21), where a language's spelling changes the end of the name
+# before an ending, as Apple's own interface writes it (support.apple.com/pl-pl): Polish drops the silent final "e" of
+# "iPhone" before the locative "-ie" ("na iPhonie"), and writes the "c" of "Mac", read as k, as "k" before the
+# instrumental "-iem" ("z Makiem"). Each value lists (the name's last letters, a regular-expression fragment for what
+# takes their place); a name that does not end in those letters keeps only its NAME_ENDINGS.
+NAME_STEM_ENDINGS = {
+    "pl": (("e", "ie"), ("c", "kiem")),
+}
+
+
+def _entry_or(table, language, default):
+    """The entry of `table` for `language` (see by_language), or `default` when `language` is empty or the table has none
+    for it."""
+    if not language:
+        return default
+    try:
+        return by_language(table, language)
+    except KeyError:
+        return default
+
+
 def name_ending_pattern(language):
     """The regular-expression fragment for the inflectional endings `language` attaches to a do-not-translate name (see
     NAME_ENDINGS), or None when `language` is None or keeps whole words. A region or script code falls back to its base
     language (`pl-PL` to `pl`, `sv_SE` to `sv`)."""
-    if not language:
-        return None
-    try:
-        return by_language(NAME_ENDINGS, language)
-    except KeyError:
-        return None
+    return _entry_or(NAME_ENDINGS, language, None)
+
+
+@functools.lru_cache(maxsize=None)
+def name_rule(language):
+    """How `language` writes a do-not-translate name with an ending: (its NAME_ENDINGS fragment or None, its
+    NAME_STEM_ENDINGS pairs), or None when it has neither, so that a name stands only as a whole word (English, and a
+    `language` of None). A region or script code falls back to its base language. The one rule every name check reads
+    (glossary._word_pattern); kept once made, since `check` asks for it for each name of each string."""
+    ending, stems = name_ending_pattern(language), _entry_or(NAME_STEM_ENDINGS, language, ())
+    return (ending, stems) if ending or stems else None
 
 
 # ---------------------------------------------------------------------------------------------------------------

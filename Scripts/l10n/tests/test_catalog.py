@@ -6,6 +6,7 @@ Nothing here builds anything. The layout tests read catalogs that `xcstringstool
 fixtures/), and one live test runs the real `xcstringstool sync` when it is installed.
 """
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -429,7 +430,6 @@ class NameEndingTests(unittest.TestCase):
     """Per-language name-ending rules beside PLURAL_CATEGORIES (TL21)."""
 
     def test_every_language_with_name_endings_is_in_plural_categories_and_compiles(self):
-        import re
         for language, pattern in catalog.NAME_ENDINGS.items():
             with self.subTest(language=language):
                 self.assertIn(language, catalog.PLURAL_CATEGORIES)
@@ -439,6 +439,21 @@ class NameEndingTests(unittest.TestCase):
     def test_non_inflecting_and_unknown_languages_return_none(self):
         for language in (None, "", "en", "en-US", "es", "fr", "it", "pt-BR", "de", "nl", "ja", "ko", "zh-Hans", "xx"):
             self.assertIsNone(catalog.name_ending_pattern(language), language)
+
+    def test_the_name_rule_holds_a_languages_endings_and_the_letters_its_spelling_replaces(self):
+        """name_rule, the one rule every name check reads: NAME_ENDINGS with NAME_STEM_ENDINGS, by base language, and None
+        for a language that keeps whole words."""
+        self.assertEqual(catalog.name_rule("pl"), (catalog.NAME_ENDINGS["pl"], catalog.NAME_STEM_ENDINGS["pl"]))
+        self.assertEqual(catalog.name_rule("pl-PL"), catalog.name_rule("pl"))
+        self.assertEqual(catalog.name_rule("sv_SE"), (catalog.NAME_ENDINGS["sv"], ()))
+        for language in (None, "", "en", "es", "pt-BR", "zh-Hans", "xx"):
+            self.assertIsNone(catalog.name_rule(language), language)
+        for language, pairs in catalog.NAME_STEM_ENDINGS.items():
+            with self.subTest(language=language):
+                self.assertIn(language, catalog.PLURAL_CATEGORIES)
+                for last, replacement in pairs:
+                    self.assertTrue(last, "a stem change names the letters it replaces")
+                    self.assertIsNone(re.compile(replacement).fullmatch(""), "a replacement is never empty")
 
     def test_region_and_underscore_codes_fall_back_to_their_language(self):
         self.assertEqual(catalog.name_ending_pattern("pl-PL"), catalog.name_ending_pattern("pl"))
