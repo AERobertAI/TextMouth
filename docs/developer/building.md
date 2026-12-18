@@ -287,7 +287,8 @@ One machine could not finish the whole suite in the old job's 60-minute limit (r
 - the baseline-recording script;
 - the storage drill script's verdicts (see [Reusable test tools](testing-tools.md));
 - the version script (see Versions, above);
-- the Python tools in `Scripts/test` (see [Reusable test tools](testing-tools.md)), the l10n tools (`Scripts/l10n/tests`: the catalog, the scanner, the sync, the pack, the merge driver), and the pack tools (`Scripts/packs/tests`: the container's writer and the braille-table builder);
+- the Python tools in `Scripts/test` (see [Reusable test tools](testing-tools.md)) and the pack tools (`Scripts/packs/tests`: the container's writer and the braille-table builder);
+- the l10n tools (`Scripts/l10n/tests`: the catalog, the scanner, the sync, the pack, the merge driver, and the language waves in `wave.py`);
 - the vendored SwiftSoup's and swift-cmark's scripts, `Scripts/vendor/swiftsoup/test_make_vendor.py` and `Scripts/vendor/swiftcmark/test_make_vendor.py`, the FFmpeg build script's tests (`Scripts/vendor/ffmpeg/test_build.py`), and the iPhone size tool's (`app-size.py --selftest`);
 - the policy test that no tracked file holds a path of one Mac (see [Working with agents](../agents/working-with-agents.md)), and the issue tracker's tests (`.claude/skills/issue-library/tests`), which work only in temporary folders;
 - that `make build` builds without code coverage and with `-Osize` while `make debug` does not;
