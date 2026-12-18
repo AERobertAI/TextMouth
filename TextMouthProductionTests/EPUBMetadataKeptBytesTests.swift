@@ -288,9 +288,13 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
     /// Checks that each writer refuses, as damage in `OPS/huge.bin`, to save
     /// into a crafted EPUB whose archive records `recorded(fileBytes)` as
     /// that entry's compressed size, where `fileBytes` is the size of the
-    /// whole file, and that the file stays as it was.
+    /// whole file, and that the file stays as it was. Every file of the book
+    /// is stored with `method`, and `OPS/huge.bin` keeps its own size true.
     private func assertEachWriterRefuses(
-        compressedSize recorded: (UInt64) -> UInt64, file: StaticString = #filePath, line: UInt = #line
+        compressedSize recorded: (UInt64) -> UInt64,
+        method: CompressionMethod = .deflate,
+        file: StaticString = #filePath,
+        line: UInt = #line
     ) throws {
         let metadata = EPUBMetadata(
             title: "Kiln", author: "Dagny Holt", publisher: "", publicationDate: "",
@@ -305,7 +309,7 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
                     TestZIPEntry("OPS/package.opf", Data(EPUBPackageEditorTests.epub3.utf8)),
                     TestZIPEntry("OPS/huge.bin", Data(count: 10)),
                 ],
-                compressionMethod: .deflate
+                compressionMethod: method
             )
             addTeardownBlock { try? FileManager.default.removeItem(at: book) }
             // The helper adds 20 bytes to the file, which are counted here
@@ -333,6 +337,18 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
     /// the sizes that stop or end the app are tried below, on GitHub only.
     func testAnEntryRecordingMoreThanTheFileHoldsIsRefusedNeverCopied() throws {
         try assertEachWriterRefuses(compressedSize: { $0 + 1 })
+    }
+
+    /// The same for a stored entry, which ZIPFoundation 0.9.21 copies by its
+    /// compressed size, as it copies every entry, where 0.9.20 copied it by
+    /// its own size: a stored file recording a compressed size one byte past
+    /// the whole book, its own size true, is refused naming it, by each
+    /// writer, and the file stays as it was. While the refusal looked only
+    /// at a stored entry's own size, the copy ran into the end of the file
+    /// and the save failed in ZIPFoundation's words, which name no file
+    /// (B65 check).
+    func testAStoredEntryRecordingMoreThanTheFileHoldsIsRefusedNeverCopied() throws {
+        try assertEachWriterRefuses(compressedSize: { $0 + 1 }, method: .none)
     }
 
     /// The same for the sizes that did harm: ZIPFoundation 0.9.20 copies an

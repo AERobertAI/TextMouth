@@ -399,26 +399,28 @@ package enum EPUBParser {
     }
 
     /// Whether the archive records more bytes for `entry` than its whole
-    /// file, `fileBytes` long, holds: its compressed size, or its own size
-    /// when it is stored. No honest entry does, and ZIPFoundation 0.9.20's
-    /// `Archive.remove` copies an entry by that size without asking whether
-    /// the file has ended:
-    /// - past the end it goes on in 16 KiB steps that read nothing. A
+    /// file, `fileBytes` long, holds, in a size `Archive.remove` copies an
+    /// entry by: its compressed size, which ZIPFoundation 0.9.21 copies
+    /// every entry by, or its own size when it is stored, which 0.9.20
+    /// copied a stored entry by. No honest entry does, and 0.9.20 copied an
+    /// entry by that size without asking whether the file had ended:
+    /// - past the end it went on in 16 KiB steps that read nothing. A
     ///   recorded size of 2^34 took 0.1 s on a Mac, which makes 2^44 about
     ///   two minutes and 2^62 longer than anyone waits, with the interface
     ///   stopped throughout, since the save runs on the main thread;
-    /// - it adds the entry's headers to the size and turns the sum into an
-    ///   `Int64` behind a guard that never refuses (B65), so a size near
-    ///   2^63 or past it would trap.
+    /// - it added the entry's headers to the size and turned the sum into an
+    ///   `Int64` behind a guard that never refused (B65), so a size near
+    ///   2^63 or past it trapped.
     ///
-    /// ZIPFoundation 0.9.21 (B65) stops at the file's end and refuses a size
-    /// past an `Int64` itself. The refusal here stays, as it names the
-    /// member in the sentence a damaged book gets, before a copy is made.
+    /// ZIPFoundation 0.9.21 (B65) stops at the file's end, in an error that
+    /// names no member, and refuses a size past an `Int64` itself. The
+    /// refusal here stays, as it names the member in the sentence a damaged
+    /// book gets, before a copy is made.
     ///
     /// An entry that fits can step past the end no more times than the file
     /// has 16 KiB pieces.
     private static func recordsMoreThanFits(_ entry: Entry, inFileOf fileBytes: UInt64) -> Bool {
-        (entry.isCompressed ? entry.compressedSize : entry.uncompressedSize) > fileBytes
+        entry.compressedSize > fileBytes || (!entry.isCompressed && entry.uncompressedSize > fileBytes)
     }
 
 #if os(macOS)
