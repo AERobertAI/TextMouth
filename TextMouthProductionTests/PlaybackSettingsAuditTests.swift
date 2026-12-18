@@ -2,6 +2,7 @@ import AppKit
 import SwiftUI
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthParsers
 
 /// Verify effective reader settings without producing speech or changing the
@@ -140,7 +141,11 @@ final class PlaybackSettingsAuditTests: XCTestCase {
     func testVoiceAndSpeedAnnouncementsAreWholeSentences() {
         typealias Words = VoiceAndSpeedWording
         XCTAssertEqual(Words.speedAnnouncement(wordsPerMinute: 225), "225 words per minute")
-        XCTAssertEqual(Words.pitchAnnouncement("1.2"), "Pitch 1.2")
+        XCTAssertEqual(Words.pitchAnnouncement(1.2), "Pitch 1.2")
+        // The pitch is said with the region's decimal mark, as the pitch slider's value writes it (B24).
+        InterfaceLanguage.withScope(language: "de", region: "DE") {
+            XCTAssertEqual(Words.pitchAnnouncement(1.2), "Tonhöhe 1,2")
+        }
         XCTAssertEqual(Words.voiceChanged(to: "Samantha"), "Voice changed to Samantha")
         XCTAssertEqual(Words.appliedAsGlobalDefaults, "Settings applied as global defaults")
         XCTAssertEqual(
