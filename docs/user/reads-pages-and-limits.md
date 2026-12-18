@@ -172,15 +172,15 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 ## Tables
 <!-- id: tables; keys: table row, cell, pause after a row, td, tr, row at a time; src: TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/MarkdownParser.swift -->
 
-- In EPUB, HTML, Word and Markdown books, TextMouth reads a table one row at a time, with a pause after each row.
+- In EPUB, HTML, Word, rich text, OpenDocument, web archive, DAISY and Markdown books, TextMouth reads a table one row at a time, with a pause after each row.
 - In books you add from 0.6.9 on and new feed articles, a comma and a space separate the cells.
   A row with Name and Date reads "Name, Date".
   An empty cell, one holding only a no-break space or a picture without a description adds nothing.
   A heading, list, quotation, code block or table in a cell stands apart, except in a heading's label.
-- Books already in the library keep one space between cells.
+- Books already in the library read their tables as before: cells one space apart, or, in rich text, OpenDocument, Word 97-2003 and web archive books, each cell on its own line.
   To change them, choose [Redo Text Extraction…](settings-storage.md#redo-text-extraction) under Library Maintenance in the Mac's Storage settings.
   It reads every text book again and moves places with their words.
-  The iPhone has no such command and gets the change through sync.
+  The iPhone has no such command: a book synced with the Mac changes there too, but a feed article doesn't.
 - Update every device, since an older version reads a new Markdown or Word book's tables with spaces.
 
 ## The 64 MB limit

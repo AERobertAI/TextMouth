@@ -21,10 +21,10 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Hearing the cells in a table
 - On the Mac and the iPhone, new books and new feed articles have a comma between cells in a row, so you can tell the cells apart in speech and braille.
   Empty cells add nothing.
-- Books already in your library keep spaces between cells.
+- Books already in your library read their tables as before.
   To change them, choose Redo Text Extraction… under Library Maintenance in the Mac's Storage settings.
   It reads every text book again and moves your places with their words.
-  The iPhone gets the change through sync.
+  A book synced with the Mac changes on the iPhone too, but a feed article doesn't.
 - Update TextMouth on every device.
   An older version reads a new Markdown or Word book's tables with spaces.
 - See [Tables](reads-pages-and-limits.md#tables) and [Redo Text Extraction](settings-storage.md#redo-text-extraction).
