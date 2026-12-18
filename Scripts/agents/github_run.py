@@ -18,8 +18,10 @@ suite (run_suite.py --remote) go through here:
    in that gap found nothing queued, pushed, and cancelled the first (November 11, 2026: run 43000459553, 3
    seconds after it began). Senders wait for that lock in the order they came, each with a numbered ticket
    beside it (`push_lock`): on December 12, 2026 a waiting train lost its turn to three hand-sent runs that
-   asked after it (TL63). A sender watching its run keeps its place through any re-run of lost jobs.
-   Between attempts GitHub can briefly list no active run even though a later push would cancel the re-run.
+   asked after it (TL63). A sender that watches its run (`run_remotely`) keeps its place until the run's last
+   attempt has ended (`_send`): between a failed attempt and the re-run of its lost jobs GitHub lists no
+   unfinished run, and on December 18, 2026 a sender waiting in line found TestBuild idle there, pushed, and
+   cancelled a merge gate's re-run (TL85). So a sender behind waits for the whole turn of the one ahead.
 4. `find_run` and `wait_for_run` find the run that push started, by the
    commit's SHA, and wait for it, up to a limit.
 5. `download` brings the run's artifacts to a folder.
@@ -390,7 +392,10 @@ def wait_for_registration(commit, progress=None):
 
 
 def push(cwd, commit, idle_minutes=IDLE_WAIT_MINUTES, progress=None, description=None):
-    """Push just this commit and return the clock at the push, releasing the turn after registration."""
+    """Pushes `commit` to the branch TestBuild with --force, and to nothing else, in its turn in the line and once no other
+    run is on it (_send); returns the clock's reading as the push began, which a caller measures its run from. The turn
+    ends once GitHub shows the run of this push: a sender that also watches its run keeps its place until the run's last
+    attempt has ended (run_remotely)."""
     with _send(cwd, commit, idle_minutes, progress, description) as (began, _):
         return began
 
@@ -415,12 +420,23 @@ def _can_rerun(state):
 
 @contextlib.contextmanager
 def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, recorded=None):
-    """Take a turn to push or resume a run. A watcher stays in line until its last attempt ends.
+    """Takes this sender's turn in TestBuild's line (push_lock) and, unless `recorded` is an earlier send's run to collect,
+    pushes `commit` in it; yields (the clock's reading as the push began, or as the turn began for a collection; the end of
+    the watch's place in line, or None without `limit_minutes`).
 
-    The exclusive flock still covers only the idle check, push and registration. While holding it,
-    pass the same place to a separately expiring ticket. A watcher frozen in the gap before a re-run
-    then cannot keep the flock forever, and a long wait to push costs none of the run's own time.
-    """
+    The checks come first, so a push that would be refused anyway never waits. The refspec is built here, from the
+    constant, and from no caller's text; --no-follow-tags keeps a user's push.followTags from sending tags too. The
+    exclusive flock is held from before the idle check until GitHub shows the run of this push (wait_for_registration),
+    so that no other push from this Mac (of any worktree) can check for an idle branch in the gap between this push and
+    its run being listed, find it idle, and cancel this run (November 11, 2026: run 43000459553).
+
+    With `limit_minutes` (run_remotely), the sender keeps its place, without the flock, until the `with` block ends: a
+    ticket at the same place (lock_tickets.ticket's `position`), published before the flock and the push's ticket go,
+    with a deadline of its own that covers GitHub's start of the run and two attempts (_watch_seconds). Between a failed
+    attempt and the re-run of its lost jobs GitHub lists no unfinished run, and a sender behind that found TestBuild idle
+    there cancelled the re-run (TL85, December 18, 2026). The deadline keeps a watcher frozen in that gap from holding the
+    line for ever, and a long wait to push costs none of the run's own time. A collected run that has ended and can need
+    no re-run takes no turn."""
     if recorded and recorded.get("status") == "completed" and not _can_rerun(recorded):
         # Collecting a finished result that cannot need another attempt takes no turn.
         yield CLOCK(), None
@@ -440,6 +456,8 @@ def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, 
         with push_lock(cwd, wait, progress, commit, description) as ticket:
             if not recorded:
                 wait_until_idle(idle_minutes, progress)
+            # A push's minutes count from the push itself, not from the wait for the run in front of it (a collection's,
+            # from its turn).
             began = CLOCK()
             if not recorded:
                 # Only this branch, without any tags even if push.followTags is set.
@@ -450,7 +468,11 @@ def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, 
                 wait_for_registration(commit, progress)
             deadline = None
             if limit_minutes is not None:
-                # The waiter's original deadline still applies until it wins the turn.
+                # The place passes to the watch while the flock is still held, and a sender of this copy looks at the line
+                # again once it holds the flock (push_lock), so it never finds the line empty between the two. (A copy from
+                # before TL85 does not look again: one whose look began before this ticket and opened the push's ticket
+                # after it went could still go; it would push only in a re-run's gap.) The deadline the push's ticket had,
+                # this sender's wait to push, ends here.
                 deadline = CLOCK() + _watch_seconds(limit_minutes)
                 watching.enter_context(lock_tickets.ticket(ticket.parent, description or commit, deadline, position=ticket))
         yield began, deadline
@@ -757,10 +779,12 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     push to the end, "downloaded" (whether the results artifact came), and
     "lost_minutes" when GitHub could not be asked for a while (see wait_for_run), and "collected": True
     when the run was an earlier send's, collected rather than pushed (see `pending`).
-    "cancelled_by" names the run of a newer push when the cancellation can be traced to one.
+    "cancelled_by" names the run of a newer push when the cancellation can be traced to one (cancelling_push).
     A run that ends without results (cancelled, timed out, or broken before the
     tests) comes back with downloaded False, and the caller decides what that
-    means; a step that could not finish raises RemoteFailure.
+    means; a step that could not finish raises RemoteFailure. The send keeps its place in
+    TestBuild's line from its push until its run's last attempt has ended, re-run included (_send),
+    and lets the next sender go before it downloads.
 
     `pending`, when given, is the path of the file that keeps the run of the last send until its results are in hand:
     the run is recorded once GitHub shows it, and the record is emptied once the results came (or the run has none). A
@@ -799,6 +823,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     if cancelled_by:
         result["cancelled_by"] = cancelled_by
     if collected:
-        # The run was an earlier send's: its minutes count from this send's start, not from a push.
+        # The run was an earlier send's: its minutes count from this send's turn in the line (or its start, when it
+        # needed none), not from a push.
         result["collected"] = True
     return result

@@ -28,7 +28,10 @@ def locked(handle):
 
 @contextlib.contextmanager
 def ticket(folder, name, deadline, position=None):
-    """Publish a complete, locked ticket for this wait and remove it on every exit."""
+    """Publish a complete, locked ticket for this wait and remove it on every exit.
+
+    `position`, when given, is a live ticket of the caller's own whose place this one takes: it sorts just before that
+    ticket and after every older one, so publishing it before that ticket goes hands the place on with no gap."""
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as handle:
         pending = Path(handle.name)
