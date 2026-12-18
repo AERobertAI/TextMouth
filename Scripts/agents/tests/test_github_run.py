@@ -5,6 +5,7 @@ Run with: python3 -I -B -m unittest discover -s Scripts/agents/tests
 Nothing reaches GitHub (see remote_case.py): the push goes to a bare repository in a
 temporary folder, `gh` is a stand-in, and the clock is pretend, so no test waits.
 """
+import contextlib
 import json
 import os
 import queue
@@ -807,6 +808,37 @@ class PushTicketTests(RemoteTestCase):
                                         "github_run.CLOCK.args == (time.CLOCK_UPTIME_RAW,))\n")
         self.assertEqual(clock.strip(), "True True")
 
+    def test_a_dead_train_watching_a_recorded_run_leaves_the_line(self):
+        """Exit mid-watch with no finally. A resumed run also needs protection through its last attempt."""
+        self.in_another_process("""
+github_run.recorded_run = lambda *args: {"commit": "a" * 40, "url": "fake", "databaseId": 42}
+github_run.wait_for_run = lambda *args: os._exit(0)
+github_run.run_remotely(repo, "HEAD", {"train": "gate"}, repo, "gate", pending=repo / "pending", progress=lambda _: None)
+""")
+        folder = self.repo / ".git" / (github_run.PUSH_LOCK_NAME + "-line")
+        tickets = list(folder.glob("*.ticket"))
+        self.assertEqual(len(tickets), 1, "the train must still have its ticket while watching")
+        dead, = tickets
+        self.assertEqual(json.loads(dead.read_text())["name"], "gate")
+        with github_run.push_lock(self.repo, 0):
+            self.assertFalse(dead.exists())
+
+    def test_the_sender_rechecks_after_a_listing_that_missed_the_watch_ticket(self):
+        """The old ticket can disappear between a listing and open, after the new one was published."""
+        lock = github_run.push_lock_path(self.repo)
+        look = github_run._push_ahead
+
+        def missed_first_look(ticket):
+            """The next look under the flock sees the watcher."""
+            github_run._push_ahead = look
+            return None
+
+        with github_run._push_ticket(lock, None, 60, "watcher"):
+            self.patch_github(_push_ahead=missed_first_look)
+            with self.assertRaises(github_run.RemoteFailure):
+                with github_run.push_lock(self.repo, 0):
+                    self.fail("the initial stale listing let the sender through")
+
     def test_a_real_process_that_ends_holding_the_lock_leaves_no_turn_to_wait_for(self):
         """A sender's process that ends while it holds the lock (os._exit, so no `finally` runs) leaves its ticket
         file, but the kernel has let go of both its locks: the next sender removes the ticket and goes at once."""
@@ -1155,6 +1187,60 @@ class ReRunningLostJobsTests(RemoteTestCase):
     def reruns(self):
         """The `gh run rerun` calls the fake gh had."""
         return [call for call in self.gh_calls() if call[:2] == ["run", "rerun"]]
+
+    def test_a_waiting_sender_cannot_see_idle_between_attempts_or_during_the_rerun(self):
+        """Reproduce gate B: GitHub would say idle while the lost iPhone job is being re-run."""
+        lock = github_run.push_lock_path(self.repo)
+        register, call = github_run.wait_for_registration, github_run.gh_call
+        polls = []
+        with contextlib.ExitStack() as waiting:
+            def register_with_waiter(commit, progress):
+                """Queue a sender before the train hands its place to its watcher."""
+                self.waiter = waiting.enter_context(github_run._push_ticket(lock, None, 1e12, "later"))
+                return register(commit, progress)
+
+            def observe(args, *options, **kwargs):
+                """Poll during the decision, before dispatch and while GitHub still shows attempt one."""
+                args = list(args)
+                if args[:2] == ["run", "rerun"] or args[0] == "api" or (
+                        args[:2] == ["run", "view"] and self.reruns()):
+                    polls.append(args[0:2])
+                    self.assertEqual(github_run._push_ahead(self.waiter), "Test build: t")
+                    messages = []
+                    with self.assertRaises(github_run.RemoteFailure):
+                        with github_run.push_lock(self.repo, 0, messages.append):
+                            github_run.wait_until_idle(0)
+                            self.fail("a later sender found the branch idle")
+                    self.assertEqual(messages, ["waiting behind Test build: t before pushing to TestBuild"])
+                elif args[:2] == ["run", "download"]:
+                    self.assertIsNone(github_run._push_ahead(self.waiter), "download must not hold the line")
+                return call(args, *options, **kwargs)
+
+            # Two long attempts exceed the original ticket's wait limit.
+            self.patch_github(wait_for_registration=register_with_waiter, gh_call=observe, POLL_SECONDS=60 * 60)
+            result, _ = self.run_it([job(1, IPHONE_1, "cancelled", 0)])
+        self.assertEqual(result["conclusion"], "success")
+        self.assertIn(["run", "rerun"], polls)
+        self.assertEqual(polls.count(["run", "view"]), 2)
+        self.assertEqual(self.idle_checks(), 1, "only the original push may ask whether TestBuild is idle")
+        self.assertEqual(list(self.waiter.parent.iterdir()), [])
+
+    def test_frozen_watcher_loses_its_turn_and_cannot_dispatch_the_rerun_on_waking(self):
+        """A live process frozen after the failed attempt holds no flock and eventually loses its ticket."""
+        jobs = github_run.failed_jobs
+
+        def freeze(*args):
+            """A later sender can go after the deadline even while this watcher remains alive."""
+            lost = jobs(*args)
+            self.now += 24 * 60 * 60
+            with github_run.push_lock(self.repo, 0):
+                pass
+            return lost
+
+        self.patch_github(failed_jobs=freeze)
+        with self.assertRaisesRegex(github_run.RemoteFailure, "lost its place"):
+            self.run_it([job(1, IPHONE_1, "cancelled", 0)])
+        self.assertEqual(self.reruns(), [])
 
     def test_a_lost_job_is_rerun_once_and_the_new_attempt_is_the_result(self):
         result, messages = self.run_it([job(1, SHARD, "cancelled", 0), job(2, IPHONE_1, "success", 19)], [])

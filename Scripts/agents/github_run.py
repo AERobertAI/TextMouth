@@ -18,7 +18,8 @@ suite (run_suite.py --remote) go through here:
    in that gap found nothing queued, pushed, and cancelled the first (November 11, 2026: run 43000459553, 3
    seconds after it began). Senders wait for that lock in the order they came, each with a numbered ticket
    beside it (`push_lock`): on December 12, 2026 a waiting train lost its turn to three hand-sent runs that
-   asked after it (TL63).
+   asked after it (TL63). A sender watching its run keeps its place through any re-run of lost jobs.
+   Between attempts GitHub can briefly list no active run even though a later push would cancel the re-run.
 4. `find_run` and `wait_for_run` find the run that push started, by the
    commit's SHA, and wait for it, up to a limit.
 5. `download` brings the run's artifacts to a folder.
@@ -340,7 +341,12 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
         while True:
             ahead = _push_ahead(ticket)
             if ahead is None and _take_turn(handle, ticket, deadline):
-                break
+                # The first directory listing could have raced the previous sender's
+                # handoff to its watcher. Check again under the flock before going.
+                ahead = _push_ahead(ticket)
+                if ahead is None:
+                    break
+                fcntl.flock(handle, fcntl.LOCK_UN)
             if not told and progress:
                 if ahead:
                     progress(f"waiting behind {ahead} before pushing to {BRANCH}")
@@ -355,7 +361,7 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
                                     f"for {limit_seconds // 60} minutes")
             SLEEP(min(LOCK_POLL_SECONDS, remaining))
         try:
-            yield
+            yield ticket
         finally:
             fcntl.flock(handle, fcntl.LOCK_UN)
 
@@ -384,25 +390,58 @@ def wait_for_registration(commit, progress=None):
 
 
 def push(cwd, commit, idle_minutes=IDLE_WAIT_MINUTES, progress=None, description=None):
-    """Pushes `commit` to the branch TestBuild with --force, and to nothing else, once no other run is on it
-    (wait_until_idle). Returns the clock's reading as the push began, which a caller measures its run from. The
-    refspec is built here, from the constant, and from no caller's text; --no-follow-tags keeps a user's
-    push.followTags from sending tags too. The checks come first, so a push that would be refused anyway never waits.
+    """Push just this commit and return the clock at the push, releasing the turn after registration."""
+    with _send(cwd, commit, idle_minutes, progress, description) as (began, _):
+        return began
 
-    From before the idle check until GitHub shows the run of this push (wait_for_registration), one exclusive lock is
-    held, so that no other push from this Mac (of any worktree) can check for an idle branch in the gap between this push
-    and its run being listed, find it idle, and cancel this run."""
-    check_public_tree(cwd, commit)
-    check_workflows(cwd, commit)
-    check_remote(cwd)
-    with push_lock(cwd, idle_minutes * 60 + REGISTER_SECONDS + 60, progress, commit=commit, description=description):
-        wait_until_idle(idle_minutes, progress)
-        began = CLOCK()
-        result = call(["git", "push", "--force", "--no-follow-tags", PUSH_REMOTE, f"{commit}:refs/heads/{BRANCH}"], cwd=cwd)
-        if result.returncode != 0:
-            raise RemoteFailure(f"git push to {BRANCH} failed: {(result.stderr or result.stdout).strip()[:300]}")
-        wait_for_registration(commit, progress)
-    return began
+
+def _attempt_seconds(limit_minutes):
+    """Budget for asking GitHub to start an attempt and watching through its last poll, including retries."""
+    call_seconds = GH_ATTEMPTS * CALL_SECONDS + (GH_ATTEMPTS - 1) * GH_RETRY_SECONDS
+    return limit_minutes * 60 + POLL_SECONDS + 2 * call_seconds
+
+
+def _can_rerun(state):
+    """Only an unsuccessful first attempt needs a check for jobs lost to a runner shortage."""
+    return state.get("conclusion") != "success" and state.get("attempt", RERUN_ONLY_ATTEMPT) == RERUN_ONLY_ATTEMPT
+
+
+@contextlib.contextmanager
+def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, recorded=None):
+    """Take a turn to push or resume a run. A watcher stays in line until its last attempt ends.
+
+    The exclusive flock still covers only the idle check, push and registration. While holding it,
+    pass the same place to a separately expiring ticket. A watcher frozen in the gap before a re-run
+    then cannot keep the flock forever, and a long wait to push costs none of the run's own time.
+    """
+    if recorded and recorded.get("status") == "completed" and not _can_rerun(recorded):
+        # Collecting a finished result that cannot need another attempt takes no turn.
+        yield CLOCK(), None
+        return
+    if not recorded:
+        # A refused push should never wait. A recorded run needs no new push.
+        check_public_tree(cwd, commit)
+        check_workflows(cwd, commit)
+        check_remote(cwd)
+    wait = idle_minutes * 60 + REGISTER_SECONDS + 60
+    with contextlib.ExitStack() as watching:
+        with push_lock(cwd, wait, progress, commit, description) as ticket:
+            if not recorded:
+                wait_until_idle(idle_minutes, progress)
+            began = CLOCK()
+            if not recorded:
+                # Only this branch, without any tags even if push.followTags is set.
+                result = call(["git", "push", "--force", "--no-follow-tags", PUSH_REMOTE,
+                               f"{commit}:refs/heads/{BRANCH}"], cwd=cwd)
+                if result.returncode != 0:
+                    raise RemoteFailure(f"git push to {BRANCH} failed: {(result.stderr or result.stdout).strip()[:300]}")
+                wait_for_registration(commit, progress)
+            deadline = None
+            if limit_minutes is not None:
+                # The waiter's original deadline still applies until it wins the turn.
+                deadline = CLOCK() + RUN_APPEARS_SECONDS + 2 * _attempt_seconds(limit_minutes)
+                watching.enter_context(lock_tickets.ticket(ticket.parent, description or commit, deadline, position=ticket))
+        yield began, deadline
 
 
 def gh_call(args, final=lambda result: False):
@@ -543,7 +582,7 @@ def is_join_job(name):
     return name.rsplit(" / ", 1)[-1] == JOIN_JOB_NAME
 
 
-def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress):
+def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline=None):
     """After a run ended, re-runs it once if a job never had a runner and every other job that did not succeed is the join.
     Returns (the state to judge, a note or None): the note is {"lost": [job names], "lost_again": [job names]} for the
     train's summary when the run was re-run, and the state is then the new attempt's, waited for; a re-run GitHub refused
@@ -557,7 +596,7 @@ def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress):
     others never had a runner, and the re-run took the hung job along and reported the suite green). That run is judged as
     it is, its lost jobs' tests not run. The join is left out of that count, since it fails whenever a job it joins does.
     The jobs that passed keep their results (their artifacts belong to the run, which is where the join looks)."""
-    if state.get("conclusion") == "success" or state.get("attempt", RERUN_ONLY_ATTEMPT) != RERUN_ONLY_ATTEMPT:
+    if not _can_rerun(state):
         return state, None
     lost, others = failed_jobs(run["databaseId"], state.get("conclusion"))
     if not lost or not rerun_supported(cwd, commit):
@@ -569,6 +608,10 @@ def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress):
                  f"failure")
         return state, {"lost": lost, "failed": failed}
     progress(f"{len(lost)} job(s) never had a runner ({'; '.join(lost)}); re-running them once")
+    # A frozen watcher that wakes after losing its place must not launch a
+    # re-run over a sender that has since taken the line.
+    if deadline is not None and CLOCK() + _attempt_seconds(limit_minutes) > deadline:
+        raise RemoteFailure(f"run {run['url']} lost its place on {BRANCH} before the re-run")
     result = gh_call(["run", "rerun", str(run["databaseId"]), "-R", REPO, "--failed"])
     if result.returncode != 0:
         said = (result.stderr or result.stdout).strip()[:200]
@@ -685,20 +728,18 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     key = request_key(cwd, parent, request) if pending else None
     run = recorded_run(pending, key, progress) if pending else None
     collected = run is not None
-    if collected:
-        commit, started = run["commit"], CLOCK()
-    else:
-        commit = commit_with_request(cwd, parent, request, message)
-        # The minutes count from the push itself, not from the wait for the run in front of it.
-        started = push(cwd, commit, progress=progress, description=message)
-        progress(f"pushed {commit[:8]} to {BRANCH}; waiting for its run")
-        run = find_run(commit)
-        if pending:
-            record_run(pending, key, run, commit)
-    progress(f"run {run['url']}")
-    state = wait_for_run(run, limit_minutes, progress)
-    # Jobs no runner took lose the whole run's results: re-run them once (see rerun_lost_jobs).
-    state, rerun = rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress)
+    commit = run["commit"] if collected else commit_with_request(cwd, parent, request, message)
+    # A recovered run can also lose a job and need a re-run. Keep the same protection
+    # through the decision and the second attempt, then let others go before download.
+    with _send(cwd, commit, IDLE_WAIT_MINUTES, progress, message, limit_minutes, recorded=run) as (started, deadline):
+        if not collected:
+            progress(f"pushed {commit[:8]} to {BRANCH}; waiting for its run")
+            run = find_run(commit)
+            if pending:
+                record_run(pending, key, run, commit)
+        progress(f"run {run['url']}")
+        state = wait_for_run(run, limit_minutes, progress)
+        state, rerun = rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline)
     downloaded = download(run["databaseId"], destination)
     if pending:
         # The run is over and its results are in hand, or it has none to collect: nothing is left to collect later.

@@ -27,7 +27,7 @@ def locked(handle):
 
 
 @contextlib.contextmanager
-def ticket(folder, name, deadline):
+def ticket(folder, name, deadline, position=None):
     """Publish a complete, locked ticket for this wait and remove it on every exit."""
     folder.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as handle:
@@ -41,8 +41,10 @@ def ticket(folder, name, deadline):
             # CLOCK_MONOTONIC orders different processes even across wall-clock
             # changes, and TL63's tickets are numbered on it. The random suffix
             # distinguishes tickets at the same tick.
-            number = time.clock_gettime_ns(time.CLOCK_MONOTONIC)
-            path = folder / f"{number:020d}-{pending.name}.ticket"
+            # A sender holding the push lock may pass its place to its watcher.
+            # Give it a distinct path so cleanup of the old ticket cannot unlink it.
+            prefix = position.stem if position else f"{time.clock_gettime_ns(time.CLOCK_MONOTONIC):020d}"
+            path = folder / f"{prefix}-{pending.name}.ticket"
             pending.rename(path)
             yield path
         finally:
