@@ -171,7 +171,8 @@ struct PhoneDetailRow: View {
         PhoneValueRow(name: name, value: value)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(SentenceWording.commaJoined([name, spokenValue ?? value]))
-            // What the row's words gave it, and what the audit expects of words that only show.
+            // Words that only show: the trait the row's two texts gave it when it was combined, and what Apple's
+            // audit expects of such an element.
             .accessibilityAddTraits(.isStaticText)
     }
 }
