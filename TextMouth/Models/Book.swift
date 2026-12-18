@@ -557,17 +557,17 @@ struct Book: Identifiable, Codable, Hashable, KeepsUnknownKeys {
         set { makeUnique(); storage.htmlReading = newValue }
         _modify { makeUnique(); yield &storage.htmlReading }
     }
-    /// How this book's tables are read (B26): `.commas` once its text was
-    /// read with each row's cells joined by a comma and a space, as an import
-    /// reads a file with a table, Redo Text Extraction reads every book
-    /// again, and another device's reading of the book arrives (a shared
-    /// value). Every later reading of the file reads its tables so, a rebuild
-    /// of a content.md that was lost, emptied, or left in the cloud included
-    /// (`MarkdownCacheService`). Nil for every book that records none, which
-    /// reads one space between cells, as every book did before B26. Only a
-    /// reading of the text sets it, and nothing clears it. A value that
-    /// cannot be read, as a later TextMouth's may be, counts as none. Kept in
-    /// the row and the record.
+    /// How this book's tables are read (B26): `.commas` once a table in its
+    /// text was read with each row's cells joined by a comma and a space, by
+    /// an import, by Redo Text Extraction, or on another device, whose
+    /// reading arrives as a shared value. Every later rebuild of its
+    /// content.md reads its tables so, one of a content.md that was lost,
+    /// emptied, or left in the cloud included (`MarkdownCacheService`). Nil
+    /// for every book that records none, which reads one space between
+    /// cells, as every book did before B26. Only such a reading sets it, and
+    /// nothing clears it but Replace Existing, whose new copy brings its own.
+    /// A value that cannot be read, as a later TextMouth's may be, counts as
+    /// none. Kept in the row and the record.
     var tableReading: TableReading? {
         get { storage.tableReading }
         set { makeUnique(); storage.tableReading = newValue }
