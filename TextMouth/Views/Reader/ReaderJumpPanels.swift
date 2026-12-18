@@ -68,16 +68,37 @@ enum JumpInputValidator {
     }
 
     /// Go to Percent's field: a number from 0 to 100, spaces around it
-    /// ignored.
+    /// ignored, and one percent sign before or after it, as each language
+    /// writes a percent ("47.5%", "47,5 %", Turkish "%47,5", Arabic "٤٧٫٥٪").
     static func percent(_ raw: String) -> PercentResult {
         let trimmed = raw.trimmingCharacters(in: .whitespaces)
         guard !trimmed.isEmpty else { return .error(emptyPercent) }
         // Accept a point or the interface language's decimal mark, keeping the original input for a refusal.
-        guard let value = Double(InterfaceLanguage.decimalInput(trimmed)) else { return .error(notANumber(trimmed)) }
+        guard let value = Double(InterfaceLanguage.decimalInput(withoutPercentSign(trimmed))) else {
+            return .error(notANumber(trimmed))
+        }
         guard (0...100).contains(value) else {
             return .error(percentOutOfRange)
         }
         return .value(value)
+    }
+
+    /// The percent signs a typed percent may carry: the ASCII sign, Arabic's,
+    /// and the full-width and small forms Chinese and Japanese input give.
+    private static let percentSigns: Set<Character> = ["%", "٪", "％", "﹪"] // l10n: no (percent signs a field reads)
+
+    /// `text`, already trimmed, without one percent sign at its start or its
+    /// end and the spaces between that sign and the number (French puts a
+    /// narrow no-break space there); unchanged when it has none, so a sign in
+    /// the middle, or a second one, still fails to read as a number.
+    private static func withoutPercentSign(_ text: String) -> String {
+        if let first = text.first, percentSigns.contains(first) {
+            return String(text.dropFirst()).trimmingCharacters(in: .whitespaces)
+        }
+        if let last = text.last, percentSigns.contains(last) {
+            return String(text.dropLast()).trimmingCharacters(in: .whitespaces)
+        }
+        return text
     }
 
     // MARK: Words of the refusals
