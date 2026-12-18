@@ -98,9 +98,11 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
         XCTAssertEqual(model.library.books.count, 4)
         XCTAssertEqual(model.readingListBooks.map(\.title), Array(titles.dropFirst()))
         XCTAssertTrue(opened.ids.isEmpty)
-        let messages = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(start).map(\.message)
-        XCTAssertEqual(messages.filter { $0.contains("reading list") },
-                       titles.map { "Added to reading list: \($0). The book is in Library Root." })
+        // Default iOS priority would interrupt the import's own message.
+        let additions = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(start).filter { $0.message.contains("reading list") }
+        XCTAssertEqual(additions, titles.map {
+            VoiceOverAnnouncement(message: "Added to reading list: \($0). The book is in Library Root.", priority: .low)
+        })
     }
 
     /// Two requests over the same location are two requests, so the sheet
