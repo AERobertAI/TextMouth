@@ -192,8 +192,17 @@ heavy_lock._wait_for_resources = lambda *args: True
         self.hold_lock(os.getpid())
         self.stub(heavy_lock, "_started_at", lambda pid: None)
         self.assertFalse(heavy_lock.acquire("waiter", 1))
-        self.stub(heavy_lock, "_started_at", lambda pid: time.time() + 60)
+        self.stub(heavy_lock, "_started_at", lambda pid: time.time() + 3600)
         self.assertTrue(heavy_lock.acquire("successor", 1))
+
+    def test_an_old_holder_the_wall_clock_moved_back_on_keeps_its_lock(self):
+        """The wall clock went back between an old holder's start and its owner record, so by the clock the process
+        started after the record was written; within the margin, that proves no reuse."""
+        self.hold_lock(os.getpid())
+        written = heavy_lock.LOCK.stat().st_mtime
+        self.stub(heavy_lock, "_started_at", lambda pid: written + heavy_lock.WRITER_START_MARGIN_SECONDS - 1)
+        self.assertFalse(heavy_lock.acquire("waiter", 1))
+        self.assertEqual(heavy_lock.owner()["name"], "holder", "a live old holder's lock was taken: two holders")
 
     def test_stale_observers_cannot_remove_the_winners_new_lock(self):
         """Pause one stale observer just before removal and try the other's second look."""
@@ -268,12 +277,13 @@ class FirstInLineTests(SimulatedWaitCase):
         pid = self.live_pid()
         self.mark_first(pid, time.time() + 60)
         # The next train started an hour after the file was made, and wrote its mark a minute after it started.
-        os.utime(heavy_lock.FIRST, (born + 3660, born + 3660))
+        written = born + 3660
+        os.utime(heavy_lock.FIRST, (written, written))
         self.stub(heavy_lock, "_started_at", lambda asked: born + 3600)
         self.assertEqual((heavy_lock.first_in_line() or {}).get("pid"), pid, "the next train's mark was ignored")
         self.assertFalse(heavy_lock.acquire("a type-check", 0.1), "the train's turn comes first")
-        # A process that started after the last write did not write the mark: the train's ID was reused.
-        self.stub(heavy_lock, "_started_at", lambda asked: born + 3700)
+        # A process that started (beyond the margin) after the last write did not write the mark: the ID was reused.
+        self.stub(heavy_lock, "_started_at", lambda asked: written + heavy_lock.WRITER_START_MARGIN_SECONDS + 1)
         self.assertIsNone(heavy_lock.first_in_line())
 
     def test_a_mark_whose_wait_has_ended_counts_for_nothing(self):

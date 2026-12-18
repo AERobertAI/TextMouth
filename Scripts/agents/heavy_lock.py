@@ -75,6 +75,12 @@ LINE_NAME = "heavy-lock-line"
 # lock leaves it None), so a caller can say more than "the lock stayed busy".
 REFUSAL = None
 ORDINALS = ["next", "second", "third", "fourth", "fifth", "sixth", "seventh", "eighth", "ninth", "tenth"]
+# How much later than an old-style record's last write its process may seem to have started and still count as its
+# writer (_legacy_alive). Both times are read on the wall clock, which a correction can move back between the start and
+# the write, and a live old holder judged gone would make two holders. A minute: beyond such corrections (a guess), and
+# far below the time process IDs take to come round (about 21 minutes at 4,660 a minute, measured on this Mac while
+# agents built, December 17, 2026), so a reused ID is still told apart.
+WRITER_START_MARGIN_SECONDS = 60
 
 
 def _line_dir():
@@ -181,8 +187,8 @@ def _legacy_alive(pid, path):
         return False
     written = path.stat().st_mtime
     started = _started_at(pid)
-    # A failed lookup or two events within one second cannot prove reuse.
-    return started is None or started <= written
+    # A failed lookup, or a start within the margin of the write, cannot prove reuse.
+    return started is None or started <= written + WRITER_START_MARGIN_SECONDS
 
 
 def _owner_alive(lock):
