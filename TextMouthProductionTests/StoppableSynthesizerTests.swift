@@ -315,6 +315,53 @@ final class StoppableSynthesizerTests: XCTestCase {
         XCTAssertEqual(ears.heard, ["start speaking"], "the owner was told of what it had let go of")
     }
 
+    /// The speech service as a listener moves the place: it stopped its
+    /// synthesizer through the keeper once the utterance speaking had
+    /// started, and handed the text from the new place to the same
+    /// synthesizer at once, before the cancel of the one stopped came. That
+    /// cancel ends only what the stop reached: the utterance handed after
+    /// it is held until its own end, so the owner, freed before it starts,
+    /// lets go of the synthesizer, and the keeper stays to stop that start.
+    func testTheCancelOfAStopEndsNothingHandedAfterIt() throws {
+        let system = SilentSystemSynthesizer()
+        let stopped = Self.utterance("stopped")
+        let next = Self.utterance("next")
+        let ears = OwnerEars()
+        weak var freedKeeper: SynthesizerKeeper?
+        // Pools, so nothing an Objective-C call left in the test's own pool keeps the keeper.
+        autoreleasepool {
+            let keeper = SynthesizerKeeper()
+            keeper.owner = ears
+            keeper.attach(system)
+            keeper.speak(stopped, on: system)
+            report(.start, of: stopped, on: system)
+            system.takesStops = true
+            XCTAssertTrue(keeper.stop(system, at: .immediate), "the synthesizer did not take the owner's stop")
+            keeper.speak(next, on: system)
+            report(.cancel, of: stopped, on: system)
+            XCTAssertTrue(keeper.holdsAnything(on: system), "the cancel of what the stop reached ended what was handed after it")
+            // Freed before the synthesizer has started the next utterance, so
+            // the stop sent as the owner goes is refused, as a real one is.
+            system.takesStops = false
+            keeper.letGoAsTheOwnerGoes()
+            freedKeeper = keeper
+        }
+
+        XCTAssertNotNil(freedKeeper, "the keeper went while its synthesizer could still start what was handed after the stop")
+        autoreleasepool {
+            system.takesStops = true
+            report(.start, of: next, on: system)
+            XCTAssertEqual(system.stops, 3, "the start of what was handed after the stop was not stopped")
+            report(.cancel, of: next, on: system)
+            XCTAssertNil(system.delegate, "the synthesizer still reports after the end of all it held")
+        }
+        waitForMainQueueTurn()
+
+        XCTAssertNil(freedKeeper, "the keeper stayed after the end of all it held")
+        XCTAssertEqual(system.handed, [stopped, next])
+        XCTAssertEqual(ears.heard, ["start stopped", "cancel stopped"], "the owner was told of what it had let go of")
+    }
+
     /// A cancel the system made, of an utterance no stop reached, as when the
     /// engine refuses its text: such a synthesizer never speaks again, so the
     /// utterance queued behind it ends too, and the owner, told of the
