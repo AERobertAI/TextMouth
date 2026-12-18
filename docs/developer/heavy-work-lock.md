@@ -29,7 +29,7 @@ Both lines come from measurements on this 8 GB Mac (TL47).
 When the wait ends first, the lock goes back and the job is refused with a sentence naming the line it crossed.
 While a type-check's build or a `run_locked.py` command runs, `Scripts/agents/resource_guard.py` looks every second and stops the job's whole process group, within about 3 seconds, when the memory level falls under 10 or free disk under 5 GB: exit status 4, "stopped to protect the Mac".
 A reading that cannot be had counts as short at the start, and stops a running job after three looks in a row.
-A short type-check also names its own work folders under `build/typecheck/` that could be removed (never `results/`), and removes nothing.
+A type-check holding the lock while disk is short removes its own unused work folders under `build/typecheck/` until disk meets the line (never `results/`, symlinks, or folders marked `.in-use`), printing what each freed; a refused or `--no-lock` run only names them.
 A remote train or suite takes no lock, so neither is held back.
 `python3 -I -B Scripts/agents/resource_guard.py` prints the readings and any line crossed; the `TEXTMOUTH_GUARD_*` variables move the lines, and 0 turns one off.
 

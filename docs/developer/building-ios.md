@@ -51,8 +51,7 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
   It compiles the app and the tests, links no test bundle, and runs no test (SwiftPM link step for a test bundle fails with this Xcode toolchain, with unexpected input file plugins/testing, after every file has compiled, and that is not a test file error).
   An error in a listed file is reported under the file's repository path.
   `REF=<commit>` checks that commit (default HEAD) from any worktree, so an agent can check its branch before asking for a train.
-  It has its own work folder (`build/typecheck/macos-tests/`), takes the heavy-work lock itself, and takes about four minutes when most test files compile again, six from a cold start, and seconds when nothing changed, after the wait for the lock.
-  Never wrap it in `run_locked.py`.
+  It has its own work folder (`build/typecheck/macos-tests/`), takes the heavy-work lock itself (never wrap it in `run_locked.py`), and takes about four minutes when most test files compile again, six from a cold start, and seconds when nothing changed, after the wait.
 - **`make typecheck-ios-tests`** is the same for the iPhone's unit bundle: it compiles `TextMouthiOSTests` and the Mac test files it shares for iOS (read through `project_sources.py`, as the no-sound check reads them), and its interface bundle `TextMouthiOSUITests`, and takes the lock itself.
   **`make typecheck-tests-census`** counts which of the Mac's tests compile for the iPhone (slow; it writes `census.md`).
   Both are described in [Testing the iPhone app](testing-iphone.md).
@@ -64,6 +63,7 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
 
 The two type-checks print their result and write it to `build/typecheck/results/` in the main checkout, which git ignores, in a folder for each run, named by who ran it, the platform, the mode, the commit, and the time.
 The folder holds `summary.md` (the result, the errors and warnings in the app, the link, the errors by file, and the kinds of error), `errors.txt`, `warnings.txt`, and `build.log`, and the last line of the output names it.
+While holding the lock and waiting for disk, `typecheck.py` removes its own unused work folders under `build/typecheck/` (interrupted `.removing-*` folders first, then the other platform's, then its own, and its needed folders last; never `results/` or links), printing what each freed.
 A run exits with status 0 when the build succeeded, 1 when it found errors, 2 when it could not set up, 3 when the lock stayed busy or the Mac stayed short of disk or memory for the whole wait, and 4 when it was stopped to protect the Mac (see [the heavy-work lock](heavy-work-lock.md)).
 
 ## Builds on GitHub Actions
