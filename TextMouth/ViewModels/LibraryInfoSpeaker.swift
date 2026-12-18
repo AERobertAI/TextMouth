@@ -4,8 +4,11 @@ import TextMouthBase
 
 // MARK: - Speak Info (October 7, 2026)
 
-/// What `LibraryInfoSpeaker` speaks through: the app's own
-/// `AVSpeechSynthesizer`, or a test's recorder, which plays nothing.
+/// What `LibraryInfoSpeaker` and the iPhone's Preview Voice
+/// (`PhoneSettingsVoicePreview`) speak through: the app's own
+/// `StoppableSynthesizer`, or a test's recorder, which plays nothing. A bare
+/// `AVSpeechSynthesizer` is not one: a stop it is sent before it has started
+/// speaking is lost (B53, FU38).
 protocol LibraryInfoSynthesizing: AnyObject {
     /// Told when an utterance ends.
     var delegate: (any AVSpeechSynthesizerDelegate)? { get set }
@@ -15,8 +18,6 @@ protocol LibraryInfoSynthesizing: AnyObject {
     @discardableResult
     func stopSpeaking(at boundary: AVSpeechBoundary) -> Bool
 }
-
-extension AVSpeechSynthesizer: LibraryInfoSynthesizing {}
 
 /// Tells a `LibraryInfoSpeaker` how each of its utterances ended, finished
 /// or cancelled, with the utterance itself, held as a `ReportedUtterance`,
