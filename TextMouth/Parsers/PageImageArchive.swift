@@ -69,13 +69,16 @@ package struct PageImageArchive: PageImageBook {
     ///   `EncryptedArchiveError` when an entry is protected by a password,
     ///   `RARError` or `SevenZipError` for a comic kept in a RAR or 7z
     ///   archive that cannot be read, and `ImportCancelled` when the import
-    ///   running this is cancelled while the archive's entries are listed.
+    ///   is cancelled while opening or listing the archive or reading ComicInfo.
     package init(url: URL, maximumPages: Int = PageImageWording.maximumPages) throws {
         // A password-protected archive is refused in words that say so (B27).
         try UnlockedSources.refuseIfLocked(at: url)
         let archive: Archive
         do {
             archive = try UnlockedSources.openArchive(at: url)
+        } catch is ImportCancelled, is CancellationError {
+            // A decoder can stop before there is a ZIP to read.
+            throw ImportCancelled()
         } catch let refusal as any OwnArchiveError {
             // A comic kept in a RAR or 7z archive (.cbr, FMT58; .cb7, FMT60) says why it cannot be read.
             throw refusal
@@ -196,10 +199,16 @@ package struct PageImageArchive: PageImageBook {
     /// ComicInfo.xml (`PageImageComicInfo.bookTitle`, `.writer`), each nil
     /// when it names none; nil when the archive cannot be read. Reading a
     /// book's names never fails an import, so the import's own reading of
-    /// the pages says what is wrong.
-    package static func metadata(ofArchiveAt url: URL) -> (title: String?, author: String?)? {
-        guard let archive = try? PageImageArchive(url: url), let info = archive.comicInfo else { return nil }
-        return (info.bookTitle, info.writer)
+    /// the pages says what is wrong. Cancel alone ends the import here.
+    package static func metadata(ofArchiveAt url: URL) throws -> (title: String?, author: String?)? {
+        do {
+            guard let info = try PageImageArchive(url: url).comicInfo else { return nil }
+            return (info.bookTitle, info.writer)
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
+        } catch {
+            return nil
+        }
     }
 }
 

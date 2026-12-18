@@ -64,4 +64,75 @@ final class PackageImportCancellationTests: XCTestCase {
         let data = Data("<dtbook>\(body)</dtbook>".utf8)
         try assertCancelled { try DTBookToMarkdownConverter(data: data, file: "book.xml").convert() }
     }
+
+    /// A fresh comic archive with a placeholder picture. Only the listing
+    /// and optional description are read, so it needs no image decoder.
+    private func comic(adding entries: [TestZIPEntry] = []) throws -> URL {
+        let zip = try makeTemporaryZip(
+            prefix: "CancelComic", orderedEntries: entries + [TestZIPEntry("1.png", Data([1]))]
+        )
+        let file = zip.deletingPathExtension().appendingPathExtension("cbz")
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        try FileManager.default.moveItem(at: zip, to: file)
+        return file
+    }
+
+    /// With fewer than 1,024 entries only the password scan can hear
+    /// Cancel. Long entry names take its directory past 256 KiB.
+    func testCancelStopsTheCentralDirectoryScan() throws {
+        let prefix = String(repeating: "a", count: 960)
+        let url = try comic(adding: (0..<300).map { TestZIPEntry("\(prefix)\($0).txt", Data([0])) })
+        XCTAssertEqual(ZipCentralDirectory.records(ofFileAt: url)?.count, 301)
+        try assertCancelled { try UnlockedSources.refuseIfLocked(at: url) }
+        try assertCancelled { try DOCXParser.readMetadata(from: url) }
+    }
+
+    /// Fewer bytes than the password scan's interval but enough short
+    /// entries for the comic listing to stop before it can return no names.
+    func testMetadataPreservesCancelFromTheComicListing() throws {
+        let url = try comic(adding: (0..<1_024).map { TestZIPEntry("\($0).txt", Data([0])) })
+        XCTAssertEqual(try PageImageArchive(url: url).pageCount, 1)
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        try ImportCancellation.$current.withValue(cancellation) {
+            XCTAssertNoThrow(try UnlockedSources.refuseIfLocked(at: url), "The listing must get its turn")
+        }
+        try assertCancelled { try PageImageArchive.metadata(ofArchiveAt: url) }
+        try assertCancelled { try ImportedFileMetadata.readForImport(from: url, format: .comic, fallbackTitle: nil) }
+    }
+
+    /// A stored RAR member has no decoder that might notice Cancel for
+    /// the writer. A cancelled write must leave no stand-in to reuse.
+    func testStoredRARStandInChecksTheImportFlag() throws {
+        let url = try copyOfFormatSample("rar/stored.rar", named: "Stored.cbr")
+        let before = ArchiveStandIn.RecentStandIn.madeCount
+        try assertCancelled { try ArchiveStandIn.temporaryArchive(ofFileAt: url) }
+        XCTAssertEqual(ArchiveStandIn.RecentStandIn.madeCount, before)
+        XCTAssertNoThrow(try ArchiveStandIn.temporaryArchive(ofFileAt: url))
+    }
+
+    /// Tar stops as it lists the archive. A 7z or packed RAR can also
+    /// stop while opening. None of these stops means an unreadable comic.
+    func testCancelOpeningAComicIsNeverReportedAsDamage() throws {
+        let rar = try copyOfFormatSample("rar/m3_default.rar", named: "Packed.cbr")
+        let tar = try copyOfFormatSample("tar/harbour-notices.cbt")
+        let sevenZip = try copyOfFormatSample("7z/harbour-notices.cb7")
+        for url in [tar, rar, sevenZip] {
+            try assertCancelled { try PageImageArchive(url: url) }
+            try assertCancelled { try PageImageArchive.metadata(ofArchiveAt: url) }
+        }
+    }
+
+    /// Passing the guarded XML through the real package readers checks
+    /// that their optional metadata paths preserve a stopped parse.
+    func testTheImportReadsCancelledNamesAsAStop() throws {
+        let info = try parserPart(root: "ComicInfo")
+        let comicURL = try comic(adding: [TestZIPEntry("ComicInfo.xml", info)])
+        let docx = try makeDOCXPackage(
+            document: docxDocumentXML(docxParagraph(docxRun("Schedule"))),
+            otherParts: [DOCXParser.Part.coreProperties: String(decoding: try parserPart(root: "coreProperties"), as: UTF8.self)]
+        )
+        try assertCancelled { try ImportedFileMetadata.readForImport(from: comicURL, format: .comic, fallbackTitle: nil) }
+        try assertCancelled { try ImportedFileMetadata.readForImport(from: docx, format: .docx, fallbackTitle: nil) }
+    }
 }
