@@ -297,15 +297,15 @@ final class MarkdownTableReadingTests: XCTestCase {
     /// is gone and cannot be written again, reads its tables as its
     /// content.md did (B26): with commas, for a book that records them, so
     /// the places made in that text keep their words. A Markdown book and a
-    /// Word book, whose tables stay Markdown tables, and an HTML book.
+    /// Word book, whose tables stay Markdown tables, and an HTML book, which
+    /// the direct reader reads as running text, a space at every boundary.
     func testABookReadStraightFromItsFileReadsItsTablesAsItRecords() throws {
-        let rows = "Port, Fee\n\nAlder Quay, 4.2"
         let books = [
-            (try importBook(writingMarkdown: "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n"), rows),
+            (try importBook(writingMarkdown: "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n"), "Port, Fee\n\nAlder Quay, 4.2"),
             (try importBookFile(
                 Data("<table><tr><td>Port</td><td>Fee</td></tr><tr><td>Alder Quay</td><td>4.2</td></tr></table>".utf8),
                 named: "Quays \(UUID().uuidString.prefix(8)).html"
-            ), rows),
+            ), "Port, Fee Alder Quay, 4.2"),
             (try importBook(requireFile("test_book.docx")),
              "Reading (hPa), Trend, Expected Conditions\n\n1013-1023, Steady, Fair weather, light winds"),
         ]
