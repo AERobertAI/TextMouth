@@ -36,7 +36,7 @@ A book's files are copied into `Books/<book id>/` as blobs named by their SHA-25
 - a package holding a symbolic link isn't backed up, and one with `cachedAudio` leaves that out.
 - Backup and fetch carry top-level .apnx files as companions.
   `StoreManifest.contentPath` skips them even when an older manifest calls them content.
-  `StoreUpdate` also refreshes a changed page file when the book itself is unchanged.
+  `StoreUpdateOutcome.readsTextAgain(ofAudiobook:)` requests a new reading even when only the page file changed.
 
 Which books go when, in `SyncCenter.backUpBooks`:
 - text books first, then smaller first, ties by ID, so the order is the same every run;
