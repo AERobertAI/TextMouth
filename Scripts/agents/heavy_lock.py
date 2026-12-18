@@ -199,16 +199,25 @@ def _owner_alive(lock):
 def _publish_owner(name):
     """Keep the PID record old scripts expect, plus an exclusive lock until release."""
     global _OWNER
+    directory = LOCK.stat()
     handle = None
     try:
-        (LOCK / "owner.json").write_text(json.dumps(_record(name)))
-        handle = (LOCK / OWNER_LOCK).open("x")
+        with (LOCK / "owner.json").open("x") as record:
+            json.dump(_record(name), record)
+        # Status runs outside the takeover guard. Publish only after locking,
+        # or its shared probe could win the race with our exclusive flock.
+        pending = LOCK / "owner.pending"
+        handle = pending.open("x")
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        pending.rename(LOCK / OWNER_LOCK)
         _OWNER = handle
     except BaseException:
         if handle is not None:
             handle.close()
-        shutil.rmtree(LOCK, ignore_errors=True)
+        # Leave a replacement made by an older script alone.
+        with contextlib.suppress(FileNotFoundError):
+            if os.path.samestat(directory, LOCK.stat()):
+                shutil.rmtree(LOCK, ignore_errors=True)
         raise
 
 

@@ -92,6 +92,35 @@ class AcquireTests(SimulatedWaitCase):
 class OwnerTests(SimulatedWaitCase):
     """Kernel ownership for new jobs and PID checks during the transition."""
 
+    def test_status_cannot_probe_an_unlocked_owner_file_during_publication(self):
+        """Read status in the gap between opening the marker and taking its lock."""
+        flock = heavy_lock.fcntl.flock
+        observed = []
+
+        def check_before_lock(handle, flags):
+            """Probe while the new job has written only the legacy PID record."""
+            if heavy_lock.owner() and flags & heavy_lock.fcntl.LOCK_EX:
+                observed.append(heavy_lock.status_lines()[0])
+            return flock(handle, flags)
+
+        with mock.patch.object(heavy_lock.fcntl, "flock", side_effect=check_before_lock):
+            self.assertTrue(heavy_lock.acquire("holder", 0))
+        self.assertEqual(len(observed), 1)
+        self.assertIn("holder: holder", observed[0])
+
+    def test_failed_publication_does_not_remove_a_replacement_lock(self):
+        """On interruption, cleanup applies only to the folder this caller made."""
+        def replace_owner(*args):
+            """Simulate an older script taking the path during a failed write."""
+            self.free_lock()
+            self.hold_lock(os.getpid(), "replacement")
+            raise KeyboardInterrupt
+
+        with mock.patch.object(heavy_lock, "_record", side_effect=replace_owner):
+            with self.assertRaises(KeyboardInterrupt):
+                heavy_lock.acquire("interrupted", 0)
+        self.assertEqual(heavy_lock.owner()["name"], "replacement")
+
     def test_new_holder_uses_the_kernel_lock_even_if_the_pid_looks_stale(self):
         """PID guesses must never displace a live owner."""
         self.assertTrue(heavy_lock.acquire("holder", 0))
