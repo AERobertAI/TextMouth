@@ -98,6 +98,19 @@ final class ArchiveBudgetTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "Kept a ZIP after its writer closed")
     }
 
+    /// The lock must survive the handoff from the writer to the cache.
+    /// Reopen by name as the second read of a comic does. An already open
+    /// descriptor would still work after an erroneous removal.
+    func testStandInSweepKeepsTheArchiveAnImportWillReopen() throws {
+        for sample in ["rar/stored.rar", "7z/tar-ppmd.7z", "tar/ustar.tar", "tar/books.tar.gz"] {
+            let url = try copyOfFormatSample(sample)
+            let source = try XCTUnwrap(ArchiveStandIn.RecentStandIn.Source(of: url))
+            _ = try ArchiveStandIn.temporaryArchive(ofFileAt: url)
+            ArchiveStandIn.removeLeftovers()
+            XCTAssertNotNil(ArchiveStandIn.RecentStandIn.reopen(made: source), sample)
+        }
+    }
+
     // MARK: - Inspection
 
     /// Inspection counts every entry, folders included, and adds up the
