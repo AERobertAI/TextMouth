@@ -1838,6 +1838,7 @@ targets:
       - TextMouthProductionTests/SpeechRenderCompletenessTests.swift
       - TextMouthProductionTests/SpeechRenderCoordinatorTests.swift
       - TextMouthProductionTests/StackProbe.swift
+      - TextMouthProductionTests/StoppableSynthesizerTests.swift
       - TextMouthProductionTests/StorageDestinationAssessmentTests.swift
       - TextMouthProductionTests/StorageGenerationTestSupport.swift
       - TextMouthProductionTests/StorageGenerationTests.swift
