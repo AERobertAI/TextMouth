@@ -174,8 +174,8 @@ final class TextPipelineGoldenTests: XCTestCase {
                 XCTFail("\(name) could not be imported, so its output was not compared: \(error.localizedDescription)")
                 continue
             }
+            let opened = try TextPipelineFixtures.goldenReading(of: book, named: name, source: url)
             let cache = TextPipelineFixtures.digest(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)))
-            let opened = try BookContentAnalysisService.load(book: book)
             let reading = TextPipelineFixtures.digest(of: opened.content.chapters, index: opened.index)
             guard let recordedCache = Self.recordedCaches[name], let recordedReading = Self.recordedReadings[name] else {
                 XCTFail("\(name) has no recorded output (content.md \(cache), reading \(reading)): record both once that output is checked")

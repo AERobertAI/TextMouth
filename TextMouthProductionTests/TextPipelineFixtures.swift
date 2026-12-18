@@ -945,6 +945,78 @@ enum TextPipelineFixtures {
 
     // MARK: - Importing
 
+    /// Keep the pre-B26 records for the large table fixtures. Check a fresh
+    /// import against the same record by accounting for every added comma,
+    /// then give the golden test the unmarked book for its original checks.
+    /// Only the disposable package made by the golden test is rewritten.
+    static func goldenReading(
+        of book: Book, named name: String, source: URL
+    ) throws -> BookContentAnalysisService.Result {
+        let fresh = try BookContentAnalysisService.load(book: book)
+        let url = MarkdownCacheService.cacheURL(for: book)
+        let expected: Int
+        switch name {
+        case "synthetic-256k.md":
+            // Eleven rows of five cells per Markdown table.
+            let input = try String(contentsOf: source, encoding: .utf8)
+            expected = (input.components(separatedBy: "|---|---|---|---|---|").count - 1) * 44
+        case "synthetic-128k-inline.html", "synthetic-256k-plain.html":
+            let input = try String(contentsOf: source, encoding: .utf8)
+            expected = (input.components(separatedBy: "<tr>").count - 1) * 3
+        case "test_book.docx": expected = 10
+        case "navigation.epub": expected = 2
+        case "alice.docx": expected = 12
+        case "alice.epub", "frankenstein.html":
+            // A contents table can be stripped as duplicate navigation.
+            guard try String(contentsOf: url, encoding: .utf8).hasPrefix(ContentMarkdown.tableMarker) else { return fresh }
+            expected = name == "alice.epub" ? 12 : 0
+        default: return fresh
+        }
+        let marked = try String(contentsOf: url, encoding: .utf8)
+        XCTAssertTrue(marked.hasPrefix(ContentMarkdown.tableMarker), name)
+        // Reproduce an ordinary rebuild of a package without the opt-in.
+        try Data().write(to: url, options: .atomic)
+        let generated = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book))
+        try book.saveBookInfoThrowing(contentIndex: generated.content.contentIndex)
+        let original = try String(contentsOf: url, encoding: .utf8)
+        let old = try BookContentAnalysisService.load(book: book)
+        let flattened = book.format != .markdown && book.format != .docx
+        let unmarked = String(marked.dropFirst(ContentMarkdown.tableMarker.count))
+        XCTAssertEqual(addedCommas(from: original, to: unmarked)?.count, flattened ? expected : 0, "content.md of \(name)")
+        XCTAssertEqual(fresh.index.totalWordCount, old.index.totalWordCount, name)
+        XCTAssertEqual(fresh.index.totalCharacterCount, old.index.totalCharacterCount + expected, name)
+        XCTAssertEqual(fresh.content.chapters.count, old.content.chapters.count, name)
+        var count = 0
+        for (before, after) in zip(old.content.chapters, fresh.content.chapters) {
+            XCTAssertEqual(after.title, before.title, name)
+            XCTAssertEqual(after.headings.map(\.text), before.headings.map(\.text), name)
+            XCTAssertEqual(after.headings.map(\.level), before.headings.map(\.level), name)
+            let commas = try XCTUnwrap(addedCommas(from: before.text, to: after.text), name)
+            count += commas.count
+            var passed = commas[...]
+            for (heading, moved) in zip(before.headings, after.headings) {
+                while let first = passed.first, first < heading.characterOffset { passed = passed.dropFirst() }
+                XCTAssertEqual(moved.characterOffset, heading.characterOffset + commas.count - passed.count, name)
+            }
+        }
+        XCTAssertEqual(count, expected, "reading of \(name)")
+        return old
+    }
+
+    /// Locate commas inserted immediately before an existing space, in
+    /// the same UTF-16 offsets as headings. Reject every other change.
+    private static func addedCommas(from old: String, to new: String) -> [Int]? {
+        var units = new.utf16.makeIterator()
+        var offsets: [Int] = []
+        for (offset, unit) in old.utf16.enumerated() {
+            let next = units.next()
+            if next == unit { continue }
+            guard next == 44, unit == 32, units.next() == unit else { return nil }
+            offsets.append(offset)
+        }
+        return units.next() == nil ? offsets : nil
+    }
+
     /// Import `source` as a reader imports it, into the hosted tests'
     /// isolated library, removing its package when `testCase` ends.
     static func imported(_ source: URL, for testCase: XCTestCase) throws -> Book {
