@@ -133,10 +133,11 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [Book Information on the iPhone](book-information.md#on-the-iphone) and [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
 
 ### Decimal marks and French punctuation
-- On the Mac, Go to Time and Go to Percent take your region's decimal mark or a point.
+- In the Mac reader's status row, choose the time left for Go to Time or the percent for Go to Percent.
+  Both take your region's decimal mark or a point.
   In Germany, for example, type 47,5 or 47.5.
   A percent sign can come first or last in Go to Percent.
-  The percent hint and the pitch slider and its announcement use your region's decimal mark.
+  The percent hint, pitch slider and pitch announcement use the same decimal mark.
 - On the iPhone, the same rules apply in the reader's Go To sheet and to pitch in Voice and Export.
 - After Unsubscribe, the sentence about downloads that stay uses the punctuation of your interface language, including the space before a French semicolon.
 - See [Go to Percent and Go to Time](reader-windows.md#go-to-percent-and-go-to-time), [Go To on the iPhone](reader-on-iphone.md#go-tos-value) and [A feed's commands](feed-commands.md#a-feeds-commands).
@@ -154,7 +155,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books) and [Kindle books read again](book-packages.md#kindle-books-read-again).
 
 ### When a duplicate finishes importing
-- On both devices VoiceOver waits to say "Finished importing" until Keep Both or Replace Existing has kept the new copy.
+- When you import a duplicate on the Mac or the iPhone, VoiceOver waits to say "Finished importing" until you keep the new copy with Keep Both or Replace Existing.
   Skip brings no such announcement.
 - On the Mac, imports lasting ten seconds or more get this announcement, after any message about where TextMouth kept your earlier text.
   The iPhone announces even short imports.
@@ -166,9 +167,10 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [Cancelling an import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) and [Pictures of pages and comic book archives](reads-text-files.md#pictures-of-pages-and-comic-book-archives).
 
 ### Files added from a web address
-- On the Mac, After Importing a Book in Storage settings no longer deletes or asks to delete an archive downloaded by Add from URL….
+- On the Mac, an archive you add with Add from URL… is now exempt from After Importing a Book in Storage settings.
+  TextMouth skips the question about deleting the original.
   The iPhone already keeps your originals.
-- Both apps now call a file over 2 GB a file in the error message.
+- For a file over 2 GB, both apps now name the file's host in a message such as "The file at example.com is larger than TextMouth reads."
   If space runs out and the site gave no size, the message leaves the size out.
 - See [Add from URL](adding-books.md#add-from-url) and [The original file after an import](adding-books.md#the-original-file-after-an-import).
 
@@ -195,8 +197,8 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ### Comparing libraries and quitting on the Mac
 - In Storage settings, Compare Libraries now requests each cloud-only file right away, even when the Mac is busy.
-  A file that misses its 30 seconds appears under Files not read.
-- When you quit, TextMouth gives removing this Mac's session file the priority of the waiting app.
+  If a file hasn't arrived after 30 seconds, it's listed under Files not read.
+- When you quit, TextMouth raises the priority of any work holding up removal of this Mac's session file.
   The iPhone uses neither Compare Libraries nor a session file for its private library.
 - See [Compare Libraries](where-your-library-lives.md#compare-libraries).
 
@@ -218,7 +220,8 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ### Starting a book with the iPhone Sleep Timer
 - In the reader's Book Actions, set the Sleep Timer.
-  When this starts playback, the book now starts as soon as VoiceOver finishes even a several-sentence announcement, or after four seconds at most.
+  If the timer starts the book, playback waits for VoiceOver to finish the announcement, up to four seconds.
+  You no longer wait out the four seconds just because the announcement has several sentences.
 - See [Book Actions and the Sleep Timer](reader-on-iphone.md#book-actions-and-the-sleep-timer).
 
 ### Playing the next file in an audiobook
