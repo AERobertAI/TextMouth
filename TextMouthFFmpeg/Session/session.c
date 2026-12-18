@@ -626,9 +626,9 @@ static tmff_session *open_container(int descriptor, const char *demuxer_name, in
        AVFMT_FLAG_IGNIDX lets the mov demuxer stop once it has the movie header and the start of
        the media data, as it stops on a stream it can't seek; without it, the demuxer reads on
        through a fragmented file's every fragment to the end (81 of 82 MB of a ten-hour book).
-       ignore_chapters leaves a chapter track's text samples unread, and keeps a sound track
-       that a chapter reference names a sound track: reading the chapters turns any track named
-       so into data, which the check would pass over, Opus or not. */
+       ignore_chapters keeps the demuxer from reading chapters, which would read a chapter
+       track's text samples and turn every track a chapter reference names into data: a sound
+       track named so, Opus or not, would then pass the check unseen. */
     AVDictionary *options = NULL;
     if (header_only) {
         session->format->flags |= AVFMT_FLAG_IGNIDX;
