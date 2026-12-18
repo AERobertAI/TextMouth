@@ -114,9 +114,9 @@ Feeds on the iPhone (FR53, see [Feeds on the iPhone](../architecture/platforms-p
 - No unit test runs the SwiftUI views themselves: the pickers' bindings in `PhoneFeedCommandRows`, `PhoneOPMLImportSheet`, `PhoneFeedInfoSheet`, and `PhoneSettingRows` are read only by the interface tests.
 - `FeedUITests` (2 tests, `TextMouthiOSUITests`): the Add Feed sheet's order and audit, and a subscription to the stand-in feed that lists its two episodes, downloads one, opens it in the reader, and plays.
 - `FeedInfoUITests` (4 tests, `TextMouthiOSUITests`), each after a subscription to the stand-in feed where it needs one:
-  - Feed Info's order, audit, folders and each detail's static text role with the value spoken once,
-  - Move to Library… from a downloaded episode's row, which then says In Library,
-  - a downloaded episode's read-only Book Information, opened from the reader.
+  - Feed Info's order, audit, folders and each detail's static text role with the value spoken once;
+  - Move to Library… from a downloaded episode's row, which then says In Library;
+  - a downloaded episode's read-only Book Information, opened from the reader;
   - the three commands that end Settings' Feeds section, with Export OPML…'s alert while there is nothing to export.
   - Feed Info's audit accepts only the bar's title and Done, and its order is read by drags of a quarter of the screen, which carry no momentum.
   - No test opens the system's file picker or exporter, which belong to another process.
@@ -132,7 +132,7 @@ The reader's round 2 (FR54, FR55):
 <!-- id: iphone-new-from-text-tests; keys: FR85, PhoneNewFromTextTests, PhoneNewFromTextImportTests, NewFromTextUITests, New Book from Text; src: TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift -->
 
 New from Text… on the iPhone (FR85) is tested in three classes:
-- `PhoneNewFromTextTests` (10 tests, the Mac's host and `TextMouthiOSTests`): the screen's default Title and Author, the refusals in the Mac's words, a paste, the screen opening once, Cancel, Add to Library, and New from Text… third in the Add to Library sheet's list.
+- `PhoneNewFromTextTests` (13 tests, the Mac's host and `TextMouthiOSTests`): the screen's default Title and Author, the refusals in the Mac's words, a paste, the screen opening once, Cancel, Add to Library, New from Text… third in the Add to Library sheet's list, and the Reading List's answer, which the screen keeps and every way the sheet adds a book carries.
 - `PhoneNewFromTextImportTests` (4 tests, the Mac's host only, since the index sandbox is the Mac's): the book made from the screen:
   - has the typed title, author, and text, and is the same book the Mac's path makes;
   - takes the Mac's names for a blank title and an untouched author; and
@@ -140,6 +140,12 @@ New from Text… on the iPhone (FR85) is tested in three classes:
 - `NewFromTextUITests` (3 tests, `TextMouthiOSUITests`): the sheet's choice and place, the screen's fields in the Mac's order with the audit, and typed text becoming a book in the Library.
   The last types, so it runs only on GitHub's runner (see In the simulator, below).
 - `ScreenOrderUITests`'s audit of the Add to Library sheet accepts the findings the new row and its summary share with the other rows.
+
+## Tests of the Text screen
+<!-- id: iphone-text-screen-tests; keys: DR32, PhoneTextRulesUITests, PhoneTextRulesVoiceOverUITests, text rules, Reset to Defaults; src: TextMouthiOSUITests/PhoneTextRulesUITests.swift, TextMouthiOSUITests/PhoneTextRulesVoiceOverUITests.swift -->
+
+- `PhoneTextRulesUITests` (5 tests, `TextMouthiOSUITests`): the screen's audit and the Mac's order, a rule's editor left by Cancel unchanged, Reset to Defaults' question and its Cancel, a rule turned off from its menu with the counts following, and a rule added by typing.
+- `PhoneTextRulesVoiceOverUITests` (1 test) turns VoiceOver on, so it follows the probe's rules (see [What works on a runner](testing-voiceover.md#what-works-on-a-runner)): after Reset to Defaults, VoiceOver is back on its button and the new count is heard.
 
 ## Tests of recording and the audio editor
 <!-- id: iphone-recording-editor-tests; keys: FR53, R1, E1, scrollToTheRun, writeSilentWAV, stand-in microphone, RecordingUITests, AudioEditorUITests; src: TextMouthProductionTests/AudioEngineRecordingBackendTests.swift, TextMouthProductionTests/RecordingSystemPauseTests.swift, TextMouthProductionTests/PhoneRecordingEventPolicyTests.swift, TextMouthProductionTests/PhoneAudioEditorTests.swift, TextMouthProductionTests/PhoneAudioEditorHubTests.swift, TextMouthiOSTests/PhoneRecordingTests.swift, TextMouthiOSUITests/RecordingUITests.swift, TextMouthiOSUITests/AudioEditorUITests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift -->
