@@ -234,7 +234,9 @@ Each remote result says which of an agent's requested tests were among them ("No
 A remote suite is therefore not the last check before a release: run those on this Mac too, with a local `build-train.py run`, which takes the heavy-work lock.
 A push to `TestBuild` also refuses a tree whose `.github/workflows/` or `.github/actions/` differs from origin's main, once origin's main holds `test-build.yml`.
 Origin's main has held it since 0.4.10 (a1214dc0): **the guard is on**, so a workflow or action change runs on `TestBuild` only after it is on GitHub's main.
-A push waits up to 140 minutes while a run is queued or running on `TestBuild` (a newer push cancels it), failing without pushing if busy; trains, remote suites, and hand-sent runs take turns in arrival order, and a train leaves 5 minutes after a request.
+Trains, remote suites and hand-sent runs queue in arrival order.
+To avoid cancelling a run, the sender waits for `TestBuild` to clear (140-minute limit) or fails without pushing.
+With `--soon 5`, a train is due 5 minutes after the first request.
 The jobs are in `.github/workflows/tests.yml`, which `test-build.yml` (a push to `TestBuild`) and `check.yml` (main and pull requests) both call, and each run also builds the iPhone app and its UI-test bundle for the iOS Simulator (`Scripts/agents/run-ios-build.py`).
 A train's result and `run_suite.py --remote` list its errors by file, and the iPhone build's errors never change the tests' verdict.
 The train's verdict does count the iPhone tests ("FAILED (iPhone tests)"), and the board post counts the agent's Mac and iPhone failures apart.

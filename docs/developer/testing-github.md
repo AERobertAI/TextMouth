@@ -11,12 +11,15 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 <!-- id: what-runs-where; keys: CI, concurrency group, cancel-in-progress, queue, serialize pushes, typecheck; src: Scripts/agents/github_run.py, Scripts/agents/run_suite.py, .github/workflows/test-build.yml, .github/workflows/tests.yml, Scripts/agents/build-train.py, Makefile -->
 
 - **On this Mac:** merging the requests, pushing, waiting, reading the result.
-  A remote train takes no heavy-work lock or iOS census (the run builds the iPhone app on GitHub).
-  A push waits for any run on `TestBuild` to end (`github_run.py`, up to 140 minutes), since a newer push cancels the older run; trains, `run_suite.py --remote`, and hand-sent runs take turns in arrival order.
-  Each push holds an exclusive `flock` on `textmouth-testbuild-push.lock` in the git common folder (shared across worktrees) through the idle wait (up to 140 minutes), push, and registration wait (up to 90 seconds), closing the gap where another push could cancel it.
-  Senders queue in arrival order with numbered tickets beside the lock (`textmouth-testbuild-push.lock-line/`): only the oldest live ticket tries the lock, and the next sender removes tickets of ended processes.
-  The train loop runs its loaded script until restarted, so an older loop skips tickets (or the lock) and can go first.
-  A train leaves 5 minutes after the first waiting request.
+  A remote train skips the heavy-work lock and iOS census because GitHub builds the iPhone app.
+  Trains, `run_suite.py --remote` and hand-sent runs queue for `TestBuild` in arrival order.
+  All worktrees share the exclusive `flock` on `textmouth-testbuild-push.lock` in the git common folder.
+  Senders take numbered tickets in `textmouth-testbuild-push.lock-line/` beside it and clear abandoned tickets.
+  Only the first live sender tries the lock.
+  `github_run.py` holds the lock while it waits for earlier runs to end (140-minute limit), pushes and waits for GitHub to list that commit's run (90-second limit, checked after each poll).
+  Registration usually takes seconds, but if the lookup fails or times out, the lock is released and a push can cancel the unseen run.
+  Restart the train loop to load script changes, since a copy without tickets or locking can go first.
+  With `--soon 5`, a train is due 5 minutes after the first waiting request.
 - **On GitHub:** generating the project, building, and running the tests, in up to four jobs at once ("shards"), and, beside them, building the iPhone app and its two test bundles for the iOS Simulator and running them there:
   - the unit tests (`TextMouthiOSTests`) and
   - the interface tests (`TextMouthiOSUITests`, pressing Play and typing).
