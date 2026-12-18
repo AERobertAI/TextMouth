@@ -143,6 +143,9 @@ final class LibrarySessionLeaseTests: XCTestCase {
         _ = try await endDuringAHeldRefresh(itemStatus)
 
         let held = try XCTUnwrap(itemStatus.heldPriorities.first, "the held disk work never said its priority")
+        // A failed first measurement (-1) would make unchanged work look promoted.
+        XCTAssertGreaterThanOrEqual(held.before, 0, "could not read the priority before quit")
+        XCTAssertGreaterThanOrEqual(held.after, 0, "could not read the priority during quit")
         XCTAssertGreaterThan(held.after, held.before, "the work ahead of the removal kept its utility priority while the main thread waited")
     }
 
