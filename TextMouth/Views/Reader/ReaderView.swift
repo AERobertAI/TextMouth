@@ -1082,8 +1082,9 @@ struct BookVoicePickerView: View {
     @State private var selectedLanguage: String = ""
     /// The synthesizer that previews a voice, made at the first preview: a
     /// default value would make one each time the sheet is made, that is
-    /// each time the reader view presenting it draws (PERF30).
-    @State private var previewSynthesizer: AVSpeechSynthesizer?
+    /// each time the reader view presenting it draws (PERF30). A
+    /// `StoppableSynthesizer` (FU38), as Settings' preview is.
+    @State private var previewSynthesizer: StoppableSynthesizer?
 
     /// A sheet that sets `viewModel`'s voice, speed, and pitch, or an
     /// audiobook's speed, and what happens when the book ends.
@@ -1371,7 +1372,7 @@ struct BookVoicePickerView: View {
     /// Speaks a sample in the voice, speed, and pitch chosen, with the
     /// sheet's own synthesizer, made the first time.
     private func previewVoice() {
-        let synthesizer = previewSynthesizer ?? AVSpeechSynthesizer()
+        let synthesizer = previewSynthesizer ?? StoppableSynthesizer()
         previewSynthesizer = synthesizer
         synthesizer.stopSpeaking(at: .immediate)
         let utterance = AVSpeechUtterance(string: "Hello! This is how I'll read for you.")
