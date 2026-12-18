@@ -432,7 +432,8 @@ def voice_classes(root=ROOT):
 
 
 def all_classes(root=ROOT, *, counts=None):
-    """Every iPhone test class in bundle order, each bundle sorted. Reuse a plan's counts when supplied."""
+    """Every iPhone test class, the unit tests' first (the scheme lists that bundle first), each bundle's sorted: from
+    `counts` (bundle_counts' reading) when the caller has it already, else from a reading of its own."""
     held = bundle_counts(root) if counts is None else counts
     return sorted(held[UNIT_BUNDLE]) + sorted(held[UI_BUNDLE])
 
@@ -485,7 +486,9 @@ def unit_counts(root=ROOT):
 
 
 def bundle_counts(root=ROOT):
-    """Read each bundle once for one request. A later request may see different Swift files in the same tree."""
+    """How many test methods each class of each bundle holds, as {bundle: {class: count}} (unit_counts and test_counts):
+    one reading of both bundles' sources. A plan reads it once and hands it on (plan_shards.ios_shard_total), so it
+    parses each bundle once; nothing keeps it after, since a later call may find other Swift files in the tree."""
     return {UNIT_BUNDLE: unit_counts(root), UI_BUNDLE: test_counts(root)}
 
 
@@ -645,7 +648,8 @@ def load_times(path=TIMES_FILE):
 
 def estimated_seconds(classes, root=ROOT, times=None, *, counts=None):
     """{class: seconds} for `classes`: the time the file holds, else the number of tests the class holds times the
-    SECONDS_PER_TEST of its bundle (a class in neither bundle counts as shard.DEFAULT_SECONDS)."""
+    SECONDS_PER_TEST of its bundle (a class in neither bundle counts as shard.DEFAULT_SECONDS). `counts` is bundle_counts'
+    reading, when the caller has it already."""
     times = load_times() if times is None else times
     held = bundle_counts(root) if counts is None else counts
     seconds = {}
@@ -661,7 +665,8 @@ def estimated_seconds(classes, root=ROOT, times=None, *, counts=None):
 
 
 def shard_count(classes, root=ROOT, times=None, target=TARGET_SHARD_SECONDS, most=MAX_SHARDS, *, counts=None):
-    """How many iPhone jobs `classes` need: one for each `target` seconds of tests, at least 1, at most `most`."""
+    """How many iPhone jobs `classes` need: one for each `target` seconds of tests, at least 1, at most `most` (`counts`
+    as estimated_seconds takes it)."""
     return shard.shard_count(list(classes), estimated_seconds(classes, root, times, counts=counts), target, most)
 
 
