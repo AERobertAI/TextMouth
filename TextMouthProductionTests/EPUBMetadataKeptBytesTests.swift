@@ -358,14 +358,16 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
     /// The damaged member of those books.
     private static let damagedChapter = "OPS/notes.xhtml"
 
-    /// The metadata the listing tests save: a title the books do not have,
-    /// so every writer rewrites the archive.
-    private static let listingMetadata = EPUBMetadata(
-        title: "Kiln", author: "Dagny Holt", publisher: "", publicationDate: "",
-        isbn: "", language: "", identifier: "", epubVersion: ""
-    )
+    /// The metadata the listing tests save: the books' own, from the
+    /// package document they share, under a title they do not have, so
+    /// every writer rewrites the archive.
+    private func listingMetadata() throws -> EPUBMetadata {
+        var metadata = try EPUBParser.parseMetadata(EPUBPackageEditorTests.epub3, file: "OPS/package.opf")
+        metadata.title = "Kiln"
+        return metadata
+    }
 
-    /// Checks that saving `listingMetadata` into `book` with `writer` is
+    /// Checks that saving `listingMetadata()` into `book` with `writer` is
     /// refused, checking the refusal with `check`, and that the file stays
     /// byte for byte as it was, with nothing left beside it.
     private func assertSaveIsRefused(
@@ -376,9 +378,10 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         line: UInt = #line,
         check: (Error) -> Void
     ) throws {
+        let metadata = try listingMetadata()
         let bytesBefore = try Data(contentsOf: book)
         XCTAssertThrowsError(
-            try EPUBParser.writeMetadata(Self.listingMetadata, to: book, packageWriter: writer), what, file: file, line: line, check
+            try EPUBParser.writeMetadata(metadata, to: book, packageWriter: writer), what, file: file, line: line, check
         )
         XCTAssertEqual(try Data(contentsOf: book), bytesBefore, what, file: file, line: line)
         XCTAssertEqual(namesOfFiles(in: book.deletingLastPathComponent()), ["book.epub"], what, file: file, line: line)
@@ -404,7 +407,7 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
     func testABookWhoseListingEndsAtADamagedMemberIsRefusedAndTheFileStays() throws {
         for writer in Self.writers {
             let sound = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: Self.listingChapters)
-            _ = try EPUBParser.writeMetadata(Self.listingMetadata, to: sound, packageWriter: writer)
+            _ = try EPUBParser.writeMetadata(try listingMetadata(), to: sound, packageWriter: writer)
             XCTAssertEqual(
                 try members(of: sound).map(\.path),
                 ["mimetype", "META-INF/container.xml"] + Self.listingChapters + ["OPS/package.opf"],
