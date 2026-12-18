@@ -158,6 +158,10 @@ Every version of TextMouth, newest first, and what changed for you in each.
   EPUBs that scramble only their fonts still import.
 - See [Ebooks](formats-list.md#ebooks) and [When an import fails](import-progress-and-errors.md#when-an-import-fails).
 
+### Temporary copies of archives
+- On the Mac and the iPhone, the next launch removes temporary ZIPs left behind if TextMouth quit soon after opening a RAR, 7z or tar archive or comic.
+- See [RAR archives](reads-text-files.md#rar-archives).
+
 ### Damaged ZIP files and EPUBs
 - On the Mac and the iPhone, a ZIP that gives a file an impossibly large size or starting position no longer crashes TextMouth during import or when saving Book Information into an EPUB.
 - If TextMouth can't list every file in an EPUB, it refuses to rewrite the book and names the first missing file when it can.

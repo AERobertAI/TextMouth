@@ -67,7 +67,7 @@ A copy cut at the window's end is finished after the wrap, and when a member end
   That codec is untested against a real RAR 7 archive, and a RAR 7 dictionary past the caps is refused, so an archive packed with a 2 GB dictionary does not open on either platform.
 
 ## In the app: the stand-in
-<!-- id: rar-stand-in; keys: ArchiveStandIn, RecentStandIn, standingInFor, stand-in, .cbr, RARWording; src: TextMouth/Archives/ArchiveStandIn.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/FileImportService.swift -->
+<!-- id: rar-stand-in; keys: ArchiveStandIn, RecentStandIn, standingInFor, stand-in, .cbr, RARWording; src: TextMouth/Archives/ArchiveOutput.swift, TextMouth/Archives/ArchiveStandIn.swift, TextMouth/Parsers/UnlockedSources.swift, TextMouth/Services/ArchiveExtraction.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/Services/FileImportService.swift -->
 
 A 7z archive (see [Imports: 7z archives](imports-7z.md)) and a tar archive or compressed file (see [Imports: tar archives and compressed files](imports-tar.md)) take this path too: the stand-in, the password question, and the large-archive path are written once against `OwnArchive`.
 A tar archive keeps no password, so it is never asked one.
@@ -83,6 +83,9 @@ No reader of a ZIP needed code of its own: `ArchiveStandIn` writes a plain ZIP o
 - The library's file stays the RAR archive, so a protected one stays protected on disk and its checksum is the one the library knows.
 - A protected archive of a collection is asked for its password once, before its stand-in is written to a file (see [Protected and large collections](protected-books.md#protected-and-large-collections)).
 - A plain archive's stand-in is a temporary file, kept for 60 seconds after its last use and only one at a time (`RecentStandIn`, told apart by path, file number, size, and date), so a comic's names and then its pages unpack it once.
+  `FileArchiveOutput(creatingLockedFileAt:)` takes a lock that passes from the writer to `RecentStandIn`.
+  At launch `startLibrary` calls `ArchiveStandIn.removeLeftovers` to remove only files no running copy holds.
+  ARCHIVE_STAND_IN_REMOVED logs each temporary name and size.
   If Cancel stops the writer, it removes the partial file and leaves no entry in `RecentStandIn`.
   A protected archive's stand-in is made in memory, as a protected ZIP's is.
 - The import's messages and books name the RAR archive, not its stand-in: the importers take `standingInFor:` with the original URL.

@@ -34,7 +34,7 @@ LibraryViewModel's initializer copies a sandboxed release's data on first launch
 Nothing is created or loaded until the check finds the library: then startLibrary:
 - creates the data directory's folders;
 - records the library's identity;
-- removes leftover archive extraction folders;
+- removes leftover extraction folders and temporary archive ZIPs a quit left behind,
 - loads the library index (loadLibraryIndex);
 - sweeps away the originals of recordings and edited audiobooks whose time is up (sweepAudioOriginalsInBackground);
 - clears what the audio editor left in this Mac's caches when TextMouth last ended with editors open (removeStaleAudioEditCachesInBackground);
