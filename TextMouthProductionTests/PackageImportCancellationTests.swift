@@ -139,11 +139,14 @@ final class PackageImportCancellationTests: XCTestCase {
     /// Exercise the library's error handler and its actual staging directory.
     /// A sentinel queued behind the import reaches the main queue after any
     /// error presentation. The observer stops a regression before it copies.
+    /// A package staged in this Mac's Import Staging folder, outside the
+    /// destination, must be gone too (`stagedImportPackages()`).
     @MainActor
     private func assertQuietImport(of url: URL, afterCopy: Bool = false) throws {
         let folderName = "Cancel Import \(UUID().uuidString)"
         let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderName, isDirectory: true)
         defer { try? FileManager.default.removeItem(at: folder) }
+        let stagedBefore = try stagedImportPackages()
         let model = LibraryViewModel(initializeServices: false)
         let queue = model.importOperationQueue
         let cancellation = queue.currentCancellation
@@ -168,6 +171,9 @@ final class PackageImportCancellationTests: XCTestCase {
         if FileManager.default.fileExists(atPath: folder.path) {
             XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [], url.lastPathComponent)
         }
+        XCTAssertEqual(
+            try stagedImportPackages().subtracting(stagedBefore), [], "Left a staged package for \(url.lastPathComponent)"
+        )
     }
 
     /// The tiny files end before the periodic checks. The import must still
