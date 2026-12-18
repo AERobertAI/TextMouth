@@ -103,6 +103,16 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Both apps refuse to rewrite a damaged EPUB that lists one of its files as taking up more space in the EPUB than the whole book.
 - See [Book Information on the iPhone](book-information.md#on-the-iphone) and [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
 
+### Where Kindle pages begin
+- On the Mac and the iPhone, a Kindle page file (.apnx) no longer splits words or makes TextMouth read a hidden title or a generated table of contents.
+  A page where calibre cut a paragraph leaves it whole.
+- Pages in a Chinese or Japanese paragraph keep their labels even when a jump takes you to the start of the same paragraph.
+  On the Mac, choose Go to Page… in the Navigate menu.
+  On the iPhone, open Go To in the reader and use Jump to page below the Page field.
+- The first time you open 0.6.9, TextMouth reads your .mobi, .prc, .azw and .azw3 books again and keeps your edits.
+  Books in the cloud wait until they're on the device.
+- See [Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books) and [Kindle books read again](book-packages.md#kindle-books-read-again).
+
 ### Cancelling a comic book or Word import
 - On both the Mac and the iPhone, Cancel Import stops a comic book archive or a Word document (.docx) even while TextMouth reads the list of files or the book's details.
   The cancelled book stays out of the library and brings no failure alert.

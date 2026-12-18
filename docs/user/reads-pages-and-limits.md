@@ -130,11 +130,19 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - A Markdown file has pages only where it holds page lines (see [Editing a book's text](editing-book-text.md)).
 
 ### Pages in MOBI books
-<!-- id: pages-mobi-books; keys: APNX, .apnx, page file, Kindle page numbers, printed pages; src: TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift -->
+<!-- id: pages-mobi-books; keys: APNX, .apnx, page file, Kindle page numbers, printed pages; src: TextMouth/Phone/PhoneGoToModel.swift, TextMouth/App/MenuCommands.swift, TextMouth/Parsers/KF8Layout.swift, TextMouth/Base/StringUTF16Offsets.swift, TextMouth/Parsers/MOBIMarkup.swift, TextMouth/Parsers/KindlePageFile.swift, TextMouth/Parsers/MOBIParser.swift, TextMouth/Parsers/MOBIBook.swift -->
 
 - A Kindle book in the MOBI format has no pages of its own: the Kindle keeps its printed page numbers in a separate .apnx file with the book's name, beside it.
 - A .mobi, .prc, .azw, or .azw3 book imported with its .apnx file has those page numbers, and Go to Page uses them.
   A KF8 book's own page breaks are then not pages, since the .apnx file is its page list.
+- In a book with several pages, choose Go to Page… in the Mac's Navigate menu or open Go To in the iPhone reader and use Jump to page below Page.
+  If the page falls inside a word, the jump takes you to the word's start.
+  In a Chinese or Japanese paragraph without spaces it takes you to the paragraph's start, even when the paragraph has several page numbers.
+  In Thai it goes back to the start of the phrase between spaces.
+  If two pages fall at the same place, as in a long web address, only the first label remains.
+- In KF8 a page before a document's first words starts with them.
+  A page after its last words starts with the next document's first words if there is another document.
+  A page where calibre cut a paragraph in two leaves the paragraph whole.
 - The .apnx file is kept with the book in the library, so Redo Text Extraction keeps the pages.
 - On the Mac, choosing the book alone is enough: TextMouth finds the .apnx file beside it.
   If the book is in Downloads, Documents, or Desktop, macOS may ask once whether TextMouth may open files there; if you don't allow it, the book has no pages.

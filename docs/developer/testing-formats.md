@@ -188,14 +188,15 @@ The KF8 tests (FMT48, 0.4.2) read Kindle books in KF8 and are `KF8LayoutTests`, 
 ## MOBI tests on real books
 <!-- id: mobi-tests-real-books; keys: libmobi, HUFF/CDIC, Mobipocket, PalmDOC, mobi.js, SHA-256, Gutenberg, Afrikaans; src: TextMouthModuleTests/MOBIRealBookTests.swift, TestData/format-samples/mobi/, TestData/format-samples/samples.tsv -->
 
-MOBIRealBookTests reads five real books from other makers, each pinned by the SHA-256 of its decoded text, which a decoder written apart from TextMouth's (a Python port of mobi.js) computed, and by its names and some of its words.
-Three are libmobi's test samples, under libmobi's LGPL-3.0, whose text and the GPL-3.0 it builds on are beside them as `libmobi-COPYING.LESSER` and `libmobi-COPYING`:
-- a kindlegen book compressed with HUFF/CDIC, whose digest is also that of the same book stored uncompressed, so it proves the HUFF reading;
-- a Windows-1252 book with a short header; and
-- an early Mobipocket book whose PalmDOC text is HTML.
+`MOBIRealBookTests` checks five books' names, words and the SHA-256 of their decoded text.
+An independent Python port of mobi.js computed the digests.
+Three come from libmobi (LGPL-3.0, with `libmobi-COPYING.LESSER` and `libmobi-COPYING` beside them).
+- A HUFF/CDIC kindlegen book matches its uncompressed copy.
+- A Windows-1252 book has a short header.
+- An early Mobipocket book has HTML in PalmDOC.
 
-The other two are Gutenberg's Ghosts as kindlegen made it, a book holding both MOBI 6 and KF8, and a book in Afrikaans in the older Mobipocket style, whose records carry two trailing entries.
-Of more than 40 real books checked when these were chosen, none decoded to less text than it declared, and two dictionaries decoded to 166 bytes more, which the reader cuts off.
+The others are kindlegen's MOBI 6 and KF8 hybrid of Gutenberg's Ghosts and an Afrikaans Mobipocket book with two trailing entries per record.
+Of over 40 books checked, none decoded short and two dictionaries ran 166 bytes long, which the reader trims.
 `samples.tsv` gives each one's source.
 
 ## MOBI tests built in code
@@ -206,10 +207,12 @@ Every other MOBI test reads books that `MOBIFixture` builds in code, with PalmDO
 ## Kindle page file tests
 <!-- id: kindle-page-file-tests; keys: APNX, .apnx, KindlePageFile, page map, DR13, damaged copies; src: TextMouthProductionTests/KindlePageFileTests.swift, TextMouthProductionTests/PhoneImportCopyTests.swift -->
 
-`KindlePageFileTests` (both bundles, the `readers` area) build each .apnx file in the test.
-Every cut-short copy and changed byte gives no pages or pages inside the file, never a trap; a MOBI 6 book and a KF8 book with fragments find each page at its words; a damaged, mismatched, or misplaced file leaves the book as it reads alone; a link to a pipe is refused at once.
-A page file its book finds by a case-folded match is no book of its own.
-`PhoneImportCopyTests` checks that the first page file picked with a book is copied beside it under the book's name, a second into its own folder; one test runs the real copy.
+`KindlePageFileTests` builds each .apnx in both bundles' readers area.
+Truncations and byte changes give only in-range pages or none.
+Damaged, misplaced or mismatched files leave the text alone, a pipe link fails at once and a case-folded match imports only with its book.
+Tests put a page at every byte in MOBI 6, fragmented KF8, Windows-1252 and a paragraph calibre cut.
+They check headings, tables, notes, split words and references, hidden titles, generated contents, Chinese and Japanese labels and Thai phrases.
+`PhoneImportCopyTests` checks the first companion beside the book under its name and a second in its own folder, including a real copy.
 
 ## Pictures, playlists, lexicons, and refusal advice
 <!-- id: tests-pictures-playlists-lexicons; keys: PageImageReaderTests, PageImageArchiveTests, PLSAndXSPFPlaylistTests, PronunciationLexiconTests, RefusedFormatAdviceTests, scripted recognizer; src: TextMouthProductionTests/PageImageReaderTests.swift, TextMouthProductionTests/PageImageArchiveTests.swift, TextMouthModuleTests/PageImageDecoderTests.swift, TextMouthProductionTests/PageImageImportTests.swift, TextMouthProductionTests/PageImageProgressTests.swift, TextMouthProductionTests/PageImageTextTests.swift, TextMouthProductionTests/PageImageWordingTests.swift, TextMouthProductionTests/PageImageScriptedRecognizer.swift, TextMouthProductionTests/PageImageTestFixtures.swift, TextMouthProductionTests/PLSAndXSPFPlaylistTests.swift, TextMouthProductionTests/PronunciationLexiconTests.swift, TextMouthProductionTests/RefusedFormatAdviceTests.swift -->

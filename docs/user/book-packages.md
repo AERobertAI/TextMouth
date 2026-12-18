@@ -162,6 +162,14 @@ A book's places follow its words in every case.
 
 The first launch of version 0.4.7 reads every DAISY book again, once, in the way just described: only a DAISY 3 book of several DTBook files, with a page that holds no words, ends with another text (see [What TextMouth reads](reads-pages-and-limits.md)).
 
+### Kindle books read again
+<!-- id: kindle-books-read-again; keys: MOBI, KF8, .apnx, AZW3, Kindle pages; src: TextMouth/Models/PageReaderVersions.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Parsers/MOBIParser.swift -->
+
+When you first open version 0.6.9 on the Mac or the iPhone, TextMouth reads your .mobi, .prc, .azw and .azw3 books again once, even those without a page file.
+This corrects [where Kindle pages begin](reads-pages-and-limits.md#pages-in-mobi-books).
+TextMouth keeps your edits and waits for books stored only in the cloud to be on the device.
+KFX books keep their own page list and need no new reading for this change.
+
 ## content.md.edited- copies of text
 <!-- id: content-md-edited-copies-text; keys: kept copy, backup of text, edited text, Edit Text; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/TextMouthPaths.swift -->
 
