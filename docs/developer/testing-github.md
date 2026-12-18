@@ -251,9 +251,11 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
 ## Rules the runner's failures led to
 <!-- id: runner-failure-rules; keys: cancellation, hang, timeScale, time scale, deadline, flaky, race; src: TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/PackageSAXParser.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/OfficeXMLGuardTests.swift, TextMouthProductionTests/OwnReaderCancellationTests.swift, TextMouthProductionTests/XMLInputGuardTests.swift, TextMouthModuleTests/KF8HostileFileTests.swift, TextMouthModuleTests/MOBIHostileFileTests.swift, TextMouthProductionTests/SpeechBufferSynthesizerTests.swift, TextMouthProductionTests/AudioEngineBehaviorTests.swift, Scripts/agents/run-on-runner.py -->
 
-- **The voice listing never holds the concurrency pool:** `VoiceCatalog` lists voices one at a time on its own queue and thread.
-  A replaced waiting listing is skipped; one still out after `listingDeadline` (10 s) is abandoned so `VoiceCatalog.shared` keeps refreshing; `waitUntilListed(limit: 15)` reports whether it finished (otherwise the phone's voice sheet proceeds with no voices).
-  Proven by `VoiceCatalogTests.testListingsThatNeverComeBackLeaveTheConcurrencyPoolFree`, `testAListingCancelledWhileItWaitsOnTheQueueIsSkipped`, `testAListingThatNeverReturnsIsGivenUpOnAndTheNextOneIsListed`, and `testWaitingForAListingThatDoesNotEndGivesUpAtItsLimit`.
+- **Voice listings leave the concurrency pool free** (`VoiceCatalogTests.testListingsThatNeverComeBackLeaveTheConcurrencyPoolFree`).
+  Each `VoiceCatalog` has a serial queue that skips replaced requests and starts each listing on a separate thread.
+  After `listingDeadline` (10 seconds) the queue moves on even if that thread stays stuck, so `VoiceCatalog.shared` can refresh.
+  `waitUntilListed(limit: 15)` returns false if its wait expires, and the iPhone voice sheet can open without voices.
+  The Mac tests these paths in `testAListingCancelledWhileItWaitsOnTheQueueIsSkipped`, `testAListingThatNeverReturnsIsGivenUpOnAndTheNextOneIsListed` and `testWaitingForAListingThatDoesNotEndGivesUpAtItsLimit`.
 - **A cancel is heard at once** (`OfficeXMLGuardTests.testCancelLandsInTheMiddleOfARead`, `OwnReaderCancellationTests.testCancelPartwayThroughALargeWordDocumentIsHeardAtOnce`).
   `XMLInputGuard`'s attribute-count scan of the whole part, which runs before the parser, asks every 4,096 start tags whether the import was cancelled.
   `XMLInputGuard.problem(throwingWhenCancelled:)`, which `PackageSAXParser.parseDocument()` uses, throws `ImportCancelled` for a scan it did not finish (it never answers nil for one, so a caller cannot forget to ask before it hands the part to a parser).
@@ -262,11 +264,14 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
   The development Mac sets nothing, so its limits are as written, and a value below 1 is read as 1.
   A request may carry `time_scale` to try another, from 1 to 10; anything else (a word, a truth value, 0.5, 1000) makes the run fail with its results written and no test run ("FAILED: the request's time_scale ...").
   A new timing test that has no uncancelled run of its own to compare with uses `TestMachine.allowed(seconds)`.
-- **The audio-decoding hang** is contained, so audio-reading tests run on the runner.
-  `AudioMediaProbe`'s decode check (`AVAssetReader`'s `copyNextSampleBuffer`) runs on a dispatch queue, not in the pool, with `decodeDeadline` (60 s); `AudioMediaProbe.duration(of:decoding:deadline:)` injects both for tests.
-  Past the deadline the probe marks the job abandoned without calling its readers (B55: calling `cancelReading()` from the deadline thread is forbidden beside `copyNextSampleBuffer` and likely caused two iPhone `EXC_BAD_ACCESS` crashes in `startReading()`).
-  The check cancels its own reader at its next step; if it never returns it holds only one dispatch thread and its reader, and the file passes on header length rather than failing as damaged.
-  Held-check tests prove the passed-in check decides, hung checks time out, more held checks than cores leave the pool free, and a check held in `startReading()` cancels itself.
+- **The audio-decoding hang** in `AVAssetReaderOutput.copyNextSampleBuffer()` has not recurred on the runner, where audio-reading tests run.
+  `AudioMediaProbe.duration(of:decoding:deadline:)` lets tests supply the decode check and its deadline (`decodeDeadline`, normally 60 seconds).
+  The check runs on a dispatch queue outside the concurrency pool, so a hung call holds one dispatch thread and its reader without blocking later tests.
+  At the deadline the probe marks the job abandoned without touching its readers and accepts the header's duration, since a slow read alone cannot prove damage.
+  The check cancels its reader at its next step.
+  Apple's header forbids calling `cancelReading()` while the sample read is in progress.
+  Calling it from the deadline thread is a likely but unproven cause of two iPhone test host crashes in `startReading()` (`EXC_BAD_ACCESS`, B55).
+  Tests show the supplied check decides, hung checks time out, more held checks than cores leave the pool free and a check held in `startReading()` cancels its own reader.
 - **`SpeechBufferSynthesizerTests.testStopEndsAWriteAtOnce`** looks up a stand-in voice first, which takes longer on a cold runner, so it presses Stop only after the write has started.
   `testStopPressedBeforeTheWriteStartsEndsItWithNothingToStop` pins the other outcome.
 - **A run that failed with no failed test** says why on its page: the function `unexplained_failure` in `Scripts/agents/run-on-runner.py`, which that script's `judge` calls, names the first ERROR line, else the first CRASH line, else that the log lacks `** TEST SUCCEEDED **`.
