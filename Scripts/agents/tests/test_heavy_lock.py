@@ -114,6 +114,34 @@ os._exit(0 if heavy_lock.acquire("child", 0) else 1)
         self.stub(heavy_lock, "_started_at", lambda pid: time.time() + 60)
         self.assertTrue(heavy_lock.acquire("successor", 1))
 
+    def test_stale_observers_cannot_remove_the_winners_new_lock(self):
+        """Pause one stale observer just before removal and try the other's second look."""
+        self.hold_lock(self.ended_pid())
+        _, stale = heavy_lock._try_acquire("first", None)
+        self.assertIsNotNone(stale)
+        self.assertEqual(heavy_lock._try_acquire("second", None), (False, stale))
+        remove = heavy_lock.shutil.rmtree
+
+        def race(path, **options):
+            """The competing observer must not reach removal while the first one is there."""
+            with mock.patch.object(heavy_lock.shutil, "rmtree", side_effect=AssertionError("two removers")):
+                self.assertEqual(heavy_lock._try_acquire("second", stale), (False, None))
+            remove(path, **options)
+
+        with mock.patch.object(heavy_lock.shutil, "rmtree", side_effect=race):
+            self.assertEqual(heavy_lock._try_acquire("first", stale), (True, None))
+        self.assertFalse(heavy_lock._try_acquire("second", stale)[0])
+        self.assertEqual(heavy_lock.owner()["name"], "first")
+
+    def test_half_written_replacement_is_not_the_previous_stale_lock(self):
+        """A legacy caller can win mkdir and pause before writing its record."""
+        self.hold_lock(self.ended_pid())
+        _, stale = heavy_lock._try_acquire("waiter", None)
+        self.free_lock()
+        heavy_lock.LOCK.mkdir()
+        self.assertFalse(heavy_lock._try_acquire("waiter", stale)[0])
+        self.assertIsNone(heavy_lock.owner())
+
     def test_main_and_this_copy_keep_each_other_out(self):
         """Load main's script in a private directory and share only the temporary lock."""
         source = subprocess.check_output(["git", "show", "main:Scripts/agents/heavy_lock.py"],

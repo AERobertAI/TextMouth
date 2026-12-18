@@ -321,6 +321,43 @@ def _wait_for_resources(name, deadline, make_room=None):
         time.sleep(POLL_SECONDS)
 
 
+def _generation():
+    """Identify this directory and notice a change while an old owner writes its files."""
+    try:
+        info = LOCK.stat()
+        return info.st_dev, info.st_ino, info.st_ctime_ns
+    except FileNotFoundError:
+        return None
+
+
+def _try_acquire(name, stale_seen):
+    """Return (taken, stale generation for next poll) without waiting on another observer."""
+    # Never unlink the guard. All new callers must serialize takeover and
+    # publication on the same inode, even as the job directory is replaced.
+    with LOCK.with_name(LOCK.name + ".guard").open("a") as guard:
+        try:
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return False, None
+        try:
+            LOCK.mkdir()
+        except FileExistsError:
+            current = _generation()
+            if current is None or _owner_alive(LOCK):
+                return False, None
+            # Require two stale observations of this exact directory. A new
+            # owner or an old script still writing owner.json gets a fresh poll.
+            if current != stale_seen or _generation() != current:
+                return False, current
+            shutil.rmtree(LOCK, ignore_errors=True)
+            try:
+                LOCK.mkdir()
+            except FileExistsError:
+                return False, None  # An older copy can win mkdir without this guard.
+        _publish_owner(name)
+        return True, None
+
+
 def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
     """Takes the lock for `name`, waiting up to `wait_seconds`; True when taken.
 
@@ -353,7 +390,7 @@ def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
     if first:
         FIRST.write_text(json.dumps(_record(name, until=deadline)))
     told = False
-    stale_seen = False
+    stale_seen = None
     ticket = None
     try:
         while True:
@@ -361,30 +398,17 @@ def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
             tickets_ahead = [] if first else place_in_line(ticket)[1]
             if ahead:
                 # The lock may even be free, but it is the first caller's turn.
-                stale_seen = False
+                stale_seen = None
                 waiting_for = {**ahead, "name": f"{ahead.get('name', '?')}, first in line"}
             elif tickets_ahead:
                 # Older waiters take the lock first, even if it is free now.
-                stale_seen = False
+                stale_seen = None
                 waiting_for = owner() or {"name": tickets_ahead[0]}
             else:
-                try:
-                    LOCK.mkdir()
-                except FileExistsError:
-                    if not _owner_alive(LOCK):
-                        # Seen stale twice in a row (POLL_SECONDS apart), so it is not
-                        # a lock whose owner is still writing its file: take it over.
-                        if stale_seen:
-                            shutil.rmtree(LOCK, ignore_errors=True)
-                            stale_seen = False
-                            continue
-                        stale_seen = True
-                        waiting_for = None
-                    else:
-                        stale_seen = False
-                        waiting_for = owner()
+                taken, stale_seen = _try_acquire(name, stale_seen)
+                if not taken:
+                    waiting_for = None if stale_seen else owner()
                 else:
-                    _publish_owner(name)
                     # The lock is ours; the Mac must also have the disk and memory for the job, or the
                     # lock goes back and the caller is refused, as by a busy lock (see REFUSAL). It goes
                     # back at once, too, when the wait is cut short (an interrupt during make_room's removals
