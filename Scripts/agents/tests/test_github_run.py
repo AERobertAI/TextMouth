@@ -1306,6 +1306,27 @@ class ReRunningLostJobsTests(RemoteTestCase):
         self.run_it([job(1, SHARD, "cancelled", 0), job(2, IPHONE_1, "cancelled", 0)], views=[cancelled])
         self.assertEqual(self.reruns(), [], "a cancelled run's queued jobs have no steps either")
 
+    def test_a_cancelled_run_with_a_lost_job_stays_cancelled_when_the_lookup_fails(self):
+        """A runner shortage must not restart a cancelled run over its replacement."""
+        cancelled = {**self.DONE_1, "conclusion": "cancelled"}
+        original = github_run.gh_json
+        lookups = []
+
+        def answer(*args):
+            """Only the branch listing after cancellation fails."""
+            if args[:2] == ("run", "list") and "--commit" not in args and self.idle_checks():
+                lookups.append(args)
+                raise github_run.RemoteFailure("offline")
+            return original(*args)
+
+        self.patch_github(gh_json=answer)
+        result, _ = self.run_it([job(1, IPHONE_1, "cancelled", 0)], annotations={"1": [LOST_NOTE]},
+                                views=[cancelled, self.DONE_2])
+        self.assertEqual(len(lookups), 1)
+        self.assertEqual(self.reruns(), [])
+        self.assertEqual(result["conclusion"], "cancelled")
+        self.assertNotIn("cancelled_by", result)
+
     def test_a_job_that_began_and_failed_keeps_a_run_with_lost_jobs_from_being_rerun(self):
         """TL39: `--failed` would run the failed job again, and a pass on its second try would hide its first failure."""
         result, messages = self.run_it([job(1, SHARD, "cancelled", 0), job(2, IPHONE_1, "failure", 19),
