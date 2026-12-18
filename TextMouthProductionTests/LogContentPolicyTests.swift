@@ -392,6 +392,9 @@ final class LogContentPolicyTests: XCTestCase {
         // Faults a pitch tap met while rendering (FR81), each a bug, logged once as the tap goes: the
         // counts of failed fetches and renders and of pulls unlike their calls, never a file.
         "AUDIO_PITCH_FAULTS",
+        // An EPUB's encryption list that could not be read, which so declares nothing (B28): why, in the
+        // damage's or refusal's English sentence, which names the list by its path inside the book.
+        "EPUB_ENCRYPTION_LIST_IGNORED",
         // A temporary ZIP standing in for a RAR, 7z or tar archive that a launch left behind, removed at the
         // next (B46): TextMouth's own name for the file and its size, never the archive's.
         "ARCHIVE_STAND_IN_REMOVED",
