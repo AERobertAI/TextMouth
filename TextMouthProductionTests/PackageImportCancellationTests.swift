@@ -135,4 +135,62 @@ final class PackageImportCancellationTests: XCTestCase {
         try assertCancelled { try ImportedFileMetadata.readForImport(from: comicURL, format: .comic, fallbackTitle: nil) }
         try assertCancelled { try ImportedFileMetadata.readForImport(from: docx, format: .docx, fallbackTitle: nil) }
     }
+
+    /// Exercise the library's error handler and its actual staging directory.
+    /// A sentinel queued behind the import reaches the main queue after any
+    /// error presentation. The observer stops a regression before it copies.
+    @MainActor
+    private func assertQuietImport(of url: URL, afterCopy: Bool = false) throws {
+        let folderName = "Cancel Import \(UUID().uuidString)"
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderName, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let model = LibraryViewModel(initializeServices: false)
+        let queue = model.importOperationQueue
+        let cancellation = queue.currentCancellation
+        if !afterCopy { cancellation.cancel() }
+        queue.stepObserver = { step, _ in
+            if !afterCopy && step == .copying {
+                XCTFail("Reached the copy after Cancel for \(url.lastPathComponent)")
+                throw FileImportError.noTextToRead
+            }
+            if afterCopy && step == .readingText { cancellation.cancel() }
+        }
+        defer { queue.stepObserver = nil }
+        model.importSingleFileAsync(from: url, toFolder: folderName)
+        let settled = expectation(description: "finished importing \(url.lastPathComponent)")
+        settled.assertForOverFulfill = false
+        model.enqueueImport { DispatchQueue.main.async { settled.fulfill() } }
+        wait(for: [settled], timeout: 30)
+
+        XCTAssertTrue(cancellation.isCancelled, "Never reached Cancel for \(url.lastPathComponent)")
+        XCTAssertFalse(model.showError, model.errorMessage ?? url.lastPathComponent)
+        XCTAssertTrue(model.library.books.isEmpty, url.lastPathComponent)
+        if FileManager.default.fileExists(atPath: folder.path) {
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [], url.lastPathComponent)
+        }
+    }
+
+    /// The tiny files end before the periodic checks. The import must still
+    /// stop before copying. Also cover a stopped decoder and stopped XML.
+    @MainActor
+    func testCancelledImportsShowNoAlertAndNeverReachTheCopy() throws {
+        let docx = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("Schedule"))))
+        let info = try parserPart(root: "ComicInfo")
+        let files = try [
+            comic(), docx, comic(adding: [TestZIPEntry("ComicInfo.xml", info)]),
+            copyOfFormatSample("tar/harbour-notices.cbt"),
+            copyOfFormatSample("rar/stored.rar", named: "Stored.cbr"),
+            copyOfFormatSample("7z/harbour-notices.cb7")
+        ]
+        for file in files { try assertQuietImport(of: file) }
+    }
+
+    /// Once copied, a Cancel while opening the staged book still discards
+    /// the whole package and leaves the alert closed.
+    @MainActor
+    func testCancelDuringReadingDiscardsTheStagedBookQuietly() throws {
+        let docx = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("Schedule"))))
+        try assertQuietImport(of: docx, afterCopy: true)
+        try assertQuietImport(of: copyOfFormatSample("tar/harbour-notices.cbt"), afterCopy: true)
+    }
 }
