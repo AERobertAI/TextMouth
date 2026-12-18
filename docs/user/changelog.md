@@ -18,6 +18,17 @@ Every version of TextMouth, newest first, and what changed for you in each.
   A transcript you clean up on the Mac reads the same on the iPhone.
 - See [Transcribing on the iPhone](transcribing.md#on-the-iphone) and [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings).
 
+### Text rules on the iPhone
+- In Settings, the Text row after Punctuation Pauses says how many rules you have and how many are on.
+  Open it for Enable text substitutions and the button VoiceOver calls "Add a new substitution rule".
+- Under Rules, double tap a rule to edit it, or use its actions to turn it on or off, move it up or down, or delete it.
+  Under Repeated Symbols, choose how the voice reads a run of the same symbol.
+- Import Rules… and Export Rules… open Files.
+  VoiceOver calls them "Import rules from a pronunciation lexicon file" and "Export rules as a pronunciation lexicon file".
+  As on the Mac, only plain text rules that are on go into the file.
+- Reset to Defaults, which VoiceOver calls "Reset all rules to factory defaults", asks before replacing your rules.
+- See [Repeated Symbols](settings.md#repeated-symbols) and [Import and export rules as a pronunciation lexicon](settings.md#import-and-export-rules-as-a-pronunciation-lexicon).
+
 ### Checking feeds and downloading episodes on the iPhone
 - Episodes keep downloading with the screen locked or another app in front.
   TextMouth can also check feeds in the background.
