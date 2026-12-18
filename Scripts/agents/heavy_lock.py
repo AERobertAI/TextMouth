@@ -66,6 +66,8 @@ OWNER_LOCK = "owner.lock"
 FIRST = ROOT / "build" / "orchestrator" / "heavy-lock-first.json"
 # How often a waiting caller looks again, in seconds.
 POLL_SECONDS = 10
+CLOCK = lock_tickets.clock
+SLEEP = time.sleep
 # The folder of waiting callers' tickets, beside the lock (so a test that points
 # LOCK at a temporary folder moves the line with it).
 LINE_NAME = "heavy-lock-line"
@@ -80,17 +82,9 @@ def _line_dir():
     return LOCK.parent / LINE_NAME
 
 
-def _ticket_pid(ticket):
-    """The process ID a ticket's file name carries ("<nanoseconds>-<pid>.json"), or None."""
-    try:
-        return int(ticket.stem.split("-")[1])
-    except (IndexError, ValueError):
-        return None
-
-
 def process_runs(pid):
     """Whether the process `pid` is running (a process that exists but is not ours to signal runs): what a ticket
-    (_ticket_live) and typecheck.py's in-use mark of a work folder ask of the process that made them."""
+    (_legacy_ticket) and typecheck.py's in-use mark of a work folder ask of the process that made them."""
     try:
         os.kill(int(pid), 0)
     except (ProcessLookupError, ValueError, TypeError):
@@ -100,71 +94,56 @@ def process_runs(pid):
     return True
 
 
-def _ticket_live(ticket):
-    """The ticket's record when it still counts, else None.
-
-    A ticket counts while its process runs and its deadline has not passed. The
-    process ID comes from the file name, so a ticket seen between its creation
-    and its contents being written still counts."""
-    pid = _ticket_pid(ticket)
-    if pid is None or not process_runs(pid):
+def _legacy_ticket(path):
+    """Read a pre-TL75 JSON ticket, including one still being filled in."""
+    try:
+        pid = int(path.stem.split("-")[1])
+    except (ValueError, IndexError):
         return None
     try:
-        record = json.loads(ticket.read_text())
+        if not _legacy_alive(pid, path):
+            return None
+        record = json.loads(path.read_text())
         if time.time() > float(record["deadline"]):
             return None
+    except FileNotFoundError:
+        return None
     except (ValueError, KeyError, TypeError):
-        record = {}  # Contents not written yet: counts, with no name to show.
-    except OSError:
-        return None  # Gone since it was listed (its owner took the lock).
+        # Older scripts create the file before writing its record.
+        return {"name": "?", "pid": pid}
     return {"name": "?", **record, "pid": pid}
 
 
-def _drop(ticket):
-    """Removes a ticket file; a ticket already gone is no trouble."""
-    try:
-        ticket.unlink()
-    except OSError:
-        pass
+def line(before=None, clean=True):
+    """Give legacy waiters precedence while old scripts still run.
 
-
-def line():
-    """The live tickets as (path, record) pairs, oldest first. Tickets of ended
-    processes and past deadlines are cleared away as they are found."""
-    try:
-        tickets = sorted(_line_dir().glob("*.json"))
-    except OSError:
-        return []
+    Their wall-clock numbers are not comparable to the monotonic ones. Old
+    scripts look only at *.json, so they cannot wait on us in return.
+    """
     live = []
-    for ticket in tickets:
-        record = _ticket_live(ticket)
-        if record is None:
-            _drop(ticket)
-        else:
-            live.append((ticket, record))
+    for path in sorted(_line_dir().glob("*.json")):
+        record = _legacy_ticket(path)
+        if record is not None:
+            live.append((path, record))
+        elif clean:
+            path.unlink(missing_ok=True)
+    live.extend(lock_tickets.line(_line_dir(), CLOCK(), before, clean))
     return live
 
 
-def _take_ticket(name, deadline):
-    """Makes this caller's ticket, created atomically (O_CREAT | O_EXCL) and named
-    so that file names sort in the order the tickets were taken; returns its path."""
-    _line_dir().mkdir(parents=True, exist_ok=True)
-    while True:
-        ticket = _line_dir() / f"{time.time_ns():020d}-{os.getpid()}.json"
+@contextlib.contextmanager
+def _turn(name, first, deadline, wait_seconds):
+    """Share the train's priority mark with old copies. Ordinary callers take a ticket."""
+    if first:
+        # The legacy mark still needs its wall-clock expiry for older readers.
         try:
-            handle = os.open(ticket, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-        except FileExistsError:
-            continue  # Another waiter of this process took the same instant: take the next.
-        with os.fdopen(handle, "w") as out:
-            out.write(json.dumps(_record(name, deadline=deadline)))
-        return ticket
-
-
-def place_in_line(ticket):
-    """The tickets ahead of `ticket`: (how many, their names). A caller with no
-    ticket yet (None) stands behind every live ticket."""
-    ahead = [record for path, record in line() if ticket is None or path.name < ticket.name]
-    return len(ahead), [record.get("name", "?") for record in ahead]
+            FIRST.write_text(json.dumps(_record(name, until=time.time() + wait_seconds)))
+            yield None
+        finally:
+            _leave_the_line()
+    else:
+        with lock_tickets.ticket(_line_dir(), name, deadline) as path:
+            yield path
 
 
 def _join(names):
@@ -255,8 +234,7 @@ def first_in_line():
         record = json.loads(FIRST.read_text())
         if int(record["pid"]) == os.getpid() or time.time() > float(record["until"]):
             return None
-        os.kill(int(record["pid"]), 0)
-        return record
+        return record if _legacy_alive(int(record["pid"]), FIRST) else None
     except (OSError, ValueError, KeyError, TypeError):
         return None
 
@@ -274,13 +252,6 @@ def say_wait(record):
     """An `on_wait` that tells the person watching (on stderr) the caller's place in line."""
     print(f"heavy-work lock: waiting, {describe_wait(record)} (held by {record.get('name', '?')} "
           f"since {record.get('since', '?')})", file=sys.stderr, flush=True)
-
-
-def _waited_for(record, ticket):
-    """`record` (whom the caller waits for) with its place in line added, for `on_wait`."""
-    count, names = place_in_line(ticket)
-    # The one holding the lock (or first in line) comes before the tickets.
-    return {**record, "place": count + 1, "behind": [record.get("name", "?")] + names}
 
 
 def disk_is_enough():
@@ -316,9 +287,10 @@ def _wait_for_resources(name, deadline, make_room=None):
         if not told:
             print(f"heavy-work lock: {name} holds the lock but waits: {REFUSAL}", file=sys.stderr, flush=True)
             told = True
-        if time.time() >= deadline:
+        remaining = deadline - CLOCK()
+        if remaining <= 0:
             return False
-        time.sleep(POLL_SECONDS)
+        SLEEP(min(POLL_SECONDS, remaining))
 
 
 def _generation():
@@ -386,56 +358,43 @@ def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
     global REFUSAL
     REFUSAL = None
     LOCK.parent.mkdir(parents=True, exist_ok=True)
-    deadline = time.time() + wait_seconds
-    if first:
-        FIRST.write_text(json.dumps(_record(name, until=deadline)))
-    told = False
+    deadline = CLOCK() + wait_seconds
     stale_seen = None
-    ticket = None
+    taken = ready = False
     try:
-        while True:
-            ahead = None if first else first_in_line()
-            tickets_ahead = [] if first else place_in_line(ticket)[1]
-            if ahead:
-                # The lock may even be free, but it is the first caller's turn.
-                stale_seen = None
-                waiting_for = {**ahead, "name": f"{ahead.get('name', '?')}, first in line"}
-            elif tickets_ahead:
-                # Older waiters take the lock first, even if it is free now.
-                stale_seen = None
-                waiting_for = owner() or {"name": tickets_ahead[0]}
-            else:
-                taken, stale_seen = _try_acquire(name, stale_seen)
-                if not taken:
-                    waiting_for = None if stale_seen else owner()
+        with _turn(name, first, deadline, wait_seconds) as ticket:
+            while True:
+                priority = None if first else first_in_line()
+                names = [] if first else [record["name"] for _, record in line(before=ticket)]
+                if priority or names:
+                    # Once another job is ahead, start any stale check over.
+                    stale_seen = None
                 else:
-                    # The lock is ours; the Mac must also have the disk and memory for the job, or the
-                    # lock goes back and the caller is refused, as by a busy lock (see REFUSAL). It goes
-                    # back at once, too, when the wait is cut short (an interrupt during make_room's removals
-                    # or a sleep), instead of when a waiter has seen it stale twice after this process ends.
-                    # release() hands back only a lock this process still owns: one removed by hand and
-                    # taken by another job meanwhile stays that job's.
-                    ready = False
-                    try:
-                        ready = _wait_for_resources(name, deadline, make_room)
-                    finally:
-                        if not ready:
-                            release()
-                    return ready
-            if waiting_for is not None and not first and (ticket is None or not ticket.exists()):
-                # The caller has to wait: it takes its place at the back of the line.
-                ticket = _take_ticket(name, deadline)
-            if waiting_for is not None and on_wait and not told:
-                on_wait(_waited_for(waiting_for, ticket))
-                told = True
-            if time.time() >= deadline:
-                return False
-            time.sleep(POLL_SECONDS)
+                    taken, stale_seen = _try_acquire(name, stale_seen)
+                    if taken:
+                        break
+                if on_wait and not stale_seen:
+                    holder = owner()
+                    if priority:
+                        holder = {**priority, "name": f"{priority.get('name', '?')}, first in line"}
+                    if holder or names:
+                        # With a free lock the first ticket is next, not a second holder.
+                        behind = ([holder.get("name", "?")] if holder else []) + names
+                        record = holder or {"name": names[0]}
+                        on_wait({**record, "place": len(names) + 1, "behind": behind})
+                        on_wait = None
+                remaining = deadline - CLOCK()
+                if remaining <= 0:
+                    return False
+                SLEEP(min(POLL_SECONDS, remaining))
+                if CLOCK() > deadline:
+                    return False  # A frozen waiter cannot reclaim an expired turn.
+        # No longer in line, but still holding the lock while checking resources.
+        ready = _wait_for_resources(name, deadline, make_room)
+        return ready
     finally:
-        if first:
-            _leave_the_line()
-        if ticket is not None:
-            _drop(ticket)
+        if taken and not ready:
+            release()  # Also hand the lock back on interruption or resource refusal.
 
 
 def release():
@@ -494,8 +453,7 @@ def status_lines():
     mark = first_in_line()
     lines.append(f"first in line: {mark.get('name', '?')} (process {mark.get('pid', '?')})" if mark
                  else "first in line: nobody")
-    waiting = [(path, record) for path in sorted(_line_dir().glob("*.json"))
-               if (record := _ticket_live(path)) is not None]
+    waiting = line(clean=False)
     if not waiting:
         lines.append("line: empty")
     for number, (_, record) in enumerate(waiting, 1):

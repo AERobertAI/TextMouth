@@ -75,7 +75,7 @@ class HeavyLockTestCase(unittest.TestCase):
         heavy_lock.FIRST.write_text(json.dumps({"pid": pid, "name": name, "since": "now", "until": until}))
 
     def write_ticket(self, pid, name, deadline=None, stamp=None):
-        """Writes a ticket as a waiting caller of the new code would, with `stamp`
+        """Writes a ticket as a legacy caller would, with `stamp`
         (nanoseconds) fixing its place in the line; returns its path."""
         folder = self.folder / heavy_lock.LINE_NAME
         folder.mkdir(exist_ok=True)
@@ -88,7 +88,7 @@ class HeavyLockTestCase(unittest.TestCase):
     def tickets(self):
         """The ticket files in the line, in the order they sort."""
         folder = self.folder / heavy_lock.LINE_NAME
-        return sorted(folder.glob("*.json")) if folder.exists() else []
+        return sorted([*folder.glob("*.json"), *folder.glob("*.ticket")])
 
     def later(self, seconds, action):
         """Runs `action` on a thread of its own after `seconds`, unless the test has ended."""

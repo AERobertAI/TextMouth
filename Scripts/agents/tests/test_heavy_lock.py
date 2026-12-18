@@ -22,7 +22,44 @@ from heavy_lock_case import AGENTS, HeavyLockTestCase
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)
 
 
-class AcquireTests(HeavyLockTestCase):
+class SimulatedWaitCase(HeavyLockTestCase):
+    """A temporary line with no real sleep or resource readings."""
+
+    def setUp(self):
+        """Skip machine readings and advance a fake clock at every poll."""
+        super().setUp()
+        self.now, self.action = heavy_lock.CLOCK(), None
+        self.stub(heavy_lock, "_wait_for_resources", lambda *args: True)
+        self.stub(heavy_lock, "CLOCK", lambda: self.now)
+        self.stub(heavy_lock, "SLEEP", self.pause)
+
+    def stub(self, module, name, value):
+        """Replace a dependency for this test only."""
+        patch = mock.patch.object(module, name, value)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def fake_time(self):
+        """Only waiting is simulated. Format real timestamps for the owner records."""
+        clock = mock.Mock(wraps=time)
+        clock.time.side_effect = lambda: self.now
+        clock.sleep.side_effect = self.pause
+        return clock
+
+    def pause(self, seconds):
+        """Advance the deadline clock without a real sleep."""
+        self.now += seconds
+
+        if self.action and self.now >= self.when:
+            action, self.action = self.action, None
+            action()
+
+    def later(self, seconds, action):
+        """Run the scheduled action at the first poll after its fake deadline."""
+        self.when, self.action = self.now + seconds, action
+
+
+class AcquireTests(SimulatedWaitCase):
     """The lock as every caller takes it."""
 
     def test_a_free_lock_is_taken_at_once_and_released(self):
@@ -52,32 +89,8 @@ class AcquireTests(HeavyLockTestCase):
         self.assertEqual(heavy_lock.owner()["name"], "a type-check")
 
 
-class OwnerTests(HeavyLockTestCase):
+class OwnerTests(SimulatedWaitCase):
     """Kernel ownership for new jobs and PID checks during the transition."""
-
-    def setUp(self):
-        """Skip machine readings and advance a fake clock at every poll."""
-        super().setUp()
-        self.now = time.time()
-        self.stub(heavy_lock, "_wait_for_resources", lambda *args: True)
-        self.stub(heavy_lock, "time", self.fake_time())
-
-    def stub(self, module, name, value):
-        """Replace a dependency for this test only."""
-        patch = mock.patch.object(module, name, value)
-        patch.start()
-        self.addCleanup(patch.stop)
-
-    def fake_time(self):
-        """Only waiting is simulated. Format real timestamps for the owner records."""
-        clock = mock.Mock(wraps=time)
-        clock.time.side_effect = lambda: self.now
-        clock.sleep.side_effect = self.pause
-        return clock
-
-    def pause(self, seconds):
-        """Advance the deadline clock without a real sleep."""
-        self.now += seconds
 
     def test_new_holder_uses_the_kernel_lock_even_if_the_pid_looks_stale(self):
         """PID guesses must never displace a live owner."""
@@ -86,8 +99,8 @@ class OwnerTests(HeavyLockTestCase):
         self.assertFalse(heavy_lock.acquire("waiter", 1))
         self.assertEqual(heavy_lock.owner()["name"], "holder")
 
-    def test_dead_holder_with_reused_pid_is_taken_over(self):
-        """Exit without finally, then give the abandoned record the ID of a live process."""
+    def child(self, body):
+        """Run a short-lived child with both lock paths redirected before any acquisition."""
         script = """
 import os, sys
 from pathlib import Path
@@ -96,15 +109,54 @@ import heavy_lock
 heavy_lock.LOCK = Path(sys.argv[2])
 heavy_lock.FIRST = heavy_lock.LOCK.parent / "first.json"
 heavy_lock._wait_for_resources = lambda *args: True
-os._exit(0 if heavy_lock.acquire("child", 0) else 1)
-"""
+""" + body
         subprocess.run([sys.executable, "-I", "-B", "-c", script, str(AGENTS), str(heavy_lock.LOCK)],
                        check=True, timeout=10)
+
+    def test_dead_holder_with_reused_pid_is_taken_over(self):
+        """Exit without finally, then give the abandoned record the ID of a live process."""
+        self.child('os._exit(0 if heavy_lock.acquire("child", 0) else 1)')
         record = heavy_lock.owner()
         record["pid"] = os.getpid()
         (heavy_lock.LOCK / "owner.json").write_text(json.dumps(record))
         self.assertTrue(heavy_lock.acquire("successor", 1))
         self.assertEqual(heavy_lock.owner()["name"], "successor")
+
+    def test_dead_waiter_drops_out_despite_a_reused_pid(self):
+        """A child exits from the waiting callback without running ticket cleanup."""
+        with heavy_lock.held("holder", 0) as taken:
+            self.assertTrue(taken)
+            self.child("heavy_lock.acquire('child', 60, lambda record: os._exit(0))\nsys.exit(1)")
+            dead, = self.tickets()
+            record = json.loads(dead.read_text())
+            self.assertGreater(record["deadline"], self.now)
+            record["pid"] = os.getpid()
+            dead.write_text(json.dumps(record))
+        self.assertTrue(heavy_lock.acquire("next", 0))
+        self.assertEqual(self.tickets(), [])
+
+    def test_a_wall_clock_step_cannot_reorder_or_expire_waiters(self):
+        """Move the wall clock both ways while an older live ticket waits for its turn."""
+        with heavy_lock.lock_tickets.ticket(heavy_lock._line_dir(), "older", self.now + 20):
+            for step in (-3600, 3600):
+                with mock.patch.object(time, "time", return_value=time.time() + step):
+                    self.assertFalse(heavy_lock.acquire("later", 0))
+                    self.assertIn("line 1: older", heavy_lock.status_lines()[-1])
+        self.assertTrue(heavy_lock.acquire("later", 0))
+
+    def test_waiter_past_its_deadline_cannot_take_a_newly_free_lock(self):
+        """A frozen caller wakes after its deadline and cannot reclaim a discarded turn."""
+        self.hold_lock(os.getpid())
+
+        def resume_late(seconds):
+            """Make the lock available only after the waiter has expired."""
+            self.now += 10
+            self.free_lock()
+
+        self.stub(heavy_lock, "SLEEP", resume_late)
+        self.assertFalse(heavy_lock.acquire("frozen", 1))
+        self.assertFalse(heavy_lock.LOCK.exists())
+        self.assertEqual(self.tickets(), [])
 
     def test_old_holder_is_stale_only_when_reuse_is_known(self):
         """A failed start lookup leaves the old holder alone. A later start proves reuse."""
@@ -155,6 +207,7 @@ os._exit(0 if heavy_lock.acquire("child", 0) else 1)
         other.LOCK, other.FIRST = heavy_lock.LOCK, heavy_lock.FIRST
         other.POLL_SECONDS = heavy_lock.POLL_SECONDS
         other.time = self.fake_time()
+        other.CLOCK, other.SLEEP = heavy_lock.CLOCK, heavy_lock.SLEEP
         other._wait_for_resources = lambda *args: True
         for holder, waiter in ((other, heavy_lock), (heavy_lock, other)):
             with holder.held("holder", 0) as taken:
@@ -164,7 +217,7 @@ os._exit(0 if heavy_lock.acquire("child", 0) else 1)
             self.assertFalse(heavy_lock.LOCK.exists())
 
 
-class FirstInLineTests(HeavyLockTestCase):
+class FirstInLineTests(SimulatedWaitCase):
     """The build train's turn, which comes before every other caller's."""
 
     def test_a_caller_first_in_line_holds_off_others_even_from_a_free_lock(self):
@@ -217,8 +270,8 @@ class FirstInLineTests(HeavyLockTestCase):
         self.assertEqual(heavy_lock.owner()["name"], "holder", "a lock not taken should not be released")
 
 
-class LineTests(HeavyLockTestCase):
-    """Tickets: waiters are served in the order they came."""
+class ThreadedTests(HeavyLockTestCase):
+    """Real threads poll a private lock at intervals of a few milliseconds."""
 
     def waiter(self, name, order):
         """A thread that waits for the lock as `name`, notes its turn, and releases."""
@@ -231,6 +284,7 @@ class LineTests(HeavyLockTestCase):
         return thread
 
     def test_three_waiters_are_served_in_the_order_they_came(self):
+        heavy_lock.POLL_SECONDS = 0.003
         self.hold_lock(self.live_pid())
         order, threads = [], []
         for name in ("first", "second", "third"):
@@ -245,6 +299,10 @@ class LineTests(HeavyLockTestCase):
             thread.join(10)
         self.assertEqual(order, ["first", "second", "third"])
         self.assertEqual(self.tickets(), [], "every waiter should have removed its ticket")
+
+
+class LineTests(SimulatedWaitCase):
+    """Tickets: waiters are served in the order they came."""
 
     def test_a_dead_waiters_ticket_is_skipped(self):
         self.write_ticket(self.ended_pid(), "gone")
