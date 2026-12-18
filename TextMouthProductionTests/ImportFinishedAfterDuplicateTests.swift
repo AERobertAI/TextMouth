@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 
 /// "Finished importing …" is said once the book is in the library, never
 /// before a duplicate's question is answered and never when the answer is to
@@ -117,6 +118,37 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     // MARK: - A Duplicate Skipped
 
+    /// One selection queues a duplicate, fails on a missing file and adds
+    /// another book. Cancelling the queue withdraws the pending answer.
+    func testSeveralFilesKeepTheirOwnEndWhenOneFailsAndAnotherWaits() throws {
+        let folder = try makeSandboxDirectory("SeveralImports")
+        let first = folder.appendingPathComponent("Rosters.txt")
+        let copy = folder.appendingPathComponent("Copy.txt")
+        let missing = folder.appendingPathComponent("Missing.txt")
+        let other = folder.appendingPathComponent("Shifts.txt")
+        try Data("Staff directory".utf8).write(to: first)
+        try FileManager.default.copyItem(at: first, to: copy)
+        try Data("Shift assignments".utf8).write(to: other)
+
+        model.importFiles(urls: [first, copy, missing, other], toFolder: folderPath)
+        drainImports()
+        let question = try XCTUnwrap(model.importDecisions.current)
+        let expected = [
+            ImportProgressWording.finished(book: first.lastPathComponent),
+            ImportProgressWording.failed(missing.lastPathComponent),
+            ImportProgressWording.finished(book: other.lastPathComponent)
+        ]
+        XCTAssertEqual(heard.map(\.words), expected)
+        XCTAssertEqual(heard.map(\.packages.count), [1, 1, 2])
+
+        model.cancelImports()
+        XCTAssertTrue(model.importDecisions.isEmpty)
+        // A late press on the old question must not post its held sentence.
+        model.answerImportDecision(question.id, with: .keepBoth)
+        XCTAssertFalse(heard.map(\.words).contains(ImportProgressWording.finished(book: copy.lastPathComponent)))
+        XCTAssertEqual(model.library.books.count, 2)
+    }
+
     /// A copy of a book the library holds waits for its answer in silence,
     /// and discarding it (Skip) leaves the library as it was, and says
     /// nothing of finishing an import, for text typed in and for a file.
@@ -189,6 +221,33 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
 
     // MARK: - What the Import Held
+
+    /// A chapter report belongs to the pending copy. Give a small text
+    /// package a report so the test needs no audio or speech recognizer.
+    func testChapterNamingWaitsForTheAnswerAndIsLostOnSkip() throws {
+        let source = URL(fileURLWithPath: "/Users/reader/Lectures.zip")
+        let report = ChapterNamingReport(named: 2, heard: 3, stopped: nil)
+        let original = try FileImportService.importText(
+            "Lectures", title: "Original", author: "", fileName: "Original.txt", toFolder: folderPath
+        )
+        model.library = Library(books: [original.book])
+        for answer in [ImportDecisionAnswer.cancel, .keepBoth] {
+            var copy = try FileImportService.importText(
+                "Lectures", title: "Lectures", author: "", fileName: "Lectures.txt", toFolder: folderPath
+            )
+            copy.chapterNaming = report
+            model.importProgress.showBook(source.lastPathComponent)
+            model.completeSingleImportedBook(copy, originalURL: source)
+            XCTAssertTrue(heard.isEmpty)
+            XCTAssertTrue(model.answerCurrentImportDecision(answer).succeeded)
+            if answer == .cancel { XCTAssertTrue(heard.isEmpty) }
+        }
+        XCTAssertEqual(heard.map(\.words), [SentenceWording.joined([
+            ImportProgressWording.finished(book: source.lastPathComponent),
+            ImportProgressWording.chapterNaming(report)
+        ])])
+        XCTAssertEqual(heard.map(\.packages.count), [2])
+    }
 
     /// The words an import ends with are held, and said, whole: ending
     /// the import and holding the words says nothing and clears the
