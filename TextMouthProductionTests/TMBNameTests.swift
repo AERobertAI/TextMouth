@@ -262,4 +262,50 @@ final class TMBNameTests: XCTestCase {
         assertScalars(try name(ideographs, letters, dateAdded: before1970), fiftyNine + "-" + letters + ending)
         assertScalars(try name(letters, ideographs, dateAdded: before1970), letters + "-" + fiftyNine + ending)
     }
+
+    /// The title and author of `made`, a name that ends in `ending` and whose
+    /// title and author hold no hyphen.
+    private func parts(of made: String) throws -> (title: String, author: String) {
+        let text = try XCTUnwrap(made.hasSuffix(Self.ending) ? String(made.dropLast(Self.ending.count)) : nil, made)
+        let pieces = text.split(separator: "-", omittingEmptySubsequences: false).map(String.init)
+        XCTAssertEqual(pieces.count, 2, made)
+        return (pieces.first ?? "", pieces.last ?? "")
+    }
+
+    /// For every size of title and author, three letters at a time, the name
+    /// is within the limit by both measures, ends in its timestamp and ID, and
+    /// keeps a start of whole letters of each part; and nothing is cut while
+    /// the name has room for one more letter. The letters make each measure
+    /// the one that decides: bytes for a letter under seven marks (15 bytes,
+    /// 8 units) and an ideograph (3 bytes, 1 unit), units for "ǖ" (2 bytes,
+    /// 3 units).
+    func testNoSizeOfTitleOrAuthorMakesAnOverlongOrUnfairName() throws {
+        for letter in ["e" + String(repeating: "\u{301}", count: 7), "\u{672C}", "\u{1D6}"] {
+            let oneMore = FileNameLength(of: letter)
+            for titleLetters in stride(from: 0, through: 60, by: 3) {
+                for authorLetters in stride(from: 0, through: 60, by: 3) {
+                    let title = String(repeating: letter, count: titleLetters)
+                    let author = String(repeating: letter, count: authorLetters)
+                    let made = try name(title, author)
+                    let length = FileNameLength(of: made)
+                    let about = { "\(titleLetters) by \(authorLetters) of \(letter.debugDescription): \(length)" }
+                    XCTAssertLessThanOrEqual(made.utf8.count, 255, about())
+                    XCTAssertTrue(length.fits(in: .limit), about())
+                    let kept = try parts(of: made)
+                    for (part, whole) in [(kept.title, title), (kept.author, author)] {
+                        if whole.isEmpty {
+                            XCTAssertEqual(part, "Unknown", about())
+                        } else {
+                            XCTAssertTrue(whole.unicodeScalars.starts(with: part.unicodeScalars), about())
+                            XCTAssertEqual(part.unicodeScalars.count % letter.unicodeScalars.count, 0, about())
+                        }
+                    }
+                    // Nothing that is cut could have kept one more letter.
+                    if kept.title.count < min(titleLetters, 60) || kept.author.count < min(authorLetters, 60) {
+                        XCTAssertFalse(oneMore.fits(in: FileNameLength.limit - length), about())
+                    }
+                }
+            }
+        }
+    }
 }
