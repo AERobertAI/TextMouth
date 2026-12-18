@@ -248,9 +248,8 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 ## Add from URL…
 <!-- id: add-from-url; keys: web address, URL, web page, reader mode, download, Reload from Web, FR67; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Models/WebSourceWording.swift, TextMouth/Services/Web/WebFetcher.swift; status: incomplete; issues: FR73 -->
 
-- Library menu, Add from URL…, or the Add from URL… button of the Add to Library sheet (above), adds a book or a web page from its web address.
-  It has no key until you give it one in the Shortcuts tab of Settings.
-  On the iPhone it is a row of the Add to Library sheet.
+- Choose Add from URL… in the Mac's Library menu or in Add to Library on either device.
+  You can assign a key in Shortcuts on the Mac.
 - The sheet has a Web address field, Add, and Cancel.
   Type or paste the address of a book, an audio file, or a web page.
   An address with no http or https in front is read as https.
@@ -259,12 +258,12 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   For one on your home or office network it says "This address is on your own network.
   The system may ask for permission to reach it."
 - Add says "Checking the address…" while it fetches.
-  The sheet stays until the file has come, and closes when the import begins; the import then shows its progress and asks its questions as for any book.
-  A failure leaves the sheet and the address as they were, with a sentence that says why, which VoiceOver speaks.
-- TextMouth reads any format it reads from a file.
-  An address that gives a kind of file it can't read is refused: "TextMouth can't read the kind of file at that address."
-  A file may be up to 2 GB, and a web page up to 25 MB.
-  The disk must have room for the file.
+  The sheet closes when import begins.
+  On failure it keeps the address and VoiceOver says why.
+- An unsupported file brings "TextMouth can't read the kind of file at that address."
+  Over 2 GB for a file or 25 MB for a page, the message is "The file at example.com is larger than TextMouth reads." or "The page at example.com is larger than TextMouth reads."
+  If space runs out, you hear "There isn't enough free storage for this file."
+  When the site gives the size, the message includes it, as in "There isn't enough free storage for this file (61 MB)."
 - A web page is read in reader mode, which keeps the article and leaves out the menus, sidebars, and comments, and the book is named by the page's title.
   See Web address and Reading in [Book Information](book-information.md#web-address-and-reading).
 - An address a book was already added from is fetched again, and the import asks what it asks of a duplicate file: Replace Existing, Keep Both, or neither.
@@ -342,10 +341,11 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 ## The original file after an import
 <!-- id: original-file-after-import; keys: After Importing a Book, Keep Original, Delete After Import, Ask Each Time, .rtfd, Show Package Contents; src: TextMouth/Models/OriginalFileDeletionWording.swift, TextMouth/Services/FileImportService.swift -->
 
-- Storage settings decide what happens to the original file after an import: keep it (the default), delete it, or ask each time.
-- A folder imported with Import Folder… is the exception, as described there, and so is an .rtfd, which is a folder too: it is never deleted or offered for deletion.
+- After Importing a Book in Storage settings can keep the original (the default), delete it or ask.
+- That setting skips TextMouth's own downloads from Add from URL…, including archives.
+- Import Folder… folders and .rtfd folders are always kept.
 - When After Importing a Book is set to Delete After Import or Ask Each Time, an alert titled "Book Imported" says "The original file was kept: it is a folder, and an import never deletes a folder.", and the book is added without opening, even if it came from Finder.
-- A file inside a book's package, a folder ending in .tmb, or inside TextMouth's data directory is never deleted or offered for deletion, whatever After Importing a Book says: such a file, opened with Show Package Contents and Open With, is a copy of part of a book that is still in the library.
+- TextMouth also keeps files opened inside a .tmb package or its own data directory, since they can be part of a book still in the library.
 - It is kept with nothing said, and the debug log notes it.
 
 ## A ZIP holding a DAISY book with audio

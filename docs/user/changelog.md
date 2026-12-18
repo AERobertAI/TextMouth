@@ -137,6 +137,13 @@ Every version of TextMouth, newest first, and what changed for you in each.
   The cancelled book stays out of the library and brings no failure alert.
 - See [Cancelling an import](import-progress-and-errors.md#cancel-and-speaking-the-overlay) and [Pictures of pages and comic book archives](reads-text-files.md#pictures-of-pages-and-comic-book-archives).
 
+### Files added from a web address
+- On the Mac, After Importing a Book in Storage settings no longer deletes or asks to delete an archive downloaded by Add from URL….
+  The iPhone already keeps your originals.
+- Both apps now call a file over 2 GB a file in the error message.
+  If space runs out and the site gave no size, the message leaves the size out.
+- See [Add from URL](adding-books.md#add-from-url) and [The original file after an import](adding-books.md#the-original-file-after-an-import).
+
 ### Long file names
 - On the Mac and the iPhone, TextMouth shortens book folder names and the names of files downloaded from the web to fit the disk's limits.
   This helps with long Chinese, Japanese and Korean names and letters with many accents.

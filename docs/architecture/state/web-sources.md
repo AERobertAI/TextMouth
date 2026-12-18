@@ -5,7 +5,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
 
 ## A web address becomes a book
-<!-- id: web-address-becomes-book; keys: Add from URL, AddFromURLModel, WebFetcher, WebDownload, importWebDownload, Web Downloads, duplicate address; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/WebSourceWording.swift; status: incomplete; issues: B43, FU24, FU30, R106 -->
+<!-- id: web-address-becomes-book; keys: Add from URL, AddFromURLModel, WebFetcher, WebDownload, importWebDownload, Web Downloads, duplicate address; src: TextMouth/Views/Library/AddFromURLSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddFromURLSheet.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+WebSource.swift, TextMouth/Models/WebSourceWording.swift; status: incomplete; issues: FU24, FU30, R106 -->
 
 - Owner: `AddFromURLModel`, which the Mac's sheet (Library menu, Add from URL…, no key until one is given in Settings) and the iPhone's (a row of Add to Library) share.
   An address a book came from (`LibraryViewModel.bookAdded(fromWebAddress:)`; addresses compare by `WebSource.comparisonKey`: scheme and `www.` ignored, no trailing slash or fragment) is fetched all the same.
@@ -17,14 +17,18 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   `application/octet-stream` and `text/plain` say nothing and are passed over.
   The file name comes from the suggested name or host, without paths, control characters or leading dots.
   The stem takes at most 80 characters and 200 UTF-8 bytes, and the name with its extension at most 255 UTF-16 units as Foundation passes it, with at most 31 consecutive combining marks (see [FileNameLength](../shared-helpers.md#filenamelength)).
-- Refused before the body comes where the headers say so, and while it comes otherwise (`admission(of:savingIn:limits:)`): an unread kind (`unreadableKind`), a page over a feed's size limit, a file over 2 GB (`maximumFileBytes`), and a disk without room (`noRoom`, the import's reserve kept free).
+- `admission(of:savingIn:limits:)` checks the headers and the incoming body for unreadable kinds, pages over the feed limit, files over 2 GB (`maximumFileBytes`) and disks without room above the reserve (`noRoom`).
+  `fileTooLarge` names the final host.
+  With no declared length the body must fit in the space above the reserve.
+  A disk already at the reserve stops it before the body arrives, and the refusal gives no size.
   A body of unknown length is held to the room left, so it cannot fill the disk, and an error page is never saved.
 - A file's transfer uses the feed network's download session, which ends only after 24 hours or 30 seconds without data, not the feed session's two minutes.
   A server that keeps trickling bytes holds the fetch until Cancel (FU30).
 - `importWebDownload` imports the file as Open Book… does, with the import's progress, duplicate question, and failure alert, and removes the download's folder after.
   The book records `Book.webSource`; a page starts in reader mode, named by its own `<title>`.
   A file compressed alone keeps the address for the book it holds, and a reload fetches the compressed file and compares its bytes' digest; an archive of several books imports each for itself with no web address, and its folder waits for the sweep.
-  An archive's working file is offered "After Importing a Book" like the listener's own files (B43).
+  The archive's working file skips After Importing a Book (`ImportRequest.appliesAfterImportingBehavior` is false).
+  The download folder's own cleanup still applies.
 - Logged: WEB_ADDED and WEB_ADD_FAILED, naming the host alone.
 
 ## What is kept of a web address
