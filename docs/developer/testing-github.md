@@ -280,15 +280,15 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
 <!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py, Scripts/agents/app_log_lines.py, Scripts/agents/run-ios-ui-tests.py -->
 
 Mac suites and trains give a failing test up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`).
-The last result counts, and `RETRIED` names tests that failed then passed or skipped.
+The last result counts, and `RETRIED` names tests that failed then passed or skipped, both under "Passed on a later try".
 Before judging tests, `testkit`, the shard merge, the train, `run_suite` and the iPhone runner use `app_log_lines.py` to rejoin lines split by timestamped app logs.
 `test_tries.py` uses the iteration number on each start to count earlier tries without results as failures.
+The `RETRIED` and `ITERATIONS` lines say how many failed tries had unreadable results.
 A final try missing its result fails if an assertion failed.
 Otherwise the Mac omits it (a lost pass or a crash reported under `CRASH`), and the iPhone counts a failure and says "started and never finished" unless it has an earlier error.
-The runner omits tests on its skip list.
-Investigate an intermittent failure on this Mac if it occurs twice in a row on a quiet change.
+The runner omits tests on its skip list, but investigate other intermittent failures on this Mac if they occur twice in a row on a quiet change.
 To check a fix, set `test_iterations` to 2 through 100 to repeat the selected Mac and iPhone tests without retries (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
-The iPhone reads the request, the Mac the log's `Command line invocation:` (`-test-iterations` above 1 without `-retry-tests-on-failure`).
+The iPhone reads the request and the Mac looks under `Command line invocation:` in the log for `-test-iterations` above 1 without `-retry-tests-on-failure`.
 Only absent or conflicting commands make the Mac infer repetition from a pass immediately followed by try 2 or later.
 Each try counts in the `Executed` and bundle totals, and any failure fails the test.
 Each reporting shard or iPhone job gives one `ITERATIONS` line and no `RETRIED` lines, and the merged page keeps each job's line.
@@ -313,6 +313,6 @@ Each reporting shard or iPhone job gives one `ITERATIONS` line and no `RETRIED` 
   - `xcodebuild -downloadPlatform iOS` failed with "Unable to connect to simulator." in run 42887766443 (up to three attempts in all).
   - A dropped connection to `api.github.com` ended a Mac wait (`github_run.py` allows four attempts per call).
   Rerun after such a failure because it gives no test verdict.
-  After heavy result-bundle downloads (130 MB per failed shard), `gh run download` hit "503 Egress is over the account limit" while job logs stayed readable (`gh api repos/AERobertAI/TextMouth/actions/jobs/ID/logs`); download bundles only to inspect failures.
+  After many result-bundle downloads (130 MB per failed shard), `gh run download` briefly returned "503 Egress is over the account limit" while job logs stayed readable (`gh api repos/AERobertAI/TextMouth/actions/jobs/ID/logs`), so download bundles only to inspect failures.
 
 The workflow's safety rules (token, secrets, pinned actions, the trigger) are in [Tests on GitHub Actions: safety](testing-github-safety.md).
