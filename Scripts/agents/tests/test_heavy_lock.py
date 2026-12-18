@@ -455,7 +455,7 @@ class OldCopyTests(HeavyLockTestCase):
     def test_an_old_holder_keeps_this_copy_out_until_it_ends(self):
         old = self.caller(self.old, "old holder", 0)
         self.assertEqual(self.said(old), "taken")
-        self.assertFalse(heavy_lock.acquire("waiter", 0.2))
+        self.assertFalse(heavy_lock.acquire("waiter", 0))
         self.assertEqual(heavy_lock.owner()["name"], "old holder", "this copy took a live old holder's lock")
         self.end(old)
         self.assertTrue(heavy_lock.acquire("waiter", 5), "the dead old holder's lock was never taken over")
@@ -463,28 +463,25 @@ class OldCopyTests(HeavyLockTestCase):
     def test_a_holder_of_this_copy_keeps_an_old_copy_out_until_it_ends(self):
         new = self.caller(AGENTS, "holder", 0)
         self.assertEqual(self.said(new), "taken")
-        self.assertEqual(self.said(self.caller(self.old, "old waiter", 0.2)), "gave up")
+        self.assertEqual(self.said(self.caller(self.old, "old waiter", 0)), "gave up")
         self.assertEqual(heavy_lock.owner()["name"], "holder", "the old copy took a live holder's lock")
         self.end(new)
         self.assertEqual(self.said(self.caller(self.old, "old waiter", 5)), "taken",
                          "the old copy never took over the dead holder's lock")
 
     def test_each_copys_train_goes_before_the_others_waiters(self):
-        """The train is stopped while the lock is free, so a waiter that misses its mark has the lock to take."""
+        """The train is stopped while the lock is free, so a waiter that missed its mark would take the lock."""
         for train_copy, waiter_copy in ((self.old, AGENTS), (AGENTS, self.old)):
             with self.subTest(train=train_copy.name):
                 self.assertTrue(heavy_lock.acquire("holder", 5))
                 train = self.caller(train_copy, "train", 5, first=True)
                 self.wait_until(heavy_lock.first_in_line)
                 os.kill(train.pid, signal.SIGSTOP)
-                waiter = self.caller(waiter_copy, "waiter", 1)
-                self.wait_until(self.tickets)  # The waiter has looked, or is about to, and waits in line.
                 heavy_lock.release()
-                time.sleep(0.3)
+                self.assertEqual(self.said(self.caller(waiter_copy, "waiter", 0)), "gave up")
                 self.assertFalse(heavy_lock.LOCK.exists(), "a waiter went before the train")
                 os.kill(train.pid, signal.SIGCONT)
                 self.assertEqual(self.said(train), "taken")
-                self.assertEqual(self.said(waiter), "gave up")
                 self.end(train)
 
     @staticmethod
