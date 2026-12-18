@@ -206,9 +206,12 @@ class ReviewTests(WaveCase):
                               cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=30)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         self.assertEqual(translate.translation_of(catalog.Catalog.load(self.path), "book.count", "de"), revised)
-        self.write("changes.json", [{"n": 3, "translation": "?", "why": "wrong number"}])
-        self.assertIn("no entry", self.wave("review-batch", *opts, changes, status=1))
+        # A file with a good fix and a bad one is refused whole: no batch, and the record as it was.
+        mixed = self.write("mixed.json", [{"n": 1, "translation": "Aufmachen", "why": "natural: shorter"},
+                                          {"n": 3, "translation": "?", "why": "wrong number"}])
+        self.assertIn("no entry", self.wave("review-batch", *opts, mixed, status=1))
         self.assertEqual(len(read(out / "record.json")["attempts"]), 1)
+        self.assertFalse((out / "batch-mixed.json").exists())
 
     def test_review_history_is_filtered_and_committed_by_part(self):
         """Record only fixes still present, keeping earlier parts and the original before text."""
