@@ -65,26 +65,57 @@ final class PackageImportCancellationTests: XCTestCase {
         try assertCancelled { try DTBookToMarkdownConverter(data: data, file: "book.xml").convert() }
     }
 
-    /// A fresh comic archive with a placeholder picture. Only the listing
-    /// and optional description are read, so it needs no image decoder.
-    private func comic(adding entries: [TestZIPEntry] = []) throws -> URL {
-        let zip = try makeTemporaryZip(
-            prefix: "CancelComic", orderedEntries: entries + [TestZIPEntry("1.png", Data([1]))]
-        )
-        let file = zip.deletingPathExtension().appendingPathExtension("cbz")
+    /// A fresh ZIP archive of `entries`, in order, whose name ends in
+    /// `pathExtension`; removed when the test ends.
+    private func archive(of entries: [TestZIPEntry], pathExtension: String) throws -> URL {
+        let zip = try makeTemporaryZip(prefix: "CancelImport", orderedEntries: entries)
+        let file = zip.deletingPathExtension().appendingPathExtension(pathExtension)
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
         try FileManager.default.moveItem(at: zip, to: file)
         return file
     }
 
+    /// A fresh comic archive with a placeholder picture. Only the listing
+    /// and optional description are read, so it needs no image decoder.
+    private func comic(adding entries: [TestZIPEntry] = []) throws -> URL {
+        try archive(of: entries + [TestZIPEntry("1.png", Data([1]))], pathExtension: "cbz")
+    }
+
+    /// 300 entries whose long names take a ZIP's central directory past
+    /// 256 KiB, where the password scan first looks at Cancel.
+    private func longDirectory() -> [TestZIPEntry] {
+        let prefix = String(repeating: "a", count: 960)
+        return (0..<300).map { TestZIPEntry("\(prefix)\($0).txt", Data([0])) }
+    }
+
     /// With fewer than 1,024 entries only the password scan can hear
     /// Cancel. Long entry names take its directory past 256 KiB.
     func testCancelStopsTheCentralDirectoryScan() throws {
-        let prefix = String(repeating: "a", count: 960)
-        let url = try comic(adding: (0..<300).map { TestZIPEntry("\(prefix)\($0).txt", Data([0])) })
+        let url = try comic(adding: longDirectory())
         XCTAssertEqual(ZipCentralDirectory.records(ofFileAt: url)?.count, 301)
         try assertCancelled { try UnlockedSources.refuseIfLocked(at: url) }
         try assertCancelled { try DOCXParser.readMetadata(from: url) }
+    }
+
+    /// An EPUB's import finishes its book after Cancel, as the overlay's
+    /// "Cancelling after this book" says (B60). Its directory is long
+    /// enough for the password scan to hear Cancel, yet the EPUB still
+    /// opens, and keeps its own title rather than its file's name.
+    func testAnEPUBIsOpenedAndNamedAfterCancel() throws {
+        let book = PublicationFolderFixtures.epub()
+        let names = ["mimetype"] + book.keys.filter { $0 != "mimetype" }.sorted()
+        let url = try archive(
+            of: names.map { TestZIPEntry($0, Data(book[$0, default: ""].utf8)) } + longDirectory(),
+            pathExtension: "epub"
+        )
+        try assertCancelled { try UnlockedSources.refuseIfLocked(at: url) }
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        try ImportCancellation.$current.withValue(cancellation) {
+            XCTAssertNoThrow(try EPUBParser.openArchive(at: url))
+            let named = try ImportedFileMetadata.readForImport(from: url, format: .epub, fallbackTitle: nil)
+            XCTAssertEqual(named.title, "Tidal Almanac for Small Boats")
+        }
     }
 
     /// Fewer bytes than the password scan's interval but enough short
