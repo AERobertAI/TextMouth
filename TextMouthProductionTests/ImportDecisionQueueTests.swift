@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthArchives
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 
 /// The queue of import questions and their words (TODO I01): questions are
