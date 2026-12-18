@@ -1202,7 +1202,8 @@ class ReRunningLostJobsTests(RemoteTestCase):
         views = views or [self.DONE_1, self.STALE, self.DONE_2]
         self.gh_state({"list": [[STARTED]], "view": views, "jobs": [list(first_jobs), list(second_jobs)],
                        "annotations": annotations or {}, "download": [results(PASSING_SUMMARY, PASSING_LOG)], **state})
-        messages = []
+        # Kept on the test too, for a send that ends in a RemoteFailure and so returns nothing.
+        self.messages = messages = []
         result = github_run.run_remotely(self.repo, self.head, REQUEST, self.folder / "results", "Test build: t",
                                          progress=messages.append)
         return result, messages
@@ -1261,9 +1262,11 @@ class ReRunningLostJobsTests(RemoteTestCase):
             return lost
 
         self.patch_github(failed_jobs=freeze)
-        with self.assertRaisesRegex(github_run.RemoteFailure, "lost its place"):
+        with self.assertRaisesRegex(github_run.RemoteFailure, "lost 1 job.* was not re-run: its place in the line"):
             self.run_it([job(1, IPHONE_1, "cancelled", 0)])
         self.assertEqual(self.reruns(), [])
+        # The train's state line must not say it re-ran a job it then did not re-run.
+        self.assertFalse(any("re-running them once" in message for message in self.messages), self.messages)
 
     def test_a_lost_job_is_rerun_once_and_the_new_attempt_is_the_result(self):
         result, messages = self.run_it([job(1, SHARD, "cancelled", 0), job(2, IPHONE_1, "success", 19)], [])

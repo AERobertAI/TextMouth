@@ -630,7 +630,10 @@ def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline=N
     its first failure (TL39: in the December 1, 2026 merge suite, run 46696909334, one iPhone job hung a test while four
     others never had a runner, and the re-run took the hung job along and reported the suite green). That run is judged as
     it is, its lost jobs' tests not run. The join is left out of that count, since it fails whenever a job it joins does.
-    The jobs that passed keep their results (their artifacts belong to the run, which is where the join looks)."""
+    The jobs that passed keep their results (their artifacts belong to the run, which is where the join looks).
+
+    `deadline`, when given, is when the caller's place in the line to push ends (_send): a re-run that could outlast it is
+    not started, and that is a RemoteFailure."""
     if not _can_rerun(state):
         return state, None
     lost, others = failed_jobs(run["databaseId"], state.get("conclusion"))
@@ -642,11 +645,13 @@ def rerun_lost_jobs(cwd, commit, run, state, limit_minutes, progress, deadline=N
                  f"({'; '.join(failed)}): not re-run, since a re-run would run the failed ones again and could hide their "
                  f"failure")
         return state, {"lost": lost, "failed": failed}
-    progress(f"{len(lost)} job(s) never had a runner ({'; '.join(lost)}); re-running them once")
-    # A frozen watcher that wakes after losing its place must not launch a
-    # re-run over a sender that has since taken the line.
+    # The watcher's place in line lasts until `deadline` (_send). With less of it left than a whole attempt takes (its
+    # process was frozen after the first attempt ended, say), a re-run could outlast that place: a sender behind may push
+    # once it lapses, and then one of the two runs would cancel the other. So none is started, and none is announced.
     if deadline is not None and CLOCK() + _attempt_seconds(limit_minutes) > deadline:
-        raise RemoteFailure(f"run {run['url']} lost its place on {BRANCH} before the re-run")
+        raise RemoteFailure(f"run {run['url']} lost {len(lost)} job(s) to the runner pool and was not re-run: its place "
+                            f"in the line to push to {BRANCH} ends before a re-run could")
+    progress(f"{len(lost)} job(s) never had a runner ({'; '.join(lost)}); re-running them once")
     result = gh_call(["run", "rerun", str(run["databaseId"]), "-R", REPO, "--failed"])
     if result.returncode != 0:
         said = (result.stderr or result.stdout).strip()[:200]
