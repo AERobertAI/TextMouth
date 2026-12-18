@@ -34,6 +34,26 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [Checking feeds in the background](feeds-on-iphone.md#checking-feeds-in-the-background), [Settings for feeds](feeds-on-iphone.md#settings-for-feeds) and [Importing and exporting subscriptions](feeds-on-iphone.md#importing-and-exporting-subscriptions).
   See also [Feed Info](feeds-on-iphone.md#feed-info-and-show-description) and [Move to Library](feeds-on-iphone.md#move-to-library).
 
+### Listening from the Reading List on the iPhone
+- Open a book from its row in the Reading List and the list decides what plays when it ends.
+  Opening a book from Continue or another Library view doesn't start it on the list.
+- In the Reading List, choose Reading List Options just after Library view.
+  Under "When a book ends", choose Play the book below, Play the book above, or Stop.
+  The switches Skip finished books and Remove books when finished follow.
+- The reader has Previous in Folder and Next in Folder for every book.
+  A book opened from the list also has Previous in Reading List and Next in Reading List.
+  If the book you leave was playing, the next one plays on the same screen.
+- With sync on, look in Settings under Sync for "Keep the reading list's books on this iPhone".
+  Turning it off removes no download.
+- See [Reading List Options on the iPhone](library-window.md#on-the-iphone), [Moving to another book](reader-on-iphone.md#moving-to-another-book) and [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone).
+
+### Speak Info and Speak Full Info on the iPhone
+- On a book, folder, feed, episode or article in the Library, swipe up or down to Speak Info for a short summary or Speak Full Info for the details, then double tap.
+- In the reader, use the same actions on the Book Actions button, or choose either command at the end of its menu.
+- VoiceOver says the summary after it finishes speaking, and the book plays on.
+  With VoiceOver off, TextMouth pauses the book while its own voice says the summary.
+- See [Speak Info on the iPhone](library-typing-and-speak-info.md#speak-info-on-the-iphone).
+
 ## 0.6.8 (December 14, 2026)
 
 ### Formatted text: a book's own pages
