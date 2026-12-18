@@ -1815,6 +1815,7 @@ targets:
       - TextMouthProductionTests/PreferenceStoreTests.swift
       - TextMouthProductionTests/PublicationFolderFixtures.swift
       - TextMouthProductionTests/RTFExportWriterTests.swift
+      - TextMouthProductionTests/ReadingListImportRuleTests.swift
       - TextMouthProductionTests/ReadingStatsDayAttributionTests.swift
       - TextMouthProductionTests/ReadingTextCacheTests.swift
       - TextMouthProductionTests/RealSpeechTestSupport.swift

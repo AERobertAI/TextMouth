@@ -21,7 +21,7 @@ final class PhoneNewFromTextTests: XCTestCase {
     /// A hub whose screen is open, its book going in the folder at `folderPath`.
     private func hubShowingScreen(folderPath: String = "Notes") throws -> (hub: PhoneNewFromTextHub, screen: PhoneNewFromTextModel) {
         let hub = PhoneNewFromTextHub()
-        hub.request(folderPath: folderPath)
+        hub.request(folderPath: folderPath, addsToReadingList: false)
         hub.showRequested()
         waitForMainQueueTurn()
         return (hub, try XCTUnwrap(hub.model, "The screen never opened"))
@@ -132,7 +132,7 @@ final class PhoneNewFromTextTests: XCTestCase {
         waitForMainQueueTurn()
         XCTAssertNil(hub.model, "A screen opened that nobody chose")
 
-        hub.request(folderPath: "Notes/Drafts")
+        hub.request(folderPath: "Notes/Drafts", addsToReadingList: false)
         XCTAssertNil(hub.model, "The screen opened while the Add to Library sheet was still open")
         hub.showRequested()
         waitForMainQueueTurn()
@@ -142,6 +142,20 @@ final class PhoneNewFromTextTests: XCTestCase {
         hub.showRequested()
         waitForMainQueueTurn()
         XCTAssertNil(hub.model, "The same choice opened the screen twice")
+    }
+
+    /// The screen remembers whether the Library showed the Reading List when
+    /// New from Text… was chosen (FU64), for the book to be made with that
+    /// answer once the screen has gone.
+    func testTheScreenKeepsWhetherTheReadingListWasShown() throws {
+        for adds in [true, false] {
+            let hub = PhoneNewFromTextHub()
+            hub.request(folderPath: "Notes", addsToReadingList: adds)
+            hub.showRequested()
+            waitForMainQueueTurn()
+            XCTAssertEqual(hub.model?.addsToReadingList, adds)
+        }
+        XCTAssertFalse(PhoneNewFromTextModel(folderPath: "Notes").addsToReadingList, "A screen opened by hand joined the list")
     }
 
     /// Cancel closes the screen and makes no book, though text was typed.
@@ -209,6 +223,20 @@ final class PhoneNewFromTextTests: XCTestCase {
 
         XCTAssertLessThan(importFolder.lowerBound, newFromText.lowerBound)
         XCTAssertLessThan(newFromText.lowerBound, newRecording.lowerBound)
-        XCTAssertTrue(source.contains("row(for: .newFromText) {\n            PhoneNewFromTextHub.shared.request(folderPath: folderPath)"))
+        XCTAssertTrue(source.contains("row(for: .newFromText) {\n            PhoneNewFromTextHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)"))
+    }
+
+    /// Every way the phone's Add to Library sheet adds a book hands on both
+    /// halves of the request, the folder and whether the Reading List was
+    /// shown (FU64): the files the picker returns, New from Text…, and Add from
+    /// URL…; read from the sheet's source, as the Mac's test host cannot draw
+    /// an iPhone view.
+    func testEveryWayTheSheetAddsABookCarriesTheReadingListAnswer() throws {
+        let file = AppSourceFile.folder.appendingPathComponent("Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift")
+        let source = try String(contentsOf: file, encoding: .utf8)
+
+        XCTAssertTrue(source.contains("copier.addPicked(urls, for: request)"))
+        XCTAssertTrue(source.contains("PhoneAddFromURLHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)"))
+        XCTAssertFalse(source.contains("toFolder: folderPath"), "A way of adding a book names the folder alone")
     }
 }

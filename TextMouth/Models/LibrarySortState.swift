@@ -82,6 +82,13 @@ struct LibraryLocation: Equatable {
         view.kind == .readingList
     }
 
+    /// Whether a book added to the library while the location is shown also
+    /// joins the reading list: at the Reading List only
+    /// (`LibraryViewDefinition.addsImportedBooksToReadingList`, FU64).
+    var addsImportedBooksToReadingList: Bool {
+        view.addsImportedBooksToReadingList
+    }
+
     /// Whether the location's view lists feeds and nothing else, so it has
     /// no sort: feeds are always listed by title, its Sort menu names that
     /// order, and its window title names no sort.

@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the import slice presents over every screen: the Add to Library sheet,
-/// when the Library asks for it (`PhoneImportCopier.showAddToLibrary(inFolder:)`),
+/// when the Library asks for it (`PhoneImportCopier.showAddToLibrary(at:)`),
 /// the import question waiting, which can't be swiped away, and the question
 /// of a protected or large archive being imported. The progress
 /// card isn't here: it sits at the top of the Library's list
@@ -33,7 +33,7 @@ struct PhoneImportPresentations: ViewModifier {
                 PhoneNewFromTextHub.shared.showRequested()
                 RecordingWindowController.shared.showRequested()
             }) { request in
-                PhoneAddToLibrarySheet(folderPath: request.folderPath, copier: copier)
+                PhoneAddToLibrarySheet(request: request, copier: copier)
             }
             // An offer to transcribe accepted in the question's sheet opens the Transcribe Audio sheet once this one
             // has gone, and no other question waits (DR27).

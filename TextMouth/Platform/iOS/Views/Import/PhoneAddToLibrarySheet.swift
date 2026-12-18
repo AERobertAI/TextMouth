@@ -16,7 +16,7 @@ import UniformTypeIdentifiers
 /// (`RecordingWindowController.requestNewRecording(inFolder:)`). "New from
 /// Text…" (FR85), third as on the Mac, between Import Folder… and New
 /// Recording…, opens the New Book from Text screen the same way
-/// (`PhoneNewFromTextHub.request(folderPath:)`).
+/// (`PhoneNewFromTextHub.request(folderPath:addsToReadingList:)`).
 ///
 /// One `fileImporter` serves both rows, set by which row was chosen: books,
 /// several at once, or one folder. Two on one view are reported not to work.
@@ -45,8 +45,10 @@ struct PhoneAddToLibrarySheet: View {
         var allowsMultipleSelection: Bool { self == .books }
     }
 
-    /// The library folder the books go in: the one the Library shows.
-    let folderPath: String
+    /// Where the books go: the folder the Library shows, and the reading list
+    /// too when it shows the Reading List (FU64). Every way this sheet adds a
+    /// book, the picker, New from Text…, and Add from URL…, takes both from it.
+    let request: PhoneAddToLibraryRequest
     /// The copier the picked files go to.
     let copier: PhoneImportCopier
 
@@ -108,7 +110,7 @@ struct PhoneAddToLibrarySheet: View {
     /// book going in the folder the Library showed.
     private var newFromTextRow: some View {
         row(for: .newFromText) {
-            PhoneNewFromTextHub.shared.request(folderPath: folderPath)
+            PhoneNewFromTextHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)
             dismiss()
         }
     }
@@ -117,7 +119,7 @@ struct PhoneAddToLibrarySheet: View {
     /// saving into the folder the Library showed unless the listener picks another.
     private var newRecordingRow: some View {
         row(for: .newRecording) {
-            RecordingWindowController.shared.requestNewRecording(inFolder: folderPath)
+            RecordingWindowController.shared.requestNewRecording(inFolder: request.folderPath)
             dismiss()
         }
     }
@@ -125,7 +127,7 @@ struct PhoneAddToLibrarySheet: View {
     /// Add Feed…: the sheet closes, and the Add Feed sheet opens in its place once it has (FR53).
     private var addFeedRow: some View {
         row(for: .addFeed) {
-            PhoneFeedsHub.shared.requestAddFeed(parentPath: folderPath)
+            PhoneFeedsHub.shared.requestAddFeed(parentPath: request.folderPath)
             dismiss()
         }
     }
@@ -134,7 +136,7 @@ struct PhoneAddToLibrarySheet: View {
     /// going in the folder the Library showed.
     private var addFromURLRow: some View {
         row(for: .addFromURL) {
-            PhoneAddFromURLHub.shared.request(folderPath: folderPath)
+            PhoneAddFromURLHub.shared.request(folderPath: request.folderPath, addsToReadingList: request.addsToReadingList)
             dismiss()
         }
     }
@@ -160,6 +162,6 @@ struct PhoneAddToLibrarySheet: View {
     private func picked(_ result: Result<[URL], Error>) {
         guard case .success(let urls) = result, !urls.isEmpty else { return }
         dismiss()
-        copier.addPicked(urls, toFolder: folderPath)
+        copier.addPicked(urls, for: request)
     }
 }

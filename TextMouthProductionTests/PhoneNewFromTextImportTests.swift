@@ -56,7 +56,7 @@ final class PhoneNewFromTextImportTests: XCTestCase {
         to library: LibraryViewModel
     ) throws {
         let hub = PhoneNewFromTextHub()
-        hub.request(folderPath: folderPath)
+        hub.request(folderPath: folderPath, addsToReadingList: false)
         hub.showRequested()
         waitForMainQueueTurn()
         let screen = try XCTUnwrap(hub.model, "The screen never opened")
