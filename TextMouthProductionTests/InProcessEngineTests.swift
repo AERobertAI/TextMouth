@@ -350,17 +350,22 @@ final class InProcessEngineTests: XCTestCase {
     /// An abandoned call's thread, which may spin inside its library for as
     /// long as the app runs, drops to the lowest priority of its policy the
     /// moment it is abandoned, from the priority it ran at before.
+    ///
+    /// The test waits for the work to end by asking, running the main run
+    /// loop meanwhile, not on a semaphore: the thread is at the lowest
+    /// priority by then, and the main thread blocked on it waited on lesser
+    /// work, which the Thread Performance Checker reported as a priority
+    /// inversion at every run (B39).
+    @MainActor
     func testAnAbandonedCallsThreadDropsToTheLowestPriority() throws {
         let engine = makeEngine(grace: 0.1)
         let gate = makeGate()
         let seen = OSAllocatedUnfairLock<(before: Int32, after: Int32)?>(initialState: nil)
-        let reported = DispatchSemaphore(value: 0)
         let first = outcome {
             try engine.run(limit: 0.1) { _ in
                 let before = Self.ownPriority()
                 _ = gate.wait(timeout: .now() + 30)
                 seen.withLock { $0 = (before, Self.ownPriority()) }
-                reported.signal()
             }
         }
         XCTAssertThrowsError(try first?.get()) { error in
@@ -368,7 +373,7 @@ final class InProcessEngineTests: XCTestCase {
         }
         // The hung work ends now and says what it saw of its own thread.
         gate.signal()
-        XCTAssertEqual(reported.wait(timeout: .now() + 30), .success, "the abandoned work never ended")
+        XCTAssertTrue(eventually(within: 30) { seen.withLock { $0 } != nil }, "the abandoned work never ended")
         let priorities = try XCTUnwrap(seen.withLock { $0 })
         let lowest = sched_get_priority_min(SCHED_OTHER)
         XCTAssertGreaterThan(priorities.before, lowest, "the engine's thread began at the lowest priority")
