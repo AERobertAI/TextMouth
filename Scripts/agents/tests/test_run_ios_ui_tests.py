@@ -473,6 +473,20 @@ class IterationRunTests(unittest.TestCase):
         self.assertEqual(parsed["failures"], [f"FAILED BrailleCellsTests.testDots (TextMouthiOSTests) at (no location): "
                                               f"{uitests.UNFINISHED}"])
 
+    def test_a_later_try_that_started_and_never_ended_fails_its_test_and_counts(self):
+        # The host app crashed in the third try of a test whose first two passed, or the run was stopped there: the test
+        # had a result, so only the try reader knows of the cut try. It is a failed try, counted and named, as a plain
+        # run's test that never ended is; it was neither, and the summary said "3 tries, 0 failed" under a failed run.
+        log = self.tries(self.UNIT, "passed", "passed") + f"{self.UNIT}started (Iteration 3 of 3).\n** TEST FAILED **\n"
+        parsed = uitests.parse_results(log, RUNNER_ROOT, iterations=3)
+        self.assertEqual(parsed["cases"], {"BrailleCellsTests.testDots": "failed"})
+        self.assertEqual(parsed["tries"]["BrailleCellsTests.testDots"], ("passed", "passed", "failed"))
+        self.assertEqual(parsed["failures"], [f"FAILED BrailleCellsTests.testDots (TextMouthiOSTests) at (no location): "
+                                              f"{uitests.UNFINISHED}"])
+        self.assertEqual(parsed["iterations"], "ITERATIONS 1 tests ran up to 3 times each (3 tries, 1 failed); not retries")
+        lines = uitests.summary_lines("FAILED", parsed, 10.0, 60.0, "iPhone 17", ["BrailleCellsTests"], [])
+        self.assertEqual(lines[1], "Executed 3 tests, with 0 tests skipped and 1 failures (0 unexpected) in 10.000 (10.000) seconds")
+
 
 class TheTwoBundlesTests(unittest.TestCase):
     """One run holds the unit tests and the interface tests; the results name each test's bundle and count each apart."""

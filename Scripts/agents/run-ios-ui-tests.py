@@ -516,16 +516,18 @@ def parse_results(log_text, root=ROOT, iterations=1):
         cases[f"{owner}.{test}"] = outcome
     # A run of iterations runs every test that many times and retries none: every try counts, as on the Mac, so a test
     # that failed any try failed, though a later try passed.
-    tried = test_tries.outcomes(log_text, iterations=True) if iterations > 1 else {}
+    tried = test_tries.outcomes(log_text, iterations=True, unfinished_failed=True) if iterations > 1 else {}
     for name, outcome in tried.items():
         if outcome.result == "failed":
             cases[name] = "failed"
     # A test that started and has no outcome line is a failure, named: otherwise a crash in the middle of a test would show
-    # only through the status and the count, and the summary would not say which test it was.
-    unfinished = set()
+    # only through the status and the count, and the summary would not say which test it was. In a run of iterations that
+    # is a test with any try that started and never ended, though its other tries printed a result (test_tries counts such
+    # a try as failed).
+    unfinished = {name for name, outcome in tried.items() if outcome.unfinished}
     for module, owner, test in CASE_STARTED.findall(log_text):
         name = f"{owner}.{test}"
-        if name not in cases:
+        if name not in cases or name in unfinished:
             cases[name] = "failed"
             unfinished.add(name)
             if module in BUNDLES:

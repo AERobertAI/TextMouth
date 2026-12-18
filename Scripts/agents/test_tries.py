@@ -52,8 +52,10 @@ FAILED_TEST = re.compile(r"FAILED (\w+)\.(\w+)(?: \(\w+\))?(?: at .*)?")
 
 # A test's outcome: its name as Class.test, its outcome, how many tries it had, the most tries allowed (0 when
 # the log never said), every try's result in order (a try whose result line is unreadable is "failed"), how many
-# of those were unreadable, and whether the run was a deliberate iteration run (`-test-iterations N` with no retry).
-Outcome = namedtuple("Outcome", "name result tries allowed results unread iterated", defaults=((), 0, False))
+# of those were unreadable, whether the run was a deliberate iteration run (`-test-iterations N` with no retry), and
+# how many of its tries started and never ended (no result, no failed assertion, no later try after them: see outcomes).
+Outcome = namedtuple("Outcome", "name result tries allowed results unread iterated unfinished",
+                     defaults=((), 0, False, 0))
 
 
 class _Try:
@@ -85,7 +87,7 @@ def _events(text):
     return sorted((match for pattern in _READ for match in pattern.finditer(text)), key=lambda match: match.start())
 
 
-def outcomes(text, iterations=None):
+def outcomes(text, iterations=None, unfinished_failed=False):
     """{Class.test: Outcome} from a log's text, in the order each test first appeared. Every caller passes the text
     through app_log_lines.rejoin first, so that a line the app's own log lines cut in two still counts (TL71).
 
@@ -95,8 +97,10 @@ def outcomes(text, iterations=None):
     result for counts as failed, and as unread, which the summary's line says: a retry run only goes on to another
     try after a failure, and an iteration run's unread try is not taken for a pass. That holds when the earlier
     try's STARTED line is lost as well as its result. A test's last try, which no later try follows, counts as failed
-    when its result is lost and an assertion failed in it; with no assertion it stays out, since nothing says how it
-    ended (a crash, which is not tried again and which a summary names on its own line, or a pass whose line was cut).
+    when its result is lost and an assertion failed in it. With no assertion it is unfinished (the Outcome counts it):
+    nothing says how it ended, a crash, which is not tried again, or a pass whose line was cut. It stays out of the
+    tries, as the Mac's summary has it, which names a crash on its own line; with `unfinished_failed` it is a failed try,
+    as the iPhone's runner has it, which names a test that started and never ended as failed in every run.
 
     In a deliberate iteration run, every test runs N times and none is retried: a test's outcome is failed if any try
     failed, so a later pass hides nothing. Whether the run was one is its own setting: `iterations` (True or False)
@@ -114,6 +118,8 @@ def outcomes(text, iterations=None):
     # newest Iteration 1 started: a log can hold a test twice (two shards' logs joined, a bundle run again), and a
     # try's number counts from that start.
     tries, allowed, unread, fresh, iterated = {}, {}, {}, {}, False
+    # How many of each test's tries started and never ended (see above).
+    cut = {}
     timed_out = set()
 
     def lost(attempt, name):
@@ -125,6 +131,10 @@ def outcomes(text, iterations=None):
         """Ends the last try of `runs`, which started and has no result, with no later try after it (see above)."""
         if runs[-1].asserted:
             lost(runs[-1], name)
+            return
+        cut[name] = cut.get(name, 0) + 1
+        if unfinished_failed:
+            runs[-1].result = "failed"
         else:
             runs.pop()
 
@@ -170,11 +180,12 @@ def outcomes(text, iterations=None):
     for name, runs in tries.items():
         if runs and runs[-1].result is None:
             unfinished(runs, name)
-    # A test whose only evidence is one STARTED line (a crash: it is not tried again) has no result and stays out.
+    # A test whose only evidence is one STARTED line (a crash: it is not tried again) has no result and stays out, unless
+    # `unfinished_failed` made that try a failure.
     read = {name: tuple(attempt.result for attempt in runs) for name, runs in tries.items() if runs}
     iterated = iterated if by_order else iterations
     return {name: Outcome(name, _outcome_of(results, iterated), len(results), allowed.get(name, 0), results,
-                          unread.get(name, 0), iterated)
+                          unread.get(name, 0), iterated, cut.get(name, 0))
             for name, results in read.items()}
 
 

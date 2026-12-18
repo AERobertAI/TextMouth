@@ -275,9 +275,10 @@ class CutLinesAndIterationRunsTests(PitchTryLines, unittest.TestCase):
         self.assertEqual((lost_two.result, lost_two.tries, lost_two.unread), ("failed", 3, 2))
 
     def test_a_crashed_first_try_followed_by_a_fresh_first_try_is_no_retry(self):
-        # A start with no result (a crash), then the same name starting at Iteration 1 again: nothing was retried.
+        # A start with no result (a crash), then the same name starting at Iteration 1 again: nothing was retried, and the
+        # crashed try is the one unfinished.
         found = test_tries.outcomes(self.started(1) + self.started(1) + self.result("passed"))
-        self.assertEqual(tuple(found["PitchTests.testPitch"])[1:], ("passed", 1, 3, ("passed",), 0, False))
+        self.assertEqual(tuple(found["PitchTests.testPitch"])[1:], ("passed", 1, 3, ("passed",), 0, False, 1))
         self.assertEqual(test_tries.retried(found), [])
 
     def test_a_name_seen_twice_with_a_cut_line_does_not_turn_a_retry_run_into_an_iteration_run(self):
@@ -438,6 +439,19 @@ class CutLastTryTests(PitchTryLines, unittest.TestCase):
         other = self.ERROR.replace("PitchTests testPitch", "OtherTests testOther")
         found = test_tries.outcomes(self.hunt(3) + self.ERROR + self.tries(3, "passed") + self.started(2, 3) + other)
         self.assertEqual(found["PitchTests.testPitch"].results, ("passed",))
+
+    def test_a_try_that_never_ended_is_unfinished_and_a_failure_only_when_the_caller_asks(self):
+        # The Mac's summary leaves it out (a crash has its own line); the iPhone's runner fails a test that never ended.
+        log = self.hunt(3) + self.tries(3, "passed", "passed") + self.started(3, 3)
+        mac = test_tries.outcomes(log)["PitchTests.testPitch"]
+        self.assertEqual((mac.result, mac.results, mac.unfinished), ("passed", ("passed", "passed"), 1))
+        iphone = test_tries.outcomes(log, unfinished_failed=True)["PitchTests.testPitch"]
+        self.assertEqual((iphone.result, iphone.results, iphone.unfinished, iphone.unread),
+                         ("failed", ("passed", "passed", "failed"), 1, 0))
+        # A test whose only try never ended has an outcome only when it fails.
+        only = self.hunt(3) + self.started(1, 3)
+        self.assertEqual(test_tries.outcomes(only), {})
+        self.assertEqual(test_tries.outcomes(only, unfinished_failed=True)["PitchTests.testPitch"].results, ("failed",))
 
 
 class FailureThenSkipTests(PitchTryLines, unittest.TestCase):
