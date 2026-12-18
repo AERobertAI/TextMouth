@@ -497,7 +497,7 @@ def glossary_warnings(cat, glossary, languages):
                 if unused:
                     warnings.append(f"{label}: does not use the glossary's "
                                     + ", ".join(json.dumps(text, ensure_ascii=False) for text in unused))
-                lost = glossary.missing_names(reference, unit.value)
+                lost = glossary.missing_names(reference, unit.value, language)
                 if lost:
                     warnings.append(f"{label}: drops the name {', '.join(lost)}, which is never translated")
     return warnings
