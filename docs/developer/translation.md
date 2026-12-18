@@ -115,8 +115,10 @@ The pack holds every state except `new`, so an empty value would ship as empty t
   A glossary entry with `"check": true` is a word a native speaker has not yet confirmed.
   A term is never found inside a name (Windows-1252 is the name Windows), and a command word that is also an everyday word (Close, Open, Done, Play) is found only as a whole label or in a title-case phrase, so a sentence such as "close to the end" has no hit.
 - Never change a name in `doNotTranslate`: TextMouth, VoiceOver, EPUB, DAISY, and the other product and format names.
+  A language that inflects a name may give it an ending, and `apply` and `check` take it: Polish "na Macu", Swedish "Macen", Turkish "Macler" (`NAME_ENDINGS` in `Scripts/l10n/catalog.py`).
+  They also take the forms whose last letter the language's spelling changes: Polish "na iPhonie" and "z Makiem", Czech "na iPhonu" (`NAME_STEM_ENDINGS`).
 - A name beside Japanese, Chinese, or Korean text is not hidden by it: "TextMouthは" and "TextMouth가" keep the name, since those scripts have no spaces (`_SPACELESS` in `Scripts/l10n/glossary.py`).
-  A Latin or Cyrillic letter beside a name still joins it into another word.
+  Any other letter beside a name joins it into another word unless it starts such an ending or a plural "s", so "Macintosh" is never "Mac"; a hyphen, a colon, or an apostrophe ends a name ("JSON-em", "EPUB:erna", "iPhone’a").
 - Never translate what a person does not read: the debug log's lines, a stored key or identifier, a file extension, a URL, a format's element names, or code.
   Such a string should not be in a batch; set `keepEnglish` on it, and name it in your report so it can be marked `shouldTranslate: false`.
 - Translate meaning, not words: a text that reads as the English reads in the language is a good one, and a label that is a literal copy of the English word order is not.
