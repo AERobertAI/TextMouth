@@ -1989,12 +1989,13 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         result.fileFormat = url.pathExtension.uppercased()
 
         #if os(iOS)
-        // A single-file import reads tags before staging (B66). Only a
-        // successful container check can clear MPEG-4 for AVFoundation.
-        // For a source we will convert, read its tags with FFmpeg too, as
-        // for 3GPP under any name, which the import always converts, Opus,
-        // Vorbis, or AC-3 as much as AMR (the B66 check).
-        // The opening box type and brand fit in the first twelve bytes.
+        // On the iPhone, AVFoundation opens an MPEG-4 file only once
+        // FFmpeg's container check clears it (B66): a single-file import
+        // reads tags before it converts the file. A failed check reads no
+        // tags. A file whose sound the import converts (Opus, Vorbis, or
+        // AC-3), and a 3GPP file under any name, which the import always
+        // converts, have their tags read by FFmpeg. The opening box type and
+        // brand fit in the first twelve bytes.
         if let head = AudioContentSniffer.firstBytes(of: url, upTo: 12) {
             switch AudioContentSniffer.kind(of: head) {
             case .mpeg4:
