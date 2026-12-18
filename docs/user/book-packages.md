@@ -32,7 +32,7 @@ Nothing in TextMouth opens these files; Export copies them out (see [Exporting b
 bookInfo.json: the book's record, with its metadata (for an EPUB, its publisher, publication date, ISBN, language, identifier, and EPUB version, read at import or, for a book imported before TextMouth kept them, the first time a reader opens it;
 
 - for a braille book, the braille table it is read with, such as en-ueb-g2.ctb, or "mac:" and the file name of one of this Mac's tables, such as mac:fr-bfu-g2.ctb, with the liblouis version of this Mac's tables, such as 3.34.0, when it is one of them, all of which its row in library.json holds too),
-- how to read tables, `tableReading` set to "commas" for the new reading, also kept in the library row and removedFromLibrary.json,
+- how to read tables, `tableReading` set to "commas" for the new reading, also kept in the library row and removedFromLibrary.json, and kept by an older TextMouth that doesn't know it,
 - which of its metadata fields you edited by hand, reading position, bookmarks, and per-book settings, written within half a second of each change, and every 30 seconds while the book plays.
 
 It can rebuild a book's library entry if library.json is lost.
@@ -90,10 +90,9 @@ Earlier versions of TextMouth kept the index inside bookInfo.json: TextMouth mov
 
 content.md: the text cache, the book's text as Markdown, so a text book opens without parsing its source again.
 For the new table reading it begins with `<!-- TextMouth: table commas -->` and a blank line.
-An older TextMouth keeps the unknown tableReading key.
 TextMouth rebuilds it when the source file changes or when a newer version of TextMouth reads that format better, but these automatic rebuilds keep text you changed with Edit Text.
 Redo Text Extraction, a button in the Storage tab of Settings, rebuilds it on request for every text book (see [Editing a book's text](editing-book-text.md) for what it does to that text).
-If TextMouth needs to move your places and content.md is only in iCloud, it skips that book until the file is on this Mac and you run the command again.
+If TextMouth needs to move your places and content.md is only in the cloud, it skips that book until the file is on this Mac and you run the command again.
 A choice in a book's Text Encoding pop-up in Book Information rebuilds it for that book alone, in the encoding chosen (see [The Library window](book-information.md)).
 
 ### Pages and page markers
