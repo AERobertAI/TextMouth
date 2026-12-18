@@ -237,12 +237,12 @@ How books are added is in [Adding books](adding-books.md).
     Get a fresh copy of the document, then import it again."
     - The container is "this document" for a Word document and "this book" for an EPUB or a DAISY book.
     - An SSML file says "This SSML file is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely."
-    - A DAISY text or SMIL file that can't be unpacked stops the import.
     - A tag's length is not limited, only its attributes.
   - A part of the ZIP archive that cannot be unpacked is damaged in the same words (0.4.3), with the reason that its data cannot be read: "The file “word/document.xml” in this document is damaged or incomplete: its compressed data could not be decoded.
     Get a fresh copy of the document, then import it again."
     - The reason is "its compressed data could not be decoded" for a compressed part, and "its data could not be read" for a stored one.
     - A DAISY book or an EPUB says "in this book" and "Get a fresh copy of the book", with the same reasons.
+    - A DAISY text or SMIL file that can't be unpacked stops the import.
     - The ZIP library's own error goes to the debug log, in a line that begins DOCX_ZIP_ERROR, DAISY_ZIP_ERROR, or EPUB_ZIP_ERROR, with the part's name inside the archive and no path on this Mac.
     - A write that fails while a DAISY file is copied, such as a full disk, is not called damage.
       It is reported as the error it is.

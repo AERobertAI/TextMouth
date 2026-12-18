@@ -182,12 +182,13 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ### Damaged DAISY books
 - On the Mac and the iPhone, when TextMouth can't unpack a text or SMIL file it needs for the words or audio, it refuses the book and names the file.
-  A missing file is still skipped.
+  A missing file is still skipped, except a DAISY 3 book's text file, without which the book is refused.
 - See [DAISY books](reads-daisy-and-braille.md#daisy-books).
 
 ### Word documents older than Word 6
 - The iPhone now says when a document is older than Word 6 and asks you to add it on your Mac, then send the book to the iPhone.
   Both apps read Word 6 and Word 95 documents.
+  On the iPhone, a Word 1 or Word 2 document is refused as one TextMouth can't read.
 - See [Documents on iOS](import-progress-and-errors.md#documents-on-ios).
 
 ### Copy-protected EPUB chapters
