@@ -86,6 +86,7 @@ final class PhoneSheetFarewellTests: XCTestCase {
         let began = ContinuousClock.now
         say(["Timer set for 15 minutes", last], expecting: expected, atMost: limit) {
             starts += 1
+            XCTAssertFalse(Task.isCancelled, "The timer cancelled the task starting the book")
             XCTAssertGreaterThanOrEqual(ContinuousClock.now - began, .seconds(limit), "Started before the limit")
             started.fulfill()
         }

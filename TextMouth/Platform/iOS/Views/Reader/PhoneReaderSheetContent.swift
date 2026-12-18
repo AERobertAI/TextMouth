@@ -138,25 +138,19 @@ final class PhoneSheetFarewell {
         atMost longestWait: TimeInterval = PhoneSleepTimerModel.longestWaitBeforePlaying,
         notificationCenter: NotificationCenter = .default
     ) {
-        // Compute the joined announcement once so VoiceOver and the wait match
-        // the exact same words.
+        // The finish notice names the whole announcement, including any stops
+        // added between sentences. Wait for the same string we post.
         guard let spoken = PhoneAnnouncer.joined(words) else {
             start?()
             return
         }
-        // One announcement, so that no word cuts off the one before it.
         PhoneAnnouncer.say(spoken)
         guard let start else { return }
         guard voiceOverRunning else {
             start()
             return
         }
-        PhoneAnnouncementWait.run(
-            start,
-            after: spoken,
-            atMost: longestWait,
-            notificationCenter: notificationCenter
-        )
+        PhoneAnnouncementWait.run(start, after: spoken, atMost: longestWait, notificationCenter: notificationCenter)
     }
 }
 
@@ -178,7 +172,7 @@ private final class PhoneAnnouncementWait {
     /// The notification observer, removed as the work runs.
     private var observer: NSObjectProtocol?
     /// The limit timer, cancelled if VoiceOver finishes first.
-    private var timeoutTask: Task<Void, Never>?
+    private var timeoutTask: Task<Void, Error>?
     /// The waits under way, kept until each runs its work.
     private static var running: [ObjectIdentifier: PhoneAnnouncementWait] = [:]
 
@@ -199,13 +193,9 @@ private final class PhoneAnnouncementWait {
         _ work: @escaping @MainActor () -> Void,
         after words: String,
         atMost limit: TimeInterval,
-        notificationCenter: NotificationCenter = .default
+        notificationCenter: NotificationCenter
     ) {
-        let wait = PhoneAnnouncementWait(
-            words: words,
-            notificationCenter: notificationCenter,
-            work: work
-        )
+        let wait = PhoneAnnouncementWait(words: words, notificationCenter: notificationCenter, work: work)
         running[ObjectIdentifier(wait)] = wait
         wait.observer = notificationCenter.addObserver(
             forName: UIAccessibility.announcementDidFinishNotification,
@@ -218,27 +208,22 @@ private final class PhoneAnnouncementWait {
             }
         }
         wait.timeoutTask = Task { @MainActor [weak wait] in
-            do {
-                try await Task.sleep(for: .seconds(limit))
-            } catch {
-                // Cancelled because the announcement finished before the limit.
-                return
-            }
+            // Cancellation by a matching notice ends the task at the sleep.
+            try await Task.sleep(for: .seconds(limit))
             wait?.finish()
         }
     }
 
-    /// VoiceOver finished saying `said`: the work runs if it's the words
-    /// waited for.
+    /// A matching notice ends the wait even if speech was interrupted.
+    /// Cancel only here so the timer never cancels its own callback.
     private func heard(_ said: String?) {
         guard said == words else { return }
+        timeoutTask?.cancel()
         finish()
     }
 
     /// Runs the work, once, and lets the wait go.
     private func finish() {
-        timeoutTask?.cancel()
-        timeoutTask = nil
         if let observer {
             notificationCenter.removeObserver(observer)
         }
