@@ -12,13 +12,14 @@ The manifest's stored title and author keep every byte.
 ## Audio the import converts
 <!-- id: audio-import-converts; keys: convert audio, Ogg, MP2, AC-3, afinfo codec, sniffer, ZIP of tracks, feed episode; src: TextMouth/Services/FileImportService+AudioConversion.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/BookManifestEditing.swift, TextMouth/Services/ImportFailure.swift, TextMouth/Services/AudioFileInfo.swift, TextMouth/Parsers/AudioContentSniffer.swift -->
 
-Audio the import converts (B06, FMT09): FileImportService.publishReadableBook converts a staged book's audio first (convertImportedAudio(of:in:keepingOriginals:run:), in FileImportService+AudioConversion.swift; step .convertingImportedAudio(done:of:)), before anything reads it as a book.
-So a ZIP of tracks, a folder, a single file, a playlist, and a feed's episode are converted in one place, each converted file renamed in the manifest through BookManifestFile.change.
+`FileImportService.publishReadableBook` runs `convertImportedAudio(of:in:keepingOriginals:run:)` before reading a staged book (step .convertingImportedAudio).
+ZIPs, folders, files, playlists and feed episodes share this path, with `BookManifestFile.change` updating names.
 ImportAudioConverter.tracksNeedingConversion(in:) (a folder) and needsConversion(among:) (files) choose the tracks, by what each holds.
 Their verdict(for:) takes the extension (convertedExtensions: oggExtensions and coreAudioExtensions) and then AudioContentSniffer.kind(of:), which reads a file's first 64 KB by hand with no Apple audio API.
 Ogg, AC-3 and E-AC-3, CAF, AIFC, AU, Wave64, AMR, 3GPP audio, and MPEG layers I and II convert.
 WAVE (RIFF, RF64, BW64), AIFF, FLAC, MP3, and ADTS AAC are left.
-MPEG-4, QuickTime, and anything unrecognized go to afinfo, whose codec decides (playsAsIs(formatID:fileType:): AAC, Apple Lossless, and MP3 in them stay).
+On the Mac, afinfo decides for MPEG-4, QuickTime and unknown files (`playsAsIs(formatID:fileType:)`).
+The iPhone checks MPEG-4 and QuickTime tracks with FFmpeg before tags and converts Opus, AC-3 and Vorbis to AAC.
 So an Ogg file named .m4a, or an MP2 feed episode named .mp3, is converted.
 A DAISY talking book's chapters are named from their audio before this conversion (see [Imports: DAISY 3 books](imports-daisy.md#naming-a-talking-books-chapters-at-import)).
 So a book whose audio is converted and never decoded in the app (`AudioFormatExtensions.isNeverDecodedInApp`: Ogg, MP2, AC-3, and the rest of the converted formats but CAF) is not named.

@@ -165,6 +165,11 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - Both apps refuse a ZIP link that leads outside the import folder through another link.
 - See [Checks on ZIP files and EPUBs](import-progress-and-errors.md#a-book-package-that-is-too-large).
 
+### More audiobooks on the iPhone
+- When you add an M4A, M4B, MP4 or MOV file with Opus, AC-3 or Vorbis sound, the iPhone converts it to AAC first, as the Mac does.
+  Books already in the library stay as they are.
+- See [Audiobooks and other sound](formats-list.md#audiobooks-and-other-sound).
+
 ### Playing the next file in an audiobook
 - On the Mac and the iPhone, if you start playing near the end of one file, the book goes on to the next file instead of stopping between them.
   You may hear a short pause before the next file starts.

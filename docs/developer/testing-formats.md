@@ -273,6 +273,7 @@ They check headings, tables, notes, split words and references, hidden titles, g
 
 - FFmpegInAppTests (`TextMouthiOSTests`) test what is the iPhone's own, on GitHub's simulator only:
   - where the session runs and its engine;
+  - the MPEG-4 check on a chaptered M4B header, a memory stop and a stop at each check of a long PCM track before Opus, all interruptions reported as stopped,
   - the stop check that reads, seeks, and FFmpeg's interrupt callback ask;
   - a call that hangs abandoned and every later call refused;
   - each call's time and the run's whole time;

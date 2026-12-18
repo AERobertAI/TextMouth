@@ -119,6 +119,7 @@ Audio gets its title, author, and duration from its tags, and its chapters, wher
 - MP3 (.mp3): chapters from ID3 chapter frames; iPhone: yes; Well tested.
 - M4B audiobook (.m4b): chapters from its chapter track or a Nero list; iPhone: yes; Well tested.
 - M4A (.m4a), AAC in MPEG-4: the same chapters; iPhone: yes; Tested with made samples.
+- Both apps convert Opus, AC-3 or Vorbis in an M4A, M4B, MP4 or MOV file to AAC when you add it.
 - WAV (.wav, with RF64 and BWF): sound only; iPhone: yes; Tested with made samples.
 - AIFF (.aiff, .aif) and FLAC (.flac): sound only; iPhone: yes; Tested with made samples.
 - AAC stream (.aac) and Apple Lossless (.alac): sound only; iPhone: yes; Basic.
