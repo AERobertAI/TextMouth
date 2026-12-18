@@ -478,6 +478,44 @@ final class MarkdownTableReadingTests: XCTestCase {
         XCTAssertEqual(try commaDirectReading(html).text, "Alder Quay, 4.2")
     }
 
+    /// A DTBook table read with commas joins its cells as an HTML table's
+    /// are (B26, `TableRowMarkdown`): a page number at a cell's first word
+    /// keeps its row one paragraph, and a list or a table in a cell stands
+    /// apart from its row's words before and after it, so no list's dash is
+    /// read and the table's rows stay rows of their own.
+    func testADTBookTableReadWithCommasJoinsItsCellsAsHTMLDoes() throws {
+        let markdown = try TableExtraction.$current.withValue(TableExtraction()) {
+            try dtbookMarkdown(body: """
+                <table>
+                  <tr><td>Alder Quay</td><td><pagenum>7</pagenum>4.2</td><td>Open</td></tr>
+                  <tr><td>Bring</td><td><list type="ul"><li>Boots</li><li>Rope</li></list></td><td>Always</td></tr>
+                  <tr><td>Ferry</td><td><table><tr><td>Monday</td><td>9:00</td></tr></table></td><td>Weather permitting</td></tr>
+                </table>
+                """)
+        }
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+
+        XCTAssertEqual(chapter.text, """
+            Alder Quay, 4.2, Open
+
+            Bring
+
+            Boots
+
+            Rope
+
+            Always
+
+            Ferry
+
+            Monday, 9:00
+
+            Weather permitting
+            """, markdown)
+        XCTAssertEqual(chapter.pages.map(\.label), ["7"])
+        XCTAssertEqual(chapter.pages.map(\.characterOffset), [utf16Offset(of: "4.2", in: chapter.text)])
+    }
+
     /// The DOCX fixture's table, read through its cache as the reader reads
     /// it, is heard row by row: the header row and each reading are
     /// paragraphs of their own, between the heading before the table and

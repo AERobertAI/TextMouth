@@ -32,7 +32,7 @@ package final class TableExtraction: Sendable {
 
 /// One table row's Markdown, joined from the Markdown each of its cells was
 /// written as on its own, by an extraction that reads tables with commas
-/// (B26): the HTML converter's rows. A cell is
+/// (B26): the HTML converter's rows and the DTBook converter's. A cell is
 /// written on its own so that the paragraph wrappers it holds do not put
 /// its words on a line of their own; it is then joined to its row here, by
 /// the rules the direct HTML reader keeps too (`HTMLReadingText.appendRow`):
