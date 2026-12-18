@@ -250,6 +250,18 @@ class ReviewTests(WaveCase):
         self.assertEqual(reviews[1]["fixes"][0]["key"], "Open")
         self.assertEqual(self.git("log", "-2", "--format=%B").stdout.count(TRAILER), 2)
 
+    def test_a_whole_language_review_needs_no_id_file(self):
+        """Part 4, the words carried across the parts, is checked against every ID, as the source's all.keys.json was."""
+        forms = translate.plural_localization({"one": "%lld Buch", "other": "%lld Bücher"}, "translated")
+        self.translator("words", {"book.open": {"de": plain("Aufmachen")}, "book.close": {"de": plain("Schließen")},
+                                  "book.count": {"de": forms}})
+        record = self.write("record.json", {"language": "de", "attempts": [
+            {"id": "book.close", "english": "Close", "before": "Zu", "after": "Schließen", "why": "term: a test"}]})
+        self.wave("merge-review", "--branch", "words", "de", "--part", "4", "--reviewer", "Team", "--record", record)
+        review = json.loads(self.git("show", "HEAD:Scripts/l10n/reviews/de.json").stdout)["reviews"][0]
+        self.assertEqual((review["part"], review["areas"], [fix["id"] for fix in review["fixes"]]),
+                         (4, ["the whole language"], ["book.close"]))
+
     def test_a_record_that_is_not_the_branchs_is_refused_before_the_merge(self):
         """Another language's record, or one with an ID outside the assignment, leaves the recorded part and HEAD alone."""
         path = "Scripts/l10n/reviews/de.json"

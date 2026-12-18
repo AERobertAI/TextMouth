@@ -517,14 +517,14 @@ def merge_review(args):
         if fix["id"] not in mine:
             raise l10n.Refused(f"unassigned review ID {fix['id']}")
         merged.setdefault(fix["id"], fix).update(after=fix["after"], why=fix["why"])
-    areas = args.area or [Path(path).stem for path in files]
+    described = args.area or [Path(path).stem for path in files] or ["the whole language"]
     merge_tip(args, tip, branch, code)
     # Replace this part only, omitting reversions and proposals the catalog did not take.
     cat = catalog.Catalog.load(args.root / ids.CATALOG_PATH)
     kept = [fix for key, fix in sorted(merged.items()) if fix["before"] != fix["after"]
             and translate.translation_of(cat, key, code) == fix["after"]]
     reviews = [review for review in data["reviews"] if review["part"] != args.part]
-    reviews.append({"part": args.part, "areas": areas, "reviewer": args.reviewer,
+    reviews.append({"part": args.part, "areas": described, "reviewer": args.reviewer,
                     "date": date.today().isoformat(), "fixes": kept})
     data["reviews"] = sorted(reviews, key=lambda review: review["part"])
     write_json(path, data)
@@ -578,7 +578,8 @@ def parser():
         else:
             sub.add_argument("fixes", type=Path, help="JSON list of {n, translation, why} fixes")
     review = add("merge-review", "check and merge one review part and commit its record", merge_review, writes=True)
-    review.add_argument("--branch", nargs="+", required=True, metavar="ARG", help="NAME LANG IDS [IDS ...]")
+    review.add_argument("--branch", nargs="+", required=True, metavar="ARG",
+                        help="NAME LANG [IDS ...]; with no IDS, every ID of the language (part 4)")
     review.add_argument("--part", type=int, required=True, choices=range(1, 5))
     review.add_argument("--record", type=Path, required=True, help="review-batch's record.json")
     review.add_argument("--reviewer", required=True)
@@ -590,8 +591,8 @@ def main(argv=None):
     """Use the exit statuses of l10n.py and report input errors without a traceback."""
     cli = parser()
     args = cli.parse_args(argv)
-    if args.command == "merge-review" and len(args.branch) < 3:
-        cli.error("--branch needs NAME LANG IDS [IDS ...]")
+    if args.command == "merge-review" and len(args.branch) < 2:
+        cli.error("--branch needs NAME LANG [IDS ...]")
     args.root = ids.repo_root(args.worktree)
     try:
         args.handler(args)
