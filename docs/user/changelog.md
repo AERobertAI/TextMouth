@@ -158,8 +158,8 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### When a duplicate finishes importing
 - When you import a duplicate on the Mac or the iPhone, VoiceOver waits to say "Finished importing" until you keep the new copy with Keep Both or Replace Existing.
   Cancel discards the new copy and brings no such announcement.
-- On the Mac, imports lasting ten seconds or more get this announcement, after any message about where TextMouth kept your earlier text.
-  The iPhone announces even short imports.
+- On the Mac, imports lasting ten seconds or more get this announcement, and the iPhone announces even short imports.
+  On both, it comes after any message about where TextMouth kept your earlier text or about a transcript it didn't use.
 - See [A book that is already in the library](duplicate-books.md#a-book-that-is-already-in-the-library).
 
 ### Cancelling a comic book or Word import
