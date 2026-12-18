@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthParsers
 
 /// A damaged DAISY file must never turn silently into a shorter book (TODO T04).
@@ -355,6 +356,191 @@ final class DAISYMalformedXMLTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let directoryProvider = DirectoryFileProvider(baseURL: folder)
         XCTAssertNil(try directoryProvider.readFileIfPresent(at: "absent.html"), "a missing folder file returns nil")
+    }
+
+    /// A DAISY 2.02 text book whose content HTML cannot be inflated is refused
+    /// with the damaged-book sentence naming that file, both at extraction and
+    /// at import, rather than falling back to its NCC headings (B71).
+    func testDAISY202BookWithTextFileThatWillNotInflateIsRefusedNotImportedAsHeadings() throws {
+        let zip = try makeTemporaryZip(
+            prefix: "TextMouthDAISYTest",
+            entries: Self.daisy202Package().mapValues { Data($0.utf8) },
+            compressionMethod: .deflate
+        )
+        defer { try? FileManager.default.removeItem(at: zip) }
+        try damageData(of: "text.html", in: zip)
+
+        try assertDAISY202ArchiveRefusedAsDamaged(
+            at: zip,
+            naming: "text.html",
+            reason: "its compressed data could not be decoded",
+            "text.html that will not inflate"
+        )
+    }
+
+    /// A DAISY 2.02 book whose SMIL file cannot be inflated is refused with
+    /// the damaged-book sentence naming that SMIL file — whether one or every
+    /// SMIL file is damaged, and in audio conversion too — rather than losing
+    /// its references, copying partial audio, or importing only NCC headings (B71).
+    func testDAISY202BookWithSMILFileThatWillNotInflateIsRefusedNotImportedAsHeadings() throws {
+        for (label, damagedMembers) in [
+            ("one SMIL file that will not inflate", ["part1.smil"]),
+            ("all SMIL files unable to inflate", ["part1.smil", "part2.smil"])
+        ] {
+            let zip = try makeTemporaryZip(
+                prefix: "TextMouthDAISYTest",
+                entries: Self.daisy202Package().mapValues { Data($0.utf8) },
+                compressionMethod: .deflate
+            )
+            defer { try? FileManager.default.removeItem(at: zip) }
+            for member in damagedMembers {
+                try damageData(of: member, in: zip)
+            }
+            try assertDAISY202ArchiveRefusedAsDamaged(
+                at: zip,
+                naming: "part1.smil",
+                reason: "its compressed data could not be decoded",
+                label
+            )
+        }
+
+        // Audio conversion also refuses an uninflatable SMIL file before copying any audio.
+        let audioZip = try makeTemporaryZip(
+            prefix: "TextMouthDAISYTest",
+            entries: Self.daisy202Package(Self.audioFiles).mapValues { Data($0.utf8) },
+            compressionMethod: .deflate
+        )
+        let audioDirectory = try Self.makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: audioZip)
+            try? FileManager.default.removeItem(at: audioDirectory)
+        }
+        try damageData(of: "part2.smil", in: audioZip)
+        let provider = ArchiveFileProvider(archive: try Archive(url: audioZip, accessMode: .read))
+        let reason = malformedXMLReason(naming: "part2.smil") {
+            try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audioDirectory)
+        }
+        XCTAssertEqual(reason, "its compressed data could not be decoded")
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: audioDirectory.path), [])
+    }
+
+    /// A DAISY 2.02 book whose text file is simply absent still falls back to
+    /// its NCC headings at extraction and import, and a book missing one SMIL
+    /// file still reads the intact one (B71).
+    func testDAISY202BookWithMissingTextOrSMILFileStillFallsBackAndImports() throws {
+        var withoutText = Self.daisy202Package()
+        withoutText["text.html"] = nil
+        let missingTextZip = try makeTemporaryDAISYZip(entries: withoutText)
+        defer { try? FileManager.default.removeItem(at: missingTextZip) }
+
+        XCTAssertEqual(
+            try DAISYParser.extractMarkdown(from: missingTextZip),
+            "# Leadline Readings\n\n# Breakwater Survey"
+        )
+
+        let sandbox = try LibraryIndexSandbox.capture()
+        let folderPath = "DAISY Missing Fallback \(UUID().uuidString.prefix(8))"
+        let folderURL = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        defer {
+            sandbox.restore()
+            try? FileManager.default.removeItem(at: folderURL)
+        }
+        let imported = try FileImportService.importFileWithReport(from: missingTextZip, toFolder: folderPath)
+        let loaded = try BookContentAnalysisService.load(book: imported.book).content
+        XCTAssertEqual(loaded.chapters.flatMap(\.headings).map(\.text), ["Leadline Readings", "Breakwater Survey"])
+
+        var withoutFirstSMIL = Self.daisy202Package()
+        withoutFirstSMIL["part1.smil"] = nil
+        let missingSMILZip = try makeTemporaryDAISYZip(entries: withoutFirstSMIL)
+        defer { try? FileManager.default.removeItem(at: missingSMILZip) }
+        let partialMarkdown = try DAISYParser.extractMarkdown(from: missingSMILZip)
+        let partialSpoken = try Self.spokenText(of: partialMarkdown)
+        XCTAssertTrue(partialSpoken.contains("The second sounding struck gravel near the breakwater."), partialMarkdown)
+        XCTAssertFalse(partialSpoken.contains("The first sounding came up at nine fathoms."), partialMarkdown)
+    }
+
+    /// A DAISY 2.02 book whose text or SMIL file declares 2^63 bytes (either
+    /// uncompressed or compressed) is refused with the damaged-book sentence
+    /// naming that file and never imported as NCC headings. Runs only on
+    /// GitHub because an unguarded read of a 2^63-byte size traps ZIPFoundation.
+    func testDAISY202BookWithMemberDeclaring2ToThe63BytesIsRefusedNeverImportedAsHeadings() throws {
+        try TestMachine.skipUnlessGitHubRunner("A ZIP64 size of 2^63 bytes can trap ZIPFoundation if unguarded")
+        for member in ["text.html", "part1.smil"] {
+            let uncompressedZip = try makeTemporaryZip(
+                prefix: "TextMouthDAISYTest",
+                entries: Self.daisy202Package().mapValues { Data($0.utf8) },
+                compressionMethod: .deflate
+            )
+            defer { try? FileManager.default.removeItem(at: uncompressedZip) }
+            try setRecordedZIP64Sizes([member: 1 << 63], in: uncompressedZip)
+            let limitReason = ArchiveEntryOverflow.pastLimit(path: member, limit: ArchiveEntryLimits.standard.text).reason
+            try assertDAISY202ArchiveRefusedAsDamaged(
+                at: uncompressedZip,
+                naming: member,
+                reason: limitReason,
+                "\(member) declaring 2^63 uncompressed bytes"
+            )
+
+            let compressedZip = try makeTemporaryZip(
+                prefix: "TextMouthDAISYTest",
+                entries: Self.daisy202Package().mapValues { Data($0.utf8) },
+                compressionMethod: .deflate
+            )
+            defer { try? FileManager.default.removeItem(at: compressedZip) }
+            try setRecordedZIP64Sizes([:], compressed: [member: 1 << 63], in: compressedZip)
+            try assertDAISY202ArchiveRefusedAsDamaged(
+                at: compressedZip,
+                naming: member,
+                reason: "its compressed data could not be decoded",
+                "\(member) declaring 2^63 compressed bytes"
+            )
+        }
+    }
+
+    /// Checks that the DAISY 2.02 archive at `zip` is refused as damaged,
+    /// naming `member` with `expectedReason`, both by `DAISYParser.extractMarkdown`
+    /// and by `FileImportService.importFileWithReport`, leaving nothing in
+    /// the library folder rather than importing the book as NCC headings.
+    private func assertDAISY202ArchiveRefusedAsDamaged(
+        at zip: URL,
+        naming member: String,
+        reason expectedReason: String,
+        _ label: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let expectedDamage = DAISYParserError.malformedXML(file: member, reason: expectedReason).localizedDescription
+        let extractReason = malformedXMLReason(naming: member, file: file, line: line) {
+            try DAISYParser.extractMarkdown(from: zip)
+        }
+        XCTAssertEqual(extractReason, expectedReason, "extractMarkdown (\(label))", file: file, line: line)
+
+        let sandbox = try LibraryIndexSandbox.capture()
+        let folderPath = "DAISY Damaged \(UUID().uuidString.prefix(8))"
+        let folderURL = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        defer {
+            sandbox.restore()
+            try? FileManager.default.removeItem(at: folderURL)
+        }
+
+        XCTAssertThrowsError(
+            try FileImportService.importFileWithReport(from: zip, toFolder: folderPath),
+            "importFileWithReport must refuse \(label)",
+            file: file,
+            line: line
+        ) { error in
+            let failure = error as? ImportFailure
+            XCTAssertEqual(failure?.step, .readingText, "step (\(label))", file: file, line: line)
+            XCTAssertEqual(
+                error.localizedDescription,
+                "Could not import “\(zip.lastPathComponent)”. Reading its text failed: \(expectedDamage)",
+                "sentence (\(label))",
+                file: file,
+                line: line
+            )
+        }
+        let entries = (try? FileManager.default.contentsOfDirectory(atPath: folderURL.path)) ?? []
+        XCTAssertEqual(entries, [], "refused import must leave nothing in the library (\(label))", file: file, line: line)
     }
 
     /// What `withinBounds` makes of each thing that can go wrong while a file
