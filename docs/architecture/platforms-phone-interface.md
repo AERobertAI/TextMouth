@@ -253,13 +253,13 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   A transcript's result moves the audio to the start of the sentence holding the match, and any other book's moves the place to the match.
   - The Return place is kept, the sheet closes, and the session counts the book as opened (`PhoneReaderModel.noteJumped`).
   - What the jump says is collected and said after the sheet has closed (`PhoneSheetFarewell`).
-    The same helper joins a sheet's sentences once and waits for the exact words it posts.
-    A matching finish or interruption starts playback, with a four-second limit for the sleep timer.
-    Without VoiceOver or words it starts at once.
     A transcript jump says "Moved to TIME, HEADING."
     (`BookSearchWording.movedTo(time:location:)`), and a text book's jump says nothing beyond what the reader says, as on the Mac.
     It plays on from the result if Auto-play after navigation is on.
   - Back to Book, and the sheet disappearing any other way, stop a search still running (`cancelSearch()`), so nothing is said for a sheet that is gone.
+- `PhoneSheetFarewell.say(_:thenRun:)` joins a sheet's sentences into one announcement and waits for VoiceOver's finish of those exact words.
+  The book it is asked to start, after the Sleep Timer or a Magic Tap, starts at that finish or at an interruption, or after `PhoneSleepTimerModel.longestWaitBeforePlaying` (four seconds), whichever comes first.
+  Without VoiceOver, or with nothing to say, it starts at once.
 - `offersTranscription` is a parameter of `BookSearchWording.noTextToSearch` and `ReaderViewModel.announceNoTextToSearch`, true by default.
   The Mac's words name its Book menu, which the phone has not (its Transcribe Audio… is in Book Actions), so `openSearch()` passes false.
   - An audiobook with no transcript hears "TITLE has no transcript to search." and not the Mac's "Transcribe it first, with Transcribe Audio."
