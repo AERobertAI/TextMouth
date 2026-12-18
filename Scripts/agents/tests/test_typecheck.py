@@ -606,6 +606,9 @@ STALE_MODULE = ("<unknown>:0: error: file '/work/src/TextMouthFFmpegSession.h' h
                 "size changed from expected 7272 to 6712")
 FAILED_STEP = ("error: SwiftCompile normal arm64 failed with a nonzero exit code. Command line:     cd /work/src\n"
                "error: Build failed\n")
+MISSING_MODULE = "/sdk/stddef.h:89:2: fatal error: module file '/work/spm/Builtin.pcm' not found"
+MISSING_SCAN = ("error: Failed to query serialized dependencies at '/work/spm/cmark.scan' with timestamp <unknown>; "
+                "No such file or directory (2)")
 # A bundle that does not link: the linker's lines (the first of its output, and clang's, under the package and the
 # step), Swift Build's line about the step with the whole link command, then "error: Build failed", and no "Build complete!".
 SWIFT_BUILD_LINK_FAILURE = """\
@@ -1064,6 +1067,32 @@ class MainTests(TypecheckTestsCase):
         with self.canned_builds(STALE_MODULE, SWIFT_BUILD_CLEAN):
             self.assertEqual(self.main("--platform", "ios"), 0)
         self.assertTrue(cache.is_dir())
+
+    def test_a_second_cache_failure_reports_its_full_line_and_stops(self):
+        """Keep the retry's diagnostic even when the log's last lines no longer include it."""
+        for first, last in ((MISSING_MODULE, STALE_MODULE), (MISSING_SCAN, MISSING_MODULE), (STALE_MODULE, MISSING_SCAN)):
+            with self.subTest(first=first):
+                log = last + "\n" + "another step\n" * typecheck.LAST_LINES_SHOWN + FAILED_STEP
+                with self.canned_builds(first, log, SWIFT_BUILD_CLEAN):
+                    self.assertEqual(self.main("--platform", "ios"), 1)
+                self.assertEqual(len(self.commands), 2)
+                self.commands.clear()
+                summary = max(typecheck.RESULTS.glob("*/summary.md")).read_text()
+                self.assertIn(last, summary)
+                self.assertNotIn(first, summary)
+                self.assertNotIn("no error in its log was recognized", summary)
+
+    def test_a_located_cache_failure_does_not_blame_or_exclude_a_test_file(self):
+        """A census must stop on a persistent cache error without identifying the named test as broken."""
+        src = typecheck.WORK_ROOT / "ios-tests-census/src"
+        error = f"{src}/{typecheck.TEST_TARGET}/FirstTests.swift:7:2: error: module file 'Session.pcm' not found"
+        with self.canned_builds(STALE_MODULE, error, SWIFT_BUILD_CLEAN):
+            self.assertEqual(self.main("--platform", "ios", "--tests-census"), 1)
+        out = next(typecheck.RESULTS.iterdir())
+        self.assertEqual(len(self.commands), 2)
+        self.assertIn(error, (out / "summary.md").read_text())
+        self.assertEqual((out / "errors.txt").read_text(), "")
+        self.assertEqual(json.loads((out / "census.json").read_text())["skipped"], {})
 
     def test_an_interface_test_that_does_not_compile_fails_the_run_even_when_the_unit_tests_do(self):
         """The unit tests' build is clean and the interface tests' is not: the run fails and names the file, as GitHub would."""

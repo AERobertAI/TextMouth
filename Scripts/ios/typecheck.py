@@ -217,6 +217,8 @@ def marked_log(command, log):
 def build_errors(lines):
     """Error lines, including '<unknown>:0: error:' and Clang's 'fatal error:' that have no Swift source location."""
     for line in lines:
+        if "error:" not in line:
+            continue
         line = line.strip()
         # Swift Build repeats that the step and build failed. Neither line diagnoses a second problem.
         if line == "error: Build failed" or (line.startswith("error: ") and
@@ -255,7 +257,7 @@ def split_builds(log_text):
 
 class BuildLink:
     """How one build of the log ended, and how its linker did: `finished` says the build printed its line of success
-    (FINISHED_BUILD), and `state` is "failed" (the linker's lines are in the log), "not reached" (a compile error stopped
+    (FINISHED_BUILD), and `state` is "failed" (the linker's lines are in the log), "not reached" (a compile or cache error stopped
     the build first), "ok" (the build finished and the log has no linker error), or "unknown" (it did not finish, and no
     error in its log is one this script recognizes: two files of one name in a target, a crash of the compiler)."""
 
@@ -269,7 +271,9 @@ class BuildLink:
         self.symbols = [match.group(1) for line in lines if (match := UNDEFINED_SYMBOL.match(line))]
         compile_error = any((match := DIAGNOSTIC.match(line)) and match.group(4) == "error" for line in lines)
         self.finished = len(FINISHED_BUILD.findall(text)) >= builds
-        self.state = ("failed" if self.link_lines else "not reached" if compile_error
+        # A cache error may name no source file at all. Keep its full diagnostic even far above the log's last lines.
+        self.cache_error = next((line for line in build_errors(lines) if runner_module_cache.cache_failure(line)), None)
+        self.state = ("failed" if self.link_lines else "not reached" if compile_error or self.cache_error
                       else "ok" if self.finished else "unknown")
 
     def describe(self):
@@ -928,7 +932,8 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, p
     errors, warnings, package_problems = set(), set(), 0
     for line in log_text.splitlines():
         match = DIAGNOSTIC.match(line)
-        if not match:
+        # A stale module can also have a source location. Report it with its build, outside the app's error counts.
+        if not match or (match.group(4) == "error" and runner_module_cache.cache_failure(line)):
             continue
         path = Path(match.group(1))
         try:
@@ -957,7 +962,7 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, p
     # build's line says nothing of another's, and a build that stopped on an error not recognized here (two files of
     # one name in a target) would otherwise pass beside one that finished. A build that failed to link has not succeeded,
     # whatever else its log says.
-    succeeded = all(link.finished for link in links) and not errors and not link_failed
+    succeeded = all(link.finished and not link.cache_error for link in links) and not errors and not link_failed
     ordered = sorted(errors)
     per_file = {}
     for entry in ordered:
@@ -979,6 +984,9 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, p
              ""]
     # One line for each build the run made (the hosted bundle and the host-free one on the Mac, the iPhone's two bundles).
     lines += ["## Builds", "", *[f"- {link.name}: {link.describe()}" for link in links], ""]
+    for link in links:
+        if link.cache_error:
+            lines += [f"### Module cache error in {link.name}", "", f"    {link.cache_error}", ""]
     if link_failed:
         lines += ["## Linker", "", *[line for link in links if link.state == "failed" for line in link.failure_lines()]]
     if per_file:
@@ -1013,7 +1021,11 @@ def errors_by_test_file(log_text, src, target):
     messages in order and without repeats; and how many errors there are in other files (the app's own, which make a
     census meaningless). A listed file is named by its copied name, in the folder of the files listed by path."""
     found, elsewhere = {}, 0
-    for line in readable_log(log_text).splitlines():
+    for line in build_errors(readable_log(log_text).splitlines()):
+        # A missing or stale module is no reason to exclude a test file and start another census round.
+        if runner_module_cache.cache_failure(line):
+            elsewhere += 1
+            continue
         match = DIAGNOSTIC.match(line)
         if not match or match.group(4) != "error":
             continue
