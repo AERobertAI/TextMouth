@@ -20,6 +20,7 @@ from pathlib import Path
 from unittest import mock
 
 from heavy_lock_case import HeavyLockTestCase  # noqa: F401  (puts the scripts' folder on the path)
+import split_logs  # noqa: E402
 import test_command  # noqa: E402
 
 AGENTS = Path(test_command.AGENTS)
@@ -322,7 +323,8 @@ class ReadingTheLogTests(unittest.TestCase):
 
 
 class SplitResultLineTests(unittest.TestCase):
-    """TL17: an app log line that lands in the middle of a start or result line must not make a passed test 'never finished'."""
+    """TL17 and TL48: an app log line that lands in the middle of a start or result line must not make a passed test 'never
+    finished'. The script puts such lines back together with app_log_lines.rejoin, which test_app_log_lines.py tests."""
 
     APP = "2026-11-25 17:06:45.859092+0000 TextMouth[65200:169312] [Client] XPC connection interrupted\n"
     START = "Test Case '-[TextMouthiOSTests.BrailleFileReaderTests testUnseenCharactersAreNamedByTheirCode]' started.\n"
@@ -344,7 +346,20 @@ class SplitResultLineTests(unittest.TestCase):
         parsed = self.parsed(log)
         self.assertEqual(parsed["cases"], {self.NAME: "passed"})
         self.assertEqual(parsed["failures"], [])
-        self.assertIn(self.APP, uitests.rejoin_split_results(log), "the app's line is kept, not dropped")
+        self.assertIn(self.APP, uitests.app_log_lines.rejoin(log), "the app's line is kept, not dropped")
+
+    def test_tl48s_lines_read_as_a_pass(self):
+        # Train 1205-1453: "Tes", the app's whole line, then "t Case ... passed"; the runner called the test unfinished.
+        parsed = self.parsed(split_logs.TL48)
+        self.assertEqual(parsed["cases"], {split_logs.TL48_NAME: "passed"})
+        self.assertEqual(parsed["failures"], [], "not called unfinished")
+
+    def test_a_cut_anywhere_in_the_words_test_case_is_read(self):
+        for where in ("Test Case", "est Case", "st Case", "t Case", " Case", "Case", "ase '", " '-["):
+            with self.subTest(split_before=where):
+                parsed = self.parsed(self.START + self.split_at(self.RESULT, where))
+                self.assertEqual(parsed["cases"], {self.NAME: "passed"})
+                self.assertEqual(parsed["failures"], [])
 
     def test_a_split_in_the_class_the_method_or_the_status_is_read(self):
         for where in (".BrailleFileReaderTests", " testUnseen", "passed", "(0.003", "seconds)."):
@@ -396,9 +411,82 @@ class SplitResultLineTests(unittest.TestCase):
 
     def test_a_whole_line_and_text_that_only_looks_like_one_are_left_alone(self):
         whole = self.START + self.APP + self.RESULT + self.APP
-        self.assertEqual(uitests.rejoin_split_results(whole), whole)
-        self.assertEqual(uitests.rejoin_split_results("no tests here\n" + self.APP), "no tests here\n" + self.APP)
-        self.assertEqual(uitests.rejoin_split_results(""), "")
+        self.assertEqual(uitests.app_log_lines.rejoin(whole), whole)
+        self.assertEqual(uitests.app_log_lines.rejoin("no tests here\n" + self.APP), "no tests here\n" + self.APP)
+        self.assertEqual(uitests.app_log_lines.rejoin(""), "")
+
+
+class IterationRunTests(unittest.TestCase):
+    """TL71's fourth item: a run of iterations (a request's "test_iterations") is counted try by try, as the Mac's is: a
+    test that failed any try is FAILED, the Executed and bundle lines count tries, and an ITERATIONS line says so."""
+
+    UNIT = "Test Case '-[TextMouthiOSTests.BrailleCellsTests testDots]' "
+    UI = "Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' "
+    ERROR = (f"{RUNNER_ROOT}/TextMouthiOSTests/BrailleCellsTests.swift:21: error: -[TextMouthiOSTests.BrailleCellsTests "
+             "testDots] : XCTAssertEqual failed: (\"3\") is not equal to (\"4\")\n")
+
+    def tries(self, prefix, *words):
+        """The lines of a test's tries of 3, try n ending with words[n - 1]; a failure has its assertion first."""
+        return "".join(f"{prefix}started (Iteration {n} of 3).\n" + (self.ERROR if word == "failed" else "")
+                       + f"{prefix}{word} (0.010 seconds).\n" for n, word in enumerate(words, 1))
+
+    def parsed(self, iterations=3):
+        """A run of 3 in which the unit test failed its second try and the interface test passed all three."""
+        log = self.tries(self.UNIT, "passed", "failed", "passed") + self.tries(self.UI, "passed", "passed", "passed")
+        return uitests.parse_results(log + "** TEST FAILED **\n", RUNNER_ROOT, iterations=iterations)
+
+    def test_a_test_that_failed_any_try_fails_and_every_try_is_kept(self):
+        parsed = self.parsed()
+        self.assertEqual(parsed["cases"], {"BrailleCellsTests.testDots": "failed", "ReaderUITests.testA": "passed"})
+        self.assertEqual(parsed["tries"]["BrailleCellsTests.testDots"], ("passed", "failed", "passed"))
+        self.assertEqual(parsed["failures"], ["FAILED BrailleCellsTests.testDots (TextMouthiOSTests) at "
+                                              "TextMouthiOSTests/BrailleCellsTests.swift:21: XCTAssertEqual failed: (\"3\") is "
+                                              "not equal to (\"4\")"])
+        self.assertEqual(parsed["iterations"], "ITERATIONS 2 tests ran up to 3 times each (6 tries, 1 failed); not retries")
+
+    def test_the_summary_counts_tries_and_says_the_run_was_of_iterations(self):
+        lines = uitests.summary_lines("FAILED", self.parsed(), 10.0, 60.0, "iPhone 17", ["BrailleCellsTests"], [])
+        self.assertEqual(lines[1], "Executed 6 tests, with 0 tests skipped and 1 failures (0 unexpected) in 10.000 (10.000) seconds")
+        self.assertIn("Unit tests (TextMouthiOSTests): 3 ran, 0 skipped, 1 failed", lines)
+        self.assertIn("Interface tests (TextMouthiOSUITests): 3 ran, 0 skipped, 0 failed", lines)
+        self.assertIn("ITERATIONS 2 tests ran up to 3 times each (6 tries, 1 failed); not retries", lines)
+
+    def test_the_tests_asked_for_are_still_counted_once_each(self):
+        passed, reasons = uitests.judge(65, False, "", self.parsed(), expected_by_bundle={"TextMouthiOSTests": 1,
+                                                                                            "TextMouthiOSUITests": 1})
+        self.assertFalse(passed)
+        self.assertEqual(reasons, ["1 test(s) failed"])
+
+    def test_a_run_that_is_not_of_iterations_reads_as_before(self):
+        parsed = self.parsed(iterations=1)
+        self.assertEqual(parsed["cases"]["BrailleCellsTests.testDots"], "passed", "a test printed twice keeps the last")
+        self.assertEqual((parsed["tries"], parsed["iterations"]), ({}, None))
+
+    def test_a_log_that_never_says_how_many_iterations_counts_the_tries_it_shows(self):
+        # The iPhone's runner knows the run is of iterations from its request, whatever the log's start lines say.
+        log = f"{self.UNIT}passed (0.010 seconds).\n{self.UNIT}passed (0.010 seconds).\n"
+        self.assertEqual(uitests.parse_results(log, RUNNER_ROOT, iterations=2)["iterations"],
+                         "ITERATIONS 1 tests ran up to 2 times each (2 tries, 0 failed); not retries")
+
+    def test_a_try_that_started_and_never_ended_is_named(self):
+        parsed = uitests.parse_results(f"{self.UNIT}started (Iteration 1 of 3).\n", RUNNER_ROOT, iterations=3)
+        self.assertEqual(parsed["failures"], [f"FAILED BrailleCellsTests.testDots (TextMouthiOSTests) at (no location): "
+                                              f"{uitests.UNFINISHED}"])
+
+    def test_a_later_try_that_started_and_never_ended_fails_its_test_and_counts(self):
+        # The host app crashed in the third try of a test whose first two passed, or the run was stopped there: the test
+        # had a result, so only the try reader knows of the cut try. It is a failed try, counted and named, as a plain
+        # run's test that never ended is; it was neither, and under a failed run the summary named no test and said
+        # "2 tries, 0 failed" and "Executed 2 tests, with 0 tests skipped and 0 failures".
+        log = self.tries(self.UNIT, "passed", "passed") + f"{self.UNIT}started (Iteration 3 of 3).\n** TEST FAILED **\n"
+        parsed = uitests.parse_results(log, RUNNER_ROOT, iterations=3)
+        self.assertEqual(parsed["cases"], {"BrailleCellsTests.testDots": "failed"})
+        self.assertEqual(parsed["tries"]["BrailleCellsTests.testDots"], ("passed", "passed", "failed"))
+        self.assertEqual(parsed["failures"], [f"FAILED BrailleCellsTests.testDots (TextMouthiOSTests) at (no location): "
+                                              f"{uitests.UNFINISHED}"])
+        self.assertEqual(parsed["iterations"], "ITERATIONS 1 tests ran up to 3 times each (3 tries, 1 failed); not retries")
+        lines = uitests.summary_lines("FAILED", parsed, 10.0, 60.0, "iPhone 17", ["BrailleCellsTests"], [])
+        self.assertEqual(lines[1], "Executed 3 tests, with 0 tests skipped and 1 failures (0 unexpected) in 10.000 (10.000) seconds")
 
 
 class TheTwoBundlesTests(unittest.TestCase):
@@ -1808,6 +1896,22 @@ class RunningTheScriptTests(unittest.TestCase):
         self.assertEqual(status, 1, "a failed interface test fails the iPhone job")
         self.assertTrue(summary.startswith("iOS UI tests: FAILED"))
         self.assertIn("FAILED ReaderUITests.testA (TextMouthiOSUITests) at /x/ReaderUITests.swift:9: XCTAssertEqual failed", summary)
+
+    def test_a_flaky_hunts_summary_counts_every_try(self):
+        # TL71: the request's test_iterations reaches the reading of the log, which no command in it is read for.
+        self.request({"classes": ["ReaderUITests"], "test_iterations": 3})
+        test = "Test Case '-[TextMouthiOSUITests.ReaderUITests testA]' "
+        lines = [f"{test}started (Iteration 1 of 3).", f"{test}passed (1.0 seconds).", f"{test}started (Iteration 2 of 3).",
+                 "/x/ReaderUITests.swift:9: error: -[TextMouthiOSUITests.ReaderUITests testA] : XCTAssertEqual failed",
+                 f"{test}failed (1.0 seconds).", f"{test}started (Iteration 3 of 3).", f"{test}passed (1.0 seconds).",
+                 "** TEST FAILED **"]
+        status, summary, _ = self.run_main(f"import sys\nprint({chr(10).join(lines)!r})\nsys.exit(65)")
+        self.assertEqual(status, 1)
+        self.assertIn("Executed 3 tests, with 0 tests skipped and 1 failures", summary)
+        self.assertIn("Interface tests (TextMouthiOSUITests): 3 ran, 0 skipped, 1 failed\n", summary)
+        self.assertIn("FAILED ReaderUITests.testA (TextMouthiOSUITests) at /x/ReaderUITests.swift:9: XCTAssertEqual failed\n",
+                      summary)
+        self.assertIn("ITERATIONS 1 tests ran up to 3 times each (3 tries, 1 failed); not retries\n", summary)
 
     def test_a_log_left_by_an_earlier_run_in_the_same_folder_is_not_read_as_this_runs(self):
         # An old run's failed case and banner must not become this run's results (review of 1f5f5f4a, finding 11).

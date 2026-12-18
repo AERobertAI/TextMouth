@@ -37,6 +37,7 @@ sys.dont_write_bytecode = True
 # The folder this file is in, so the script works from any checkout or worktree.
 AGENTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTS))
+import app_log_lines  # noqa: E402
 import heavy_lock  # noqa: E402
 
 import github_run  # noqa: E402
@@ -137,8 +138,9 @@ def judge_log(log):
 def report_retried(log):
     """Prints a line for each test of a retrying run that passed on a later try, so that a test which fails
     now and then stays visible. The Executed line above counts each try as a test (xcodebuild's own count,
-    see test_tries.py); these lines say which tests those extra tries were."""
-    text = Path(log).read_text(encoding="utf-8", errors="replace")
+    see test_tries.py); these lines say which tests those extra tries were. The log is read once the lines the app's
+    own log lines cut in two are put back together (app_log_lines.rejoin, TL71)."""
+    text = app_log_lines.rejoin(Path(log).read_text(encoding="utf-8", errors="replace"))
     if not test_tries.has_retries(text):
         return
     for outcome in test_tries.retried(test_tries.outcomes(text)):
