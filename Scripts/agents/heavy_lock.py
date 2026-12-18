@@ -81,6 +81,18 @@ def _ticket_pid(ticket):
         return None
 
 
+def process_runs(pid):
+    """Whether the process `pid` is running (a process that exists but is not ours to signal runs): what a ticket
+    (_ticket_live) and typecheck.py's in-use mark of a work folder ask of the process that made them."""
+    try:
+        os.kill(int(pid), 0)
+    except (ProcessLookupError, ValueError, TypeError):
+        return False
+    except OSError:
+        pass
+    return True
+
+
 def _ticket_live(ticket):
     """The ticket's record when it still counts, else None.
 
@@ -88,14 +100,8 @@ def _ticket_live(ticket):
     process ID comes from the file name, so a ticket seen between its creation
     and its contents being written still counts."""
     pid = _ticket_pid(ticket)
-    if pid is None:
+    if pid is None or not process_runs(pid):
         return None
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return None
-    except OSError:
-        pass  # A process that exists but is not ours to signal still runs.
     try:
         record = json.loads(ticket.read_text())
         if time.time() > float(record["deadline"]):
@@ -231,17 +237,32 @@ def _waited_for(record, ticket):
     return {**record, "place": count + 1, "behind": [record.get("name", "?")] + names}
 
 
-def _wait_for_resources(name, deadline):
+def disk_is_enough():
+    """Whether the disk now meets the start line (a fresh reading); what a `make_room` callback asks
+    between the folders it removes, so that it stops as soon as the line is met."""
+    return not resource_guard.disk_short(resource_guard.readings(), resource_guard.start_limits())
+
+
+def _wait_for_resources(name, deadline, make_room=None):
     """With the lock already taken, waits until the Mac has the free disk and memory a heavy job
     needs (resource_guard's start lines); True when it has them.
 
     It says why it waits (once, on stderr). When `deadline` passes first it returns False, with the
-    sentence naming the shortfall left in REFUSAL."""
+    sentence naming the shortfall left in REFUSAL.
+
+    `make_room`, when given, is called while the disk is short, with `disk_is_enough`; it removes
+    what its caller can spare (and says so itself) and returns True when it removed anything.
+    Nothing else frees the disk while this caller holds the lock and waits (TL67), so the readings
+    are taken again at once after a call that removed something. It is called once a look at most,
+    so the deadline holds even when its removals never make the disk enough."""
     global REFUSAL
     REFUSAL = None
     told = False
     while True:
-        said = resource_guard.shortfalls(resource_guard.readings(), resource_guard.start_limits())
+        now, limits = resource_guard.readings(), resource_guard.start_limits()
+        if make_room and resource_guard.disk_short(now, limits) and make_room(disk_is_enough):
+            now = resource_guard.readings()  # Something was removed: judge the disk as it is now.
+        said = resource_guard.shortfalls(now, limits)
         if not said:
             REFUSAL = None  # It waited and the Mac recovered: nothing was refused.
             return True
@@ -254,7 +275,7 @@ def _wait_for_resources(name, deadline):
         time.sleep(POLL_SECONDS)
 
 
-def acquire(name, wait_seconds, on_wait=None, first=False):
+def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
     """Takes the lock for `name`, waiting up to `wait_seconds`; True when taken.
 
     `on_wait`, when given, is called once, when the caller first has to wait,
@@ -273,6 +294,9 @@ def acquire(name, wait_seconds, on_wait=None, first=False):
     Once the lock is taken, the caller still waits (within the same `wait_seconds`) while the Mac is
     short of free disk or memory (resource_guard); if that outlasts the wait, the lock is released
     and False is returned with REFUSAL naming the shortfall.
+
+    `make_room` is passed to `_wait_for_resources`: a caller that knows what it can remove (its own
+    work folders) frees the disk itself while it holds the lock and waits for room.
 
     A caller that looked just before the mark was made can still take the lock
     first; the mark only stops the rest."""
@@ -316,11 +340,18 @@ def acquire(name, wait_seconds, on_wait=None, first=False):
                         waiting_for = owner()
                 else:
                     # The lock is ours; the Mac must also have the disk and memory for the job, or the
-                    # lock goes back and the caller is refused, as by a busy lock (see REFUSAL).
-                    if _wait_for_resources(name, deadline):
-                        return True
-                    shutil.rmtree(LOCK, ignore_errors=True)
-                    return False
+                    # lock goes back and the caller is refused, as by a busy lock (see REFUSAL). It goes
+                    # back at once, too, when the wait is cut short (an interrupt during make_room's removals
+                    # or a sleep), instead of when a waiter has seen it stale twice after this process ends.
+                    # release() hands back only a lock this process still owns: one removed by hand and
+                    # taken by another job meanwhile stays that job's.
+                    ready = False
+                    try:
+                        ready = _wait_for_resources(name, deadline, make_room)
+                    finally:
+                        if not ready:
+                            release()
+                    return ready
             if waiting_for is not None and not first and (ticket is None or not ticket.exists()):
                 # The caller has to wait: it takes its place at the back of the line.
                 ticket = _take_ticket(name, deadline)
