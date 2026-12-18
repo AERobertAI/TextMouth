@@ -258,6 +258,45 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertEqual(paged.map(\.text), alone.map(\.text))
     }
 
+    /// A page at every byte of a whole document, one at a time, in both kinds of book: in its head, a
+    /// heading, a table's cells, a note's link and the note, its last word, and the tags after it. The
+    /// KF8 document declares XML, whose parser leaves what follows `</body>` outside the body, and cuts a
+    /// word and a character reference each across two fragments. The book always reads as it does
+    /// without its page file, the page is never lost, and a page inside a word begins where the word does
+    /// (inside a heading, before the heading).
+    func testAPageAtEveryByteOfADocumentKeepsItsTextAndItsPageAndBeginsAtItsWord() throws {
+        let body = "<h2>Глава&nbsp;первая</h2><table><tr><td>Ячейка «один»</td><td>два&amp;три</td></tr></table>"
+            + ##"<p>Текст<sup><a href="#n1" id="r1">1</a></sup> после.</p><p id="n1"><a href="#r1">1</a> Сноска здесь.</p>"##
+            + "<p>Последнее слово</p>"
+        var mobi = MOBIFixture()
+        mobi.html = "<html><head><title>Глава</title></head><body>\(body)</body></html>"
+        let xml = #"<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml">"#
+            + "<head><title>Часть</title></head><body>\(body)</body></html>"
+        let kf8 = KF8Fixture(documents: [.init(html: xml, cutting: ["два&am", "p;три", "Сно", "ска"])])
+        // Where a page at any byte of each stretch begins.
+        let landings = [("Глава&nbsp;первая", "Глава"), ("Ячейка", "Ячейка"), ("два&amp;три", "два&три"),
+                        ("Сноска", "Сноска"), ("слово", "слово")]
+        for (format, bytes, html) in [("MOBI_7", mobi.data(), mobi.html), ("MOBI_8", kf8.data(), xml)] {
+            let alone = try chapters(of: bytes, format: format)
+            XCTAssertTrue(alone.map(\.text).joined().hasSuffix("Последнее слово"), format)
+            for position in 0..<html.utf8.count {
+                let context = "\(format) byte \(position) of \(html.utf8.count)"
+                let paged = try chapters(of: bytes, format: format, pagesAt: [position])
+                XCTAssertEqual(paged.map(\.text), alone.map(\.text), context)
+                XCTAssertEqual(paged.flatMap { $0.pages.map(\.label) }, ["7"], context)
+            }
+            for (stretch, landing) in landings {
+                let start = try offset(of: stretch, in: html)
+                for position in start..<(start + stretch.utf8.count) {
+                    let context = "\(format) byte \(position - start) of \(stretch)"
+                    let paged = try chapters(of: bytes, format: format, pagesAt: [position])
+                    let chapter = try XCTUnwrap(paged.first { !$0.pages.isEmpty }, context)
+                    XCTAssertTrue(words(from: 0, of: chapter).hasPrefix(landing), "\(context): \(words(from: 0, of: chapter))")
+                }
+            }
+        }
+    }
+
     /// Where a page at each byte of a stretch is placed (`MOBIMarkup.anchors(for:in:atWordStarts:)`): at the
     /// start of its word, never inside a character or a reference. Chinese and Japanese put no spaces between
     /// their words, so each of their characters is a word of its own; a Latin word among them begins at its first

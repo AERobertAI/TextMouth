@@ -407,6 +407,7 @@ package enum KF8Book {
     private static let paragraphClosing = Array("</p".utf8) // l10n: no (markup)
     private static let titleOpening = Array("<title".utf8) // l10n: no (markup)
     private static let titleClosing = Array("</title".utf8) // l10n: no (markup)
+    private static let xmlDeclarationOpening = Array("<?xml".utf8) // l10n: no (markup)
     private static let hrefName = Array("href".utf8) // l10n: no (markup)
     private static let srcName = Array("src".utf8) // l10n: no (markup)
     private static let typeName = Array("type".utf8) // l10n: no (markup)
@@ -665,21 +666,35 @@ package enum KF8Book {
         return found
     }
 
-    /// Where the words of a document begin. The chapter heuristics inspect a
-    /// prefix, but a page needs the actual body even after a long head. Keep
-    /// the XML declaration first even in a fragment without a head or body.
-    package static func bodyStart(of markup: [UInt8], within limit: Int = 16_384) -> Int {
+    /// Where the words of a document begin: after its `<body>` tag, else after its head, else after its XML
+    /// declaration (which must stay first, or the HTML parser reads the document), else at its start. Only
+    /// the first `limit` bytes are looked through: the chapter rules look at a document's opening alone, and
+    /// `bodyRange(of:)` looks through all of it, for a page after a long head.
+    private static func bodyStart(of markup: [UInt8], within limit: Int = 16_384) -> Int {
         var body: Int?
         var headEnd: Int?
         var declarationEnd: Int?
         MOBIMarkup.forEachTag(in: markup, within: 0..<min(markup.count, limit)) { tag in
             guard body == nil else { return }
-            if declarationEnd == nil, markup[tag].starts(with: "<?xml".utf8) { declarationEnd = tag.upperBound } // l10n: no (markup)
+            if declarationEnd == nil, markup[tag].starts(with: xmlDeclarationOpening) { declarationEnd = tag.upperBound }
             guard let name = tagName(markup, tag) else { return }
             if name == "body" { body = tag.upperBound }
             if name == "/head" { headEnd = tag.upperBound }
         }
         return body ?? headEnd ?? declarationEnd ?? 0
+    }
+
+    /// Where the words of a whole document lie: from `bodyStart(of:within:)`, looked for through all of it,
+    /// to the start of its last `</body>` tag, or to its end when it has none. What comes after `</body>` is
+    /// outside the body for the XML parser that reads a document with an XML declaration, so the converter,
+    /// which reads the body, never meets it.
+    package static func bodyRange(of markup: [UInt8]) -> Range<Int> {
+        let start = bodyStart(of: markup, within: markup.count)
+        var end = markup.count
+        MOBIMarkup.forEachTag(in: markup, within: start..<markup.count) { tag in
+            if tagName(markup, tag) == "/body" { end = tag.lowerBound }
+        }
+        return start..<max(start, end)
     }
 
     /// Whether `bytes` hold a letter or digit.
