@@ -35,4 +35,5 @@ A remote train or suite takes no lock, so neither is held back.
 
 `Scripts/agents/tests` holds the tests of the lock, the train, `run_locked.py`, `run_suite.py`, `copy_phases.py`, and `regenerate-project.py`: `python3 -I -B -m unittest discover -s Scripts/agents/tests`.
 They use temporary locks and folders, a fake command for the suite, and a stand-in for xcodegen, so none runs xcodebuild or touches the real lock.
+Each test file that takes the lock imports `heavy_lock_case` so the resource guard is off when run alone, and `make check-selftest` runs only `test_*_paths.py` from that folder (run the whole folder by hand).
 The tests of the GitHub runs add a fake `gh`, a bare throwaway repository as the push target, and a pretend clock, so none reaches GitHub or waits.
