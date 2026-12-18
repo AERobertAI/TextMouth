@@ -158,6 +158,12 @@ def shortfalls(now, limits):
     return said
 
 
+def disk_short(now, limits):
+    """Whether `now` (see readings) has a free-disk reading that is under the disk line of `limits`.
+    An unreadable reading is not "short": there is no known amount to make room for."""
+    return limits["disk"] > 0 and now["disk"] is not None and now["disk"] < limits["disk"] * GIB
+
+
 def is_unknown(now, limits):
     """Whether a reading under a live line is missing (so shortfalls would say "cannot be read")."""
     return (limits["disk"] > 0 and now["disk"] is None) or (limits["memory"] > 0 and now["memory"] is None)
