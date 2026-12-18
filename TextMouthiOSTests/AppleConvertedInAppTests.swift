@@ -86,12 +86,11 @@ final class AppleConvertedInAppTests: XCTestCase {
 
     // MARK: - MPEG-4 sound tracks (B66)
 
-    /// Put one of the repository's mono packets in an MPEG-4 audio track.
-    /// The app's FFmpeg reads the source format and rate but ships no muxer.
-    /// Write the boxes here, as AppleConvertedSamples does for CAF. The
-    /// packet offsets, sizes and codec configurations are from remuxing the
-    /// two fixtures with ffmpeg -c copy -f mp4. No Apple reader sees them.
-    private func mpeg4Source(opus: Bool) throws -> URL {
+    /// One of the repository's mono packets and its rate, as the app's
+    /// FFmpeg reads the sample: an Opus packet of the Ogg Opus tone, or a
+    /// frame of the AC-3 tones. The packet offsets and sizes are from
+    /// remuxing the two fixtures with ffmpeg -c copy -f mp4.
+    private func mpeg4Sound(opus: Bool) throws -> (rate: UInt32, packet: [UInt8]) {
         let source = try requireFile(opus ? "audio/ogg-opus-tone.opus" : "format-samples/ac3/tones.ac3")
         let tool = try bundledFFmpegTool()
         let report = try AsyncBridge.waitForResult {
@@ -103,39 +102,27 @@ final class AppleConvertedInAppTests: XCTestCase {
         let size = opus ? 69 : 288
         let packet = Array(try Data(contentsOf: source).dropFirst(opus ? 213 : 0).prefix(size))
         XCTAssertEqual(packet.count, size)
-        let bytes = Self.movie(opus: opus, rate: rate, packet: packet)
+        return (rate, packet)
+    }
+
+    /// Put one of the repository's mono packets in an MPEG-4 audio track.
+    /// The app's FFmpeg reads the source format and rate but ships no muxer.
+    /// Write the boxes here (MPEG-4 Boxes, below), as AppleConvertedSamples
+    /// does for CAF. No Apple reader sees them.
+    private func mpeg4Source(opus: Bool) throws -> URL {
+        let sound = try mpeg4Sound(opus: opus)
+        let bytes = Self.movie(opus: opus, rate: sound.rate, packet: sound.packet)
         return try AppleConvertedSamples.write(bytes, named: "Track.m4a", in: makeSandboxDirectory("mpeg4-track"))
     }
 
     /// A single chunk of 100 equal packets. The sample table describes the
     /// chunk before the movie box, so the reader must find the trailing index.
     private static func movie(opus: Bool, rate: UInt32, packet: [UInt8]) -> [UInt8] {
-        /// Four-byte fields in file order.
-        func words(_ values: UInt32...) -> [UInt8] {
-            values.flatMap { AppleConvertedSamples.big($0) }
-        }
-
-        /// Each box counts its own size and type in the length.
-        func box(_ type: String, _ payload: [UInt8]) -> [UInt8] {
-            words(UInt32(clamping: payload.count + 8)) + Array(type.utf8) + payload
-        }
-
-        let fileType = box("ftyp", Array("isom".utf8) + words(512) + Array("isomiso2mp41".utf8))
         let count: UInt32 = 100
         let frames: UInt32 = opus ? 960 : 1536
         let sound = box("mdat", Array(Array(repeating: packet, count: Int(count)).joined()))
-        // AudioSampleEntry, mono, 16 bits. dOps carries the Opus pre-skip
-        // and input rate. dac3 carries the AC-3 bitstream configuration.
-        let config = opus ? box("dOps", [0, 1, 1, 56] + words(rate) + [0, 0, 0]) : box("dac3", [0x90, 8, 0x40])
-        let entry = box(opus ? "Opus" : "ac-3", words(0, 1, 0, 0, 0x00010010, 0, rate << 16) + config)
-        var table = box("stsd", words(0, 1) + entry)
-        table += box("stts", words(0, 1, count, frames))
-        table += box("stsc", words(0, 1, 1, count, 1))
-        table += box("stsz", words(0, UInt32(clamping: packet.count), count))
-        table += box("stco", words(0, 1, UInt32(clamping: fileType.count + 8)))
-        let header = box("mdhd", words(0, 0, 0, rate, frames * count, 0x55c40000))
-        let handler = box("hdlr", words(0, 0) + Array("soun".utf8) + words(0, 0, 0) + [0])
-        let media = box("mdia", header + handler + box("minf", box("stbl", table)))
+        let table = oneChunk(of: count, lasting: frames, sized: UInt32(clamping: packet.count), at: UInt32(clamping: fileType.count + 8))
+        let media = soundMedia(entry: codedEntry(opus: opus, rate: rate), rate: rate, duration: frames * count, table: table)
         return fileType + sound + box("moov", box("trak", media))
     }
 
@@ -210,6 +197,53 @@ final class AppleConvertedInAppTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(checks(), 2, "Check both the original and the staged copy")
         XCTAssertEqual(starts(), 0)
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: imported.book.filePath)), before)
+    }
+
+    // MARK: - MPEG-4 Boxes
+
+    /// Four-byte fields in file order.
+    private static func words(_ values: UInt32...) -> [UInt8] {
+        values.flatMap { AppleConvertedSamples.big($0) }
+    }
+
+    /// Each box counts its own size and type in the length.
+    private static func box(_ type: String, _ payload: [UInt8]) -> [UInt8] {
+        words(UInt32(clamping: payload.count + 8)) + Array(type.utf8) + payload
+    }
+
+    /// An ISO MPEG-4 file's type box.
+    private static let fileType = box("ftyp", Array("isom".utf8) + words(512) + Array("isomiso2mp41".utf8))
+
+    /// An AudioSampleEntry of codec `type`, mono, 16 bits, at `rate`, with
+    /// its configuration box `config`.
+    private static func soundEntry(_ type: String, rate: UInt32, config: [UInt8] = []) -> [UInt8] {
+        box(type, words(0, 1, 0, 0, 0x00010010, 0, rate << 16) + config)
+    }
+
+    /// The sample entry of `mpeg4Sound(opus:)`'s packets. dOps carries the
+    /// Opus pre-skip and input rate. dac3 carries the AC-3 bitstream
+    /// configuration.
+    private static func codedEntry(opus: Bool, rate: UInt32) -> [UInt8] {
+        opus
+            ? soundEntry("Opus", rate: rate, config: box("dOps", [0, 1, 1, 56] + words(rate) + [0, 0, 0]))
+            : soundEntry("ac-3", rate: rate, config: box("dac3", [0x90, 8, 0x40]))
+    }
+
+    /// The sample table's boxes after its sample entry, for one chunk at
+    /// `offset` in the file of `count` samples of `size` bytes, each `frames`
+    /// long.
+    private static func oneChunk(of count: UInt32, lasting frames: UInt32, sized size: UInt32, at offset: UInt32) -> [UInt8] {
+        box("stts", words(0, 1, count, frames)) + box("stsc", words(0, 1, 1, count, 1))
+            + box("stsz", words(0, size, count)) + box("stco", words(0, 1, offset))
+    }
+
+    /// A sound track's media box: its header, with `rate` as its time scale
+    /// and `duration` in it, its handler, and its sample table of `entry` and
+    /// the boxes `table`.
+    private static func soundMedia(entry: [UInt8], rate: UInt32, duration: UInt32, table: [UInt8]) -> [UInt8] {
+        let header = box("mdhd", words(0, 0, 0, rate, duration, 0x55c40000))
+        let handler = box("hdlr", words(0, 0) + Array("soun".utf8) + words(0, 0, 0) + [0])
+        return box("mdia", header + handler + box("minf", box("stbl", box("stsd", words(0, 1) + entry) + table)))
     }
 
     // MARK: - Damage
