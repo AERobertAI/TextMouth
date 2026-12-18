@@ -115,6 +115,15 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Both apps refuse to rewrite a damaged EPUB that lists one of its files as taking up more space in the EPUB than the whole book.
 - See [Book Information on the iPhone](book-information.md#on-the-iphone) and [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
 
+### Decimal marks and French punctuation
+- On the Mac, Go to Time and Go to Percent take your region's decimal mark or a point.
+  In Germany, for example, type 47,5 or 47.5.
+  A percent sign can come first or last in Go to Percent.
+  The percent hint and the pitch slider and its announcement use your region's decimal mark.
+- On the iPhone, the same rules apply in the reader's Go To sheet and to pitch in Voice and Export.
+- After Unsubscribe, the sentence about downloads that stay uses the punctuation of your interface language, including the space before a French semicolon.
+- See [Go to Percent and Go to Time](reader-windows.md#go-to-percent-and-go-to-time), [Go To on the iPhone](reader-on-iphone.md#go-tos-value) and [A feed's commands](feed-commands.md#a-feeds-commands).
+
 ### Where Kindle pages begin
 - On the Mac and the iPhone, a Kindle page file (.apnx) no longer splits words or makes TextMouth read a hidden title or a generated table of contents.
   A page where calibre cut a paragraph leaves it whole.

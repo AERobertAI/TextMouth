@@ -287,6 +287,9 @@ This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight e
 Go To reads the place it would start from, as the sheet's fields do: the page and then the time, as in "Page 112 of 300, 1:02:03".
 A book of fewer than two pages leaves the page out, and a book still loading has no value.
 VoiceOver reads it when you reach Go To and doesn't announce it as the place moves.
+In Go To, Time and Percent take your region's decimal mark or a point.
+Percent also accepts a percent sign before or after the number.
+Pitch in the voice and export sheets uses the same regional decimal mark.
 
 ## Changing the voice
 <!-- id: iphone-reader-voice-change; keys: voice, Voice sheet, speech restarts; src: TextMouth/Services/SpeechService.swift -->

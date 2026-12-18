@@ -27,6 +27,7 @@ The feed stays in your library with its settings and its 2 downloaded episodes, 
 It also deletes the place and bookmarks kept for 1 removed download."; Unsubscribe without an ellipsis acts at once.
 Unsubscribing only stops checking: the feed keeps its folder, its list, its settings, and its downloads, and VoiceOver says so, once any question has closed, as in "Unsubscribed from Finish It!: TextMouth no longer checks it for new episodes; its 2 downloaded episodes stay.
 The place and bookmarks kept for 1 removed download were deleted.", or, for a feed with one download, "its downloaded episode stays".
+The sentence uses your interface language's punctuation, including the space before the semicolon in French.
 What it kept of downloads you removed is deleted, to the Trash or for good as Removal Behavior in Storage settings says, except for an item downloading again.
 And the downloads TextMouth had asked for by itself and not yet started are taken back, while the one under way, and any you asked for, go on.
 Unsubscribe deletes only the kept places its question named; when it asks nothing it deletes nothing, and a kept place whose waiting download it takes back stays kept.
