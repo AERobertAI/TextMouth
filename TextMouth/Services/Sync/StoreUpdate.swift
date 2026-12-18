@@ -18,12 +18,14 @@ struct StoreUpdateOutcome: Equatable, Sendable {
     /// backup then uploads the two together as the book's next version.
     var keptLocalChanges = false
 
-    /// Whether a text book's text must be read again after this update: its own file changed, or its picture
-    /// descriptions came or went, which its text is written with (`MarkdownCacheService`), as Describe
+    /// Whether a text book's text must be read again after this update: its own file changed, or the picture
+    /// descriptions or Kindle page file used to write its text changed (`MarkdownCacheService`), as Describe
     /// Pictures writes the text again where it ran. An audiobook's transcript text is written again from its
     /// transcript by `TranscriptTextLoader` once the transcript's file is not the one it was made from.
     func readsTextAgain(ofAudiobook isAudio: Bool) -> Bool {
-        !isAudio && (changedContent || changedPaths.contains(TextMouthPaths.pictureDescriptionsFileName))
+        !isAudio && (changedContent || changedPaths.contains { path in
+            path == TextMouthPaths.pictureDescriptionsFileName || PackageFileNames.isKindlePageFile(path)
+        })
     }
 }
 

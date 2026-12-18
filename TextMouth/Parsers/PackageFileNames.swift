@@ -84,12 +84,12 @@ package enum PackageFileNames {
     /// file, never part of the book (`isPackageContentName`).
     package static let podcastChaptersFileName = "podcastChapters.json"
 
-    /// Whether `name`, an entry at the top of a package, is a Kindle book's
+    /// Whether `name`, relative to the package, is a top-level Kindle
     /// page file (`.apnx`, in any capitals; `KindlePageFile`), kept beside the
     /// book's copy so later reads find its printed page numbers (DR13) and
     /// never part of the book's own content (`isPackageContentName`).
     package static func isKindlePageFile(_ name: String) -> Bool {
-        (name as NSString).pathExtension.lowercased() == KindlePageFile.fileExtension
+        !name.contains("/") && (name as NSString).pathExtension.lowercased() == KindlePageFile.fileExtension
     }
 
     /// The name of the folder inside a .tmb package holding the speech
