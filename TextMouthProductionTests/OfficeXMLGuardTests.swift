@@ -231,7 +231,7 @@ final class OfficeXMLGuardTests: XCTestCase {
             return XCTFail("\(label): the read went on 30 seconds after Cancel", file: file, line: line)
         }
         XCTAssertLessThan(Date().timeIntervalSince(cancelledAt), 2, "\(label): the read stopped late", file: file, line: line)
-        guard case .failure(let error)? = outcome.result else {
+        guard case .failure(let error)? = outcome.checkedResult(file: file, line: line) else {
             return XCTFail("\(label): the read finished before the cancel; the input is too small", file: file, line: line)
         }
         XCTAssertEqual(error as? ImportCancelled, ImportCancelled(), label, file: file, line: line)

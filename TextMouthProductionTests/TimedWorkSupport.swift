@@ -39,7 +39,7 @@ extension XCTestCase {
             XCTFail("\(label) took more than \(seconds) seconds", file: file, line: line)
             return nil
         }
-        return outcome.result
+        return outcome.checkedResult(file: file, line: line)
     }
 
     /// Starts `body` on a thread of its own with a stack as large as the main
@@ -66,10 +66,22 @@ private final class CarriedWork<T>: @unchecked Sendable {
     }
 }
 
-/// What a thread that `finishing(within:_:_:)` runs left, read only after the
-/// thread has signalled that it is done.
+/// The reader writes both values before signalling completion. Only a test
+/// that received that signal reads them, including when the read threw.
 final class TimedOutcome<T>: @unchecked Sendable {
-    var result: Result<T, Error>?
+    private var readerQoS: qos_class_t = QOS_CLASS_UNSPECIFIED
+    var result: Result<T, Error>? {
+        didSet { readerQoS = qos_class_self() }
+    }
+
+    /// Check the thread that actually read the file in both the timed and
+    /// cancellation tests. A default-priority reader can return the right
+    /// bytes and still make a higher-priority test wait for it (B39).
+    func checkedResult(file: StaticString, line: UInt) -> Result<T, Error>? {
+        XCTAssertGreaterThanOrEqual(readerQoS.rawValue, qos_class_self().rawValue,
+                                    "the reader ran below the waiting test's priority", file: file, line: line)
+        return result
+    }
 }
 
 // MARK: - GCD's Shared Thread Pool, Full
