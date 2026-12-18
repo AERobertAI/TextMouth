@@ -4,6 +4,36 @@ Part of [TextMouth's documentation](../../README.md).
 
 Every version of TextMouth, newest first, and what changed for you in each.
 
+## 0.6.9 (date to come)
+
+### Transcribing an audiobook on the iPhone
+- Choose Transcribe Audio… in the actions of an audiobook's Library row or in the reader's Book Actions.
+  Once the book has a transcript, both offer Retranscribe Audio… and Delete Transcript….
+- If you already have a .vtt or .srt file, choose Attach Transcript… in Book Actions and pick the file in Files.
+- Close leaves the transcription running, with its progress and Cancel at the top of the Library.
+  It can go on with the iPhone locked, with progress and Cancel in a Live Activity.
+  If iOS stops it, no part of the new transcript is saved.
+- In Settings under Transcription, choose the language and, if you want TextMouth to ask, turn on "Offer to transcribe after importing an audiobook".
+- Clean Up Transcript (Experimental)… stays on the Mac because its rules are a file you edit in another app on the Mac, and that file doesn't sync.
+  A transcript you clean up on the Mac reads the same on the iPhone.
+- See [Transcribing on the iPhone](transcribing.md#on-the-iphone) and [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings).
+
+### Checking feeds and downloading episodes on the iPhone
+- Episodes keep downloading with the screen locked or another app in front.
+  TextMouth can also check feeds in the background.
+  In Settings under Feeds, "Refresh feeds every" sets the shortest wait in hours, and iOS decides when to check.
+- Under Feeds you also choose what to list and download and when to delete played downloads.
+  Download on cellular is off at first and applies only to episodes you ask for.
+  Episodes TextMouth downloads on its own still wait for a network without data limits.
+- The section ends with Refresh All Feeds Now, Import OPML… and Export OPML….
+  The last two read and save lists of subscriptions in Files.
+- For one feed, choose Feed Info… on its Library row.
+  The row VoiceOver calls "Folder the feed's downloads go to" changes where its episodes and articles are listed, even those already downloaded.
+  Under This Feed's Settings, you can give that feed its own download and deletion rules.
+- To keep a downloaded episode or article even if you delete its feed, choose Move to Library… on its row and choose a folder.
+- See [Checking feeds in the background](feeds-on-iphone.md#checking-feeds-in-the-background), [Settings for feeds](feeds-on-iphone.md#settings-for-feeds) and [Importing and exporting subscriptions](feeds-on-iphone.md#importing-and-exporting-subscriptions).
+  See also [Feed Info](feeds-on-iphone.md#feed-info-and-show-description) and [Move to Library](feeds-on-iphone.md#move-to-library).
+
 ## 0.6.8 (December 14, 2026)
 
 ### Formatted text: a book's own pages
