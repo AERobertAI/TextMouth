@@ -215,33 +215,49 @@ final class LanguagePickerUITests: TextMouthUITestCase {
         } while true
     }
 
-    /// Returns `initial` if an element matching `predicate` is already on screen; otherwise scrolls Settings (in the given direction,
-    /// reversing once at the list's end) until one appears, with one snapshot per swipe and no fixed sleep.
-    private func ensureElement(
-        describedAs name: String,
+    /// Read About and its version together, or just the requested heading. The lazy form can
+    /// expose a heading before making the next row, so finding the heading alone isn't enough.
+    @discardableResult
+    private func readSection(
+        _ heading: String,
+        version: String? = nil,
         startingFrom initial: [Element],
         in app: XCUIApplication,
-        goingUp: Bool = true,
-        matching predicate: (Element) -> Bool
+        goingUp: Bool = true
     ) throws -> [Element] {
         var elements = initial
-        if elements.contains(where: predicate) {
-            return elements
-        }
         var direction = ScrollDirection(goingUp: goingUp)
-        let found = try Self.repeatUntilOrStopped(elements.contains(where: predicate), atMost: 20) {
+
+        /// Spanish starts the combined label with Versión. Arabic can put the number first.
+        func complete() -> Bool {
+            guard elements.contains(where: { $0.label == heading }) else { return false }
+            guard let version else { return true }
+            return elements.contains { version == "Versión" ? $0.label.hasPrefix(version) : $0.label.contains(version) }
+        }
+
+        let deadline = Date().addingTimeInterval(Self.patience)
+        let found = try Self.repeatUntilOrStopped(complete(), atMost: 20) {
+            guard Date() < deadline else { return false }
             let positions = elements.map { "\($0.label)@\($0.frame)" }
             guard direction.advance(app, positions: positions) else { return false }
             elements = try elementsInOrder(of: app)
             return true
         }
-        XCTAssertTrue(found, "No \"\(name)\" in: \(Self.describe(elements))")
+        let expected = version.map { "\(heading) with \($0)" } ?? heading
+        XCTAssertTrue(found, "Expected \(expected) in one Settings snapshot. Saw \(Self.describe(elements))")
         return elements
     }
 
-    /// Returns `initial` if `label` is already on screen; otherwise scrolls Settings until it appears.
-    private func ensureLabel(_ label: String, startingFrom initial: [Element], in app: XCUIApplication) throws -> [Element] {
-        try ensureElement(describedAs: label, startingFrom: initial, in: app) { $0.label == label }
+    /// Settings has one navigation button. Require it to exist before reading its position,
+    /// since the zero frame of a missing button would otherwise be on the left.
+    private func checkBack(in app: XCUIApplication, language: Language, onRight: Bool) throws {
+        let bar = app.navigationBars[language.title]
+        let button = bar.buttons.firstMatch
+        let back = try XCTUnwrap(Self.snapshot(of: button), "Expected Back in \(language.title). Saw \(app.debugDescription)")
+        let middle = app.frame.midX
+        let side = onRight ? "right" : "left"
+        XCTAssertTrue(!back.frame.isEmpty && (onRight ? back.frame.midX > middle : back.frame.midX < middle),
+                      "Expected Back on the \(side) in \(language.title). Saw \(back.label) at \(back.frame), screen middle \(middle)")
     }
 
     /// Spanish and back: Settings' own headings read in Spanish after the choice, with no restart and the screen kept, and
@@ -251,11 +267,10 @@ final class LanguagePickerUITests: TextMouthUITestCase {
         let withRow = try choose(.spanish, in: app)
         keepScreenshot(of: app, named: "Settings in Spanish")
         // "About" and "Version" in the catalog's Spanish, right below Interface Language.
-        let spanish = try ensureLabel("Acerca de", startingFrom: withRow, in: app)
-        XCTAssertTrue(spanish.contains { $0.label == "Versión" || $0.label.hasPrefix("Versión") }, "Spanish Settings: \(Self.describe(spanish))")
+        try readSection("Acerca de", version: "Versión", startingFrom: withRow, in: app)
 
         let englishTitle = try choose(.system, in: app, from: .spanish)
-        let english = try ensureLabel("About", startingFrom: englishTitle, in: app)
+        let english = try readSection("About", startingFrom: englishTitle, in: app)
         XCTAssertFalse(english.contains { $0.label == "Acerca de" }, "Still Spanish: \(Self.describe(english))")
     }
 
@@ -263,29 +278,23 @@ final class LanguagePickerUITests: TextMouthUITestCase {
     /// is at the right edge and the form itself gives the distant Times heading a right-to-left layout.
     func testArabicLaysTheScreenOutFromRightToLeft() throws {
         let app = try openSettingsAtTheLanguageRow()
-        let backBeforeTheSwitch = app.navigationBars.buttons.element(boundBy: 0)
-        XCTAssertTrue(backBeforeTheSwitch.exists)
-        XCTAssertLessThan(backBeforeTheSwitch.frame.midX, app.frame.midX, "Back starts at the left, in English")
+        try checkBack(in: app, language: .system, onRight: false)
 
         let withRow = try choose(.arabic, in: app)
         keepScreenshot(of: app, named: "Settings in Arabic")
-        let arabic = try ensureLabel("حول", startingFrom: withRow, in: app)
-        XCTAssertTrue(arabic.contains { $0.label.contains("الإصدار") }, "Arabic Settings: \(Self.describe(arabic))")
+        let arabic = try readSection("حول", version: "الإصدار", startingFrom: withRow, in: app)
         // Times is several sections above Language. Read a heading the form has to make afresh
         // in Arabic, without first swiping to the bottom and waiting there to turn around.
-        let times = try ensureElement(describedAs: "Times (الأوقات)", startingFrom: arabic, in: app, goingUp: false) {
-            $0.label == "الأوقات"
-        }
+        let times = try readSection("الأوقات", startingFrom: arabic, in: app, goingUp: false)
         XCTAssertTrue(times.contains { $0.label == "الأوقات" && $0.identifier == "times-rtl" },
                       "Expected right-to-left Times (الأوقات, times-rtl). Saw \(Self.describe(times))")
-        let back = app.navigationBars.buttons.element(boundBy: 0)
-        XCTAssertGreaterThan(back.frame.midX, app.frame.midX, "Back moved to the right, the reading direction of Arabic")
+        try checkBack(in: app, language: .arabic, onRight: true)
 
         // Back to System, which puts English and the left-to-right layout back. The row is worded in Arabic now.
         let english = try choose(.system, in: app, from: .arabic)
         XCTAssertFalse(english.contains { $0.label == "الإعدادات" }, "Still Arabic: \(Self.describe(english))")
-        XCTAssertLessThan(app.navigationBars.buttons.element(boundBy: 0).frame.midX, app.frame.midX, "Back returned to the left in English")
-        let restored = try ensureLabel("About", startingFrom: english, in: app)
+        try checkBack(in: app, language: .system, onRight: false)
+        let restored = try readSection("About", startingFrom: english, in: app)
         XCTAssertTrue(restored.contains { $0.label == "About" && $0.identifier == "about-ltr" },
                       "Expected left-to-right About (about-ltr). Saw \(Self.describe(restored))")
     }
