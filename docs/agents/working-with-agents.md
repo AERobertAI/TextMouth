@@ -91,7 +91,7 @@ An agent finds, checks, and lints doc sections with the doc-library skill (`.cla
 <!-- id: making-each-train-count; keys: hourly train, wasted train, request, wait time; src: Scripts/agents/build-train.py -->
 
 **Making each train count.**
-A train leaves once an hour, and heavy jobs run one after the other, so a train that is missed, or spent on a mistake a careful reading would have caught, costs an hour.
+The default loop runs hourly and local heavy jobs take turns, so missing a train or spending one on an avoidable error can cost an hour.
 So an agent:
 
 ### Review before asking
