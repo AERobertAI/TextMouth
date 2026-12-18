@@ -278,7 +278,7 @@ final class AppleConvertedInAppTests: XCTestCase {
         let (helper, log) = try ffmpegHelperStandIn()
         let tool = ffmpegTool(helper: helper)
         _ = try AsyncBridge.waitForResult { await AudioPlaybackService.extractFullMetadata(from: source, ffmpeg: tool) }
-        XCTAssertEqual(try standInCalls(log), ["probe mov"], "AVFoundation read the 3GPP file's tags")
+        XCTAssertEqual(try standInCalls(log), ["probe mov"], "The 3GPP file's tags were read without FFmpeg, by Apple's tag reader")
     }
 
     // MARK: - MPEG-4 Boxes
