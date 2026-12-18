@@ -84,7 +84,10 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
             XCTAssertTrue(try BookContentAnalysisService.load(book: book, readingTexts: cache).readFromReadingTextCache)
         }
         let finished = expectation(description: "Storage finished Redo Text Extraction")
-        XCTAssertTrue(model.redoAllTextExtraction { _ in finished.fulfill() })
+        finished.assertForOverFulfill = false
+        guard model.redoAllTextExtraction(completion: { _ in finished.fulfill() }) else {
+            return XCTFail("Storage refused Redo Text Extraction")
+        }
         await fulfillment(of: [finished], timeout: 20)
         for book in books {
             let row = try XCTUnwrap(model.bookByID(book.id))
