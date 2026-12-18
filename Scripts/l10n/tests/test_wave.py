@@ -47,7 +47,9 @@ class WaveCase(GitCase):
         # A machine-chosen word (check), which a consistency pass may change.
         self.glossary = self.write(GLOSSARY, {"terms": [
             {"term": "Book", "translations": {"de": {"text": "Buch", "check": True}}}]})
-        self.save("Base", ids.CATALOG_PATH, GLOSSARY)
+        # Merges go through the catalog's own driver, as in a clone where `make l10n-merge-driver` ran.
+        self.define_catalog_driver()
+        self.save("Base", ids.CATALOG_PATH, GLOSSARY, ".gitattributes")
         self.git("switch", "-q", "-c", "integration")
         self.keys = self.write("one.json", ["book.open"])
 
@@ -112,6 +114,19 @@ class BranchTests(WaveCase):
         self.assertEqual(self.git("rev-parse", "HEAD^2").stdout, self.git("rev-parse", "first").stdout)
         self.assertTrue(self.git("log", "-1", "--format=%B").stdout.strip().endswith(TRAILER))
         self.assertEqual(catalog.Catalog.load(self.path).units("book.open", "de")[0].value, "Aufmachen")
+
+    def test_a_wave_merges_every_translator(self):
+        """Two translators of one language, holding neighbouring IDs, each land in a merge of their own."""
+        self.translator("de-1", {"book.close": {"de": plain("Schließen")}})
+        forms = {"one": "%lld Buch", "other": "%lld Bücher"}
+        self.translator("de-2", {"book.count": {"de": translate.plural_localization(forms, "translated")}})
+        close, count = self.write("close.json", ["book.close"]), self.write("count.json", ["book.count"])
+        self.wave("merge-wave", "--branch", "de-1", "de", close, "--branch", "de-2", "de", count)
+        merged = catalog.Catalog.load(self.path)
+        self.assertEqual(translate.translation_of(merged, "book.close", "de"), "Schließen")
+        self.assertEqual(translate.translation_of(merged, "book.count", "de"), forms)
+        self.assertEqual([self.git("rev-parse", "HEAD^2", "HEAD^1^2").stdout],
+                         [self.git("rev-parse", "de-2", "de-1").stdout])
 
     def test_later_refusal_prevents_every_merge(self):
         """An unrelated file or overlapping assignment fails before the valid branch moves HEAD."""
