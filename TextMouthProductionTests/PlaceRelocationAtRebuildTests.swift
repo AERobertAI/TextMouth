@@ -111,6 +111,29 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
         }
     }
 
+    /// Redo Text Extraction on another device reaches this one (B26): the
+    /// book's table reading travels as a shared value, and a book read here
+    /// is read again with commas, quietly, its places moving with their
+    /// words as Redo moves them where it ran, so both devices read the same
+    /// text with the places at the same words.
+    @MainActor
+    func testATableReadingFromAnotherDeviceReadsTheBookAgainWithItsPlaces() async throws {
+        let book = try oldTableBook()
+        let model = makeModel(with: [book])
+        let update = SyncSharedValueUpdate(bookID: book.id, name: "tableReading", value: .string("commas"))
+
+        let outcome = await model.syncApplySharedValue(update)
+
+        XCTAssertEqual(outcome, .landed)
+        XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: book).chapters.first?.text, Self.punctuated)
+        for saved in [try XCTUnwrap(model.bookByID(book.id)), try recordedBook(like: book)] {
+            XCTAssertEqual(saved.tableReading, .commas)
+            XCTAssertEqual(saved.readingPosition?.characterOffset, (Self.punctuated as NSString).range(of: "lower").location)
+            XCTAssertEqual(saved.bookmarks.first?.characterOffset, (Self.punctuated as NSString).range(of: "tickets").location)
+        }
+        XCTAssertFalse(snapshotsHoldACopy(of: book))
+    }
+
     // MARK: Generation
 
     /// A book with places, rebuilt from an older text, gets its places moved

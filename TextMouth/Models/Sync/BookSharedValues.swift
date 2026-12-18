@@ -37,7 +37,7 @@ struct BookSharedValue: Sendable {
 /// The shared values, and their look-ups.
 enum BookSharedValues {
     /// Every shared value, in a fixed order.
-    static let all: [BookSharedValue] = [textEncoding, brailleTable, brailleFileCode, htmlReading]
+    static let all: [BookSharedValue] = [textEncoding, brailleTable, brailleFileCode, htmlReading, tableReading]
 
     /// The shared value named `name`, or nil for a name this TextMouth does not know (a later
     /// TextMouth's, whose entries are kept in the registers and applied to nothing).
@@ -173,6 +173,28 @@ enum BookSharedValues {
         comparable: { $0 },
         reread: { value in value.stringValue.flatMap(HTMLReading.init(rawValue:)).map { .htmlReading($0) } },
         isUsableHere: { value in value.stringValue.flatMap(HTMLReading.init(rawValue:)) != nil }
+    )
+
+    // MARK: How a book's tables are read (B26)
+
+    /// How a book's tables are read, by its raw value: `"commas"`, once an import or Redo Text
+    /// Extraction read a table of the book with commas. A book that records none reads one space
+    /// between a row's cells, as before B26, and projects no key, so only the books whose tables a
+    /// device read with commas stamp an entry. A device that has read the book reads it again with
+    /// the reading, its places moving with the text, so every device reads the book alike; one that
+    /// has not takes it for its first reading, which a content.md lost there would not tell it.
+    static let tableReading = BookSharedValue(
+        name: "tableReading",
+        rowKeys: ["tableReading"],
+        value: { book in book.tableReading.map { .string($0.rawValue) } },
+        set: { value, book in
+            guard let reading = value.stringValue.flatMap(TableReading.init(rawValue:)) else { return false }
+            book.tableReading = reading
+            return true
+        },
+        comparable: { $0 },
+        reread: { value in value.stringValue.flatMap(TableReading.init(rawValue:)).map { .tableReading($0) } },
+        isUsableHere: { value in value.stringValue.flatMap(TableReading.init(rawValue:)) != nil }
     )
 }
 
