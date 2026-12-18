@@ -180,7 +180,7 @@ final class StoppableSynthesizerTests: XCTestCase {
         let system = try XCTUnwrap(systems.made.first)
 
         XCTAssertEqual(system.stops, 1, "freed, it did not stop what it held")
-        XCTAssertNotNil(keeper, "the keeper went while its synthesizer could still start what it held")
+        guard keeperStayed(keeper, "the keeper went while its synthesizer could still start what it held") else { return }
         autoreleasepool {
             XCTAssertTrue(system.delegate === keeper, "the synthesizer no longer reports to the keeper")
             system.takesStops = true
@@ -304,7 +304,7 @@ final class StoppableSynthesizerTests: XCTestCase {
             freedKeeper = keeper
         }
 
-        XCTAssertNotNil(freedKeeper, "the keeper went before the cancel of what its owner stopped")
+        guard keeperStayed(freedKeeper, "the keeper went before the cancel of what its owner stopped") else { return }
         autoreleasepool {
             report(.cancel, of: speaking, on: system)
             XCTAssertNil(system.delegate, "the queued utterance, which the stop took, is still held")
@@ -347,7 +347,9 @@ final class StoppableSynthesizerTests: XCTestCase {
             freedKeeper = keeper
         }
 
-        XCTAssertNotNil(freedKeeper, "the keeper went while its synthesizer could still start what was handed after the stop")
+        guard keeperStayed(freedKeeper, "the keeper went while its synthesizer could still start what was handed after the stop") else {
+            return
+        }
         autoreleasepool {
             system.takesStops = true
             report(.start, of: next, on: system)
@@ -436,6 +438,23 @@ final class StoppableSynthesizerTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Whether `keeper` is still there, failing the test with `message` when
+    /// it is not. A test that frees the keeper's owner ends at that failure,
+    /// before it reads the synthesizer's delegate: a system synthesizer does
+    /// not clear a delegate that has been freed, and reading it then crashed
+    /// the process (SIGSEGV, in a check outside the suite on macOS 27.2,
+    /// December 18, 2026), which would take the test host and the tests
+    /// after this one with it.
+    private func keeperStayed(
+        _ keeper: SynthesizerKeeper?,
+        _ message: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> Bool {
+        XCTAssertNotNil(keeper, message, file: file, line: line)
+        return keeper != nil
+    }
 
     /// What a synthesizer reports of an utterance.
     private enum Report {
