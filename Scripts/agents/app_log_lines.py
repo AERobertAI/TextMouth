@@ -15,9 +15,15 @@ into the same output as XCTest's lines, and the two can meet in the middle of a 
 `rejoin` puts such lines back together. It moves each app line that begins in the middle of another line to the front
 of that line, which then reads whole. It deletes nothing: an app line keeps its words, a test's line that landed inside
 an app line is still there for a reader that searches for it, and a line nothing cut is left as it is. So every reader
-of a log's test lines reads the log through `rejoin` first: testkit.py (the Mac's summary), merge_shards.py (the
+that judges a run's tests reads the log through `rejoin` first: testkit.py (the Mac's summary), merge_shards.py (the
 shards' counts), run-ios-ui-tests.py (the iPhone's summary), and build-train.py and run_suite.py (a retried run's last
-results).
+results). test-logs.py, a report of the slowest and the flaky tests, still reads the lines as written.
+
+What it cannot mend: a line cut by text with no time stamp (the app's own print lines, or the Thread Performance
+Checker's warning with its backtrace, which cut an iPhone test's STARTED line in train 1213-0012), and the start of an
+app line whose own end comes only after a line of XCTest's: that start goes in front of the XCTest line, where a reader
+that searches for a test's line still finds it (3 of the 224 starts put back in the 17 kept Mac logs of December 13 to
+17, 2026; a reader anchored at the start of a line would miss that line).
 
 Python 3 standard library only; importing it leaves no __pycache__ folder.
 """
