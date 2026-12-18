@@ -14,9 +14,9 @@ import Foundation
 /// bytes of UTF-8 as written, the limit of the file systems that count bytes,
 /// so a name within both can be made on either kind.
 ///
-/// Whatever its length, a name is refused too when it holds more combining
-/// marks in a row than `mostMarksInARow`, which
-/// `droppingMarksAFileNameRefuses()` keeps it to.
+/// Whatever its length, a name is refused too when a letter in it carries
+/// more combining marks than `mostMarksInARow`, which
+/// `droppingMarksAFileNameRefuses()` keeps every run of marks to.
 struct FileNameLength: Equatable, Sendable {
     /// Bytes of UTF-8, as the text is written.
     var bytes: Int
@@ -29,12 +29,14 @@ struct FileNameLength: Equatable, Sendable {
 
     /// The most combining marks (scalars of a nonzero canonical combining
     /// class) a file name may hold in a row, counted once decomposed, as the
-    /// file system counts them: APFS refuses a longer run with EILSEQ
+    /// file system counts them: APFS refuses a letter under more with EILSEQ
     /// ("Illegal byte sequence"), however short the name. Measured
     /// with mkdir on macOS 27: a letter under 31 acute accents was made and
-    /// one under 32 refused, as were 32 marks with no letter before them, "ǖ"
-    /// (two marks of its own) under 30, and the angstrom sign (one) under 31;
-    /// a mark of class 0, such as U+FE0F, starts a new run.
+    /// one under 32 refused, as were "ǖ" (two marks of its own) under 30 and
+    /// the angstrom sign (one) under 31; a mark of class 0, such as U+FE0F,
+    /// starts a new run. Marks with no letter before them, at the very start
+    /// of a name, were made up to 32 and refused at 33; they are held to 31
+    /// too, so one cap covers every run.
     static let mostMarksInARow = 31
 
     /// No length at all.
