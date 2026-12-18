@@ -135,27 +135,43 @@ final class FFmpegInAppTests: XCTestCase {
         }
     }
 
+    /// What `call` gave, run on the test's engine with the file at `file`
+    /// open, given its descriptor and the context of `stopAtAsk`, set to say
+    /// stop from its `stopAt`th ask (0: never), with how often the check was
+    /// asked; nil when the file can't be opened.
+    private func withStopAtAsk<Value: Sendable>(
+        _ file: URL, stopAt: Int32,
+        _ call: @escaping @Sendable (_ descriptor: Int32, _ context: UnsafeMutablePointer<Int32>) -> Value
+    ) throws -> (value: Value, asks: Int32)? {
+        let path = file.path
+        return try engine.run(limit: 30) { _ -> (value: Value, asks: Int32)? in
+            let counts = UnsafeMutablePointer<Int32>.allocate(capacity: 2)
+            counts.initialize(repeating: 0, count: 2)
+            counts[1] = stopAt
+            defer { counts.deallocate() }
+            let descriptor = tmff_open_regular_file(path)
+            guard descriptor >= 0 else { return nil }
+            defer { close(descriptor) }
+            let value = call(descriptor, counts)
+            return (value: value, asks: counts[0])
+        }
+    }
+
     /// What opening the file at `file` with `demuxer` in a probe gave, on the
     /// test's engine, with a check that says stop from its `stopAt`th ask (0:
     /// never): the session's status, how often the check was asked, and how
     /// far into the file the session had read, the descriptor's offset; the
     /// session, opened or not, is closed.
     private func open(_ file: URL, demuxer: String, stopAt: Int32) throws -> (status: Int32, asks: Int32, offset: off_t) {
-        let path = file.path
-        return try engine.run(limit: 30) { _ in
-            let counts = UnsafeMutablePointer<Int32>.allocate(capacity: 2)
-            counts.initialize(repeating: 0, count: 2)
-            counts[1] = stopAt
-            defer { counts.deallocate() }
-            let descriptor = tmff_open_regular_file(path)
-            guard descriptor >= 0 else { return (TMFF_EXIT_UNREADABLE, 0, -1) }
-            defer { close(descriptor) }
+        let opened = try withStopAtAsk(file, stopAt: stopAt) { (descriptor, context) -> (status: Int32, offset: off_t) in
             var status = TMFF_EXIT_DONE
-            let session = tmff_session_open_checked(descriptor, demuxer, TMFF_SESSION_PROBE, Self.stopAtAsk, counts, &status)
+            let session = tmff_session_open_checked(descriptor, demuxer, TMFF_SESSION_PROBE, Self.stopAtAsk, context, &status)
             let offset = lseek(descriptor, 0, SEEK_CUR)
             tmff_session_close(session)
-            return (status, counts[0], offset)
+            return (status: status, offset: offset)
         }
+        guard let opened else { return (TMFF_EXIT_UNREADABLE, 0, -1) }
+        return (opened.value.status, opened.asks, opened.value.offset)
     }
 
     /// The session's check is asked as a file opens, and its answer ends the
