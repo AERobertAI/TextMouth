@@ -114,7 +114,11 @@ final class FFmpegInAppTests: XCTestCase {
         let whole = try checkMPEG4(file, stopAt: 0)
         XCTAssertEqual(whole.status, TMFF_EXIT_DONE)
         XCTAssertEqual(whole.convert, 1, "The check missed the Opus track after the PCM track")
-        XCTAssertGreaterThan(whole.asks, 3, "The movie header fit one read, so the file no longer shows a stop between its tracks")
+        // A header of one read takes three asks. A guard, not an assertion:
+        // a range from 1 to fewer asks than 1 would trap.
+        guard whole.asks > 3 else {
+            return XCTFail("The check asked \(whole.asks) times: the movie header fit one read, so the file no longer shows a stop between its tracks")
+        }
         for ask in 1...whole.asks {
             let stopped = try checkMPEG4(file, stopAt: ask)
             XCTAssertEqual(
