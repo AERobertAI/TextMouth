@@ -1,6 +1,7 @@
 import XCTest
 import ZIPFoundation
 @testable import TextMouth
+@testable import TextMouthArchives
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
@@ -473,6 +474,39 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
                 try assertSaveIsRefused(into: book, by: writer, "\(writer), an offset of \(offset)") {
                     assertDamagedChapterLeftOut($0, "\(writer), an offset of \(offset)")
                 }
+            }
+        }
+    }
+
+    // MARK: - A Directory Size That Is Wrong (B65)
+
+    /// A book whose end record states a size for its central directory that
+    /// is not the directory's (none; nearly 4 GiB, far past the file; and in
+    /// a ZIP64 end record 2^63 and the largest it holds) saves, by each
+    /// writer, keeping every member, and the saved book states its
+    /// directory's own size. ZIPFoundation 0.9.21's `Archive.remove` writes
+    /// the end record from the directory it wrote. 0.9.20 took the record
+    /// it removed from the size stated, which trapped when the size was
+    /// smaller, and then read that many bytes to add the new package
+    /// document, which ended the app from 2^63 on (B65's central directory
+    /// size, which its builder left untested).
+    func testABookStatingAWrongDirectorySizeSavesWithItsOwn() throws {
+        try TestMachine.skipUnlessGitHubRunner("ZIPFoundation 0.9.20 traps on such a size")
+        let expected = ["mimetype", "META-INF/container.xml"] + Self.listingChapters + ["OPS/package.opf"]
+        for writer in Self.writers {
+            for stated: UInt64 in [0, 0xFFFF_FFFE, 1 << 63, .max] {
+                let book = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: Self.listingChapters)
+                try setRecordedDirectorySize(stated, in: book)
+                let what = "\(writer), a size of \(stated)"
+
+                _ = try EPUBParser.writeMetadata(try listingMetadata(), to: book, packageWriter: writer)
+
+                XCTAssertEqual(try members(of: book).map(\.path), expected, what)
+                XCTAssertEqual(
+                    ZipCentralDirectory.records(ofFileAt: book)?.map(\.name), expected,
+                    "\(what): TextMouth's own reading of the directory, which needs its size, finds every member"
+                )
+                XCTAssertEqual(try EPUBParser.readMetadata(url: book).title, "Kiln", what)
             }
         }
     }

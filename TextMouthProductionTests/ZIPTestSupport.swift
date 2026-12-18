@@ -287,3 +287,44 @@ func setRecordedZIP64Values(
     endRecord.replaceSubrange(12..<16, with: littleEndian(UInt64(directory.count), count: 4))
     try Data(Array(bytes[..<directoryStart]) + directory + endRecord).write(to: url)
 }
+
+/// Makes the end record of the ZIP archive at `url` state `size` as the
+/// size of its central directory, leaving the directory alone, as a damaged
+/// or crafted archive can. A size the end record's 32-bit field cannot hold
+/// goes in a ZIP64 end record and its locator, written just before the end
+/// record, whose own field then says 0xFFFFFFFF, as the format has it.
+/// - Throws: when the archive is not one `makeTemporaryZip` writes (no
+///   comment, no ZIP64 end record).
+func setRecordedDirectorySize(_ size: UInt64, in url: URL) throws {
+    let bytes = [UInt8](try Data(contentsOf: url))
+    // The end record, 22 bytes with no comment.
+    let end = bytes.count - 22
+    guard end >= 0, Array(bytes[end..<end + 4]) == [0x50, 0x4B, 0x05, 0x06] else {
+        throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "No end record in \(url.lastPathComponent)"])
+    }
+    var endRecord = Array(bytes[end...])
+    guard size >= 0xFFFF_FFFF else {
+        endRecord.replaceSubrange(12..<16, with: littleEndian(size, count: 4))
+        try Data(Array(bytes[..<end]) + endRecord).write(to: url)
+        return
+    }
+    /// The little-endian number of `count` bytes at `offset` in the end record.
+    func field(_ offset: Int, _ count: Int) -> UInt64 {
+        (0..<count).reduce(0) { $0 | UInt64(endRecord[offset + $1]) << (8 * UInt64($1)) }
+    }
+    let entries = field(10, 2)
+    // The ZIP64 end record: its signature, the size of the rest of it (44),
+    // the versions that made it and that reading it needs (4.5), this disk
+    // and the directory's (0), the entries on this disk and in all, the
+    // directory's size, and where the directory starts.
+    var record: [UInt8] = [0x50, 0x4B, 0x06, 0x06]
+    record += littleEndian(44) + littleEndian(45, count: 2) + littleEndian(45, count: 2)
+    record += littleEndian(0, count: 4) + littleEndian(0, count: 4)
+    record += littleEndian(entries) + littleEndian(entries) + littleEndian(size) + littleEndian(field(16, 4))
+    // Its locator: its signature, the disk the record is on, where the
+    // record starts (where the end record started), and the disks in all.
+    var locator: [UInt8] = [0x50, 0x4B, 0x06, 0x07]
+    locator += littleEndian(0, count: 4) + littleEndian(UInt64(end)) + littleEndian(1, count: 4)
+    endRecord.replaceSubrange(12..<16, with: [0xFF, 0xFF, 0xFF, 0xFF])
+    try Data(Array(bytes[..<end]) + record + locator + endRecord).write(to: url)
+}
