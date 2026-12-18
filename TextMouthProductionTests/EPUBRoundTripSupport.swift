@@ -90,18 +90,25 @@ enum EPUBRoundTrip {
         return reading
     }
 
-    /// The reading of the EPUB at `url` by TextMouth's own EPUB reader.
-    static func reading(ofEPUB url: URL) throws -> BookReading {
-        var reading = BookReading()
-        for prepared in try EPUBParser.prepareBook(url: url).chapters {
-            let chapter = prepared.chapter
-            reading.append(
-                text: chapter.text,
-                headings: chapter.headings.map { (level: $0.level, text: $0.text) },
-                pages: chapter.pages.map { (label: $0.label, offset: $0.characterOffset) }
-            )
+    /// The reading of the EPUB at `url` by TextMouth's own EPUB reader. With
+    /// `tableCommas`, a table's cells are read with a comma between them, as
+    /// an import of the EPUB reads them (B26). A Word or Markdown book keeps
+    /// its tables as tables, so its export writes them as cells, which hold
+    /// no comma: read back so, the export of such a book read with commas
+    /// reads as the book does.
+    static func reading(ofEPUB url: URL, tableCommas: Bool = false) throws -> BookReading {
+        try TableExtraction.$current.withValue(tableCommas ? TableExtraction() : nil) {
+            var reading = BookReading()
+            for prepared in try EPUBParser.prepareBook(url: url).chapters {
+                let chapter = prepared.chapter
+                reading.append(
+                    text: chapter.text,
+                    headings: chapter.headings.map { (level: $0.level, text: $0.text) },
+                    pages: chapter.pages.map { (label: $0.label, offset: $0.characterOffset) }
+                )
+            }
+            return reading
         }
-        return reading
     }
 
     /// Writes the EPUB of `markdown` for a book titled `title` as a new file in

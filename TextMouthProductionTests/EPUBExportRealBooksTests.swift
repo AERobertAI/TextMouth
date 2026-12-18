@@ -96,9 +96,10 @@ final class EPUBExportRealBooksTests: XCTestCase {
             files += 1
         }
 
-        // The reading of the export is the reading of the book.
+        // The reading of the export is the reading of the book, its tables
+        // read as the book reads its own (B26).
         let expected = try EPUBRoundTrip.expectedReading(ofMarkdown: markdown, title: book.title)
-        let actual = try EPUBRoundTrip.reading(ofEPUB: exported)
+        let actual = try EPUBRoundTrip.reading(ofEPUB: exported, tableCommas: book.tableReading == .commas)
         XCTAssertFalse(expected.words.isEmpty, "\(name) has words to compare", file: file, line: line)
         for (kind, wanted, found) in [
             ("words", expected.words, actual.words),
