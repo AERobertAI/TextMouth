@@ -549,16 +549,23 @@ def _named_in_order(every, names):
 def wanted(request, root=ROOT, *, counts=None):
     """The iPhone test classes (unit and interface) `request` asks to run, in the order of `all_classes`: none when the
     iPhone job is left out or the request does not ask for them (see the module's comment). Names the folders do not
-    hold are ignored."""
+    hold are ignored; a name in "classes" that is not a string raises TypeError. `counts` is bundle_counts' reading,
+    when the caller has it already."""
     if request.get("ios") is False:
         return []
     explicit = request.get("ios_ui")
     if explicit is False:
         return []
     every = all_classes(root, counts=counts)
+    classes = list(request.get("classes", []))
+    # The Mac's runner (run-on-runner.py) reads "classes" with split_classes, which fails on a name that is not a
+    # string, so this reading fails on it too: the plan job stops such a request before any job builds.
+    for name in classes:
+        if not isinstance(name, str):
+            raise TypeError(f'the request\'s "classes" holds {name!r}, which is not a test class\'s name')
     # The iPhone takes names from both lists, explicit iPhone names first. Only the Mac needs split_classes to
     # read the shared files separately and decide which of those names also stay on its list.
-    named = _named_in_order(every, [*request.get("ios_ui_classes", []), *request.get("classes", [])])
+    named = _named_in_order(every, [*request.get("ios_ui_classes", []), *classes])
     # "ios_ui": true with classes named runs those alone, as a request for classes does; with none it runs them all.
     if explicit is True:
         return named or every

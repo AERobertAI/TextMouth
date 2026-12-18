@@ -123,6 +123,16 @@ class WhichTestsAreAskedForTests(TreeCase):
         self.assertEqual(self.wanted({"ios_ui": "yes"}), [])
         self.assertEqual(self.wanted({"ios_ui": "no", "full": True}), self.EVERY)
 
+    def test_a_class_name_that_is_not_a_string_stops_the_request_as_the_macs_reading_does(self):
+        # The Mac's runner reads "classes" with split_classes, which fails on such a name, so the iPhone's reading fails on
+        # it too: the plan job then stops a malformed request before any job builds, as it did before Q67.
+        for odd in (5, None, ["ReaderUITests"]):
+            with self.subTest(odd=odd), self.assertRaisesRegex(TypeError, "not a test class's name"):
+                self.wanted({"classes": [odd, "ReaderUITests"]})
+        # A request that reads no iPhone class reads none of its names either.
+        self.assertEqual(self.wanted({"ios": False, "classes": [5]}), [])
+        self.assertEqual(self.wanted({"ios_ui": False, "classes": [5]}), [])
+
 
 class TheUnitTestsTests(TreeCase):
     """The unit bundle (TextMouthiOSTests) is asked for with the interface bundle, and found by its own rule."""
