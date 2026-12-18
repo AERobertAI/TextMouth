@@ -40,6 +40,24 @@ final class FFmpegInAppTests: XCTestCase {
         XCTAssertTrue(FFmpegAudioConverter.sessionEngine.clock === RunningClock.app)
     }
 
+    /// The header check has the session's memory floor. A stop must never
+    /// look like permission to play the unchecked file (B66).
+    func testAnInterruptedMPEG4CheckCannotClearTheFileForPlayback() async throws {
+        let file = try requireFile("format-samples/m4b-chapters/three-tones.m4b")
+        var tool = try bundledFFmpegTool()
+        let megabyte = Self.megabyte
+        tool.memoryFloor = SessionMemoryFloor(
+            bytes: 512 * megabyte, available: Self.memory(atStart: 2_000 * megabyte, after: 300 * megabyte)
+        )
+        do {
+            let convert = try await FFmpegAudioConverter.mpeg4NeedsConversion(file, using: tool)
+            XCTFail("The interrupted check returned convert = \(convert)")
+        } catch ImportAudioConverter.Failure.killed(let name, let reason) {
+            XCTAssertEqual(name, file.lastPathComponent)
+            XCTAssertEqual(reason, WatchedProcess.KillReason.memoryGrew(bytes: Int64(1_700 * megabyte)).words)
+        }
+    }
+
     // MARK: - The Stop Check
 
     /// A call of the test's engine whose work has ended, which never says

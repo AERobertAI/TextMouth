@@ -567,8 +567,10 @@ void tmff_session_set_stop_check(tmff_session *session, tmff_stop_check check, v
     }
 }
 
-tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name, tmff_session_mode mode,
-                                        tmff_stop_check check, void *context, int *status) {
+/* Open just the container, sharing the session's I/O and limits with the iPhone's MPEG-4
+   check. Even avformat_find_stream_info can decode packets, so it belongs to the caller. */
+static tmff_session *open_container(int descriptor, const char *demuxer_name,
+                                    tmff_stop_check check, void *context, int *status) {
     int failure = TMFF_EXIT_MEMORY;
     unsigned char *buffer = NULL;
     av_log_set_level(AV_LOG_QUIET);
@@ -578,7 +580,6 @@ tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name
     if (!session) {
         goto failed;
     }
-    session->mode = mode;
     session->descriptor = descriptor;
     session->stream_index = -1;
     session->stage = STAGE_HEAD;
@@ -626,7 +627,54 @@ tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name
         failure = open_failure(session, error);
         goto failed;
     }
-    error = avformat_find_stream_info(session->format, NULL);
+    *status = TMFF_EXIT_DONE;
+    return session;
+
+failed:
+    tmff_session_close(session);
+    *status = failure;
+    return NULL;
+}
+
+/* A player can select another language or the default track. Check every sound track before
+   allowing the original file through. Conversion itself keeps the usual choose_stream policy. */
+int tmff_mpeg4_audio(int descriptor, tmff_stop_check check, void *context, int *convert) {
+    int status;
+    tmff_session *session = open_container(descriptor, "mov", check, context, &status);
+    if (!session) {
+        return status;
+    }
+    *convert = 0;
+    for (unsigned int index = 0; index < session->format->nb_streams; index++) {
+        const AVCodecParameters *parameters = session->format->streams[index]->codecpar;
+        if (parameters->codec_type != AVMEDIA_TYPE_AUDIO) {
+            continue;
+        }
+        /* Vorbis shares the standing prohibition on Apple's Opus decoder (B06, B07). */
+        if (parameters->codec_id == AV_CODEC_ID_OPUS || parameters->codec_id == AV_CODEC_ID_AC3
+            || parameters->codec_id == AV_CODEC_ID_VORBIS) {
+            *convert = 1;
+            break;
+        }
+    }
+    /* The demuxer can finish successfully even after its interrupt callback said stop. */
+    if (must_stop(session)) {
+        status = TMFF_EXIT_STOPPED;
+    }
+    tmff_session_close(session);
+    return status;
+}
+
+/* A full probe or decode also needs the stream's sample format and a working decoder. */
+tmff_session *tmff_session_open_checked(int descriptor, const char *demuxer_name, tmff_session_mode mode,
+                                        tmff_stop_check check, void *context, int *status) {
+    tmff_session *session = open_container(descriptor, demuxer_name, check, context, status);
+    if (!session) {
+        return NULL;
+    }
+    session->mode = mode;
+    int failure = TMFF_EXIT_MEMORY;
+    const int error = avformat_find_stream_info(session->format, NULL);
     if (error < 0) {
         failure = open_failure(session, error);
         goto failed;

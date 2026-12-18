@@ -68,6 +68,11 @@ int tmff_open_regular_file(const char *path);
    time is spent, its import is cancelled, or the app has less memory left than its floor. */
 typedef int (*tmff_stop_check)(void *context);
 
+/* Reads only the MOV/MPEG-4 header on the caller's regular file descriptor. On TMFF_EXIT_DONE,
+   *convert says whether any audio track must stay out of Apple's player. No stream analysis or
+   decoder is needed. The caller closes the descriptor, as for tmff_session_open_checked. */
+int tmff_mpeg4_audio(int descriptor, tmff_stop_check check, void *context, int *convert);
+
 /* Opens the file read from `descriptor` (open for reading, a regular file; it stays the
    caller's to close, after tmff_session_close) with the demuxer named `demuxer`, and chooses
    its sound stream. Returns the session, or NULL with *status set to a TMFF_EXIT_ number. */
