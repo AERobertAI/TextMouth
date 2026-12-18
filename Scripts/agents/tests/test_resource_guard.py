@@ -9,9 +9,11 @@ injected, and the only child process is a `sleep` in its own process group.
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import sys
+import threading
 import time
 import tempfile
 import unittest
@@ -144,9 +146,286 @@ class DiskAdviceTests(unittest.TestCase):
             self.assertNotIn(", results", advice)
             self.assertEqual(sorted(p.name for p in root.iterdir()), ["ios", "macos-tests", "results"])
 
+    def test_it_names_only_the_folders_free_work_folders_would_remove(self):
+        # A person's ios-backup, a file, and a link named like a work folder are not typecheck's to offer for removal; the
+        # old --emit-strings mode's macos-strings is.
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            for name in ("ios-backup", "macos-strings", "results"):
+                (root / name).mkdir()
+            (root / "ios.log").write_text("log")
+            (root / "ios").symlink_to(root / "results", target_is_directory=True)
+            with mock.patch.dict(os.environ, {"TEXTMOUTH_GUARD_MIN_FREE_DISK_GB": "20"}):
+                advice = typecheck.disk_advice(root, LOW_DISK)
+            self.assertTrue(advice.endswith("(results/ is the one to keep): macos-strings"), advice)
+
     def test_it_says_nothing_when_the_disk_is_fine(self):
         with mock.patch.dict(os.environ, {"TEXTMOUTH_GUARD_MIN_FREE_DISK_GB": "20"}):
             self.assertIsNone(typecheck.disk_advice(Path("/nonexistent"), FINE))
+
+
+def folders_said(lines):
+    """The work folders that free_work_folders' lines name, in the order they were said."""
+    return [line.split("work folder ")[1].split(" ")[0] for line in lines if "work folder " in line]
+
+
+class FreeWorkFoldersTests(HeavyLockTestCase):
+    """typecheck.free_work_folders removes the work folders nobody uses (TL67), in a temporary work root."""
+
+    # The work folders, in the order a macos run removes them: the other platform's first, then its own.
+    FOLDERS = ["ios", "ios-tests", "macos", "macos-tests"]
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.folder / "typecheck"
+        for name in (*self.FOLDERS, "results"):
+            (self.root / name).mkdir(parents=True)
+            (self.root / name / "file.txt").write_text("x" * 1000)
+        self.said = []
+        # Never reach the real work folders, whatever a test calls.
+        for name, value in (("WORK_ROOT", self.root), ("RESULTS", self.root / "results")):
+            self.addCleanup(setattr, typecheck, name, getattr(typecheck, name))
+            setattr(typecheck, name, value)
+        self.assertTrue(str(typecheck.WORK_ROOT).startswith(str(self.folder)))
+
+    def left(self):
+        """The folders still under the work root, sorted."""
+        return sorted(p.name for p in self.root.iterdir())
+
+    def free(self, enough=lambda: False, platform="macos", needed=()):
+        """Calls free_work_folders on the temporary root; returns the folders removed, as (name, bytes) pairs."""
+        return typecheck.free_work_folders(platform, enough, self.said.append, self.root, needed)
+
+    def test_it_removes_the_other_platforms_folders_first_then_its_own_and_never_results(self):
+        self.free()
+        self.assertEqual(self.left(), ["results"])
+        self.assertEqual(folders_said(self.said), self.FOLDERS)
+        self.assertTrue((self.root / "results" / "file.txt").exists())
+
+    def test_the_other_platform_goes_first_for_an_iphone_run_too(self):
+        self.free(platform="ios")
+        self.assertEqual(folders_said(self.said), ["macos", "macos-tests", "ios", "ios-tests"])
+
+    def test_the_folders_the_run_is_about_to_use_go_last(self):
+        # An iPhone unit-test check uses ios-tests and ios (its packages): the census's folder, which it does not use,
+        # goes before them, so a disk made enough by that one leaves this run's own build warm.
+        (self.root / "ios-tests-census").mkdir()
+        self.free(platform="ios", needed={"ios-tests", "ios"})
+        self.assertEqual(folders_said(self.said), ["macos", "macos-tests", "ios-tests-census", "ios", "ios-tests"])
+        self.said.clear()
+        # A strict Mac check uses macos alone (its build and its packages), so macos-tests goes before it.
+        for name in self.FOLDERS:
+            (self.root / name).mkdir()
+        self.free(needed={"macos"})
+        self.assertEqual(folders_said(self.said), ["ios", "ios-tests", "macos-tests", "macos"])
+
+    def test_it_stops_as_soon_as_the_disk_is_enough(self):
+        # Enough once two folders are gone: the warm folders that are left stay for the next run.
+        self.free(enough=lambda: len(self.left()) <= 3)
+        self.assertEqual(self.left(), ["macos", "macos-tests", "results"])
+
+    def test_it_removes_nothing_when_the_disk_is_already_enough(self):
+        self.assertEqual(self.free(enough=lambda: True), [])
+        self.assertEqual(len(self.left()), 5)
+        self.assertEqual(self.said, [])
+
+    def test_it_says_what_it_removed_and_how_much_that_freed(self):
+        with mock.patch.object(typecheck, "tree_bytes", side_effect=[2 * GIB, GIB // 2, GIB, 3 * GIB]):
+            removed = self.free()
+        self.assertEqual(sum(size for _name, size in removed), int(6.5 * GIB))
+        self.assertEqual([name for name, _size in removed], self.FOLDERS)
+        self.assertIn("removed its unused work folder ios (2.0 GB freed)", self.said[0])
+        self.assertIn("ios-tests (0.5 GB freed)", self.said[1])
+        self.assertIn("macos-tests (3.0 GB freed)", self.said[3])
+
+    def test_a_folder_in_use_is_never_removed(self):
+        # The marks of a run that uses macos-tests, and so the packages' folder macos too.
+        for name in ("macos", "macos-tests"):
+            (self.root / name / typecheck.IN_USE).write_text(json.dumps({"pid": os.getpid()}))
+        self.free()
+        self.assertEqual(self.left(), ["macos", "macos-tests", "results"])
+        self.assertTrue((self.root / "macos-tests" / "file.txt").exists())
+
+    def test_a_mark_of_a_process_that_has_ended_protects_nothing(self):
+        (self.root / "ios").joinpath(typecheck.IN_USE).write_text(json.dumps({"pid": self.ended_pid()}))
+        (self.root / "ios-tests").joinpath(typecheck.IN_USE).write_text("not json")
+        self.free()
+        self.assertEqual(self.left(), ["results"])
+
+    def test_only_work_folders_are_removed_not_other_folders_files_or_links(self):
+        (self.root / "notes").mkdir()
+        (self.root / "ios.log").write_text("log")
+        # A link named like a work folder, to a folder outside the work root: neither is a candidate, so neither the link
+        # nor what it reaches is touched, and nothing is said of it.
+        outside = self.folder / "outside"
+        outside.mkdir()
+        (outside / "keep.txt").write_text("keep")
+        (self.root / "ios-tests-census").symlink_to(outside, target_is_directory=True)
+        self.free()
+        self.assertEqual(self.left(), ["ios-tests-census", "ios.log", "notes", "results"])
+        self.assertTrue((self.root / "ios-tests-census").is_symlink())
+        self.assertTrue((outside / "keep.txt").exists())
+        self.assertEqual([line for line in self.said if "ios-tests-census" in line], [])
+        self.assertTrue((self.root / "results" / "file.txt").exists())
+
+    def test_only_the_modes_own_folders_go_not_folders_named_like_them(self):
+        # A person's ios-backup or macos-old is not the script's; macos-strings (the old --emit-strings mode's folder) and
+        # ios-tests-census are.
+        for name in ("ios-backup", "macos-old", "macos-strings", "ios-tests-census"):
+            (self.root / name).mkdir()
+        self.free()
+        self.assertEqual(self.left(), ["ios-backup", "macos-old", "results"])
+
+    def test_a_folder_that_cannot_be_removed_is_said_and_the_rest_go(self):
+        real = typecheck.shutil.rmtree
+        renamed = f"{typecheck.REMOVING}ios-{os.getpid()}"
+        def refuse_ios(path, *args, **options):
+            if Path(path).name == renamed:
+                raise PermissionError("not yours")
+            return real(path, *args, **options)
+        with mock.patch.object(typecheck.shutil, "rmtree", side_effect=refuse_ios):
+            self.free()
+        # What could not be deleted keeps the name it was given first, so that no run takes it for a warm folder.
+        self.assertEqual(self.left(), [renamed, "results"])
+        self.assertIn("could not remove its work folder ios", self.said[0])
+
+    def test_a_removal_cut_short_leaves_no_part_of_a_folder_under_its_own_name(self):
+        # The run is killed as it frees disk, one file into its first folder. What is left must not keep the name of a work
+        # folder, where a later run would reuse it as a warm one; the next holder short of disk removes it first.
+        def cut_short(path, *args, **options):
+            next(Path(path).rglob("file.txt")).unlink()
+            raise KeyboardInterrupt
+        with mock.patch.object(typecheck.shutil, "rmtree", side_effect=cut_short), self.assertRaises(KeyboardInterrupt):
+            self.free()
+        leftover = f"{typecheck.REMOVING}ios-{os.getpid()}"
+        self.assertEqual(self.left(), [leftover, "ios-tests", "macos", "macos-tests", "results"],
+                         "a half-removed folder kept its work folder's name")
+        self.said.clear()
+        self.free(enough=lambda: leftover not in self.left())
+        self.assertEqual(self.left(), ["ios-tests", "macos", "macos-tests", "results"])
+        self.assertIn(f"work folder {leftover} ", self.said[0])
+
+    def test_a_missing_work_root_removes_nothing(self):
+        self.assertEqual(typecheck.free_work_folders("ios", lambda: False, self.said.append, self.folder / "absent"), [])
+
+    def test_in_use_marks_its_folders_for_the_block_and_clears_them_after(self):
+        work, pkgs = self.root / "macos-tests", self.root / "macos"
+        with typecheck.in_use((work, pkgs)):
+            self.assertTrue(typecheck.folder_in_use(work) and typecheck.folder_in_use(pkgs))
+            self.assertFalse(typecheck.folder_in_use(self.root / "ios"))
+        self.assertFalse(typecheck.folder_in_use(work) or typecheck.folder_in_use(pkgs))
+
+    def test_in_use_clears_its_marks_when_the_block_fails_and_marks_a_shared_folder_once(self):
+        shared = self.root / "ios"
+        with self.assertRaises(RuntimeError):
+            with typecheck.in_use((shared, shared)):  # the strict check's work folder is also its packages' folder
+                raise RuntimeError("build failed")
+        self.assertFalse((shared / typecheck.IN_USE).exists())
+
+    def short_disk(self, free_gb):
+        """Fakes, until the test ends, a disk short of a 10 GB start line: `free_gb` GB free and one more for each work
+        folder gone, with memory to spare (60 against a line of 25). stderr is kept quiet; the buffer it goes to is
+        returned."""
+        start = len(self.left())
+        words = io.StringIO()
+        fakes = contextlib.ExitStack()
+        self.addCleanup(fakes.close)
+        fakes.enter_context(mock.patch.dict(os.environ, {"TEXTMOUTH_GUARD_MIN_FREE_DISK_GB": "10",
+                                                         "TEXTMOUTH_GUARD_MIN_MEMORY_LEVEL": "25"}))
+        fakes.enter_context(mock.patch.object(resource_guard, "readings", side_effect=lambda: {
+            "disk": (free_gb + start - len(self.left())) * GIB, "memory": 60, "swap": 0}))
+        fakes.enter_context(contextlib.redirect_stderr(words))
+        return words
+
+    def make_room(self, enough):
+        """The callback a macos run hands the lock, as typecheck's main() makes it: frees work folders until `enough`."""
+        return bool(typecheck.free_work_folders("macos", enough, typecheck.say_error, self.root))
+
+    def test_a_holder_waiting_for_disk_frees_folders_and_the_line_moves_again(self):
+        # 7 GB free and one more for each work folder gone, so the 10 GB line needs three gone.
+        words = self.short_disk(7)
+        self.assertTrue(heavy_lock.acquire("typecheck a macos", 5, make_room=self.make_room))
+        self.assertEqual(self.left(), ["macos-tests", "results"], "it removed more than the line needed")
+        self.assertEqual(words.getvalue().count("removed its unused work folder"), 3)
+        heavy_lock.release()
+
+    def test_the_job_waiting_in_line_takes_the_lock_once_the_holder_has_freed_the_disk(self):
+        # The brief's proof that the line moves: a second job comes while the holder holds the lock and waits for disk
+        # (make_room starts it, and frees folders once its ticket is in the line); when the holder is done, the job
+        # waiting in line takes the lock on the disk the holder freed.
+        self.short_disk(7)
+        waiter = {}
+        thread = threading.Thread(target=lambda: waiter.update(taken=heavy_lock.acquire("typecheck b ios", 10)), daemon=True)
+        self.addCleanup(lambda: thread.is_alive() and thread.join(15))  # Joined before the fakes go (cleanups run last first).
+        def make_room(enough):
+            if thread.ident is None:
+                thread.start()
+                deadline = time.time() + 5
+                while not self.tickets() and time.time() < deadline:
+                    time.sleep(0.005)
+                waiter["in line"] = bool(self.tickets())
+            return self.make_room(enough)
+        self.assertTrue(heavy_lock.acquire("typecheck a macos", 5, make_room=make_room), "the holder never made room")
+        self.assertTrue(waiter.get("in line"), "the second job never stood in line behind the holder")
+        self.assertTrue(thread.is_alive(), "the second job stopped waiting while the holder held the lock")
+        heavy_lock.release()
+        # The waiter takes the lock at its next look (POLL_SECONDS); one that only gets it when its own 10 seconds are
+        # spent (its ticket gone stale) is not a line that moves, and is still waiting when these 5 run out.
+        thread.join(5)
+        self.assertTrue(waiter.get("taken"), "the job waiting in line never took the lock")
+        self.assertEqual(heavy_lock.owner()["name"], "typecheck b ios")
+        self.assertEqual((self.left(), self.tickets()), (["macos-tests", "results"], []))
+        heavy_lock.release()
+
+    def test_a_holder_leaves_a_folder_in_use_and_is_refused_when_that_is_all_that_is_left(self):
+        # Three folders are free to go but the fourth is in use, and the disk needs all four: refused, not stuck.
+        (self.root / "macos-tests" / typecheck.IN_USE).write_text(json.dumps({"pid": os.getpid()}))
+        self.short_disk(6)
+        self.assertFalse(heavy_lock.acquire("typecheck a macos", 0.3, make_room=self.make_room))
+        self.assertEqual(self.left(), ["macos-tests", "results"])
+        self.assertIn("of disk is free", heavy_lock.REFUSAL)
+
+
+class TypecheckMainWiringTests(HeavyLockTestCase):
+    """main() hands the lock its disk-freeing callback and marks the folders it uses (TL67)."""
+
+    def setUp(self):
+        super().setUp()
+        self.root = self.folder / "typecheck"
+        for name, value in (("WORK_ROOT", self.root), ("RESULTS", self.root / "results")):
+            self.addCleanup(setattr, typecheck, name, getattr(typecheck, name))
+            setattr(typecheck, name, value)
+        self.assertTrue(str(typecheck.WORK_ROOT).startswith(str(self.folder)))
+        # main() reads the disk for its advice: a fake reading, and a trip wire on the Mac's real disk.
+        for patch in (mock.patch.object(resource_guard, "readings", return_value=FINE),
+                      mock.patch.object(resource_guard, "free_bytes", side_effect=AssertionError("a test read the real disk"))):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def test_the_lock_is_asked_with_a_callback_that_frees_this_platforms_work_folders(self):
+        for name in ("ios", "macos", "macos-tests"):
+            (self.root / name).mkdir(parents=True)
+        with mock.patch.object(heavy_lock, "acquire", return_value=False) as acquire, \
+                contextlib.redirect_stderr(io.StringIO()) as errors, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(typecheck.main(["--platform", "macos"]), 3)
+            # A strict macos run frees ios first, then macos-tests, and last macos, the folder it is about to use; the
+            # callback goes on to the rest while the disk is short.
+            self.assertTrue(acquire.call_args.kwargs["make_room"](lambda: False))
+        self.assertEqual(sorted(p.name for p in self.root.iterdir()), [])
+        self.assertEqual(folders_said(errors.getvalue().splitlines()), ["ios", "macos-tests", "macos"])
+
+    def test_the_folders_in_use_are_marked_while_it_runs_and_cleared_after(self):
+        seen = {}
+        def stop_here(pkgs, pins, say):
+            # What a holder waiting for disk would see now: the work folder and the packages' folder in use.
+            seen.update({name: typecheck.folder_in_use(self.root / name) for name in ("macos", "macos-tests", "ios")})
+            raise RuntimeError("stop after the marks")
+        with mock.patch.object(heavy_lock, "acquire", return_value=True), \
+                mock.patch.object(typecheck, "prepare_packages", side_effect=stop_here), \
+                contextlib.redirect_stdout(io.StringIO()), self.assertRaises(RuntimeError):
+            typecheck.main(["--platform", "macos", "--tests", "--no-lock"])
+        self.assertEqual(seen, {"macos": True, "macos-tests": True, "ios": False})
+        self.assertFalse(typecheck.folder_in_use(self.root / "macos") or typecheck.folder_in_use(self.root / "macos-tests"))
 
 
 class StartGuardTests(HeavyLockTestCase):
@@ -212,6 +491,118 @@ class StartGuardTests(HeavyLockTestCase):
             taken, _ = self.acquire(LOW_DISK)
         self.assertTrue(taken)
         heavy_lock.release()
+
+
+class MakeRoomTests(HeavyLockTestCase):
+    """A holder that waits for disk calls `make_room` (TL67), and goes on once the disk is enough."""
+
+    def setUp(self):
+        super().setUp()
+        env = mock.patch.dict(os.environ, {"TEXTMOUTH_GUARD_MIN_FREE_DISK_GB": "10", "TEXTMOUTH_GUARD_MIN_MEMORY_LEVEL": "25"})
+        env.start()
+        self.addCleanup(env.stop)
+        # A fake disk: 9.9 GB free, and `step` bytes more for each call of `free_one` (a fake removal).
+        self.freed = 0
+        self.step = GIB
+        mock.patch.object(resource_guard, "readings", side_effect=self.reading).start()
+        self.addCleanup(mock.patch.stopall)
+        # What a waiting holder says is kept out of the tools tests' own output, where it would read as a real wait.
+        quiet = contextlib.redirect_stderr(io.StringIO())
+        quiet.__enter__()
+        self.addCleanup(quiet.__exit__, None, None, None)
+
+    def reading(self):
+        """The fake Mac's readings now."""
+        return {"disk": int(9.9 * GIB) + self.freed * self.step, "memory": 60, "swap": 0}
+
+    def free_one(self, enough):
+        """A `make_room` that frees one gigabyte per call, up to three, when the disk is not enough."""
+        if enough() or self.freed >= 3:
+            return False
+        self.freed += 1
+        return True
+
+    def test_a_holder_waiting_for_disk_frees_room_and_goes_on_at_once(self):
+        calls = []
+        started = time.monotonic()
+        taken = heavy_lock.acquire("job", 5, make_room=lambda enough: calls.append(enough) or self.free_one(enough))
+        self.assertTrue(taken)
+        self.assertEqual(self.freed, 1, "it kept freeing after the line was met")
+        self.assertEqual(len(calls), 1)
+        self.assertLess(time.monotonic() - started, 2, "it waited instead of looking again at once")
+        self.assertIsNone(heavy_lock.REFUSAL)
+        heavy_lock.release()
+
+    def test_without_make_room_the_same_holder_is_refused_as_before(self):
+        self.assertFalse(heavy_lock.acquire("job", 0.2))
+        self.assertIn("9.9 GB of disk", heavy_lock.REFUSAL)
+        self.assertFalse(heavy_lock.LOCK.exists())
+
+    def test_make_room_is_not_called_when_only_memory_is_short(self):
+        calls = []
+        with mock.patch.object(resource_guard, "readings", return_value={"disk": 50 * GIB, "memory": 5, "swap": 0}):
+            taken = heavy_lock.acquire("job", 0.2, make_room=lambda enough: calls.append(1) or True)
+        self.assertFalse(taken)
+        self.assertEqual(calls, [])
+
+    def test_make_room_is_not_called_when_the_disk_cannot_be_read(self):
+        calls = []
+        with mock.patch.object(resource_guard, "readings", return_value={"disk": None, "memory": 60, "swap": 0}):
+            taken = heavy_lock.acquire("job", 0.2, make_room=lambda enough: calls.append(1) or True)
+        self.assertFalse(taken)
+        self.assertEqual(calls, [])
+
+    def test_a_holder_with_nothing_to_remove_waits_and_then_refuses(self):
+        calls = []
+        taken = heavy_lock.acquire("job", 0.3, make_room=lambda enough: calls.append(1) and False)
+        self.assertFalse(taken)
+        self.assertGreaterEqual(len(calls), 2, "it asked only once, though it waited")
+        self.assertIn("of disk is free", heavy_lock.REFUSAL)
+        self.assertFalse(heavy_lock.LOCK.exists(), "a refused caller kept the lock")
+
+    def test_a_holder_whose_removals_do_not_make_enough_is_refused_after_the_last_one(self):
+        self.step = GIB // 100  # Three removals of 0.01 GB cannot make 9.9 into 10 GB.
+        taken = heavy_lock.acquire("job", 0.3, make_room=lambda enough: self.free_one(lambda: False))
+        self.assertFalse(taken)
+        self.assertEqual(self.freed, 3)
+        self.assertIn("of disk is free", heavy_lock.REFUSAL)
+
+    def test_a_wait_cut_short_gives_the_lock_back_at_once(self):
+        # The run is stopped while make_room removes a folder: the lock must not stay held until the process has ended
+        # and a waiter has seen it stale twice.
+        def interrupted(enough):
+            raise KeyboardInterrupt
+        with self.assertRaises(KeyboardInterrupt):
+            heavy_lock.acquire("job", 5, make_room=interrupted)
+        self.assertFalse(heavy_lock.LOCK.exists(), "the interrupted holder kept the lock")
+
+    def test_a_lock_another_job_took_meanwhile_is_left_to_it(self):
+        # The lock was removed by hand while this holder waited, and another job took it: neither a wait cut short nor a
+        # refused one may take that job's lock away.
+        other = self.live_pid()
+        def hand_to_other(interrupt):
+            (heavy_lock.LOCK / "owner.json").write_text(json.dumps({"pid": other, "name": "other", "since": "now"}))
+            if interrupt:
+                raise KeyboardInterrupt
+            return False
+        with self.assertRaises(KeyboardInterrupt):
+            heavy_lock.acquire("job", 5, make_room=lambda enough: hand_to_other(True))
+        self.assertEqual((heavy_lock.owner() or {}).get("pid"), other, "a wait cut short removed another job's lock")
+        self.free_lock()
+        self.assertFalse(heavy_lock.acquire("job", 0.2, make_room=lambda enough: hand_to_other(False)))
+        self.assertEqual((heavy_lock.owner() or {}).get("pid"), other, "a refused holder removed another job's lock")
+
+    def test_a_make_room_that_always_removes_something_still_meets_its_deadline(self):
+        # A folder that keeps coming back (a killed run's compilers still writing into it) is removed at every look and
+        # the disk never gains: the holder must still sleep between looks and give the lock back at its deadline.
+        calls = []
+        def always_removes(enough):
+            calls.append(1)
+            return len(calls) < 5000  # Bounded, so that a loop that never looks at its deadline still ends.
+        taken = heavy_lock.acquire("job", 0.2, make_room=always_removes)
+        self.assertFalse(taken)
+        self.assertLess(len(calls), 100, "it called make_room again at once, never sleeping or looking at its deadline")
+        self.assertFalse(heavy_lock.LOCK.exists(), "a refused caller kept the lock")
 
 
 class RunningGuardTests(HeavyLockTestCase):
