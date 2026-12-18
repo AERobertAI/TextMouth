@@ -425,6 +425,29 @@ class PluralTableTests(unittest.TestCase):
         self.assertFalse(catalog.has_number("100%% done"))
 
 
+class NameEndingTests(unittest.TestCase):
+    """Per-language name-ending rules beside PLURAL_CATEGORIES (TL21)."""
+
+    def test_every_language_with_name_endings_is_in_plural_categories_and_compiles(self):
+        import re
+        for language, pattern in catalog.NAME_ENDINGS.items():
+            with self.subTest(language=language):
+                self.assertIn(language, catalog.PLURAL_CATEGORIES)
+                compiled = re.compile(pattern)
+                self.assertIsNone(compiled.fullmatch("intosh"), "Macintosh must not match any language's ending")
+
+    def test_non_inflecting_and_unknown_languages_return_none(self):
+        for language in (None, "", "en", "en-US", "es", "fr", "it", "pt-BR", "de", "nl", "ja", "ko", "zh-Hans", "xx"):
+            self.assertIsNone(catalog.name_ending_pattern(language), language)
+
+    def test_region_and_underscore_codes_fall_back_to_their_language(self):
+        self.assertEqual(catalog.name_ending_pattern("pl-PL"), catalog.name_ending_pattern("pl"))
+        self.assertEqual(catalog.name_ending_pattern("sv_SE"), catalog.name_ending_pattern("sv"))
+        self.assertEqual(catalog.name_ending_pattern("fi-FI"), catalog.name_ending_pattern("fi"))
+        self.assertEqual(catalog.name_ending_pattern("hu-HU"), catalog.name_ending_pattern("hu"))
+        self.assertEqual(catalog.name_ending_pattern("cs-CZ"), catalog.name_ending_pattern("cs"))
+
+
 class EnglishTextTests(unittest.TestCase):
     """The English text of a catalog, in UTF-8 bytes, each text once."""
 
