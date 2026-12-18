@@ -6,12 +6,14 @@ Nothing reaches GitHub (see remote_case.py): the push goes to a bare repository 
 temporary folder, `gh` is a stand-in, and the clock is pretend, so no test waits.
 """
 import contextlib
+import functools
 import json
 import os
 import queue
 import subprocess
 import sys
 import threading
+import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -1098,6 +1100,59 @@ class PushLockTests(RemoteTestCase):
         self.assertEqual(first[first.index("--commit") + 1], "a" * 40)
         self.assertEqual(first[first.index("--branch") + 1], "TestBuild")
         self.assertEqual(first[first.index("-R") + 1], "AERobertAI/TextMouth")
+
+
+# The github_run.py and lock_tickets.py from before TL85 (main at this commit), which the long-running train loop runs
+# until it restarts, and worktrees made before TL85 merged run beside this copy. A fixed commit, so these tests still
+# compare the two copies once main has this one.
+PRE_TL85 = "f7486c4b6c9ab58abe1df9d6b9053521598e68ee"
+# A sender of the copy in the folder argv[1], in a process of its own: it waits in the line of the repository argv[2] up
+# to argv[3] seconds, looking every 5 ms, and prints whether it had its turn.
+OLD_SENDER = """
+import sys
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import github_run
+github_run.LOCK_POLL_SECONDS = 0.005
+try:
+    with github_run.push_lock(Path(sys.argv[2]), float(sys.argv[3])):
+        print("taken")
+except github_run.RemoteFailure:
+    print("gave up")
+"""
+
+
+class OldCopyLineTests(RemoteTestCase):
+    """The copy from before TL85 and this one share TestBuild's line until the train loop restarts and the worktrees
+    merge main. An old sender takes no place of its own for its watch, but it must wait behind this copy's: else the old
+    train loop would push into the gap before a re-run of this copy's run, as on December 18 (TL85)."""
+
+    def setUp(self):
+        """The old copy in a folder of its own; the pushes, the checks, and GitHub are the base class's stand-ins."""
+        super().setUp()
+        self.old = self.folder / "old"
+        self.old.mkdir()
+        agents = Path(github_run.__file__).resolve().parent
+        for name in ("github_run.py", "lock_tickets.py"):
+            (self.old / name).write_bytes(subprocess.check_output(
+                ["git", "show", f"{PRE_TL85}:Scripts/agents/{name}"], cwd=agents, timeout=10))
+        # The Mac's own clock, which the old copy reads in its process, so a ticket's deadline means the same to both.
+        self.patch_github(CLOCK=functools.partial(time.clock_gettime, time.CLOCK_UPTIME_RAW))
+        # GitHub shows the pushed commit's run at once, so this copy's push ends its turn without waiting.
+        self.gh_state({"list": [[STARTED]]})
+
+    def old_sender(self, wait_seconds):
+        """Runs a sender of the old copy in its own process; returns "taken" or "gave up"."""
+        return subprocess.run([sys.executable, "-I", "-B", "-c", OLD_SENDER, str(self.old), str(self.repo),
+                               str(wait_seconds)], capture_output=True, text=True, check=True, timeout=60).stdout.strip()
+
+    def test_an_old_sender_waits_behind_this_copys_watch_and_goes_once_it_ends(self):
+        with github_run._send(self.repo, self.head, github_run.IDLE_WAIT_MINUTES, None, "Test build: train",
+                              limit_minutes=github_run.RUN_LIMIT_MINUTES):
+            # The push lock is free and the push's ticket gone: only the watch's ticket holds the line now, as it must
+            # in the gap between a failed attempt and its re-run, when GitHub lists no run.
+            self.assertEqual(self.old_sender(0.05), "gave up", "an old sender went while this copy watched its run")
+        self.assertEqual(self.old_sender(5), "taken", "an old sender kept waiting after the watch ended")
 
 
 class RunRemotelyTests(RemoteTestCase):
