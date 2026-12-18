@@ -172,7 +172,7 @@ class ReviewTests(WaveCase):
         self.wave("review-batch", *opts, changes)
         batch = read(out / "batch-changes.json")
         self.assertEqual(batch["items"][0]["english"], {"one": "%lld book", "other": "%lld books"})
-        self.assertEqual(read(out / "record.json")[0]["before"], forms)
+        self.assertEqual(read(out / "record.json")["attempts"][0]["before"], forms)
         done = subprocess.run([sys.executable, "-I", "-B", str(HERE.parent / "l10n.py"), "apply",
                                str(out / "batch-changes.json"), "--catalog", str(self.path), "--glossary", str(self.glossary)],
                               cwd=self.repo, env=self.env, capture_output=True, text=True, timeout=30)
@@ -180,7 +180,7 @@ class ReviewTests(WaveCase):
         self.assertEqual(translate.translation_of(catalog.Catalog.load(self.path), "book.count", "de"), revised)
         self.write("changes.json", [{"n": 3, "translation": "?", "why": "wrong number"}])
         self.assertIn("no entry", self.wave("review-batch", *opts, changes, status=1))
-        self.assertEqual(len(read(out / "record.json")), 1)
+        self.assertEqual(len(read(out / "record.json")["attempts"]), 1)
 
     def test_review_history_is_filtered_and_committed_by_part(self):
         """Record only fixes still present, keeping earlier parts and the original before text."""
@@ -192,11 +192,11 @@ class ReviewTests(WaveCase):
         for after in ("Auf", "Aufmachen"):
             fixes = self.write("fix.json", [{"n": 1, "translation": after, "why": "term: " + after}])
             self.wave("review-batch", *opts, fixes)
-        records = read(self.repo / "dump/record.json")
+        records = read(self.repo / "dump/record.json")["attempts"]
         self.assertEqual(len(records), 2)
         records[1]["before"] = "Auf"
         records.append(dict(records[0], id="book.close", after="Zu"))
-        record = self.write("dump/record.json", records)
+        record = self.write("dump/record.json", {"language": "de", "attempts": records})
         second = self.write("second.json", ["book.close"])
         self.translator("review", {"book.open": {"de": plain("Aufmachen")}, "book.close": {"de": plain("Schließen")}})
         self.wave("merge-review", "--branch", "review", "de", self.keys, second, "--part", "2",
@@ -207,6 +207,29 @@ class ReviewTests(WaveCase):
         self.assertEqual(reviews[1]["fixes"], [dict(records[1], before="Öffnen")])
         self.assertEqual(reviews[1]["fixes"][0]["key"], "Open")
         self.assertEqual(self.git("log", "-2", "--format=%B").stdout.count(TRAILER), 2)
+
+    def test_a_record_that_is_not_the_branchs_is_refused_before_the_merge(self):
+        """Another language's record, or one with an ID outside the assignment, leaves the recorded part and HEAD alone."""
+        path = "Scripts/l10n/reviews/de.json"
+        self.cat.strings["book.open"]["localizations"]["fr"] = plain("Ouvrir")
+        self.cat.save(self.path)
+        self.write(path, {"language": "de", "reviews": [{"part": 1, "fixes": [{"id": "book.open"}]}]})
+        self.save("French, and a recorded German part", ids.CATALOG_PATH, path)
+        # A French review's record, made by the real commands, given by mistake for German.
+        self.wave("review-dump", "--lang", "fr", "--out", "fr", self.keys)
+        self.wave("review-batch", "--lang", "fr", "--out", "fr",
+                  self.write("fix.json", [{"n": 1, "translation": "Ouvrir le livre", "why": "natural: a test"}]))
+        outside = self.write("outside.json", {"language": "de", "attempts": [
+            {"id": "book.close", "english": "Close", "before": "Zu", "after": "Schließen", "why": "term: a test"}]})
+        self.translator("review", {"book.open": {"de": plain("Aufmachen")}})
+        head = self.git("rev-parse", "HEAD").stdout
+        for record, reason in ((self.repo / "fr/record.json", "not a review record for de"), (outside, "unassigned")):
+            with self.subTest(reason=reason):
+                message = self.wave("merge-review", "--branch", "review", "de", self.keys, "--part", "1",
+                                    "--reviewer", "Team", "--record", record, status=1)
+                self.assertIn(reason, message)
+                self.assertEqual(self.git("rev-parse", "HEAD").stdout, head)
+                self.assertEqual(read(self.repo / path)["reviews"][0]["fixes"], [{"id": "book.open"}])
 
 
 @unittest.skipUnless(HAS_GIT, "requires git")

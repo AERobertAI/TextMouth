@@ -428,6 +428,18 @@ def review_dump(args):
     print(f"{len(entries)} strings in {args.out}")
 
 
+def review_record(path, code):
+    """Read a review's record of attempts, refusing one written for another language.
+
+    The record names its language, so merge-review can never file one language's fixes
+    under another's part (a record path is the caller's to give).
+    """
+    record = read_json(path, dict)
+    if record.get("language") != code or not isinstance(record.get("attempts"), list):
+        raise l10n.Refused(f"{path} is not a review record for {code}")
+    return record
+
+
 def review_batch(args):
     """Turn numbered fixes into apply items and an append-only history of attempts."""
     cat = working_catalog(args)
@@ -435,7 +447,7 @@ def review_batch(args):
     if index.get("language") != args.lang or not isinstance(index.get("ids"), dict):
         raise l10n.Refused("review language differs from the dump")
     path = args.out / "record.json"
-    record = read_json(path, list) if path.exists() else []
+    record = review_record(path, args.lang) if path.exists() else {"language": args.lang, "attempts": []}
     items = []
     for fix in read_json(args.fixes, list):
         if not isinstance(fix, dict) or not {"n", "translation", "why"} <= fix.keys():
@@ -449,12 +461,12 @@ def review_batch(args):
             raise l10n.Refused(f"{key} has no reviewable text")
         items.append({"key": key, "english": english, "translation": fix["translation"], "why": fix["why"]})
         # Old records used English as the key. Keep it for readers, and identify fixes by ID.
-        record.append({"id": key, "key": translate.english_reference_text(english), "english": english,
-                       "before": before, "after": fix["translation"], "why": fix["why"]})
+        record["attempts"].append({"id": key, "key": translate.english_reference_text(english), "english": english,
+                                   "before": before, "after": fix["translation"], "why": fix["why"]})
     batch = args.out / f"batch-{args.fixes.name}"
     write_json(batch, {"language": args.lang, "items": items})
     write_json(path, record)
-    print(f"{len(items)} fixes in {batch}, {len(record)} attempts in {path}")
+    print(f"{len(items)} fixes in {batch}, {len(record['attempts'])} attempts in {path}")
 
 
 def merge_review(args):
@@ -469,7 +481,7 @@ def merge_review(args):
             or any(not isinstance(r, dict) or not isinstance(r.get("part"), int) for r in data["reviews"])):
         raise l10n.Refused(f"invalid review file {path}")
     merged = {}
-    for fix in read_json(args.record, list):
+    for fix in review_record(args.record, code)["attempts"]:
         if not isinstance(fix, dict) or not {"id", "english", "before", "after", "why"} <= fix.keys():
             raise l10n.Refused("invalid review record")
         if fix["id"] not in mine:
