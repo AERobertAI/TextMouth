@@ -31,7 +31,7 @@ enum PageReaderVersions {
     /// theirs later, each with a case of its own and its own version, which
     /// reads again only its own books (V07).
     ///
-    /// EPUB is at "1.0.4", and HTML at "1.0.5" (below). At "1.0.1" the HTML converter they
+    /// EPUB is at "1.0.3", and HTML at "1.0.5" (below). At "1.0.1" the HTML converter they
     /// share stopped leaving a page-break element's number in the label of a
     /// heading that holds one ("Part 9Two" is "Part Two"), which changed the
     /// reading text of the books that have such a heading and of no others.
@@ -49,9 +49,11 @@ enum PageReaderVersions {
     /// is read, so only these two formats are read again: only their text
     /// can change.
     ///
-    /// EPUB at "1.0.4" checks for encrypted content before reading any
-    /// chapters (B28). A protected book once read in part is refused on
-    /// re-extraction, leaving its earlier text intact.
+    /// Copy protection (B28) leaves EPUB at "1.0.3": a chapter TextMouth now
+    /// refuses as encrypted was read as gibberish before, and a book read
+    /// again keeps its text when the reading fails, so a new version would
+    /// read every EPUB again to change no book's text. A protected book is
+    /// refused when it is imported.
     ///
     /// HTML is at "1.0.5", ahead of EPUB. At "1.0.5" an HTML book can be read
     /// in reader mode, its article alone (`HTMLReading`, FR67): a book that
@@ -71,7 +73,7 @@ enum PageReaderVersions {
     static func current(for format: BookFormat) -> String? {
         switch format {
         case .epub:
-            return "1.0.4"
+            return "1.0.3"
         case .html:
             return "1.0.5"
         case .pdf:
