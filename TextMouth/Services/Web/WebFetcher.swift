@@ -19,8 +19,8 @@ enum WebFetchError: Error, Equatable, Sendable {
     /// The address answered with a file (not a web page) larger than
     /// TextMouth reads (`WebFetcher.maximumFileBytes`), at `host` (B45).
     case fileTooLarge(host: String)
-    /// The disk lacks room for the file, which is this many bytes.
-    case noRoom(bytes: Int64)
+    /// The disk lacks room for the file, naming its size in bytes when known (B45).
+    case noRoom(bytes: Int64?)
 
     /// The sentence the sheet shows and VoiceOver speaks; `name` is what a
     /// sentence calls what was being fetched (the book's title, or the
@@ -53,7 +53,11 @@ enum WebFetchError: Error, Equatable, Sendable {
         case .fetch(let error): return error.logName
         case .unreadableKind(let kind): return "a kind TextMouth does not read (\(kind ?? "unnamed"))" // l10n: no (debug log text)
         case .fileTooLarge(let host): return "\(host): the file is too large" // l10n: no (debug log text)
-        case .noRoom(let bytes): return "no room for \(bytes) bytes" // l10n: no (debug log text)
+        case .noRoom(let bytes):
+            if let bytes, bytes > 0 {
+                return "no room for \(bytes) bytes" // l10n: no (debug log text)
+            }
+            return "no room" // l10n: no (debug log text)
         }
     }
 }
@@ -203,6 +207,11 @@ enum WebFetcher {
         let room = max(available - limits.freeSpaceReserve, 0)
         if expected > 0 {
             return expected > room ? .refuse(WebFetchError.noRoom(bytes: expected)) : .admit(limit: kindLimit, overLimit: overKindLimit)
+        }
+        if room == 0 {
+            // Already inside the free-space reserve with an unknown download size:
+            // refuse before downloading, without a misleading "(Zero KB)" (B45).
+            return .refuse(WebFetchError.noRoom(bytes: nil))
         }
         return room < kindLimit ? .admit(limit: room, overLimit: WebFetchError.noRoom(bytes: room)) : .admit(limit: kindLimit, overLimit: overKindLimit)
     }

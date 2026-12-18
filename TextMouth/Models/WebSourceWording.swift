@@ -94,8 +94,12 @@ enum WebSourceWording {
     }
 
     /// Why an address was not added or reloaded: the disk lacks room for
-    /// the file of `bytes` bytes.
-    static func noRoom(bytes: Int64) -> String {
+    /// the file, naming `bytes` when a positive size is known (B45).
+    static func noRoom(bytes: Int64?) -> String {
+        guard let bytes, bytes > 0 else {
+            // Translators: Why a web address could not be added or reloaded: the device's storage lacks room, and the file's size is unknown.
+            return InterfaceText.line("webSource.noRoomUnknownSize", "There isn't enough free storage for this file.")
+        }
         let size = ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
         // Translators: Why a web address could not be added: the device's storage lacks room. %@ is the file's size with its unit, such as 61 MB.
         return InterfaceText.line("webSource.noRoom", "There isn't enough free storage for this file (\(size)).")

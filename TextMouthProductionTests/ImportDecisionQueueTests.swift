@@ -479,6 +479,51 @@ final class ImportDecisionQueueTests: XCTestCase {
         }
     }
 
+    /// Add from URL's lack-of-room refusal names a known size, and omits
+    /// "(Zero KB)" when the size is unknown and the disk is already inside
+    /// its reserve (B45). Runs on both Mac and iPhone unit bundles.
+    func testWebFetchRoomRefusalOmitsZeroKBWhenSizeIsUnknown() throws {
+        let formatted = ByteCountFormatter.string(fromByteCount: 5_000_000, countStyle: .file)
+        XCTAssertEqual(
+            WebFetchError.noRoom(bytes: 5_000_000).message(about: "x"),
+            "There isn't enough free storage for this file (\(formatted))."
+        )
+        XCTAssertEqual(
+            WebFetchError.noRoom(bytes: nil).message(about: "x"),
+            "There isn't enough free storage for this file."
+        )
+        XCTAssertEqual(
+            WebSourceWording.noRoom(bytes: 0),
+            "There isn't enough free storage for this file."
+        )
+
+        let address = try XCTUnwrap(URL(string: "https://books.example/novel.epub"))
+        let folder = MachineLocalPaths.webDownloads.appendingPathComponent("b45-room", isDirectory: true)
+        var limits = ArchiveLimits.standard
+        limits.freeSpace = { _ in 1_000_000 }
+        limits.freeSpaceReserve = 2_000_000
+
+        let unknownResponse = try XCTUnwrap(HTTPURLResponse(
+            url: address, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/epub+zip", "Content-Length": "-1"]
+        ))
+        if case .refuse(let reason) = WebFetcher.admission(of: unknownResponse, savingIn: folder, limits: limits) {
+            XCTAssertEqual(reason as? WebFetchError, .noRoom(bytes: nil))
+        } else {
+            XCTFail("expected immediate noRoom refusal when inside reserve with unknown size")
+        }
+
+        let knownResponse = try XCTUnwrap(HTTPURLResponse(
+            url: address, statusCode: 200, httpVersion: "HTTP/1.1",
+            headerFields: ["Content-Type": "application/epub+zip", "Content-Length": "5000000"]
+        ))
+        if case .refuse(let reason) = WebFetcher.admission(of: knownResponse, savingIn: folder, limits: limits) {
+            XCTAssertEqual(reason as? WebFetchError, .noRoom(bytes: 5_000_000))
+        } else {
+            XCTFail("expected immediate noRoom refusal with known size")
+        }
+    }
+
     // MARK: - What Replacing Keeps, as VoiceOver Reads It
 
     /// What Replace Existing keeps of a text book, and what it does not.
