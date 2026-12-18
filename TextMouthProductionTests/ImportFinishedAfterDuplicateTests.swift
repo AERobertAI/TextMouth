@@ -1,6 +1,7 @@
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
+@testable import TextMouthParsers
 
 /// "Finished importing …" is said once the book is in the library, never
 /// before a duplicate's question is answered and never when the answer is to
@@ -276,6 +277,34 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
         XCTAssertNil(progress.endHoldingAnnouncement(.book))
         XCTAssertTrue(heard.isEmpty)
+    }
+
+    // MARK: - Package Warnings
+
+    /// The folder task finishes later. Its warning must leave the next
+    /// import's name in place until that book joins the library.
+    func testAPackageWarningLeavesTheNextFilesProgressAlone() async throws {
+        var partial = try FileImportService.importText(
+            "First chapter", title: "Partial", author: "", fileName: "Partial.txt", toFolder: folderPath
+        )
+        partial.report = ExtractionReport(
+            container: "this book", chapterCount: 2,
+            omissions: [ExtractionOmission(chapterNumber: 2, member: "Two.txt", reason: .missingMember)]
+        )
+        let warning = try XCTUnwrap(partial.warning)
+        model.importProgress.showBook("Partial.tmb")
+        // Even a package already in its chosen folder finishes on a task.
+        model.completePackageImport(partial, openAfterImport: false, toFolder: folderPath)
+        model.importProgress.showBook("Next.txt")
+        let arrived = await eventually(timeout: 60) { self.model.errorMessage == warning }
+        XCTAssertTrue(arrived, model.errorMessage ?? "The package warning never arrived")
+        let next = Book(title: "Next", format: .txt, filePath: "/Users/reader/Next.txt", md5Hash: "next")
+        model.completeSingleImportedBook(ImportedBook(book: next), originalURL: URL(fileURLWithPath: next.filePath))
+
+        XCTAssertEqual(heard.map(\.words), [
+            ImportProgressWording.finished(book: "Partial.tmb"), ImportProgressWording.finished(book: "Next.txt")
+        ])
+        XCTAssertEqual(heard.map(\.packages.count), [1, 2])
     }
 
     // MARK: - Helpers

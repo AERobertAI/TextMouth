@@ -972,9 +972,10 @@ extension LibraryViewModel {
     /// failed, or, under `title`, what a completed import is missing ("Book
     /// Imported") or why an import brought nothing in ("Nothing Imported").
     /// Without a title the alert says "Error", which only a failure, an
-    /// import that added no book, may carry.
+    /// import that added no book, may carry. Each import ends its own
+    /// progress. A package warning can arrive after a folder move, when
+    /// the overlay already belongs to the next file.
     private func presentImportMessage(_ message: String, title: String? = nil) {
-        importProgress.clear()
         errorMessage = message
         errorTitle = title
         showError = true
