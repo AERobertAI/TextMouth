@@ -164,8 +164,10 @@ The diagnostic logs.
   It quotes none of the book's text (Reading a book again in another encoding, in [Text caches](text-caches-rereads-edits.md)).
 
 ### Log tags: the speech engine's queue and remote commands
-<!-- id: log-tags-speech-engine-queue; keys: AUDIO_ENGINE_STUCK, AUDIO_ENGINE_START_BEGAN, AUDIO_ENGINE_START_ENDED, REMOTE_COMMAND_RECEIVED, REMOTE_COMMAND_PERFORMED, ENGINE_LET_GO, RESUME_SWITCH_FAILED, B48; src: TextMouth/Services/AudioEngineService.swift, TextMouth/Services/SpeechService.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
+<!-- id: log-tags-speech-engine-queue; keys: AUDIO_ENGINE_STUCK, AUDIO_ENGINE_START_BEGAN, AUDIO_ENGINE_START_ENDED, REMOTE_COMMAND_RECEIVED, REMOTE_COMMAND_PERFORMED, ENGINE_LET_GO, RESUME_SWITCH_FAILED, B48; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/AudioEngineService.swift, TextMouth/Services/SpeechService.swift, TextMouth/Services/NowPlayingService.swift, TextMouth/ViewModels/ReaderViewModel+Playback.swift, TextMouthProductionTests/LogContentPolicyTests.swift -->
 
+- LET_GO_START_STOPPED in the debug log records a late start after a stop or the owner's release, with the text length and milliseconds since release but no words.
+  It ends with "synthesizer stopped" or "synthesizer said it stopped nothing".
 - The speech engine's queue (B48; [the page](media-playback-engine-queue.md)), every tag pinned, all in textmouth_transition.log but the reader's:
   - AUDIO_ENGINE_START_BEGAN and AUDIO_ENGINE_START_ENDED, for each start of the audio engine, "for a play" or "for a resume", the end with its milliseconds and ", failed" or ", once the engine was let go of" when no engine plays.
     A failed start also writes AUDIO_ENGINE_START_FAILED with the system error's words;

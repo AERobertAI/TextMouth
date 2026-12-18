@@ -26,7 +26,16 @@ Every callback of the synthesizer was heard on the main thread.
 - Each line ends with what the synthesizer did with the stop: "synthesizer stopped", or "synthesizer said it stopped nothing".
 
 The tests: `SpeechDirectChunkingTests` and `CompletionGenerationTests` through a recorder, with `_directStopRefusedForTesting` for what the stop answers, and `SpeechStopSameTurnProbeTests` with the real synthesizer, on GitHub only.
-Not covered (FU38):
-- the synthesizers of Where Am I, Speak Info, and the voice previews, which have the same refused stop;
-- a delegate freed while its synthesizer speaks: replaced synthesizers keep the service as their delegate, and `deinit` only calls `stop()`, which can crash the app as five probes did in teardown (unmeasured for the app);
-- under a main queue stalled for over 0.5 s, the tick could stop live speech that had started, and its first words would be heard twice with the place kept (a reading, not measured).
+A main queue stalled for over half a second could still let the tick stop live speech and repeat the first words without losing the place.
+This has not been measured.
+
+## Synthesizers outside speech
+<!-- id: synthesizers-outside-speech; keys: FU38, StoppableSynthesizer, SynthesizerKeeper, LET_GO_START_STOPPED; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/SpeechService.swift, TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/Phone/PhoneSettingsVoicePreview.swift, TextMouth/Views/Settings/SettingsView.swift, TextMouth/Views/Reader/ReaderView.swift, TextMouthProductionTests/StoppableSynthesizerTests.swift, TextMouthProductionTests/StoppableSynthesizerSpeechTests.swift -->
+
+Where Am I?, Speak Info and voice previews speak through a `StoppableSynthesizer`.
+A stop releases the current system synthesizer and the next utterance uses a fresh one.
+If the old one starts speaking anyway, its delegate, `SynthesizerKeeper`, stops it again and logs LET_GO_START_STOPPED.
+The keeper forwards reports on the main thread.
+It holds each utterance until its finish, a later start, cancellation after an accepted stop or a system cancellation.
+When the owner goes away, the keeper retains itself and the synthesizer until the last report.
+`SpeechService` uses a keeper too and releases each synthesizer still holding an utterance in `deinit`.

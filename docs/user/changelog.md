@@ -76,6 +76,12 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - On the Mac, Add from URL… now adds books to the list too, in the last folder that window showed.
 - See [Importing at the Reading List](library-window.md#importing-at-the-reading-list).
 
+### Stopping a voice just as it starts
+- On the Mac and the iPhone, stopping Where Am I?, Speak Info or Preview Voice works even if you stop it just before the voice begins.
+  Closing a book as it starts speaking stops the voice too.
+- On the iPhone, leaving Settings or the book's Voice sheet stops a preview even as it begins.
+- See [Playback events in the debug log](library-logs.md#playback-events-in-the-debug-log).
+
 ### Speak Info and Speak Full Info on the iPhone
 - On a book, folder, feed, episode or article in the Library, swipe up or down to Speak Info for a short summary or Speak Full Info for the details, then double tap.
 - In the reader, use the same actions on the Book Actions button, or choose either command at the end of its menu.

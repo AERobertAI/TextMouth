@@ -73,6 +73,7 @@ The book row could use it.
 <!-- id: library-info-speaker; keys: AVSpeechSynthesizer, Speak Info, utterance delegate, announcement voice, synthesizer; src: TextMouth/ViewModels/LibraryInfoSpeaker.swift, TextMouth/ViewModels/ReaderViewModel+WhereAmI.swift, TextMouth/ViewModels/ReaderViewModel.swift -->
 
 LibraryInfoSpeaker (ViewModels/LibraryInfoSpeaker.swift) repeats the utterance Where Am I? makes (speakWhereAmI, in ViewModels/ReaderViewModel+WhereAmI.swift): the text guarded, the voice, SpeechService.rateForWPM, and prefersAssistiveTechnologySettings off.
+Both speak through a `StoppableSynthesizer`.
 It also repeats its handling of the end of one:
 - finishes and cancels told apart by ReportedUtterance;
 - a check that the one reported is the one speaking;
