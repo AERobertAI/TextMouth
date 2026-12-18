@@ -98,8 +98,9 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   - The first Paste from Clipboard may bring iOS's question whether TextMouth may paste.
     No text on the clipboard brings the Mac's sentence above; a refusal (Don't Allow Paste, or Paste from Other Apps set to Deny) brings its own, which says what lets the paste through.
   - Add to Library is dimmed, with the hint "Enter some text first.", until there is text.
-    Focus stays in the Library.
-    VoiceOver says "Finished importing" and the title once you keep the book, even after a [duplicate question](duplicate-books.md).
+    It closes the screen and puts the book in the folder the Library showed, or in Library Root at the Reading List, and focus stays where it was in the Library.
+    VoiceOver then says "Finished importing" and the book's title.
+  - Text the library already holds brings the question any duplicate does, and "Finished importing" waits for Keep Both or Replace Existing (see [Duplicate books and Replace Existing](duplicate-books.md)).
   - Open in Editor and Reload from Editor are only on the Mac: iOS lets an app open no file in another app's editor and read it back.
 
 ## New Recording…
