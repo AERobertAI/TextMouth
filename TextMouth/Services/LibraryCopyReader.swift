@@ -317,9 +317,9 @@ struct LibraryCopyReader: Sendable {
     /// before, a busy process started it late, so a file not yet asked for
     /// could be listed as not arrived, and the waiter (the comparison's own
     /// thread, or a record reader at user-initiated) waited on lesser work, a
-    /// priority inversion. Begun at once, a fetch that outlasts the wait is a
-    /// file that did not arrive within its limit; the wait gives up and
-    /// leaves the fetch running on its own thread, holding nothing.
+    /// priority inversion. The limit ends the wait. The drive's read cannot
+    /// be cancelled, so it keeps its worker and its FetchGuard slot until
+    /// it returns, even if the comparison has ended by then.
     private func bringHere(_ url: URL, waiting seconds: Int) -> LibraryUnreadFile.Reason? {
         // A file whose last fetch is still out, or a drive with every slot
         // taken by fetches it never answered, is not asked again: it is
