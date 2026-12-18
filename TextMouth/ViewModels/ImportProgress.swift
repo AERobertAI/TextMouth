@@ -292,10 +292,8 @@ final class ImportProgress: ObservableObject {
     /// What the overlay shows now.
     @Published private(set) var state = ImportProgressState()
     /// Tells the time each report arrives, which times the books: the
-    /// system's clock in the app, a test's own clock in a test; a test of an
-    /// import run through the library model, whose progress is made with the
-    /// system's clock, sets it to make the import run long.
-    var now: @MainActor () -> Date
+    /// system's clock in the app, a test's own clock in a test.
+    private let now: @MainActor () -> Date
     /// What the import shown is called in announcements: its archive's name,
     /// or its one book's; nil for an import that names neither.
     private var subject: String?

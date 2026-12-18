@@ -30,20 +30,16 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     private var heard: [(words: String, booksInLibrary: Int)] = []
     /// The library model under test, inert: it starts no services, so only
     /// the imports under test run.
-    private let model = LibraryViewModel(initializeServices: false)
+    private let model = LibraryViewModel(
+        initializeServices: false,
+        importProgress: ImportProgress(now: ImportFinishedAfterDuplicateTests.minuteClock())
+    )
 
     override func setUp() async throws {
         sandbox = try LibraryIndexSandbox.capture()
         keepDeletionsOutOfTheTrash()
         useAfterImportingBehavior(.keepOriginal)
         model.library = Library()
-        // Every reading of the clock is a minute later than the last, so an
-        // import has run long by the time it ends.
-        var seconds: TimeInterval = 0
-        model.importProgress.now = {
-            seconds += 60
-            return Date(timeIntervalSince1970: seconds)
-        }
         previousPoster = VoiceOverAnnouncer.poster
         VoiceOverAnnouncer.poster = { [weak self] announcement, _ in
             guard let self else { return }
@@ -148,7 +144,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     /// the import and holding the words says nothing and clears the
     /// overlay, and saying them is what `end` does.
     func testEndingAnImportCanHoldItsWordsInsteadOfSayingThem() {
-        let progress = ImportProgress(now: ImportFinishedAfterDuplicateTests.minuteClock())
+        let progress = model.importProgress
         progress.showBook("Harbour Talks.zip")
 
         let held = progress.endHoldingAnnouncement(.book)
@@ -164,7 +160,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
 
     /// An import the reader cancelled holds no words for a question to say.
     func testACancelledImportHoldsNoWords() {
-        let progress = ImportProgress(now: ImportFinishedAfterDuplicateTests.minuteClock())
+        let progress = model.importProgress
         progress.showBook("Harbour Talks.zip")
         progress.cancel()
         heard = []
