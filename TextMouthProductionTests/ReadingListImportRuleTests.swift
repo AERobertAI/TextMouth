@@ -21,9 +21,6 @@ final class ReadingListImportRuleTests: XCTestCase {
 
     // MARK: - Fixtures
 
-    /// How long a text's import may take before its test fails, in seconds.
-    private static let patience: TimeInterval = 20
-
     /// Only tests importing books need to preserve the index. Register
     /// cleanup before returning the empty library so a thrown test is safe.
     @MainActor
@@ -143,14 +140,17 @@ final class ReadingListImportRuleTests: XCTestCase {
         let atList = LibraryLocation(category: .readingList, folderPath: "")
         let inFolders = LibraryLocation(category: .folders, folderPath: folderPath)
 
+        // Each request captures its own view. Wait once for the whole batch
+        // so a slow first import can use the same budget as the other two.
         let start = VoiceOverAnnouncer.recordedAnnouncements.count
         addText("Tide tables for the north shore.", titled: "North Tides", at: atList, to: library)
-        XCTAssertTrue(eventually(within: Self.patience) { library.library.books.count == 1 }, "The first book was never added")
         addText("Knots, and what each one is for.", titled: "Knot Notes", at: inFolders, to: library)
-        XCTAssertTrue(eventually(within: Self.patience) { library.library.books.count == 2 }, "The second book was never added")
         addText("Charts of the shallows.", titled: "Shoal Charts", at: atList, to: library)
-        XCTAssertTrue(eventually(within: Self.patience) { library.library.books.count == 3 }, "The third book was never added")
+        waitForQueuedImports(in: library)
 
+        XCTAssertFalse(library.showError, library.errorMessage ?? "Text import failed")
+        XCTAssertTrue(library.importDecisions.isEmpty, "A new book raised an import question")
+        XCTAssertEqual(library.library.books.map(\.title), ["North Tides", "Knot Notes", "Shoal Charts"])
         XCTAssertEqual(library.readingListBooks.map(\.title), ["North Tides", "Shoal Charts"])
         XCTAssertEqual(listMessages(since: start), [
             "Added to reading list: North Tides. The book is in \(folderPath).",
@@ -167,13 +167,15 @@ final class ReadingListImportRuleTests: XCTestCase {
         let atList = LibraryLocation(category: .readingList, folderPath: "")
         let text = "The same words, added twice."
 
-        addText(text, titled: "First Copy", at: LibraryLocation(category: .folders, folderPath: folderPath), to: library)
-        XCTAssertTrue(eventually(within: Self.patience) { library.library.books.count == 1 }, "The first book was never added")
-        let first = try XCTUnwrap(library.library.books.first)
         let start = VoiceOverAnnouncer.recordedAnnouncements.count
+        addText(text, titled: "First Copy", at: LibraryLocation(category: .folders, folderPath: folderPath), to: library)
         addText(text, titled: "Second Copy", at: atList, to: library)
-        XCTAssertTrue(eventually(within: Self.patience) { !library.importDecisions.isEmpty }, "No duplicate question was asked")
-        let decision = try XCTUnwrap(library.importDecisions.current)
+        waitForQueuedImports(in: library)
+
+        XCTAssertFalse(library.showError, library.errorMessage ?? "Text import failed")
+        XCTAssertEqual(library.library.books.map(\.title), ["First Copy"])
+        let first = try XCTUnwrap(library.library.books.first)
+        let decision = try XCTUnwrap(library.importDecisions.current, "No duplicate question was asked")
         XCTAssertEqual(decision.duplicate?.existing.id, first.id)
         XCTAssertTrue(decision.request.addsToReadingList, "The question lost the import's destination")
         XCTAssertTrue(library.readingList.bookIDs.isEmpty, "A book joined before the question was answered")

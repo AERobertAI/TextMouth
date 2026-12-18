@@ -44,11 +44,7 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
     private func deliver(_ copies: [URL], to model: LibraryViewModel, at category: LibraryCategory) {
         let request = PhoneAddToLibraryRequest(location: LibraryLocation(category: category, folderPath: ""))
         PhoneImportCopier.importWithoutOpening(copies, into: model, for: request)
-        let done = expectation(description: "Picker copies processed")
-        done.assertForOverFulfill = false
-        model.importOperationQueue.enqueue { done.fulfill() }
-        wait(for: [done], timeout: 60)
-        waitForMainQueueTurn()
+        waitForQueuedImports(in: model)
     }
 
     /// Exercise both branches after copying, without the system picker.
