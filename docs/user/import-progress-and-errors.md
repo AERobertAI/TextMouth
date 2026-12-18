@@ -237,6 +237,7 @@ How books are added is in [Adding books](adding-books.md).
     Get a fresh copy of the document, then import it again."
     - The container is "this document" for a Word document and "this book" for an EPUB or a DAISY book.
     - An SSML file says "This SSML file is damaged or incomplete: it has a tag with too many attributes for TextMouth to read safely."
+    - A DAISY text or SMIL file that can't be unpacked stops the import.
     - A tag's length is not limited, only its attributes.
   - A part of the ZIP archive that cannot be unpacked is damaged in the same words (0.4.3), with the reason that its data cannot be read: "The file “word/document.xml” in this document is damaged or incomplete: its compressed data could not be decoded.
     Get a fresh copy of the document, then import it again."

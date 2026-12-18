@@ -143,6 +143,11 @@ Every version of TextMouth, newest first, and what changed for you in each.
   The whole name fits in 255 bytes, and a letter keeps at most 31 accents.
 - See [How TextMouth names book folders](book-packages.md#the-library-folder-and-its-packages).
 
+### Damaged DAISY books
+- On the Mac and the iPhone, when TextMouth can't unpack a text or SMIL file it needs for the words or audio, it refuses the book and names the file.
+  A missing file is still skipped.
+- See [DAISY books](reads-daisy-and-braille.md#daisy-books).
+
 ### Word documents older than Word 6
 - The iPhone now says when a document is older than Word 6 and asks you to add it on your Mac, then send the book to the iPhone.
   Both apps read Word 6 and Word 95 documents.

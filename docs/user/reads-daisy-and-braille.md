@@ -8,6 +8,9 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 <!-- id: daisy-books; keys: DAISY 2.02, DAISY 3, ncc.html, OPF, SMIL, clock value, reading order; src: TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/DAISYParser+SMILParser.swift, TextMouth/Parsers/DAISYParser+OPFParser.swift, TextMouth/Parsers/DAISYParser+TextExtraction.swift -->
 
 - TextMouth reads DAISY books, versions 2.02 and 3: a book's folder, its navigation or package file (ncc.html or a .opf file), or a ZIP holding the book.
+- If TextMouth can't unpack a text or SMIL file it needs for the words or audio, it refuses the book and names the file, as in "The file “text.html” in this book is damaged or incomplete: its compressed data could not be decoded.
+  Get a fresh copy of the book, then import it again."
+  A missing file or a link that leads to no file is still skipped.
 - A DTBook file on its own (.xml) imports as a book too, and so does a NIMAS package, which is a DTBook with its package file.
 - A DAISY 3 book that holds several DTBook files is read in one order every time (since version 0.4.7): the package's reading order, else the order its SMIL files point at the files, else the order the package lists them.
   A file that none of these places comes last.
