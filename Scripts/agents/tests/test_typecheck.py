@@ -1140,6 +1140,16 @@ class MainTests(TypecheckTestsCase):
         """Only the second attempt diagnoses the missing name."""
         self.check_compile_error(MISSING_SCAN)
 
+    def test_a_mixed_failure_reports_only_the_second_attempts_errors(self):
+        """Even linker output beside a missing module allows one retry. A source error on that retry fails the check."""
+        first = f"{typecheck.WORK_ROOT}/ios/src/TextMouth/App.swift:4:1: error: no such module 'Session'"
+        self.check_compile_error(f"{MISSING_MODULE}\n{first}\n{LINK_FAILURE_LOG}")
+        summary = next(typecheck.RESULTS.glob("*/summary.md")).read_text()
+        self.assertIn(typecheck.runner_module_cache.MISSING_MARKER, summary)
+        self.assertIn("cannot find 'X' in scope", summary)
+        self.assertNotIn("no such module", summary)
+        self.assertNotIn("link FAILED", summary)
+
     def test_an_interface_test_that_does_not_compile_fails_the_run_even_when_the_unit_tests_do(self):
         """The unit tests' build is clean and the interface tests' is not: the run fails and names the file, as GitHub would."""
         bad = typecheck.WORK_ROOT / "ios-tests" / "src" / "TextMouthiOSUITests" / "LibraryUITests.swift"
