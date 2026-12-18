@@ -313,6 +313,15 @@ package enum EPUBParser {
 #endif
         }
 
+        // Rewriting the archive copies only the entries ZIPFoundation lists,
+        // and its listing ends at the first entry it cannot read: a book
+        // whose listing holds fewer entries than its archive records is
+        // refused before anything is copied, or the saved book would lose
+        // every entry from that one on (`ArchiveListing`, B65).
+        try ArchiveListing.refuseShortListing(of: archive, inFileAt: url) { file, reason in
+            EPUBParserError.damagedFile(file: file, reason: reason)
+        }
+
         // Rewriting the archive copies every other entry by the size the
         // archive records for it, which only a crafted file records wrongly:
         // a book recording more for an entry than its whole file holds is
@@ -390,22 +399,34 @@ package enum EPUBParser {
     }
 
     /// Whether the archive records more bytes for `entry` than its whole
-    /// file, `fileBytes` long, holds: its compressed size, or its own size
-    /// when it is stored. No honest entry does, and ZIPFoundation 0.9.20's
-    /// `Archive.remove` copies an entry by that size without asking whether
-    /// the file has ended:
-    /// - past the end it goes on in 16 KiB steps that read nothing. A
+    /// file, `fileBytes` long, holds, in a size `Archive.remove` copies an
+    /// entry by: its compressed size, which ZIPFoundation 0.9.21 copies
+    /// every entry by, or its own size when it is stored, which 0.9.20
+    /// copied a stored entry by. No honest entry does, and 0.9.20 copied an
+    /// entry by that size without asking whether the file had ended:
+    /// - past the end it went on in 16 KiB steps that read nothing. A
     ///   recorded size of 2^34 took 0.1 s on a Mac, which makes 2^44 about
     ///   two minutes and 2^62 longer than anyone waits, with the interface
     ///   stopped throughout, since the save runs on the main thread;
-    /// - it adds the entry's headers to the size and turns the sum into an
-    ///   `Int64` behind a guard that never refuses (B65), so a size near
-    ///   2^63 or past it would trap.
+    /// - it added the entry's headers to the size and turned the sum into an
+    ///   `Int64` behind a guard that never refused (B65), so a size near
+    ///   2^63 or past it trapped.
     ///
-    /// An entry that fits can step past the end no more times than the file
-    /// has 16 KiB pieces.
+    /// ZIPFoundation 0.9.21 (B65) refuses a size past an `Int64` itself, but
+    /// its copy, in 16 KiB reads, stops only at a read that finds nothing: a
+    /// size that ends within the read in which the file ends is copied on
+    /// through the end without an error, so the saved book would carry the
+    /// bytes after the entry, the old directory among them, and only a
+    /// larger one stops the save, in an error that names no member. The
+    /// refusal here stays for both, as it names the member in the sentence
+    /// a damaged book gets, before a copy is made.
+    ///
+    /// With 0.9.20, an entry that fits stepped past the end no more times
+    /// than the file has 16 KiB pieces; with 0.9.21, one that fits but runs
+    /// past the end from where it starts is still copied through the end or
+    /// stops the save, as above, losing nothing.
     private static func recordsMoreThanFits(_ entry: Entry, inFileOf fileBytes: UInt64) -> Bool {
-        (entry.isCompressed ? entry.compressedSize : entry.uncompressedSize) > fileBytes
+        entry.compressedSize > fileBytes || (!entry.isCompressed && entry.uncompressedSize > fileBytes)
     }
 
 #if os(macOS)
