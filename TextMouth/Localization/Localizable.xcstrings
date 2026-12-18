@@ -161054,7 +161054,7 @@
       }
     },
     "common.valuePeriod" : {
-      "comment" : "A spoken clause of an announcement ended with a full stop. %@ is the clause. English adds a full stop; change only the mark.\nEnds a line about waiting downloads as a sentence of its own. %@ is the line, such as \"2 waiting for room on this Mac\".\nEnds a line of a progress display with its full stop, so VoiceOver reads the lines as sentences. %@ is the line.\nEnds a sentence with its full stop. %@ is the sentence without it. Chinese and Japanese use their own full stop here.\nEnds a title with a full stop so it reads as a sentence before the question that follows. %@ is the title.\nEnds the notifications setting's hint with a full stop, before the sentence that says notifications are refused. %@ is the hint, without its full stop.\nLibrary view editor: ends a filter's description with a full stop. %@ is the whole description.\nLibrary view editor: the note shown in place of the sort choice while the view lists feeds alone. %@ is a sentence without its full stop, saying feeds are always listed by title; this adds the full stop.\nMakes a clause into a whole sentence by adding its full stop. %@ is the clause, already starting with a capital letter.\nVoiceOver announcement of Next in Folder or Previous in Folder when no item lies that way. %@ is a sentence without its full stop, such as \"No more books in folder\"; this adds the full stop.",
+      "comment" : "%@ is the Unsubscribe announcement, with or without the clause about downloads. End it as a sentence.\nA spoken clause of an announcement ended with a full stop. %@ is the clause. English adds a full stop; change only the mark.\nEnds a line about waiting downloads as a sentence of its own. %@ is the line, such as \"2 waiting for room on this Mac\".\nEnds a line of a progress display with its full stop, so VoiceOver reads the lines as sentences. %@ is the line.\nEnds a sentence with its full stop. %@ is the sentence without it. Chinese and Japanese use their own full stop here.\nEnds a title with a full stop so it reads as a sentence before the question that follows. %@ is the title.\nEnds the notifications setting's hint with a full stop, before the sentence that says notifications are refused. %@ is the hint, without its full stop.\nLibrary view editor: ends a filter's description with a full stop. %@ is the whole description.\nLibrary view editor: the note shown in place of the sort choice while the view lists feeds alone. %@ is a sentence without its full stop, saying feeds are always listed by title; this adds the full stop.\nMakes a clause into a whole sentence by adding its full stop. %@ is the clause, already starting with a capital letter.\nVoiceOver announcement of Next in Folder or Previous in Folder when no item lies that way. %@ is a sentence without its full stop, such as \"No more books in folder\"; this adds the full stop.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
@@ -274201,158 +274201,314 @@
         }
       }
     },
-    "feed.unsubscribed.articles" : {
-      "comment" : "What VoiceOver says once Unsubscribe is done, for a feed of articles. The first %@ is the feed's title; the second is a clause about the downloads that stay, which may be empty.",
+    "feed.unsubscribed.downloadStays" : {
+      "comment" : "Second clause after Unsubscribe. %@ is the one download, such as \"its downloaded episode\". The app adds the punctuation.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تم إلغاء الاشتراك في %1$@: لم يعد TextMouth يفحص المقالات الجديدة فيه%2$@."
+            "value" : "ويبقى %@"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@-এর সাবস্ক্রিপশন বাতিল করা হয়েছে: TextMouth আর নতুন নিবন্ধের জন্য এটি চেক করে না%2$@।"
+            "value" : "%@ থেকে যায়"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ abbestellt: TextMouth prüft ihn nicht mehr auf neue Artikel%2$@."
+            "value" : "%@ bleibt erhalten"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unsubscribed from %@: TextMouth no longer checks it for new articles%@."
+            "value" : "%@ stays"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Se canceló la suscripción a %1$@: TextMouth ya no lo revisa en busca de artículos nuevos%2$@."
+            "value" : "%@ se queda"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اشتراک %1$@ لغو شد: TextMouth دیگر آن را برای مقاله‌های جدید بررسی نمی‌کند%2$@."
+            "value" : "%@ می‌ماند"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Désabonné de %1$@ : TextMouth n’y recherche plus de nouveaux articles%2$@."
+            "value" : "%@ reste"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ביטלת את ההרשמה ל-%1$@: TextMouth כבר אינו בודק אם יש בו כתבות חדשות%2$@."
+            "value" : "%@ עדיין בספרייה"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ की सदस्यता रद्द की गई: TextMouth अब उसमें नए लेख नहीं जाँचता%2$@।"
+            "value" : "%@ बना रहता है"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Berhenti berlangganan %1$@: TextMouth tidak lagi memeriksa artikel baru%2$@."
+            "value" : "%@ tetap ada"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Annullata l’iscrizione a %1$@: TextMouth non controlla più se ha nuovi articoli%2$@."
+            "value" : "%@ resta"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@の購読を解除しました：TextMouth は新しい記事を確認しなくなります%2$@。"
+            "value" : "%@は残ります"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ 구독을 해제했습니다. TextMouth가 더 이상 새 기사를 확인하지 않습니다%2$@."
+            "value" : "%@은(는) 그대로 유지됩니다"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abonnement op %1$@ opgezegd: TextMouth controleert de feed niet meer op nieuwe artikelen%2$@."
+            "value" : "%@ blijft"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Anulowano subskrypcję kanału %1$@: TextMouth nie sprawdza go już pod kątem nowych artykułów%2$@."
+            "value" : "zostaje %@"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Assinatura de %1$@ cancelada: o TextMouth não o verifica mais em busca de novos artigos%2$@."
+            "value" : "%@ permanece"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Вы отписались от %1$@: TextMouth больше не проверяет её на новые статьи%2$@."
+            "value" : "%@ остаётся"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Prenumerationen på %1$@ är avslutad: TextMouth kontrollerar inte längre flödet efter nya artiklar%2$@."
+            "value" : "%@ finns kvar"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เลิกติดตาม %1$@ แล้ว: TextMouth จะไม่ตรวจสอบบทความใหม่ของฟีดนี้อีก%2$@"
+            "value" : "%@ ยังอยู่"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abonelikten çıkıldı: %1$@. TextMouth artık yeni makale denetlemiyor%2$@."
+            "value" : "%@ kalır"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Підписку на %1$@ скасовано: TextMouth більше не перевіряє цю стрічку на нові статті%2$@."
+            "value" : "%@ залишається"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ کی سبسکرپشن منسوخ کر دی گئی: TextMouth اب اسے نئے مضامین کے لیے چیک نہیں کرتا%2$@۔"
+            "value" : "%@ رہتا ہے"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đã hủy đăng ký %1$@: TextMouth không còn kiểm tra bài viết mới của nó%2$@."
+            "value" : "%@ vẫn được giữ lại"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已取消订阅 %1$@：TextMouth 不再检查它是否有新文章%2$@。"
+            "value" : "%@仍保留"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已取消訂閱 %1$@：TextMouth 不再檢查它是否有新文章%2$@。"
+            "value" : "%@仍保留"
+          }
+        }
+      }
+    },
+    "feed.unsubscribed.downloadsStay" : {
+      "comment" : "Second clause after Unsubscribe. %@ names the downloads, such as \"its 5 downloaded episodes\". The app adds the punctuation.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "وتبقى %@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ থেকে যায়"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ bleiben erhalten"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@ stay"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ se quedan"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ می‌مانند"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ restent"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ עדיין בספרייה"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ बने रहते हैं"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ tetap ada"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ restano"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@は残ります"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@은(는) 그대로 유지됩니다"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ blijven"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "zachowano %@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ permanecem"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ остаются"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ finns kvar"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ ยังอยู่"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ kalır"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ залишаються"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ رہتے ہیں"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@ vẫn được giữ lại"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@仍保留"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%@仍保留"
           }
         }
       }
@@ -274861,626 +275017,470 @@
         }
       }
     },
-    "feed.unsubscribed.episodes" : {
-      "comment" : "What VoiceOver says once Unsubscribe is done, for a feed of episodes. The first %@ is the feed's title; the second is a clause about the downloads that stay, which may be empty.",
+    "feed.unsubscribed.stoppedArticles" : {
+      "comment" : "First clause after Unsubscribe for an article feed. %@ is its title. The app adds the punctuation.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تم إلغاء الاشتراك في %1$@: لم يعد TextMouth يفحص الحلقات الجديدة فيه%2$@."
+            "value" : "تم إلغاء الاشتراك في %@: لم يعد TextMouth يفحص المقالات الجديدة فيه"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@-এর সাবস্ক্রিপশন বাতিল করা হয়েছে: TextMouth আর নতুন পর্বের জন্য এটি চেক করে না%2$@।"
+            "value" : "%@-এর সাবস্ক্রিপশন বাতিল করা হয়েছে: TextMouth আর নতুন নিবন্ধের জন্য এটি চেক করে না"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ abbestellt: TextMouth prüft ihn nicht mehr auf neue Folgen%2$@."
+            "value" : "%@ abbestellt: TextMouth prüft ihn nicht mehr auf neue Artikel"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unsubscribed from %@: TextMouth no longer checks it for new episodes%@."
+            "value" : "Unsubscribed from %@: TextMouth no longer checks it for new articles"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Se canceló la suscripción a %1$@: TextMouth ya no lo revisa en busca de episodios nuevos%2$@."
+            "value" : "Se canceló la suscripción a %@: TextMouth ya no lo revisa en busca de artículos nuevos"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اشتراک %1$@ لغو شد: TextMouth دیگر آن را برای قسمت‌های جدید بررسی نمی‌کند%2$@."
+            "value" : "اشتراک %@ لغو شد: TextMouth دیگر آن را برای مقاله‌های جدید بررسی نمی‌کند"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Désabonné de %1$@ : TextMouth n’y recherche plus de nouveaux épisodes%2$@."
+            "value" : "Désabonné de %@ : TextMouth n’y recherche plus de nouveaux articles"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ביטלת את ההרשמה ל-%1$@: TextMouth כבר אינו בודק אם יש בו אפיזודות חדשות%2$@."
+            "value" : "ביטלת את ההרשמה ל-%@: TextMouth כבר אינו בודק אם יש בו כתבות חדשות"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ की सदस्यता रद्द की गई: TextMouth अब उसमें नए एपिसोड नहीं जाँचता%2$@।"
+            "value" : "%@ की सदस्यता रद्द की गई: TextMouth अब उसमें नए लेख नहीं जाँचता"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Berhenti berlangganan %1$@: TextMouth tidak lagi memeriksa episode baru%2$@."
+            "value" : "Berhenti berlangganan %@: TextMouth tidak lagi memeriksa artikel baru"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Annullata l’iscrizione a %1$@: TextMouth non controlla più se ha nuovi episodi%2$@."
+            "value" : "Annullata l’iscrizione a %@: TextMouth non controlla più se ha nuovi articoli"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@の購読を解除しました：TextMouth は新しいエピソードを確認しなくなります%2$@。"
+            "value" : "%@の購読を解除しました：TextMouth は新しい記事を確認しなくなります"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ 구독을 해제했습니다. TextMouth가 더 이상 새 에피소드를 확인하지 않습니다%2$@."
+            "value" : "%@ 구독을 해제했습니다. TextMouth가 더 이상 새 기사를 확인하지 않습니다"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abonnement op %1$@ opgezegd: TextMouth controleert de feed niet meer op nieuwe afleveringen%2$@."
+            "value" : "Abonnement op %@ opgezegd: TextMouth controleert de feed niet meer op nieuwe artikelen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Anulowano subskrypcję kanału %1$@: TextMouth nie sprawdza go już pod kątem nowych odcinków%2$@."
+            "value" : "Anulowano subskrypcję kanału %@: TextMouth nie sprawdza go już pod kątem nowych artykułów"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Assinatura de %1$@ cancelada: o TextMouth não o verifica mais em busca de novos episódios%2$@."
+            "value" : "Assinatura de %@ cancelada: o TextMouth não o verifica mais em busca de novos artigos"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Вы отписались от %1$@: TextMouth больше не проверяет её на новые выпуски%2$@."
+            "value" : "Вы отписались от %@: TextMouth больше не проверяет её на новые статьи"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Prenumerationen på %1$@ är avslutad: TextMouth kontrollerar inte längre flödet efter nya avsnitt%2$@."
+            "value" : "Prenumerationen på %@ är avslutad: TextMouth kontrollerar inte längre flödet efter nya artiklar"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เลิกติดตาม %1$@ แล้ว: TextMouth จะไม่ตรวจสอบตอนใหม่ของฟีดนี้อีก%2$@"
+            "value" : "เลิกติดตาม %@ แล้ว: TextMouth จะไม่ตรวจสอบบทความใหม่ของฟีดนี้อีก"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abonelikten çıkıldı: %1$@. TextMouth artık yeni podcast bölümü denetlemiyor%2$@."
+            "value" : "Abonelikten çıkıldı: %@. TextMouth artık yeni makale denetlemiyor"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Підписку на %1$@ скасовано: TextMouth більше не перевіряє цю стрічку на нові епізоди%2$@."
+            "value" : "Підписку на %@ скасовано: TextMouth більше не перевіряє цю стрічку на нові статті"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ کی سبسکرپشن منسوخ کر دی گئی: TextMouth اب اسے نئے ایپی سوڈ کے لیے چیک نہیں کرتا%2$@۔"
+            "value" : "%@ کی سبسکرپشن منسوخ کر دی گئی: TextMouth اب اسے نئے مضامین کے لیے چیک نہیں کرتا"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đã hủy đăng ký %1$@: TextMouth không còn kiểm tra tập mới của nó%2$@."
+            "value" : "Đã hủy đăng ký %@: TextMouth không còn kiểm tra bài viết mới của nó"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已取消订阅 %1$@：TextMouth 不再检查它是否有新单集%2$@。"
+            "value" : "已取消订阅 %@：TextMouth 不再检查它是否有新文章"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已取消訂閱 %1$@：TextMouth 不再檢查它是否有新單集%2$@。"
+            "value" : "已取消訂閱 %@：TextMouth 不再檢查它是否有新文章"
           }
         }
       }
     },
-    "feed.unsubscribed.items" : {
-      "comment" : "What VoiceOver says once Unsubscribe is done, for a feed of episodes and articles. The first %@ is the feed's title; the second is a clause about the downloads that stay, which may be empty.",
+    "feed.unsubscribed.stoppedEpisodes" : {
+      "comment" : "First clause after Unsubscribe for an episode feed. %@ is its title. The app adds the punctuation.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "تم إلغاء الاشتراك في %1$@: لم يعد TextMouth يفحص العناصر الجديدة فيه%2$@."
+            "value" : "تم إلغاء الاشتراك في %@: لم يعد TextMouth يفحص الحلقات الجديدة فيه"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@-এর সাবস্ক্রিপশন বাতিল করা হয়েছে: TextMouth আর নতুন আইটেমের জন্য এটি চেক করে না%2$@।"
+            "value" : "%@-এর সাবস্ক্রিপশন বাতিল করা হয়েছে: TextMouth আর নতুন পর্বের জন্য এটি চেক করে না"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ abbestellt: TextMouth prüft ihn nicht mehr auf neue Einträge%2$@."
+            "value" : "%@ abbestellt: TextMouth prüft ihn nicht mehr auf neue Folgen"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Unsubscribed from %@: TextMouth no longer checks it for new items%@."
+            "value" : "Unsubscribed from %@: TextMouth no longer checks it for new episodes"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Se canceló la suscripción a %1$@: TextMouth ya no lo revisa en busca de elementos nuevos%2$@."
+            "value" : "Se canceló la suscripción a %@: TextMouth ya no lo revisa en busca de episodios nuevos"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "اشتراک %1$@ لغو شد: TextMouth دیگر آن را برای موردهای جدید بررسی نمی‌کند%2$@."
+            "value" : "اشتراک %@ لغو شد: TextMouth دیگر آن را برای قسمت‌های جدید بررسی نمی‌کند"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Désabonné de %1$@ : TextMouth n’y recherche plus de nouveaux éléments%2$@."
+            "value" : "Désabonné de %@ : TextMouth n’y recherche plus de nouveaux épisodes"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ביטלת את ההרשמה ל-%1$@: TextMouth כבר אינו בודק אם יש בו פריטים חדשים%2$@."
+            "value" : "ביטלת את ההרשמה ל-%@: TextMouth כבר אינו בודק אם יש בו אפיזודות חדשות"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ की सदस्यता रद्द की गई: TextMouth अब उसमें नए आइटम नहीं जाँचता%2$@।"
+            "value" : "%@ की सदस्यता रद्द की गई: TextMouth अब उसमें नए एपिसोड नहीं जाँचता"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Berhenti berlangganan %1$@: TextMouth tidak lagi memeriksa item baru%2$@."
+            "value" : "Berhenti berlangganan %@: TextMouth tidak lagi memeriksa episode baru"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Annullata l’iscrizione a %1$@: TextMouth non controlla più se ha nuovi elementi%2$@."
+            "value" : "Annullata l’iscrizione a %@: TextMouth non controlla più se ha nuovi episodi"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@の購読を解除しました：TextMouth は新しい項目を確認しなくなります%2$@。"
+            "value" : "%@の購読を解除しました：TextMouth は新しいエピソードを確認しなくなります"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ 구독을 해제했습니다. TextMouth가 더 이상 새 항목을 확인하지 않습니다%2$@."
+            "value" : "%@ 구독을 해제했습니다. TextMouth가 더 이상 새 에피소드를 확인하지 않습니다"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abonnement op %1$@ opgezegd: TextMouth controleert de feed niet meer op nieuwe onderdelen%2$@."
+            "value" : "Abonnement op %@ opgezegd: TextMouth controleert de feed niet meer op nieuwe afleveringen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Anulowano subskrypcję kanału %1$@: TextMouth nie sprawdza go już pod kątem nowych pozycji%2$@."
+            "value" : "Anulowano subskrypcję kanału %@: TextMouth nie sprawdza go już pod kątem nowych odcinków"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Assinatura de %1$@ cancelada: o TextMouth não o verifica mais em busca de novos itens%2$@."
+            "value" : "Assinatura de %@ cancelada: o TextMouth não o verifica mais em busca de novos episódios"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Вы отписались от %1$@: TextMouth больше не проверяет её на новые элементы%2$@."
+            "value" : "Вы отписались от %@: TextMouth больше не проверяет её на новые выпуски"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Prenumerationen på %1$@ är avslutad: TextMouth kontrollerar inte längre flödet efter nya objekt%2$@."
+            "value" : "Prenumerationen på %@ är avslutad: TextMouth kontrollerar inte längre flödet efter nya avsnitt"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "เลิกติดตาม %1$@ แล้ว: TextMouth จะไม่ตรวจสอบรายการใหม่ของฟีดนี้อีก%2$@"
+            "value" : "เลิกติดตาม %@ แล้ว: TextMouth จะไม่ตรวจสอบตอนใหม่ของฟีดนี้อีก"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Abonelikten çıkıldı: %1$@. TextMouth artık yeni öğe denetlemiyor%2$@."
+            "value" : "Abonelikten çıkıldı: %@. TextMouth artık yeni podcast bölümü denetlemiyor"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Підписку на %1$@ скасовано: TextMouth більше не перевіряє цю стрічку на нові елементи%2$@."
+            "value" : "Підписку на %@ скасовано: TextMouth більше не перевіряє цю стрічку на нові епізоди"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "%1$@ کی سبسکرپشن منسوخ کر دی گئی: TextMouth اب اسے نئے آئٹمز کے لیے چیک نہیں کرتا%2$@۔"
+            "value" : "%@ کی سبسکرپشن منسوخ کر دی گئی: TextMouth اب اسے نئے ایپی سوڈ کے لیے چیک نہیں کرتا"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Đã hủy đăng ký %1$@: TextMouth không còn kiểm tra mục mới của nó%2$@."
+            "value" : "Đã hủy đăng ký %@: TextMouth không còn kiểm tra tập mới của nó"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已取消订阅 %1$@：TextMouth 不再检查它是否有新项目%2$@。"
+            "value" : "已取消订阅 %@：TextMouth 不再检查它是否有新单集"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "已取消訂閱 %1$@：TextMouth 不再檢查它是否有新項目%2$@。"
+            "value" : "已取消訂閱 %@：TextMouth 不再檢查它是否有新單集"
           }
         }
       }
     },
-    "feed.unsubscribed.stay" : {
-      "comment" : "A clause that ends the announcement of Unsubscribe: the feed's downloads stay. %@ is the downloads, such as \"its 5 downloaded episodes\". Starts with a semicolon.",
+    "feed.unsubscribed.stoppedItems" : {
+      "comment" : "First clause after Unsubscribe for a mixed feed. %@ is its title. The app adds the punctuation.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "؛ وتبقى %@"
+            "value" : "تم إلغاء الاشتراك في %@: لم يعد TextMouth يفحص العناصر الجديدة فيه"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ থেকে যায়"
+            "value" : "%@-এর সাবস্ক্রিপশন বাতিল করা হয়েছে: TextMouth আর নতুন আইটেমের জন্য এটি চেক করে না"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ bleiben erhalten"
+            "value" : "%@ abbestellt: TextMouth prüft ihn nicht mehr auf neue Einträge"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "; %@ stay"
+            "value" : "Unsubscribed from %@: TextMouth no longer checks it for new items"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ se quedan"
+            "value" : "Se canceló la suscripción a %@: TextMouth ya no lo revisa en busca de elementos nuevos"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "؛ %@ می‌مانند"
+            "value" : "اشتراک %@ لغو شد: TextMouth دیگر آن را برای موردهای جدید بررسی نمی‌کند"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ restent"
+            "value" : "Désabonné de %@ : TextMouth n’y recherche plus de nouveaux éléments"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ עדיין בספרייה"
+            "value" : "ביטלת את ההרשמה ל-%@: TextMouth כבר אינו בודק אם יש בו פריטים חדשים"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ बने रहते हैं"
+            "value" : "%@ की सदस्यता रद्द की गई: TextMouth अब उसमें नए आइटम नहीं जाँचता"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ tetap ada"
+            "value" : "Berhenti berlangganan %@: TextMouth tidak lagi memeriksa item baru"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ restano"
+            "value" : "Annullata l’iscrizione a %@: TextMouth non controlla più se ha nuovi elementi"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "。%@は残ります"
+            "value" : "%@の購読を解除しました：TextMouth は新しい項目を確認しなくなります"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : ". %@은(는) 그대로 유지됩니다"
+            "value" : "%@ 구독을 해제했습니다. TextMouth가 더 이상 새 항목을 확인하지 않습니다"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ blijven"
+            "value" : "Abonnement op %@ opgezegd: TextMouth controleert de feed niet meer op nieuwe onderdelen"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; zachowano %@"
+            "value" : "Anulowano subskrypcję kanału %@: TextMouth nie sprawdza go już pod kątem nowych pozycji"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ permanecem"
+            "value" : "Assinatura de %@ cancelada: o TextMouth não o verifica mais em busca de novos itens"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ остаются"
+            "value" : "Вы отписались от %@: TextMouth больше не проверяет её на новые элементы"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ finns kvar"
+            "value" : "Prenumerationen på %@ är avslutad: TextMouth kontrollerar inte längre flödet efter nya objekt"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ ยังอยู่"
+            "value" : "เลิกติดตาม %@ แล้ว: TextMouth จะไม่ตรวจสอบรายการใหม่ของฟีดนี้อีก"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ kalır"
+            "value" : "Abonelikten çıkıldı: %@. TextMouth artık yeni öğe denetlemiyor"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ залишаються"
+            "value" : "Підписку на %@ скасовано: TextMouth більше не перевіряє цю стрічку на нові елементи"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "؛ %@ رہتے ہیں"
+            "value" : "%@ کی سبسکرپشن منسوخ کر دی گئی: TextMouth اب اسے نئے آئٹمز کے لیے چیک نہیں کرتا"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "; %@ vẫn được giữ lại"
+            "value" : "Đã hủy đăng ký %@: TextMouth không còn kiểm tra mục mới của nó"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "；%@仍保留"
+            "value" : "已取消订阅 %@：TextMouth 不再检查它是否有新项目"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "；%@仍保留"
-          }
-        }
-      }
-    },
-    "feed.unsubscribed.stays" : {
-      "comment" : "A clause that ends the announcement of Unsubscribe: the one download the feed kept stays. %@ is the download, such as \"its downloaded episode\". Starts with a semicolon.",
-      "extractionState" : "manual",
-      "localizations" : {
-        "ar" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "؛ ويبقى %@"
-          }
-        },
-        "bn" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ থেকে যায়"
-          }
-        },
-        "de" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ bleibt erhalten"
-          }
-        },
-        "en" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "; %@ stays"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ se queda"
-          }
-        },
-        "fa" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "؛ %@ می‌ماند"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ reste"
-          }
-        },
-        "he" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ עדיין בספרייה"
-          }
-        },
-        "hi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ बना रहता है"
-          }
-        },
-        "id" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ tetap ada"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ resta"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "。%@は残ります"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : ". %@은(는) 그대로 유지됩니다"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ blijft"
-          }
-        },
-        "pl" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; zostaje %@"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ permanece"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ остаётся"
-          }
-        },
-        "sv" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ finns kvar"
-          }
-        },
-        "th" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ ยังอยู่"
-          }
-        },
-        "tr" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ kalır"
-          }
-        },
-        "uk" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ залишається"
-          }
-        },
-        "ur" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "؛ %@ رہتا ہے"
-          }
-        },
-        "vi" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "; %@ vẫn được giữ lại"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "；%@仍保留"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "machine_translated",
-            "value" : "；%@仍保留"
+            "value" : "已取消訂閱 %@：TextMouth 不再檢查它是否有新項目"
           }
         }
       }
@@ -276489,6 +276489,162 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "feed.unsubscribed.withDownloads" : {
+      "comment" : "After Unsubscribe, %1$@ says checking stopped and %2$@ names the downloads that stay. Supply the separator between them, including any spaces.",
+      "extractionState" : "manual",
+      "localizations" : {
+        "ar" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@؛ %2$@"
+          }
+        },
+        "bn" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "de" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@; %@"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "fa" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@؛ %2$@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@ ; %2$@"
+          }
+        },
+        "he" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "hi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "id" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@。%2$@"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@. %2$@"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "pl" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "sv" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "th" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "tr" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "uk" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "ur" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@؛ %2$@"
+          }
+        },
+        "vi" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@; %2$@"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@；%2$@"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "machine_translated",
+            "value" : "%1$@；%2$@"
           }
         }
       }

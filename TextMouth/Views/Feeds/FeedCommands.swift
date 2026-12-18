@@ -848,23 +848,30 @@ extension FeedWording {
     /// episodes; its downloaded episode stays. The places and bookmarks kept
     /// for 3 removed downloads were deleted."
     static func unsubscribed(title: String, outcome: FeedUnsubscribeOutcome, keptParts: KeptParts = [], noun: ItemNoun) -> String {
-        // The downloads that stay, as a clause after a semicolon, or nothing.
-        var downloads = ""
+        let stoppedChecking = noun.choose(
+            // Translators: First clause after Unsubscribe for an episode feed. %@ is its title. The app adds the punctuation.
+            episode: InterfaceText.line("feed.unsubscribed.stoppedEpisodes", "Unsubscribed from \(title): TextMouth no longer checks it for new episodes"),
+            // Translators: First clause after Unsubscribe for an article feed. %@ is its title. The app adds the punctuation.
+            article: InterfaceText.line("feed.unsubscribed.stoppedArticles", "Unsubscribed from \(title): TextMouth no longer checks it for new articles"),
+            // Translators: First clause after Unsubscribe for a mixed feed. %@ is its title. The app adds the punctuation.
+            item: InterfaceText.line("feed.unsubscribed.stoppedItems", "Unsubscribed from \(title): TextMouth no longer checks it for new items"))
+
+        // Japanese and Korean start another sentence here, unlike their semicolon-separated status lines.
+        let announcement: String
         if outcome.downloadCount > 0 {
             let phrase = downloadsPhrase(outcome.downloadCount, noun)
-            downloads = outcome.downloadCount == 1
-                // Translators: A clause that ends the announcement of Unsubscribe: the one download the feed kept stays. %@ is the download, such as "its downloaded episode". Starts with a semicolon.
-                ? InterfaceText.line("feed.unsubscribed.stays", "; \(phrase) stays")
-                // Translators: A clause that ends the announcement of Unsubscribe: the feed's downloads stay. %@ is the downloads, such as "its 5 downloaded episodes". Starts with a semicolon.
-                : InterfaceText.line("feed.unsubscribed.stay", "; \(phrase) stay")
+            let stays = outcome.downloadCount == 1
+                // Translators: Second clause after Unsubscribe. %@ is the one download, such as "its downloaded episode". The app adds the punctuation.
+                ? InterfaceText.line("feed.unsubscribed.downloadStays", "\(phrase) stays")
+                // Translators: Second clause after Unsubscribe. %@ names the downloads, such as "its 5 downloaded episodes". The app adds the punctuation.
+                : InterfaceText.line("feed.unsubscribed.downloadsStay", "\(phrase) stay")
+            // Translators: After Unsubscribe, %1$@ says checking stopped and %2$@ names the downloads that stay. Supply the separator between them, including any spaces.
+            announcement = InterfaceText.line("feed.unsubscribed.withDownloads", "\(stoppedChecking); \(stays)")
+        } else {
+            announcement = stoppedChecking
         }
-        let stopped = noun.choose(
-            // Translators: What VoiceOver says once Unsubscribe is done, for a feed of episodes. The first %@ is the feed's title; the second is a clause about the downloads that stay, which may be empty.
-            episode: InterfaceText.line("feed.unsubscribed.episodes", "Unsubscribed from \(title): TextMouth no longer checks it for new episodes\(downloads)."),
-            // Translators: What VoiceOver says once Unsubscribe is done, for a feed of articles. The first %@ is the feed's title; the second is a clause about the downloads that stay, which may be empty.
-            article: InterfaceText.line("feed.unsubscribed.articles", "Unsubscribed from \(title): TextMouth no longer checks it for new articles\(downloads)."),
-            // Translators: What VoiceOver says once Unsubscribe is done, for a feed of episodes and articles. The first %@ is the feed's title; the second is a clause about the downloads that stay, which may be empty.
-            item: InterfaceText.line("feed.unsubscribed.items", "Unsubscribed from \(title): TextMouth no longer checks it for new items\(downloads)."))
+        // Translators: %@ is the Unsubscribe announcement, with or without the clause about downloads. End it as a sentence.
+        let stopped = InterfaceText.line("common.valuePeriod", "\(announcement).")
         guard outcome.deletedKeptCount > 0 else { return stopped }
         let count = outcome.deletedKeptCount
         let list = CountWording.list(keptParts.nouns(several: count > 1))

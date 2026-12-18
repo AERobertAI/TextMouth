@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthFeeds
 
 /// What Feed Info… on the iPhone says with no engine behind it (FR53, phase
@@ -65,6 +66,26 @@ final class PhoneFeedInfoWordingTests: XCTestCase {
         XCTAssertEqual(count.value(after: 5, going: .down), 4)
         // Settings' own number is the same control, worded for every feed.
         XCTAssertEqual(PhoneSettingsAdjustment.feedNewestCount.hint, PhoneSettingsAdjustment.feedNewestCount(noun: nil).hint)
+    }
+
+    /// The shared announcement joins a download clause only when something stays. French braille needs
+    /// the no-break space before both punctuation marks, whatever the feed calls its items.
+    func testUnsubscribeSeparatesTheDownloadsThatStay() {
+        InterfaceLanguage.$scopedLanguage.withValue("fr") {
+            let cases: [(FeedWording.ItemNoun, Int, String)] = [
+                (.episode, 0, "épisodes."),
+                (.episode, 1, "épisodes\u{a0}; son épisode téléchargé reste."),
+                (.article, 2, "articles\u{a0}; ses 2 articles téléchargés restent."),
+                (.item, 1, "éléments\u{a0}; son élément téléchargé reste.")
+            ]
+            for (noun, count, ending) in cases {
+                let outcome = FeedUnsubscribeOutcome(downloadCount: count, deletedKeptCount: 0)
+                XCTAssertEqual(
+                    FeedWording.unsubscribed(title: "Radio", outcome: outcome, noun: noun),
+                    "Désabonné de Radio\u{a0}: TextMouth n’y recherche plus de nouveaux " + ending
+                )
+            }
+        }
     }
 
     // MARK: - The Folder
