@@ -229,6 +229,22 @@ final class WebFetcherTests: XCTestCase {
         XCTAssertFalse(unknown?.message(about: "x").contains("Zero KB") ?? true)
     }
 
+    /// A file of no declared size that grows past the room on the disk is
+    /// stopped while it comes, and its refusal names no size: the room left
+    /// is not the file's size (B45).
+    func testAFileOfNoDeclaredSizeThatOutgrowsTheRoomNamesNoSize() async {
+        server.serve("/growing.epub", StubResponse(headers: ["Content-Type": "application/epub+zip", "Content-Length": "-1"], body: Data(count: 6_000)))
+        var limits = ArchiveLimits.standard
+        // 2,500 bytes of room beyond the reserve, less than the body brings.
+        limits.freeSpace = { _ in 2_000_000 + 2_500 }
+        limits.freeSpaceReserve = 2_000_000
+
+        let grown = await ArchiveLimits.$current.withValue(limits) { await failure(fetching: "/growing.epub") }
+
+        XCTAssertEqual(grown, .noRoom(bytes: nil))
+        XCTAssertEqual(grown?.message(about: "x"), "There isn't enough free storage for this file.")
+    }
+
     /// What an answer is admitted up to before its body comes, row by row:
     /// a page a feed's size and any other file the most a fetch keeps,
     /// while it comes as well as by what it declares; a body of no declared
@@ -246,7 +262,8 @@ final class WebFetcherTests: XCTestCase {
             ("application/epub+zip", nil, plenty, file, .fileTooLarge(host: "news.example")),
             ("text/html", overAPage, plenty, page, nil),
             ("application/epub+zip", file + 1, plenty, file, .fileTooLarge(host: "news.example")),
-            ("application/epub+zip", nil, 50_000_000, 50_000_000, .noRoom(bytes: 50_000_000)),
+            // The room left is not the file's size: its refusal names no size (B45).
+            ("application/epub+zip", nil, 50_000_000, 50_000_000, .noRoom(bytes: nil)),
             ("application/epub+zip", nil, 0, nil, .noRoom(bytes: nil)),
             ("text/html", nil, 0, nil, .noRoom(bytes: nil)),
             ("application/epub+zip", 40_000_000, 50_000_000, file, .fileTooLarge(host: "news.example")),

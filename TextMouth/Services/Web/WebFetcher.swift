@@ -183,12 +183,16 @@ enum WebFetcher {
     /// - refused, when its headers already say it is a kind TextMouth does
     ///   not read, or it declares a size the disk holding `folder` has no
     ///   room for, the reserve every import keeps free left free (`limits`,
-    ///   the imports' own);
+    ///   the imports' own), or it declares no size while the disk has no
+    ///   room left at all;
     /// - otherwise admitted up to a web page's size (a feed's,
     ///   `FeedParser.maximumBytes`) when its headers name a page, or any
-    ///   file's (`maximumFileBytes`), before it comes and while it comes;
-    ///   and a body whose size is not declared up to the room on the disk
-    ///   too, so it can never fill the disk.
+    ///   file's (`maximumFileBytes`), before it comes and while it comes,
+    ///   past which a file that is no page is refused as a file
+    ///   (`WebFetchError.fileTooLarge`); and a body whose size is not
+    ///   declared up to the room on the disk too, so it can never fill the
+    ///   disk, past which it is refused for want of room with no size named,
+    ///   since the room left is not the file's size (B45).
     static func admission(of response: HTTPURLResponse, savingIn folder: URL, limits: ArchiveLimits) -> FeedFileAdmission {
         let headers = headers(of: response)
         if WebContentType.isKnownUnreadable(headers) {
@@ -208,12 +212,15 @@ enum WebFetcher {
         if expected > 0 {
             return expected > room ? .refuse(WebFetchError.noRoom(bytes: expected)) : .admit(limit: kindLimit, overLimit: overKindLimit)
         }
+        // A body of no declared size has no size to name when the room runs
+        // out: the room left is not the file's size, so the refusal names
+        // none, not "(Zero KB)" or the room as if it were the file's (B45).
+        let noRoom = WebFetchError.noRoom(bytes: nil)
         if room == 0 {
-            // Already inside the free-space reserve with an unknown download size:
-            // refuse before downloading, without a misleading "(Zero KB)" (B45).
-            return .refuse(WebFetchError.noRoom(bytes: nil))
+            // Already inside the free-space reserve: refused before any of it comes.
+            return .refuse(noRoom)
         }
-        return room < kindLimit ? .admit(limit: room, overLimit: WebFetchError.noRoom(bytes: room)) : .admit(limit: kindLimit, overLimit: overKindLimit)
+        return room < kindLimit ? .admit(limit: room, overLimit: noRoom) : .admit(limit: kindLimit, overLimit: overKindLimit)
     }
 
     /// What `response` says of itself, for `WebContentType`.
