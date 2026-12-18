@@ -98,6 +98,36 @@ func setRecordedChecksum(of member: String, in url: URL, to checksum: UInt32) th
     try rewriteRecordedField(at: (central: 16, local: 14), of: member, in: url, to: checksum)
 }
 
+/// The two headers a ZIP archive keeps for each member, as the ZIP format
+/// lays them out: the local file header just before the member's data, and
+/// the member's record in the central directory.
+enum ZIPHeaderKind {
+    case local
+    case central
+
+    /// The header's signature: "PK\3\4" for a local file header, "PK\1\2"
+    /// for a central directory record.
+    var signature: [UInt8] { self == .local ? [0x50, 0x4B, 0x03, 0x04] : [0x50, 0x4B, 0x01, 0x02] }
+    /// Where the header keeps the 16-bit length of its name.
+    var nameLengthField: Int { self == .local ? 26 : 28 }
+    /// Where the header's name starts, just past its fixed fields.
+    var nameStart: Int { self == .local ? 30 : 46 }
+}
+
+/// Where each `kind` header that names `member` starts in the ZIP `bytes`,
+/// in the order they come; found as they are asked for, so a caller that
+/// wants only the first stops there.
+private func headerStarts(of kind: ZIPHeaderKind, naming member: String, in bytes: [UInt8]) -> LazyFilterSequence<Range<Int>> {
+    let name = Array(member.utf8)
+    let signature = kind.signature
+    return (0..<max(0, bytes.count - kind.nameStart)).lazy.filter { start in
+        guard bytes[start..<start + 4].elementsEqual(signature) else { return false }
+        let length = Int(bytes[start + kind.nameLengthField]) | Int(bytes[start + kind.nameLengthField + 1]) << 8
+        let nameEnd = start + kind.nameStart + length
+        return nameEnd <= bytes.count && bytes[(start + kind.nameStart)..<nameEnd].elementsEqual(name)
+    }
+}
+
 /// Rewrites the 32-bit little-endian field that sits `offsets.central`
 /// bytes into `member`'s central directory header and `offsets.local` bytes
 /// into its local header, in the ZIP archive at `url`, to `value`.
@@ -109,27 +139,17 @@ private func rewriteRecordedField(
     to value: UInt32
 ) throws {
     var bytes = [UInt8](try Data(contentsOf: url))
-    let name = Array(member.utf8)
-    // Each header: its signature, where its name's length is kept, where the
-    // name starts, and where the field is kept, as the ZIP format lays them out.
-    let headers: [(signature: [UInt8], nameLength: Int, nameStart: Int, field: Int)] = [
-        ([0x50, 0x4B, 0x01, 0x02], 28, 46, offsets.central),
-        ([0x50, 0x4B, 0x03, 0x04], 26, 30, offsets.local)
-    ]
-    var rewritten = 0
-    for header in headers {
-        for start in 0..<max(0, bytes.count - header.nameStart) where bytes[start..<start + 4].elementsEqual(header.signature) {
-            let length = Int(bytes[start + header.nameLength]) | Int(bytes[start + header.nameLength + 1]) << 8
-            let nameEnd = start + header.nameStart + length
-            guard nameEnd <= bytes.count, bytes[(start + header.nameStart)..<nameEnd].elementsEqual(name) else { continue }
-            for byte in 0..<4 {
-                bytes[start + header.field + byte] = UInt8(truncatingIfNeeded: value >> (8 * UInt32(byte)))
-            }
-            rewritten += 1
-        }
-    }
-    guard rewritten == 2 else {
+    // Where the field sits in each header that names the member.
+    var fields: [Int] = []
+    fields += headerStarts(of: .central, naming: member, in: bytes).map { $0 + offsets.central }
+    fields += headerStarts(of: .local, naming: member, in: bytes).map { $0 + offsets.local }
+    guard fields.count == 2 else {
         throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "No headers name \(member) in \(url.path)"])
+    }
+    for field in fields {
+        for byte in 0..<4 {
+            bytes[field + byte] = UInt8(truncatingIfNeeded: value >> (8 * UInt32(byte)))
+        }
     }
     try Data(bytes).write(to: url)
 }
@@ -146,24 +166,36 @@ func damageData(of member: String, in url: URL, byteCount: Int = 8) throws {
     try Data(bytes).write(to: url)
 }
 
+/// Overwrite the signature of `member`'s `kind` header in the ZIP at `url`
+/// with zeros, as a damaged copy can leave it. ZIPFoundation then cannot
+/// read the member, so its listing of the archive ends there and says
+/// nothing of the members after it (B65). A damaged local header leaves the
+/// member's record in the central directory whole; a damaged record leaves
+/// the central directory unreadable from there on.
+/// - Throws: when no `kind` header names `member`.
+func damageHeader(_ kind: ZIPHeaderKind, of member: String, in url: URL) throws {
+    var bytes = [UInt8](try Data(contentsOf: url))
+    guard let start = headerStarts(of: kind, naming: member, in: bytes).first else {
+        throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "No \(kind) header names \(member) in \(url.path)"])
+    }
+    bytes.replaceSubrange(start..<start + 4, with: [0, 0, 0, 0])
+    try Data(bytes).write(to: url)
+}
+
 /// Where `member`'s data starts in the ZIP `bytes`: just past its local
 /// file header, which is the signature "PK\3\4", 26 bytes of fields
 /// (the name's length at offset 26, the extra field's at 28), the name,
 /// and the extra field. ZIPFoundation keeps this offset internal.
 private func zipDataOffset(of member: String, in bytes: [UInt8]) -> Int? {
-    let signature: [UInt8] = [0x50, 0x4B, 0x03, 0x04]
-    let name = Array(member.utf8)
-    /// The little-endian 16-bit field at `offset` in the header at `header`.
-    func field(_ header: Int, _ offset: Int) -> Int {
+    let local = ZIPHeaderKind.local
+    guard let header = headerStarts(of: local, naming: member, in: bytes).first else { return nil }
+    /// The little-endian 16-bit field at `offset` in the header.
+    func field(_ offset: Int) -> Int {
         Int(bytes[header + offset]) | Int(bytes[header + offset + 1]) << 8
     }
-    for header in 0..<max(0, bytes.count - 30) where bytes[header..<header + 4].elementsEqual(signature) {
-        let nameStart = header + 30
-        let nameEnd = nameStart + field(header, 26)
-        guard nameEnd <= bytes.count, bytes[nameStart..<nameEnd].elementsEqual(name) else { continue }
-        return nameEnd + field(header, 28)
-    }
-    return nil
+    // The fixed fields, the name, then the extra field, whose length is
+    // kept just after the name's.
+    return header + local.nameStart + field(local.nameLengthField) + field(local.nameLengthField + 2)
 }
 
 /// Makes the ZIP archive at `url` declare ZIP64 values for its members, as a
