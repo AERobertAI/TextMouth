@@ -149,6 +149,17 @@ class BranchTests(WaveCase):
             self.assertIn(reason, error)
             self.assertEqual(self.git("rev-parse", "HEAD").stdout, self.git("rev-parse", "main").stdout)
 
+    def test_check_branch_reports_every_refusal(self):
+        """As check_lang_branch.py did, one run names each refused branch, not only the first."""
+        self.translator("outside", {"book.close": {"de": plain("Schließen")}})
+        self.translator("foreign", {"book.open": {"fr": plain("Ouvrir")}})
+        self.translator("good", {"book.open": {"de": plain("Aufmachen")}})
+        message = self.wave("check-branch", *[arg for name in ("outside", "foreign", "good")
+                                              for arg in ("--branch", name, "de", self.keys)], status=1)
+        for line in ("outside changed unassigned IDs", "foreign changed more than de", "good: 1 changed",
+                     "2 of 3 branches refused\n"):
+            self.assertIn(line, message)
+
     def test_scope_and_completeness(self):
         """A hand edit must obey the same state and plural checks as a normal batch."""
         incomplete = translate.plural_localization({"one": "%lld Buch"}, "translated")

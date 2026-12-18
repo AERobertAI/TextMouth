@@ -240,17 +240,24 @@ def merge_tip(args, tip, branch, code):
 
 
 def branches(args):
-    """Check every assignment before the first merge, stopping on the first refusal."""
+    """Check every assignment and report each refusal; merge only when every branch passed."""
     merging = args.command != "check-branch"
     if merging:
         integration_tree(args)
-    checked, assigned = [], set()
+    checked, assigned, refused = [], set(), []
     for branch, code, *files in args.branch:
-        tip, mine = check_branch(args.root, args.base, branch, code, files)
-        if any((code, key) in assigned for key in mine):
-            raise l10n.Refused(f"{branch}: overlapping assignments for {code}")
+        try:
+            tip, mine = check_branch(args.root, args.base, branch, code, files)
+            if any((code, key) in assigned for key in mine):
+                raise l10n.Refused(f"{branch}: overlapping assignments for {code}")
+        except l10n.Refused as error:
+            refused.append(error)
+            continue
         assigned.update((code, key) for key in mine)
         checked.append((tip, branch, code))
+    if refused:
+        summary = f"{len(refused)} of {len(args.branch)} branches refused" + ("; nothing merged" if merging else "")
+        raise l10n.Refused("\n".join(map(str, refused)) + "\n" + summary, max(error.status for error in refused))
     if merging:
         for item in checked:
             merge_tip(args, *item)
