@@ -141,37 +141,41 @@ The rules are the English's, in the language:
 Each language's letters, forms of address, punctuation, plural categories, and glossary doubts are in [The interface languages](translation-languages.md).
 
 ## Translating at scale
-<!-- id: translation-at-scale; keys: partition, ID file, disjoint IDs, batches, consistency pass, glossary first, 20 agents, extract-report; src: Scripts/l10n/l10n.py, Scripts/l10n/glossary.json, Scripts/agents/extract-report.py -->
+<!-- id: translation-at-scale; keys: wave.py, partition, disjoint IDs, batches, consistency pass, glossary first, 20 agents, extract-report; src: Scripts/l10n/wave.py, Scripts/l10n/l10n.py, Scripts/l10n/glossary.json, Scripts/agents/extract-report.py -->
 
 The languages added after Spanish were made this way, about 4,200 strings each.
 Developers who convert code read [Localizing TextMouth's code](localization.md) instead.
+Run every wave command as `python3 -I -B Scripts/l10n/wave.py COMMAND`.
+Commands that commit (`merge-wave`, `merge-consistency`, `fit-glossary`, `merge-review`) take `--worktree DIR --into BRANCH --trailer TEXT`; they refuse `main`, a detached HEAD, any other branch, a subdirectory, and tracked edits.
 
 1. Glossary first.
-   One agent (`l10nglossary`) chooses each glossary term in every new language, marked `"check": true`, before any translator starts.
+   One agent (`l10nglossary`) chooses each glossary term in every new language, marked `"check": true`, before any translator starts, with `python3 -I -B -m unittest discover -s Scripts/l10n/tests -p 'test_glossary*.py'` green.
    Translators use those words even where they would choose another, and propose better ones in their reports.
-2. Partition the IDs.
-   List the IDs that still lack the language, and split them by area of the app into six disjoint ID files of 650 to 750 IDs (library; storage and settings; feeds and import; audio and transcripts; reader, formats, and menus; export, speech, and iPhone).
-   Two translators never hold the same ID, so their branches merge without a conflict.
-3. Give each translator one file, and its own scratch folder, since two translators that wrote `batch-1.json` in one folder overwrote each other's batch.
-   It runs `todo --keys-from FILE --out DIR/batch.json`, 250 strings at a time, and `apply`.
+2. Partition the IDs with `partition --lang LANG --out DIR`.
+   It splits the IDs `todo` offers by the scanner's areas in checklist order (a shared ID goes to the first area) into the fewest disjoint files of 650 to 750, cutting at the area edge nearest an even split (`--size N` puts N in each file).
+   IDs no area claims (`other`) come last, and the last file may be short.
+3. Give each translator one file and its own scratch folder, since two translators writing `batch-1.json` in one folder overwrite each other's batch.
+   It runs `l10n.py todo --lang LANG --keys-from FILE --limit 250 --out DIR/batch.json` and `l10n.py apply`.
    Its branch holds only the catalog.
 4. Run at most 20 agents at once, and launch the next as a slot frees.
    Past 20, a launch is refused; a finished agent keeps its slot until it is stopped, and stopping it also ends its leftover background checks.
-5. A translator never runs `check`: `apply` already checks every string it writes, and the orchestrator runs `check` on the merged catalog.
+5. A translator never runs `check`: `apply` already checks every string it writes, and the orchestrator runs `l10n.py check` on the merged catalog.
 6. A translator's report is its final message.
    An agent in an isolated worktree cannot write the main checkout, so `Scripts/agents/extract-report.py` prints the report from the agent's transcript.
-7. Check each branch before merging: it changed only its own IDs, in its own language, and none of them is left without the language.
-8. After a language's branches merge, one agent makes a consistency pass over the whole language:
-   - a control's name inside a sentence matches that control's own label;
-   - each term has one translation, and the pass's glossary changes go to a file, which the orchestrator applies to `glossary.json` at once, so later passes see them;
-   - names that must not be translated stay as they are.
-   The pass changes the catalog only, and is a branch of its own.
-9. A consistency pass or a review writes its own batch, `{"language": ..., "items": [{"key": <an ID>, "english": ..., "translation": ...}]}`, and runs `apply` on it.
-   `todo` offers only the strings a language still lacks, so it never lists one to rework.
-10. The orchestrator fits a pass's glossary changes to the glossary's tests and drops an entry they refuse: a new term may not share another term's text, and a term's own text must hold each term its English contains.
+7. Check each branch before merging with `check-branch --worktree DIR --branch NAME LANG IDS` (repeat `--branch`), with `DIR` the integration checkout (or `--base REF` naming the integration branch, since `--base` defaults to that checkout's `HEAD`).
+   It checks that each branch changed only the catalog, only its assigned active IDs, and only its language, with none missing or wrong, and names every refused branch.
+8. Merge the wave with `merge-wave` and the same `--branch` assignments: it checks every branch again, merges only when all pass through the catalog's merge driver (`make l10n-merge-driver` once per clone), and aborts a merge git cannot finish while keeping earlier merges.
+   Then one agent makes a whole-language consistency pass (catalog only, on its own branch) matching controls to labels, unifying terms, keeping do-not-translate names intact, and writing glossary changes to a file.
+   `merge-consistency --branch NAME LANG CHANGES` checks each pass, fits and tests its glossary changes before merging, merges the branch, and commits the glossary.
+9. A consistency pass writes its own batch (`{"language": ..., "items": [{"key": <an ID>, "english": ..., "translation": ...}]}`) for `apply`, since `todo` lists only missing strings.
+   A review uses `review-dump --lang LANG --out DIR IDS ...`, `review-batch --lang LANG --out DIR FIXES` (then `l10n.py apply`), and `merge-review --branch NAME LANG [IDS ...] --part N --record DIR/record.json --reviewer NAME`.
+   With no `IDS`, `merge-review` takes the whole language (part 4); `record.json` names its language, and another language's record is refused.
+10. `fit-glossary --lang LANG CHANGES` fits, runs `test_glossary*.py`, and commits a standalone glossary pass (`--out FILE` writes the accepted list to a new file).
+    Both `fit-glossary` and `merge-consistency` drop and name a change that collides with another term, leaves an English subterm untranslated, or changes a settled word (no `check`).
+    A change that keeps a word's text keeps its `match`, `note`, and `check`.
 
 ## Adding a language
-<!-- id: translation-adding-language; keys: new language, checklist, plural categories, CFBundleLocalizations, verify_packs, language code, picker; src: Scripts/l10n/l10n.py, Scripts/l10n/catalog.py, Scripts/l10n/glossary.json, Scripts/l10n/verify_packs.py, Scripts/ios/sync-info-plist.py, TextMouth/Resources/Info.plist, TextMouth/Base/InterfaceText/PluralRules.swift, Scripts/l10n/tests/test_plural_rules_swift.py, Makefile -->
+<!-- id: translation-adding-language; keys: new language, checklist, plural categories, CFBundleLocalizations, verify_packs, language code, picker; src: Scripts/l10n/wave.py, Scripts/l10n/l10n.py, Scripts/l10n/catalog.py, Scripts/l10n/glossary.json, Scripts/l10n/verify_packs.py, Scripts/ios/sync-info-plist.py, TextMouth/Resources/Info.plist, TextMouth/Base/InterfaceText/PluralRules.swift, Scripts/l10n/tests/test_plural_rules_swift.py, Makefile -->
 
 A person or an agent follows these steps from the start.
 
@@ -184,11 +188,10 @@ A person or an agent follows these steps from the start.
    One agent for each language does this, so every translator of the language later uses the same words.
 4. Write the language's rules for translators, as the sections of [The interface languages](translation-languages.md) do: the address (register), the command form of menu items and buttons, the hints, the quotation marks, and how a sentence ends.
    Follow Apple's own interface in the language.
-5. Split the IDs the language lacks into the six area files (see Translating at scale), and give each file to one translator.
-6. Check each translator's branch before merging it: it changed only its own IDs, in its own language, and none of them is left without the language.
-   Merge the branches; the catalog's merge driver merges them by ID.
-7. Run one consistency pass over the language, then apply its glossary changes to `glossary.json`.
-8. Where usage allows, have a heavier model review the wording (see Reviewing a language).
+5. Split the IDs the language lacks into disjoint area files with `wave.py partition --lang LANG --out DIR` (see Translating at scale), and give each file to one translator.
+6. Check the translator branches with `wave.py check-branch` and merge them with `wave.py merge-wave`; the catalog's merge driver merges them by ID.
+7. Run one consistency pass over the language, then merge it and apply its glossary changes with `wave.py merge-consistency` (or `wave.py fit-glossary` for a standalone glossary pass).
+8. Where usage allows, have a heavier model review the wording with `wave.py review-dump`, `review-batch`, and `merge-review` (see Reviewing a language).
 9. Add the language to `CFBundleLocalizations` in the Mac's `TextMouth/Resources/Info.plist`, English first and the rest in code-point order, then run `python3 -I -B Scripts/ios/sync-info-plist.py` for the iPhone's.
    `check` fails until the list equals the catalog's languages, since with no table of Apple's that list is what offers the language to the system.
 10. Check the whole:
@@ -200,24 +203,18 @@ A person or an agent follows these steps from the start.
 11. Name the language in the opening of this page, in the list in [Settings](../user/settings.md) (the interface language), and in the changelog.
 
 ## What adding a language still does by hand
-<!-- id: translation-adding-by-hand; keys: orchestrator scripts, area split, branch check, fit glossary changes, review dump, not in the repository, limitation; src: Scripts/l10n/l10n.py, Scripts/l10n/glossary.json; status: incomplete; issues: TL20, Q18 -->
+<!-- id: translation-adding-by-hand; keys: wave.py, right-to-left, mirrored window, Arabic, Hebrew, limitation; src: Scripts/l10n/wave.py, Scripts/l10n/l10n.py; status: incomplete; issues: Q18 -->
 
-These steps of Adding a language are done with the orchestrator's own scripts, which are not in the repository yet:
-- the area split of step 5 (the six ID files);
-- the branch check of step 6;
-- fitting the glossary changes of step 7 to the glossary's tests, which drops each entry the tests refuse;
-- the review's dump and its batch writer, which step 8 uses.
-
-A person who adds a language writes them again from the steps above.
+`Scripts/l10n/wave.py` automates the wave steps of Adding a language: area partitioning, branch checks, wave and consistency merges, glossary fitting, and review dumps, batches, and records.
 No test yet looks at a window mirrored for a right-to-left language (Arabic and Hebrew).
 
 ## Reviewing a language
-<!-- id: translation-reviewing-language; keys: review, reviewer, Opus, fix categories, reviews folder, native speaker, record; src: Scripts/l10n/l10n.py, Scripts/l10n/glossary.json -->
+<!-- id: translation-reviewing-language; keys: review, reviewer, Opus, fix categories, reviews folder, native speaker, record; src: Scripts/l10n/wave.py, Scripts/l10n/l10n.py, Scripts/l10n/glossary.json -->
 
 A heavier model (Opus) reads each language's wording after its consistency pass, and a native speaker reviews it after that.
 Nobody has read the machine translation for bad wording until then, and the user hears every string through VoiceOver and braille.
 
-1. One reviewer reads one third of one language: two of the six areas, in numbered chunks of 150 strings.
+1. One reviewer reads one third of one language: two of the six areas, in numbered chunks of 150 strings written by `wave.py review-dump`.
    A plural string shows its forms on one line, and a short string carries the start of its note.
 2. Fix a string when it is wrong or plainly unnatural, not when it merely differs from what the reviewer would write.
    Each fix has one category:
@@ -230,15 +227,15 @@ Nobody has read the machine translation for bad wording until then, and the user
    - `voiceover`: a label that names its control type, a hint that names a gesture or a key, or a hint that is not a sentence.
 3. Leave alone a glossary word, even one the reviewer would choose differently: propose it in the report, unless it is wrong in the sense one string needs.
    Leave alone placeholders and their order, plural categories, names never translated, and `keepEnglish` strings.
-4. Write each chunk's fixes as a batch (`l10n.py apply`, with its refusal loop), and record each fix: the string's `id`, the English, the text before, the text after, and the category with one short reason.
+4. Turn each chunk's fixes into an `l10n.py apply` batch and `record.json` with `wave.py review-batch`, apply with its refusal loop, and merge and record the kept fixes with `wave.py merge-review`.
    Check the catalog once at the end.
 5. The records go to `Scripts/l10n/reviews/<code>.json`, one file a language, for the native speaker who reviews next.
-   A fix names its string by `id`, or by `ids` where one fix covers several; its `key` is the English text that was the string's key before the catalog was keyed by ID.
+   A fix names its string by `id`, or by `ids` where one fix covers several; its `key` is the English text (or, for a string older than IDs, its old key).
    Every language but English has a file there, so each has had this one review; what is still open is a native speaker's.
 6. A file may hold a part 4: the words carried across the three parts after they merged (Apple's own names read from this Mac's tables, the settings paths, and a few words the parts disagreed on).
 
 ## The prompt for a translator agent
-<!-- id: translation-agent-prompt; keys: prompt, translator agent, batch file, brief; src: Scripts/l10n/l10n.py -->
+<!-- id: translation-agent-prompt; keys: prompt, translator agent, batch file, brief; src: Scripts/l10n/l10n.py, Scripts/l10n/wave.py -->
 
 The orchestrator launches one agent per batch with this prompt, after `todo --lang LANGUAGE --out BATCH` has written the batch.
 Replace LANGUAGE and BATCH; a model of the Sonnet kind at high effort does this well.
@@ -254,10 +251,10 @@ Replace LANGUAGE and BATCH; a model of the Sonnet kind at high effort does this 
     Fix every refusal in BATCH.rejected.json (its items carry the reasons), then run apply on BATCH.rejected.json, which
     rewrites that same file with what is still refused; repeat until apply exits 0. Never apply BATCH again after that.
     Then run check.
-    Never read or write ~/.TextMouth or any data folder; never delete a file; do not commit anything but the catalog and
-    the glossary; do not push or merge.
+    Never read or write ~/.TextMouth or any data folder; never delete a file; do not commit anything but the catalog; do
+    not push or merge.
     Report in 20 lines: how many strings were written, each refusal you could not fix and why, each string that should
     not be translated (a log line, a stored key), each glossary term you doubt, and each place where the comment or the
     context was not enough to translate with confidence.
 
-The agent works from its own branch, and its commit holds only `TextMouth/Localization/Localizable.xcstrings` (and `Scripts/l10n/glossary.json` where it added a term).
+The agent works from its own branch, and its commit holds only `TextMouth/Localization/Localizable.xcstrings` (`wave.py check-branch` refuses a branch that edits any other file).
