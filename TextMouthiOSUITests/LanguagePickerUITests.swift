@@ -369,7 +369,7 @@ final class LanguagePickerUITests: TextMouthUITestCase {
     }
 
     /// Arabic: Settings' headings read in Arabic, and the screen reads from right to left: the navigation bar's Back button
-    /// is at the right edge.
+    /// is at the right edge and the form itself gives the distant Times heading a right-to-left layout.
     func testArabicLaysTheScreenOutFromRightToLeft() throws {
         let app = try openSettingsAtTheLanguageRow()
         let backBeforeTheSwitch = app.navigationBars.buttons.element(boundBy: 0)
@@ -390,9 +390,11 @@ final class LanguagePickerUITests: TextMouthUITestCase {
         XCTAssertTrue(arabic.contains { $0.label.contains("الإصدار") }, "Arabic Settings: \(Self.describe(arabic))")
         // Times is several sections above Language. Read a heading the form has to make afresh
         // in Arabic, without first swiping to the bottom and waiting there to turn around.
-        _ = try ensureElement(describedAs: "Times (الأوقات)", startingFrom: arabic, in: app, goingUp: false) {
+        let times = try ensureElement(describedAs: "Times (الأوقات)", startingFrom: arabic, in: app, goingUp: false) {
             $0.label == "الأوقات"
         }
+        XCTAssertTrue(times.contains { $0.label == "الأوقات" && $0.identifier == "times-rtl" },
+                      "Expected right-to-left Times (الأوقات, times-rtl). Saw \(Self.describe(times))")
         let back = app.navigationBars.buttons.element(boundBy: 0)
         XCTAssertGreaterThan(back.frame.midX, app.frame.midX, "Back moved to the right, the reading direction of Arabic")
 
@@ -402,6 +404,9 @@ final class LanguagePickerUITests: TextMouthUITestCase {
         // English is back: the title reads "Settings" and no Arabic title remains.
         let english = try waitForScreenTitle("Settings", in: app)
         XCTAssertFalse(english.contains { $0.label == "الإعدادات" }, "Still Arabic: \(Self.describe(english))")
-        XCTAssertLessThan(app.navigationBars.buttons.element(boundBy: 0).frame.midX, app.frame.midX)
+        XCTAssertLessThan(app.navigationBars.buttons.element(boundBy: 0).frame.midX, app.frame.midX, "Back returned to the left in English")
+        let restored = try ensureLabel("About", startingFrom: english, in: app)
+        XCTAssertTrue(restored.contains { $0.label == "About" && $0.identifier == "about-ltr" },
+                      "Expected left-to-right About (about-ltr). Saw \(Self.describe(restored))")
     }
 }

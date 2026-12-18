@@ -105,6 +105,24 @@ struct PhoneSettingsView: View {
         let environment = ProcessInfo.processInfo.environment
         return PhoneLaunchRequest.runsInSandbox(environment) && environment["TEXTMOUTH_UI_LANGUAGE_PICKER"] == "1" // l10n: no (test launch flag)
     }()
+
+    /// Read the direction inside the form. A layout override on the form would leave Back on
+    /// the correct side, even while its rows went the wrong way. Keep the spoken heading intact.
+    private struct HeadingDirection: ViewModifier {
+        let section: PhoneSettingsSection
+        @Environment(\.layoutDirection) private var direction
+
+        /// Expose only the two headings the picker test reads, through their test identifiers.
+        func body(content: Content) -> some View {
+            if PhoneSettingsView.testingLanguagePicker && (section == .times || section == .about) {
+                let side = direction == .rightToLeft ? "rtl" : "ltr" // l10n: no (test identifier)
+                let heading = section == .times ? "times" : "about" // l10n: no (test identifier)
+                content.accessibilityIdentifier("\(heading)-\(side)") // l10n: no (test identifier)
+            } else {
+                content
+            }
+        }
+    }
     #endif
 
     var body: some View {
@@ -121,6 +139,9 @@ struct PhoneSettingsView: View {
                         Text(section.title)
                             .phoneSecondaryText()
                             .accessibilityAddTraits(.isHeader)
+                            #if DEBUG
+                            .modifier(HeadingDirection(section: section))
+                            #endif
                     }
                 }
             }
