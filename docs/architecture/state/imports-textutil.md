@@ -83,7 +83,7 @@ An own reader starts no child, so Cancel reaches it only through ImportCancellat
 The readers that ask it:
 
 - RTF (before the read and every RTFInterpreter.tokensBetweenCancellationChecks, 4,096 tokens),
-- `PackageSAXParser.stopIfCancelled(_:every:)` in DOCX and ComicInfo every 1,024 start tags and in DTBook every 256 starts and ends,
+- `PackageSAXParser.stopIfCancelled(_:every:)`, which reads `ImportCancellation.current` itself, in DOCX and ComicInfo every 1,024 start tags and in DTBook every 256 starts and ends,
 - OfficeXMLReader.stopIfCancelled() for the OpenDocument and Word 2003 XML readers (at every start tag and every run of text),
 - the Word 97-2003 reader (WordDocumentReader, at the start, between the pages of formatting, and every 4,096 characters written; WordDocumentProperties between pages of runs),
 - MOBIParser (before each section),

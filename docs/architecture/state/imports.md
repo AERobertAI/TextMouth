@@ -75,11 +75,11 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   - `.afterThisBook`, otherwise: "Cancelling after this book...".
   `cancelStopsIt` covers archive extraction, audio conversion and reading pages.
   Earlier steps use `BookFormat.readingStopsAtCancel(fileNamed:)` and `stopsAtCancelWhileReadingText`.
-  The name can mislead for eBraille named .epub, early scanned PDFs, DAISY in its first 256 events, EPUB folders opened by .opf, x.rtf.gz and package checks (FU48).
+  Judging by the file's name can mislead for eBraille named .epub, early scanned PDFs, DAISY in its first 256 events, EPUB folders opened by .opf, x.rtf.gz and package checks (FU48).
   `completeSingleImportedBook` holds the finish and chapter naming for a duplicate until the user keeps the copy.
   Cancel stops audio ZIP extraction (`importAudioZipWithReport`) and checks of taken-back packages.
   For comics and DOCX, `ImportedFileMetadata.readForImport` passes cancellation on and the import checks again before copying.
-  A cancelled read discards the staged book.
+  A cancel there throws before the book's package is staged, so nothing is left to discard.
 ### How others observe an import
 <!-- id: how-others-observe-import; keys: ProgressObserver, TimelineView, announcement, nothing imported alert, Speak Import Progress, zip alert title, reading list; src: TextMouth/ViewModels/ImportProgress.swift, TextMouth/Models/ImportProgressWording.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/Views/ContentView.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/App/MenuCommands.swift -->
 
