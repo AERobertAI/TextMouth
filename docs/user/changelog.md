@@ -66,6 +66,26 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - Open in Editor, Reload from Editor, Edit Text With… and Edit Manifest With… stay on the Mac because the iPhone app can't open its files in another editor and read your changes back.
 - See [New from Text](adding-books.md#new-from-text), [The editor on the iPhone](reader-on-iphone.md#the-editor) and [Your own words for the interface](settings.md#your-own-words-for-the-interface).
 
+### Reading a book again in another encoding or braille code
+- On the iPhone, open Book Info on the book's Library row or in Book Actions.
+  If the letters came out wrong in a plain text, Markdown, HTML, CSV or TSV file, choose Text Encoding.
+- For a braille book, choose Braille Code.
+  A BRF or BRL book also has Braille File Characters.
+  If a Mac used a braille table the iPhone lacks, the row names it and you can choose another.
+- Each row opens a list with the current choice selected.
+  Choose another, then Read Again to confirm.
+- On both the Mac and the iPhone, if TextMouth closes before it saves the new reading, the next launch restores the old text with your place and bookmarks.
+- See [Reading a book again on the iPhone](book-information.md#the-rows-that-read-a-book-again-on-the-iphone).
+
+### Saving book details in an EPUB
+- On the iPhone, an EPUB's Book Info ends with the switch "Also write to the library's copy of the EPUB file".
+  The switch is off each time you open Book Info.
+  Turn it on and Save writes the title, author, publisher and publication date into that copy too.
+  If the file is only in the cloud, download it first.
+- On both the Mac and the iPhone you can add a missing author, publisher or date even if the EPUB uses an unusual prefix for those fields.
+  Both apps refuse to rewrite a damaged EPUB that lists one of its files as taking up more space in the EPUB than the whole book.
+- See [Book Information on the iPhone](book-information.md#on-the-iphone) and [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
+
 ## 0.6.8 (December 14, 2026)
 
 ### Formatted text: a book's own pages
