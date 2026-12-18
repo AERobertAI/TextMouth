@@ -904,7 +904,8 @@ final class DAISYPackageImportTests: XCTestCase {
     /// DAISY books' folders chosen with Import DAISY Folder… import into the
     /// folder being viewed, each book with every file it needs: one folder
     /// as its one book, a folder of two package files as two books. No
-    /// folder is deleted, and no reader window opens.
+    /// folder is deleted, and no reader window opens. At the Reading List,
+    /// every book joins it in import order.
     @MainActor
     func testFoldersChosenWithImportDAISYFolderImportTheirBooks() throws {
         let navigationFolder = try Fixtures.writeFolder(Fixtures.navigationBook, named: "Rope Splicing", in: sources)
@@ -913,7 +914,7 @@ final class DAISYPackageImportTests: XCTestCase {
         model.library = Library()
 
         withImportDeleteBehavior(.deleteAfterImport) {
-            model.importDAISYFolders([navigationFolder, twoBooks], toFolder: folderPath)
+            model.importDAISYFolders([navigationFolder, twoBooks], toFolder: folderPath, addingToReadingList: true)
             XCTAssertTrue(
                 eventually(within: 60) { model.library.books.count == 3 || model.showError },
                 "the imports never finished"
@@ -926,6 +927,7 @@ final class DAISYPackageImportTests: XCTestCase {
             ["Notes on Rope Splicing", "Ferry Timetables of the Outer Sound", "Harbor Almanac"]
         )
         XCTAssertTrue(model.library.books.allSatisfy { $0.format == .daisy && $0.folderPath == folderPath })
+        XCTAssertEqual(model.readingList.bookIDs, model.library.books.map(\.id))
         let navigationBook = try XCTUnwrap(model.library.books.first { $0.title == "Notes on Rope Splicing" })
         XCTAssertEqual(try bookFiles(of: navigationBook), Fixtures.navigationBookFiles)
         XCTAssertTrue(FileManager.default.fileExists(atPath: navigationFolder.appendingPathComponent("ncc.html").path))
@@ -941,7 +943,7 @@ final class DAISYPackageImportTests: XCTestCase {
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library()
 
-        model.importDAISYFolders([notes], toFolder: folderPath)
+        model.importDAISYFolders([notes], toFolder: folderPath, addingToReadingList: true)
 
         XCTAssertTrue(eventually(within: 20) { model.showError }, "the import never reported its failure")
         XCTAssertEqual(
@@ -950,6 +952,7 @@ final class DAISYPackageImportTests: XCTestCase {
                 + "and no audio tracks to import as one book. It holds 1 .txt file."
         )
         XCTAssertTrue(model.library.books.isEmpty)
+        XCTAssertTrue(model.readingList.bookIDs.isEmpty)
         XCTAssertEqual(try folderEntries(), [])
     }
 
