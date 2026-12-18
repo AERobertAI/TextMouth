@@ -301,17 +301,18 @@ Each reporting shard or iPhone job gives one `ITERATIONS` line and no `RETRIED` 
   - `RecordingSaveTests.testSavingARecordingAddsItsBookToTheLibrary`: a file missing at the end, 2 of 6 runs.
   - `IntegrationWindowRoutingTests.testFinishedBookOpensOneReaderForTheNextBookWithNoLibraryWindow` and two ContinueToNextBookTests: an audio book did not finish loading.
 - **Explained and fixed:**
-  - `LibraryFeedMoveToFolderTests` failed on a late Delete Download feed-engine save after teardown; every extra engine comes from `FeedTestWorld.engine(_:on:)` ([hosted-test sandbox](../architecture/state/hosted-test-sandbox.md)).
-  - `ReaderCloudDownloadTests` hit "Settings could not be saved: The folder config.json doesn't exist." from an earlier test's 250 ms save after folder deletion.
-    `makeConfigService(fileURL:)` drops waiting saves at teardown (`ConfigTestWorldTeardownTests` enforces it; never reproduced, mechanism tested, next train passed).
-  - `LibrarySessionLeaseTests`: ending a lease during a refresh waits up to 30 s for refresh events (needing a pool thread on the runner's three cores).
-  - `BookManifestEditTests`' hand-edit test (Q16): a taken edit queued a title write-back that raced the next save; a take writes nothing back (20/20 failed, run 44841797810; 2,450/2,450 passed, run 44843120549).
+  - `LibraryFeedMoveToFolderTests` heard a Delete Download test's late record save fail after its folders were gone because teardown stopped the engine without waiting for writes.
+    Every extra engine comes from [`FeedTestWorld.engine(_:on:)`](../architecture/state/hosted-test-sandbox.md), which waits for writes at teardown.
+  - `ReaderCloudDownloadTests` heard "Settings could not be saved: The folder config.json doesn't exist." when an earlier test's 250 ms save outlived its folder.
+    `ConfigTestWorldTeardownTests` tests the mechanism and requires [`makeConfigService(fileURL:)`](../architecture/state/hosted-test-sandbox.md), which drops waiting saves at teardown (failure never reproduced, next train passed).
+  - `LibrarySessionLeaseTests` waits up to 30 seconds per refresh event when a lease ends mid-refresh, since finishing needs a pool thread and the runner had three.
+  - Taking a hand edit in `BookManifestEditTests` writes nothing back because a queued title write could overwrite the next save (Q16, 20 of 20 failed in run 44841797810, 2,450 of 2,450 passed in run 44843120549).
   - `testAPitchFirstSetJustAfterAPlayReachesTheFile` (B63): a starting player left its tap uncalled ([fixed](../architecture/state/media-playback-audio-pitch.md)).
 - **Not the tests:**
-  - GitHub gave one of four shards no machine for 15 minutes in run 42867725014 ("The job was not acquired by Runner of type hosted even after multiple attempts": join named the shard silent, run failed with no failed test);
-  - `xcodebuild -downloadPlatform iOS` failed with "Unable to connect to simulator." in run 42887766443 (retried three times); and
-  - a dropped api.github.com connection ended a Mac wait (`github_run.py` retries four times).
-  Such a failure is no test verdict: re-run it.
+  - GitHub gave one of four shards no machine for 15 minutes in run 42867725014 ("The job was not acquired by Runner of type hosted even after multiple attempts"), so the join named the silent shard and the run failed without a test failing.
+  - `xcodebuild -downloadPlatform iOS` failed with "Unable to connect to simulator." in run 42887766443 (up to three attempts in all).
+  - A dropped connection to `api.github.com` ended a Mac wait (`github_run.py` allows four attempts per call).
+  Rerun after such a failure because it gives no test verdict.
   After heavy result-bundle downloads (130 MB per failed shard), `gh run download` hit "503 Egress is over the account limit" while job logs stayed readable (`gh api repos/AERobertAI/TextMouth/actions/jobs/ID/logs`); download bundles only to inspect failures.
 
 The workflow's safety rules (token, secrets, pinned actions, the trigger) are in [Tests on GitHub Actions: safety](testing-github-safety.md).
