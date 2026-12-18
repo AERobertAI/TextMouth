@@ -274,15 +274,19 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
 ## Flaky or unexplained on the runner
 <!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py, Scripts/agents/app_log_lines.py, Scripts/agents/run-ios-ui-tests.py -->
 
-Xcode retries a failing Mac test up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`, suite and trains), passing when one try does.
-The result lists each test that needed a second try as RETRIED (`test_tries.py`), and any test that skipped after a failed try too, so a flaky one stays visible.
-Every reader that judges a run's tests (`testkit`, the shard merge, the train, `run_suite`, and the iPhone runner) first puts back lines cut in two by the app's own log lines (`app_log_lines.py`).
-A try counts by its STARTED line's Iteration number, so a lost result line hides no try: one with no result before a later try counts as failed, and the summary says so.
-A test's last try with no result counts as failed when its assertion line shows it failed; otherwise the Mac leaves it out (a crash, named on the CRASH line, or a lost pass), and the iPhone counts it as a failed try and names the test "started and never finished".
-Skipped tests stay out; occasional runner-only failures happen, and one twice in a row on a quiet change merits a look on this Mac.
-To prove a flaky test fixed, `test_iterations` (2 to 100) runs every Mac and iPhone test that many times with no retry (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
-A `test_iterations` run is told by its own setting: the request on the iPhone, and on the Mac a `-test-iterations` above 1 with no `-retry-tests-on-failure` in the log's `Command line invocation:`; only a log with no such line, or lines that disagree, falls back on try order.
-It has no RETRIED lines and one ITERATIONS line on the shard's page, the merged page, and the iPhone summary; every try counts in the Executed and bundle lines, and any failed try fails its test.
+Mac suites and trains give a failing test up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`).
+The last result counts, and `RETRIED` names tests that failed then passed or skipped.
+Before judging tests, `testkit`, the shard merge, the train, `run_suite` and the iPhone runner use `app_log_lines.py` to rejoin lines split by timestamped app logs.
+`test_tries.py` uses the iteration number on each start to count earlier tries without results as failures.
+A final try missing its result fails if an assertion failed.
+Otherwise the Mac omits it (a lost pass or a crash reported under `CRASH`), and the iPhone counts a failure and says "started and never finished" unless it has an earlier error.
+The runner omits tests on its skip list.
+Investigate an intermittent failure on this Mac if it occurs twice in a row on a quiet change.
+To check a fix, set `test_iterations` to 2 through 100 to repeat the selected Mac and iPhone tests without retries (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
+The iPhone reads the request, the Mac the log's `Command line invocation:` (`-test-iterations` above 1 without `-retry-tests-on-failure`).
+Only absent or conflicting commands make the Mac infer repetition from a pass immediately followed by try 2 or later.
+Each try counts in the `Executed` and bundle totals, and any failure fails the test.
+Each reporting shard or iPhone job gives one `ITERATIONS` line and no `RETRIED` lines, and the merged page keeps each job's line.
 
 - Rebalanced shards change which classes share a test host, bringing out order dependencies a fixed order hid.
 - **Left out, cause not found:**
