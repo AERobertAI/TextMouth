@@ -45,11 +45,15 @@ After an agent reports:
 - note the agent's unverified items and its documentation wording where the next documentation pass will find them (`AGENT-NOTES-2026-10-04.md` is the current such file);
 - then run `Scripts/agents/merge-chain.sh <branch>:<message-file>` in the background;
 - on a green suite, record the merge in the TODO with `Scripts/agents/record-merge.py`:
-  - it puts the merge's `- [x]` entry before the paragraph that begins `**Open follow-ups noted by the September 28 agents**`;
-  - it appends a sentence with the suite's exact counts to the long verification paragraph, after the latest "After the … merge: **N tests, S skipped, 0 failures**";
-  - it appends open items to the paragraph that begins `**Open follow-ups noted on October 3 afternoon and evening**`;
-  - `--note` in place of `--counts` is for a merge that ran no suite, and `--tick FR09 --hash <merge>` ticks an entry still in the TODO;
-  - `--close B16 --hash <merge>` closes the issue B16, its file in `Issues/`, at the merge and ticks its pointer line in the TODO;
+  - `--entry` puts the `- [x]` entry before `**Open follow-ups noted by the September 28 agents**`.
+  - Each record follows the last on the verification paragraph's counts line.
+  - Give exact `--counts` (`After the … merge: **N tests, S skipped, 0 failures**.`).
+  - Without a suite use `--note` starting with `After the … merge …:`.
+  - Either takes one sentence on one line ending in a period.
+  - `--followups` appends to `**Open follow-ups noted on October 3 afternoon and evening**`.
+  - `--tick FR09 --hash <merge>` ticks an entry.
+  - `--close B16 --hash <merge>` closes B16 in `Issues/` at the merge and ticks its TODO pointer.
+  - Run `--reorder-notes` alone to restore merge order once (`--dry-run` previews it).
 - commit the TODO, with the issue files `--close` changed in `Issues/`;
 - remove the agent's worktree (`git worktree remove --force --force` and `git worktree prune`);
 - unregister and delete `build/DerivedData-main` when the disk is tight;
@@ -222,7 +226,8 @@ Nothing else is ever pushed (`Scripts/agents/github_run.py` builds the refspec i
 It waits for that commit's run, found by its SHA, for up to 140 minutes, downloads the run's artifact into the train's folder (`run.log`, `run-summary.txt`, `remote-N/`), and reports from it exactly as a local train does.
 The test command is made in one place, `Scripts/agents/test_command.py`, which the local train, `run_suite.py`, and the runner script (`Scripts/agents/run-on-runner.py`) all call.
 A remote train takes no heavy-work lock, skips the disk check and the iOS census, and shares the train's own lock with a remote suite, since a newer push to `TestBuild` cancels the older run.
-If its push or run fails, it puts every request back in the queue, tells each agent and the orchestrator, and the loop waits 15 minutes before the next try.
+On push or run failure, the train requeues all but branches left out for compile errors and tells agents and the orchestrator.
+The loop waits 15 minutes.
 A lost connection is only a missed poll, and the next train collects a run this one could not (see [A remote train and a lost connection](../developer/testing-tools.md#a-remote-train-and-a-lost-connection)).
 Restart the loop between trains (`status` says "running now: no"): killed while a train is on GitHub, its requests are stranded in its folder with no record.
 A long request runs as up to four parallel jobs (`Scripts/agents/shard.py` deals the classes out; `merge_shards.py` joins the results into the one artifact the Mac reads), and build products are cached between runs (`restore_mtimes.py`).
@@ -234,7 +239,9 @@ Each remote result says which of an agent's requested tests were among them ("No
 A remote suite is therefore not the last check before a release: run those on this Mac too, with a local `build-train.py run`, which takes the heavy-work lock.
 A push to `TestBuild` also refuses a tree whose `.github/workflows/` or `.github/actions/` differs from origin's main, once origin's main holds `test-build.yml`.
 Origin's main has held it since 0.4.10 (a1214dc0): **the guard is on**, so a workflow or action change runs on `TestBuild` only after it is on GitHub's main.
-A push waits, up to 140 minutes, while another run is queued or going on `TestBuild` (a newer push cancels the older run), and fails, pushing nothing, if the branch stays busy; so a train, a remote suite, and a hand-sent run take turns, and a train leaves 5 minutes after a request.
+Trains, remote suites and hand-sent runs queue in arrival order.
+To avoid cancelling a run, the sender waits for `TestBuild` to clear (140-minute limit) or fails without pushing.
+With `--soon 5`, a train is due 5 minutes after the first request.
 The jobs are in `.github/workflows/tests.yml`, which `test-build.yml` (a push to `TestBuild`) and `check.yml` (main and pull requests) both call, and each run also builds the iPhone app and its UI-test bundle for the iOS Simulator (`Scripts/agents/run-ios-build.py`).
 A train's result and `run_suite.py --remote` list its errors by file, and the iPhone build's errors never change the tests' verdict.
 The train's verdict does count the iPhone tests ("FAILED (iPhone tests)"), and the board post counts the agent's Mac and iPhone failures apart.
