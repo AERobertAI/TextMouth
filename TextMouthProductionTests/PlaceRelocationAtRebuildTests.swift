@@ -57,6 +57,56 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
         }
     }
 
+    /// `book` as an older TextMouth left it: `older` changes its row and its
+    /// record, which keeps its content index.
+    private func olderReading(of book: Book, _ older: (inout Book) -> Void) throws -> Book {
+        var book = book
+        older(&book)
+        try book.saveBookInfoThrowing(contentIndex: try XCTUnwrap(book.storedBookInfo()?.contentIndex))
+        return try recordedBook(like: book)
+    }
+
+    /// A table book read before B26 reads as it did whatever has the launch's
+    /// cache batch read its file again: its content.md lost, written by an
+    /// older cache version, or read before its format's page reader was
+    /// raised (PG09). Each keeps one space between its cells, its content.md
+    /// byte for byte as it was, and its places at their words, and records
+    /// no table reading.
+    @MainActor
+    func testAnExistingTableReadsAsBeforeWhenTheLaunchReadsItAgain() async throws {
+        let lost = try oldTableBook()
+        let outdated = try olderReading(of: oldTableBook()) { $0.cacheFormatVersion = "3.0.3" }
+        let unpaged = try olderReading(of: oldTableBook(html: true)) { $0.pageReaderVersion = "1.0.4" }
+        let books = [lost, outdated, unpaged]
+        let bytes = try books.map { try Data(contentsOf: MarkdownCacheService.cacheURL(for: $0)) }
+        MarkdownCacheService.deleteCache(for: lost)
+        XCTAssertEqual(
+            LibraryViewModel.booksNeedingCacheUpdate(books, access: cloud.access).map(\.id), books.map(\.id),
+            "each book must be read again, or this proves nothing"
+        )
+        let model = makeModel(with: books)
+        let finished = expectation(description: "The cache batch finished")
+        finished.assertForOverFulfill = false
+
+        model.extractMissingContentCaches(access: cloud.access) { finished.fulfill() }
+        await fulfillment(of: [finished], timeout: 20)
+
+        let lower = (Self.spaced as NSString).range(of: "lower").location
+        let tickets = (Self.spaced as NSString).range(of: "tickets").location
+        for (book, before) in zip(books, bytes) {
+            XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), before, book.title)
+            XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: book).chapters.first?.text, Self.spaced, book.title)
+            for saved in [try XCTUnwrap(model.bookByID(book.id)), try recordedBook(like: book)] {
+                XCTAssertNil(saved.tableReading, book.title)
+                XCTAssertEqual(saved.cacheFormatVersion, MarkdownCacheService.currentCacheVersion, book.title)
+                XCTAssertFalse(PageReaderVersions.isOutdated(saved), book.title)
+                XCTAssertEqual(saved.readingPosition?.characterOffset, lower, book.title)
+                XCTAssertEqual(saved.bookmarks.first?.characterOffset, tickets, book.title)
+            }
+            XCTAssertFalse(snapshotsHoldACopy(of: book), book.title)
+        }
+    }
+
     /// A change of the comment alone is enough to retain the old bytes.
     /// Snapshot recovery must read each copy with its own rule, even
     /// after the package has already switched to commas.
