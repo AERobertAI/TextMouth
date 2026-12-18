@@ -143,6 +143,11 @@ Every version of TextMouth, newest first, and what changed for you in each.
   The whole name fits in 255 bytes, and a letter keeps at most 31 accents.
 - See [How TextMouth names book folders](book-packages.md#the-library-folder-and-its-packages).
 
+### Word documents older than Word 6
+- The iPhone now says when a document is older than Word 6 and asks you to add it on your Mac, then send the book to the iPhone.
+  Both apps read Word 6 and Word 95 documents.
+- See [Documents on iOS](import-progress-and-errors.md#documents-on-ios).
+
 ### Copy-protected EPUB chapters
 - On the Mac and the iPhone, if TextMouth detects a copy-protected chapter during import, it refuses the whole book with "This EPUB book is copy-protected, and TextMouth can't read copy-protected books."
   EPUBs that scramble only their fonts still import.
