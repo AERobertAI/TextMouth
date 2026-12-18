@@ -297,6 +297,58 @@ final class LibraryCopyReaderTests: XCTestCase {
         XCTAssertTrue(unread.allSatisfy { if case .cannotBeRead = $0.reason { return true } else { return false } })
     }
 
+    // MARK: - Fetching for the Thread That Waits (B39)
+
+    /// Each fetch runs at the quality of service of the thread that waits for
+    /// it: the comparison's own thread (here the test's main thread) waits for
+    /// the identity markers' and the indexes' fetches, and the record readers
+    /// (user-initiated) for the records'. Until B39 every fetch ran on the
+    /// shared utility queue, below both, a priority inversion the Thread
+    /// Performance Checker reported.
+    func testEachFetchRunsAtTheQualityOfServiceOfTheThreadThatWaitsForIt() throws {
+        let (this, other) = try makeDivergedCopies()
+        let cloud = FakeCloud(onlyInCloud: ["library-identity.json", "library.json", "bookInfo.json"])
+        let fetchedAt = OSAllocatedUnfairLock<[String: Set<UInt32>]>(initialState: [:])
+        let reader = LibraryCopyReader(itemStatus: cloud, fetch: { url in
+            let qos = qos_class_self().rawValue
+            fetchedAt.withLock { $0[url.lastPathComponent, default: []].insert(qos) }
+        }, fetchGuard: FetchGuard())
+        let ownQoS = qos_class_self().rawValue
+        XCTAssertGreaterThan(ownQoS, QOS_CLASS_UTILITY.rawValue, "the test's thread is above utility, or this test proves nothing")
+
+        let outcome = reader.compare(thisFolder: this, otherFolder: other)
+
+        guard case .compared = outcome else { return XCTFail("compared: \(outcome)") }
+        let found = fetchedAt.withLock { $0 }
+        XCTAssertEqual(found["library-identity.json"], [ownQoS], "the identity markers' fetches")
+        XCTAssertEqual(found["library.json"], [ownQoS], "the indexes' fetches")
+        XCTAssertEqual(found["bookInfo.json"], [QOS_CLASS_USER_INITIATED.rawValue], "the records' fetches")
+    }
+
+    /// A fetch begins at once even while the process's shared pool of GCD
+    /// threads is full, so a file the drive brings at once is read, and "not
+    /// arrived" always means a file that had its whole limit (B39, as B54 did
+    /// for the sync folder): until the fix every fetch waited in that pool,
+    /// and a busy process listed a file it had not yet asked for as not
+    /// arrived. The copies hold no books, so nothing else the comparison does
+    /// needs the pool.
+    func testAFetchNeverWaitsForTheSharedThreadPool() throws {
+        let this = try writeCopy("PoolThis", identity: sharedIdentity, books: [])
+        let other = try writeCopy("PoolOther", identity: sharedIdentity, books: [])
+        let cloud = FakeCloud(onlyInCloud: ["library-identity.json", "library.json"])
+        let fetches = OSAllocatedUnfairLock(initialState: 0)
+        let reader = LibraryCopyReader(itemStatus: cloud, fetch: { _ in fetches.withLock { $0 += 1 } }, waitLimit: 2, fetchGuard: FetchGuard())
+        let pool = FilledThreadPool()
+        defer { pool.release() }
+
+        let outcome = reader.compare(thisFolder: this, otherFolder: other)
+
+        XCTAssertTrue(pool.isFull, "the pool was not full, so this test proved nothing")
+        guard case .compared(let comparison) = outcome else { return XCTFail("compared: \(outcome)") }
+        XCTAssertEqual(comparison.unread, [])
+        XCTAssertEqual(fetches.withLock { $0 }, 4, "both identity markers and both indexes were fetched")
+    }
+
     /// Stopping a comparison while it reads ends it as stopped, whatever it
     /// had read, and changes nothing.
     func testStoppingWhileReadingEndsTheComparisonAsStopped() throws {
