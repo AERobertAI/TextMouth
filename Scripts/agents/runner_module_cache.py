@@ -155,14 +155,21 @@ def stamp_known(stamp):
     return any(value is not None for value in stamp.values())
 
 
-def empty_module_caches(derived, say=print):
-    """Deletes the CACHE_FOLDERS that exist inside the derived-data folder `derived`; returns the names it removed.
+def empty_module_caches(derived, say=print, *, swiftpm=False):
+    """Deletes the CACHE_FOLDERS that exist inside `derived` and returns the names it removed.
+    For a SwiftPM scratch folder also look under out/, Swift Build's equivalent of Xcode's Build/.
     A folder that cannot be removed is reported through `say` and left; nothing outside `derived` is touched (a link
     is removed as a link, never followed)."""
     removed = []
-    for name in CACHE_FOLDERS:
+    folders = CACHE_FOLDERS
+    if swiftpm:
+        folders += tuple("out/" + name.removeprefix("Build/") for name in CACHE_FOLDERS)
+    for name in folders:
         path = Path(derived) / name
         try:
+            # A link higher up (including the scratch folder itself) would take the deletion outside this build.
+            if any((Path(derived) / parent).is_symlink() for parent in reversed(Path(name).parents)):
+                continue
             if path.is_symlink():
                 path.unlink()
             elif path.is_dir():
