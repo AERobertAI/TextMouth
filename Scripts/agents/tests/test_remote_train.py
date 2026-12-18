@@ -29,6 +29,10 @@ train = test_command.load_build_train()
 DONE = {"status": "completed", "conclusion": "success", "url": "https://github.example/runs/7001"}
 DONE_FAILED = {**DONE, "conclusion": "failure"}
 DONE_CANCELLED = {**DONE, "conclusion": "cancelled"}
+# The cancelled run and a push during its last attempt, as the branch listing shows them.
+CANCELLED_ATTEMPT = {**STARTED, **DONE_CANCELLED, "startedAt": "2026-12-18T15:59:56Z", "updatedAt": "2026-12-18T15:59:58Z"}
+NEW_PUSH = {**STARTED, "databaseId": 7003, "url": "https://github.example/runs/7003",
+            "event": "push", "createdAt": "2026-12-18T15:59:57Z"}
 # The summary of a build that did not compile, as a run on GitHub uploads it: merge_shards.py's join of the shards'
 # summaries, whose Executed line counts 0 tests (train 1201-2329's form). One shard's own summary says "no tests ran", as
 # run-area.py prints it; this file used that form until TL40, so it passed while no remote train ever left out the
@@ -935,11 +939,45 @@ class RemoteTrainFailureTests(RemoteTrainCase):
         self.assertEqual(self.gh_calls_about_the_run(), [])
 
     def test_a_run_cancelled_by_a_newer_push_puts_the_requests_back(self):
+        """Gate B: local senders wait through a stale first attempt, but an outside push cancels the second."""
         requests = [self.branch("alpha", {"a.txt": "a"})]
-        self.gh_runs({"fail": True}, view=DONE_CANCELLED)
+        lost = {"id": 8, "name": "iPhone job 8", "status": "completed", "conclusion": "cancelled", "steps": []}
+        other = {**NEW_PUSH, "workflowName": "Other", "databaseId": 7002, "url": "other"}
+        later = {**NEW_PUSH, "databaseId": 7004, "createdAt": "2026-12-18T16:00:00Z", "url": "later"}
+        first = {**DONE_FAILED, "attempt": 1}
+        self.gh_state({"list": [[STARTED]], "view": [first, first, {**DONE_CANCELLED, "attempt": 2}],
+                       "jobs": [[lost]], "active": [[], [later, NEW_PUSH, other, CANCELLED_ATTEMPT]]})
+        waits = []
+
+        def poll(seconds):
+            """Try a local sender before each poll of the second attempt, even while GitHub shows the first."""
+            self.pause(seconds)
+            if any(call[:2] == ["run", "rerun"] for call in self.gh_calls()):
+                with self.assertRaises(github_run.RemoteFailure):
+                    with github_run.push_lock(self.repo, 0, waits.append):
+                        self.fail("the local sender took the train's turn during the re-run")
+
+        self.patch_github(rerun_supported=lambda *_: True, SLEEP=poll)
         self.assertEqual(self.run_train(), "failed")
+        self.assertEqual(len(waits), 2)
+        self.assertTrue(all("waiting behind Test build: train " in message for message in waits))
         self.assert_put_back(requests)
-        self.assertIn("cancelled", next(train.TRAINS.iterdir()).joinpath("remote-failure.txt").read_text())
+        folder = next(train.TRAINS.iterdir())
+        for report in ((folder / "remote-failure.txt").read_text(), self.result_of("alpha")):
+            self.assertIn("cancelled by a newer push to TestBuild", report)
+            self.assertIn(CANCELLED_ATTEMPT["url"], report)
+            self.assertIn(NEW_PUSH["url"], report)
+        self.assertEqual(json.loads((folder / "remote.json").read_text())["cancelled_by"], NEW_PUSH["url"])
+
+    def test_a_push_after_cancellation_is_not_blamed_for_it(self):
+        """Another sender may legitimately push after a manual cancellation."""
+        self.branch("alpha", {"a.txt": "a"})
+        later = {**NEW_PUSH, "createdAt": "2026-12-18T16:00:00Z"}
+        earlier = {**NEW_PUSH, "databaseId": 7002, "createdAt": "2026-12-18T15:59:44Z"}
+        self.gh_state({"list": [[STARTED]], "view": [DONE_CANCELLED], "active": [[], [later, earlier, CANCELLED_ATTEMPT]]})
+        self.assertEqual(self.run_train(), "failed")
+        self.assertIn("ended cancelled", self.result_of("alpha"))
+        self.assertNotIn("cancelled by", self.result_of("alpha"))
 
     def test_a_cancelled_run_is_no_verdict_even_when_it_uploaded_partial_results(self):
         # The workflow uploads whatever it has even when it is cancelled; a half-run is not a result.
