@@ -360,13 +360,10 @@ final class KindlePageFileTests: XCTestCase {
         let sandbox = try makeSandboxDirectory("KindlePageBackup")
         let (book, pages) = try importHarbourWithPages(named: "Harbour.mobi")
         let bookID = book.id
-        let storeID = UUID()
         let original = book.tmbDirectory
         let bookBytes = try Data(contentsOf: book.bookFileURL)
         let pageBytes = Data(pages)
-        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
-        let folder = SyncFolder(root: drive.root, access: drive)
-        let store = StoreBackup(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("StagingA"))
+        let (store, _) = makeStore(in: sandbox)
         let backup = try store.back(up: original, bookID: bookID)
         XCTAssertEqual(backup.manifest.files.filter { $0.path == "Harbour.apnx" }.map(\.role), ["other"])
         XCTAssertEqual(backup.manifest.files.filter { $0.role == "content" }.map(\.path), ["Harbour.mobi"])
@@ -374,9 +371,9 @@ final class KindlePageFileTests: XCTestCase {
         let placeholder = sandbox.appendingPathComponent("Fetched.tmb", isDirectory: true)
         try FileManager.default.createDirectory(at: placeholder, withIntermediateDirectories: true)
         try Data("{\"title\":\"Harbour\"}".utf8).write(to: placeholder.appendingPathComponent(TextMouthPaths.bookInfoFileName))
-        let pointer = StoreFetch.placeholderPointer(storeID: storeID, manifestName: backup.manifestName, manifest: backup.manifest)
+        let pointer = StoreFetch.placeholderPointer(storeID: store.storeID, manifestName: backup.manifestName, manifest: backup.manifest)
         try StoreFetch.write(pointer, in: placeholder)
-        let fetch = StoreFetch(folder: folder, storeID: storeID, staging: sandbox.appendingPathComponent("StagingB"))
+        let fetch = StoreFetch(folder: store.folder, storeID: store.storeID, staging: sandbox.appendingPathComponent("StagingB"))
         let contentPath = try await fetch.fetch(package: placeholder)
         XCTAssertEqual(contentPath, "Harbour.mobi")
         let fetchedPage = placeholder.appendingPathComponent("Harbour.apnx")
@@ -396,6 +393,48 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertTrue(change.readsTextAgain(ofAudiobook: false))
         XCTAssertEqual(try Data(contentsOf: fetchedPage), Data(revised))
         try assertPrintedPages(["101", "102"], at: fetchedBook)
+    }
+
+    /// Backups use a fresh drive inside each test's sandbox.
+    private func makeStore(in sandbox: URL) -> (StoreBackup, SyncTestDrive) {
+        let drive = SyncTestDrive(root: sandbox.appendingPathComponent("cloud", isDirectory: true))
+        let folder = SyncFolder(root: drive.root, access: drive)
+        return (StoreBackup(folder: folder, storeID: UUID(), staging: sandbox.appendingPathComponent("StagingA")), drive)
+    }
+
+    /// A pre-B74 manifest called both files content. Updating to it and
+    /// downloading the book again must still open the MOBI with its pages.
+    func testOlderBackupOpensTheBookAndKeepsPagesThroughRemoveDownload() async throws {
+        let (book, pages) = try importHarbourWithPages(named: "Harbour.mobi")
+        let sandbox = try makeSandboxDirectory("KindleOlderBackup")
+        let (store, drive) = makeStore(in: sandbox)
+        let package = book.tmbDirectory
+        let backup = try store.back(up: package, bookID: book.id)
+
+        // Reproduce the older roles with a valid manifest digest and the
+        // same blobs. The existing pointer names the new-style manifest.
+        var older = backup.manifest
+        let index = try XCTUnwrap(older.files.firstIndex { $0.path == "Harbour.apnx" })
+        older.files[index].role = "content"
+        let bytes = try SyncFormats.encode(older)
+        let name = StoreBackup.manifestName(for: bytes)
+        try drive.write(bytes, to: store.folder.bookFolder(book.id).appendingPathComponent(name), replacing: false)
+        let fetch = StoreFetch(folder: store.folder, storeID: store.storeID, staging: store.staging)
+        let change = try await fetch.update(package: package, to: name, takesDerivedText: false)
+        XCTAssertEqual(change.contentPath, "Harbour.mobi")
+
+        // Remove Download leaves the companion here. The next fetch must
+        // choose the book even though the page file sorts first.
+        let removal = StoreRemoval(folder: store.folder, storeID: store.storeID, staging: store.staging)
+        _ = try await removal.removeDownload(of: package, bookID: book.id, mayDownload: true)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: book.bookFileURL.path))
+        XCTAssertEqual(try Data(contentsOf: package.appendingPathComponent("Harbour.apnx")), Data(pages))
+        // Simulate the drive downloading the evicted manifest and blobs.
+        drive.setNotDownloaded(name, false)
+        for file in older.files { drive.setNotDownloaded(file.blob, false) }
+        let path = try await fetch.fetch(package: package)
+        XCTAssertEqual(path, "Harbour.mobi")
+        try assertHarbourPages(of: book)
     }
 
     /// The two printed pages begin at the first two paragraphs of the MOBI fixture.

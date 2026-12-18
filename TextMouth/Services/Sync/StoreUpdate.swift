@@ -233,7 +233,7 @@ extension StoreFetch {
         // about every one. Nothing is read, since reading a manifest can download it.
         if pointer.manifest == manifestName { return StoreUpdateOutcome(contentPath: nil) }
         let manifest = try await readManifest(named: manifestName, of: pointer.bookID)
-        var outcome = StoreUpdateOutcome(contentPath: manifest.files.filter { $0.role == "content" }.map(\.path).min())
+        var outcome = StoreUpdateOutcome(contentPath: manifest.contentPath)
         // A book none of whose files are here stays a placeholder, now of the new version: as
         // `SyncPlaceholder.makePackage` writes one, for a later fetch to fill.
         if !pointer.files.contains(where: \.onThisDevice) {
