@@ -78,17 +78,19 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
     /// An EPUB, alone in a folder of its own, whose package document is
     /// `package`: `mimetype` first and stored, then the container, the
     /// package document (deflated, or stored when `packageMethod` says so),
-    /// and one chapter, each deflated.
-    private func makeEPUB(package: String, packageMethod: CompressionMethod = .deflate) throws -> URL {
+    /// and a chapter at each of `chapters` (one by default), each deflated.
+    private func makeEPUB(
+        package: String, packageMethod: CompressionMethod = .deflate, chapters: [String] = ["OPS/nav.xhtml"]
+    ) throws -> URL {
         let url = try makeFolder().appendingPathComponent("book.epub")
         let archive = try Archive(url: url, accessMode: .create)
         let chapter = "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><h1>One</h1><p>The kiln was lit at dawn.</p></body></html>"
-        let entries: [(path: String, text: String, method: CompressionMethod)] = [
+        var entries: [(path: String, text: String, method: CompressionMethod)] = [
             ("mimetype", "application/epub+zip", .none),
             ("META-INF/container.xml", Self.container, .deflate),
             ("OPS/package.opf", package, packageMethod),
-            ("OPS/nav.xhtml", chapter, .deflate),
         ]
+        entries += chapters.map { (path: $0, text: chapter, method: CompressionMethod.deflate) }
         for entry in entries {
             let data = Data(entry.text.utf8)
             try archive.addEntry(
@@ -343,6 +345,116 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
         try TestMachine.skipUnlessGitHubRunner("ZIPFoundation's copy of such an entry would stop or trap the host")
         for recorded: UInt64 in [1 << 44, 1 << 62, UInt64(Int64.max) - 1_000, 1 << 63, .max] {
             try assertEachWriterRefuses(compressedSize: { _ in recorded })
+        }
+    }
+
+    // MARK: - A Listing That Ends Early (B65)
+
+    /// The chapters of the books the listing tests make, after `mimetype`,
+    /// the container, and the package document; the middle one is the one
+    /// damaged.
+    private static let listingChapters = ["OPS/nav.xhtml", "OPS/notes.xhtml", "OPS/back.xhtml"]
+
+    /// The damaged member of those books.
+    private static let damagedChapter = "OPS/notes.xhtml"
+
+    /// The metadata the listing tests save: a title the books do not have,
+    /// so every writer rewrites the archive.
+    private static let listingMetadata = EPUBMetadata(
+        title: "Kiln", author: "Dagny Holt", publisher: "", publicationDate: "",
+        isbn: "", language: "", identifier: "", epubVersion: ""
+    )
+
+    /// Checks that saving `listingMetadata` into `book` with `writer` is
+    /// refused, checking the refusal with `check`, and that the file stays
+    /// byte for byte as it was, with nothing left beside it.
+    private func assertSaveIsRefused(
+        into book: URL,
+        by writer: EPUBPackageWriter,
+        _ what: String,
+        file: StaticString = #filePath,
+        line: UInt = #line,
+        check: (Error) -> Void
+    ) throws {
+        let bytesBefore = try Data(contentsOf: book)
+        XCTAssertThrowsError(
+            try EPUBParser.writeMetadata(Self.listingMetadata, to: book, packageWriter: writer), what, file: file, line: line, check
+        )
+        XCTAssertEqual(try Data(contentsOf: book), bytesBefore, what, file: file, line: line)
+        XCTAssertEqual(namesOfFiles(in: book.deletingLastPathComponent()), ["book.epub"], what, file: file, line: line)
+    }
+
+    /// Checks that `error` refuses a book as damage in `damagedChapter`, the
+    /// first member its listing left out (`ArchiveListing`).
+    private func assertDamagedChapterLeftOut(_ error: Error, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
+        guard case let EPUBParserError.damagedFile(member, reason) = error else {
+            return XCTFail("Expected the damaged chapter for \(what), got \(error)", file: file, line: line)
+        }
+        XCTAssertEqual(member, Self.damagedChapter, what, file: file, line: line)
+        XCTAssertEqual(reason, ArchiveListing.leftOutReason, what, file: file, line: line)
+    }
+
+    /// A book whose listing ends early, at a member in the middle whose local
+    /// header is damaged, is refused before anything is written, by each
+    /// writer, naming that member, and the file stays as it was. Without the
+    /// refusal the save copied only the members listed before it, so the
+    /// saved book lost it and every member after it, and said nothing (B65;
+    /// ZIPFoundation 0.9.20 and 0.9.21 list such a book alike, so the test
+    /// runs everywhere). The same book undamaged saves and keeps every member.
+    func testABookWhoseListingEndsAtADamagedMemberIsRefusedAndTheFileStays() throws {
+        for writer in Self.writers {
+            let sound = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: Self.listingChapters)
+            _ = try EPUBParser.writeMetadata(Self.listingMetadata, to: sound, packageWriter: writer)
+            XCTAssertEqual(
+                try members(of: sound).map(\.path),
+                ["mimetype", "META-INF/container.xml"] + Self.listingChapters + ["OPS/package.opf"],
+                "\(writer): the sound book keeps every member"
+            )
+            XCTAssertEqual(try EPUBParser.readMetadata(url: sound).title, "Kiln", "\(writer)")
+
+            let damaged = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: Self.listingChapters)
+            try damageHeader(.local, of: Self.damagedChapter, in: damaged)
+            XCTAssertEqual(
+                try Archive(url: damaged, accessMode: .read).map(\.path),
+                ["mimetype", "META-INF/container.xml", "OPS/package.opf", "OPS/nav.xhtml"],
+                "\(writer): the listing ends before the damaged member"
+            )
+            try assertSaveIsRefused(into: damaged, by: writer, "\(writer)") {
+                assertDamagedChapterLeftOut($0, "\(writer)")
+            }
+        }
+    }
+
+    /// A book whose central directory is damaged at a member in the middle
+    /// lists only the members before it, and TextMouth's own reading of the
+    /// directory cannot name the member left out: the save is refused as an
+    /// archive that is damaged, and the file stays as it was.
+    func testABookWhoseDirectoryIsDamagedInTheMiddleIsRefusedAndTheFileStays() throws {
+        for writer in Self.writers {
+            let book = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: Self.listingChapters)
+            try damageHeader(.central, of: Self.damagedChapter, in: book)
+            try assertSaveIsRefused(into: book, by: writer, "\(writer)") { error in
+                guard case FileImportError.unreadableArchive = error else {
+                    return XCTFail("Expected a damaged archive for \(writer), got \(error)")
+                }
+            }
+        }
+    }
+
+    /// A book whose central directory puts a member's local header at 2^63
+    /// or more, B65's own case: ZIPFoundation 0.9.21 ends its listing there,
+    /// where 0.9.20 trapped, and the save is refused, naming the member,
+    /// before anything is written.
+    func testABookWhoseMemberStartsPast2To63IsRefusedNeverCutShort() throws {
+        try TestMachine.skipUnlessGitHubRunner("ZIPFoundation 0.9.20 traps on such an offset")
+        for writer in Self.writers {
+            for offset: UInt64 in [1 << 63, .max] {
+                let book = try makeEPUB(package: EPUBPackageEditorTests.epub3, chapters: Self.listingChapters)
+                try setRecordedZIP64Values(offsets: [Self.damagedChapter: offset], in: book)
+                try assertSaveIsRefused(into: book, by: writer, "\(writer), an offset of \(offset)") {
+                    assertDamagedChapterLeftOut($0, "\(writer), an offset of \(offset)")
+                }
+            }
         }
     }
 

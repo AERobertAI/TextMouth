@@ -313,6 +313,15 @@ package enum EPUBParser {
 #endif
         }
 
+        // Rewriting the archive copies only the entries ZIPFoundation lists,
+        // and its listing ends at the first entry it cannot read: a book
+        // whose listing holds fewer entries than its archive records is
+        // refused before anything is copied, or the saved book would lose
+        // every entry from that one on (`ArchiveListing`, B65).
+        try ArchiveListing.refuseShortListing(of: archive, inFileAt: url) { file, reason in
+            EPUBParserError.damagedFile(file: file, reason: reason)
+        }
+
         // Rewriting the archive copies every other entry by the size the
         // archive records for it, which only a crafted file records wrongly:
         // a book recording more for an entry than its whole file holds is
