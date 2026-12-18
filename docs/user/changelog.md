@@ -59,7 +59,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Book Information for episodes and articles on the iPhone
 - While an episode or article belongs to its feed, Book Info shows the details from the feed, as on the Mac.
   To edit them, choose Move to Library… on the downloaded item's row first.
-- In the reader's Book Actions, the hint for Book Info is "Show book information" for a feed item and "Edit book metadata" for your own books.
+- In the reader, choose Book Info in Book Actions for the same read-only details.
 - See [Book Information for a feed's episode or article](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article).
 
 ### Feed details with VoiceOver on macOS 27

@@ -239,7 +239,7 @@ Each is read as one line whose value you can select and copy on the Mac, and a d
 The duration shows as a clock, as in "1:04:00", and is spoken in words, as in "1 hour, 4 minutes", and for an episode only in the cloud the sheet adds "Some details appear once the book is downloaded."
 On the Mac, Done, Return, or Escape closes the sheet.
 VoiceOver calls the Mac reader's button "Show book information" for a feed item and "Edit book metadata" for your own book.
-On the iPhone these are the hints of Book Info in Book Actions (see [Book Information for a feed's episode or article](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article)).
+On the iPhone, Book Info is an item of the reader's Book Actions menu, which says no hint (see [Book Information for a feed's episode or article](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article)).
 On the Mac, an episode in its feed has the transcript commands of any audiobook.
 - Transcribe Audio…, or Retranscribe Audio… once it has a transcript;
 - Clean Up Transcript (Experimental)…, with Undo Cleanup in its sheet;

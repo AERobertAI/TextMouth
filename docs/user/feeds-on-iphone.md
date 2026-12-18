@@ -36,8 +36,7 @@ It is the Mac's sheet, and the feed's folder goes in the folder the Library was 
   As on the Mac, Book Information shows the details from the feed under a line explaining how Move to Library… makes the item a book you can edit.
 - There are no fields to edit, no Save, and no switches to write an EPUB file or keep the book on all devices.
   Done or VoiceOver's two-finger scrub closes the sheet.
-- In the reader, the button keeps the name Book Info.
-  Its hint is "Show book information" for an episode or article in its feed and "Edit book metadata" for your own books.
+- In the reader, Book Info is an item of the Book Actions menu for every book, an episode or article included.
 
 ## Move to Library
 <!-- id: iphone-feeds-move-to-library; keys: Move to Library, keep an episode, In Library, Destination folder, New Folder; src: TextMouth/Phone/PhoneFolderSheetModel.swift, TextMouth/Platform/iOS/Views/Library/PhoneFolderSheet.swift, TextMouth/Views/Feeds/MoveToLibrarySheet.swift, TextMouth/Platform/iOS/App/PhoneFeedPresentations.swift -->

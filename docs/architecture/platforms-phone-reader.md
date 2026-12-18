@@ -32,7 +32,7 @@ The rest of the iPhone interface is in [The iPhone interface: announcements, tex
     They stay for touch, Voice Control, Switch Control, and the shortcuts.
 - Previous Heading and Next Heading are gone for everyone, since Play adjusted by the heading unit makes their moves.
 - Book Actions (`PhoneReaderControl.bookActions`) is a menu button at the end of the last row of the grid, holding `bookActionItems`: Search in Book, Sleep Timer, Voice, Book Info, and Export this book.
-  - The Book Info hint follows `PhoneReaderState.hasReadOnlyBookInfo`, using "Show book information" for an item in its feed and "Edit book metadata" otherwise.
+  - `PhoneReaderControls` gives Book Info a hint from `PhoneReaderState.hasReadOnlyBookInfo`, "Show book information" for an item in its feed and "Edit book metadata" otherwise, but each menu item is a `UIAction` made from its label alone, so VoiceOver never says the hint.
   - `PhoneControl.setMenuItems` makes the items as the menu opens, including Search in Book in place of the Mac's toolbar command.
   - Focus returns to Book Actions as the sheet closes, since the item's own button isn't on screen.
   - Speak Info and Speak Full Info (FR86) end the menu for every book, after FR84's Edit Text… and Edit Manifest… (`PhoneBookEditCommand.menuItems(for:)`), and are the button's custom actions (`PhoneControlAction.spokenInfo`), which go to `PhoneReaderModel.speakInfo(_:now:)`.
