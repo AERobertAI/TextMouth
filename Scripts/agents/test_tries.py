@@ -92,7 +92,8 @@ def outcomes(text, iterations=None):
     Tries are counted by the STARTED lines' Iteration numbers as well as the result lines, because a log splice can
     cut lines out (train 1212-0856 lost the front of a failed try's result line but kept `started (Iteration 2 of
     3)`). A STARTED line numbered k says the test had k - 1 tries before it, so each of those the log shows no
-    result for counts as failed: a run only goes on to another try after a failure. That holds when the earlier
+    result for counts as failed, and as unread, which the summary's line says: a retry run only goes on to another
+    try after a failure, and an iteration run's unread try is not taken for a pass. That holds when the earlier
     try's STARTED line is lost as well as its result. A test's last try, which no later try follows, counts as failed
     when its result is lost and an assertion failed in it; with no assertion it stays out, since nothing says how it
     ended (a crash, which is not tried again and which a summary names on its own line, or a pass whose line was cut).

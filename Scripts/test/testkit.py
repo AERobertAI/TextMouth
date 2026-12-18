@@ -445,7 +445,7 @@ class Summary:
     errors: Tuple[Tuple[str, str, str], ...] = ()   # (file, line, message); file may be ""
     warnings: Tuple[Tuple[str, str, str], ...] = ()  # (path from the checkout's top, line, message): make check's
     crash: Optional[str] = None
-    retried: Tuple[str, ...] = ()              # "RETRIED Class.test passed on try 2 of 3", one per test
+    retried: Tuple[str, ...] = ()              # "RETRIED Class.test passed on try 2 of 3" (or skipped), one per test
     succeeded: bool = False                    # "** TEST SUCCEEDED **" (or "TEST EXECUTE SUCCEEDED") seen
     tail: Tuple[str, ...] = ()                 # last log lines, shown when nothing else explains a failure
     log_path: Optional[str] = None             # set by the caller
@@ -631,7 +631,7 @@ def format_summary(summary: Summary) -> List[str]:
         # A message with no file is a time allowance's, worded as the iPhone's summary words one (TL41).
         where = f" at {file}:{number}: {message}" if file else f" at (no location): {message}" if message else ""
         out.append(f"FAILED {test}{where}")
-    # A test that passed on a later try stays visible, though it does not fail the run.
+    # A test that passed (or skipped) on a later try stays visible, though it does not fail the run.
     out.extend(summary.retried)
     for file, number, message in summary.errors[:MAX_ERRORS_SHOWN]:
         out.append(f"ERROR {file}:{number}: {message}" if file else f"ERROR {message}")

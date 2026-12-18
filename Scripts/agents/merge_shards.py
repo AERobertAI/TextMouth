@@ -42,7 +42,7 @@ EXECUTED = re.compile(r"Executed (\d+) tests?, with (?:(\d+) tests? skipped and 
 
 def is_kept(line):
     """Whether a summary line is a failed test (with or without a location), a compile error, a
-    crash, a test that passed on a later try (RETRIED, kept so that it stays visible), or a shard's word that
+    crash, a test that failed a try and then passed or skipped (RETRIED, kept so that it stays visible), or a shard's word that
     its run was a deliberate iteration run (ITERATIONS, test_tries.py). A closing "FAILED in 41 seconds" or
     "FAILED: reason" line is not: the merge writes its own."""
     if line.startswith("FAILED "):
