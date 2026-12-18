@@ -81,6 +81,16 @@ class AcquireTests(SimulatedWaitCase):
         self.assertTrue(heavy_lock.acquire("a type-check", 1))
         self.assertEqual(heavy_lock.owner()["name"], "a type-check")
 
+    def test_release_leaves_a_lock_another_caller_of_this_process_took_since(self):
+        """The caller's lock was removed (by hand, say) and another caller of the same process took the lock: its
+        record has the same process ID, but its owner file is not the one the caller holds."""
+        self.assertTrue(heavy_lock.acquire("first caller", 0))
+        self.free_lock()
+        self.hold_lock(os.getpid(), "second caller")
+        (heavy_lock.LOCK / heavy_lock.OWNER_LOCK).touch()
+        heavy_lock.release()
+        self.assertEqual(heavy_lock.owner()["name"], "second caller", "release() removed another caller's lock")
+
 
 class OwnerTests(SimulatedWaitCase):
     """Kernel ownership for new jobs and PID checks during the transition."""
@@ -233,6 +243,18 @@ heavy_lock._wait_for_resources = lambda *args: True
         self.assertFalse(heavy_lock.acquire("waiter", 1))
         self.assertEqual(heavy_lock.owner()["name"], "holder", "a live old holder's lock was taken: two holders")
 
+    def test_a_real_processs_start_is_read_in_epoch_seconds_whatever_the_time_zone(self):
+        """ps prints the start in the local time zone unless told otherwise; read as UTC, a zone east of UTC would put
+        a live old holder's start hours after its record (two holders), and one west of it would hide every reuse."""
+        before = int(time.time())
+        pid = self.live_pid()
+        with mock.patch.dict(os.environ, {"TZ": "Asia/Tokyo"}):
+            started = heavy_lock._started_at(pid)
+        self.assertIsNotNone(started)
+        self.assertLessEqual(before - 1, started)  # ps gives whole seconds.
+        self.assertLessEqual(started, time.time())
+        self.assertIsNone(heavy_lock._started_at(self.ended_pid()))
+
     def test_stale_observers_cannot_remove_the_winners_new_lock(self):
         """Pause one stale observer just before removal and try the other's second look."""
         self.hold_lock(self.ended_pid())
@@ -260,6 +282,16 @@ heavy_lock._wait_for_resources = lambda *args: True
         heavy_lock.LOCK.mkdir()
         self.assertFalse(heavy_lock._try_acquire("waiter", stale)[0])
         self.assertIsNone(heavy_lock.owner())
+
+    def test_an_owner_file_made_between_two_looks_starts_the_stale_check_over(self):
+        """An old copy that made the folder writes its owner file between two looks, and the second look comes while
+        the file is still empty: the same folder, but changed since the first look, so not yet seen stale twice."""
+        heavy_lock.LOCK.mkdir()
+        _, stale = heavy_lock._try_acquire("waiter", None)
+        self.assertIsNotNone(stale)
+        (heavy_lock.LOCK / "owner.json").touch()
+        self.assertFalse(heavy_lock._try_acquire("waiter", stale)[0], "a lock was taken as its owner wrote its file")
+        self.assertTrue((heavy_lock.LOCK / "owner.json").exists())
 
 
 class FirstInLineTests(SimulatedWaitCase):
@@ -476,6 +508,14 @@ class LineTests(SimulatedWaitCase):
         self.write_ticket(self.live_pid(), "late", deadline=time.time() - 1)
         self.assertTrue(heavy_lock.acquire("a type-check", 1))
 
+    def test_an_old_copys_ticket_whose_process_id_was_reused_counts_for_nothing(self):
+        """The old copy's waiter ended, and a process that started after the ticket was written has its ID."""
+        ticket = self.write_ticket(self.live_pid(), "old waiter")
+        written = ticket.stat().st_mtime
+        self.stub(heavy_lock, "_started_at", lambda pid: written + heavy_lock.WRITER_START_MARGIN_SECONDS + 1)
+        self.assertTrue(heavy_lock.acquire("a type-check", 0), "a dead waiter's ticket held the line")
+        self.assertFalse(ticket.exists(), "the dead waiter's ticket was left in the line")
+
     def test_a_live_older_ticket_is_waited_for_even_when_the_lock_is_free(self):
         self.write_ticket(self.live_pid(), "older")
         self.assertFalse(heavy_lock.acquire("a type-check", 0.15))
@@ -574,14 +614,17 @@ class StatusTests(HeavyLockTestCase):
         self.hold_lock(self.live_pid())
         pid = self.live_pid()
         self.mark_first(pid, time.time() + 60)
-        self.write_ticket(self.live_pid(), "second", stamp=2)
-        self.write_ticket(self.live_pid(), "first", stamp=1)
-        dead = self.write_ticket(self.ended_pid(), "gone", stamp=3)
-        lines = heavy_lock.status_lines()
+        # This copy's waiter came first, but the old copies' waiters go ahead of it (heavy_lock.line).
+        with heavy_lock.lock_tickets.ticket(heavy_lock._line_dir(), "newer copy", heavy_lock.CLOCK() + 60):
+            self.write_ticket(self.live_pid(), "second", stamp=2)
+            self.write_ticket(self.live_pid(), "first", stamp=1)
+            dead = self.write_ticket(self.ended_pid(), "gone", stamp=3)
+            lines = heavy_lock.status_lines()
         self.assertEqual(lines[1], f"first in line: build-train (process {pid})")
         self.assertTrue(lines[2].startswith("line 1: first "), lines)
         self.assertTrue(lines[3].startswith("line 2: second "), lines)
-        self.assertEqual(len(lines), 4, "a dead waiter should not be listed")
+        self.assertTrue(lines[4].startswith("line 3: newer copy "), lines)
+        self.assertEqual(len(lines), 5, "a dead waiter should not be listed")
         self.assertTrue(dead.exists(), "status must change nothing, not even a dead ticket")
 
     def test_waits_are_on_the_clock_every_process_reads_alike(self):
