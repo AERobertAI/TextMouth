@@ -417,6 +417,19 @@ class CutLastTryTests(PitchTryLines, unittest.TestCase):
         pitch = found["PitchTests.testPitch"]
         self.assertEqual((pitch.result, pitch.results, pitch.unread), ("failed", ("failed", "failed"), 1))
 
+    def test_the_shards_summary_and_the_merge_count_a_retry_runs_cut_try_alike(self):
+        # The test's only try lost its result line after its assertion failed, beside a test that passed. testkit names it
+        # and counts it, and the shard merge, whose count replaces the shard summary's on the merged page, must too: it
+        # counted only the result lines the log kept, so the merged page said 0 failures under the shard's FAILED line.
+        other = "Test Case '-[TextMouthProductionTests.OtherTests testOther]' "
+        log = (self.RETRIES + f"{other}started (Iteration 1 of 3).\n{other}passed (0.1 seconds).\n" + self.started(1)
+               + self.ERROR + self.CUT_FAILURE + "Test Suite 'Selected tests' failed at 2026-12-17 20:00:00.000.\n"
+               + "\t Executed 2 tests, with 1 failure (0 unexpected) in 0.6 (0.6) seconds\n** TEST FAILED **\n")
+        lines = summary_of(log)
+        self.assertEqual(lines[0], "Executed 2 tests, with 0 tests skipped and 1 failures (0 unexpected) in 0.6 (0.6) seconds")
+        self.assertIn(self.FAILED_LINE, lines)
+        self.assertEqual(merge_shards.case_counts(log), (2, 0, 1))
+
     def test_a_cut_last_try_with_no_assertion_stays_out(self):
         # Nothing says how it ended: a crash, which a summary names on its own line, or a pass whose line was cut.
         found = test_tries.outcomes(self.hunt(3) + self.tries(3, "passed", "passed") + self.started(3, 3) + self.CUT_FAILURE)

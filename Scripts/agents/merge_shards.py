@@ -68,11 +68,14 @@ def case_counts(log):
     and another said 967 of 2,882), and every retry of a test counts again there. Each test counts once, by its
     name, with its last result, read once the lines the app's log lines cut in two are put back together
     (app_log_lines.rejoin: train 1205-0306's run.log:74061 read "...' pass<log line>" with "ed (0.003 seconds)." on the
-    next line, and 2 of its 15,868 results were lost before)."""
+    next line, and 2 of its 15,868 results were lost before).
+
+    A run that retries or repeats its tests is counted by the try reader (test_tries.py), as testkit.py counts the
+    shard's own summary, so that the two agree: a last try whose result line was lost after its assertion failed is a
+    failure there and here (TL71). So is a log in which a timeout may have replaced a result."""
     cleaned = app_log_lines.rejoin(log)
-    # Use the try reader when every iteration counts or a timeout may have replaced a result.
     found = test_tries.outcomes(cleaned)
-    if test_tries.is_iteration_run(found) or test_tries.TIMED_OUT.search(cleaned):
+    if test_tries.has_retries(cleaned) or test_tries.is_iteration_run(found) or test_tries.TIMED_OUT.search(cleaned):
         return test_tries.counts(found)
     results = dict(TEST_CASE.findall(cleaned))
     if not results:
