@@ -132,7 +132,8 @@ The reader's round 2 (FR54, FR55):
 <!-- id: iphone-new-from-text-tests; keys: FR85, PhoneNewFromTextTests, PhoneNewFromTextImportTests, NewFromTextUITests, New Book from Text; src: TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift -->
 
 New from Text… on the iPhone (FR85) is tested in three classes:
-- `PhoneNewFromTextTests` (13 tests, the Mac's host and `TextMouthiOSTests`): the screen's default Title and Author, the refusals in the Mac's words, a paste, the screen opening once, Cancel, Add to Library, New from Text… third in the Add to Library sheet's list, and the Reading List's answer, which the screen keeps and every way the sheet adds a book carries.
+- `PhoneNewFromTextTests` (13 tests, the Mac's host and `TextMouthiOSTests`): the screen's default Title and Author, the refusals in the Mac's words, a paste, the screen opening once, Cancel, Add to Library, and New from Text… third in the Add to Library sheet's list.
+  Two more check the Reading List's answer, which the screen keeps and every way the sheet adds a book carries.
 - `PhoneNewFromTextImportTests` (4 tests, the Mac's host only, since the index sandbox is the Mac's): the book made from the screen:
   - has the typed title, author, and text, and is the same book the Mac's path makes;
   - takes the Mac's names for a blank title and an untouched author; and

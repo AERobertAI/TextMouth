@@ -74,7 +74,7 @@ The value witness functions (copy, destroy) of Book and of every type that holds
 Writing a field of a shared book copies its box once; nothing writes every book of a copy often (the launch refresh, renumbering and a folder rename write only the books they change).
 Storage is `@unchecked Sendable` because a shared box is never written (UncheckedConcurrencyPolicyTests pins it).
 
-- Book's `Codable` and `==` are written out by hand and use every field in order, including `id`.
+- Book's hand-written `Codable` and `==` use every field in order, including `id`.
   `hash(into:)` uses only `id`.
   The encoder uses encodeIfPresent for exactly the optional fields, so library.json and each record are byte for byte what the synthesized versions wrote (OnDiskContractTests).
 - Adding a field to Book: add it to Storage with its default and to Storage.copy(), give Book an accessor (get, set and `_modify`, each calling makeUnique()), and add it to CodingKeys, init(from:), encode(to:), `==`, and the initializers.
