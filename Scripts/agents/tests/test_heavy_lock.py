@@ -6,10 +6,10 @@ Every test points the module at a temporary folder before it calls anything, so
 the Mac's real lock in build/orchestrator/ is never read, taken, or removed.
 """
 import contextlib
-import importlib.util
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -38,13 +38,6 @@ class SimulatedWaitCase(HeavyLockTestCase):
         patch = mock.patch.object(module, name, value)
         patch.start()
         self.addCleanup(patch.stop)
-
-    def fake_time(self):
-        """Only waiting is simulated. Format real timestamps for the owner records."""
-        clock = mock.Mock(wraps=time)
-        clock.time.side_effect = lambda: self.now
-        clock.sleep.side_effect = self.pause
-        return clock
 
     def pause(self, seconds):
         """Advance the deadline clock without a real sleep."""
@@ -268,28 +261,6 @@ heavy_lock._wait_for_resources = lambda *args: True
         self.assertFalse(heavy_lock._try_acquire("waiter", stale)[0])
         self.assertIsNone(heavy_lock.owner())
 
-    def test_main_and_this_copy_keep_each_other_out(self):
-        """Load main's script in a private directory and share only the temporary lock."""
-        source = subprocess.check_output(["git", "show", "main:Scripts/agents/heavy_lock.py"],
-                                         cwd=AGENTS, timeout=10)
-        path = self.folder / "heavy_lock.py"
-        path.write_bytes(source)
-        spec = importlib.util.spec_from_file_location("main_heavy_lock", path)
-        other = importlib.util.module_from_spec(spec)
-        with mock.patch.object(sys, "path", sys.path.copy()):
-            spec.loader.exec_module(other)
-        other.LOCK, other.FIRST = heavy_lock.LOCK, heavy_lock.FIRST
-        other.POLL_SECONDS = heavy_lock.POLL_SECONDS
-        other.time = self.fake_time()
-        other.CLOCK, other.SLEEP = heavy_lock.CLOCK, heavy_lock.SLEEP
-        other._wait_for_resources = lambda *args: True
-        for holder, waiter in ((other, heavy_lock), (heavy_lock, other)):
-            with holder.held("holder", 0) as taken:
-                self.assertTrue(taken)
-                self.assertFalse(waiter.acquire("waiter", 0.1))
-                self.assertEqual(holder.owner()["name"], "holder")
-            self.assertFalse(heavy_lock.LOCK.exists())
-
 
 class FirstInLineTests(SimulatedWaitCase):
     """The build train's turn, which comes before every other caller's."""
@@ -390,6 +361,106 @@ class ThreadedTests(HeavyLockTestCase):
             thread.join(10)
         self.assertEqual(order, ["first", "second", "third"])
         self.assertEqual(self.tickets(), [], "every waiter should have removed its ticket")
+
+
+# The last heavy_lock.py from before TL75 (main at this commit), which worktrees made before TL75 merged still run
+# beside this copy. A fixed commit, so these tests still compare the two copies once main has this one.
+PRE_TL75 = "08bb8c64bbde35b8f7e2889b2bebfca1dbd92aec"
+# A caller in a process of its own: the heavy_lock.py in the folder argv[1], pointed at the test's lock (argv[2]) and
+# first-in-line mark (argv[3]), waits up to argv[5] seconds as argv[4] (first in line when argv[6] is "first"), prints
+# whether it took the lock, and holds it until it is killed.
+CALLER = """
+import sys, time
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import heavy_lock
+heavy_lock.LOCK, heavy_lock.FIRST, heavy_lock.POLL_SECONDS = Path(sys.argv[2]), Path(sys.argv[3]), 0.02
+heavy_lock._wait_for_resources = lambda *args: True
+taken = heavy_lock.acquire(sys.argv[4], float(sys.argv[5]), first=sys.argv[6] == "first")
+print("taken" if taken else "gave up", flush=True)
+time.sleep(600 if taken else 0)
+"""
+
+
+class OldCopyTests(HeavyLockTestCase):
+    """The copy from before TL75 and this one, in processes of their own, as they run while the worktrees change over:
+    neither takes a lock the other holds or goes before the other's train, and each takes over the lock of the other's
+    dead holder."""
+
+    def setUp(self):
+        """The old copy in a folder of its own, beside stand-ins for the two modules it imports from there: its main
+        checkout is this test's folder, so even its own paths lead nowhere else, and it never reads the resources."""
+        super().setUp()
+        self.old = self.folder / "old"
+        self.old.mkdir()
+        (self.old / "heavy_lock.py").write_bytes(subprocess.check_output(
+            ["git", "show", f"{PRE_TL75}:Scripts/agents/heavy_lock.py"], cwd=AGENTS, timeout=10))
+        (self.old / "repo_paths.py").write_text(f"from pathlib import Path\n\n\ndef main_checkout():\n"
+                                                f"    return Path({str(self.folder)!r})\n")
+        (self.old / "resource_guard.py").write_text("")
+
+    def caller(self, copy, name, wait_seconds, first=False):
+        """Starts a caller of the copy in the folder `copy` (self.old, or AGENTS for this one); returns its process."""
+        process = subprocess.Popen([sys.executable, "-I", "-B", "-c", CALLER, str(copy), str(heavy_lock.LOCK),
+                                    str(heavy_lock.FIRST), name, str(wait_seconds), "first" if first else "-"],
+                                   stdout=subprocess.PIPE, text=True)
+        self.addCleanup(process.stdout.close)
+        self.addCleanup(process.wait)
+        self.addCleanup(process.kill)
+        return process
+
+    @staticmethod
+    def said(process):
+        """What a caller printed: "taken" or "gave up" (or "" if it failed)."""
+        return process.stdout.readline().strip()
+
+    @staticmethod
+    def end(process):
+        """Kills a caller as a crash or a killed agent would end it, holding whatever it held."""
+        process.kill()
+        process.wait()
+
+    def test_an_old_holder_keeps_this_copy_out_until_it_ends(self):
+        old = self.caller(self.old, "old holder", 0)
+        self.assertEqual(self.said(old), "taken")
+        self.assertFalse(heavy_lock.acquire("waiter", 0.2))
+        self.assertEqual(heavy_lock.owner()["name"], "old holder", "this copy took a live old holder's lock")
+        self.end(old)
+        self.assertTrue(heavy_lock.acquire("waiter", 5), "the dead old holder's lock was never taken over")
+
+    def test_a_holder_of_this_copy_keeps_an_old_copy_out_until_it_ends(self):
+        new = self.caller(AGENTS, "holder", 0)
+        self.assertEqual(self.said(new), "taken")
+        self.assertEqual(self.said(self.caller(self.old, "old waiter", 0.2)), "gave up")
+        self.assertEqual(heavy_lock.owner()["name"], "holder", "the old copy took a live holder's lock")
+        self.end(new)
+        self.assertEqual(self.said(self.caller(self.old, "old waiter", 5)), "taken",
+                         "the old copy never took over the dead holder's lock")
+
+    def test_each_copys_train_goes_before_the_others_waiters(self):
+        """The train is stopped while the lock is free, so a waiter that misses its mark has the lock to take."""
+        for train_copy, waiter_copy in ((self.old, AGENTS), (AGENTS, self.old)):
+            with self.subTest(train=train_copy.name):
+                self.assertTrue(heavy_lock.acquire("holder", 5))
+                train = self.caller(train_copy, "train", 5, first=True)
+                self.wait_until(heavy_lock.first_in_line)
+                os.kill(train.pid, signal.SIGSTOP)
+                waiter = self.caller(waiter_copy, "waiter", 1)
+                self.wait_until(self.tickets)  # The waiter has looked, or is about to, and waits in line.
+                heavy_lock.release()
+                time.sleep(0.3)
+                self.assertFalse(heavy_lock.LOCK.exists(), "a waiter went before the train")
+                os.kill(train.pid, signal.SIGCONT)
+                self.assertEqual(self.said(train), "taken")
+                self.assertEqual(self.said(waiter), "gave up")
+                self.end(train)
+
+    @staticmethod
+    def wait_until(ready):
+        """Waits (5 seconds at most) until `ready()` is true."""
+        deadline = time.monotonic() + 5
+        while not ready() and time.monotonic() < deadline:
+            time.sleep(0.01)
 
 
 class LineTests(SimulatedWaitCase):
