@@ -143,7 +143,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
   A percent sign can come first or last in Go to Percent.
   The percent hint, pitch slider and pitch announcement use the same decimal mark.
 - On the iPhone, the same rules apply in the reader's Go To sheet, and pitch uses the same mark in Settings' Default pitch, the reader's Voice sheet and Export.
-- After Unsubscribe, the sentence about downloads that stay uses the punctuation of your interface language, including the space before a French semicolon.
+- On the Mac and the iPhone, after Unsubscribe, the sentence about downloads that stay uses the punctuation of your interface language, including the space before a French semicolon.
 - See [Go to Percent and Go to Time](reader-windows.md#go-to-percent-and-go-to-time), [Go To on the iPhone](reader-on-iphone.md#go-tos-value) and [A feed's commands](feed-commands.md#a-feeds-commands).
 
 ### Where Kindle pages begin
@@ -173,12 +173,12 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - On the Mac, an archive you add with Add from URL… is now exempt from After Importing a Book in Storage settings.
   TextMouth skips the question about deleting the original.
   The iPhone already keeps your originals.
-- For a file over 2 GB, both apps now name the file's host in a message such as "The file at example.com is larger than TextMouth reads."
+- For a file over 2 GB, both apps now call it a file rather than a page, as in "The file at example.com is larger than TextMouth reads."
   If space runs out and the site gave no size, the message leaves the size out.
 - See [Add from URL](adding-books.md#add-from-url) and [The original file after an import](adding-books.md#the-original-file-after-an-import).
 
 ### Long file names
-- On the Mac and the iPhone, TextMouth shortens book folder names and the names of files downloaded from the web to fit the disk's limits.
+- On the Mac and the iPhone, TextMouth shortens book folder names and the names of files you add with Add from URL… to fit the disk's limits.
   This helps with long Chinese, Japanese and Korean names and letters with many accents.
   The whole name fits in 255 bytes, and a letter keeps at most 31 accents.
 - See [How TextMouth names book folders](book-packages.md#the-library-folder-and-its-packages).
@@ -200,10 +200,10 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [Ebooks](formats-list.md#ebooks) and [When an import fails](import-progress-and-errors.md#when-an-import-fails).
 
 ### Comparing libraries and quitting on the Mac
-- In Storage settings, Compare Libraries now requests each cloud-only file right away, even when the Mac is busy.
+- In Storage settings, Compare Libraries now requests each cloud-only file right away, even while TextMouth is busy.
   If a file hasn't arrived after 30 seconds, it's listed under Files not read.
 - When you quit, TextMouth raises the priority of any work holding up removal of this Mac's session file.
-  The iPhone uses neither Compare Libraries nor a session file for its private library.
+  The iPhone has no Compare Libraries, and its library, which only TextMouth there uses, needs no session file.
 - See [Compare Libraries](where-your-library-lives.md#compare-libraries).
 
 ### Temporary copies of archives
