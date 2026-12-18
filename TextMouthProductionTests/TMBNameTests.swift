@@ -188,6 +188,20 @@ final class TMBNameTests: XCTestCase {
         try assertFileNameCanBeMade(made)
     }
 
+    /// The units are counted as Foundation passes them, which leaves whole
+    /// what HFS+ never decomposed: 60 "ǖ" by 20 angstrom signs make a name of
+    /// 233 bytes and 253 units, which the file system takes, so it comes out
+    /// as it always has. (Counted fully decomposed, the angstrom signs would
+    /// take 40 units, and the title would lose six letters.)
+    func testTheAngstromSignIsCountedAsFoundationPassesIt() throws {
+        let title = String(repeating: "\u{1D6}", count: 60)
+        let author = String(repeating: "\u{212B}", count: 20)
+        let made = try name(title, author)
+        assertScalars(made, title + "-" + author + Self.ending)
+        XCTAssertEqual(FileNameLength(of: made), FileNameLength(bytes: 233, units: 253))
+        try assertFileNameCanBeMade(made)
+    }
+
     /// A part with no whole letter its share can hold is "Unknown": a title of
     /// one letter under 31 marks of four bytes each (125 bytes, its share
     /// 101), or an author of one letter under four runs of 31 marks, each

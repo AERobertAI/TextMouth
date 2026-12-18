@@ -23,6 +23,9 @@ final class FileNameLengthTests: XCTestCase {
             ("\u{10400}", 4, 2, "𐐀, beyond the Basic Multilingual Plane"),
             ("\u{2F800}", 4, 2, "a compatibility ideograph Foundation leaves whole, though it decomposes to one unit"),
             ("\u{2126}", 3, 1, "Ω, the ohm sign: three bytes, one unit"),
+            ("\u{212B}", 3, 1, "Å, the angstrom sign Foundation leaves whole, though it decomposes to two units"),
+            ("\u{2260}", 3, 1, "≠, which Foundation leaves whole, though it decomposes to two units"),
+            ("\u{FA6C}", 3, 1, "a compatibility ideograph Foundation leaves whole, though it decomposes to two units"),
             ("a" + String(repeating: "\u{308}", count: 40), 81, 41, "a letter under forty marks"),
         ]
         for row in rows {
@@ -112,6 +115,10 @@ final class FileNameLengthTests: XCTestCase {
             (String(repeating: "\u{1D6}", count: 85), "85 ǖ: 170 bytes, 255 units"),
             (String(repeating: "\u{E9}", count: 127), "127 é: 254 bytes, 254 units"),
             (String(repeating: "\u{1F82}", count: 63) + "abc", "63 ᾂ and abc: 192 bytes, 255 units"),
+            (
+                String(repeating: "\u{1D6}", count: 75) + String(repeating: "\u{212B}", count: 30),
+                "75 ǖ and 30 Å: 240 bytes, 255 units as Foundation passes them"
+            ),
         ]
         for (name, about) in names {
             XCTAssertTrue(FileNameLength(of: name).fits(in: .limit), "\(about): \(FileNameLength(of: name))")

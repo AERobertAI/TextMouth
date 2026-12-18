@@ -8,11 +8,13 @@ import Foundation
 /// 255 UTF-16 code units, counted in the form Foundation hands them a name:
 /// decomposed, as HFS+ stored names, so "é" takes two units (its letter and its
 /// accent), a Hangul syllable two or three, and "ǖ", two bytes as written,
-/// three. Measured with `FileManager` on macOS 27: 85 "가" (255 bytes, 170
-/// units) and 255 "一" (765 bytes, 255 units) were made; 86 "Ǖ" (172 bytes,
-/// 258 units) and 256 "一" were refused. TextMouth also keeps a name to 255
-/// bytes of UTF-8 as written, the limit of the file systems that count bytes,
-/// so a name within both can be made on either kind.
+/// three; what HFS+ never decomposed stays whole, so the angstrom sign takes
+/// one. Measured with `FileManager` on macOS 27: 85 "가" (255 bytes, 170
+/// units), 255 "一" (765 bytes, 255 units) and 255 angstrom signs were made;
+/// 86 "Ǖ" (172 bytes, 258 units), 256 "一" and 256 angstrom signs were
+/// refused. TextMouth also keeps a name to 255 bytes of UTF-8 as written, the
+/// limit of the file systems that count bytes, so a name within both can be
+/// made on either kind.
 ///
 /// Whatever its length, a name is refused too when a letter in it carries
 /// more combining marks than `mostMarksInARow`, which
@@ -21,7 +23,7 @@ struct FileNameLength: Equatable, Sendable {
     /// Bytes of UTF-8, as the text is written.
     var bytes: Int
     /// UTF-16 code units, once decomposed as Foundation hands a name to the
-    /// file system (`decomposedUnits(of:)`).
+    /// file system (`fileSystemUnits(of:)`).
     var units: Int
 
     /// The most one file name may take: 255 bytes and 255 units.
@@ -59,7 +61,7 @@ struct FileNameLength: Equatable, Sendable {
     /// Adds the length of `scalar` to this one.
     mutating func add(_ scalar: Unicode.Scalar) {
         bytes += UTF8.width(scalar)
-        units += Self.decomposedUnits(of: scalar)
+        units += Self.fileSystemUnits(of: scalar)
     }
 
     /// Whether this length is within `room` in both measures.
@@ -88,16 +90,31 @@ struct FileNameLength: Equatable, Sendable {
     }
 
     /// The UTF-16 code units `scalar` takes in a name Foundation hands the file
-    /// system: those of its canonical decomposition, or its own where they are
-    /// more, since Foundation leaves whole the few characters HFS+ never
-    /// decomposed (the compatibility ideograph U+2F800 stays two units, where
-    /// its decomposition, U+4E3D, is one).
-    private static func decomposedUnits(of scalar: Unicode.Scalar) -> Int {
-        max(decomposed(scalar).utf16.count, UTF16.width(scalar))
+    /// system: those of its file-system representation, the decomposition
+    /// Foundation itself makes of a file's name. That is HFS+'s, which leaves
+    /// whole the ranges HFS+ never decomposed (U+2000–U+2FFF, U+F900–U+FAFF
+    /// and U+2F800–U+2FAFF): the angstrom sign stays one unit, though its
+    /// canonical decomposition is two, and the compatibility ideograph
+    /// U+2F800 two, though its decomposition, U+4E3D, is one. A scalar
+    /// Foundation can't represent at all is counted as written.
+    private static func fileSystemUnits(of scalar: Unicode.Scalar) -> Int {
+        // ASCII never decomposes, so it is passed over without the lookup.
+        guard !scalar.isASCII else { return 1 }
+        // One scalar's representation is at most four scalars of four bytes,
+        // so 32 bytes hold it and the NUL that ends it.
+        return withUnsafeTemporaryAllocation(of: CChar.self, capacity: 32) { buffer in
+            guard let start = buffer.baseAddress,
+                  (String(Character(scalar)) as NSString).getFileSystemRepresentation(start, maxLength: buffer.count)
+            else { return UTF16.width(scalar) }
+            return String(cString: start).utf16.count
+        }
     }
 
-    /// `scalar`'s canonical decomposition, the form a file system reads it
-    /// in. ASCII never decomposes, so it is passed over without the lookup.
+    /// `scalar`'s canonical decomposition, the form APFS counts a name's
+    /// marks in. It decomposes more than Foundation's file-system
+    /// representation does: the angstrom sign carries one mark here, as it
+    /// does on the disk (measured: under 31 acute accents it was refused).
+    /// ASCII never decomposes, so it is passed over without the lookup.
     fileprivate static func decomposed(_ scalar: Unicode.Scalar) -> String {
         let alone = String(Character(scalar))
         return scalar.isASCII ? alone : alone.decomposedStringWithCanonicalMapping
