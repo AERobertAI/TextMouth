@@ -1,4 +1,5 @@
 import XCTest
+@testable import TextMouthBase
 @testable import TextMouth
 @testable import TextMouthParsers
 
@@ -81,6 +82,134 @@ final class AppleConvertedInAppTests: XCTestCase {
             // A source named .m4a keeps its name beside the new file, which takes the next free one.
             XCTAssertEqual(conversion.converted.lastPathComponent, entry.name.hasSuffix(".m4a") ? "\(stem) 2.m4a" : "\(stem).m4a", entry.name)
         }
+    }
+
+    // MARK: - MPEG-4 sound tracks (B66)
+
+    /// Put one of the repository's mono packets in an MPEG-4 audio track.
+    /// The app's FFmpeg reads the source format and rate but ships no muxer.
+    /// Write the boxes here, as AppleConvertedSamples does for CAF. The
+    /// packet offsets, sizes and codec configurations are from remuxing the
+    /// two fixtures with ffmpeg -c copy -f mp4. No Apple reader sees them.
+    private func mpeg4Source(opus: Bool) throws -> URL {
+        let source = try requireFile(opus ? "audio/ogg-opus-tone.opus" : "format-samples/ac3/tones.ac3")
+        let tool = try bundledFFmpegTool()
+        let report = try AsyncBridge.waitForResult {
+            try await FFmpegAudioConverter.probe(source, as: opus ? .ogg : .ac3, kind: opus ? "Opus" : "AC-3", using: tool)
+        }
+        XCTAssertEqual(report.codecName, opus ? "opus" : "ac3")
+        XCTAssertEqual(report.channels, 1)
+        let rate = try XCTUnwrap(report.sampleRate.flatMap { UInt32(exactly: $0) })
+        let size = opus ? 69 : 288
+        let packet = Array(try Data(contentsOf: source).dropFirst(opus ? 213 : 0).prefix(size))
+        XCTAssertEqual(packet.count, size)
+        let bytes = Self.movie(opus: opus, rate: rate, packet: packet)
+        return try AppleConvertedSamples.write(bytes, named: "Track.m4a", in: makeSandboxDirectory("mpeg4-track"))
+    }
+
+    /// A single chunk of 100 equal packets. The sample table describes the
+    /// chunk before the movie box, so the reader must find the trailing index.
+    private static func movie(opus: Bool, rate: UInt32, packet: [UInt8]) -> [UInt8] {
+        /// Four-byte fields in file order.
+        func words(_ values: UInt32...) -> [UInt8] {
+            values.flatMap { AppleConvertedSamples.big($0) }
+        }
+
+        /// Each box counts its own size and type in the length.
+        func box(_ type: String, _ payload: [UInt8]) -> [UInt8] {
+            words(UInt32(clamping: payload.count + 8)) + Array(type.utf8) + payload
+        }
+
+        let fileType = box("ftyp", Array("isom".utf8) + words(512) + Array("isomiso2mp41".utf8))
+        let count: UInt32 = 100
+        let frames: UInt32 = opus ? 960 : 1536
+        let sound = box("mdat", Array(Array(repeating: packet, count: Int(count)).joined()))
+        // AudioSampleEntry, mono, 16 bits. dOps carries the Opus pre-skip
+        // and input rate. dac3 carries the AC-3 bitstream configuration.
+        let config = opus ? box("dOps", [0, 1, 1, 56] + words(rate) + [0, 0, 0]) : box("dac3", [0x90, 8, 0x40])
+        let entry = box(opus ? "Opus" : "ac-3", words(0, 1, 0, 0, 0x00010010, 0, rate << 16) + config)
+        var table = box("stsd", words(0, 1) + entry)
+        table += box("stts", words(0, 1, count, frames))
+        table += box("stsc", words(0, 1, 1, count, 1))
+        table += box("stsz", words(0, UInt32(clamping: packet.count), count))
+        table += box("stco", words(0, 1, UInt32(clamping: fileType.count + 8)))
+        let header = box("mdhd", words(0, 0, 0, rate, frames * count, 0x55c40000))
+        let handler = box("hdlr", words(0, 0) + Array("soun".utf8) + words(0, 0, 0) + [0])
+        let media = box("mdia", header + handler + box("minf", box("stbl", table)))
+        return fileType + sound + box("moov", box("trak", media))
+    }
+
+    /// Require the conversion decision before starting the import, so a
+    /// regression fails here without sending the source to Apple's player.
+    /// The real session reads the tags first, then probes and decodes the
+    /// staged copy. The resulting AAC file takes the original name.
+    private func checkConvertedM4A(opus: Bool) throws {
+        let source = try mpeg4Source(opus: opus)
+        let before = try Data(contentsOf: source)
+        XCTAssertEqual(try M4ASampleEntry.read(source)?.codec, opus ? "Opus" : "ac-3")
+        let tool = try bundledFFmpegTool()
+        let needed = try AsyncBridge.waitForResult {
+            try await FFmpegAudioConverter.$tool.withValue(tool) {
+                try await ImportAudioConverter.needsConversion(among: [source])
+            }
+        }
+        guard needed == [source] else { return XCTFail("The source was cleared for playback: \(needed)") }
+        let (helper, log) = try ffmpegHelperStandIn()
+        let imported = try FFmpegAudioConverter.$tool.withValue(ffmpegTool(helper: helper)) {
+            try FileImportService.importFileWithReport(from: source)
+        }
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+        let file = URL(fileURLWithPath: imported.book.filePath)
+        XCTAssertEqual(try standInCalls(log), ["probe mov", "probe mov", "decode mov"])
+        XCTAssertEqual(file.lastPathComponent, source.lastPathComponent)
+        XCTAssertEqual(try M4ASampleEntry.read(file)?.codec, "aac")
+        XCTAssertEqual(try Data(contentsOf: source), before)
+    }
+
+    /// Opus in an .m4a must be converted even without an Ogg signature.
+    func testOpusInM4AImportsAsAAC() throws {
+        try checkConvertedM4A(opus: true)
+    }
+
+    /// AC-3 in an .m4a has no raw AC-3 sync word at the start.
+    func testAC3InM4AImportsAsAAC() throws {
+        try checkConvertedM4A(opus: false)
+    }
+
+    /// The other extensions take the same route, including in a folder
+    /// with an AAC track that must stay in place.
+    func testMPEG4TrackChecksFollowContentAcrossExtensions() throws {
+        let source = try mpeg4Source(opus: true)
+        let folder = source.deletingLastPathComponent()
+        let names = ["Track.m4b", "Track.mp4", "Track.mov"]
+        for name in names {
+            try FileManager.default.copyItem(at: source, to: folder.appendingPathComponent(name))
+        }
+        let aac = try requireFile("format-samples/m4b-chapters/three-tones.m4b")
+        try FileManager.default.copyItem(at: aac, to: folder.appendingPathComponent("Other.m4b"))
+        let tool = try bundledFFmpegTool()
+        let needed = try AsyncBridge.waitForResult {
+            try await FFmpegAudioConverter.$tool.withValue(tool) {
+                try await ImportAudioConverter.tracksNeedingConversion(in: folder)
+            }
+        }
+        XCTAssertEqual(needed.map(\.lastPathComponent).sorted(), (names + [source.lastPathComponent]).sorted())
+    }
+
+    /// An ordinary AAC file passes both checks and retains even its chapter
+    /// track byte for byte. Count the checks so bypassing both fails too.
+    func testAACInM4AImportsUnchanged() throws {
+        let source = try copy(of: "format-samples/m4b-chapters/three-tones.m4b", named: "Chapters.m4a")
+        let before = try Data(contentsOf: source)
+        XCTAssertEqual(try M4ASampleEntry.read(source)?.codec, "aac")
+        let (tool, checks, starts) = try countingMPEG4Checks()
+        let imported = try FFmpegAudioConverter.$tool.withValue(tool) {
+            try FileImportService.importFileWithReport(from: source)
+        }
+        addTeardownBlock { try? FileManager.default.removeItem(at: imported.book.tmbDirectory) }
+        XCTAssertGreaterThanOrEqual(checks(), 2, "Check both the original and the staged copy")
+        XCTAssertEqual(starts(), 0)
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: imported.book.filePath)), before)
     }
 
     // MARK: - Damage

@@ -4,6 +4,23 @@ import TextMouthFFmpegSession
 import XCTest
 @testable import TextMouth
 
+extension XCTestCase {
+    /// Count header budgets separately from sessions that open a decoder.
+    /// Only an AAC import, which needs no full probe, uses these counters.
+    func countingMPEG4Checks() throws -> (
+        tool: FFmpegAudioConverter.Tool, checks: @Sendable () -> Int, starts: @Sendable () -> Int
+    ) {
+        let (counted, starts) = countingSessionStarts(of: try bundledFFmpegTool())
+        let checks = OSAllocatedUnfairLock(initialState: 0)
+        var tool = counted
+        tool.probeLimits = { bytes in
+            checks.withLock { $0 += 1 }
+            return counted.probeLimits(bytes)
+        }
+        return (tool, { checks.withLock { $0 } }, starts)
+    }
+}
+
 /// FFmpeg's session in the iPhone app itself (FMT54), which only the iPhone
 /// links and runs in its own process: where the bundled tool runs it, the
 /// stop check its steps and FFmpeg's interrupt callback ask, a call that
@@ -48,13 +65,7 @@ final class FFmpegInAppTests: XCTestCase {
     /// use the probe budget and leave the decoder unopened.
     func testTheChapteredM4BNeedsOnlyAHeaderCheck() async throws {
         let file = try requireFile("format-samples/m4b-chapters/three-tones.m4b")
-        let (counted, starts) = countingSessionStarts(of: try bundledFFmpegTool())
-        let checks = OSAllocatedUnfairLock(initialState: 0)
-        var tool = counted
-        tool.probeLimits = { bytes in
-            checks.withLock { $0 += 1 }
-            return counted.probeLimits(bytes)
-        }
+        let (tool, checks, starts) = try countingMPEG4Checks()
         let runs = 10
         let elapsed = try await FFmpegAudioConverter.$tool.withValue(tool) {
             try await ContinuousClock().measure {
@@ -65,7 +76,7 @@ final class FFmpegInAppTests: XCTestCase {
             }
         }
         NSLog("%@", "B66: \(runs) checks of \(file.lastPathComponent) in \(elapsed)")
-        XCTAssertEqual(checks.withLock { $0 }, runs)
+        XCTAssertEqual(checks(), runs)
         XCTAssertEqual(starts(), 0, "AAC went through a full probe or decode")
     }
 
