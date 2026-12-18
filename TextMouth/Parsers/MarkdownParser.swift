@@ -344,10 +344,14 @@ private struct PlainTextExtractor {
     /// what it holds, and notes where those words stand (`pictures`). An
     /// image with no alternative text reads as nothing and is not noted.
     private mutating func readImage(_ image: MarkdownNode) {
-        let startByte = bytes.count
-        let start = utf16Length
+        // The first word of this picture may also flush the pending
+        // separator. It belongs to the row, outside the description and
+        // the digest that tells whether the description has been edited.
+        let followsCell = usesTableCommas && cellBoundaryIsPending && rowHasText
+        let startByte = bytes.count + (followsCell ? Self.cellSeparator.count : 0)
+        let start = utf16Length + (followsCell ? SheetBookWriter.cellSeparator.utf16.count : 0)
         descend(into: image)
-        guard utf16Length > start else { return }
+        guard utf16Length > start, bytes.count > startByte else { return }
         pictures.append((start, utf16Length, String(decoding: bytes[startByte...], as: UTF8.self), nil))
     }
 

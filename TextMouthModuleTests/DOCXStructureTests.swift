@@ -862,6 +862,16 @@ final class DOCXStructureTests: XCTestCase {
         }
     }
 
+    /// A picture that begins a cell owns only its alternative text.
+    func testPictureRangeInATableStartsAfterTheComma() throws {
+        let source = "| Stop | Plan |\n| --- | --- |\n| Wharf | ![East lift](lift.png) |"
+        let chapter = try MarkdownDocParser.parseChapter(markdown: source, usesTableCommas: true)
+        let picture = try XCTUnwrap(chapter.pictures.first)
+        XCTAssertEqual(chapter.text, "Stop, Plan\n\nWharf, East lift")
+        XCTAssertEqual(picture.characterOffset, (chapter.text as NSString).range(of: "East lift").location)
+        XCTAssertEqual(picture.length, "East lift".utf16.count)
+    }
+
     /// The HTML readers and nested Word tables write paragraphs. Only
     /// a new extraction joins their nonempty cells with commas.
     func testFlattenedRowsKeepParagraphsWithinTheirCells() throws {
