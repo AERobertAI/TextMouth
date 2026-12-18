@@ -13,8 +13,11 @@ import ZIPFoundation
 /// error's sentence, leaving no package, adding no row, and keeping the
 /// original as it was (`assertImportRefused`).
 ///
-/// Copy protection (B28) also stops the import before the first chapter.
-/// Tests use ordinary readable text with synthetic encryption declarations.
+/// A book whose encryption list encrypts a chapter of its reading order is
+/// copy-protected (B28), and stops its import before any of it is kept.
+/// Nothing else the list says stops a book. Every book here is made in the
+/// test, an encrypted chapter being made-up bytes (`ciphertext`); none is a
+/// real protected book.
 final class EPUBStructureFailureTests: XCTestCase {
 
     // MARK: - Copy Protection
@@ -33,15 +36,14 @@ final class EPUBStructureFailureTests: XCTestCase {
     /// whole book by name, leaving no row or package and keeping the source.
     @MainActor
     func testEncryptedChapterStopsTheImport() throws {
-        let epub = try encryptionBook(Self.encrypted("OEBPS/ch1.xhtml"))
-        try assertRefused(epub, throwing: .copyProtected, saying: Self.protectedSentence)
+        try assertRefused(try protectedBook(), throwing: .copyProtected, saying: Self.protectedSentence)
     }
 
     /// Add from URL has already saved the response in its own folder.
     /// Hand the import that file, without any network traffic.
     @MainActor
     func testAddFromURLReportsTheProtectionOfTheDownloadedBook() throws {
-        let epub = try encryptionBook(Self.encrypted("OEBPS/ch1.xhtml"))
+        let epub = try protectedBook()
         let address = try XCTUnwrap(URL(string: "https://example.org/splice.epub"))
         let download = WebDownload(
             file: epub, folder: epub.deletingLastPathComponent(), source: WebSource(address: address),
@@ -58,7 +60,7 @@ final class EPUBStructureFailureTests: XCTestCase {
     /// The archive's summary lists this book as a failure, never among
     /// those added with missing chapters.
     func testZIPImportNamesTheProtectedBook() throws {
-        let epub = try encryptionBook(Self.encrypted("OEBPS/ch1.xhtml"))
+        let epub = try protectedBook()
         let zip = try makeTemporaryZip(prefix: "ProtectedBook", entries: [epub.lastPathComponent: Data(contentsOf: epub)])
         defer { try? FileManager.default.removeItem(at: zip) }
         let result = try FileImportService.importZip(from: zip, toFolder: importFolder())
@@ -70,22 +72,23 @@ final class EPUBStructureFailureTests: XCTestCase {
     }
 
     /// Give Redo Text Extraction's cache writer an old library copy with
-    /// readable cached text. A failed extraction must not replace that text.
+    /// readable cached text. A failed extraction must not replace that text,
+    /// nor stamp the book with the page reader a successful one records.
     func testRedoTextExtractionRefusesProtectionAndKeepsThePreviousText() throws {
         let original = try makeEPUB(container: Self.container(), packageDocument: Self.packageDocument())
         var book = try FileImportService.importFile(from: original, toFolder: importFolder())
         let cache = MarkdownCacheService.cacheURL(for: book)
         let earlier = try Data(contentsOf: cache)
-        let protected = try encryptionBook(Self.encrypted("OEBPS/ch1.xhtml"))
+        let protected = try protectedBook()
         try Data(contentsOf: protected).write(to: URL(fileURLWithPath: book.filePath), options: .atomic)
-        book.pageReaderVersion = "1.0.3"
+        book.pageReaderVersion = "1.0.0"
         XCTAssertThrowsError(try MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(
             for: &book, replacingEditedText: true
         )) { error in
             XCTAssertEqual(Thrown(error), .copyProtected)
         }
         XCTAssertEqual(try Data(contentsOf: cache), earlier)
-        XCTAssertEqual(book.pageReaderVersion, "1.0.3")
+        XCTAssertEqual(book.pageReaderVersion, "1.0.0", "a refused reading stamped the book")
     }
 
     /// A folder in the hosted test library, removed even if an import
@@ -97,49 +100,157 @@ final class EPUBStructureFailureTests: XCTestCase {
         return name
     }
 
-    /// A method belongs only to its own resource. A font may come first,
-    /// and neither the navigation nor a picture has to be in the spine.
-    func testEncryptionListRecognizesResourcesByTheirArchivePaths() throws {
-        let font = Self.encrypted("OEBPS/font.otf", method: "http://www.idpf.org/2008/embedding")
-        for (uri, member) in [
-            ("./OEBPS/ch1.xhtml", "OEBPS/ch1.xhtml"),
-            ("OEBPS/nav.xhtml", "OEBPS/nav.xhtml"),
-            ("OEBPS/fig%201.png", "OEBPS/fig 1.png")
-        ] {
-            var extras = [TestZIPEntry("OEBPS/font.otf", Data())]
-            if member != "OEBPS/ch1.xhtml" { extras.append(TestZIPEntry(member, Data())) }
-            let epub = try encryptionBook(font + Self.encrypted(uri), extras: extras)
-            let archive = IndexedArchive(try EPUBParser.openArchive(at: epub))
-            XCTAssertTrue(try EPUBParser.isCopyProtected(archive), uri)
+    /// The files an encryption list encrypts (B28) are named by their paths
+    /// as the archive spells them, read from its root (EPUB 3.3, 4.2.6.2),
+    /// and only when the archive holds them. A font obfuscation, by either
+    /// algorithm and with white space around its name, spares only its own
+    /// entry's file; an entry without a method counts; and a key's own
+    /// entry, a stale reference, and a rights or license file beside one
+    /// name nothing.
+    func testTheListNamesTheFilesACipherEncrypts() throws {
+        let firstChapter: Set<String> = ["OEBPS/ch1.xhtml"]
+        let idpf = "http://www.idpf.org/2008/embedding"
+        let adobe = "http://ns.adobe.com/pdf/enc#RC"
+        let fonts = [TestZIPEntry("OEBPS/body.ttf", Data()), TestZIPEntry("OEBPS/title.otf", Data())]
+        let licenses = [TestZIPEntry("META-INF/rights.xml", Data()), TestZIPEntry("META-INF/license.lcpl", Data())]
+        // Adobe ADEPT's entry, which names its key by a resource of Adobe's
+        // (as Readium's EPUB sniffer finds ADEPT), and LCP's, which takes its
+        // key from the license (Readium LCP, 2.2), each in its own default
+        // namespace as the real lists write them.
+        let adept = """
+        <EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#">
+        <EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes128-cbc"/>
+        <KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#">
+        <resource xmlns="http://ns.adobe.com/adept">urn:uuid:3f6e1c52-0a9d-4b7e-8c21-d54f0e9a6b13</resource>
+        </KeyInfo>
+        <CipherData><CipherReference URI="OEBPS/ch1.xhtml"/></CipherData>
+        </EncryptedData>
+        """
+        let lcp = """
+        <EncryptedData xmlns="http://www.w3.org/2001/04/xmlenc#">
+        <EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes256-cbc"/>
+        <KeyInfo xmlns="http://www.w3.org/2000/09/xmldsig#">
+        <RetrievalMethod URI="license.lcpl#/encryption/content_key" Type="http://readium.org/2014/01/lcp#EncryptedContentKey"/>
+        </KeyInfo>
+        <CipherData><CipherReference URI="OEBPS/ch1.xhtml"/></CipherData>
+        <EncryptionProperties><EncryptionProperty xmlns:ns="http://www.idpf.org/2016/encryption#compression">
+        <ns:Compression Method="8" OriginalLength="1450"/>
+        </EncryptionProperty></EncryptionProperties>
+        </EncryptedData>
+        """
+        let prefixed = """
+        <ocf:encryption xmlns:ocf="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:enc="http://www.w3.org/2001/04/xmlenc#">
+        <enc:EncryptedData><enc:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#aes128-cbc"/>
+        <enc:CipherData><enc:CipherReference URI="OEBPS/ch1.xhtml"/></enc:CipherData></enc:EncryptedData>
+        </ocf:encryption>
+        """
+        let cases: [(shape: String, list: String, extras: [TestZIPEntry], expected: Set<String>)] = [
+            ("a path from the root", Self.encryptionList(Self.encrypted("OEBPS/ch1.xhtml")), [], firstChapter),
+            ("a path starting ./", Self.encryptionList(Self.encrypted("./OEBPS/ch1.xhtml")), [], firstChapter),
+            ("a path starting /", Self.encryptionList(Self.encrypted("/OEBPS/ch1.xhtml")), [], firstChapter),
+            ("a path climbing above the root", Self.encryptionList(Self.encrypted("../OEBPS/ch1.xhtml")), [], firstChapter),
+            ("a path with a fragment", Self.encryptionList(Self.encrypted("OEBPS/ch1.xhtml#start")), [], firstChapter),
+            ("a percent-encoded path", Self.encryptionList(Self.encrypted("OEBPS/fig%201.png")),
+             [TestZIPEntry("OEBPS/fig 1.png", Data())], ["OEBPS/fig 1.png"]),
+            ("a path in another case than the archive's", Self.encryptionList(Self.encrypted("oebps/CH1.XHTML")), [], firstChapter),
+            ("Adobe ADEPT's entry", Self.encryptionList(adept), [], firstChapter),
+            ("LCP's entry", Self.encryptionList(lcp), [TestZIPEntry("META-INF/license.lcpl", Data())], firstChapter),
+            ("a list whose root and entries have prefixes of their own", prefixed, [], firstChapter),
+            ("a font obfuscated before the chapter",
+             Self.encryptionList(Self.encrypted("OEBPS/body.ttf", method: idpf) + Self.encrypted("OEBPS/ch1.xhtml")), fonts, firstChapter),
+            ("fonts obfuscated by both algorithms",
+             Self.encryptionList(Self.encrypted("OEBPS/body.ttf", method: idpf) + Self.encrypted("OEBPS/title.otf", method: adobe)),
+             fonts, []),
+            ("an obfuscation with white space around its name",
+             Self.encryptionList(Self.encrypted("OEBPS/body.ttf", method: " \(idpf)\n")), fonts, []),
+            ("an entry without a method", Self.encryptionList(Self.entryWithoutMethod("OEBPS/ch1.xhtml")), [], firstChapter),
+            ("a stale reference", Self.encryptionList(Self.encrypted("OEBPS/gone.xhtml")), [], []),
+            ("a stale reference beside rights and a license", Self.encryptionList(Self.encrypted("OEBPS/gone.xhtml")), licenses, []),
+            ("a key's own entry", Self.encryptionList(Self.encryptedKey("OEBPS/ch1.xhtml")), [], []),
+        ]
+        var mismatches: [String] = []
+        for testCase in cases {
+            let epub = try makeEPUB(
+                container: Self.container(), packageDocument: Self.packageDocument(),
+                extras: testCase.extras + [TestZIPEntry(EPUBParser.encryptionListPath, Data(testCase.list.utf8))]
+            )
+            let found = try EPUBParser.encryptedMembers(of: IndexedArchive(try EPUBParser.openArchive(at: epub)))
+            if found != testCase.expected {
+                mismatches.append("\(testCase.shape): \(found.sorted()), expected \(testCase.expected.sorted())")
+            }
         }
+        XCTAssertEqual(mismatches, [])
     }
 
-    /// A stale reference on its own is inconclusive. ADEPT or LCP rights
-    /// beside it identify a protected book, even in an incomplete copy.
-    func testOnlyALicenseAlongsideEncryptionConfirmsAMissingResource() throws {
-        let stale = Self.encrypted("OEBPS/gone.xhtml")
-        for license in ["META-INF/rights.xml", "META-INF/license.lcpl"] {
-            let sidecar = TestZIPEntry(license, Data())
-            let cases: [(String, [TestZIPEntry], Bool)] = [
-                (stale, [], false), ("", [sidecar], false), (stale, [sidecar], true)
-            ]
-            for (list, extras, expected) in cases {
-                let epub = try encryptionBook(list, extras: extras)
-                let archive = IndexedArchive(try EPUBParser.openArchive(at: epub))
-                XCTAssertEqual(try EPUBParser.isCopyProtected(archive), expected, "\(license), \(list)")
+    /// An encrypted chapter stops the book in whatever case the list or the
+    /// manifest names it, since each reference finds its file in another
+    /// case too (ST09).
+    func testAnEncryptedChapterIsFoundWhateverCaseNamesIt() throws {
+        let books = [
+            try encryptionBook(Self.encrypted("OEBPS/CH1.XHTML"), chapter: Self.ciphertext),
+            try encryptionBook(
+                Self.encrypted("OEBPS/ch1.xhtml"),
+                packageDocument: Self.packageDocument(
+                    spine: #"<itemref idref="upper"/>"#,
+                    items: #"<item id="upper" href="CH1.XHTML" media-type="application/xhtml+xml"/>"#
+                ),
+                chapter: Self.ciphertext
+            ),
+        ]
+        for epub in books {
+            XCTAssertThrowsError(try EPUBParser.parse(url: epub)) { error in
+                XCTAssertEqual(Thrown(error), .copyProtected)
             }
         }
     }
 
-    /// Both font algorithms leave the chapter readable. A stale reference
-    /// alone must likewise leave all the text in the imported book.
+    /// A book whose list encrypts only files TextMouth doesn't read as text
+    /// keeps all its text (B28): a font encrypted with a cipher rather than
+    /// obfuscated, two pictures, one of them in the reading order, a
+    /// stylesheet, a sound, the navigation document and an NCX, and a
+    /// document outside the reading order, each holding ciphertext.
+    func testEncryptedFilesTextMouthDoesNotReadLeaveTheBookReadable() throws {
+        let items = """
+        <item id="nav" href="nav.xhtml" media-type="application/xhtml+xml" properties="nav"/>
+        <item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>
+        <item id="notes" href="notes.xhtml" media-type="application/xhtml+xml"/>
+        <item id="plate" href="plate.png" media-type="image/png"/>
+        <item id="figure" href="fig%201.png" media-type="image/png"/>
+        <item id="font" href="body.otf" media-type="font/otf"/>
+        <item id="style" href="style.css" media-type="text/css"/>
+        <item id="bell" href="bell.mp3" media-type="audio/mpeg"/>
+        """
+        let files = ["nav.xhtml", "toc.ncx", "notes.xhtml", "plate.png", "fig 1.png", "body.otf", "style.css", "bell.mp3"]
+            .map { "OEBPS/\($0)" }
+        let epub = try encryptionBook(
+            files.map { Self.encrypted($0.replacingOccurrences(of: " ", with: "%20")) }.joined(),
+            packageDocument: Self.packageDocument(spine: #"<itemref idref="ch1"/><itemref idref="plate"/>"#, items: items),
+            extras: files.map { TestZIPEntry($0, Self.ciphertext) }
+        )
+        XCTAssertEqual(
+            try EPUBParser.encryptedMembers(of: IndexedArchive(try EPUBParser.openArchive(at: epub))), Set(files),
+            "the list should name every file, so that only what each file is spares the book"
+        )
+        let imported = try FileImportService.importFileWithReport(from: epub, toFolder: importFolder())
+        XCTAssertTrue(imported.report.isComplete, "\(imported.report)")
+        let cache = try String(contentsOf: MarkdownCacheService.cacheURL(for: imported.book), encoding: .utf8)
+        XCTAssertTrue(cache.contains("Unlay the strands"), cache)
+    }
+
+    /// Both font algorithms leave the chapter readable. A stale reference,
+    /// a list that outlived a file it named, must likewise leave all the
+    /// text in the imported book, even beside a rights and a license file,
+    /// which prove nothing about a file the book doesn't hold.
     func testObfuscatedFontsAndStaleReferencesPreserveTheImportedText() throws {
         let original = try makeEPUB(container: Self.container(), packageDocument: Self.packageDocument())
         let expected = try EPUBParser.parse(url: original).chapters.map(\.text)
         XCTAssertTrue(expected.joined().contains("Unlay the strands"))
         let fonts = Self.encrypted("OEBPS/body.ttf", method: "http://www.idpf.org/2008/embedding")
             + Self.encrypted("OEBPS/title.otf", method: "http://ns.adobe.com/pdf/enc#RC")
-        let resources = [TestZIPEntry("OEBPS/body.ttf", Data()), TestZIPEntry("OEBPS/title.otf", Data())]
+        let resources = [
+            TestZIPEntry("OEBPS/body.ttf", Data()), TestZIPEntry("OEBPS/title.otf", Data()),
+            TestZIPEntry("META-INF/rights.xml", Data()), TestZIPEntry("META-INF/license.lcpl", Data()),
+        ]
         for list in [fonts, Self.encrypted("OEBPS/absent.xhtml")] {
             let epub = try encryptionBook(list, extras: resources)
             let imported = try FileImportService.importFileWithReport(from: epub, toFolder: importFolder())
@@ -417,12 +528,28 @@ final class EPUBStructureFailureTests: XCTestCase {
 
     // MARK: - Fixtures
 
-    /// A declaration only. The chapter stays readable so a missed check
-    /// would import it successfully.
+    /// An entry of an encryption list (`encryptionList`) saying `method`
+    /// encrypts the file at `uri`, by default AES-256 in CBC mode, the
+    /// cipher LCP uses (Readium LCP, 2.2).
     private static func encrypted(_ uri: String, method: String = "http://www.w3.org/2001/04/xmlenc#aes256-cbc") -> String {
         """
         <x:EncryptedData><x:EncryptionMethod Algorithm="\(method)"/>
         <x:CipherData><x:CipherReference URI="\(uri)"/></x:CipherData></x:EncryptedData>
+        """
+    }
+
+    /// An entry naming the file at `uri` without a method, which XML
+    /// Encryption allows when the method is known some other way.
+    private static func entryWithoutMethod(_ uri: String) -> String {
+        #"<x:EncryptedData><x:CipherData><x:CipherReference URI="\#(uri)"/></x:CipherData></x:EncryptedData>"#
+    }
+
+    /// A key's own entry, which XML Encryption may put beside the entries
+    /// it unlocks, saying its encrypted value is kept at `uri`.
+    private static func encryptedKey(_ uri: String) -> String {
+        """
+        <x:EncryptedKey><x:EncryptionMethod Algorithm="http://www.w3.org/2001/04/xmlenc#rsa-oaep-mgf1p"/>
+        <x:CipherData><x:CipherReference URI="\(uri)"/></x:CipherData></x:EncryptedKey>
         """
     }
 
@@ -436,12 +563,23 @@ final class EPUBStructureFailureTests: XCTestCase {
         """
     }
 
-    /// Add the protection list and any resources or license files it needs.
-    private func encryptionBook(_ list: String, extras: [TestZIPEntry] = []) throws -> URL {
+    /// A book whose encryption list holds `entries`, with `extras` (the
+    /// files they name, a rights or license file) after its one chapter.
+    /// Its package document is `packageDocument` and its chapter `chapter`,
+    /// by default the readable ones (`makeEPUB`).
+    private func encryptionBook(
+        _ entries: String, packageDocument: String? = nil, chapter: Data? = nil, extras: [TestZIPEntry] = []
+    ) throws -> URL {
         try makeEPUB(
-            container: Self.container(), packageDocument: Self.packageDocument(),
-            extras: extras + [TestZIPEntry(EPUBParser.encryptionListPath, Data(Self.encryptionList(list).utf8))]
+            container: Self.container(), packageDocument: packageDocument ?? Self.packageDocument(), chapter: chapter,
+            extras: extras + [TestZIPEntry(EPUBParser.encryptionListPath, Data(Self.encryptionList(entries).utf8))]
         )
+    }
+
+    /// A copy-protected book, as far as TextMouth can tell: its list
+    /// encrypts its one chapter, which holds ciphertext.
+    private func protectedBook() throws -> URL {
+        try encryptionBook(Self.encrypted("OEBPS/ch1.xhtml"), chapter: Self.ciphertext)
     }
 
     /// Bytes as an encrypted file holds them, an initialization vector and

@@ -152,13 +152,21 @@ extension EPUBParser {
     /// (PG05): those its page list names, or else its page-break elements,
     /// whose own text is then not read. Without it the chapters are exactly
     /// what cache format 3.0.7 made.
-    /// - Throws: `EPUBParserError.noReadableChapters` with the report when
-    ///   no chapter holds text, since an empty book is not a reading.
+    ///
+    /// A document of the reading order among `encryptedMembers`, the files
+    /// the book's encryption list encrypts (`encryptedMembers(of:)`), stops
+    /// the whole book (B28): its text can't be read, and the book is not read
+    /// in part. Every other file the list names, being no chapter, is left
+    /// to the reading as it always was.
+    /// - Throws: `EPUBParserError.copyProtected` for such a document, and
+    ///   `EPUBParserError.noReadableChapters` with the report when no
+    ///   chapter holds text, since an empty book is not a reading.
     package static func preparedChapters(
         archive: IndexedArchive,
         opfPath: String,
         opfData: OPFData,
-        includesPages: Bool
+        includesPages: Bool,
+        encryptedMembers: Set<String>
     ) throws -> (chapters: [PreparedChapter], report: ExtractionReport) {
         // Prefer EPUB 3 navigation, then the declared NCX, then visible contents.
         var navigation = NavigationTargets(readNavigation(archive: archive, opfPath: opfPath, opfData: opfData))
@@ -190,9 +198,9 @@ extension EPUBParser {
                 )
                 continue
             }
-            switch readSpineDocument(
-                archive: archive, path: path, number: number, navigation: &navigation,
-                pages: pageTargets.htmlTargets(in: path), includesPages: includesPages
+            switch try readSpineDocument(
+                archive: archive, path: path, number: number, encryptedMembers: encryptedMembers,
+                navigation: &navigation, pages: pageTargets.htmlTargets(in: path), includesPages: includesPages
             ) {
             case .document(let document):
                 documents.append(document)
@@ -259,20 +267,28 @@ extension EPUBParser {
     /// then names in it; or say why it cannot be read: it is missing from
     /// the archive, its data cannot be decoded, or its markup cannot be
     /// parsed. `pages` names the pages that begin at its elements.
+    /// `encryptedMembers` names the files the book's encryption list
+    /// encrypts, by their paths as the archive spells them.
     ///
     /// The conversion reads the DOM the contents scan read, so each document
     /// is parsed once (PERF19); only a contents section later in the reading
     /// order can name a destination in it that the conversion did not know,
     /// and `finishedMarkdown` converts such a document again.
+    /// - Throws: `EPUBParserError.copyProtected` when the document is
+    ///   encrypted (B28), which stops the whole book.
     private static func readSpineDocument(
         archive: IndexedArchive,
         path: String,
         number: Int,
+        encryptedMembers: Set<String>,
         navigation: inout NavigationTargets,
         pages: HTMLPageTargets,
         includesPages: Bool
-    ) -> SpineRead {
+    ) throws -> SpineRead {
         guard let entry = archive.file(at: path) else { return .omitted(.missingMember) }
+        // By the archive's spelling, as the list's files are named, so a
+        // reference in another case finds the same file (ST09).
+        if encryptedMembers.contains(entry.path) { throw EPUBParserError.copyProtected }
         guard let html = try? text(of: entry, in: archive.archive) else { return .omitted(.unreadableMember) }
         let readingFlow = PublicationSemantics.ReadingFlow(source: html)
         let doc: Document

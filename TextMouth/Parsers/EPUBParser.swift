@@ -15,7 +15,8 @@ private enum EPUBProtectionWording {
 
 package enum EPUBParserError: LocalizedError, LogDescribing {
     case invalidArchive
-    /// The book declares encrypted content. TextMouth never decrypts it.
+    /// A chapter of the reading order is encrypted (B28): the book's
+    /// encryption list names it with a cipher. TextMouth never decrypts it.
     case copyProtected
     case fileNotFound(String)
     case missingContainer
@@ -130,8 +131,24 @@ package enum EPUBParser {
     /// 4.2.6.3.2, the encryption file).
     package static let encryptionListPath = "META-INF/encryption.xml"
 
-    /// Check the protection list without opening any of the resources it
-    /// names. Most books have no list, so the usual cost is one index lookup.
+    /// The two font obfuscation algorithms, the IDPF's (EPUB 3.3, 4.4) and
+    /// Adobe's. Each scrambles only a font's first bytes (1,040 and 1,024),
+    /// with a key any reader makes from the book's identifier, so neither is
+    /// copy protection: a book that uses them is free to read.
+    private static let fontObfuscationMethods: Set<String> = [
+        "http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC",
+    ]
+
+    /// The files of `archive` that its encryption list says a cipher
+    /// encrypts (B28), by their paths as the archive spells them: those its
+    /// entries name with any method but a font obfuscation
+    /// (`fontObfuscationMethods`), an entry without a method included. An
+    /// entry naming no file the archive holds says nothing of the book and
+    /// is left out, whatever else the book holds, a rights or license file
+    /// among them. Only a document of the reading order among these files
+    /// can stop the book (`preparedChapters`); fonts, pictures, sounds,
+    /// stylesheets, and documents TextMouth doesn't read never do. Most
+    /// books have no list, so the usual cost is one index lookup.
     ///
     /// The list can only stop a book, so a list TextMouth can't read (empty,
     /// damaged, larger than TextMouth reads from one file, nested too deep,
@@ -143,39 +160,44 @@ package enum EPUBParser {
     /// name a file through an entity.
     /// - Throws: `ImportCancelled` when the import is cancelled while the
     ///   list is checked, and nothing else.
-    static func isCopyProtected(_ archive: IndexedArchive) throws -> Bool {
-        guard let entry = archive.file(at: encryptionListPath) else { return false }
+    static func encryptedMembers(of archive: IndexedArchive) throws -> Set<String> {
+        guard let entry = archive.file(at: encryptionListPath) else { return [] }
         do {
-            let reader = EncryptionReader(
+            let reader = EncryptionListReader(
                 data: try data(of: entry, in: archive.archive), file: encryptionListPath, archive: archive
             )
             try reader.parseDocument()
-            return reader.isProtected
+            return reader.encryptedMembers
         } catch let cancelled as ImportCancelled {
             throw cancelled
         } catch {
             PackageDamage.log(error, tag: "EPUB_ENCRYPTION_LIST_IGNORED")
-            return false
+            return []
         }
     }
 
-    /// Stream the list through the package XML guard. Keep only the open
-    /// names and the evidence for one EncryptedData at a time, even for a
-    /// list as large as the archive's text limit.
-    private final class EncryptionReader: PackageSAXParser {
+    /// Streams an encryption list through the package XML guard, keeping the
+    /// files its entries encrypt with a cipher: at most one name for each
+    /// file the archive holds, however long the list. Elements match by
+    /// their local names, so a default namespace and any prefix read alike.
+    /// An entry is an `EncryptedData` child of the root, so a key's own
+    /// entry (`EncryptedKey`) names nothing of the book's.
+    private final class EncryptionListReader: PackageSAXParser {
+        /// The book's archive, which the files an entry names must be in.
         private let archive: IndexedArchive
-        private let hasLicense: Bool
-        private var path: [String] = []
-        private var obfuscatesFont = false
-        private var namesFile = false
-        private(set) var isProtected = false
+        /// The local names of the elements open now, from the root.
+        private var openElements: [String] = []
+        /// Whether the entry being read names a font obfuscation.
+        private var obfuscates = false
+        /// The path, as the archive spells it, of the file the entry being
+        /// read names, when the archive holds that file.
+        private var member: String?
+        /// The files a cipher encrypts, found so far.
+        private(set) var encryptedMembers: Set<String> = []
 
-        /// A rights or license file corroborates encryption even if a
-        /// referenced resource is missing. Alone it proves nothing.
+        /// Prepares to read `data`, the list at `file`, of `archive`'s book.
         init(data: Data, file: String, archive: IndexedArchive) {
             self.archive = archive
-            hasLicense = archive.file(at: "META-INF/rights.xml")?.type == .file
-                || archive.file(at: "META-INF/license.lcpl")?.type == .file
             super.init(
                 data: data, file: file,
                 malformedXMLError: EPUBParserError.damagedFile,
@@ -183,42 +205,45 @@ package enum EPUBParser {
             )
         }
 
-        /// Match by local name so a default namespace and any prefix work
-        /// alike. An EncryptedKey's method and references are not the book's.
+        /// Notes the entry's method and the file it names. A reference is
+        /// read from the archive's root, as every path in META-INF is (EPUB
+        /// 3.3, 4.2.6.2), and finds its file as every reference in the book
+        /// does, in another case too (ST09). A list nested deeper than any
+        /// XML TextMouth reads (`PortableXMLDocument.maximumDepth`) is
+        /// stopped, so it is not read.
         func parser(
             _ parser: XMLParser, didStartElement elementName: String, namespaceURI: String?,
             qualifiedName: String?, attributes: [String: String]
         ) {
-            guard path.count < PortableXMLDocument.maximumDepth else {
+            guard openElements.count < PortableXMLDocument.maximumDepth else {
                 parser.abortParsing()
                 return
             }
-            path.append(ParserUtilities.stripNamespacePrefix(elementName))
-            switch path {
+            openElements.append(ParserUtilities.stripNamespacePrefix(elementName))
+            switch openElements {
             case ["encryption", "EncryptedData"]:
-                obfuscatesFont = false
-                namesFile = false
+                obfuscates = false
+                member = nil
             case ["encryption", "EncryptedData", "EncryptionMethod"]:
-                let method = attributes["Algorithm"] // l10n: no (XML Encryption attribute)
-                obfuscatesFont = method == "http://www.idpf.org/2008/embedding"
-                    || method == "http://ns.adobe.com/pdf/enc#RC"
+                let method = attributes["Algorithm"]?.trimmingCharacters(in: .whitespacesAndNewlines) // l10n: no (XML Encryption attribute)
+                obfuscates = method.map(EPUBParser.fontObfuscationMethods.contains) ?? false
             case ["encryption", "EncryptedData", "CipherData", "CipherReference"]:
-                // OCF references start at the archive root, not META-INF.
-                // A stale reference alone must not condemn a readable book.
                 guard let uri = attributes["URI"] else { return }
-                let member = ParserUtilities.resolvedPackagePath(uri, relativeTo: "", preserveFragment: false)
-                if archive.file(at: member)?.type == .file { namesFile = true }
-            default: break
+                let path = ParserUtilities.resolvedPackagePath(uri, relativeTo: "", preserveFragment: false)
+                if let file = archive.file(at: path), file.type == .file { member = file.path }
+            default:
+                break
             }
         }
 
-        /// Decide only after reading the whole entry, so a font exemption
-        /// never applies to another resource in a mixed list.
+        /// Keeps the entry's file once the whole entry is read, so its method
+        /// counts wherever it stands in the entry, and a font obfuscation
+        /// spares only its own entry's file.
         func parser(_ parser: XMLParser, didEndElement elementName: String, namespaceURI: String?, qualifiedName: String?) {
-            if path == ["encryption", "EncryptedData"], !obfuscatesFont, namesFile || hasLicense {
-                isProtected = true
+            if openElements == ["encryption", "EncryptedData"], !obfuscates, let member {
+                encryptedMembers.insert(member)
             }
-            _ = path.popLast()
+            _ = openElements.popLast()
         }
     }
 
@@ -249,16 +274,12 @@ package enum EPUBParser {
     /// - Parameter includesPages: whether page markers are written (PG05); false writes what cache format 3.0.7 wrote.
     /// - Throws: `EPUBParserError` when the file is missing, is not a ZIP
     ///   archive, or lacks a readable container or package document,
-    ///   `.copyProtected` for encrypted content, and
-    ///   `.noReadableChapters` when no chapter holds text.
+    ///   `.copyProtected` when a chapter of its reading order is encrypted
+    ///   (B28), and `.noReadableChapters` when no chapter holds text.
     package static func prepareBook(url: URL, includesPages: Bool = true) throws -> PreparedBook {
         // Every document the book holds is looked up, so its archive's
         // entries are read into an index once (PERF20).
         let archive = IndexedArchive(try openArchive(at: url))
-
-        // Check before the package, navigation or any chapter is read.
-        // A protected book must never become a partial extraction.
-        if try isCopyProtected(archive) { throw EPUBParserError.copyProtected }
 
         // Step 1: Read container.xml to find OPF path
         let containerXML = try extractString(archive: archive, path: containerPath)
@@ -269,8 +290,14 @@ package enum EPUBParser {
         let opfData = try parseOPF(opfXML, file: opfPath)
 
         // Step 3: Read the chapters in spine order, recording any left out.
+        // A chapter the book's encryption list encrypts stops the whole book
+        // as copy-protected (B28), so no part of it is ever kept. The list
+        // is read only now, since what it names counts only when it is a
+        // chapter, and the container and package document it may never
+        // encrypt (EPUB 3.3, 4.2.6.3.2) are read already.
         let prepared = try preparedChapters(
-            archive: archive, opfPath: opfPath, opfData: opfData, includesPages: includesPages
+            archive: archive, opfPath: opfPath, opfData: opfData, includesPages: includesPages,
+            encryptedMembers: try encryptedMembers(of: archive)
         )
         return PreparedBook(
             title: opfData.title,
