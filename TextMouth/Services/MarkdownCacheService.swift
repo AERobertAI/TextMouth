@@ -335,8 +335,11 @@ enum MarkdownCacheService {
     /// (`adoptingTableCommas`). Every other reading (an automatic repair, a
     /// picture rewrite, an encoding change) reads a book's tables as the book
     /// records (`Book.tableReading`), or as its content.md's marker says,
-    /// and a book that records neither as before B26. Reads without pages
-    /// reproduce the historical cache for the upgrade check.
+    /// and a book that records neither as before B26. A read without pages,
+    /// which the launch compares with content.md to tell TextMouth's own
+    /// text from an edit (PG09, PG16), follows the same rule, so it gives
+    /// the text TextMouth wrote: a book read before B26 its spaces, and one
+    /// read since, whose run for its pages failed, its commas.
     private static func extractCache(
         for book: Book, includesPages: Bool, decidingEncoding: Bool = false,
         adoptingTableCommas: Bool = false, kindleHalf: MOBIBook.HybridChoice? = nil
@@ -345,8 +348,7 @@ enum MarkdownCacheService {
         // keep it when content.md is lost, emptied, or only in the cloud,
         // where the marker cannot be read. The marker still counts, for a
         // row that lost the reading its text was written in.
-        let commas = includesPages
-            && (adoptingTableCommas || book.tableReading == .commas || hasTableMarker(for: book))
+        let commas = adoptingTableCommas || book.tableReading == .commas || hasTableMarker(for: book)
         let tables = commas ? TableExtraction() : nil
         var result = try TableExtraction.$current.withValue(tables) {
             try extractCache(

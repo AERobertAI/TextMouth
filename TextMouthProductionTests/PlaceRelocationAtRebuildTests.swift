@@ -107,6 +107,35 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
         }
     }
 
+    /// What a book's file gives read without pages, which the launch
+    /// compares with content.md to tell TextMouth's own text from an edit
+    /// (PG09, PG16), is read with the book's own table reading (B26): a
+    /// book read before B26 with spaces, and one read since with commas and
+    /// the marker, each its content.md byte for byte. Read with spaces, a
+    /// book read since whose run for its pages failed would be taken for one
+    /// changed by hand at the next launch, and its text copied aside.
+    func testAReadingWithoutPagesFollowsTheBooksTableReading() throws {
+        var books = [try oldTableBook(withPlaces: false), try oldTableBook(html: true, withPlaces: false)]
+        let sources: [(text: String, format: BookFormat)] = [
+            ("| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n", .markdown),
+            ("<table><tr><th>Port</th><th>Fee</th></tr><tr><td>Alder Quay</td><td>4.2</td></tr></table>", .html),
+        ]
+        for source in sources {
+            var new = try makePackagedBook(title: "New Quay \(UUID().uuidString)", text: source.text)
+            new.format = source.format
+            _ = try XCTUnwrap(MarkdownCacheService.generateReportedCacheAnalyzeAndStamp(for: &new, adoptingTableCommas: true))
+            XCTAssertEqual(new.tableReading, .commas, "the book must read as an import reads it, or this proves nothing")
+            books.append(new)
+        }
+        for book in books {
+            let written = try Data(contentsOf: MarkdownCacheService.cacheURL(for: book))
+            XCTAssertEqual(
+                try MarkdownCacheService.extractedText(for: book, includesPages: false)?.bytes, written,
+                "\(book.format), \(book.tableReading.map(\.rawValue) ?? "read before B26")"
+            )
+        }
+    }
+
     /// A change of the comment alone is enough to retain the old bytes.
     /// Snapshot recovery must read each copy with its own rule, even
     /// after the package has already switched to commas.
