@@ -146,7 +146,8 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 
 - **Audio.**
   AudioQueue cannot start there ("_Start: Error (-4) getting reporterIDs"), though the machine lists an Apple Virtual Sound Device.
-  Restarting `coreaudiod` before tests ("Restart the audio service" step) cut tests reading silent audio files from their 5-minute limits to a minute.
+  The workflow's "Restart the audio service" step restarts `coreaudiod` before tests.
+  Tests reading silent audio files took a minute with that step instead of reaching their 5-minute limits.
   In the reading-list area, 101 tests took 63 seconds, and without the restart each of its tests waited 300 seconds.
   A virtual device installed from Homebrew did no better than the restart alone.
   Tests that decode audio hung once: the spindump of one (run 42856695469) shows `AudioMediaProbe.decodesSamples` in `-[AVAssetReaderTrackOutput copyNextSampleBuffer]`.
@@ -162,7 +163,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   The listing runs on one dispatch queue (`VoiceCatalogTests.testListingsThatNeverComeBackLeaveTheConcurrencyPoolFree`).
   `ReadingListReaderTests`, `EpisodeDownloadContinuationTests`, `PreRenderedSpeechInvalidationTests`, `EndBehaviorMatrixTests`, `ImportProgressTests` and `RetainedPackageImportTests` all pass with no skips.
 - **Keyboard navigation** is off on a runner, so the tests that press Tab through a hosted window skipped.
-  `Scripts/agents/runner_settings.py` runs `defaults write NSGlobalDomain AppleKeyboardUIMode -int 2` on runners only, so 3 of the 4 skipped `BookmarkKeyboardAccessTests` run.
+  On runners only, `Scripts/agents/runner_settings.py` turns it on with `defaults write NSGlobalDomain AppleKeyboardUIMode -int 2`, so 3 of the 4 skipped `BookmarkKeyboardAccessTests` run.
 - **Probes** are request keys sent by hand with `github_run.py`; no train or suite sets them, and nothing they print is a verdict.
   `diagnose` times the machine, package resolution, a build with no change, and a leaf and a hub edit, and names the files recompiled (`runner_diagnose.py`).
   `audio_probe` asks whether audio decodes (`runner_audio_probe.py`), `ax_probe` whether a process can be an accessibility client (`runner_ax_probe.py`), and `parallel_workers` (2 or 3) runs the tests in clones of the test host.
@@ -171,9 +172,10 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   It records, answers no question, and writes only into the runner's checkout.
   Parallel hosts ran 22 classes (553 tests) in 224 s against about 406 s in one, but their log is in Swift's "Test case 'X.y()' passed on 'My Mac (pid)'" form, which the readers of the train, the merge, and `run-area.py` do not count ("Executed 0 tests"), so they are not used.
 - **The 2-minute limit.**
-  `-test-timeouts-enabled` fails a test that passes its allowance; xcodebuild rounds up to a whole minute, so the runner sets 120 seconds, then restarts the test host and goes on.
-  The summary's FAILED line reads "at (no location): exceeded execution time allowance of 2 minutes" unless an error came first.
-  One hung test costs about 2 minutes, not 5 (or all night: the first full run spent 80 minutes on 214 tests).
+  With `-test-timeouts-enabled`, xcodebuild rounds the allowance up to a whole minute, so the runner sets 120 seconds.
+  A timeout fails the test and restarts the host so testing can continue.
+  Unless the test logged an error first, the summary adds `at (no location):` and the log's `exceeded execution time allowance of 2 minutes` to `FAILED Class.test`.
+  A hang costs about 2 minutes instead of 5 or more (the first full run spent 80 minutes on 214 tests).
   The slowest test on this Mac takes 21 seconds.
 
 ### Tests left out
