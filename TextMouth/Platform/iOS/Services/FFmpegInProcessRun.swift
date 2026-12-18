@@ -313,6 +313,18 @@ extension FFmpegAudioConverter {
     /// B66. Inspect the sound tracks before either the tag reader or the
     /// player opens an MPEG-4 file. A failed or stopped check must never
     /// authorize passing the original to Apple's frameworks.
+    ///
+    /// FFmpeg's mov demuxer reads the movie header alone
+    /// (`tmff_mpeg4_audio`), in the app on `tool`'s engine, within the time
+    /// of `tool.probeLimits` and above `tool.memoryFloor`.
+    /// - Returns: true when a sound track is Opus, AC-3, or Vorbis, so the
+    ///   file must be converted; false to leave it as it is.
+    /// - Throws: `CancellationError` when the task is cancelled;
+    ///   `ImportAudioConverter.Failure.killed` when the check is stopped for
+    ///   its time or the app's memory; what the session's exit status says
+    ///   (`failure(forExitStatus:fileName:kind:limits:)`) when FFmpeg can't
+    ///   read the file; `InProcessEngine.Failure` when the engine abandons
+    ///   or refuses the call.
     static func mpeg4NeedsConversion(_ source: URL, using tool: Tool) async throws -> Bool {
         try Task.checkCancellation()
         let file = source.resolvingSymlinksInPath()
