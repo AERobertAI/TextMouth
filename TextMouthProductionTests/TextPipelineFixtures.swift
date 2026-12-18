@@ -974,12 +974,16 @@ enum TextPipelineFixtures {
         }
         let marked = try String(contentsOf: url, encoding: .utf8)
         XCTAssertTrue(marked.hasPrefix(ContentMarkdown.tableMarker), name)
-        // Reproduce an ordinary rebuild of a package without the opt-in.
+        // Reproduce an ordinary rebuild of the package as a book read before
+        // B26 has it: without the opt-in, the marker, or a table reading
+        // recorded, any of which reads the tables with commas again.
+        var asBeforeB26 = book
+        asBeforeB26.tableReading = nil
         try Data().write(to: url, options: .atomic)
-        let generated = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book))
-        try book.saveBookInfoThrowing(contentIndex: generated.content.contentIndex)
+        let generated = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: asBeforeB26))
+        try asBeforeB26.saveBookInfoThrowing(contentIndex: generated.content.contentIndex)
         let original = try String(contentsOf: url, encoding: .utf8)
-        let old = try BookContentAnalysisService.load(book: book)
+        let old = try BookContentAnalysisService.load(book: asBeforeB26)
         let flattened = book.format != .markdown && book.format != .docx
         let unmarked = String(marked.dropFirst(ContentMarkdown.tableMarker.count))
         XCTAssertEqual(addedCommas(from: original, to: unmarked)?.count, flattened ? expected : 0, "content.md of \(name)")
