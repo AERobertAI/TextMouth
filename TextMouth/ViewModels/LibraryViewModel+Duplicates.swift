@@ -97,7 +97,7 @@ extension LibraryViewModel {
     ///     once the book is in the library, now, or when the question's
     ///     answer keeps the copy; never when the copy is discarded (B69).
     /// - Returns: Whether the book was added now; false when its question
-    ///   was queued instead.
+    ///   was queued instead or the library already held the same row.
     @discardableResult
     func addBookCheckingDuplicate(
         _ book: Book,
@@ -122,7 +122,7 @@ extension LibraryViewModel {
             ask(ImportDecision(kind: .duplicate(duplicate), request: request))
             return false
         }
-        library.addBook(book)
+        guard library.addBook(book) else { return false }
         if let finishedWords {
             ImportProgress.announceEnd(finishedWords)
         }

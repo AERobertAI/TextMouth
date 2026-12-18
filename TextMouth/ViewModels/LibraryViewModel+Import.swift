@@ -452,8 +452,13 @@ extension LibraryViewModel {
         toFolder folderPath: String = "",
         request: ImportRequest = ImportRequest()
     ) {
+        // A matching book can arrive while the package is being copied,
+        // after listedBookID checked it. Never announce or open a missing row.
+        guard library.addBook(imported.book) else {
+            importProgress.clear()
+            return
+        }
         importProgress.end(.book)
-        library.addBook(imported.book)
         save()
         guard !folderPath.isEmpty else {
             finishPackageImport(imported, openAfterImport: openAfterImport, request: request)

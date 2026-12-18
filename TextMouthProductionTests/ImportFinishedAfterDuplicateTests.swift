@@ -75,6 +75,24 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(heard.map(\.packages.count), [1], "the book was not in the library when its end was said")
     }
 
+    /// A package is checked before the copy starts. If another import has
+    /// since added the same content, the second completion must stay quiet.
+    func testAPackageSpeaksOnlyAfterTheLibraryAcceptsIt() {
+        let book = Book(title: "Rosters", format: .txt, filePath: "/Users/reader/Rosters.txt", md5Hash: "rosters")
+        let copy = Book(title: "Copy", format: .txt, filePath: "/Users/reader/Copy.txt", md5Hash: book.md5Hash)
+        let opened = OpenedBooks(recordingFor: model)
+        model.importProgress.showBook("Rosters.tmb")
+        model.completePackageImport(ImportedBook(book: book), openAfterImport: false)
+        model.importProgress.showBook("Copy.tmb")
+        model.completePackageImport(ImportedBook(book: copy), openAfterImport: true)
+
+        XCTAssertEqual(heard.map(\.words), [ImportProgressWording.finished(book: "Rosters.tmb")])
+        XCTAssertEqual(heard.map(\.packages.count), [1])
+        XCTAssertEqual(model.library.books.map(\.id), [book.id])
+        XCTAssertTrue(opened.ids.isEmpty)
+        XCTAssertEqual(model.importProgress.state, ImportProgressState())
+    }
+
     // MARK: - A Duplicate Skipped
 
     /// A copy of a book the library holds waits for its answer in silence,
