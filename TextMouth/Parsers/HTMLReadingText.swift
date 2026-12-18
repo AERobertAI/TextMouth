@@ -83,9 +83,24 @@ package struct HTMLReadingText {
     /// text of their own: headings, `pre`, and `code`. A heading inside one
     /// of them is part of that text, so it is not a heading of the reading.
     private var flattenedDepth = 0
+    /// Whether this reading, of one table cell read with commas (B26), notes
+    /// whether the cell holds a block needing lines of its own.
+    private var notesOwnLineBlocks = false
+    /// Whether a block needing lines of its own (`ownLineTags`) was read,
+    /// when this reading notes it (`notesOwnLineBlocks`).
+    private var holdsOwnLineBlock = false
 
     /// Elements other than headings that the converter writes as plain text.
     private static let flattenedTags: Set<String> = ["pre", "code"]
+
+    /// The elements the Markdown converter writes on lines of their own,
+    /// whose marks would be read as words in the middle of a line: headings,
+    /// lists, quotations, preformatted text, rules, and tables. A table cell
+    /// holding one stands apart from its row's other words (B26,
+    /// `TableRowMarkdown`).
+    private static let ownLineTags: Set<String> = [
+        "h1", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "blockquote", "pre", "hr", "table",
+    ]
 
     /// A reading laid out as `layout`. The direct reader also records the
     /// headings it passes, placing each where its label begins. A reading
@@ -139,10 +154,19 @@ package struct HTMLReadingText {
     /// label "Part Two", the number being the page's, not the heading's, and
     /// the page itself written before the heading.
     package static func label(of element: Element, leavingOut: [Element] = []) -> String {
-        let scalars = inlineText(of: element, leavingOut: leavingOut).unicodeScalars
+        words(of: inlineText(of: element, leavingOut: leavingOut)).text
+    }
+
+    /// `text` without the whitespace (Unicode White_Space) at either end,
+    /// and the UTF-16 length of what that left out before it: the words of
+    /// a heading's label or of a table cell. Only whitespace is trimmed;
+    /// `CharacterSet.whitespaces` also holds characters such as U+200B that
+    /// are words of the reading. Empty when `text` holds nothing else.
+    private static func words(of text: String) -> (text: String, leadingLength: Int) {
+        let scalars = text.unicodeScalars
         guard let first = scalars.firstIndex(where: { !$0.properties.isWhitespace }),
-              let last = scalars.lastIndex(where: { !$0.properties.isWhitespace }) else { return "" }
-        return String(String.UnicodeScalarView(scalars[first...last]))
+              let last = scalars.lastIndex(where: { !$0.properties.isWhitespace }) else { return ("", 0) }
+        return (String(String.UnicodeScalarView(scalars[first...last])), text.utf16Offset(of: first))
     }
 
     /// The words of an element read inline, with whitespace collapsed. One
@@ -152,6 +176,11 @@ package struct HTMLReadingText {
     /// add no words.
     package static func inlineText(of element: Element, leavingOut: [Element] = []) -> String {
         var reading = HTMLReadingText(leavingOut: leavingOut)
+        // Words read inline are plain text of their own, as a heading's
+        // label or a code span is, so no block among them needs lines of its
+        // own: a table's cells in them are joined as `appendElement(_:tag:)`
+        // joins them inside a heading or `code` (B26).
+        reading.flattenedDepth = 1
         reading.appendChildren(of: element)
         return collapsingWhitespace(reading.text)
     }
@@ -217,6 +246,11 @@ package struct HTMLReadingText {
     private mutating func appendElement(_ element: Element, tag: String) {
         let boundary = HTMLReadingBoundary.of(element, tag: tag)
         separate(at: boundary)
+        // Inside a heading, `pre`, or `code` the converter writes a block as
+        // plain text, so only one outside them needs lines of its own.
+        if notesOwnLineBlocks, flattenedDepth == 0, Self.ownLineTags.contains(tag) {
+            holdsOwnLineBlock = true
+        }
         let headingLevel = Self.headingLevel(of: tag)
         // The separator is already written, so the offset is where the
         // label's first word will begin. A heading is recorded exactly when
@@ -231,7 +265,9 @@ package struct HTMLReadingText {
         let flattens = headingLevel != nil || Self.flattenedTags.contains(tag)
         preservedWhitespaceDepth += preservesWhitespace ? 1 : 0
         flattenedDepth += flattens ? 1 : 0
-        if tag == "tr", TableExtraction.current != nil, layout == .flowing {
+        // Inside text whose whitespace is kept (a `pre`), a row reads as the
+        // converter writes that text, its preformatted words (B26).
+        if tag == "tr", TableExtraction.current != nil, layout == .flowing, preservedWhitespaceDepth == 0 {
             appendRow(element)
         } else {
             appendChildren(of: element)
@@ -242,10 +278,14 @@ package struct HTMLReadingText {
     }
 
     /// Apply the same cell boundaries to direct HTML text as to its
-    /// Markdown. Measure headings after adding each cell's separator.
-    /// The extraction notes the table, as the Markdown converter's rows do,
-    /// so a content.md whose only table was read here, inline (a table in
-    /// a heading's label), still records its commas (B26).
+    /// Markdown (`TableRowMarkdown`): a cell's words follow the row's words
+    /// before them after the separator; a cell with no words adds nothing;
+    /// and a cell holding a block needing lines of its own (`ownLineTags`)
+    /// stands apart from the row's words before and after it, as a
+    /// paragraph does here. Measure headings after adding each cell's
+    /// separator. The extraction notes the table, as the Markdown
+    /// converter's rows do, so a content.md whose only table was read here,
+    /// inline (a table in a heading's label), still records its commas (B26).
     private mutating func appendRow(_ element: Element) {
         TableExtraction.current?.noteTable()
         var hasWords = false
@@ -253,24 +293,45 @@ package struct HTMLReadingText {
             var cell = HTMLReadingText(recordsHeadings: recordsHeadings)
             cell.leftOut = leftOut
             cell.flattenedDepth = flattenedDepth
+            cell.notesOwnLineBlocks = true
             cell.append(child)
-            let words = cell.text.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !words.isEmpty else { continue }
-            if hasWords { write(SheetBookWriter.cellSeparator) }
-            if !cell.headings.isEmpty {
-                let first = cell.text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted)?.lowerBound
-                    ?? cell.text.startIndex
-                let prefix = cell.text.utf16Offset(of: first)
-                for heading in cell.headings {
-                    headings.append(Heading(
-                        level: heading.level, text: heading.text,
-                        characterOffset: utf16Length + max(0, heading.characterOffset - prefix)
-                    ))
-                }
+            let words = Self.words(of: cell.text)
+            if cell.holdsOwnLineBlock {
+                separate(at: .paragraph)
+                appendWords(words, headings: cell.headings)
+                separate(at: .paragraph)
+                hasWords = false
+            } else if !words.text.isEmpty {
+                if hasWords { write(SheetBookWriter.cellSeparator) }
+                appendWords(words, headings: cell.headings)
+                hasWords = true
             }
-            write(words)
-            hasWords = true
         }
+    }
+
+    /// Write a cell's words (`words(of:)` of its own reading), and the
+    /// headings that reading recorded, each where its label now begins.
+    private mutating func appendWords(_ words: (text: String, leadingLength: Int), headings read: [Heading]) {
+        for heading in read {
+            headings.append(Heading(
+                level: heading.level, text: heading.text,
+                characterOffset: utf16Length + max(0, heading.characterOffset - words.leadingLength)
+            ))
+        }
+        write(words.text)
+    }
+
+    /// How the table cell `cell` reads in a table read with commas (B26):
+    /// whether it holds any words, and whether it holds a block needing
+    /// lines of its own (`ownLineTags`). The Markdown converter joins the
+    /// cell's Markdown to its row by these (`TableRowMarkdown`), as
+    /// `appendRow(_:)` joins the cell's words here, so both readings of the
+    /// row put their separators alike.
+    package static func cellReading(of cell: Node) -> (holdsWords: Bool, standsApart: Bool) {
+        var reading = HTMLReadingText()
+        reading.notesOwnLineBlocks = true
+        reading.append(cell)
+        return (!words(of: reading.text).text.isEmpty, reading.holdsOwnLineBlock)
     }
 
     // MARK: - Writing Text

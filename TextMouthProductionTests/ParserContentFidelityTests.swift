@@ -681,6 +681,28 @@ final class ParserContentFidelityTests: XCTestCase {
             }
         }
     }
+
+    /// The invariant in an extraction that reads tables with commas (B26),
+    /// as a new import's does, where both readings join each table row's
+    /// cells (`TableRowMarkdown`, `HTMLReadingText.appendRow`): every
+    /// fixture, and the same generated sources, whose tables hold every kind
+    /// of content in their cells, blocks needing lines of their own and
+    /// cells that read as no words among them.
+    func testHTMLReadingsAgreeWhenTablesAreReadWithCommas() throws {
+        var generator = SeededGenerator(state: 0x4854_4D4C)
+        try TableExtraction.$current.withValue(TableExtraction()) {
+            for html in HTMLFixture.all + [HTMLFixture.combined] {
+                try assertHTMLReadingsAgree(html)
+            }
+            for _ in 0..<1_000 {
+                try assertHTMLReadingsAgree(HTMLFixture.randomSource(using: &generator))
+                // One replayable failing source explains the rest; stop there.
+                if (testRun?.totalFailureCount ?? 0) > 0 {
+                    break
+                }
+            }
+        }
+    }
 }
 
 extension XCTestCase {

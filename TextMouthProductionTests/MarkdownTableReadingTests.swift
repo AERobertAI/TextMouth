@@ -388,6 +388,96 @@ final class MarkdownTableReadingTests: XCTestCase {
         XCTAssertTrue(opened.usedPersistedIndex)
     }
 
+    // MARK: - Joining Cells With Commas
+
+    /// A cell holding a block that needs lines of its own (a heading, a
+    /// list) stands apart from its row's words before and after it (B26,
+    /// `TableRowMarkdown`), as every cell's blocks did before B26, so the
+    /// row reads as it did then. Joined to the row with commas, a heading in
+    /// a middle cell was read "Ferry, ### Timetable" and left the list of
+    /// headings, a heading in a first cell took the rest of its row into its
+    /// label ("Kit, Oilskins"), and a list's first dash was read as a word.
+    /// The direct reading of the table agrees.
+    func testACellHoldingABlockOfItsOwnStandsApartFromItsRow() throws {
+        let html = "<table>"
+            + "<tr><td>Ferry</td><td><h3>Timetable</h3><p>Daily</p></td><td>Weather permitting</td></tr>"
+            + "<tr><td><h4>Kit</h4></td><td>Oilskins</td></tr>"
+            + "<tr><td>Bring</td><td><ul><li>Boots</li><li>Rope</li></ul></td><td>Always</td></tr>"
+            + "</table>"
+
+        let markdown = try commaMarkdown(html)
+        let cached = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+
+        XCTAssertEqual(cached.text, """
+            Ferry
+
+            Timetable
+
+            Daily
+
+            Weather permitting
+
+            Kit
+
+            Oilskins
+
+            Bring
+
+            Boots
+
+            Rope
+
+            Always
+            """, markdown)
+        XCTAssertEqual(cached.headings.map(\.text), ["Timetable", "Kit"])
+        XCTAssertEqual(
+            cached.headings.map(\.characterOffset), ["Timetable", "Kit"].map { utf16Offset(of: $0, in: cached.text) }
+        )
+        XCTAssertEqual(cached.text, try read(HTMLToMarkdownConverter.convert(html)), "as before B26")
+        let direct = try commaDirectReading(html)
+        assertSameHTMLReading(cached: cached, direct: direct)
+    }
+
+    /// A page that begins at a cell's first word, and a destination that a
+    /// cell holds alone, keep their row one paragraph, with one comma
+    /// between each two cells (B26). A cell's Markdown is written apart, so
+    /// a marker it begins with was a block of its own, which ended the row's
+    /// paragraph ("Alder Quay," and then "4.2, Open"), and a destination
+    /// alone counted as a cell's words ("Birch Quay, , Closed"). The page
+    /// begins at the cell's words, and the destination at the next cell's.
+    func testAPageOrDestinationInACellKeepsItsRowOneParagraph() throws {
+        let html = "<table>"
+            + "<tr><td>Alder Quay</td><td><span epub:type=\"pagebreak\" title=\"7\"></span>4.2</td><td>Open</td></tr>"
+            + "<tr><td>Birch Quay</td><td id=\"dock\"></td><td>Closed</td></tr>"
+            + "</table>"
+
+        let markdown = try TableExtraction.$current.withValue(TableExtraction()) {
+            try HTMLToMarkdownConverter.convert(
+                html, headingTargets: ["dock": MarkdownHeadingAnnotation(level: 2, text: "Dock")]
+            )
+        }
+        let chapter = try MarkdownDocParser.parseChapter(markdown: markdown, title: "", includeNavigationHeadings: true)
+
+        XCTAssertEqual(chapter.text, "Alder Quay, 4.2, Open\n\nBirch Quay, Closed", markdown)
+        XCTAssertEqual(chapter.pages.map(\.label), ["7"])
+        XCTAssertEqual(chapter.pages.map(\.characterOffset), [utf16Offset(of: "4.2", in: chapter.text)])
+        XCTAssertEqual(chapter.headings.map(\.text), ["Dock"])
+        XCTAssertEqual(chapter.headings.map(\.characterOffset), [utf16Offset(of: "Closed", in: chapter.text)])
+    }
+
+    /// A cell of an HTML book's table that reads as no words, one holding
+    /// only a no-break space or a picture with no description, is no cell
+    /// (B26): it added a second comma ("Alder Quay, , 4.2"). The direct
+    /// reading of the HTML agrees.
+    func testAnHTMLCellReadingAsNoWordsAddsNoComma() throws {
+        let html = "<table><tr><td>Alder Quay</td><td>&nbsp;</td><td><img src=\"gull.png\"/></td><td>4.2</td></tr></table>"
+
+        let cached = try MarkdownDocParser.parseChapter(markdown: commaMarkdown(html), title: "")
+
+        XCTAssertEqual(cached.text, "Alder Quay, 4.2")
+        XCTAssertEqual(try commaDirectReading(html).text, "Alder Quay, 4.2")
+    }
+
     /// The DOCX fixture's table, read through its cache as the reader reads
     /// it, is heard row by row: the header row and each reading are
     /// paragraphs of their own, between the heading before the table and
@@ -511,6 +601,22 @@ final class MarkdownTableReadingTests: XCTestCase {
     /// The reading text of `markdown` as one chapter.
     private func read(_ markdown: String) throws -> String {
         try MarkdownDocParser.parseChapter(markdown: markdown).text
+    }
+
+    /// The Markdown the HTML converter writes for `html` in an extraction
+    /// that reads tables with commas (B26), as a new import's does.
+    private func commaMarkdown(_ html: String) throws -> String {
+        try TableExtraction.$current.withValue(TableExtraction()) {
+            try HTMLToMarkdownConverter.convert(html)
+        }
+    }
+
+    /// The direct reading of `html` (`HTMLParser`), as one chapter, in an
+    /// extraction that reads tables with commas.
+    private func commaDirectReading(_ html: String) throws -> Chapter {
+        try TableExtraction.$current.withValue(TableExtraction()) {
+            try XCTUnwrap(HTMLParser.parse(html: html).chapters.first)
+        }
     }
 
     /// The Markdown the DAISY 3 converter writes for a DTBook file whose one

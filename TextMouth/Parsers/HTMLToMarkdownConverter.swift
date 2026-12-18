@@ -401,22 +401,26 @@ package enum HTMLToMarkdownConverter {
         separate(at: boundary, in: &result, context: context)
     }
 
-    /// Write the nonempty cells of one row. A marker alone keeps its
-    /// place but counts as no cell. Each buffer has its own marker offsets.
+    /// Write one row of a table read with commas (B26). Each cell is
+    /// converted on its own, into Markdown with marker offsets of its own,
+    /// and joined to the row as the direct reader joins its words
+    /// (`TableRowMarkdown`, `HTMLReadingText.cellReading(of:)`): a cell of
+    /// words after the separator, a cell with none not at all, and a cell
+    /// holding a block needing lines of its own apart from the row's words
+    /// before and after it.
     private static func convertRow(_ row: Element, into result: inout String, context: Context) {
-        var hasWords = false
+        var joined = TableRowMarkdown()
         for child in row.getChildNodes() {
             var cell = ""
             var local = context
             local.trailing = TrailingMarkers()
             convertChild(child, into: &cell, context: local)
-            cell = cell.trimmingCharacters(in: writtenWhitespace)
-            guard !cell.isEmpty else { continue }
-            let hasText = !beforeTrailingPageMarkers(of: cell, context: local).isEmpty
-            if hasWords && hasText { result += SheetBookWriter.cellSeparator }
-            result += cell
-            hasWords = hasWords || hasText
+            let reading = HTMLReadingText.cellReading(of: child)
+            joined.append(cell, readsWords: reading.holdsWords, standsApart: reading.standsApart, to: &result)
         }
+        joined.finish(&result)
+        // What the row wrote is no run of page markers this conversion tracks.
+        context.trailing.length = -1
     }
 
     // MARK: - Navigation Annotations
