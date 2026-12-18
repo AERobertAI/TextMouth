@@ -13,6 +13,8 @@ import sys
 from datetime import date
 from pathlib import Path
 
+# Python writes a module's .pyc as it imports it, so the importer must turn that off before importing its siblings.
+sys.dont_write_bytecode = True
 # Isolated Python omits the script's directory from the import path.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import catalog
