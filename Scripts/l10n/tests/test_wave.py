@@ -44,7 +44,9 @@ class WaveCase(GitCase):
                 {"one": "%lld book", "other": "%lld books"}, "translated")}},
         })
         self.cat.save(self.path)
-        self.glossary = self.write(GLOSSARY, {"terms": [{"term": "Book", "translations": {"de": {"text": "Buch"}}}]})
+        # A machine-chosen word (check), which a consistency pass may change.
+        self.glossary = self.write(GLOSSARY, {"terms": [
+            {"term": "Book", "translations": {"de": {"text": "Buch", "check": True}}}]})
         self.save("Base", ids.CATALOG_PATH, GLOSSARY)
         self.git("switch", "-q", "-c", "integration")
         self.keys = self.write("one.json", ["book.open"])
@@ -266,6 +268,21 @@ class Terms(unittest.TestCase):
         self.assertEqual(terms[0]["translations"]["de"]["match"], ["Buch", "Band"])
         self.assertEqual(terms[1]["translations"]["de"], {"text": "Kapitel", "check": True})
         self.assertEqual(self.git("diff", "--name-only", "HEAD^", "HEAD").stdout.strip(), GLOSSARY)
+
+    def test_a_settled_word_and_an_entrys_own_fields_are_kept(self):
+        """A word with no check flag keeps its text; restating a word keeps its stems, note and flag."""
+        settled = {"text": "Buch", "match": ["buch", "büch"], "note": "Apple's word"}
+        self.write(GLOSSARY, {"terms": [
+            {"term": "Book", "translations": {"de": settled}},
+            {"term": "Library", "translations": {"de": {"text": "Bibliothek"}}},
+            {"term": "Chapter", "translations": {"de": {"text": "Kapitel", "check": True}}}]})
+        self.save("Settled words", GLOSSARY)
+        changes = self.write("changes.json", [{"term": "Book", "text": "Buch"}, {"term": "Library", "text": "Mediathek"},
+                                              {"term": "Chapter", "text": "Abschnitt"}])
+        self.assertIn("dropped: Library", self.wave("fit-glossary", "--lang", "de", changes))
+        terms = {term["term"]: term["translations"]["de"] for term in read(self.glossary)["terms"]}
+        self.assertEqual(terms, {"Book": settled, "Library": {"text": "Bibliothek"},
+                                 "Chapter": {"text": "Abschnitt", "check": True}})
 
     def test_failing_glossary_tests_preserve_original_and_head(self):
         """An unexplained failure cannot leave a bad glossary in the integration tree."""

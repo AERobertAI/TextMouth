@@ -250,13 +250,22 @@ def branches(args):
 
 
 def proposed_terms(data, code, changes):
-    """Overlay language entries in memory, keeping other languages and term metadata."""
+    """Overlay language entries in memory, keeping other languages and term metadata.
+
+    A change that keeps an entry's text keeps the fields it does not name (its match
+    stems, note and check), so restating a word never loses them; a new word is
+    unconfirmed (check) unless the change says otherwise.
+    """
     terms = {term["term"]: term for term in data["terms"]}
     for name, change in changes.items():
         term = terms.get(name, {"term": name})
         translations = term.get("translations", {})
         entry = {key: change[key] for key in ("text", "match", "check", "note") if key in change}
-        entry.setdefault("check", True)
+        old = translations.get(code)
+        if old and old.get("text") == entry.get("text"):
+            entry = {**old, **entry}
+        else:
+            entry.setdefault("check", True)
         terms[name] = {**term, "translations": {**translations, code: entry}}
     candidate = glossary.Glossary(data.get("doNotTranslate", []), terms.values())
     if candidate.problems():
@@ -292,7 +301,7 @@ def collisions(candidate, known, code, changes):
 
 
 def fitted(data, code, source):
-    """Drop conflicting proposals until each translated term also uses its English subterms."""
+    """Drop proposals that change a settled word or conflict, until each translated term also uses its English subterms."""
     known = {term["term"]: term for term in data["terms"]}
     changes, dropped = {}, []
     for change in read_json(source, list):
@@ -302,6 +311,13 @@ def fitted(data, code, source):
         if name in changes:
             raise l10n.Refused(f"{source}: repeated term {name!r}")
         changes[name] = change
+    # A word with no check flag is settled: a pass proposes another in its report,
+    # and a person changes it in glossary.json, so a change of its text is dropped.
+    for name, change in list(changes.items()):
+        old = known.get(name, {}).get("translations", {}).get(code)
+        if old and not old.get("check") and change.get("text") != old["text"]:
+            dropped.append(name)
+            del changes[name]
     # Each retry removes at least one proposal. Rebuild from the original so a
     # rejected change to an existing term restores its previous translation.
     while True:
