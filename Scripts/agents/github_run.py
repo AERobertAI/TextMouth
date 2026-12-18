@@ -32,6 +32,7 @@ done. Python 3 standard library only.
 """
 import contextlib
 import fcntl
+import functools
 import json
 import os
 import subprocess
@@ -127,10 +128,12 @@ RERUN_ONLY_ATTEMPT = 1
 JOIN_JOB_NAME = "join the results"
 # The step of the workflow's last job that must say `overwrite: true` for a re-run to be safe (see rerun_supported).
 RERUN_UPLOAD_STEP = "name: Upload the results"
-# The clock and the pause, which tests replace so that no test really waits. The clock counts the Mac's waking time
-# only, as time.monotonic() does, and every process reads it alike, so a push ticket's deadline means the same to the
-# senders behind it (lock_tickets.clock).
-CLOCK = lock_tickets.clock
+# The clock and the pause, which tests replace so that no test really waits. The clock is the Mac's waking time
+# (CLOCK_UPTIME_RAW, mach_absolute_time, which time.monotonic() reads too): it stops while the Mac sleeps, so no run
+# limit or push wait runs out in its sleep (TL07, November 17, 2026), and every process reads it alike, so a push
+# ticket's deadline means the same to the senders behind it (Apple's Python 3.9 counts time.monotonic() from each
+# process's own start).
+CLOCK = functools.partial(time.clock_gettime, time.CLOCK_UPTIME_RAW)
 SLEEP = time.sleep
 
 

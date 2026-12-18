@@ -50,6 +50,7 @@ Used as a module (`held(owner, wait_seconds)`), it is imported by path, since
 import calendar
 import contextlib
 import fcntl
+import functools
 import json
 import os
 import shutil
@@ -77,10 +78,10 @@ OWNER_LOCK = "owner.lock"
 FIRST = ROOT / "build" / "orchestrator" / "heavy-lock-first.json"
 # How often a waiting caller looks again, in seconds.
 POLL_SECONDS = 10
-# The clock of every deadline (the Mac's waking time, which every process reads alike: lock_tickets.clock) and the pause
-# between looks; tests replace both. The first-in-line mark's `until` stays on the wall clock, which copies from before
-# TL75 read.
-CLOCK = lock_tickets.clock
+# The clock of every deadline and the pause between looks; tests replace both. CLOCK_MONOTONIC: every process reads it
+# alike and no wall-clock step moves it; and it counts the Mac's sleep, as this lock's waits always have and as the
+# first-in-line mark's `until` does (on the wall clock, which copies from before TL75 read).
+CLOCK = functools.partial(time.clock_gettime, time.CLOCK_MONOTONIC)
 SLEEP = time.sleep
 # The folder of waiting callers' tickets, beside the lock (so a test that points
 # LOCK at a temporary folder moves the line with it).

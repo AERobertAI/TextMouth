@@ -786,11 +786,12 @@ class PushTicketTests(RemoteTestCase):
         return subprocess.run([sys.executable, "-I", "-B", "-c", script, str(Path(github_run.__file__).resolve().parent),
                                str(self.repo)], capture_output=True, text=True, check=True, timeout=60).stdout
 
-    def test_the_run_limits_and_the_push_deadlines_share_one_clock(self):
-        """The real default, in a fresh process outside the test clock patches: lock_tickets.clock, which every process
-        reads alike and which stops while the Mac sleeps (test_lock_tickets.py), for the run's limits and the tickets."""
-        self.assertEqual(self.in_another_process("print(github_run.CLOCK is github_run.lock_tickets.clock)\n").strip(),
-                         "True")
+    def test_the_run_limits_and_the_push_waits_are_on_the_macs_waking_time(self):
+        """The real default, in a fresh process outside the test clock patches: CLOCK_UPTIME_RAW, which stops while the
+        Mac sleeps, as time.monotonic() does, and which every process reads alike, as the push tickets' deadlines need."""
+        clock = self.in_another_process("import time\nprint(github_run.CLOCK.func is time.clock_gettime, "
+                                        "github_run.CLOCK.args == (time.CLOCK_UPTIME_RAW,))\n")
+        self.assertEqual(clock.strip(), "True True")
 
     def test_a_real_process_that_ends_holding_the_lock_leaves_no_turn_to_wait_for(self):
         """A sender's process that ends while it holds the lock (os._exit, so no `finally` runs) leaves its ticket
@@ -806,7 +807,8 @@ class PushTicketTests(RemoteTestCase):
         will have when it takes its ticket, so a clock counted from each process's start (Apple's Python 3.9's
         time.monotonic_ns) would put the newer process's ticket first."""
         lock = github_run.push_lock_path(self.repo)
-        with github_run._push_ticket(lock, "a" * 40, github_run.lock_tickets.clock() + 60):
+        # A deadline no clock reaches (this process's clock is the test's): only the order is tested.
+        with github_run._push_ticket(lock, "a" * 40, 1e12):
             ahead = self.in_another_process("lock = github_run.push_lock_path(repo)\n"
                                             "with github_run._push_ticket(lock, 'b' * 40, github_run.CLOCK() + 60) as ticket:\n"
                                             "    print(github_run._push_ahead(ticket))\n")
