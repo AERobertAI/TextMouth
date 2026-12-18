@@ -136,7 +136,9 @@ final class MOBIReaderTests: XCTestCase {
         for name in ["a.mobi", "a.MOBI", "a.prc", "a.azw", "a.azw3", "a.AZW3"] {
             XCTAssertEqual(BookFormat.detect(from: URL(fileURLWithPath: "/tmp/\(name)")), .mobi, name)
         }
-        // Both formats share the reader that preserves words at printed page boundaries (B73).
+        // A MOBI 6 book has print pages only from a page file (.apnx), a KF8 book (FMT48) from its page file
+        // or else its EPUB's page-break elements, and both are the format "mobi": its page reader is 1.1.1, at
+        // which a page file's pages begin at their words and change none of the book's text (B73).
         XCTAssertEqual(PageReaderVersions.current(for: .mobi), "1.1.1")
     }
 
