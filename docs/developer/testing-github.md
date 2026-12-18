@@ -135,8 +135,8 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
   The run's page also shows `summary.md`.
 - **Counts:** a run's tests are counted from the log's own `Test Case` lines.
   xcodebuild's closing `Executed` line counts only the test host's last launch, so restarts understate it (a shard that restarted 14 times said 967 tests for 2,882 results).
-- **The three kinds of failed run:** the tests failed (the files come back, and the verdict is FAILED); the run was cancelled, timed out, or never started (nothing is trusted, and a train queues its requests again, less those left out for compile errors); the push failed.
-  Only the first is a result.
+- **Of three kinds of failure**, only a test failure returns a result with files and a FAILED verdict.
+  If the push fails or the run is cancelled, times out or never starts, the train trusts no results and requeues all requests except those left out for compile errors.
 
 ## What differs from this Mac
 <!-- id: what-differs-from-this-mac; keys: coreaudiod, virtual machine, spindump, thread pool starvation, skip list, test timeout, no_skips; src: TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/EndBehaviorMatrixTests.swift, TextMouth/Parsers/ParserUtilities.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouthProductionTests/ImportProgressTests.swift, TextMouthProductionTests/RetainedPackageImportTests.swift, TextMouthProductionTests/PodcastChaptersHeadingsTests.swift, TextMouthProductionTests/PublishedFileProgressTests.swift, TextMouthProductionTests/ReaderAudioFailureTests.swift, Scripts/agents/run-on-runner.py, Scripts/agents/runner_settings.py, Scripts/agents/runner_diagnose.py, Scripts/agents/runner_audio_probe.py, Scripts/agents/runner_ax_probe.py, Scripts/agents/runner_goldens.py, .github/workflows/tests.yml -->
