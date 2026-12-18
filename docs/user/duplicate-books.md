@@ -13,7 +13,7 @@ How books are added is in [Adding books](adding-books.md).
 - VoiceOver waits to say "Finished importing" and how chapters were named until Keep Both or Replace Existing has kept the copy.
   The Mac says "Finished importing" for imports of ten seconds or more, the iPhone even for a short one.
   On the Mac, any message about your earlier text or a transcript that wasn't used comes first.
-  Skip or Cancel drops the announcement.
+  Cancel discards the new copy, and VoiceOver says no "Finished importing".
 - A feed's episode or article holding the same file doesn't count.
 - The question says which file matches which book, as in "“Moby-Dick.epub” matches “Moby-Dick”, already in your library.
   Replace the existing copy, or keep both as separate books?", and then, after a blank line, what Replace Existing keeps of the existing copy and where its files go:

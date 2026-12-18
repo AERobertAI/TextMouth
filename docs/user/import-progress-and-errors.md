@@ -36,8 +36,8 @@ How books are added is in [Adding books](adding-books.md).
 
 - For an import that runs 10 seconds or more, VoiceOver also hears, wherever you are, each quarter of a ZIP's books, as in "Importing “Library Export.zip”: 25 of 100 books processed, about 4 minutes left."
   And how it ended, as in "Finished importing “Library Export.zip”: 97 books imported, 2 skipped as duplicates, 1 failed."
-- For a duplicate, the finish and chapter naming wait for Keep Both or Replace Existing.
-  Skip drops both.
+- When TextMouth asks about a duplicate, the finish and chapter naming wait for Keep Both or Replace Existing.
+  The question's Cancel drops both.
 - A talking book named from its audio adds a line as its import ends, however short, as in "Named 15 of 17 chapters from the audio."
   After a Cancel that stopped the naming, it says that the naming was cancelled and the book keeps its own chapter names, which Cancel does not silence.
 - On the iPhone, a naming stopped because TextMouth left the screen adds, after "Finished importing" and the book's name, that the naming stopped when TextMouth left the screen and the book keeps its own chapter names.
