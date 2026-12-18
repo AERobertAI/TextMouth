@@ -9,10 +9,11 @@ The duplicate question, Replace Existing, and the questions that wait their turn
 ## The Add to Library sheet
 <!-- id: add-library-sheet; keys: plus button, toolbar, AddToLibraryChoice, ways to add, hints, Escape; src: TextMouth/Models/AddToLibraryWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Views/Library/AddToLibrarySheet.swift -->
 
-- Add to Library, the plus button in the Library window's toolbar, opens a sheet with every way to add to the library.
-- It takes the place of the toolbar's Import, New from Text, and Add Feed buttons, whose commands are all in the sheet.
+- Add to Library, the plus button in the Library toolbar, opens the sheet.
+- At the Reading List, books you add join its end.
+  The Mac uses the window's last folder, the iPhone Library Root.
 - VoiceOver calls the button "Add to Library", and its hint is "Opens a sheet to open a book, import a folder, make a book from text, record audio, add a feed, or add from a web address".
-- When the window lists no books and has no Continue button, VoiceOver's focus starts on it, where it started on the Import button before.
+- In an empty window without Continue, VoiceOver starts on Add to Library.
 - The sheet has a heading, "Add to Library", a button for each way to add, and Cancel, which Escape presses.
   VoiceOver starts on the first button.
 - The buttons come in the order below, with what each does written under it, which VoiceOver speaks as the button's hint:

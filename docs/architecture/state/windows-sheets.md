@@ -172,6 +172,8 @@ The Folder Settings sheet and the Add to Library sheet (FR19, FR20): what a Libr
 <!-- id: phone-new-from-text; keys: FR85, PhoneNewFromTextHub, PhoneNewFromTextModel, PhoneNewFromTextSheet, New Book from Text, createBookFromText, clipboardText; src: TextMouth/Phone/PhoneNewFromText.swift, TextMouth/Platform/iOS/Views/Import/PhoneNewFromTextSheet.swift, TextMouth/Platform/iOS/Views/Import/PhoneAddToLibrarySheet.swift, TextMouth/Platform/iOS/App/PhoneImportPresentations.swift, TextMouth/Views/Library/TextInputView.swift, TextMouthProductionTests/PhoneNewFromTextTests.swift, TextMouthProductionTests/PhoneNewFromTextImportTests.swift, TextMouthiOSUITests/NewFromTextUITests.swift -->
 
 The iPhone's New Book from Text screen (FR85) is a view of its own over the Mac's rules and words (`TextImportPolicy`, `TextInputWording`).
+Text, Files and URL imports carry the folder and Reading List choice made when adding began.
+`PhoneAddToLibraryRequest` keeps both across the Files picker.
 
 - Owner: `PhoneNewFromTextHub.shared`, whose `model`, a `PhoneNewFromTextModel`, holds the fields while the screen shows.
 - Who may write it: the Add to Library sheet's row calls `request(folderPath:)` and closes; that sheet's `onDismiss` calls `showRequested()`, as for Add from URL….

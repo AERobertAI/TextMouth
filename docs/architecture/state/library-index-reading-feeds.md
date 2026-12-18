@@ -39,9 +39,10 @@ The reading list (FR09): books from any folder, in an order the user arranges, a
 ### Imports, removals, and how the list is seen
 <!-- id: reading-list-imports-removals; keys: import at the Reading List, Replace, Keep Both, finished books, Speak Info, In reading list; src: TextMouth/Models/ReadingList.swift, TextMouth/Models/ReadingListCommand.swift, TextMouth/Models/ReadingListWording.swift, TextMouth/Models/Library.swift, TextMouth/ViewModels/LibraryViewModel+ReadingList.swift, TextMouth/ViewModels/LibraryViewModel+Import.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Views/Library/ReadingListOptionsBar.swift, TextMouth/Views/Library/LibraryView.swift -->
 
-  An import made at the Reading List (ImportRequest.addsToReadingList, set through the addingToReadingList: parameter of importFiles, importDAISYFolders, importZipAsync, importSingleFileAsync, and createBookFromText) adds its books to the list's end.
-  It does so at every place its books join the library, a ZIP batch's together, through addImportedBooksToReadingList(_:request:), which announces ReadingListWording.importedAnnouncement(added:folderPath:), naming the folder the books went to, or LibraryFolderOption.rootLabel.
-  A book already in the list stays where it is, and nothing is said when none joins.
+  Both apps set `ImportRequest.addsToReadingList` from `addsImportedBooksToReadingList`, including for URL imports.
+  `addImportedBooksToReadingList(_:request:)` appends new books as they join the library, a ZIP batch together.
+  `ReadingListWording.importedAnnouncement(added:folderPath:)` names the folder or Library Root.
+  Entries already on the list stay put, with no announcement if none joins.
   A duplicate's Replace calls ReadingList.replace(_:with:) before removeDeletedBook, so the new copy takes the old one's place before the old one leaves; a Replace at the Reading List of a book not on the list adds the copy to its end, as Keep Both does.
   Library.removeBook(id:) and removeFolderAndContents(id:) take a removed book off the list, so every way a book leaves the library ends there, the books Remove from Library Only retired included (see [Retirement markers](library-index.md)).
   The list's order is its own: moving a book in it never touches a folder's manual order.

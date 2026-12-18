@@ -64,6 +64,12 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Turning it off removes no download.
 - See [Reading List Options on the iPhone](library-window.md#on-the-iphone), [Moving to another book](reader-on-iphone.md#moving-to-another-book) and [Saving space on the iPhone](syncing-on-iphone.md#saving-space-on-the-iphone).
 
+### Adding books at the Reading List
+- On the iPhone, books you add from Files, New from Text… or Add from URL… while viewing the Reading List join its end.
+  VoiceOver names the folder, Library Root.
+- On the Mac, Add from URL… now adds books to the list too, in the last folder that window showed.
+- See [Importing at the Reading List](library-window.md#importing-at-the-reading-list).
+
 ### Speak Info and Speak Full Info on the iPhone
 - On a book, folder, feed, episode or article in the Library, swipe up or down to Speak Info for a short summary or Speak Full Info for the details, then double tap.
 - In the reader, use the same actions on the Book Actions button, or choose either command at the end of its menu.
