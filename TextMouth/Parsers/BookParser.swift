@@ -64,7 +64,12 @@ package enum BookParser {
             return try HTMLParser.parse(html: SSMLReader.html(from: url), title: url.deletingPathExtension().lastPathComponent)
         case .markdown:
             let text = try TextFileDecoder.readText(at: url, format: format, policy: encodingPolicy)
-            return try MarkdownDocParser.parse(markdown: text, title: url.deletingPathExtension().lastPathComponent)
+            // A reading that reads tables with commas (B26) reads a Markdown
+            // table's cells so, as the book's content.md does.
+            return try MarkdownDocParser.parse(
+                markdown: text, title: url.deletingPathExtension().lastPathComponent,
+                usesTableCommas: TableExtraction.current != nil
+            )
         case .txt:
             let text = try TextFileDecoder.readText(at: url, format: format, policy: encodingPolicy)
             return PlainTextParser.parse(text: text, title: url.deletingPathExtension().lastPathComponent)

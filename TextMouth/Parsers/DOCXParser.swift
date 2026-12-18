@@ -97,7 +97,11 @@ package enum DOCXParser {
         let docTitle = metadata?.namedTitle ?? title
         let docAuthor = metadata?.namedAuthor ?? AuthorPlaceholder.unknownAuthor
 
-        let content = try MarkdownDocParser.parse(markdown: markdown, title: docTitle)
+        // A reading that reads tables with commas (B26) reads the Markdown
+        // tables the conversion keeps so, as the book's content.md does.
+        let content = try MarkdownDocParser.parse(
+            markdown: markdown, title: docTitle, usesTableCommas: TableExtraction.current != nil
+        )
         return DocumentContent(
             title: docTitle,
             author: docAuthor,

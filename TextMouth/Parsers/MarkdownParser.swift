@@ -2,8 +2,17 @@ import Foundation
 
 package enum MarkdownDocParser {
 
-    package static func parse(markdown: String, title: String = "Untitled") throws -> DocumentContent { // l10n: no (stored id: the placeholder title a book is saved with, question 9)
-        let chapter = try parseChapter(markdown: markdown, title: title)
+    /// `markdown` as a book of one chapter titled `title`.
+    /// - Parameter usesTableCommas: Whether a table's cells are read with a
+    ///   comma and a space between them (B26), as a content.md that begins
+    ///   with the table marker reads them; false reads one space, as every
+    ///   book read before B26 does.
+    package static func parse(
+        markdown: String,
+        title: String = "Untitled", // l10n: no (stored id: the placeholder title a book is saved with, question 9)
+        usesTableCommas: Bool = false
+    ) throws -> DocumentContent {
+        let chapter = try parseChapter(markdown: markdown, title: title, usesTableCommas: usesTableCommas)
         return DocumentContent(
             title: chapter.title,
             author: AuthorPlaceholder.unknownAuthor,

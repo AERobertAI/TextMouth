@@ -293,6 +293,35 @@ final class MarkdownTableReadingTests: XCTestCase {
         }
     }
 
+    /// A book read straight from its file, as a book is while its content.md
+    /// is gone and cannot be written again, reads its tables as its
+    /// content.md did (B26): with commas, for a book that records them, so
+    /// the places made in that text keep their words. A Markdown book and a
+    /// Word book, whose tables stay Markdown tables, and an HTML book.
+    func testABookReadStraightFromItsFileReadsItsTablesAsItRecords() throws {
+        let rows = "Port, Fee\n\nAlder Quay, 4.2"
+        let books = [
+            (try importBook(writingMarkdown: "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n"), rows),
+            (try importBookFile(
+                Data("<table><tr><td>Port</td><td>Fee</td></tr><tr><td>Alder Quay</td><td>4.2</td></tr></table>".utf8),
+                named: "Quays \(UUID().uuidString.prefix(8)).html"
+            ), rows),
+            (try importBook(requireFile("test_book.docx")),
+             "Reading (hPa), Trend, Expected Conditions\n\n1013-1023, Steady, Fair weather, light winds"),
+        ]
+        for (book, rows) in books {
+            XCTAssertEqual(book.tableReading, .commas, "\(book.format)")
+            MarkdownCacheService.deleteCache(for: book)
+            // The package cannot be written, so no content.md is written again.
+            let restore = makeReadOnly(book.tmbDirectory)
+            let read = try BookContentAnalysisService.load(book: book)
+            restore()
+            XCTAssertFalse(MarkdownCacheService.cacheExists(for: book), "\(book.format) was not read from its file")
+            let text = read.content.chapters.map(\.text).joined(separator: "\n\n")
+            XCTAssertTrue(text.contains(rows), "\(book.format): \(text)")
+        }
+    }
+
     /// A table read inline, as the words of a heading that holds it are, is
     /// read with commas too, and the book records that it was (B26), as for
     /// a table of its own: its content.md is marked, and lost, it is read
