@@ -107,9 +107,11 @@ A hosted view's own work while a test waits.
   A read that gets no menu logs a CLIENT_MENU_UNREAD line with the pop-up's state and place.
 
 ## Hosted controls read as VoiceOver reads them
-<!-- id: hosted-controls-client-read; keys: accessibility client, AXUIElement, ClientControl, ClientPopUp, SwiftUIControlDrawing, skipUnlessMenusMayOpen, macOS 27 controls, TL33; src: TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/AccessibilityTestSupportTests.swift -->
+<!-- id: hosted-controls-client-read; keys: accessibility client, AXUIElement, ClientControl, ClientPopUp, SwiftUIControlDrawing, skipUnlessMenusMayOpen, macOS 27 controls, TL33; src: TextMouthProductionTests/FeedInfoRowRoleTests.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouthProductionTests/AccessibilityTestSupport.swift, TextMouthProductionTests/AccessibilityTestSupportTests.swift -->
 
 A hosted view's controls, found and pressed through the accessibility server.
+On macOS 27 a combined row with its own accessibility label can report AXUnknown.
+`FeedInfoRowRoleTests` checks that the static text trait gives it AXStaticText and the value occurs once.
 
 - Owner: the test.
   Built with the macOS 27 SDK, SwiftUI draws its pickers, checkboxes, radio buttons, and sliders itself, with no AppKit control to find as a view; switches, steppers, and text fields stay AppKit views.

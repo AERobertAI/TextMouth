@@ -115,7 +115,7 @@ Feeds on the iPhone (FR53, see [Feeds on the iPhone](../architecture/platforms-p
 - `FeedUITests` (2 tests, `TextMouthiOSUITests`): the Add Feed sheet's order and audit, and a subscription to the stand-in feed that lists its two episodes, downloads one, opens it in the reader, and plays.
 - `FeedInfoUITests` (4 tests, `TextMouthiOSUITests`), each after a subscription to the stand-in feed where it needs one:
   - Feed Info's order, values, audit, and list of folders;
-  - Move to Library… from a downloaded episode's row, whose row then says In Library;
+  - Feed Info's order, audit, folders and each detail's static text role with the value spoken once,
   - a downloaded episode's read-only Book Information, opened from the reader.
   - the three commands that end Settings' Feeds section, with Export OPML…'s alert while there is nothing to export.
   - Feed Info's audit accepts only the bar's title and Done, and its order is read by drags of a quarter of the screen, which carry no momentum.

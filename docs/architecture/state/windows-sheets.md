@@ -138,6 +138,8 @@ Book Information's Braille Code pop-up (FMT21): what the Book Info sheet of a br
 <!-- id: folder-settings-add-library-sheets; keys: listening options, New from Text, Import Folder, Open Book, plus button, feed options, folder options; src: TextMouth/Views/Library/FolderSettingsSheet.swift, TextMouth/Views/Library/LibraryFolderSettingsTarget.swift, TextMouth/Views/Library/AddToLibrarySheet.swift, TextMouth/Views/Library/AddToLibraryHost.swift, TextMouth/Models/FolderSettingsWording.swift, TextMouth/Models/AddToLibraryChoice.swift, TextMouth/Models/AddToLibraryWording.swift, TextMouth/Views/Library/LibraryView.swift, TextMouth/App/MenuCommands.swift, TextMouth/Models/KeyboardShortcut.swift, TextMouth/Models/SettingsPolicy.swift, TextMouth/Services/KeyboardShortcutManager.swift, TextMouth/Models/LibraryInfoWording.swift, TextMouth/Views/Feeds/FeedInfoSheet.swift -->
 
 The Folder Settings sheet and the Add to Library sheet (FR19, FR20): what a Library window's toolbar opens, besides the folder edits.
+On the Mac, `FeedInfoValue` gives each detail in Folder Settings, Feed Info and a feed item's Book Information a single static text label, name then spoken value.
+Show Description uses it for the web address.
 
 - Owner: the window's views (Views/Library/LibraryView.swift).
   Its folderSettings, a FolderSettingsModel in @State, names the plain folder whose sheet shows, nil while none does.

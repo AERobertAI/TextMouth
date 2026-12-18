@@ -51,6 +51,12 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - In the reader's Book Actions, the hint for Book Info is "Show book information" for a feed item and "Edit book metadata" for your own books.
 - See [Book Information for a feed's episode or article](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article).
 
+### Feed details with VoiceOver on macOS 27
+- VoiceOver now recognizes each detail in Feed Info, a feed item's Book Information and Folder Settings as text.
+  It reads the name and value once, as it does for the web address in Show Description.
+- The iPhone already reads each Feed Info detail as one line.
+- See [Feed Info](feed-commands.md#feed-info) and [Show Description](feed-commands.md#show-description).
+
 ### Listening from the Reading List on the iPhone
 - Open a book from its row in the Reading List and the list decides what plays when it ends.
   Opening a book from Continue or another Library view doesn't start it on the list.

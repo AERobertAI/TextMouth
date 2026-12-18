@@ -178,6 +178,7 @@ A feed's record keeps every item you played, and every item whose place it keeps
 Feed Info… shows the feed's address, web site, publisher, episodes, counted as its row counts them, last check, the date you subscribed, and the date you unsubscribed, while you are unsubscribed.
 Its last check then reads "Not checked since …".
 It also shows a plain-http warning when it applies.
+VoiceOver reads each detail as one line, name then value, as in a feed item's Book Information and Folder Settings.
 Each of these is read as one line.
 And its description, under a Description heading, as formatted text named with the feed's title, as "Description of Planet Money", so VoiceOver says Description once (see [Feed Info and Show Description as formatted text](#feed-info-and-show-description-as-formatted-text)).
 It chooses the library folder that lists the feed's episodes and articles, its downloads included, all of them at once, since the downloads stay in the feed's own folder in the data directory; a feed whose library folder is gone downloads nothing until you choose another.
@@ -202,6 +203,7 @@ Once the box is checked again, VoiceOver says "List and download for Finish It! 
 
 Show Description… shows an episode's text as formatted text (see below), with Close under it; Return presses Close, except on a link in the text, which it asks to open, and Escape closes the sheet.
 Keyboard focus, and VoiceOver with it, starts in the text.
+VoiceOver reads the web address as one line, name then value.
 
 ### Feed Info and Show Description as formatted text
 <!-- id: feeds-description-formatted-text; keys: description, show notes, web link, Ask before opening web links, Close, Return, Escape, Description of; src: TextMouth/Views/Feeds/FeedInfoSheet.swift, TextMouth/Views/Reader/FormattedNotesArea.swift, TextMouth/Services/FormattedText/FormattedNotes.swift, TextMouth/Views/Reader/FormattedTextCoordinator.swift, TextMouth/Platform/macOS/Views/Reader/FormattedTextView.swift; status: incomplete; issues: FU46 -->
