@@ -32,6 +32,7 @@ done. Python 3 standard library only.
 """
 import contextlib
 import fcntl
+import functools
 import json
 import os
 import subprocess
@@ -42,6 +43,9 @@ from pathlib import Path
 
 # Importing this module must leave no __pycache__ folder in the repository.
 sys.dont_write_bytecode = True
+# python3 -I leaves the script's folder out of the search path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lock_tickets  # noqa: E402
 
 # The public repository, and the one branch anything is ever pushed to.
 REPO = "AERobertAI/TextMouth"
@@ -124,8 +128,12 @@ RERUN_ONLY_ATTEMPT = 1
 JOIN_JOB_NAME = "join the results"
 # The step of the workflow's last job that must say `overwrite: true` for a re-run to be safe (see rerun_supported).
 RERUN_UPLOAD_STEP = "name: Upload the results"
-# The clock and the pause, which tests replace so that no test really waits.
-CLOCK = time.monotonic
+# The clock and the pause, which tests replace so that no test really waits. The clock is the Mac's waking time
+# (CLOCK_UPTIME_RAW, mach_absolute_time, which time.monotonic() reads too): it stops while the Mac sleeps, so no run
+# limit or push wait runs out in its sleep (TL07, November 17, 2026), and every process reads it alike, so a push
+# ticket's deadline means the same to the senders behind it (Apple's Python 3.9 counts time.monotonic() from each
+# process's own start).
+CLOCK = functools.partial(time.clock_gettime, time.CLOCK_UPTIME_RAW)
 SLEEP = time.sleep
 
 
@@ -282,57 +290,37 @@ def push_lock_path(cwd):
     return (common if common.is_absolute() else Path(cwd) / common) / PUSH_LOCK_NAME
 
 
-# heavy_lock.line() and first_in_line() always use the main checkout's heavy-work
-# queue and priority mark. A push needs its own line in the caller's git common
-# folder, with no priority and with the holder still in line until registration.
-@contextlib.contextmanager
-def _push_ticket(lock, commit):
-    """Publish a numbered ticket and remove it on every exit, including interruption."""
-    folder = lock.with_name(lock.name + "-line")
-    folder.mkdir(exist_ok=True)
-    # Lock this ticket before publishing it. The kernel lets go on process
-    # death, even if the PID has since been reused. Only the separate push
-    # lock below decides who may check TestBuild and push.
-    with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as handle:
-        pending = Path(handle.name)
-        ticket = None
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            handle.write(f"process {os.getpid()}" + (f" pushing {commit[:8]}" if commit else ""))
-            handle.flush()
-            # The arrival number, on CLOCK_MONOTONIC: one clock for every process on the Mac (POSIX). Not
-            # time.monotonic_ns(), whose reference point Python leaves undefined: Apple's Python 3.9 counts it from
-            # each process's own start, so a sender started later got a smaller number and went ahead of every
-            # older one (measured December 17, 2026). The unique suffix breaks a tie.
-            ticket = folder / f"{time.clock_gettime_ns(time.CLOCK_MONOTONIC):020d}-{pending.name}.ticket"
-            pending.rename(ticket)
-            yield ticket
-        finally:
-            if ticket is not None:
-                ticket.unlink(missing_ok=True)
-            pending.unlink(missing_ok=True)
+def _push_ticket(lock, commit, deadline, description=None):
+    """Join the line shared by all worktrees of the caller's repository."""
+    # Direct callers of push() may have only a commit, unlike run_remotely().
+    name = description or f"process {os.getpid()}" + (f" pushing {commit[:8]}" if commit else "")
+    return lock_tickets.ticket(lock.with_name(lock.name + "-line"), name, deadline)
 
 
 def _push_ahead(ticket):
-    """Name the oldest live push ahead of this one, clearing abandoned tickets on the way."""
-    for older in sorted(ticket.parent.glob("*.ticket")):
-        if older.name >= ticket.name:
-            break
-        try:
-            with older.open() as handle:
-                try:
-                    # Shared probes cannot mistake each other for a live owner.
-                    fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    return handle.read()
-                older.unlink(missing_ok=True)
-        except FileNotFoundError:
-            continue  # Released since we listed the directory.
-    return None
+    """Name the oldest live sender ahead of this one, if any."""
+    ahead = lock_tickets.line(ticket.parent, CLOCK(), before=ticket)
+    return next((record["name"] for _, record in ahead), None)
+
+
+def _take_turn(handle, ticket, deadline):
+    """Takes the push lock (the flock on `handle`) for the sender at the head of the line; True when taken.
+
+    A sender frozen past its deadline (stopped, say), wherever it was in its wait, may find on waking that a sender
+    behind it dropped its ticket and had the turn: then it lets the lock go again, and its wait ends (the deadline has
+    passed). Only such a sender drops a ticket, so one gone before the deadline (removed by hand) costs nothing."""
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False  # A sender without a ticket still holds the lock.
+    if ticket.exists() or CLOCK() <= deadline:
+        return True
+    fcntl.flock(handle, fcntl.LOCK_UN)
+    return False
 
 
 @contextlib.contextmanager
-def push_lock(cwd, limit_seconds, progress=None, commit=None):
+def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
     """Holds the push lock (an exclusive `flock` on push_lock_path) for the `with` block; waiting senders take it in
     the order they came (TL63).
 
@@ -341,20 +329,18 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None):
     takes none and polls the flock directly, so even the head of the line must take it. The ticket stays through the
     whole push, so later senders can name the holder. A waiter looks again every LOCK_POLL_SECONDS and raises
     RemoteFailure after `limit_seconds`; `progress`, when given, is told once that it is waiting, and whom it waits
-    behind. The lock and the ticket go when the block ends (a timeout, an interruption, or a failed push included).
+    behind. A waiter past its deadline no longer counts, even if its process is frozen, and one whose ticket was
+    dropped so never takes its turn back (_take_turn). Expiring a ticket never releases the exclusive push lock. Both
+    locks go when the block ends, including on interruption or failure.
     A process that ends any other way loses both locks with it, and the next sender removes the ticket it left."""
     lock = push_lock_path(cwd)
-    with _push_ticket(lock, commit) as ticket, lock.open("a") as handle:
-        deadline = CLOCK() + limit_seconds
+    deadline = CLOCK() + limit_seconds
+    with _push_ticket(lock, commit, deadline, description) as ticket, lock.open("a") as handle:
         told = False
         while True:
             ahead = _push_ahead(ticket)
-            if ahead is None:
-                try:
-                    fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
-                except BlockingIOError:
-                    pass  # A sender without a ticket still holds the lock.
+            if ahead is None and _take_turn(handle, ticket, deadline):
+                break
             if not told and progress:
                 if ahead:
                     progress(f"waiting behind {ahead} before pushing to {BRANCH}")
@@ -397,7 +383,7 @@ def wait_for_registration(commit, progress=None):
         SLEEP(REGISTER_POLL_SECONDS)
 
 
-def push(cwd, commit, idle_minutes=IDLE_WAIT_MINUTES, progress=None):
+def push(cwd, commit, idle_minutes=IDLE_WAIT_MINUTES, progress=None, description=None):
     """Pushes `commit` to the branch TestBuild with --force, and to nothing else, once no other run is on it
     (wait_until_idle). Returns the clock's reading as the push began, which a caller measures its run from. The
     refspec is built here, from the constant, and from no caller's text; --no-follow-tags keeps a user's
@@ -409,7 +395,7 @@ def push(cwd, commit, idle_minutes=IDLE_WAIT_MINUTES, progress=None):
     check_public_tree(cwd, commit)
     check_workflows(cwd, commit)
     check_remote(cwd)
-    with push_lock(cwd, idle_minutes * 60 + REGISTER_SECONDS + 60, progress, commit=commit):
+    with push_lock(cwd, idle_minutes * 60 + REGISTER_SECONDS + 60, progress, commit=commit, description=description):
         wait_until_idle(idle_minutes, progress)
         began = CLOCK()
         result = call(["git", "push", "--force", "--no-follow-tags", PUSH_REMOTE, f"{commit}:refs/heads/{BRANCH}"], cwd=cwd)
@@ -704,7 +690,7 @@ def run_remotely(cwd, parent, request, destination, message, limit_minutes=None,
     else:
         commit = commit_with_request(cwd, parent, request, message)
         # The minutes count from the push itself, not from the wait for the run in front of it.
-        started = push(cwd, commit, progress=progress)
+        started = push(cwd, commit, progress=progress, description=message)
         progress(f"pushed {commit[:8]} to {BRANCH}; waiting for its run")
         run = find_run(commit)
         if pending:

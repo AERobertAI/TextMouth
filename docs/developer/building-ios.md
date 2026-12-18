@@ -28,9 +28,8 @@ project.yml defines two apps over one source folder.
 ## The type-check and projection targets
 <!-- id: type-check-projection-targets; keys: typecheck-ios, typecheck-mac, typecheck-tests, mac-projection, CENSUS, SwiftPM probe package, build/typecheck; src: Scripts/ios/typecheck.py, Scripts/ios/mac-projection.py, Makefile, Scripts/agents/heavy_lock.py, Scripts/agents/project_sources.py -->
 
-The three make targets run the scripts in `Scripts/ios`.
-They read a commit, so run them on committed work.
-Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` takes a `git archive` of it), not the working tree: commit first, and start the check again after a later commit.
+These `make` targets run scripts in `Scripts/ios` on committed work.
+Commit first and rerun after a later commit because `typecheck.py` takes a `git archive` of the commit it sees at the start.
 
 - **`make typecheck-ios`** copies the committed sources of HEAD into a work folder of its own, writes a Swift package around them, and builds it with SwiftPM and the iOS SDK, for iOS 26.0, compiling the sources the iOS app compiles and linking its four C libraries.
   It never changes the repository.
@@ -42,17 +41,17 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
   It takes about two minutes once it has the lock.
   `CENSUS=1` reads each `import AppKit` as `import UIKit` in the copy, so that a file does not stop at "no such module 'AppKit'" and every AppKit name left in it is reported; it counts what is left, and is not what the app must pass.
   The run without it is the strict one.
-  With `--emit-strings` (`Scripts/ios/typecheck.py`) the compiler also writes the strings it finds, with no debug information; nothing runs it since `make l10n-sync` reads the code itself (see [Localizing TextMouth's code](localization.md#how-the-sync-reads-the-code)).
+  [`make l10n-sync`](localization.md#how-the-sync-reads-the-code) reads the code directly and needs no type-check.
 - **`make typecheck-mac`** does the same for the Mac: the sources the Mac app compiles, built and linked in about two minutes, without xcodebuild or the hosted tests.
   It ends BUILD SUCCEEDED when the Mac app's code compiles and links.
 - **`make typecheck-tests`** is `make typecheck-mac` with the Mac's hosted test target in the package, and the host-free one, `TextMouthModuleTests`, after it.
   It copies the folder `TextMouthProductionTests` and the files `project.yml` lists for that target from `TextMouthTests/Sources/Tests` into one target of the probe package and builds it with `swift build --target TextMouthProductionTests`.
   `Scripts/agents/project_sources.py` reads which files a target compiles from outside its folder, listed alone, by `path:`, or in a listed folder (TL61), and stops the check with the line number on a form it cannot read.
-  It compiles the app and the tests, links no test bundle, and runs no test (SwiftPM link step for a test bundle fails with this Xcode toolchain, with unexpected input file plugins/testing, after every file has compiled, and that is not a test file error).
+  It compiles the app and the tests, links each test bundle (`swift build --target` does on Xcode 27.2), and runs no test; each build must end `Build complete!` on its own, so a bundle that does not link, or a build stopped by an error it cannot place in a file, fails the run.
   An error in a listed file is reported under the file's repository path.
   `REF=<commit>` checks that commit (default HEAD) from any worktree, so an agent can check its branch before asking for a train.
-  It has its own work folder (`build/typecheck/macos-tests/`), takes the heavy-work lock itself, and takes about four minutes when most test files compile again, six from a cold start, and seconds when nothing changed, after the wait for the lock.
-  Never wrap it in `run_locked.py`.
+  It uses `build/typecheck/macos-tests/` and takes the heavy-work lock itself, so never wrap it in `run_locked.py`.
+  After the wait, allow about four minutes when most tests recompile, six from a cold start and seconds when nothing changed.
 - **`make typecheck-ios-tests`** is the same for the iPhone's unit bundle: it compiles `TextMouthiOSTests` and the Mac test files it shares for iOS (read through `project_sources.py`, as the no-sound check reads them), and its interface bundle `TextMouthiOSUITests`, and takes the lock itself.
   **`make typecheck-tests-census`** counts which of the Mac's tests compile for the iPhone (slow; it writes `census.md`).
   Both are described in [Testing the iPhone app](testing-iphone.md).
@@ -62,9 +61,10 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
   It changes nothing and writes no file.
   It is for a change that must leave the Mac's behavior as it was: the aim is no real change, or only lines a reviewer can defend one by one.
 
-The two type-checks print their result and write it to `build/typecheck/results/` in the main checkout, which git ignores, in a folder for each run, named by who ran it, the platform, the mode, the commit, and the time.
-The folder holds `summary.md` (the result, the errors and warnings in the app, the link, the errors by file, and the kinds of error), `errors.txt`, `warnings.txt`, and `build.log`, and the last line of the output names it.
-A run exits with status 0 when the build succeeded, 1 when it found errors, 2 when it could not set up, 3 when the lock stayed busy or the Mac stayed short of disk or memory for the whole wait, and 4 when it was stopped to protect the Mac (see [the heavy-work lock](heavy-work-lock.md)).
+Each completed type-check prints its result and writes it under `build/typecheck/results/` in the main checkout, which git ignores, in a folder named for the agent, platform, mode, commit and time.
+The folder holds `summary.md` (the result, the errors and warnings in the app, the link, how each build ended, the errors by file, and the kinds of error), `errors.txt`, `warnings.txt`, and `build.log`, and the last line of the output names it.
+While waiting for disk under [the heavy-work lock](heavy-work-lock.md), `typecheck.py` can remove unused work folders, including those it will have to rebuild, but always keeps `results/`.
+A run exits with status 0 when every build succeeded, 1 when any failed, 2 when it could not set up, 3 when the lock stayed busy or the Mac stayed short of disk or memory for the whole wait, and 4 when it was stopped to protect the Mac (see [the heavy-work lock](heavy-work-lock.md)).
 
 ## Builds on GitHub Actions
 <!-- id: builds-github-actions; keys: TestBuild, test-build.yml, tests.yml, run-on-runner.py, github_run.py, shards, actions/cache, setup-xcode; src: .github/workflows/test-build.yml, .github/workflows/tests.yml, .github/workflows/check.yml, .github/actions/setup-xcode/action.yml, Scripts/agents/run-on-runner.py, Scripts/agents/test_command.py, Scripts/agents/run-ios-build.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/restore_mtimes.py, Scripts/agents/shard.py, Scripts/agents/plan_shards.py, Scripts/agents/merge_shards.py, Scripts/agents/runner-skips.conf -->
@@ -153,6 +153,8 @@ Xcode 27's explicit modules add a third failure, "Failed to query serialized dep
   When the build's only errors are cache failures of any kind, the train's summary and its board post say the module cache failed the build, not the branch's code, and that nothing is to fix in any file; a real error beside one is shown as an error.
 - A Mac shard's retry first moves the first try's result bundle to `result.first-try.xcresult` (a number follows when that name is taken), since xcodebuild refuses a `-resultBundlePath` that is already there; the retry writes `result.xcresult`, which the workflow uploads.
 - The iPhone build reads the Swift frontend's `<unknown>:0: error:` lines as errors, so a stale module that fails that way is counted as the stale cache's only error.
+- The iPhone build omits a `fatal error:` after a path, line and column only if `cache_failure` recognizes the message, such as `module file ... not found`.
+  A missing header on another line still counts against its file.
 
 A script that puts its own folder on `sys.path` sets `sys.dont_write_bytecode = True` first, or importing a sibling leaves a `__pycache__` folder in the repository.
 `Scripts/agents/tests/test_bytecode_policy.py` fails for any script under `Scripts/` outside a `tests` folder that does not.
