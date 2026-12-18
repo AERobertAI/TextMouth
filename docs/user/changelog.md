@@ -54,6 +54,18 @@ Every version of TextMouth, newest first, and what changed for you in each.
   With VoiceOver off, TextMouth pauses the book while its own voice says the summary.
 - See [Speak Info on the iPhone](library-typing-and-speak-info.md#speak-info-on-the-iphone).
 
+### Making and editing books on the iPhone
+- New from Text…, the third choice in Add to Library, opens New Book from Text with VoiceOver on Title.
+  Type in the field VoiceOver calls "Text content" or use Paste from Clipboard, then press Add to Library.
+- To edit a book's text or an audiobook's transcript, choose Edit Text… on its Library row or in the reader's Book Actions.
+  For an audiobook made from a folder of tracks, Edit Manifest… is there too.
+- To change TextMouth's own words, choose Edit Interface Text… in Settings under Interface Language.
+- All three Edit commands open TextMouth's own editor, which takes files up to 8 MB.
+  If Save fails, VoiceOver says why and the text stays open for you to correct.
+  If iOS closes TextMouth in the background, open the same text again to pick up your draft.
+- Open in Editor, Reload from Editor, Edit Text With… and Edit Manifest With… stay on the Mac because the iPhone app can't open its files in another editor and read your changes back.
+- See [New from Text](adding-books.md#new-from-text), [The editor on the iPhone](reader-on-iphone.md#the-editor) and [Your own words for the interface](settings.md#your-own-words-for-the-interface).
+
 ## 0.6.8 (December 14, 2026)
 
 ### Formatted text: a book's own pages
