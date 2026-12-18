@@ -56,6 +56,8 @@ Details: [Kindle books](reads-kindle-books.md), and [Pages](reads-pages-and-limi
 - Kindle KFX (.kfx, .kfx-zip, .azw8): text, chapters, headings, pages, emphasis, lists, and tables; iPhone: yes; Tested with made samples.
 - Kindle Create package (.kpf): refused with its own sentence, since TextMouth can't read it yet; iPhone: no.
 - Copy-protected Kindle books, in any of the formats above, are refused and never read.
+- TextMouth refuses the whole EPUB if it detects copy protection on a chapter.
+  It still reads a book that scrambles only its fonts or protects only files outside the reading order.
 
 ## Office documents
 <!-- id: formats-list-office-documents; keys: Word, DOCX, DOC, RTF, RTFD, ODT, WordML, textutil; src: TextMouth/Parsers/DOCXParser.swift, TextMouth/Parsers/WordDocumentReader.swift, TextMouth/Parsers/RTFDocumentReader.swift, TextMouth/Parsers/ODTDocumentReader.swift, TextMouth/Parsers/WordMLDocumentReader.swift, TextMouth/Parsers/TextutilDocumentReader.swift; status: incomplete; issues: DR36 -->

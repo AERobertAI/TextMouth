@@ -114,6 +114,11 @@ Every version of TextMouth, newest first, and what changed for you in each.
   The whole name fits in 255 bytes, and a letter keeps at most 31 accents.
 - See [How TextMouth names book folders](book-packages.md#the-library-folder-and-its-packages).
 
+### Copy-protected EPUB chapters
+- On the Mac and the iPhone, if TextMouth detects a copy-protected chapter during import, it refuses the whole book with "This EPUB book is copy-protected, and TextMouth can't read copy-protected books."
+  EPUBs that scramble only their fonts still import.
+- See [Ebooks](formats-list.md#ebooks) and [When an import fails](import-progress-and-errors.md#when-an-import-fails).
+
 ### Damaged ZIP files and EPUBs
 - On the Mac and the iPhone, a ZIP that gives a file an impossibly large size or starting position no longer crashes TextMouth during import or when saving Book Information into an EPUB.
 - If TextMouth can't list every file in an EPUB, it refuses to rewrite the book and names the first missing file when it can.

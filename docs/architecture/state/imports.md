@@ -166,9 +166,14 @@ Packages and originals: FileImportService.isBookPackage(_:) is the one test of t
   A marker without them keeps content.md as a content.md.edited- copy when reading the file would write other text there (BookTextEditWording.replaced, addBackNoCopyKept), and a copy that cannot be kept stops the reinstatement.
 
 ## Limits of what a file claims
-<!-- id: limits-what-file-claims; keys: XXE, entity expansion, hostile file, untrusted input, stack overflow, integer overflow, malformed header; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/DAISYParser+NCXParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/AudioContentSniffer.swift -->
+<!-- id: limits-what-file-claims; keys: encryption.xml, XXE, entity expansion, hostile file, untrusted input, stack overflow, integer overflow, malformed header; src: TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/EPUBParser+Navigation.swift, TextMouth/Parsers/DAISYParser+NCXParser.swift, TextMouth/Parsers/PDFTextParser.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/ImportAudioConverter.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Parsers/AudioContentSniffer.swift -->
 
-Limits of what a file claims: EPUBParser.readingXML(_:_:) is the one way EPUB XML is read, with .nodeLoadExternalEntitiesNever, as the feed and OPML readers do, so an entity naming a local file reads as nothing.
+EPUBParser.readingXML(_:_:) uses .nodeLoadExternalEntitiesNever, as the feed and OPML readers do, so an entity naming a local file reads as nothing.
+After the package document, `EPUBParser.encryptedMembers(of:)` reads META-INF/encryption.xml through the package XML guard.
+It keeps files the archive holds, even for a missing method, except for IDPF and Adobe font obfuscation.
+An unreadable list declares nothing.
+Only a listed document in the reading order whose bytes pass `holdsCiphertext` stops the book with `.copyProtected`.
+A UTF-16 byte order mark, only whitespace or a leading `<` after an optional UTF-8 mark and whitespace can let encrypted bytes pass as markup.
 The NCX is read through withNCX, which hands its document to the navigation and page-list readers the same way.
 The EPUB and DAISY navigation and the PDF outline are walked with explicit stacks, not recursion, and a PDF's outline is taken apart before it is released.
 AudioMediaProbe refuses a length past a year, and a sample rate past maximumCappedSampleRate is refused before a downmix counts it, with the size arithmetic capped by cappedSeconds and cappedSampleRate.

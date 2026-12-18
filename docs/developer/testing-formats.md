@@ -6,10 +6,10 @@ Part of [TextMouth's documentation](../../README.md).
 `MarkupGuardTests` is in the `import` area of `Scripts/test/areas.conf`, and the KF8, KFX, and MOBI classes are in its `readers` area.
 
 ## The markup guard tests
-<!-- id: markup-guard-tests; keys: SwiftSoup, nesting depth, stack overflow, onLargeStack, MarkupGuard.Limits, fuzz, trap, big stack; src: TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/HTMLParser.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouthProductionTests/MarkupFuzzGenerator.swift, TextMouthProductionTests/EPUBHeadingRecoveryTests.swift, TextMouthProductionTests/EPUBPageListTests.swift, TextMouthProductionTests/DAISYMalformedXMLTests.swift -->
+<!-- id: markup-guard-tests; keys: SwiftSoup, nesting depth, stack overflow, onLargeStack, MarkupGuard.Limits, fuzz, trap, big stack; src: TextMouthProductionTests/EPUBStructureFailureTests.swift, TextMouth/Parsers/MarkupGuard.swift, TextMouth/Parsers/HTMLParser.swift, TextMouthProductionTests/MarkupGuardTests.swift, TextMouthProductionTests/MarkupFuzzGenerator.swift, TextMouthProductionTests/EPUBHeadingRecoveryTests.swift, TextMouthProductionTests/EPUBPageListTests.swift, TextMouthProductionTests/DAISYMalformedXMLTests.swift -->
 
-`MarkupGuardTests` (TextMouthProductionTests/MarkupGuardTests.swift, with `MarkupFuzzGenerator`) tests the guard that every SwiftSoup parse goes through (see Shared helpers, in [Architecture](../../ARCHITECTURE.md)).
-Its documents are made so that a failure is a failed assertion and not a trapped test host, which a trap would end:
+`EPUBStructureFailureTests` builds its own protected EPUBs to test refusal without reading a real protected book.
+`MarkupGuardTests` checks the guard on every SwiftSoup parse with documents designed to fail an assertion safely.
 
 - Every shape of broken declaration reads with the words around it, `testWhichDeclarationsTrap` holds the table of which trap SwiftSoup, and `testTheParserIsTheOneSwiftSoupWouldChoose` holds the choice of parser.
 - `testTheDepthLimitIsExact` checks the guard's own count at the limit and one level past it, without converting more than 38 levels.
