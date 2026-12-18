@@ -182,6 +182,41 @@ final class EPUBStructureFailureTests: XCTestCase {
         XCTAssertEqual(mismatches, [])
     }
 
+    /// Ciphertext is told from markup by the first byte that is not white
+    /// space or a UTF-8 byte order mark (B28): markup's is `<`, and a UTF-16
+    /// byte order mark or a document of no other bytes is markup too.
+    func testCiphertextIsToldFromMarkup() {
+        let markup: [(shape: String, bytes: [UInt8])] = [
+            ("an XML declaration", Array(#"<?xml version="1.0"?><html/>"#.utf8)),
+            ("a UTF-8 byte order mark", [0xEF, 0xBB, 0xBF] + Array("<html/>".utf8)),
+            ("white space first", Array("\r\n\t <html/>".utf8)),
+            ("UTF-16, little end first", [0xFF, 0xFE, 0x3C, 0x00]),
+            ("UTF-16, big end first", [0xFE, 0xFF, 0x00, 0x3C]),
+            ("nothing", []),
+            ("only white space", Array(" \n".utf8)),
+        ]
+        for testCase in markup {
+            XCTAssertFalse(EPUBParser.holdsCiphertext(Data(testCase.bytes)), testCase.shape)
+        }
+        XCTAssertTrue(EPUBParser.holdsCiphertext(Self.ciphertext))
+        XCTAssertTrue(EPUBParser.holdsCiphertext(Data([0xEF, 0xBB, 0xBF, 0x00, 0x3C])), "a UTF-8 mark before ciphertext")
+        XCTAssertTrue(EPUBParser.holdsCiphertext(Data([0x0A, 0x9D, 0x3C])), "white space before ciphertext")
+    }
+
+    /// A list can outlive the encryption it names: a book whose list
+    /// encrypts its chapter, which holds markup, reads as it did before
+    /// TextMouth read lists (B28), with or without a rights and a license
+    /// file beside the list.
+    func testAListThatOutlivedItsEncryptionReadsAsBefore() throws {
+        let original = try makeEPUB(container: Self.container(), packageDocument: Self.packageDocument())
+        let expected = try EPUBParser.parse(url: original).chapters.map(\.text)
+        let licenses = [TestZIPEntry("META-INF/rights.xml", Data()), TestZIPEntry("META-INF/license.lcpl", Data())]
+        for extras in [[], licenses] {
+            let epub = try encryptionBook(Self.encrypted("OEBPS/ch1.xhtml"), extras: extras)
+            XCTAssertEqual(try EPUBParser.parse(url: epub).chapters.map(\.text), expected, "\(extras.count) license files")
+        }
+    }
+
     /// An encrypted chapter stops the book in whatever case the list or the
     /// manifest names it, since each reference finds its file in another
     /// case too (ST09).

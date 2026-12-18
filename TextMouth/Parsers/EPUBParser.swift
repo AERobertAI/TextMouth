@@ -16,7 +16,8 @@ private enum EPUBProtectionWording {
 package enum EPUBParserError: LocalizedError, LogDescribing {
     case invalidArchive
     /// A chapter of the reading order is encrypted (B28): the book's
-    /// encryption list names it with a cipher. TextMouth never decrypts it.
+    /// encryption list names it with a cipher, and it holds ciphertext.
+    /// TextMouth never decrypts it.
     case copyProtected
     case fileNotFound(String)
     case missingContainer
@@ -174,6 +175,26 @@ package enum EPUBParser {
             PackageDamage.log(error, tag: "EPUB_ENCRYPTION_LIST_IGNORED")
             return []
         }
+    }
+
+    /// Whether `data`, a file the book's encryption list encrypts, holds
+    /// ciphertext rather than markup (B28). A list can outlive the
+    /// encryption it names, as when a book's chapters were decrypted and its
+    /// list kept; such a chapter is markup, and reads as it did before
+    /// TextMouth read lists. Markup begins with `<` after any byte order mark
+    /// and white space; a document a UTF-16 byte order mark begins is taken
+    /// for markup too, as is one of nothing but white space. Ciphertext, an
+    /// initialization vector and cipher blocks, may begin with any byte: the
+    /// one time in 256 it is `<`, the chapter reads as gibberish, as every
+    /// encrypted chapter did before B28.
+    static func holdsCiphertext(_ data: Data) -> Bool {
+        // UTF-16's byte order marks, either way round.
+        if data.starts(with: [0xFE, 0xFF]) || data.starts(with: [0xFF, 0xFE]) { return false }
+        let utf8Mark: [UInt8] = [0xEF, 0xBB, 0xBF]
+        let text = data.starts(with: utf8Mark) ? data.dropFirst(utf8Mark.count) : data
+        // XML's white space: space, tab, line feed, and carriage return.
+        guard let first = text.first(where: { ![0x20, 0x09, 0x0A, 0x0D].contains($0) }) else { return false }
+        return first != UInt8(ascii: "<")
     }
 
     /// Streams an encryption list through the package XML guard, keeping the

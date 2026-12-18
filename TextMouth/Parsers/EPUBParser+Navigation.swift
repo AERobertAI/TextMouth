@@ -155,9 +155,10 @@ extension EPUBParser {
     ///
     /// A document of the reading order among `encryptedMembers`, the files
     /// the book's encryption list encrypts (`encryptedMembers(of:)`), stops
-    /// the whole book (B28): its text can't be read, and the book is not read
-    /// in part. Every other file the list names, being no chapter, is left
-    /// to the reading as it always was.
+    /// the whole book (B28) when it holds ciphertext (`holdsCiphertext`):
+    /// its text can't be read, and the book is not read in part. One that
+    /// holds markup, a chapter the list outlived, and every other file the
+    /// list names, being no chapter, are read as they always were.
     /// - Throws: `EPUBParserError.copyProtected` for such a document, and
     ///   `EPUBParserError.noReadableChapters` with the report when no
     ///   chapter holds text, since an empty book is not a reading.
@@ -275,7 +276,7 @@ extension EPUBParser {
     /// order can name a destination in it that the conversion did not know,
     /// and `finishedMarkdown` converts such a document again.
     /// - Throws: `EPUBParserError.copyProtected` when the document is
-    ///   encrypted (B28), which stops the whole book.
+    ///   encrypted and holds ciphertext (B28), which stops the whole book.
     private static func readSpineDocument(
         archive: IndexedArchive,
         path: String,
@@ -286,10 +287,11 @@ extension EPUBParser {
         includesPages: Bool
     ) throws -> SpineRead {
         guard let entry = archive.file(at: path) else { return .omitted(.missingMember) }
+        guard let bytes = try? data(of: entry, in: archive.archive) else { return .omitted(.unreadableMember) }
         // By the archive's spelling, as the list's files are named, so a
         // reference in another case finds the same file (ST09).
-        if encryptedMembers.contains(entry.path) { throw EPUBParserError.copyProtected }
-        guard let html = try? text(of: entry, in: archive.archive) else { return .omitted(.unreadableMember) }
+        if encryptedMembers.contains(entry.path), holdsCiphertext(bytes) { throw EPUBParserError.copyProtected }
+        guard let html = try? decodedText(bytes) else { return .omitted(.unreadableMember) }
         let readingFlow = PublicationSemantics.ReadingFlow(source: html)
         let doc: Document
         let title: String
