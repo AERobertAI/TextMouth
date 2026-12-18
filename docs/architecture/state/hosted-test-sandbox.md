@@ -236,8 +236,9 @@ A test did read its text aloud on the development Mac until its host was ended (
 - The audiobook player and the rendered-audio engine, measured on GitHub by a probe: 315 tests start the player and 22 an engine on the default output device.
   Every file played is silent, or on purpose not audio at all, and every engine plays zeros, so nothing is heard, but they do open the device.
   A tool that stops a run at any use of the output device would stop it early.
-- Where Am I?, Speak Info and previews now honour a stop before speech starts.
-  The real-synthesizer rule in `trap-lint.py` rejects a bare `StoppableSynthesizer` outside GitHub-only tests.
+- Where Am I?, Speak Info and the voice previews speak through a `StoppableSynthesizer`, whose stop holds before speech starts.
+  The real-synthesizer rule in `trap-lint.py` rejects a `StoppableSynthesizer`, `LibraryInfoSpeaker`, `PhoneSpeakInfo` or `PhoneSettingsVoicePreview` made without a test synthesizer outside GitHub-only tests.
+  A test that reaches one through a view still gets the real synthesizer.
 
 ## Reader windows a test leaves open
 <!-- id: reader-windows-test-leaves-open; keys: window leak, XCTestObservation, leaked windows, close windows, test cleanup; src: TextMouthProductionTests/HostedTestObservers.swift -->

@@ -249,7 +249,6 @@ The script, Scripts/set-version.sh:
 <!-- id: make-check-gate; keys: check.sh, reproducible build, APP_SIZE_LIMIT_MB, APP_SIZE_WARNING_MB, SIGN_APP, check-selftest, --without-tests, dry run; src: Scripts/check.sh, Scripts/check-selftest.sh, Scripts/make-signing-identity.sh, Scripts/agents/run-on-runner.py, Scripts/agents/swift_warnings.py, Scripts/test/testkit.py, .github/workflows/check.yml, .github/workflows/tests.yml, project.yml, Makefile, Scripts/ios/app-size.py -->
 
 **Reproducible builds and `make check`.**
-Tests start a thread at the caller's priority (`startOnMainSizedStack`) or poll with `eventually` to avoid waiting on a semaphore signalled by a lower-priority thread.
 TextMouth locks its Swift package deliberately: `project.yml` requires an exact version of ZIPFoundation, the one package, and the committed `TextMouth.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` pins its exact revision.
 SwiftSoup and cmark-gfm are vendored and have no pin (see Make targets, above).
 Run `make check` before merging.
@@ -260,6 +259,7 @@ Run `make check` before merging.
 
 A warning XCTest reports while a test runs names the test (`-[Module.Class testMethod] :`), such as the Thread Performance Checker's warning that a thread waits on one of lower priority.
 It is no Swift warning: the hosted step counts those warnings by test class and doesn't fail on them.
+A test waits for its own thread at its priority (`startOnMainSizedStack`) or by asking (`eventually`), never on a semaphore a lower-priority thread signals (B39).
 The rule is one module's, `Scripts/agents/swift_warnings.py`, which the build train and the GitHub runner read their logs with too, and by which `Scripts/test/run-area.py` lists a run's warnings, failing nothing.
 
 It also reports the size of the Release app it built, build/TextMouth.app, the app `make install` copies, counted as Finder counts it (the sizes of its files, a megabyte being a million bytes), as in "build/TextMouth.app is 17.9 MB (17,888,466 bytes), within the 30 MB limit".
