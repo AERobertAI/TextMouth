@@ -454,6 +454,21 @@ final class ImportProgress: ObservableObject {
         #endif
     }
 
+    /// Says `words`, the end of an import that waited for its duplicate's
+    /// answer (B69), after what the answer itself has just said: where
+    /// Replace Existing kept the old copy's text, a transcript it did not
+    /// use, an Edit Text session it stopped. On the Mac that takes medium
+    /// priority, which waits for the speech under way, where the high
+    /// priority of an end said at once would cut it off; the phone's
+    /// unasked priority waits already.
+    static func announceHeldEnd(_ words: String) {
+        #if os(iOS)
+        announceEnd(words)
+        #else
+        VoiceOverAnnouncer.announce(words, priority: .medium)
+        #endif
+    }
+
     /// What VoiceOver hears as the import shown ends as `ending`, or nil
     /// when it hears nothing: the import was short, cancelled, or named
     /// neither an archive nor a book. A ZIP batch that found no new book,

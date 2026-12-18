@@ -455,9 +455,11 @@ extension LibraryViewModel {
         of decision: ImportDecision,
         offeringTranscription: Bool = true
     ) {
-        // The import's end is said now that the book is in the library (B69).
+        // The import's end is said now that the book is in the library
+        // (B69), after what the answer said first, which it waits for
+        // rather than cuts off.
         if let finishedWords = duplicate.finishedWords {
-            ImportProgress.announceEnd(finishedWords)
+            ImportProgress.announceHeldEnd(finishedWords)
         }
         addImportedBooksToReadingList([book], request: decision.request)
         finishAddedBook(

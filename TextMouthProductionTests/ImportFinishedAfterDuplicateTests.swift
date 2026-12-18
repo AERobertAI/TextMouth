@@ -1,3 +1,7 @@
+#if os(macOS)
+// The Mac's NSAccessibilityPriorityLevel; the iPhone's is the app's own.
+import AppKit
+#endif
 import XCTest
 @testable import TextMouth
 @testable import TextMouthBase
@@ -29,7 +33,8 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     private var previousPoster: VoiceOverAnnouncer.Poster?
     /// The packages in the library at each post. A replacement changes the
     /// package while keeping both the number of books and the book's ID.
-    private var heard: [(words: String, packages: [String])] = []
+    /// With each, the priority it was posted at.
+    private var heard: [(words: String, packages: [String], priority: NSAccessibilityPriorityLevel)] = []
     /// The library model under test, inert: it starts no services, so only
     /// the imports under test run.
     private let model = LibraryViewModel(
@@ -45,7 +50,7 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         previousPoster = VoiceOverAnnouncer.poster
         VoiceOverAnnouncer.poster = { [weak self] announcement, _ in
             guard let self else { return }
-            heard.append((announcement.message, model.library.books.map(\.tmbDirectoryName)))
+            heard.append((announcement.message, model.library.books.map(\.tmbDirectoryName), announcement.priority))
         }
     }
 
@@ -221,6 +226,35 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
         XCTAssertEqual(heard.map(\.packages), [[duplicate.book.tmbDirectoryName]])
     }
 
+    /// Replace Existing first says where it kept the old copy's text, saved
+    /// in another editor, and the import's end, said next, waits for that
+    /// sentence. On the Mac the end said at once is high priority, which
+    /// would cut the sentence off, so the user would never hear where the
+    /// earlier text went.
+    func testAReplacementsOwnWordsAreNotCutOffByTheImportsEnd() throws {
+        makeBookFromText("Deck Notes")
+        let existing = try XCTUnwrap(model.library.books.first)
+        // Text TextMouth did not write, which the replacement keeps beside
+        // the new copy's text (DuplicateReplacementTests).
+        try Data("A save made in another editor.".utf8).write(to: MarkdownCacheService.cacheURL(for: existing))
+        heard = []
+        makeBookFromText("Deck Notes")
+
+        XCTAssertTrue(model.answerCurrentImportDecision(.replaceExisting).succeeded)
+
+        let package = try XCTUnwrap(model.library.books.first).tmbDirectory
+        let keptName = try XCTUnwrap(
+            FileManager.default.contentsOfDirectory(atPath: package.path).first(where: TextMouthPaths.isKeptTextCopy),
+            "the text saved in another editor was not kept"
+        )
+        XCTAssertEqual(heard.map(\.words), [
+            DuplicateReplacement.keptTextAnnouncement(title: existing.title, copy: package.appendingPathComponent(keptName)),
+            ImportProgressWording.finished(book: "Deck Notes")
+        ])
+        let end = try XCTUnwrap(heard.last)
+        XCTAssertTrue(Self.waitsForSpeechUnderWay(end.priority), "the import's end cuts off the replacement's words: \(end.priority)")
+    }
+
     // MARK: - What the Import Held
 
     /// A chapter report belongs to the pending copy. Give a small text
@@ -308,6 +342,19 @@ final class ImportFinishedAfterDuplicateTests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    /// Whether VoiceOver says an announcement posted at `priority` after
+    /// the speech under way rather than cutting it off
+    /// (NSAccessibilityPriorityLevel+iOS.swift): on the Mac any priority
+    /// below high, on the iPhone only low, as medium posts there at UIKit's
+    /// default, which interrupts.
+    private static func waitsForSpeechUnderWay(_ priority: NSAccessibilityPriorityLevel) -> Bool {
+        #if os(iOS)
+        return priority == .low
+        #else
+        return priority != .high
+        #endif
+    }
 
     /// A clock that reads a minute later each time it is read.
     private static func minuteClock() -> @MainActor () -> Date {
