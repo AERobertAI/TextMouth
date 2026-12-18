@@ -34,7 +34,10 @@ It writes these files into the output folder, which the workflow uploads (the re
                        line for each failed test (the form the Mac's runs print, with the bundle added), a
                        "RETRIED Class.test (Bundle) passed on try 2 of 2: why" line for each test that passed on a second
                        try (see "SpringBoard's crash" below), a "Skipped Class.test: why" line for each skipped one, and a
-                       "Reason:" line for a run that did not finish
+                       "Reason:" line for a run that did not finish. A run of iterations (a request's "test_iterations")
+                       counts every try, as the Mac's runs do: its Executed and bundle lines count tries, a test that
+                       failed any try is FAILED, and one "ITERATIONS N tests ran up to K times each (T tries, F failed);
+                       not retries" line says so (test_tries.py)
   ios-ui.log           the simulator set-up and the whole output of xcodebuild's runs
   ios-unit-result.xcresult  the unit tests' result bundle when there are two or three runs: the early run's, or, when the
                        voice tests have a run of their own beside it, the two merged (ios-unit-early.xcresult and
@@ -100,8 +103,10 @@ from typing import NamedTuple
 sys.dont_write_bytecode = True
 AGENTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(AGENTS))
+import app_log_lines  # noqa: E402
 import ios_ui_tests  # noqa: E402
 import runner_voiceover_probe  # noqa: E402
+import test_tries  # noqa: E402
 
 # The repository's root, where the tests run.
 ROOT = AGENTS.parents[1]
@@ -438,9 +443,12 @@ def test_environment(request=None):
 # that no other line holds it.
 CASE_OBJC = re.compile(r"Test Case '-\[(?:([A-Za-z0-9_]+)\.)?([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\]' (passed|failed|skipped) \(")
 CASE_SWIFT = re.compile(r"Test case '([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)\(\)' (passed|failed|skipped) on ")
-# A test the test process began: "Test Case '-[TextMouthiOSUITests.ReaderUITests testX]' started." A test that began and has no
-# outcome line was cut off: the host app crashed in the middle of it, or the time limit stopped the run there.
-CASE_STARTED = re.compile(r"Test Case '-\[(?:([A-Za-z0-9_]+)\.)?([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\]' started\.")
+# A test the test process began: "Test Case '-[TextMouthiOSUITests.ReaderUITests testX]' started.", or in a run of
+# iterations "... started (Iteration 2 of 3)." A test that began and has no outcome line was cut off: the host app crashed
+# in the middle of it, or the time limit stopped the run there.
+CASE_STARTED = re.compile(
+    r"Test Case '-\[(?:([A-Za-z0-9_]+)\.)?([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\]' started(?: \(Iteration \d+ of \d+\))?\."
+)
 # What the summary says of a test that began and never finished, in place of a failure message.
 UNFINISHED = "started and never finished (the host app crashed, or the run was stopped, in the middle of it)"
 # A test XCTest found past its time allowance: "Test Case '-[TextMouthiOSTests.SpeechRenderCompletenessTests testX]' exceeded
@@ -458,36 +466,6 @@ FAILING_TESTS = re.compile(r"^Failing tests:\n((?:[ \t]+\S[^\n]*(?:\n|$))+)", re
 FAILING_TEST = re.compile(r"([A-Za-z0-9_]+)\.([A-Za-z0-9_]+)\(\)")
 # What the summary says of a failed test whose only sign is xcodebuild's list, in place of a failure message.
 LISTED_FAILING = "listed among the failing tests by xcodebuild, with no failure message"
-# A line the app (not the test runner) printed: "2026-11-25 17:06:45.859092+0000 TextMouth[65200:169312] [Client] XPC ...",
-# a timestamp, the process name, and [pid:tid], to the end of its line.
-APP_LOG_LINE = r"\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d+[+-]\d{4} [^\s\[]+\[\d+:\d+\][^\n]*\n"
-# A test's start or result line (either form) up to an app log line that landed in the middle of it: the prefix is the text of
-# the line so far, and the app line is everything to its end, which was the app's own full line (train 1125-1123: the class
-# name cut in two by "XPC connection interrupted").
-SPLIT_RESULT = re.compile(r"(Test [Cc]ase '[^\n]*?)(" + APP_LOG_LINE + ")")
-# How a start or result line ends when it is whole: "started." or "(0.003 seconds)." (a test's time ends the Objective-C form
-# and the Swift form alike). A prefix that ends so is a whole line, which the app's line merely followed.
-WHOLE_RESULT_END = re.compile(r"(?:started\.|\)\.)\s*$")
-
-
-def rejoin_split_results(log_text):
-    """`log_text` with each start or result line that an app log line split put back together: the app's line is moved in
-    front of the test line, which then reads whole whether the split fell in the class, the method, or the status, and however
-    many splits one line has. A start or result line that is already whole is left alone, so a test with no result line at all
-    (the host app crashed in it) still has none."""
-    def move(match):
-        """The app line first, then the test line's text so far; a whole test line is not touched."""
-        prefix, app_line = match.group(1), match.group(2)
-        return match.group(0) if WHOLE_RESULT_END.search(prefix) else app_line + prefix
-
-    # One pass takes the first split of each line (the rest of the line, after the app line, is read by the next pass).
-    while True:
-        joined = SPLIT_RESULT.sub(move, log_text)
-        if joined == log_text:
-            return log_text
-        log_text = joined
-
-
 # A failure the test process printed: "<path>:<line>: error: -[Module.Class test] : <message>".
 FAILURE_LINE = re.compile(r"^(\S.*?):(\d+): error: -\[(?:[A-Za-z0-9_]+\.)?([A-Za-z0-9_]+) ([A-Za-z0-9_]+)\] : (.*)$", re.M)
 # A skip: "<path>:<line>: -[Module.Class test] : Test skipped - <why>".
@@ -510,18 +488,23 @@ def relative(path, root=ROOT):
     return path[len(prefix):] if path.startswith(prefix) else path
 
 
-def parse_results(log_text, root=ROOT):
+def parse_results(log_text, root=ROOT, iterations=1):
     """What an xcodebuild log says of the tests: a dictionary with
     "cases" (a dictionary from "Class.test" to "passed", "failed" or "skipped"; a test printed twice keeps the last; a
     test that started and has no outcome line, because the host app crashed in it or the run was stopped there, is "failed";
     so is a test past its time allowance (CASE_TIMED_OUT) or in xcodebuild's list of failing tests (FAILING_TESTS), whatever
-    outcome line it printed: xcodebuild's verdict is the one the run's status follows),
+    outcome line it printed: xcodebuild's verdict is the one the run's status follows; in a run of `iterations` above 1, a
+    request's "test_iterations", so is a test that failed any try),
+    "tries" (in a run of iterations, a dictionary from "Class.test" to each try's result in order, test_tries.outcomes;
+    else empty), "iterations" (the summary's ITERATIONS line for a run of iterations, test_tries.iterated_line; else None),
     "bundles" (a dictionary from "Class.test" to the bundle the test is in, "TextMouthiOSTests" or
     "TextMouthiOSUITests", or "" when neither the log nor the sources under `root` say),
     "failures" ("FAILED Class.test (Bundle) at path:line: message", for each failed case, the first message of the case,
     a time allowance's line counting as one; the parenthesis is left out where the bundle is not known),
     and "skips" ("Class.test: why", one for each skipped case, in the order met)."""
-    log_text = rejoin_split_results(log_text)
+    # An app log line that landed in the middle of a start or result line cut it in two (train 1125-1123: the class name
+    # cut by "XPC connection interrupted"; train 1205-1453: "Tes" cut from "t Case", TL48): the lines are put back first.
+    log_text = app_log_lines.rejoin(log_text)
     cases = {}
     modules = {}
     for module, owner, test, outcome in CASE_OBJC.findall(log_text):
@@ -531,12 +514,20 @@ def parse_results(log_text, root=ROOT):
             modules[f"{owner}.{test}"] = module
     for owner, test, outcome in CASE_SWIFT.findall(log_text):
         cases[f"{owner}.{test}"] = outcome
+    # A run of iterations runs every test that many times and retries none: every try counts, as on the Mac, so a test
+    # that failed any try failed, though a later try passed.
+    tried = test_tries.outcomes(log_text, iterations=True, unfinished_failed=True) if iterations > 1 else {}
+    for name, outcome in tried.items():
+        if outcome.result == "failed":
+            cases[name] = "failed"
     # A test that started and has no outcome line is a failure, named: otherwise a crash in the middle of a test would show
-    # only through the status and the count, and the summary would not say which test it was.
-    unfinished = set()
+    # only through the status and the count, and the summary would not say which test it was. In a run of iterations that
+    # is a test with any try that started and never ended, though its other tries printed a result (test_tries counts such
+    # a try as failed).
+    unfinished = {name for name, outcome in tried.items() if outcome.unfinished}
     for module, owner, test in CASE_STARTED.findall(log_text):
         name = f"{owner}.{test}"
-        if name not in cases:
+        if name not in cases or name in unfinished:
             cases[name] = "failed"
             unfinished.add(name)
             if module in BUNDLES:
@@ -589,12 +580,18 @@ def parse_results(log_text, root=ROOT):
         failures.append(f"FAILED {named} at {where}: {message}")
     why = {f"{owner}.{test}": reason.strip()[:MESSAGE_LIMIT] for owner, test, reason in SKIP_LINE.findall(log_text)}
     skips = [f"{name}: {why.get(name, 'no reason printed')}" for name, outcome in cases.items() if outcome == "skipped"]
-    return {"cases": cases, "bundles": bundles, "failures": failures, "skips": skips}
+    return {"cases": cases, "bundles": bundles, "failures": failures, "skips": skips,
+            "tries": {name: outcome.results for name, outcome in tried.items()},
+            "iterations": test_tries.iterated_line(tried)}
 
 
-def bundle_results(parsed, bundle):
-    """The outcomes ("passed", "failed", "skipped") of the tests of `bundle` that `parsed` (parse_results' answer) holds."""
-    return [outcome for name, outcome in parsed["cases"].items() if parsed["bundles"].get(name) == bundle]
+def bundle_results(parsed, bundle=None, every_try=False):
+    """The outcomes ("passed", "failed", "skipped") of the tests of `bundle` (of both bundles, with None) that `parsed`
+    (parse_results' answer) holds, one for each test; with `every_try`, one for each try of a run of iterations
+    (parsed["tries"]), as the summary counts them, the Mac's way. A test with no tries read counts once, by its outcome."""
+    tries = parsed.get("tries", {}) if every_try else {}
+    return [result for name, outcome in parsed["cases"].items() if bundle is None or parsed["bundles"].get(name) == bundle
+            for result in tries.get(name, (outcome,))]
 
 
 def judge(status, timed_out, log_text, parsed, expected=0, expected_by_bundle=None):
@@ -768,14 +765,14 @@ def bundle_line(parsed, bundle, asked):
     head = f"{kind[0].upper()}{kind[1:]} ({bundle}): "
     if bundle not in asked:
         return head + "not asked"
-    outcomes = bundle_results(parsed, bundle)
+    outcomes = bundle_results(parsed, bundle, every_try=True)
     return head + f"{len(outcomes)} ran, {outcomes.count('skipped')} skipped, {outcomes.count('failed')} failed"
 
 
 def summary_lines(verdict, parsed, seconds, setup_seconds, simulator, classes, reasons, asked=BUNDLES):
     """The lines of ios-ui-summary.txt for a run that was made (see the module's comment for the form). `asked` holds the
     bundles the request asked for (both by default), so that a bundle left out says "not asked" and not "0 ran"."""
-    counts = list(parsed["cases"].values())
+    counts = bundle_results(parsed, every_try=True)
     failed, skipped = counts.count("failed"), counts.count("skipped")
     shown = ", ".join(classes) if classes else "every class"
     return [f"iOS UI tests: {verdict}",
@@ -785,8 +782,10 @@ def summary_lines(verdict, parsed, seconds, setup_seconds, simulator, classes, r
             f"Classes: {shown}", f"Simulator: {simulator}",
             f"Sound: allowed ({SOUND_VARIABLE}=1, set by this script alone, so the interface tests press Play and type)",
             f"Minutes: {(seconds + setup_seconds) / 60:.1f} (the simulator's set-up took {setup_seconds / 60:.1f})",
-            # A test that passed on a second try (merge_second_try) is listed after the failures, so it stays in sight.
-            *parsed["failures"], *parsed.get("retried", []), *[f"Skipped {line}" for line in parsed["skips"]],
+            # A test that passed on a second try (merge_second_try) is listed after the failures, so it stays in sight,
+            # and a run of iterations says it was one.
+            *parsed["failures"], *parsed.get("retried", []), *filter(None, [parsed.get("iterations")]),
+            *[f"Skipped {line}" for line in parsed["skips"]],
             *[f"Reason: {reason}" for reason in reasons]]
 
 
@@ -1290,7 +1289,7 @@ def main(argv):
         status = status_after_second_try(results, segments, second, passed_again)
         timed_out = timed_out or second.timed_out
     else:
-        parsed = parse_results(log_text)
+        parsed = parse_results(log_text, iterations=iterations_of(request))
     # Each bundle's own count is checked (the total would say the same thing twice).
     passed, reasons = judge(status, timed_out, log_text, parsed, expected_by_bundle=expected_by_bundle)
     if second.why_not and not passed:

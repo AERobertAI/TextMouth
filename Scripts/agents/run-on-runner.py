@@ -444,6 +444,8 @@ def write_results(train, request, out, output, passed, seconds, left_out=0):
     # Tests that passed on a later try (test_tries.py): no failure, but listed so that they stay visible.
     retried = [l.strip() for l in output.splitlines() if l.strip().startswith("RETRIED ")]
     lines += [f"- Passed on a later try: {len(retried)}", *[f"  - {line}" for line in retried[:40]]]
+    # A run of iterations (a request's "test_iterations") says so, with its counts, as the merged page does (TL71).
+    lines += [f"- {line.strip()}" for line in output.splitlines() if line.strip().startswith("ITERATIONS ")]
     # Why a run with no failed test failed (a host that restarted, a time limit, a Swift warning the gate allows none of),
     # on the run's page and in the job's log, where the next reader looks first.
     lines += [f"- Reason: {line.strip()[len('FAILED:'):].strip()}" for line in output.splitlines()
