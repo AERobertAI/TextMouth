@@ -119,10 +119,19 @@ final class FeedInfoUITests: TextMouthUITestCase {
         // first, as Settings' tests do (`scrollThroughTheList`), so the read begins where a person's does.
         try swipeThroughTheList(of: app, towardTheEnd: false)
         let elements = try elementsOfLongSheet(titled: StandInFeed.title, in: app)
-        assertOrder([
-            StandInFeed.title, "Done",
+        let details = [
             "Address, \(StandInFeed.address)", "Web site, https://feeds.textmouth.test/", "Episodes, 2 episodes…", "Last check, …",
             "Subscribed, …",
+        ]
+        // B47: the order check alone also passes for a row with no text
+        // role. Each English detail starts with its name and a comma.
+        let names = Set(details.map { $0.prefix { $0 != "," } })
+        let rows = elements.filter { names.contains($0.label.prefix { $0 != "," }) }
+        XCTAssertEqual(rows.count, details.count, "One text per detail: \(Self.describe(rows))")
+        for row in rows {
+            XCTAssertEqual(row.type, .staticText, row.label)
+        }
+        assertOrder([StandInFeed.title, "Done"] + details + [
             "Description",
             Self.folderLabel,
             "Choosing another folder lists the feed's episodes and articles there instead, those already downloaded too.",
