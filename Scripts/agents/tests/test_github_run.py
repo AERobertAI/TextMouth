@@ -505,6 +505,18 @@ class CollectingARecordedRunTests(RemoteTestCase):
         used = [github_run.recorded_run(self.pending, key) for _ in range(github_run.MAX_COLLECT_TRIES + 1)]
         self.assertEqual([run is not None for run in used], [True] * github_run.MAX_COLLECT_TRIES + [False])
 
+    def test_a_finished_run_that_needs_no_rerun_is_collected_without_waiting_for_a_turn_in_line(self):
+        """TL85: a send takes a turn in the line to push, or to watch a run that may still need its one re-run (_send). A
+        run that has ended and can need none is collected at once, even while another sender holds the line for an hour."""
+        commit = self.lose_the_connection_for_good()
+        self.gh_state({"view": [{**self.DONE, "headSha": commit}], "download": [results(PASSING_SUMMARY, PASSING_LOG)]})
+        lock = github_run.push_lock_path(self.repo)
+        with github_run._push_ticket(lock, None, self.now + 60 * 60, "Test build: a hand-sent run"):
+            before = self.now
+            result = self.send(train="t2")
+        self.assertEqual(self.now, before, "the collection waited for a turn in the line")
+        self.assertEqual((result["collected"], result["downloaded"]), (True, True))
+
     def test_a_record_of_a_run_still_going_is_waited_for(self):
         commit = self.lose_the_connection_for_good()
         going = {"status": "in_progress", "conclusion": "", "url": "u", "headSha": commit}
