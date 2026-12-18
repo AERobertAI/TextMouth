@@ -625,13 +625,21 @@ static tmff_session *open_container(int descriptor, const char *demuxer_name, in
     /* The MPEG-4 check needs only the sample descriptions in the movie header (B66 check).
        AVFMT_FLAG_IGNIDX lets the mov demuxer stop once it has the movie header and the start of
        the media data, as it stops on a stream it can't seek; without it, the demuxer reads on
-       through a fragmented file's every fragment to the end (81 of 82 MB of a ten-hour book). */
+       through a fragmented file's every fragment to the end (81 of 82 MB of a ten-hour book).
+       ignore_chapters leaves a chapter track's text samples unread, and keeps a sound track
+       that a chapter reference names a sound track: reading the chapters turns any track named
+       so into data, which the check would pass over, Opus or not. */
+    AVDictionary *options = NULL;
     if (header_only) {
         session->format->flags |= AVFMT_FLAG_IGNIDX;
+        if (av_dict_set(&options, "ignore_chapters", "1", 0) < 0) {
+            goto failed;
+        }
     }
     /* On a failure avformat_open_input frees the context and sets it to NULL; the I/O context
-       stays the session's to free. */
-    int error = avformat_open_input(&session->format, NULL, demuxer, NULL);
+       stays the session's to free. It takes the options it knows out of the dictionary. */
+    int error = avformat_open_input(&session->format, NULL, demuxer, &options);
+    av_dict_free(&options);
     if (error < 0) {
         failure = open_failure(session, error);
         goto failed;

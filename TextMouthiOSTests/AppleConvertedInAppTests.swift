@@ -242,6 +242,27 @@ final class AppleConvertedInAppTests: XCTestCase {
         XCTAssertLessThan(checkAsks, fragments / 4, "The check read on through the fragments: \(checkAsks) asks for \(fragments)")
     }
 
+    /// A sound track that a chapter reference names is checked as a sound
+    /// track (the B66 check). FFmpeg's reading of a file's chapters turns any
+    /// track a 'chap' reference names into data, which the check would pass
+    /// over, so a movie whose PCM track names an Opus track so would go to
+    /// Apple's player as it is. The PCM track alone is left as it is, which
+    /// shows that the Opus track is what the check finds.
+    func testAnOpusTrackNamedAsChaptersIsStillChecked() throws {
+        let sound = try mpeg4Sound(opus: true)
+        let folder = try makeSandboxDirectory("mpeg4-chapter-track")
+        let named = Self.pcmMovie(rate: sound.rate, namingAsChapters: sound.packet)
+        let alone = Self.pcmMovie(rate: sound.rate, namingAsChapters: nil)
+        let tool = try bundledFFmpegTool()
+        /// What the check says of the movie `bytes`, written as `name`: whether it must be converted.
+        func check(_ bytes: [UInt8], as name: String) throws -> Bool {
+            let file = try AppleConvertedSamples.write(bytes, named: name, in: folder)
+            return try AsyncBridge.waitForResult { try await FFmpegAudioConverter.mpeg4NeedsConversion(file, using: tool) }
+        }
+        XCTAssertTrue(try check(named, as: "Named.m4a"), "The Opus track a chapter reference names was taken for data")
+        XCTAssertFalse(try check(alone, as: "Silence.m4a"), "PCM is converted too, so this file no longer shows that the Opus track is found")
+    }
+
     // MARK: - MPEG-4 Boxes
 
     /// Four-byte fields in file order.
@@ -338,6 +359,26 @@ final class AppleConvertedInAppTests: XCTestCase {
             bytes += fragment(index, packetsAt: offset) + sound
         }
         return bytes
+    }
+
+    /// A movie of a tenth of a second of 16-bit PCM silence ('sowt') at
+    /// `rate`, whose track names as its chapter track ('tref' 'chap') a
+    /// second sound track of 100 Opus packets `opus`; with no packet, the
+    /// PCM track alone.
+    private static func pcmMovie(rate: UInt32, namingAsChapters opus: [UInt8]?) -> [UInt8] {
+        let pcmFrames = rate / 10
+        let start = UInt32(clamping: fileType.count + 8)
+        let opusBytes = opus.map { Array(Array(repeating: $0, count: 100).joined()) } ?? []
+        let data = box("mdat", opusBytes + [UInt8](repeating: 0, count: Int(pcmFrames) * 2))
+        let pcmTable = oneChunk(of: pcmFrames, lasting: 1, sized: 2, at: start + UInt32(clamping: opusBytes.count))
+        let pcm = soundMedia(entry: soundEntry("sowt", rate: rate), rate: rate, duration: pcmFrames, table: pcmTable)
+        guard let opus else {
+            return fileType + data + box("moov", movieHeader(nextTrack: 2) + track(id: 1, media: pcm))
+        }
+        let opusTable = oneChunk(of: 100, lasting: 960, sized: UInt32(clamping: opus.count), at: start)
+        let opusMedia = soundMedia(entry: codedEntry(opus: true, rate: rate), rate: rate, duration: 100 * 960, table: opusTable)
+        let tracks = track(id: 1, references: box("chap", words(2)), media: pcm) + track(id: 2, media: opusMedia)
+        return fileType + data + box("moov", movieHeader(nextTrack: 3) + tracks)
     }
 
     // MARK: - Damage
