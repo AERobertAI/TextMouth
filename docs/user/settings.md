@@ -12,7 +12,7 @@ Voice, Playback, Shortcuts, Text (substitution rules and repeated symbols), Brai
 Every tab but Text and Library scrolls when it is taller than the window, its groups in boxes, and Tab, and VoiceOver as it moves, bring each control into view; the Text tab's rule list and the Library tab's list of views scroll by themselves.
 A slider is labelled by its setting alone, as "Speed" or "Bluetooth disconnect delay", since VoiceOver names the kind of control itself, and the value shown beside a slider is read once, as the slider's value, with its unit.
 
-The iPhone's Settings sections are Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Transcription, Feeds, Removal Behavior, Statistics, Interface Language, About, and Sync.
+On the iPhone, Settings is one list of sections, each under a heading that VoiceOver's Headings rotor moves by: Voice, Navigation, Rewind on Resume, Punctuation Pauses, Text, End of Book, Audiobooks, Sleep Timer, Reading, Braille, Times, Pages, Pictures, Transcription, Feeds, Removal Behavior, Statistics, Interface Language, About, and Sync.
 Its Feeds section is in [Settings for feeds](feeds-on-iphone.md#settings-for-feeds).
 It has no Shortcuts, Sounds, or Library settings, and of the Storage tab's groups it has only Removal Behavior and Sync.
 The Mac's sounds are files of macOS itself, outside the folders an iPhone app works in (see [Sound effects](reader-speech-problems.md#sound-effects)); the other missing settings are not built for the iPhone yet, as each tab's section or page says.
