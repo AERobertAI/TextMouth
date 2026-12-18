@@ -66,24 +66,28 @@ def sizes_asked(request, ios_on):
 
 
 def asks_interface_tests(request, asked=None, *, counts=None):
-    """Whether `request` runs any of the iPhone's interface tests (`asked`: the iPhone classes it asks for, when they are
-    already read). Those begin only after the simulator's first minutes (SETTLE_MINUTES in run-ios-ui-tests.py) and must fit
-    in what their job's step leaves after that, so their jobs are split as finely as when the Mac leaves room, and the Mac's
-    shards take the slots that are left: a full suite's interface tests in three jobs needed 26 to 28 minutes each of the 28
-    the step leaves after the wait, and in four need 19 to 22."""
+    """Whether `request` runs any of the iPhone's interface tests (`asked`: the iPhone classes it asks for, and `counts`:
+    ios_ui_tests.bundle_counts' reading, each when the caller has it already). Those begin only after the simulator's first
+    minutes (SETTLE_MINUTES in run-ios-ui-tests.py) and must fit in what their job's step leaves after that, so their jobs
+    are split as finely as when the Mac leaves room, and the Mac's shards take the slots that are left: a full suite's
+    interface tests in three jobs needed 26 to 28 minutes each of the 28 the step leaves after the wait, and in four need
+    19 to 22."""
     counts = ios_ui_tests.bundle_counts() if counts is None else counts
     asked = ios_ui_tests.wanted(request, counts=counts) if asked is None else asked
     interface = counts[ios_ui_tests.UI_BUNDLE]
     return any(shard.class_of(name) in interface for name in asked)
 
 
-def ios_shard_total(request, room=False, asked=None):
-    """Clamp an explicit iPhone job count or estimate one from the requested classes (`asked` when already known).
-    With spare slots or interface tests, use the finer target and higher limit. Only an automatic plan for
-    interface tests can exceed that limit. An iPhone build alone takes one job."""
-    # Selection, the interface limit and time estimates all use the same reading of the two Swift bundles.
+def ios_shard_total(request, room=False):
+    """How many jobs the iPhone work is split into: the request's "ios_shards" when it holds a whole number, clamped to 1
+    to ios_ui_tests.MAX_SHARDS (MAX_SHARDS_WITH_ROOM with room); else what ios_ui_tests.shard_count says the iPhone tests
+    it asks for need (1 when it asks for none, since the build alone is one job's work), one for each TARGET_SHARD_SECONDS,
+    or the finer TARGET_SHARD_SECONDS_WITH_ROOM with room. There is room when `room` says the Mac leaves slots idle
+    (has_room) or the request runs interface tests (asks_interface_tests), whose planned count may reach
+    MAX_SHARDS_INTERFACE."""
+    # One reading of the two bundles serves the choice of classes, the check for interface tests, and the estimate (Q67).
     counts = ios_ui_tests.bundle_counts()
-    asked = ios_ui_tests.wanted(request, counts=counts) if asked is None else asked
+    asked = ios_ui_tests.wanted(request, counts=counts)
     interface = asks_interface_tests(request, asked, counts=counts)
     room = room or interface
     most = ios_ui_tests.MAX_SHARDS_WITH_ROOM if room else ios_ui_tests.MAX_SHARDS
