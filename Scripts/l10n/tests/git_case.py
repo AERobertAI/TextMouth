@@ -4,13 +4,17 @@ Every repository is a temporary folder with a configuration of its own: the user
 not read, so nothing here touches the repository the tests run in, and `git config` is run only inside the scratch folder.
 """
 import os
+import shlex
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 
 HAS_GIT = shutil.which("git") is not None
+# This checkout's l10n.py, whose `merge-driver` command the scratch repositories' catalog driver runs.
+L10N_SCRIPT = Path(__file__).resolve().parent.parent / "l10n.py"
 
 
 class GitCase(unittest.TestCase):
@@ -51,3 +55,11 @@ class GitCase(unittest.TestCase):
         """Switches to a new branch `name` made from main."""
         self.git("switch", "-q", "main")
         self.git("switch", "-q", "-c", name)
+
+    def define_catalog_driver(self):
+        """Names the catalog's merge driver for every `*.xcstrings` in `.gitattributes` (written, not committed) and defines
+        it in the scratch repository's configuration as `make l10n-merge-driver` does, with this checkout's l10n.py."""
+        self.put(".gitattributes", "*.xcstrings merge=xcstrings\n")
+        self.git("config", "merge.xcstrings.name", "a String Catalog")
+        command = " ".join(shlex.quote(str(part)) for part in (sys.executable, "-I", "-B", L10N_SCRIPT, "merge-driver"))
+        self.git("config", "merge.xcstrings.driver", f"{command} %O %A %B %P")

@@ -47,7 +47,7 @@ Commit first and rerun after a later commit because `typecheck.py` takes a `git 
 - **`make typecheck-tests`** is `make typecheck-mac` with the Mac's hosted test target in the package, and the host-free one, `TextMouthModuleTests`, after it.
   It copies the folder `TextMouthProductionTests` and the files `project.yml` lists for that target from `TextMouthTests/Sources/Tests` into one target of the probe package and builds it with `swift build --target TextMouthProductionTests`.
   `Scripts/agents/project_sources.py` reads which files a target compiles from outside its folder, listed alone, by `path:`, or in a listed folder (TL61), and stops the check with the line number on a form it cannot read.
-  It compiles the app and the tests, links no test bundle, and runs no test (SwiftPM link step for a test bundle fails with this Xcode toolchain, with unexpected input file plugins/testing, after every file has compiled, and that is not a test file error).
+  It compiles the app and the tests, links each test bundle (`swift build --target` does on Xcode 27.2), and runs no test; each build must end `Build complete!` on its own, so a bundle that does not link, or a build stopped by an error it cannot place in a file, fails the run.
   An error in a listed file is reported under the file's repository path.
   `REF=<commit>` checks that commit (default HEAD) from any worktree, so an agent can check its branch before asking for a train.
   It uses `build/typecheck/macos-tests/` and takes the heavy-work lock itself, so never wrap it in `run_locked.py`.
@@ -62,9 +62,9 @@ Commit first and rerun after a later commit because `typecheck.py` takes a `git 
   It is for a change that must leave the Mac's behavior as it was: the aim is no real change, or only lines a reviewer can defend one by one.
 
 Each completed type-check prints its result and writes it under `build/typecheck/results/` in the main checkout, which git ignores, in a folder named for the agent, platform, mode, commit and time.
-The folder holds `summary.md` (the result, the errors and warnings in the app, the link, the errors by file, and the kinds of error), `errors.txt`, `warnings.txt`, and `build.log`, and the last line of the output names it.
+The folder holds `summary.md` (the result, the errors and warnings in the app, the link, how each build ended, the errors by file, and the kinds of error), `errors.txt`, `warnings.txt`, and `build.log`, and the last line of the output names it.
 While waiting for disk under [the heavy-work lock](heavy-work-lock.md), `typecheck.py` can remove unused work folders, including those it will have to rebuild, but always keeps `results/`.
-A run exits with status 0 when the build succeeded, 1 when it found errors, 2 when it could not set up, 3 when the lock stayed busy or the Mac stayed short of disk or memory for the whole wait, and 4 when it was stopped to protect the Mac (see [the heavy-work lock](heavy-work-lock.md)).
+A run exits with status 0 when every build succeeded, 1 when any failed, 2 when it could not set up, 3 when the lock stayed busy or the Mac stayed short of disk or memory for the whole wait, and 4 when it was stopped to protect the Mac (see [the heavy-work lock](heavy-work-lock.md)).
 
 ## Builds on GitHub Actions
 <!-- id: builds-github-actions; keys: TestBuild, test-build.yml, tests.yml, run-on-runner.py, github_run.py, shards, actions/cache, setup-xcode; src: .github/workflows/test-build.yml, .github/workflows/tests.yml, .github/workflows/check.yml, .github/actions/setup-xcode/action.yml, Scripts/agents/run-on-runner.py, Scripts/agents/test_command.py, Scripts/agents/run-ios-build.py, Scripts/agents/run-ios-ui-tests.py, Scripts/agents/github_run.py, Scripts/agents/build-train.py, Scripts/agents/run_suite.py, Scripts/agents/restore_mtimes.py, Scripts/agents/shard.py, Scripts/agents/plan_shards.py, Scripts/agents/merge_shards.py, Scripts/agents/runner-skips.conf -->
