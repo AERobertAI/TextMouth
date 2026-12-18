@@ -152,8 +152,10 @@ final class FeedInfoUITests: TextMouthUITestCase {
             let control = elements.first { $0.label == label }
             XCTAssertEqual(control?.value, value, "\(label) does not say its value: \(Self.describe(elements))")
         }
-        // What the feed says of itself is said once a row, the label saying the detail and its value (`PhoneDetailRow`).
-        let feedDetails = ["Address", "Web site", "Episodes", "Last check", "Subscribed"]
+        // What the feed says of itself is said once a row, the label saying the detail and its value (`PhoneDetailRow`):
+        // every detail a subscribed feed's Feed Info can show, those the stand-in has not (its author, a plain-http
+        // address's warning) too.
+        let feedDetails = ["Address", "Web site", "Published by", "Episodes", "Last check", "Subscribed", "Security"]
         XCTAssertEqual(
             detailsSaidTwice(in: elements, named: feedDetails), [],
             "These details carry a value VoiceOver reads after their label. Order: \(Self.describe(elements))"
