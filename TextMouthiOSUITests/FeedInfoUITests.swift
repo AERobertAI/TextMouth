@@ -114,23 +114,18 @@ final class FeedInfoUITests: TextMouthUITestCase {
             accepting: [.navigationTitle(StandInFeed.title), .barItem("Done"), Self.descriptionHeading]
         )
 
-        // The audit scrolls the form to reach what it measures, so the sheet no longer stands at its top (train 1213-0832:
-        // the order began at the folder's caption, and everything above it was never read). It is brought back to the top
-        // first, as Settings' tests do (`scrollThroughTheList`), so the read begins where a person's does.
-        try swipeThroughTheList(of: app, towardTheEnd: false)
+        // The audit can leave the form scrolled down (1213-0832) or already at the top (1218-0327).
+        // A downward swipe at the top dismisses the sheet and leaves its title visible in the Library.
+        // Stop as soon as the first row is in the tree, whatever role it has.
+        let addressLabel = "Address, \(StandInFeed.address)"
+        let address = app.descendants(matching: .any)[addressLabel]
+        try swipeThroughTheList(of: app, towardTheEnd: false) { address.exists }
+        XCTAssertTrue(address.exists, "Missing Feed Info address after the audit:\n\(app.debugDescription)")
         let elements = try elementsOfLongSheet(titled: StandInFeed.title, in: app)
         let details = [
-            "Address, \(StandInFeed.address)", "Web site, https://feeds.textmouth.test/", "Episodes, 2 episodes…", "Last check, …",
+            addressLabel, "Web site, https://feeds.textmouth.test/", "Episodes, 2 episodes…", "Last check, …",
             "Subscribed, …",
         ]
-        // B47: the order check alone also passes for a row with no text
-        // role. Each English detail starts with its name and a comma.
-        let names = Set(details.map { $0.prefix { $0 != "," } })
-        let rows = elements.filter { names.contains($0.label.prefix { $0 != "," }) }
-        XCTAssertEqual(rows.count, details.count, "One text per detail: \(Self.describe(rows))")
-        for row in rows {
-            XCTAssertEqual(row.type, .staticText, row.label)
-        }
         assertOrder([StandInFeed.title, "Done"] + details + [
             "Description",
             Self.folderLabel,
@@ -140,6 +135,19 @@ final class FeedInfoUITests: TextMouthUITestCase {
             Self.followsGlobalDays, "Delete downloads after playing", "Never delete played downloads",
             "Unsubscribe", "Delete Feed…",
         ], in: elements)
+        // B47: the snapshot includes both the combined text ("Address, https://…") and
+        // its children ("Address" and the URL). Only the combined row has the comma
+        // after its name. Its label already says the value, so it needs no second value.
+        let names = Set(details.map { $0.prefix { $0 != "," } })
+        let rows = elements.filter { element in
+            guard let comma = element.label.firstIndex(of: ",") else { return false }
+            return names.contains(element.label[..<comma])
+        }
+        XCTAssertEqual(rows.count, details.count, "One text per detail: \(Self.describe(elements))")
+        for row in rows {
+            XCTAssertEqual(row.type, .staticText, row.label)
+            XCTAssertEqual(row.value ?? "", "", "Value repeated after \(row.label)")
+        }
         // Each control is one element that says its value: the feed's own choice and number, worded for its episodes,
         // and the two switches on, since a new feed follows the global settings.
         let values = [
@@ -154,8 +162,9 @@ final class FeedInfoUITests: TextMouthUITestCase {
         keepScreenshot(of: app, named: "Feed Info, its end")
 
         // The folder row opens the list of folders, a sheet of the app's own, under the row's own title.
-        try swipeThroughTheList(of: app, towardTheEnd: false)
         let folder = app.buttons[Self.folderLabel]
+        // Stop at the folder on the way back, or at the first row if a swipe passed the folder.
+        try swipeThroughTheList(of: app, towardTheEnd: false) { (folder.exists && folder.isHittable) || address.exists }
         try swipeThroughTheList(of: app, towardTheEnd: true) { folder.exists && folder.isHittable }
         XCTAssertTrue(folder.exists && folder.isHittable, "No folder row:\n\(app.debugDescription)")
         XCTAssertEqual(folder.value as? String, StandInFeed.title, "The folder row does not say the feed's folder as its value")
