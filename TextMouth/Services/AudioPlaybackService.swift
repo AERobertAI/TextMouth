@@ -2003,7 +2003,7 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
                     return await ffmpegMetadata(of: url, container: .mpeg4, using: ffmpeg, fallback: result)
                 }
             case .threeGPP:
-                return await ffmpegMetadata(of: url, container: .mpeg4, using: ffmpeg, fallback: result)
+                return await ffmpegMetadata(of: url, container: .threeGPP, using: ffmpeg, fallback: result)
             default:
                 break
             }
