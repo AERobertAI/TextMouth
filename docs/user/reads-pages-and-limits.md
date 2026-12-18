@@ -170,9 +170,18 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - A KFX book with no print page list, or with only a machine's approximate one, has no pages.
 
 ## Tables
-<!-- id: tables; keys: table row, cell, pause after a row, td, tr, row at a time; src: TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/MarkdownParser.swift -->
+<!-- id: tables; keys: table row, cell, pause after a row, td, tr, row at a time; src: TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Parsers/MarkdownParser.swift -->
 
-- In EPUB, HTML, Word, and Markdown books, a table is read a row at a time: each row is a paragraph of its own, with a pause after it, and the cells in a row are separate words.
+- In EPUB, HTML, Word and Markdown books, TextMouth reads a table one row at a time, with a pause after each row.
+- In books you add from 0.6.9 on and new feed articles, a comma and a space separate the cells.
+  A row with Name and Date reads "Name, Date".
+  An empty cell, one holding only a no-break space or a picture without a description adds nothing.
+  A heading, list, quotation, code block or table in a cell stands apart, except in a heading's label.
+- Books already in the library keep one space between cells.
+  To change them, choose [Redo Text Extraction…](settings-storage.md#redo-text-extraction) under Library Maintenance in the Mac's Storage settings.
+  It reads every text book again and moves places with their words.
+  The iPhone has no such command and gets the change through sync.
+- Update every device, since an older version reads a new Markdown or Word book's tables with spaces.
 
 ## The 64 MB limit
 <!-- id: 64-mb-limit; keys: DocumentTooLargeError, ArchiveEntryLimits, 512 MB, byte limit, too large; src: TextMouth/Parsers/DocumentByteLimit.swift, TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/MOBIParser.swift -->

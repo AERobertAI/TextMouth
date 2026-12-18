@@ -18,6 +18,17 @@ Every version of TextMouth, newest first, and what changed for you in each.
   A transcript you clean up on the Mac reads the same on the iPhone.
 - See [Transcribing on the iPhone](transcribing.md#on-the-iphone) and [Transcription in the iPhone's Settings](transcribing.md#transcription-in-the-iphones-settings).
 
+### Hearing the cells in a table
+- On the Mac and the iPhone, new books and new feed articles have a comma between cells in a row, so you can tell the cells apart in speech and braille.
+  Empty cells add nothing.
+- Books already in your library keep spaces between cells.
+  To change them, choose Redo Text Extraction… under Library Maintenance in the Mac's Storage settings.
+  It reads every text book again and moves your places with their words.
+  The iPhone gets the change through sync.
+- Update TextMouth on every device.
+  An older version reads a new Markdown or Word book's tables with spaces.
+- See [Tables](reads-pages-and-limits.md#tables) and [Redo Text Extraction](settings-storage.md#redo-text-extraction).
+
 ### Text rules on the iPhone
 - In Settings, the Text row after Punctuation Pauses says how many rules you have and how many are on.
   Open it for Enable text substitutions and the button VoiceOver calls "Add a new substitution rule".
