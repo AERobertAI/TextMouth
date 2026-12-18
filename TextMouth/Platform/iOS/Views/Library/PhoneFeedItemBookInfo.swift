@@ -11,8 +11,8 @@ import TextMouthBase
 /// changed and the way out (Move to Library…). Each detail is one element
 /// VoiceOver reads once, as its label and value ("Title, Ep. 368"; a duration
 /// as "Duration, 1 hour, 4 minutes"), with nothing after (`PhoneDetailRow`).
-/// Every word is the Mac's
-/// (`FeedItemBookInfoWording`), so the iPhone adds no new line to translate.
+/// Every word is the Mac's (`FeedItemBookInfoWording`), so the iPhone adds no
+/// new line to translate.
 struct PhoneFeedItemBookInfo: View {
     /// The episode or article.
     let book: Book
