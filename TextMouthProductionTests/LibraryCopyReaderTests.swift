@@ -311,7 +311,7 @@ final class LibraryCopyReaderTests: XCTestCase {
         let fetchedAt = OSAllocatedUnfairLock<[String: Set<UInt32>]>(initialState: [:])
         let reader = LibraryCopyReader(itemStatus: cloud, fetch: { url in
             let qos = qos_class_self().rawValue
-            fetchedAt.withLock { $0[url.lastPathComponent, default: []].insert(qos) }
+            fetchedAt.withLock { _ = $0[url.lastPathComponent, default: []].insert(qos) }
         }, fetchGuard: FetchGuard())
         let ownQoS = qos_class_self().rawValue
         XCTAssertGreaterThan(ownQoS, QOS_CLASS_UTILITY.rawValue, "the test's thread is above utility, or this test proves nothing")
