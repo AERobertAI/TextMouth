@@ -412,13 +412,19 @@ package enum EPUBParser {
     ///   `Int64` behind a guard that never refused (B65), so a size near
     ///   2^63 or past it trapped.
     ///
-    /// ZIPFoundation 0.9.21 (B65) stops at the file's end, in an error that
-    /// names no member, and refuses a size past an `Int64` itself. The
-    /// refusal here stays, as it names the member in the sentence a damaged
-    /// book gets, before a copy is made.
+    /// ZIPFoundation 0.9.21 (B65) refuses a size past an `Int64` itself, but
+    /// its copy, in 16 KiB reads, stops only at a read that finds nothing: a
+    /// size that ends within the read in which the file ends is copied on
+    /// through the end without an error, so the saved book would carry the
+    /// bytes after the entry, the old directory among them, and only a
+    /// larger one stops the save, in an error that names no member. The
+    /// refusal here stays for both, as it names the member in the sentence
+    /// a damaged book gets, before a copy is made.
     ///
-    /// An entry that fits can step past the end no more times than the file
-    /// has 16 KiB pieces.
+    /// With 0.9.20, an entry that fits stepped past the end no more times
+    /// than the file has 16 KiB pieces; with 0.9.21, one that fits but runs
+    /// past the end from where it starts is still copied through the end or
+    /// stops the save, as above, losing nothing.
     private static func recordsMoreThanFits(_ entry: Entry, inFileOf fileBytes: UInt64) -> Bool {
         entry.compressedSize > fileBytes || (!entry.isCompressed && entry.uncompressedSize > fileBytes)
     }

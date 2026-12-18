@@ -345,9 +345,10 @@ final class EPUBMetadataKeptBytesTests: XCTestCase {
     /// its own size: a stored file recording a compressed size one byte past
     /// the whole book, its own size true, is refused naming it, by each
     /// writer, and the file stays as it was. While the refusal looked only
-    /// at a stored entry's own size, the copy ran into the end of the file
-    /// and the save failed in ZIPFoundation's words, which name no file
-    /// (B65 check).
+    /// at a stored entry's own size, the save went through: ZIPFoundation
+    /// 0.9.21 copied the entry on through the end of the file, as its copy
+    /// stops only at a read that finds nothing, so the saved book carried
+    /// the old book's directory inside that entry (B65 check).
     func testAStoredEntryRecordingMoreThanTheFileHoldsIsRefusedNeverCopied() throws {
         try assertEachWriterRefuses(compressedSize: { $0 + 1 }, method: .none)
     }
