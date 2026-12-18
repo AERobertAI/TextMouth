@@ -237,6 +237,70 @@ SCAN_ERROR = ("error: Failed to query serialized dependencies at '/Users/runner/
               "cmark_gfm-BATG8UYE1L470IDULDJU8OYC7.scan' with timestamp <unknown>; No such file or directory (2)")
 
 
+# A missing header, as Clang words it: a file, a line and a column in front of "fatal error:" (TL08).
+MISSING_HEADER = "/Users/runner/work/TextMouth/TextMouth/TextMouthBraille/TextMouthBrailleLibrary.c:12:10: fatal error: 'liblouis.h' file not found"
+# The stale-module error with a file in front of it. A made-up line: no train's line kept here has that error so (train
+# 1116-1349's came after "error: Clang dependency scanner failure:", trains 1116-2122's and 1130-1802's as "<unknown>:0:
+# error:"); only its module's name is 1116-1349's.
+STALE_LOCATED_ERROR = ("/Users/runner/work/TextMouth/TextMouth/TextMouthBraille/TextMouthBrailleLibrary.c:1:1: fatal error: file "
+                       "'/r/TextMouthBraille/include/module.modulemap' has been modified since the module file '/r/dd/"
+                       "ModuleCache.noindex/A/_Builtin_stdbool-FTUUUU4ZHFEK.pcm' was built: mtime changed (was 1, now 2)")
+
+
+class LocatedFatalErrorTests(unittest.TestCase):
+    """TL08: a "fatal error:" with a file in front of it is an error of that file, unless the module cache caused it."""
+
+    def test_a_missing_header_is_an_error_of_its_file_with_a_repository_relative_path(self):
+        self.assertEqual(ios.parse_errors(MISSING_HEADER + "\n", RUNNER_ROOT),
+                         ["TextMouthBraille/TextMouthBrailleLibrary.c:12:10: error: 'liblouis.h' file not found"])
+
+    def test_the_file_of_a_located_fatal_error_is_found_by_files_of_and_by_the_joined_count_a_train_reports(self):
+        errors = ios.parse_errors(MISSING_HEADER + f"\n{RUNNER_ROOT}/A.swift:1:2: error: x\n", RUNNER_ROOT)
+        self.assertEqual(ios.files_of(errors), ["A.swift", "TextMouthBraille/TextMouthBrailleLibrary.c"])
+        # A train reports the count of the joined iPhone jobs (merge_ios_shards.join_build), which finds each error's
+        # file with a pattern of its own; the train's other readers (run_suite, build-train) take the same form.
+        lines, joined = ios.merge_ios_shards.join_build({1: ["iOS build: FAILED"]}, {1: errors}, 1)
+        self.assertEqual(joined, errors)
+        self.assertIn("Errors in the app: 2 in 2 files", lines)
+
+    def test_a_located_fatal_error_printed_twice_is_listed_once(self):
+        # xcodebuild repeats a diagnostic in its closing summary of the failed commands.
+        self.assertEqual(len(ios.parse_errors(f"{MISSING_HEADER}\n{MISSING_HEADER}\n", RUNNER_ROOT)), 1)
+
+    def test_the_module_cache_errors_in_located_form_are_not_counted(self):
+        # TL06 names these (the missing module of train 1117-0527, the stale module): the cache's, not the branch's.
+        for line in (MISSING_ERROR, MISSING_ERROR_STDDEF, STALE_LOCATED_ERROR):
+            with self.subTest(line=line[-60:]):
+                self.assertEqual(ios.parse_errors(line + "\n", RUNNER_ROOT), [])
+
+    def test_the_cache_errors_that_name_no_file_are_still_counted_as_before(self):
+        # They start at "error:", so the census has always read them; TL06's cure reads them from ios-errors.txt.
+        for line in (STALE_ERROR, SCAN_ERROR, STALE_EXPLICIT_ERROR):
+            with self.subTest(line=line[:40]):
+                self.assertEqual(len(ios.parse_errors(line + "\n", RUNNER_ROOT)), 1)
+
+    def test_a_missing_header_beside_a_cache_error_counts_only_the_header(self):
+        errors = ios.parse_errors(f"{MISSING_ERROR}\n{MISSING_HEADER}\n", RUNNER_ROOT)
+        self.assertEqual(errors, ["TextMouthBraille/TextMouthBrailleLibrary.c:12:10: error: 'liblouis.h' file not found"])
+        self.assertFalse(ios.runner_module_cache.stale_cache_only(errors), "a real error is the branch's to fix")
+
+    def test_a_build_that_fails_on_a_missing_header_names_its_file_and_not_the_missing_error_line(self):
+        log = f"{MISSING_HEADER}\n** TEST BUILD FAILED **\n"
+        with tempfile.TemporaryDirectory() as folder:
+            out = Path(folder)
+            passed = ios.write_results(out, ios.parse_errors(log, RUNNER_ROOT), log, 65, False, 60.0, 45)
+            summary = (out / "ios-summary.txt").read_text()
+            listed = (out / "ios-errors.txt").read_text()
+        self.assertFalse(passed)
+        self.assertIn("Errors in the app: 1 in 1 files", summary)
+        self.assertNotIn("no error line", summary)
+        self.assertNotIn("module cache", summary)
+        self.assertEqual(listed, "TextMouthBraille/TextMouthBrailleLibrary.c:12:10: error: 'liblouis.h' file not found\n")
+
+    def test_a_missing_header_is_not_retried_as_a_cache_failure(self):
+        self.assertFalse(ios.needs_retry(65, False, MISSING_HEADER))
+
+
 class RetryTests(unittest.TestCase):
     """A build that fails for the module cache is run once more in the same limit: on a runner from an empty derived-data
     folder, elsewhere with the module caches emptied. A test whose answer differs on a runner says which it is."""
