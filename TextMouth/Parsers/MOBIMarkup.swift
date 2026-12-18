@@ -301,13 +301,15 @@ package enum MOBIMarkup {
     /// a combining sound mark).
     ///
     /// Chinese and Japanese put no spaces between their words, so each of
-    /// their characters is taken as one: a page in such text begins at its
-    /// own character, where it would otherwise move back to the start of its
-    /// paragraph, and the next page in that paragraph would land on the same
-    /// place and be lost. Thai, Khmer, and the other scripts that put spaces
-    /// between phrases, though not between words, move back to the start of
-    /// the phrase instead, since a character's boundary there can lie inside
-    /// a syllable.
+    /// their characters is taken as one, and a page's anchor in such text is
+    /// at its own character. Moved back to its paragraph's start, it would
+    /// share one anchor with every other page in the paragraph, and all but
+    /// the first would be dropped from the page list. (The reading text's
+    /// word snap, `PageBreak.firstWordStart`, counts only white space, so it
+    /// still begins such a page at its paragraph's start.) Thai, Khmer, and
+    /// the other scripts that put spaces between phrases, though not between
+    /// words, move back to the start of the phrase instead, since a
+    /// character's boundary there can lie inside a syllable.
     private static func beginsWord(at index: Int, in text: [UInt8]) -> Bool {
         // Two ASCII characters in a row are inside one word.
         guard text[index] >= 0x80 || (index > 0 && text[index - 1] >= 0x80),
