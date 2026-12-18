@@ -127,6 +127,27 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertFalse(model.readingList.bookIDs.contains(elsewhere.id))
     }
 
+    /// Add from URL hands an ordinary download to the web import and a
+    /// ZIP to the file import. Both must pass on the sheet's destination.
+    func testDownloadedFileAndArchiveJoinTheReadingListInOrder() async throws {
+        useAfterImportingBehavior(.keepOriginal)
+        let zip = try makeTemporaryZip(prefix: "WebReadingList", entries: [
+            "Invoices.txt": Data("Four cartons arrived on Monday.".utf8)
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        server.serve("/orders.txt", StubResponse(headers: ["Content-Type": "text/plain"], body: Data("Order 78.".utf8)))
+        server.serve("/records.zip", StubResponse(headers: ["Content-Type": "application/zip"], body: try Data(contentsOf: zip)))
+        let model = makeLibrary()
+
+        let file = try await addPage("/orders.txt", to: model, addsToReadingList: true)
+        let member = try await addPage("/records.zip", to: model, addsToReadingList: true)
+
+        XCTAssertNotNil(file.webSource)
+        XCTAssertNil(member.webSource, "A ZIP member cannot be reloaded from the archive's address")
+        XCTAssertEqual([file.folderPath, member.folderPath], [folderPath, folderPath])
+        XCTAssertEqual(model.readingList.bookIDs, [file.id, member.id])
+    }
+
     /// A page is named by its own title, its white space run together, not
     /// by the name its file was given from the address; a page that names
     /// no title is named by its address, as any file is.
@@ -158,7 +179,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
             XCTAssertNil(model.bookAdded(fromWebAddress: url, besides: book.id), written)
         }
 
-        let sheet = makeSheet(for: model)
+        let sheet = makeSheet(for: model, addsToReadingList: true)
         sheet.address = server.url("/harbour/ferry").absoluteString
         await sheet.add()?.value
         XCTAssertNil(sheet.failureMessage)
@@ -171,6 +192,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(duplicate.existing.id, book.id)
         XCTAssertEqual(model.answerImportDecision(decision.id, with: .cancel).failureMessage, nil)
         XCTAssertEqual(model.library.books.map(\.id), [book.id])
+        XCTAssertTrue(model.readingList.bookIDs.isEmpty)
     }
 
     /// A failure stays in the sheet, in the one wording, said once; nothing
@@ -180,7 +202,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         server.serve("/setup", StubResponse(headers: ["Content-Type": "application/x-msdownload"], body: Data(count: 64)))
         let model = makeLibrary()
 
-        let sheet = makeSheet(for: model)
+        let sheet = makeSheet(for: model, addsToReadingList: true)
         XCTAssertFalse(sheet.canAdd)
         sheet.address = "not an address at all"
         XCTAssertFalse(sheet.canAdd)
@@ -198,6 +220,7 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         await sheet.add()?.value
         XCTAssertEqual(sheet.failureMessage, "TextMouth can't read the kind of file at that address.")
         XCTAssertEqual(model.library.books.count, 0)
+        XCTAssertTrue(model.readingList.bookIDs.isEmpty)
         XCTAssertEqual(debugLogLines(containing: "WEB_ADD_FAILED: \(server.host):").count, 2)
     }
 
