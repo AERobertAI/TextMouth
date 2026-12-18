@@ -260,6 +260,22 @@ class FirstInLineTests(SimulatedWaitCase):
         self.mark_first(self.ended_pid(), time.time() + 60)
         self.assertTrue(heavy_lock.acquire("a type-check", 0))
 
+    def test_a_mark_written_into_the_file_a_killed_train_left_still_counts(self):
+        """A train killed as it waited leaves its mark file, and the next train writes its mark into that file, which
+        keeps its first birth time: only the time of the last write tells the next train from a reused process ID."""
+        self.mark_first(self.ended_pid(), time.time() + 60, name="killed train")
+        born = heavy_lock.FIRST.stat().st_birthtime
+        pid = self.live_pid()
+        self.mark_first(pid, time.time() + 60)
+        # The next train started an hour after the file was made, and wrote its mark a minute after it started.
+        os.utime(heavy_lock.FIRST, (born + 3660, born + 3660))
+        self.stub(heavy_lock, "_started_at", lambda asked: born + 3600)
+        self.assertEqual((heavy_lock.first_in_line() or {}).get("pid"), pid, "the next train's mark was ignored")
+        self.assertFalse(heavy_lock.acquire("a type-check", 0.1), "the train's turn comes first")
+        # A process that started after the last write did not write the mark: the train's ID was reused.
+        self.stub(heavy_lock, "_started_at", lambda asked: born + 3700)
+        self.assertIsNone(heavy_lock.first_in_line())
+
     def test_a_mark_whose_wait_has_ended_counts_for_nothing(self):
         # A live process that took the ID of a train killed as it waited, say.
         self.mark_first(self.live_pid(), time.time() - 1)

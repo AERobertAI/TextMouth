@@ -172,13 +172,17 @@ def _started_at(pid):
 
 
 def _legacy_alive(pid, path):
-    """A PID that started after the old lock was made belongs to someone else."""
+    """Whether the running process `pid` can have written `path` (an old copy's lock folder or ticket, or a first-in-line
+    mark): a process that started after the record was last written did not write it; another took its ID.
+
+    The last write, not the file's birth: a train writes its mark into the mark file an earlier train, killed as it
+    waited, left behind, so the file can be older than the train whose mark it holds."""
     if not process_runs(pid):
         return False
-    stat = path.stat()
+    written = path.stat().st_mtime
     started = _started_at(pid)
     # A failed lookup or two events within one second cannot prove reuse.
-    return started is None or started <= getattr(stat, "st_birthtime", stat.st_ctime)
+    return started is None or started <= written
 
 
 def _owner_alive(lock):
