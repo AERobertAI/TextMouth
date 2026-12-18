@@ -145,28 +145,33 @@ Each language's letters, forms of address, punctuation, plural categories, and g
 ## Translating at scale
 <!-- id: translation-at-scale; keys: wave.py, partition, disjoint IDs, batches, consistency pass, glossary first, 20 agents, extract-report; src: Scripts/l10n/wave.py, Scripts/l10n/l10n.py, Scripts/l10n/glossary.json, Scripts/agents/extract-report.py -->
 
-The languages added after Spanish were made this way, about 4,200 strings each.
 Developers who convert code read [Localizing TextMouth's code](localization.md) instead.
 Run every wave command as `python3 -I -B Scripts/l10n/wave.py COMMAND`.
-Commands that commit (`merge-wave`, `merge-consistency`, `fit-glossary`, `merge-review`) take `--worktree DIR --into BRANCH --trailer TEXT`; they refuse `main`, a detached HEAD, any other branch, a subdirectory, and tracked edits.
+Commands that commit (`merge-wave`, `merge-consistency`, `fit-glossary`, `merge-review`) require `--worktree ROOT --into BRANCH --trailer TEXT`.
+They refuse a subdirectory, `main`, a detached `HEAD`, a branch other than `BRANCH` or tracked edits.
 
-1. Glossary first.
-   One agent (`l10nglossary`) chooses each glossary term in every new language, marked `"check": true`, before any translator starts, with `python3 -I -B -m unittest discover -s Scripts/l10n/tests -p 'test_glossary*.py'` green.
+1. Before translation starts, one agent per language chooses its glossary terms and marks them `"check": true`.
+   Run `python3 -I -B -m unittest discover -s Scripts/l10n/tests -p 'test_glossary*.py'`.
    Translators use those words even where they would choose another, and propose better ones in their reports.
-2. Partition the IDs with `partition --lang LANG --out DIR`.
-   It splits the IDs `todo` offers by the scanner's areas in checklist order (a shared ID goes to the first area) into the fewest disjoint files of 650 to 750, cutting at the area edge nearest an even split (`--size N` puts N in each file).
-   IDs no area claims (`other`) come last, and the last file may be short.
-3. Give each translator one file and its own scratch folder, since two translators writing `batch-1.json` in one folder overwrite each other's batch.
-   It runs `l10n.py todo --lang LANG --keys-from FILE --limit 250 --out DIR/batch.json` and `l10n.py apply`.
-   Its branch holds only the catalog.
+2. Run `partition --lang LANG --out DIR` with an empty directory.
+   It groups pending IDs in the order of the scanner areas in `wave.py`, assigning a shared ID to the first matching area and putting `other` last.
+   It writes the fewest disjoint files of 650 to 750 IDs, splitting evenly unless an area boundary fits, in which case it uses the nearest one.
+   With `--size N` each file holds N IDs, and either way the last file can be short.
+3. Give each translator one ID file and a separate scratch folder so batches cannot overwrite each other.
+   Repeat `l10n.py todo --lang LANG --keys-from FILE --limit 250 --out BATCH` and `l10n.py apply BATCH` with a fresh batch name until the assignment is complete.
+   Each translator commits only the catalog.
 4. Run at most 20 agents at once, and launch the next as a slot frees.
    Past 20, a launch is refused; a finished agent keeps its slot until it is stopped, and stopping it also ends its leftover background checks.
-5. A translator never runs `check`: `apply` already checks every string it writes, and the orchestrator runs `l10n.py check` on the merged catalog.
+5. `apply` checks each string the translator writes, and the orchestrator runs `l10n.py check` on the merged catalog.
 6. A translator's report is its final message.
    An agent in an isolated worktree cannot write the main checkout, so `Scripts/agents/extract-report.py` prints the report from the agent's transcript.
-7. Check each branch before merging with `check-branch --worktree DIR --branch NAME LANG IDS` (repeat `--branch`), with `DIR` the integration checkout (or `--base REF` naming the integration branch, since `--base` defaults to that checkout's `HEAD`).
-   It checks that each branch changed only the catalog, only its assigned active IDs, and only its language, with none missing or wrong, and names every refused branch.
-8. Merge the wave with `merge-wave` and the same `--branch` assignments: it checks every branch again, merges only when all pass through the catalog's merge driver (`make l10n-merge-driver` once per clone), and aborts a merge git cannot finish while keeping earlier merges.
+7. Run `check-branch --worktree ROOT --branch NAME LANG IDS`, repeating `--branch` for each assignment.
+   It checks changes since the branch forked from the integration checkout's `HEAD` or the ref named by `--base REF`.
+   Only the assigned language of the assigned active IDs may change, and assignments in one language must not overlap.
+   It reports all refusals and checks completeness, translation states, placeholders, plural forms and substitutions.
+8. Set up the catalog's merge driver once per clone with `make l10n-merge-driver`.
+   Run `merge-wave` with the same assignments to check them again and merge the checked commits in order only if every branch passes.
+   If Git cannot finish a merge, the script aborts that merge and keeps earlier ones.
    One agent then checks the whole language on a catalog-only branch, matching controls to labels, unifying terms and keeping names intact.
    Put glossary proposals in a separate `CHANGES` file, a JSON list of objects with `term` and `text` and optional `match`, `note` and `check`.
    `merge-consistency --branch NAME LANG CHANGES` checks every pass and tests the proposed glossaries before merging any branch.
@@ -251,8 +256,8 @@ Nobody has read the machine translation for bad wording until then, and the user
 ## The prompt for a translator agent
 <!-- id: translation-agent-prompt; keys: prompt, translator agent, batch file, brief; src: Scripts/l10n/l10n.py, Scripts/l10n/wave.py -->
 
-The orchestrator launches one agent per batch with this prompt, after `todo --lang LANGUAGE --out BATCH` has written the batch.
-Replace LANGUAGE and BATCH; a model of the Sonnet kind at high effort does this well.
+Use this prompt for each batch of the translator's assigned IDs (see [Translating at scale](#translating-at-scale)).
+Replace LANGUAGE and BATCH.
 
     You translate the interface text of TextMouth, a macOS and iPhone text-to-speech and audiobook app whose user is blind
     and reads with VoiceOver and a braille display, into LANGUAGE.
@@ -264,11 +269,11 @@ Replace LANGUAGE and BATCH; a model of the Sonnet kind at high effort does this 
     Then run: python3 -I -B Scripts/l10n/l10n.py apply BATCH
     Fix every refusal in BATCH.rejected.json (its items carry the reasons), then run apply on BATCH.rejected.json, which
     rewrites that same file with what is still refused; repeat until apply exits 0. Never apply BATCH again after that.
-    Then run check.
-    Never read or write ~/.TextMouth or any data folder; never delete a file; do not commit anything but the catalog; do
-    not push or merge.
+    Leave the full catalog check to the orchestrator after the branches merge.
+    Never read or write ~/.TextMouth or any data folder.
+    Never delete a file, commit anything but the catalog, push or merge.
     Report in 20 lines: how many strings were written, each refusal you could not fix and why, each string that should
     not be translated (a log line, a stored key), each glossary term you doubt, and each place where the comment or the
     context was not enough to translate with confidence.
 
-The agent works from its own branch, and its commit holds only `TextMouth/Localization/Localizable.xcstrings` (`wave.py check-branch` refuses a branch that edits any other file).
+`wave.py check-branch` requires the branch's diff from the fork point to change exactly one file, `TextMouth/Localization/Localizable.xcstrings`.
