@@ -45,6 +45,12 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [Checking feeds in the background](feeds-on-iphone.md#checking-feeds-in-the-background), [Settings for feeds](feeds-on-iphone.md#settings-for-feeds) and [Importing and exporting subscriptions](feeds-on-iphone.md#importing-and-exporting-subscriptions).
   See also [Feed Info](feeds-on-iphone.md#feed-info-and-show-description) and [Move to Library](feeds-on-iphone.md#move-to-library).
 
+### Book Information for episodes and articles on the iPhone
+- While an episode or article belongs to its feed, Book Info shows the details from the feed, as on the Mac.
+  To edit them, choose Move to Library… on the downloaded item's row first.
+- In the reader's Book Actions, the hint for Book Info is "Show book information" for a feed item and "Edit book metadata" for your own books.
+- See [Book Information for a feed's episode or article](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article).
+
 ### Listening from the Reading List on the iPhone
 - Open a book from its row in the Reading List and the list decides what plays when it ends.
   Opening a book from Continue or another Library view doesn't start it on the list.

@@ -88,9 +88,10 @@ Book Information's Text Encoding pop-up (encodingchoice): what the Book Info she
   TextEncodingPopUpTests host the sheet and read the pop-up's label, value, hint, and items from the accessibility tree, and check that text typed in has none.
 
 ## Book Information's re-read rows on both apps
-<!-- id: book-info-reread-rows-both-apps; keys: BookInfoRereadModel, PhoneBookRereadRow, PhoneBookRereadSection, PhoneBookRereadChoices, rereadConfirmation, iPhone Book Info, FR33, FR89; src: TextMouth/ViewModels/BookInfoRereadModel.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Phone/PhoneBookRereadChoices.swift, TextMouth/ViewModels/BookRereadChoosing.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouthProductionTests/BookInfoRereadModelTests.swift, TextMouthiOSTests/PhoneBookRereadTests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift -->
+<!-- id: book-info-reread-rows-both-apps; keys: BookInfoRereadModel, PhoneBookRereadRow, PhoneBookRereadSection, PhoneBookRereadChoices, rereadConfirmation, iPhone Book Info, FR33, FR89; src: TextMouth/Phone/PhoneBookInfoKind.swift, TextMouth/Platform/iOS/Views/Library/PhoneFeedItemBookInfo.swift, TextMouth/ViewModels/BookInfoRereadModel.swift, TextMouth/Views/Library/LibrarySheetViews.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookRereadRows.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Phone/PhoneBookRereadChoices.swift, TextMouth/ViewModels/BookRereadChoosing.swift, TextMouth/Phone/PhoneAppModel.swift, TextMouthProductionTests/BookInfoRereadModelTests.swift, TextMouthiOSTests/PhoneBookRereadTests.swift, TextMouthiOSUITests/ScreenOrderUITests.swift -->
 
-- Owner: each sheet keeps one BookInfoRereadModel in @StateObject, LibraryBookInfoSheet on the Mac and PhoneBookInfoSheet on the iPhone.
+- On the iPhone, `PhoneBookInfoSheet` uses `PhoneBookInfoKind` to show `PhoneFeedItemBookInfo` for a feed item or `PhoneEditableBookInfoSheet` for a book of your own.
+  The editor and the Mac's `LibraryBookInfoSheet` each keep one `BookInfoRereadModel` in `@StateObject`.
   It owns the three models (brailleCode, fileCode, encoding) and forwards their changes.
   Its rows(for:) says which rows a book has, in the sheet's order; isReadingAgain and failureMessage (RereadFailureOrder.latest) are what the sheet shows of all three; load() reads only for the rows shown.
 - The Mac draws each row as a BookRereadPopUp.
@@ -100,7 +101,7 @@ Book Information's Text Encoding pop-up (encodingchoice): what the Book Info she
 - What bites on the iPhone:
   - The choice goes to the model only in the choice sheet's onDismiss, and after PhoneBookRereadChoices.waitAfterListCloses (VoiceOverAnnouncer.afterSheetDelay), since a sheet that is still closing presents no alert and VoiceOver's landing on the row would cut off a refusal.
   - A confirmed re-read waits RereadSettle.afterConfirmation first (VoiceOverAnnouncer.afterSheetDelay on iOS, nothing on the Mac), so the announcement of a short book's reading is not cut off by the alert's closing.
-  - PhoneBookInfoSheet owns the model above the Form, so a row scrolled away keeps its work; it disables Cancel, Save, and the swipe down while isReadingAgain.
+  - `PhoneEditableBookInfoSheet` owns the model above the Form, so a row scrolled away keeps its work; it disables Cancel, Save, and the swipe down while isReadingAgain.
   - TextRereads.beginHold, which PhoneAppModel makes the life cycle's background task, holds the app from the first book being read again to the last (see [Text caches](text-caches-rereads-edits.md#a-quit-while-a-re-read-runs)).
 - Tests: BookInfoRereadModelTests (both bundles), PhoneBookRereadTests (the iPhone's own tables and a Mac's own table), and two tests of BookInfoRereadUITests.
 

@@ -134,8 +134,11 @@ Part of [TextMouth's architecture](../../ARCHITECTURE.md).
   - They name a color outright and not a hierarchical style, because inside a button the hierarchical styles take the button's tint.
 
 ### PhoneActionButton and PhoneValueRow
-<!-- id: phone-action-button-value-row; keys: LabeledContent, ButtonRole, accessibility text size, VStack, stacking; src: TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouthiOSTests/PhoneValueRowTests.swift -->
+<!-- id: phone-action-button-value-row; keys: LabeledContent, ButtonRole, accessibility text size, VStack, stacking; src: TextMouth/Phone/PhoneBookInfoKind.swift, TextMouth/Platform/iOS/Views/Library/PhoneFeedItemBookInfo.swift, TextMouth/Platform/iOS/Views/Library/PhoneBookInfoSheet.swift, TextMouth/Platform/iOS/Views/PhoneTextStyle.swift, TextMouthiOSTests/PhoneValueRowTests.swift -->
 
+- `PhoneBookInfoSheet` asks `PhoneBookInfoKind` which sheet to show.
+  A feed item's `PhoneFeedItemBookInfo` uses one `PhoneValueRow` per detail, with the spoken value when it differs from the displayed one.
+  Other books open `PhoneEditableBookInfoSheet`.
 - `PhoneActionButton` is a `Button` whose plain words take `phonePrimaryText()`.
   Use it in place of `Button(title, action:)`.
   VoiceOver reads the same label.

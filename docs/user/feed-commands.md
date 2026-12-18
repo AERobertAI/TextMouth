@@ -232,11 +232,12 @@ Limits today (FU46):
 
 While an episode or article belongs to its feed, its Book Info, from the Library (Command-I or Book Info) or from its reader, is read-only: under the heading Book Information and the line "An episode's details come from its feed; Move to Library… makes it a book you can edit."
 (an article's says "An article's details"), it gives its title, artist or author, feed, an episode's album, genre, year, duration, and format, an article's format and word count, and when it was added and last opened.
-Each is read as one line whose value can be selected and copied, and a detail without a value is left out.
+Each is read as one line whose value you can select and copy on the Mac, and a detail without a value is left out.
 The duration shows as a clock, as in "1:04:00", and is spoken in words, as in "1 hour, 4 minutes", and for an episode only in the cloud the sheet adds "Some details appear once the book is downloaded."
-No field takes typing, and Done, Return, or Escape closes it.
-VoiceOver calls its reader's Book Info button "Show book information", where for any other book it says "Edit book metadata".
-An episode in its feed has the transcript commands of any audiobook:
+On the Mac, Done, Return, or Escape closes the sheet.
+VoiceOver calls the Mac reader's button "Show book information" for a feed item and "Edit book metadata" for your own book.
+On the iPhone these are the hints of Book Info in Book Actions (see [Book Information for a feed's episode or article](feeds-on-iphone.md#book-information-for-a-feeds-episode-or-article)).
+On the Mac, an episode in its feed has the transcript commands of any audiobook.
 - Transcribe Audio…, or Retranscribe Audio… once it has a transcript;
 - Clean Up Transcript (Experimental)…, with Undo Cleanup in its sheet;
 - Delete Transcript…;

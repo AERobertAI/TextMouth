@@ -77,8 +77,8 @@ Tests that act as a person does find what tests of the parts miss.
     The two tests that read `PhoneLaunchRequest` are inside `#if DEBUG`, as the type is, so a Release test run has 2 of the 4.
   - `BrailleLibraryTests` (10 tests) call the braille library in the iPhone app with the bundled tables, and `BrailleBatchLimitsTests` (5) pin that the iPhone's batches read their limits, tables folder, and clock from `BrailleTranslator.tool`, as the Mac's do.
     `InProcessEngineTests` (16 tests) and the braille tests the iPhone shares with the Mac run on both platforms, fenced only where they differ; `BrailleDamagedInputTests` (4) run on GitHub only.
-  - `PhoneTextFieldScalingTests` (5 tests, A11Y-GOTO) hosts the real Go To, Search, Sleep Timer, and Book Information sheets over a stopped reader, and checks that the font of each text field has a text style and grows at least twice at the largest text size.
-    A fifth test, a canary, fails when SwiftUI turns UIKit's `adjustsFontForContentSizeCategory` on, which is when the accepted audit finding can go (see [The text fields' accepted finding](testing-iphone-audit.md#the-text-fields-accepted-finding)).
+  - `PhoneTextFieldScalingTests` (8 tests, A11Y-GOTO) checks that the fields in Go To, Search, Search Library, Sleep Timer and Book Information at least double at the largest text size, and a feed item's Book Information has no text input or switch.
+    One test fails when SwiftUI turns on UIKit's `adjustsFontForContentSizeCategory`, when [the text fields' accepted finding](testing-iphone-audit.md#the-text-fields-accepted-finding) can go.
   - `PhoneValueRowTests` (3 tests) measures `PhoneValueRow` at the 12 Dynamic Type sizes: stacked at the 5 accessibility sizes, side by side at the 7 others (see PhoneTextStyle in [The two apps and the platform folders](../architecture/platforms-phone-interface.md)).
     A third test checks that SwiftUI still has 5 and 7.
 - `TextMouthiOSUITests` is an XCUITest bundle that drives the app from outside, in the simulator.
@@ -113,9 +113,10 @@ Feeds on the iPhone (FR53, see [Feeds on the iPhone](../architecture/platforms-p
   It also has the iPhone's halves of Refresh All Feeds Now, Import OPML…, and Export OPML… (the refusals in the Mac's words, a cancelled and a failed picker, an export's words through `PhoneAnnouncer`), each closing of Move to Library…'s sheet, and the debug-only stand-in server.
 - No unit test runs the SwiftUI views themselves: the pickers' bindings in `PhoneFeedCommandRows`, `PhoneOPMLImportSheet`, `PhoneFeedInfoSheet`, and `PhoneSettingRows` are read only by the interface tests.
 - `FeedUITests` (2 tests, `TextMouthiOSUITests`): the Add Feed sheet's order and audit, and a subscription to the stand-in feed that lists its two episodes, downloads one, opens it in the reader, and plays.
-- `FeedInfoUITests` (3 tests, `TextMouthiOSUITests`), each after a subscription to the stand-in feed where it needs one:
+- `FeedInfoUITests` (4 tests, `TextMouthiOSUITests`), each after a subscription to the stand-in feed where it needs one:
   - Feed Info's order, values, audit, and list of folders;
   - Move to Library… from a downloaded episode's row, whose row then says In Library;
+  - a downloaded episode's read-only Book Information, opened from the reader.
   - the three commands that end Settings' Feeds section, with Export OPML…'s alert while there is nothing to export.
   - Feed Info's audit accepts only the bar's title and Done, and its order is read by drags of a quarter of the screen, which carry no momentum.
   - No test opens the system's file picker or exporter, which belong to another process.
