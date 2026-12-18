@@ -12,16 +12,15 @@ extension BinaryInteger {
 }
 
 extension InterfaceLanguage {
-    /// A decimal in the selected language, even when the device's region supplies another mark.
-    /// Expand the language tag to its usual region so, for example, Arabic uses Arabic digits and U+066B.
-    package static var decimalLocale: Locale {
-        Locale(identifier: Locale.Language(identifier: current.language).maximalIdentifier)
-    }
-
-    /// Translate decimal digits and the interface language's mark to the spelling Int and Double read.
-    /// Leave points and all other punctuation in place. A second mark must fail, never become grouping.
+    /// `text` as `Int` and `Double` read it, when it was typed as the interface locale writes a decimal, or with a point:
+    /// the locale's decimal mark becomes a point ("2,5" in Germany, "٢٫٥" in Egypt), and each decimal digit of any script
+    /// its ASCII digit. The mark is the one every number the interface writes carries (`interfaceTenths()`, the audio
+    /// editor's clock), so what a field starts with reads back. Every other character stays as it was, so a second mark,
+    /// or a comma where the region groups thousands with one, still fails to read: "1,5" in the United States and "1,500"
+    /// in Mexico are refused, never read as 15 or 1.5. A point stays a point, since one is always typeable, even where
+    /// the region groups thousands with it: "1.500" in Germany reads as one and a half.
     package static func decimalInput(_ text: String) -> String {
-        let mark = decimalLocale.decimalSeparator ?? "." // l10n: no (decimal point fallback)
+        let mark = current.locale.decimalSeparator ?? "." // l10n: no (decimal point fallback)
         let normalized = text.replacingOccurrences(of: mark, with: ".")
         return String(normalized.map { character in
             // Only decimal digits, excluding fractions, superscripts and other numeric symbols.
@@ -34,9 +33,11 @@ extension InterfaceLanguage {
 }
 
 extension Double {
-    /// One decimal place for a pitch multiplier or a percent through the book.
+    /// This number to one decimal place as the interface locale writes it, with the region's decimal mark and digits:
+    /// "1.2" in the United States, "1,2" in Germany, "١٫٢" in Egypt. A pitch multiplier and a percent through the book
+    /// are written this way, and `InterfaceLanguage.decimalInput(_:)` reads them back.
     package func interfaceTenths() -> String {
-        formatted(.number.precision(.fractionLength(1)).locale(InterfaceLanguage.decimalLocale))
+        formatted(.number.precision(.fractionLength(1)).locale(InterfaceLanguage.current.locale))
     }
 }
 

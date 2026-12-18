@@ -152,9 +152,10 @@ extension ReaderViewModel {
     }
 
     /// Go to Percent's starting value: the reading position's percent
-    /// through the book to a tenth in the interface language ("47.0" in English). It
-    /// falls up to 0.05 percent from the place, so Jump on it unchanged moves
-    /// nothing (`JumpFieldOutcome.unchanged`, REV14).
+    /// through the book to a tenth, as the interface locale writes it
+    /// ("47.0" in the United States, "47,0" in France), which the field reads
+    /// back. It falls up to 0.05 percent from the place, so Jump on it
+    /// unchanged moves nothing (`JumpFieldOutcome.unchanged`, REV14).
     var goToPercentStartingText: String {
         displayPercentComplete.interfaceTenths()
     }

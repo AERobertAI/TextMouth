@@ -314,11 +314,17 @@ final class JumpToTimeTests: XCTestCase {
         reader.refreshPlaybackUI()
         let starting = reader.goToPercentStartingText
         XCTAssertEqual(starting, "47.0")
-        // After a language switch the field, its parser and the announcement agree on a comma.
-        InterfaceLanguage.$scopedLanguage.withValue("fr") {
+        // In French in France the field, its parser and the announcement agree on the region's comma; in Spanish in
+        // Mexico, on the region's point, though Spain writes a comma.
+        InterfaceLanguage.withScope(language: "fr", region: "FR") {
             XCTAssertEqual(reader.goToPercentStartingText, "47,0")
             XCTAssertEqual(JumpInputValidator.percent(reader.goToPercentStartingText), .value(47))
             XCTAssertEqual(ReaderTimeWording.jumped(toPercent: 47.5), "Saut à 47,5 pour cent.")
+        }
+        InterfaceLanguage.withScope(language: "es", region: "MX") {
+            XCTAssertEqual(reader.goToPercentStartingText, "47.0")
+            XCTAssertEqual(JumpInputValidator.percent(reader.goToPercentStartingText), .value(47))
+            XCTAssertEqual(ReaderTimeWording.jumped(toPercent: 47.5), "Saltó al 47.5 por ciento.")
         }
         XCTAssertNotEqual(reader.percentComplete, 47.0, "The place is on a tenth of a percent")
 
