@@ -545,8 +545,8 @@ class ParsedWorkflowTests(unittest.TestCase):
             request.write_text('{"mac_size": true}')
             printed = io.StringIO()
             # The request asks for no iPhone test, so the tree's iPhone tests need not be read.
-            with mock.patch.object(ios_ui_tests, "wanted", lambda request: []), \
-                    mock.patch.object(ios_ui_tests, "ui_classes", lambda: []), contextlib.redirect_stdout(printed):
+            with mock.patch.object(ios_ui_tests, "unit_counts", return_value={}), \
+                    mock.patch.object(ios_ui_tests, "test_counts", return_value={}), contextlib.redirect_stdout(printed):
                 self.assertEqual(plan_shards.main([str(request)]), 0)
         self.assertEqual(sorted(line.split("=", 1)[0] for line in printed.getvalue().splitlines()), sorted(outputs))
 

@@ -65,35 +65,38 @@ def sizes_asked(request, ios_on):
     return ios_on and flag(request, "ios_size", False) == "true", flag(request, "mac_size", False) == "true"
 
 
-def asks_interface_tests(request, asked=None):
+def asks_interface_tests(request, asked=None, *, counts=None):
     """Whether `request` runs any of the iPhone's interface tests (`asked`: the iPhone classes it asks for, when they are
     already read). Those begin only after the simulator's first minutes (SETTLE_MINUTES in run-ios-ui-tests.py) and must fit
     in what their job's step leaves after that, so their jobs are split as finely as when the Mac leaves room, and the Mac's
     shards take the slots that are left: a full suite's interface tests in three jobs needed 26 to 28 minutes each of the 28
     the step leaves after the wait, and in four need 19 to 22."""
-    asked = ios_ui_tests.wanted(request) if asked is None else asked
-    interface = set(ios_ui_tests.ui_classes())
+    counts = ios_ui_tests.bundle_counts() if counts is None else counts
+    asked = ios_ui_tests.wanted(request, counts=counts) if asked is None else asked
+    interface = counts[ios_ui_tests.UI_BUNDLE]
     return any(shard.class_of(name) in interface for name in asked)
 
 
 def ios_shard_total(request, room=False, asked=None):
-    """How many jobs the iPhone work is split into, 1 to ios_ui_tests.MAX_SHARDS (MAX_SHARDS_WITH_ROOM when `room`, see
-    has_room): the request's "ios_shards" when it holds a whole number (clamped), else what ios_ui_tests.shard_count says the
-    iPhone tests it asks for need (1 when it asks for none, since the build alone is one job's work), at the finer
-    TARGET_SHARD_SECONDS_WITH_ROOM when `room`. `asked` is the iPhone classes the request asks for, when they are already
-    read."""
+    """Clamp an explicit iPhone job count or estimate one from the requested classes (`asked` when already known).
+    With spare slots or interface tests, use the finer target and higher limit. Only an automatic plan for
+    interface tests can exceed that limit. An iPhone build alone takes one job."""
+    # Selection, the interface limit and time estimates all use the same reading of the two Swift bundles.
+    counts = ios_ui_tests.bundle_counts()
+    asked = ios_ui_tests.wanted(request, counts=counts) if asked is None else asked
+    interface = asks_interface_tests(request, asked, counts=counts)
+    room = room or interface
     most = ios_ui_tests.MAX_SHARDS_WITH_ROOM if room else ios_ui_tests.MAX_SHARDS
     wanted = request.get("ios_shards")
     if isinstance(wanted, int) and not isinstance(wanted, bool):
         return max(1, min(most, wanted))
     target = ios_ui_tests.TARGET_SHARD_SECONDS_WITH_ROOM if room else ios_ui_tests.TARGET_SHARD_SECONDS
-    asked = ios_ui_tests.wanted(request) if asked is None else asked
     # B70: the planned count for interface tests may pass the macOS slots (see MAX_SHARDS_INTERFACE): the jobs past the 5 a
     # free account runs at once queue for a free slot and start late, which is accepted, since the step's limit cannot rise
     # without a push of main and a job short of room is cut off at its limit.
-    if asks_interface_tests(request, asked):
+    if interface:
         most = ios_ui_tests.MAX_SHARDS_INTERFACE
-    return ios_ui_tests.shard_count(asked, most=most, target=target)
+    return ios_ui_tests.shard_count(asked, most=most, target=target, counts=counts)
 
 
 def flag(request, key, default):
@@ -117,14 +120,14 @@ def main(argv):
     ios_on = flag(request, "ios", True) == "true"
     ios_size, mac_size = sizes_asked(request, ios_on)
     size = ios_size or mac_size
-    asked = ios_ui_tests.wanted(request)
-    ios_count = ios_shard_total(request, has_room(shard_total(request), size) or asks_interface_tests(request, asked), asked)
+    mac_wanted = shard_total(request)
+    ios_count = ios_shard_total(request, has_room(mac_wanted, size))
     # The iPhone jobs (when the request builds the iPhone app at all) and the size job take their share of the macOS jobs;
     # the Mac tests' shards take what is left, and at least one. Beside a size job the iPhone jobs get no fourth for room
     # alone (has_room), but interface tests keep theirs: in three jobs a full suite's interface runs did not fit their step
     # (see asks_interface_tests). Such a request with a size job is 6 macOS jobs, and one waits for the first to end.
     taken = (ios_count if ios_on else 0) + (1 if size else 0)
-    count = max(1, min(shard_total(request), MACOS_JOBS_AT_ONCE - taken))
+    count = max(1, min(mac_wanted, MACOS_JOBS_AT_ONCE - taken))
     print(f"shards={count}")
     print("matrix=" + json.dumps({"shard": list(range(1, count + 1))}, separators=(",", ":")))
     # One line, with no raw newline (ASCII escapes), since $GITHUB_OUTPUT reads a line as one value.

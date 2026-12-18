@@ -459,6 +459,10 @@ class OneTestMethodTests(TreeCase):
         self.assertEqual(ui.wanted({"classes": ["ReaderUITests/testPlay"]}, root), ["ReaderUITests/testPlay"])
         self.assertEqual(ui.wanted({"classes": ["UnitsTests/testY", "ReaderUITests/testStop", "ReaderUITests/testOpen"]}, root),
                          ["UnitsTests/testY", "ReaderUITests/testStop", "ReaderUITests/testOpen"])
+        # The iPhone's own list comes first within a class, a repeated method runs once, and a Mac-only name drops out.
+        mixed = {"ios_ui_classes": ["ReaderUITests/testOpen", "UnitsTests/testX"],
+                 "classes": ["MacOnlyTests", "ReaderUITests/testStop", "ReaderUITests/testOpen", "UnitsTests"]}
+        self.assertEqual(ui.wanted(mixed, root), ["UnitsTests", "ReaderUITests/testOpen", "ReaderUITests/testStop"])
 
     def test_a_method_whose_class_is_also_named_runs_with_its_class(self):
         root = self.tree_with_methods()

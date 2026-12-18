@@ -24,12 +24,9 @@ class PlanShardsTests(unittest.TestCase):
         """Read the real Swift files once for all requests, including the runner's checks of each job's share."""
         cls.units = ios_ui_tests.unit_counts()
         cls.interface = ios_ui_tests.test_counts()
-        # Only the Mac's class list depends on which unit tests are shared. The plan uses the iPhone list alone.
         sources = mock.patch.multiple(ios_ui_tests,
                                       unit_counts=mock.Mock(return_value=cls.units),
-                                      test_counts=mock.Mock(return_value=cls.interface),
-                                      ui_classes=mock.Mock(return_value=sorted(cls.interface)),
-                                      shared_classes=mock.Mock(return_value=[]))
+                                      test_counts=mock.Mock(return_value=cls.interface))
         sources.start()
         cls.addClassCleanup(sources.stop)
 
@@ -109,8 +106,14 @@ class PlanShardsTests(unittest.TestCase):
 
     def test_a_full_suite_asks_for_several_iphone_jobs_and_a_request_without_iphone_tests_for_one(self):
         # Check the plan estimates every class found in the real files, including the Mac tests the iPhone shares.
-        with mock.patch.object(ios_ui_tests, "estimated_seconds", wraps=ios_ui_tests.estimated_seconds) as estimate:
+        ios_ui_tests.unit_counts.reset_mock()
+        ios_ui_tests.test_counts.reset_mock()
+        # A separate scan (for example of just the shared classes) would bypass the two bundle counts.
+        with mock.patch.object(ios_ui_tests, "_counts_of", side_effect=AssertionError("unexpected Swift scan")), \
+                mock.patch.object(ios_ui_tests, "estimated_seconds", wraps=ios_ui_tests.estimated_seconds) as estimate:
             full = self.output({"areas": ["all"], "full": True, "shards": 4})
+        ios_ui_tests.unit_counts.assert_called_once()
+        ios_ui_tests.test_counts.assert_called_once()
         self.assertIn(self.UNIT_CLASS, self.units)
         self.assertEqual(estimate.call_args.args[0], sorted(self.units) + sorted(self.interface))
         self.assertGreater(int(full["ios_shards"]), 1, "the interface tests are the longest path of a full suite")
