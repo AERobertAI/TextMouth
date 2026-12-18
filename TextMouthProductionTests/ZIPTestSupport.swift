@@ -147,11 +147,15 @@ private func rewriteRecordedField(
         throw CocoaError(.fileReadCorruptFile, userInfo: [NSLocalizedDescriptionKey: "No headers name \(member) in \(url.path)"])
     }
     for field in fields {
-        for byte in 0..<4 {
-            bytes[field + byte] = UInt8(truncatingIfNeeded: value >> (8 * UInt32(byte)))
-        }
+        bytes.replaceSubrange(field..<field + 4, with: littleEndian(UInt64(value), count: 4))
     }
     try Data(bytes).write(to: url)
+}
+
+/// The `count` low bytes of `value`, least significant first, as a ZIP
+/// archive keeps its numbers.
+private func littleEndian(_ value: UInt64, count: Int = 8) -> [UInt8] {
+    (0..<count).map { UInt8(truncatingIfNeeded: value >> (8 * UInt64($0))) }
 }
 
 /// Overwrite the first bytes of `member`'s data in the ZIP at `url` with
@@ -233,8 +237,6 @@ func setRecordedZIP64Values(
     /// The little-endian 16-bit and 32-bit numbers at `offset` in `bytes`.
     func word16(_ offset: Int) -> Int { Int(bytes[offset]) | Int(bytes[offset + 1]) << 8 }
     func word32(_ offset: Int) -> Int { word16(offset) | word16(offset + 2) << 16 }
-    /// The 8 bytes of `value`, least significant first.
-    func littleEndian(_ value: UInt64) -> [UInt8] { (0..<8).map { UInt8(truncatingIfNeeded: value >> (8 * UInt64($0))) } }
 
     // The end record, 22 bytes with no comment, says where the directory is.
     let end = bytes.count - 22
@@ -270,7 +272,7 @@ func setRecordedZIP64Values(
                 header[6] = 45 // the version needed to extract: ZIP64
                 // The ZIP64 field: id 1 and the size of its data, after the extra fields there are.
                 let zip64: [UInt8] = [0x01, 0x00, UInt8(zip64Data.count), 0x00] + zip64Data
-                header.replaceSubrange(30..<32, with: [UInt8(truncatingIfNeeded: extraLength + zip64.count), UInt8(truncatingIfNeeded: (extraLength + zip64.count) >> 8)])
+                header.replaceSubrange(30..<32, with: littleEndian(UInt64(extraLength + zip64.count), count: 2))
                 header.insert(contentsOf: zip64, at: 46 + nameLength + extraLength)
             }
             raised += 1
@@ -282,6 +284,6 @@ func setRecordedZIP64Values(
 
     // The end record's size of the directory grows with the headers.
     var endRecord = Array(bytes[end...])
-    endRecord.replaceSubrange(12..<16, with: (0..<4).map { UInt8(truncatingIfNeeded: directory.count >> (8 * $0)) })
+    endRecord.replaceSubrange(12..<16, with: littleEndian(UInt64(directory.count), count: 4))
     try Data(Array(bytes[..<directoryStart]) + directory + endRecord).write(to: url)
 }
