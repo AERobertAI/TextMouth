@@ -132,8 +132,9 @@ One neutral Spanish (`es`) serves every region, until the user says otherwise.
 <!-- id: translation-turkish; keys: tr, apostrophe, suffix, kelime, Apple's Turkish; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py -->
 
 - Commands in the imperative ("Aç", "Oynat", "Vazgeç"); hints in the third person ("Kitabı oynatır."); a sentence that addresses the listener uses Apple's polite form.
-- A case or possessive suffix on a name takes an apostrophe ("TextMouth'u", "Mac'te"), but not after a translated name such as "Çöp Sepeti" or "Okuma Listesi"; a noun after a number stays singular.
-  The plural and the suffixes after it go straight on ("Macler", "Maclerde"), as TDK's rules write them.
+- Use an apostrophe before a case or possessive suffix on a name ("TextMouth'u", "Mac'te") unless the name is translated, as in "Çöp Sepeti" or "Okuma Listesi".
+  Attach the plural and any following suffixes directly ("Macler", "Maclerde"), as TDK's rules specify.
+  A noun after a number stays singular.
 - Plural categories `one` (exactly 1) and `other`; the two forms are usually the same text.
 - The consistency pass settled "kelime" for word (not "sözcük") and quotation marks around a control's name held by a placeholder.
 
@@ -149,8 +150,9 @@ One neutral Spanish (`es`) serves every region, until the user says otherwise.
 
 - Commands in the imperative ("Otwórz", "Odtwórz", "Anuluj"); hints in the third person ("Odtwarza książkę."); quotation marks „…”.
 - Plural categories `one` (exactly 1), `few` (2 to 4, 22 to 24, 32 to 34, not 12 to 14), `many` (0, 5 to 21, 25 to 31), and `other` (a fraction); every form but `one` keeps the number.
-- Give a name its ending as Apple's Polish does ("Maca", "na Macu", "z Makiem", "iPhone’a", "na iPhonie", "z iPhone’em", "w Finderze"), and an abbreviation after a hyphen ("EPUB-a", "w JSON-ie").
-  Earlier catalog strings still say "na komputerze Mac", "na urządzeniu iPhone", or "w programie Finder" pending a rewrite pass.
+- Inflect names as Apple's Polish does ("Maca", "na Macu", "z Makiem", "iPhone’a", "na iPhonie", "z iPhone’em", "w Finderze").
+  Put a hyphen before an abbreviation's ending ("EPUB-a", "w JSON-ie").
+  Some catalog entries need revision where they say "na komputerze Mac", "na urządzeniu iPhone" or "w programie Finder".
 
 ## Traditional Chinese
 <!-- id: translation-chinese-traditional; keys: zh-Hant, Taiwan, 檔案夾, Apple's Traditional Chinese; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py -->
@@ -170,8 +172,8 @@ One neutral Spanish (`es`) serves every region, until the user says otherwise.
 <!-- id: translation-swedish; keys: sv, du, Macen, iPhoner, Apple's Swedish; src: Scripts/l10n/glossary.json, Scripts/l10n/catalog.py; status: incomplete; issues: FU66 -->
 
 - Address the listener as "du"; commands in the imperative ("Öppna", "Spela upp", "Avbryt"); hints in the third person ("Spelar upp boken."); quotation marks ”…”.
-- Give a name its ending straight on ("Macen", "Macens", "Macar", "iPhoner"), and an abbreviation after a colon ("EPUB:en", "PDF:er", "EPUB:s").
-  Earlier catalog strings still say "Mac-datorn" pending a rewrite pass.
+- Attach endings directly to names ("Macen", "Macens", "Macar", "iPhoner") and use a colon after abbreviations ("EPUB:en", "PDF:er", "EPUB:s").
+  Some catalog entries need revision where they say "Mac-datorn", "Mac-datorns" or "Mac-datorer".
 - Plural categories `one` and `other`.
 
 ## Hebrew
