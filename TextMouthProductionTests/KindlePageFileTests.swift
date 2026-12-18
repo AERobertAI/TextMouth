@@ -357,6 +357,25 @@ final class KindlePageFileTests: XCTestCase {
         }
     }
 
+    /// A Windows-1252 MOBI 6 book, whose bytes 0x80 to 0xBF are characters of their own and not UTF-8's
+    /// continuation bytes, reads as it does without its page file with a page at every byte, and keeps the page.
+    /// "é’”" is E9 92 94, which UTF-8 would read as one Chinese character.
+    func testAPageAtEveryByteOfAWindows1252BookKeepsItsWords() throws {
+        let html = "<html><body><p>Café “naïve” — don’t &amp; stop. Ça va? Olé’” end</p></body></html>"
+        var mobi = MOBIFixture()
+        mobi.html = html
+        mobi.textBytes = Array(try XCTUnwrap(html.data(using: .windowsCP1252)))
+        mobi.encoding = 1252
+        let bytes = mobi.data()
+        let alone = try XCTUnwrap(chapters(of: bytes, format: "MOBI_7").first)
+        XCTAssertEqual(alone.text, "Café “naïve” — don’t & stop. Ça va? Olé’” end")
+        for position in 0..<mobi.text.count {
+            let chapter = try XCTUnwrap(chapters(of: bytes, format: "MOBI_7", pagesAt: [position]).first, "byte \(position)")
+            XCTAssertEqual(chapter.text, alone.text, "byte \(position)")
+            XCTAssertEqual(chapter.pages.map(\.label), ["7"], "byte \(position)")
+        }
+    }
+
     /// A MOBI 6 book of front matter and a chapter.
     private func harbourBook() -> MOBIFixture {
         var fixture = MOBIFixture()
