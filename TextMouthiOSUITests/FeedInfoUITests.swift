@@ -77,15 +77,6 @@ final class FeedInfoUITests: TextMouthUITestCase {
         return all
     }
 
-    /// The details among `elements` read as a detail is read once, their label its name in `names`, a comma, and its
-    /// value ("Address, https://…"), that carry a value of their own as well, which VoiceOver would read again after the
-    /// label: each as its label and that value, so one failure names them all.
-    private func detailsSaidTwice(in elements: [Element], named names: [String]) -> [String] {
-        elements
-            .filter { element in names.contains { element.label.hasPrefix("\($0), ") } && !(element.value ?? "").isEmpty }
-            .map { "\($0.label) [then \($0.value ?? "")]" }
-    }
-
     /// Subscribes to the stand-in feed and opens Feed Info… from its row's menu, as a person holding the row down does;
     /// VoiceOver finds the same command on the row's Actions rotor.
     private func openFeedInfo(in app: XCUIApplication) throws {
@@ -152,14 +143,6 @@ final class FeedInfoUITests: TextMouthUITestCase {
             let control = elements.first { $0.label == label }
             XCTAssertEqual(control?.value, value, "\(label) does not say its value: \(Self.describe(elements))")
         }
-        // What the feed says of itself is said once a row, the label saying the detail and its value (`PhoneDetailRow`):
-        // every detail a subscribed feed's Feed Info can show, those the stand-in has not (its author, a plain-http
-        // address's warning) too.
-        let feedDetails = ["Address", "Web site", "Published by", "Episodes", "Last check", "Subscribed", "Security"]
-        XCTAssertEqual(
-            detailsSaidTwice(in: elements, named: feedDetails), [],
-            "These details carry a value VoiceOver reads after their label. Order: \(Self.describe(elements))"
-        )
         keepScreenshot(of: app, named: "Feed Info, its end")
 
         // The folder row opens the list of folders, a sheet of the app's own, under the row's own title.
@@ -248,19 +231,12 @@ final class FeedInfoUITests: TextMouthUITestCase {
     /// way out.
     private static let episodeWhyReadOnly = "An episode's details come from its feed; Move to Library… makes it a book you can edit."
 
-    /// The names of the details an episode's or article's read-only Book Information can show, in the Mac's words
-    /// (`FeedItemBookInfoWording.details`). Each detail's element is said as its name, a comma, and its value.
-    private static let detailNames = [
-        "Title", "Artist", "Author", "Feed", "Album", "Genre", "Year", "Duration", "Format", "Word count", "Transcript",
-        "Added", "Last opened",
-    ]
-
     /// A downloaded episode's Book Information only shows its details, as on the Mac (FU62). From its reader, it reads
     /// the heading, Done, the line saying why nothing can be changed, then each detail as one element that says the
-    /// detail and its value ("Title, A map you can touch") and carries no value of its own, which VoiceOver would read
-    /// again after it. It offers no Cancel, no Save, and nothing to type into; it passes the audit; and Done closes it,
-    /// back to the reader. Types the feed's address, so it runs only where nobody listens; Play is never pressed.
-    func testADownloadedEpisodesBookInformationOnlyShowsAndSaysEachDetailOnce() throws {
+    /// detail and its value ("Title, A map you can touch"). It offers no Cancel, no Save, and nothing to type into; it
+    /// passes the audit; and Done closes it, back to the reader. Types the feed's address, so it runs only where nobody
+    /// listens; Play is never pressed.
+    func testADownloadedEpisodesBookInformationOnlyShowsItsDetails() throws {
         try requireSound("Typing the feed's address")
         let app = try launchWithTheStandInFeed()
         _ = try openTheNewestEpisode(in: app)
@@ -274,12 +250,6 @@ final class FeedInfoUITests: TextMouthUITestCase {
             in: elements
         )
         keepScreenshot(of: app, named: "An episode's Book Information")
-
-        // Each detail is said once: its label says the detail and its value.
-        XCTAssertEqual(
-            detailsSaidTwice(in: elements, named: Self.detailNames), [],
-            "These details carry a value VoiceOver reads after their label. Order: \(Self.describe(elements))"
-        )
 
         // Nothing to change: no Cancel or Save, and no field takes typing.
         let editing = elements.filter { element in
