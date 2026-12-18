@@ -218,14 +218,12 @@ final class OfficeXMLGuardTests: XCTestCase {
         let cancellation = ImportCancellation()
         let outcome = TimedOutcome<String>()
         let done = DispatchSemaphore(value: 0)
-        let thread = Thread {
+        startOnMainSizedStack {
             outcome.result = Result {
                 try ImportCancellation.$current.withValue(cancellation) { try ODTDocumentReader.html(of: url, includesPages: false) }
             }
             done.signal()
         }
-        thread.stackSize = 8 << 20
-        thread.start()
         Thread.sleep(forTimeInterval: delay)
         let cancelledAt = Date()
         cancellation.cancel()

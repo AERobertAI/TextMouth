@@ -27,14 +27,11 @@ extension XCTestCase {
         let cancellation = ImportCancellation()
         let outcome = TimedOutcome<T>()
         let done = DispatchSemaphore(value: 0)
-        // A thread of its own with a large stack, as the main thread has.
         let carried = CarriedWork(work)
-        let thread = Thread {
+        startOnMainSizedStack {
             outcome.result = Result { try ImportCancellation.$current.withValue(cancellation) { try carried.work() } }
             done.signal()
         }
-        thread.stackSize = 8 << 20
-        thread.start()
         if done.wait(timeout: .now() + seconds) == .timedOut {
             cancellation.cancel()
             // Work that asks stops now; work that does not is given a moment.
@@ -43,6 +40,19 @@ extension XCTestCase {
             return nil
         }
         return outcome.result
+    }
+
+    /// Starts `body` on a thread of its own with a stack as large as the main
+    /// thread's (8 MiB), for a test that waits for it on a semaphore. The
+    /// thread runs at user-interactive QoS, the waiting thread's priority,
+    /// which the Thread Performance Checker asks of a wait: at the default
+    /// QoS, below the waiting main thread, every read a test timed this way
+    /// was reported as a priority inversion (B39).
+    func startOnMainSizedStack(_ body: @escaping @Sendable () -> Void) {
+        let thread = Thread(block: body)
+        thread.stackSize = 8 << 20
+        thread.qualityOfService = .userInteractive
+        thread.start()
     }
 }
 
