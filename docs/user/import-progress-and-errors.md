@@ -78,7 +78,7 @@ How books are added is in [Adding books](adding-books.md).
     It is said for the formats whose reading checks for it too: rich text, Word (.docx), Word 97-2003, OpenDocument text, Word 2003 XML, braille files and books, DAISY, PowerPoint, Excel, CSV, Pages, Keynote, Numbers, Kindle books, and comic and picture books.
   - The others finish first: an EPUB, plain text, Markdown, HTML, a web archive, SSML, a PDF, and an audio file TextMouth plays as it is.
 - Cancel now also stops the unpacking of a ZIP of audio tracks, and the check of a book being taken back after Remove from Library Only, so a Cancel there no longer loses the book's place or bookmarks.
-- Cancel Import stops a Word document (.docx) or comic book archive even while TextMouth reads its details.
+- Cancel Import stops a Word document (.docx, .docm, .dotx or .dotm) even while TextMouth reads its details, and a comic book archive while TextMouth prepares it, lists its files or reads ComicInfo.xml.
   It leaves no copy in the library and shows no failure alert for that book.
 - The alert of a cancelled import says where it stopped.
 - Cancel while a talking book's chapters are named stops only the naming: the book is imported with its own names, and the books after it are not.
@@ -144,8 +144,8 @@ How books are added is in [Adding books](adding-books.md).
 - Each file in such a package may unpack only to the size its ZIP records; one that holds more is refused as damaged, as in "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: it holds more than the 10 bytes the archive records for it.
   Get a fresh copy of the book, then import it again."
 - A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
-- A ZIP that puts a file's start at 2^63 bytes or more no longer crashes an import.
-  A damaged ZIP may still leave out files after the damage.
+- A ZIP that puts a file's start at 2^63 bytes or more doesn't crash an import.
+  A damaged ZIP may leave out the files after the damage.
 - If you turn on "Also write to the library's copy of the EPUB file" in Book Information, Save refuses to rewrite an EPUB whose list of files ends early or gives a file a size larger than the whole book.
   Nothing changes, and the message names the file when it can, as in "The file “OPS/notes.xhtml” in this book is damaged or incomplete: the archive records it, but it could not be read."
 - A ZIP link that leads outside its folder is refused even when it goes through another link.

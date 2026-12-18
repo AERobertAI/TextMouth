@@ -30,8 +30,7 @@ Every format TextMouth reads, with how well each is tested, is in [the list of f
 - Pictures among other files in a ZIP of books, in an audiobook's tracks, or in a DAISY archive are not books, and a ZIP holding only pictures imports nothing: rename it to .cbz to read it as a comic.
 - Pictures and comic book archives need TextMouth 0.5.0 or later: an earlier TextMouth opens a library holding one without that book.
 - A picture or comic book archive of several pages counts them as it reads their text, as in "reading its text: 3 of 12 pages", and Cancel stops it before the next page.
-  Cancel Import also stops a comic while TextMouth prepares the archive, lists its files or reads ComicInfo.xml.
-  No book is added and no failure alert appears for it.
+  Cancel Import also stops it before the first page (see [Cancel and speaking the overlay](import-progress-and-errors.md#cancel-and-speaking-the-overlay)).
 - A picture or archive with no text is refused with "No text was found in this picture." or "No text was found in the one picture of this comic book archive.", and one of several pages says "No text was found on any of the 3 pages of this picture."
 - When some pages can't be read, the alert says so, as in "Text recognition could not read 1 of 12 pages: page 3 (its picture could not be decoded)."
 - A picture that is too large is refused as in "This picture is 12,000 by 12,000 pixels, larger than the 100 megapixels TextMouth reads in one picture."
