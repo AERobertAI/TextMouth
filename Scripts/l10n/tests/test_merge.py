@@ -25,7 +25,6 @@ import l10n  # noqa: E402
 import merge  # noqa: E402
 from git_case import HAS_GIT, GitCase  # noqa: E402
 
-L10N = HERE.parent / "l10n.py"
 CATALOG_FILE = "Localizable.xcstrings"
 
 
@@ -325,15 +324,9 @@ class GitMergeTests(GitCase):
 
     def setUp(self):
         super().setUp()
-        self.put(".gitattributes", "*.xcstrings merge=xcstrings\n")
-        self.define_driver()
+        self.define_catalog_driver()
         self.write(make({"Play": entry("The play button"), "Rewind": entry("The rewind button")}))
         self.commit_all("base")
-
-    def define_driver(self):
-        """Defines the driver the way the Makefile's target does, with this checkout's script."""
-        self.git("config", "merge.xcstrings.name", "a String Catalog")
-        self.git("config", "merge.xcstrings.driver", f"{sys.executable} -I -B {L10N} merge-driver %O %A %B %P")
 
     def write(self, data):
         """Writes the catalog `data` in the repository's working tree."""
