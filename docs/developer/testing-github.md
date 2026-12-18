@@ -11,18 +11,18 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 <!-- id: what-runs-where; keys: CI, concurrency group, cancel-in-progress, queue, serialize pushes, typecheck; src: Scripts/agents/github_run.py, Scripts/agents/run_suite.py, .github/workflows/test-build.yml, .github/workflows/tests.yml, Scripts/agents/build-train.py, Makefile -->
 
 - **On this Mac:** merging the requests, pushing, waiting, reading the result.
-  A remote train takes no heavy-work lock and runs no iOS census (the run builds the iPhone app on GitHub instead).
-  A push waits first for any run already on `TestBuild` to end (`github_run.py`, up to 140 minutes), because a newer push cancels the run before it; so a train, `run_suite.py --remote`, and a run sent by hand take turns, and none cuts off another's.
-  Each push also holds one exclusive lock (`flock` on `textmouth-testbuild-push.lock` in the repository's git common folder, so every worktree shares it) from before its idle check until GitHub lists the run of its own commit, about 90 seconds at most.
-  GitHub takes a few seconds to register a run, and a push whose idle check came in that gap found nothing, pushed, and cancelled the first.
-  The train loop runs its own copy of the script until it is restarted, so a copy that was started before the lock was merged does not take it.
+  A remote train takes no heavy-work lock or iOS census (the run builds the iPhone app on GitHub).
+  A push waits for any run on `TestBuild` to end (`github_run.py`, up to 140 minutes), since a newer push cancels the older run; trains, `run_suite.py --remote`, and hand-sent runs take turns in arrival order.
+  Each push holds an exclusive `flock` on `textmouth-testbuild-push.lock` in the git common folder (shared across worktrees) through the idle wait (up to 140 minutes), push, and registration wait (up to 90 seconds), closing the gap where another push could cancel it.
+  Senders queue in arrival order with numbered tickets beside the lock (`textmouth-testbuild-push.lock-line/`): only the oldest live ticket tries the lock, and the next sender removes tickets of ended processes.
+  The train loop runs its loaded script until restarted, so an older loop skips tickets (or the lock) and can go first.
   A train leaves 5 minutes after the first waiting request.
 - **On GitHub:** generating the project, building, and running the tests, in up to four jobs at once ("shards"), and, beside them, building the iPhone app and its two test bundles for the iOS Simulator and running them there:
   - the unit tests (`TextMouthiOSTests`) and
   - the interface tests (`TextMouthiOSUITests`, pressing Play and typing).
 
   Each bundle has an `xcodebuild` run of its own.
-- **Still on this Mac:** the type-checks (`make typecheck-mac`, `make typecheck-ios`), the lints, `make check`, anything that needs the development Mac's voices, accessibility session, or signing identity, and the tests the runner leaves out (below).
+- **Still on this Mac:** type-checks (`make typecheck-mac`, `make typecheck-ios`), lints, `make check`, anything needing this Mac's voices, accessibility session, or signing identity, and tests the runner leaves out (below).
 
 ## How a run goes
 <!-- id: how-run-goes; keys: CI, matrix, workflow_call, build-for-testing, simulator, artifact, xcresult, xcodegen; src: Scripts/agents/run_suite.py, .github/workflows/tests.yml, .github/workflows/test-build.yml, .github/workflows/check.yml, Scripts/agents/class-times.json, Scripts/agents/plan_shards.py, Scripts/agents/run-on-runner.py, Scripts/agents/test_command.py, Scripts/test/run-area.py -->
