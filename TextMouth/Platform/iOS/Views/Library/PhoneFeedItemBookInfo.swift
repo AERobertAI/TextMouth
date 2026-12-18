@@ -9,10 +9,9 @@ import TextMouthBase
 /// A `Form` in a `NavigationStack`, as the phone's own Book Information is,
 /// with Done in the toolbar. A line under the title says why nothing can be
 /// changed and the way out (Move to Library…). Each detail is one element
-/// VoiceOver reads once, as its label and value ("Title, Ep. 368"; a duration
-/// as "Duration, 1 hour, 4 minutes"), with nothing after (`PhoneDetailRow`).
-/// Every word is the Mac's (`FeedItemBookInfoWording`), so the iPhone adds no
-/// new line to translate.
+/// VoiceOver reads as its label and value ("Title, Ep. 368"; a duration as
+/// "Duration, 1 hour, 4 minutes"). Every word is the Mac's
+/// (`FeedItemBookInfoWording`), so the iPhone adds no new line to translate.
 struct PhoneFeedItemBookInfo: View {
     /// The episode or article.
     let book: Book
@@ -42,11 +41,12 @@ struct PhoneFeedItemBookInfo: View {
                     }
                 }
                 Section {
-                    // Each read once, as one element: "Title, Ep. 368". Where
-                    // the value is said otherwise than shown (a duration), the
-                    // spoken one stands for it.
                     ForEach(details, id: \.label) { detail in
-                        PhoneDetailRow(name: detail.label, value: detail.value, spokenValue: detail.spokenValue)
+                        PhoneValueRow(name: detail.label, value: detail.value)
+                            .accessibilityElement(children: .combine)
+                            // Where the value is said otherwise than shown (a
+                            // duration), the spoken one stands for it.
+                            .accessibilityLabel(SentenceWording.commaJoined([detail.label, detail.spokenValue ?? detail.value]))
                     }
                 }
             }

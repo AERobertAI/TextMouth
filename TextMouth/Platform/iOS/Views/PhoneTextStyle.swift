@@ -1,5 +1,4 @@
 import SwiftUI
-import TextMouthBase
 
 /// The colors of the phone's words, in one place.
 ///
@@ -147,32 +146,5 @@ struct PhoneValueRow: View {
                 Text(name).phonePrimaryText()
             }
         }
-    }
-}
-
-/// A detail that only shows, read by VoiceOver and braille as one element that says the detail and its value,
-/// "Address, https://…", as the Mac's `FeedInfoValue` is: Feed Info's rows, and the details of an episode's or
-/// article's read-only Book Information (FU62). `spokenValue`, when given, stands for the value in what is read: a
-/// duration shown "1:04:00" is read "1 hour, 4 minutes".
-///
-/// The row's own parts are left out of what is read (`children: .ignore`), and its label is the whole of it. Combined
-/// instead, the row kept the value iOS gives a `LabeledContent` (the value shown, which is how the editor's "Format"
-/// row is read as "Format" and its value), so VoiceOver read the value again after a label that already said it
-/// ("Title, Ep. 368, Ep. 368"), and a duration's clock after its words.
-struct PhoneDetailRow: View {
-    /// What the detail is: "Title".
-    let name: String
-    /// The value as shown: "1:04:00".
-    let value: String
-    /// The value as VoiceOver and braille say it, where that differs from what is shown; nil to say it as shown.
-    var spokenValue: String? = nil
-
-    var body: some View {
-        PhoneValueRow(name: name, value: value)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(SentenceWording.commaJoined([name, spokenValue ?? value]))
-            // Words that only show: the trait the row's two texts gave it when it was combined, and what Apple's
-            // audit expects of such an element.
-            .accessibilityAddTraits(.isStaticText)
     }
 }

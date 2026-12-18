@@ -151,9 +151,11 @@ struct PhoneFeedInfoSheet: View {
         }
     }
 
-    /// One labelled value, read once, as one element, "Address, https://…" (`PhoneDetailRow`).
+    /// One labelled value, read as one element, "Address, https://…".
     private func row(_ name: String, _ value: String) -> some View {
-        PhoneDetailRow(name: name, value: value)
+        PhoneValueRow(name: name, value: value)
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel(SentenceWording.commaJoined([name, value]))
     }
 
     /// The feed's description under its heading, as formatted text named with the feed's title, as the Mac's is.
