@@ -363,8 +363,10 @@ final class SynthesizerKeeper: NSObject, AVSpeechSynthesizerDelegate, @unchecked
 ///   dismissed sheet, or a reader closed on the iPhone leaves nothing
 ///   speaking.
 /// - Its `delegate`, the owner's, is told what the system synthesizer
-///   reports of what was not let go of, through the keeper, and held weakly,
-///   as an `AVSpeechSynthesizer` holds its own.
+///   reports of what was not let go of, through the keeper, and held weakly:
+///   once freed, it reads as nil and is told nothing. An `AVSpeechSynthesizer`
+///   does not retain its own either, but leaves one that is freed in place:
+///   reading it then crashed (SIGSEGV, macOS 27.2, December 18, 2026).
 ///
 /// Main thread only, as the synthesizers it stands in for were used.
 final class StoppableSynthesizer: LibraryInfoSynthesizing {

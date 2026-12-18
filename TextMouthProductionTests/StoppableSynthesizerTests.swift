@@ -138,8 +138,9 @@ final class StoppableSynthesizerTests: XCTestCase {
         XCTAssertTrue(system.delegate === stoppable._keeperForTesting, "the synthesizer reports to the owner directly")
     }
 
-    /// The owner is held weakly, as a system synthesizer holds its delegate:
-    /// freed, it is told nothing, and nothing fails.
+    /// The owner is held weakly: freed, it is told nothing, and nothing
+    /// fails, where a system synthesizer leaves a freed delegate in place,
+    /// which crashes whatever reads it.
     func testTheOwnerIsHeldWeakly() throws {
         let systems = SilentSystemSynthesizers()
         let stoppable = StoppableSynthesizer(makingSystemSynthesizersWith: systems.make)
