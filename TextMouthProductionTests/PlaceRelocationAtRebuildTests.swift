@@ -17,14 +17,16 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
     private static let punctuated = "Port, Fee\n\nAlder Quay, 4.2\n\n" + afterTable
 
     /// Build a package as a previous release did, with a matching index
-    /// and a position and bookmark saved after the unmarked table.
-    private func oldTableBook(html: Bool = false) throws -> Book {
+    /// and, unless `withPlaces` is false, a position and bookmark saved
+    /// after the unmarked table.
+    private func oldTableBook(html: Bool = false, withPlaces: Bool = true) throws -> Book {
         let source = html
             ? "<table><tr><th>Port</th><th>Fee</th></tr><tr><td>Alder Quay</td><td>4.2</td></tr></table><p>\(Self.afterTable)</p>"
             : "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n\n" + Self.afterTable
         var book = try makePackagedBook(title: "Quay \(UUID().uuidString)", text: source)
         if html { book.format = .html }
         book = try commitCache(of: book)
+        guard withPlaces else { return book }
         let offset = (Self.spaced as NSString).range(of: "lower").location
         book.readingPosition = ReadingPosition(characterOffset: offset, globalCharacterOffset: offset)
         book.bookmarks = [Bookmark(number: 1, chapterIndex: 0, characterOffset: (Self.spaced as NSString).range(of: "tickets").location)]
@@ -109,6 +111,35 @@ final class PlaceRelocationAtRebuildTests: CloudMaintenanceTestCase {
             XCTAssertEqual(again.content.chapters.first?.text, Self.punctuated)
             XCTAssertFalse(snapshotsHoldACopy(of: book))
         }
+    }
+
+    /// Redo Text Extraction leaves a table book whose content.md is only in
+    /// the cloud as it was while the book has places to move (B26): only its
+    /// old text can move them, and it is never downloaded for that, so the
+    /// book waits, counted with the books left in the cloud, as one whose own
+    /// file is there waits. A book with no place to move is read with commas.
+    @MainActor
+    func testStorageRedoLeavesATableBookWithPlacesWhoseTextIsInTheCloud() async throws {
+        let book = try oldTableBook()
+        let bare = try oldTableBook(withPlaces: false)
+        XCTAssertFalse(bare.holdsPlacesToMove)
+        let cacheURL = MarkdownCacheService.cacheURL(for: book)
+        let bytes = try Data(contentsOf: cacheURL)
+        cloud.markDataless(cacheURL, MarkdownCacheService.cacheURL(for: bare))
+        let skipped = skipLine(.textReextraction, count: 1)
+        let skipsBefore = logLineCount(skipped)
+        let model = makeModel(with: [book, bare])
+
+        _ = await model.redoAllTextExtractionReturningOutcome(access: cloud.access)
+
+        let row = try XCTUnwrap(model.bookByID(book.id))
+        XCTAssertNil(row.tableReading)
+        XCTAssertEqual(row.relocatablePlaces, book.relocatablePlaces)
+        XCTAssertEqual(try Data(contentsOf: cacheURL), bytes)
+        XCTAssertEqual(logLineCount(skipped), skipsBefore + 1)
+        XCTAssertFalse(snapshotsHoldACopy(of: book))
+        XCTAssertEqual(try MarkdownCacheService.loadFromCache(for: bare).chapters.first?.text, Self.punctuated)
+        XCTAssertEqual(model.bookByID(bare.id)?.tableReading, .commas)
     }
 
     /// Redo Text Extraction on another device reaches this one (B26): the

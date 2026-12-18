@@ -1067,12 +1067,18 @@ extension LibraryViewModel {
     ) -> TextCacheUpdate {
         // Only a book chosen for its pages counts toward their summary.
         let pages = PageReaderVersions.isDueForPages(book) ? pages : nil
+        // A book whose tables Redo Text Extraction reads with commas (B26)
+        // has its places moved by its old text alone (`keptPlaceSnapshot`):
+        // with places to move, its content.md must be on this Mac too, or the
+        // book waits as one whose own file is in the cloud waits, rather than
+        // take the new text under places left at the old text's numbers.
+        let needed = adoptingTableCommas && book.holdsPlacesToMove ? files.union(.textCache) : files
         do {
-            try access.requireOnThisMac(book, reading: files)
+            try access.requireOnThisMac(book, reading: needed)
             return try access.read(book.bookFileURL) {
                 try committedTextCache(
                     of: book, force: force, adoptingTableCommas: adoptingTableCommas,
-                    reading: files, access: access, pages: pages, isOpenInReader: isOpenInReader
+                    reading: needed, access: access, pages: pages, isOpenInReader: isOpenInReader
                 )
             }
         } catch where DatalessFiles.isDownloadRefusal(error) {
