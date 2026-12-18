@@ -5,11 +5,15 @@ builds at once. The build train (build-train.py) already runs one Xcode build
 at a time; the type-checks of Scripts/ios/typecheck.py are lighter, but two of
 them, or one beside a train's build, can still take the memory a build needs.
 So both take this one lock first: a folder made with mkdir, which is atomic,
-holding the owner's process ID, name, and start time.
+holding the owner's process ID, name, and start time (owner.json) and, since
+TL75 (December 17, 2026), owner.lock, on which the owner holds a flock.
 
 A lock whose process has ended (a crash, a killed agent) is taken over, so a
-dead owner never blocks the Mac. The lock lives in the main checkout's
-gitignored build/orchestrator/, which every worktree shares.
+dead owner never blocks the Mac: the kernel lets go of the flock when the
+process ends, however it ends, even if another process is later given its ID.
+A waiter takes over only a folder it saw stale twice, a poll apart, and one
+waiter at a time (a flock on heavy-lock.guard). The lock lives in the main
+checkout's gitignored build/orchestrator/, which every worktree shares.
 
 One caller can wait first in line (`first=True`), which the build train does:
 while it waits, no other caller takes the lock, even a free one, so the train
@@ -21,14 +25,21 @@ after the other", so the train now waits its turn and is given the first one.
 Tickets keep the waiters in order. Until November 15, 2026 the waiters polled
 every 10 seconds and whoever looked first after a release won, so on November
 14 a type-check waited 78 minutes while later callers went ahead of it. Now a
-caller that has to wait takes a ticket, a small JSON file in the line folder
-(heavy-lock-line/, beside the lock), named so that the files sort in the order
-they were taken, and takes the lock only when no live older ticket remains. A
-ticket whose process has ended, or whose deadline has passed, counts for
-nothing. The lock folder is still the one thing that decides who holds the
-lock, so copies of this module that predate tickets (they take a free lock
-without looking at the line) can never make two holders; tickets only order the
-waiters of the new code. The first-in-line mark still goes ahead of every ticket.
+caller that has to wait takes a ticket in the line folder (heavy-lock-line/,
+beside the lock; lock_tickets.py, shared with the push lock): a file it holds a
+flock on, numbered in the order the tickets were taken, with its name and
+deadline. It takes the lock only when no live older ticket remains; a ticket
+counts for nothing once its process ends or its deadline passes. The
+first-in-line mark still goes ahead of every ticket.
+
+The lock folder is still the one thing that decides who holds the lock.
+Copies from before TL75, in worktrees made earlier, judge an owner by its
+process ID alone and take JSON tickets (*.json, named by the wall clock); they
+see neither the flock nor the new tickets. So this copy judges their owner
+records and tickets, and every first-in-line mark, by process ID and start
+time (_legacy_alive), and their tickets go ahead of its own. Once no such copy
+runs, _legacy_ticket, the JSON half of line(), and _owner_alive's look at
+owner.json alone can go; the mark still needs _legacy_alive.
 
 `python3 -I -B heavy_lock.py status` prints the holder, the mark, and the line,
 and changes nothing.
@@ -124,11 +135,12 @@ def _legacy_ticket(path):
 
 
 def line(before=None, clean=True):
-    """Give legacy waiters precedence while old scripts still run.
+    """The live waiters ahead of the ticket `before` (every one when it is None), as (path, record) pairs in the order
+    they go: the tickets of copies from before TL75 first, then this copy's, oldest first. `clean` removes the tickets
+    of waiters that ended or ran out of time on the way; status passes False and changes nothing.
 
-    Their wall-clock numbers are not comparable to the monotonic ones. Old
-    scripts look only at *.json, so they cannot wait on us in return.
-    """
+    The old tickets go first because their wall-clock numbers cannot be compared with the new ones; the old copies
+    look only at *.json, so they never wait for this copy's waiters in return."""
     live = []
     for path in sorted(_line_dir().glob("*.json")):
         record = _legacy_ticket(path)
