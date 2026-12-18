@@ -378,4 +378,191 @@ final class KindlePageFileTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: placeholder.appendingPathComponent("Harbour.apnx")), pageBytes)
         XCTAssertEqual(try Data(contentsOf: placeholder.appendingPathComponent("Harbour.mobi")), bookBytes)
     }
+
+    /// Imports the Harbour MOBI 6 fixture named `name` with a two-page `.apnx` file under
+    /// `pageExtension`, registering its package for cleanup.
+    private func importHarbourWithPages(
+        named name: String, pageExtension: String = KindlePageFile.fileExtension
+    ) throws -> (book: Book, pageBytes: [UInt8]) {
+        let fixture = harbourBook()
+        let positions = try [offset(of: "<p>Front", in: fixture.html), offset(of: "<p>The first", in: fixture.html)]
+        let pageBytes = Self.pageFile(pageMap: "(1,a,1)", positions: positions)
+        let url = try write(book: fixture.data(), named: name, pageFile: pageBytes, pageExtension: pageExtension)
+        let book = try FileImportService.importFile(from: url)
+        addTeardownBlock { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        return (book, pageBytes)
+    }
+
+    /// Checks that `book`'s package holds pages `"1"` and `"2"` both in its cached Markdown and
+    /// when read again from the book's copy, as Redo Text Extraction reads it.
+    private func assertHarbourPages(of book: Book) throws {
+        let markdown = try String(
+            contentsOf: book.tmbDirectory.appendingPathComponent(TextMouthPaths.contentMarkdownFileName), encoding: .utf8)
+        XCTAssertTrue(markdown.contains(MarkdownPageMarker(label: "1", ordinal: 1).markdown), markdown)
+        XCTAssertTrue(markdown.contains(MarkdownPageMarker(label: "2", ordinal: 2).markdown), markdown)
+        let reread = try MOBIParser.prepareBook(url: book.bookFileURL)
+        XCTAssertEqual(reread.chapters.flatMap { $0.chapter.pages.map(\.label) }, ["1", "2"])
+    }
+
+    /// Checks that `error` is the invalid-package refusal for a package holding no book file.
+    private func assertNoBookFileRefusal(_ error: any Error) {
+        guard case TMBPackageImportError.invalidPackage("the package holds no book file") = error else {
+            XCTFail("expected no-book-file refusal, got \(error)")
+            return
+        }
+    }
+
+    /// A Kindle book imported with its page file and taken out with Remove from Library Only can
+    /// be taken back as the same package, keeping its page file and its printed pages (B74).
+    func testAKindleBookWithItsPageFileCanBeTakenBackAfterRemovalWithItsPages() throws {
+        let (book, _) = try importHarbourWithPages(named: "Harbour.mobi")
+        let keptPageFile = book.bookFileURL.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: keptPageFile.path))
+
+        // Build an external copy under another book ID before retiring, to exercise holdsSameContent.
+        let external = try makeSandboxDirectory("KindleExternalCopy").appendingPathComponent("Copy.tmb", isDirectory: true)
+        try FileManager.default.copyItem(at: book.tmbDirectory, to: external)
+        var copyRecord = try BookInfo.load(from: external)
+        copyRecord.metadata.bookID = UUID()
+        try copyRecord.save(to: external)
+
+        // Remove from Library Only writes the removal marker and deletes bookInfo.json.
+        let retirement = try LibraryPersistenceService.retirePackage(of: book)
+        XCTAssertTrue(retirement.isPackageMarked)
+        XCTAssertNil(retirement.recordDeletionError)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: TextMouthPaths.bookInfoPath(in: book.tmbDirectory).path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: TextMouthPaths.removedFromLibraryMarkerPath(in: book.tmbDirectory).path))
+
+        // Matching the retired package by content finds it even with its page file beside the book.
+        let externalSource = try FileImportService.identifyTMBPackage(at: external)
+        XCTAssertEqual(
+            FileImportService.retainedPackage(matching: externalSource)?.standardizedFileURL.resolvingSymlinksInPath(),
+            book.tmbDirectory.standardizedFileURL.resolvingSymlinksInPath())
+
+        // Taking the retired package itself back identifies the book, restores its record, and keeps its pages.
+        let source = try FileImportService.identifyTMBPackage(at: book.tmbDirectory)
+        XCTAssertNil(source.inspection)
+        XCTAssertEqual(source.bookID, book.id)
+        XCTAssertEqual(source.contentURL.lastPathComponent, book.bookFileURL.lastPathComponent)
+
+        let returned = try FileImportService.importTMBPackage(source).book
+        XCTAssertEqual(returned.id, book.id)
+        XCTAssertEqual(
+            returned.tmbDirectory.standardizedFileURL.resolvingSymlinksInPath(),
+            book.tmbDirectory.standardizedFileURL.resolvingSymlinksInPath())
+        XCTAssertEqual(
+            returned.bookFileURL.standardizedFileURL.resolvingSymlinksInPath(),
+            book.bookFileURL.standardizedFileURL.resolvingSymlinksInPath())
+        XCTAssertFalse(FileManager.default.fileExists(atPath: TextMouthPaths.removedFromLibraryMarkerPath(in: returned.tmbDirectory).path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: keptPageFile.path))
+        let restoredRecord = try BookInfo.load(from: returned.tmbDirectory)
+        XCTAssertEqual(restoredRecord.metadata.bookID, book.id)
+        XCTAssertNotNil(restoredRecord.contentIndex)
+        try assertHarbourPages(of: returned)
+    }
+
+    /// A retired package holding a Kindle book and an uppercase `HARBOUR.APNX` is taken back the
+    /// same way and re-reads its pages from `HARBOUR.APNX` even without a cached `content.md` (B74).
+    func testAPackageHoldingTheBookAndUppercaseAPNXIsTakenBackWithItsPages() throws {
+        let (book, pageBytes) = try importHarbourWithPages(named: "HARBOUR.mobi", pageExtension: "APNX")
+        let retirement = try LibraryPersistenceService.retirePackage(of: book)
+        XCTAssertTrue(retirement.isPackageMarked)
+        XCTAssertNil(retirement.recordDeletionError)
+
+        // Put the uppercase name on disk and drop content.md so taking the package back must read HARBOUR.APNX.
+        let lowerPageFile = book.bookFileURL.deletingPathExtension().appendingPathExtension(KindlePageFile.fileExtension)
+        if FileManager.default.fileExists(atPath: lowerPageFile.path) {
+            try FileManager.default.removeItem(at: lowerPageFile)
+        }
+        let upperPageFile = book.tmbDirectory.appendingPathComponent("HARBOUR.APNX")
+        try Data(pageBytes).write(to: upperPageFile)
+        let cacheURL = book.tmbDirectory.appendingPathComponent(TextMouthPaths.contentMarkdownFileName)
+        if FileManager.default.fileExists(atPath: cacheURL.path) {
+            try FileManager.default.removeItem(at: cacheURL)
+        }
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: book.tmbDirectory.path).contains("HARBOUR.APNX"))
+
+        let source = try FileImportService.identifyTMBPackage(at: book.tmbDirectory)
+        XCTAssertEqual(source.contentURL.lastPathComponent, "HARBOUR.mobi")
+        let returned = try FileImportService.importTMBPackage(source).book
+        XCTAssertEqual(returned.id, book.id)
+        XCTAssertEqual(returned.bookFileURL.lastPathComponent, "HARBOUR.mobi")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: upperPageFile.path))
+        try assertHarbourPages(of: returned)
+
+        // Even when the book's own stem uses different capitals, HARBOUR.APNX is passed over as content.
+        let mixedPackage = try makeSandboxDirectory("KindleMixedCase").appendingPathComponent("Harbour.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: mixedPackage, withIntermediateDirectories: true)
+        try Data(harbourBook().data()).write(to: mixedPackage.appendingPathComponent("Harbour.azw3"))
+        try Data(pageBytes).write(to: mixedPackage.appendingPathComponent("HARBOUR.APNX"))
+        XCTAssertEqual(try FileImportService.retainedContentURL(in: mixedPackage).lastPathComponent, "Harbour.azw3")
+    }
+
+    /// A package holding only a page file and no book is refused as a package with no book file,
+    /// in lowercase and uppercase alike (B74).
+    func testAPackageHoldingOnlyAPageFileIsRefusedAsHoldingNoBook() throws {
+        let pageBytes = Data(Self.pageFile(pageMap: "(1,a,1)", positions: [10, 20]))
+        for pageName in ["Harbour.apnx", "HARBOUR.APNX"] {
+            let package = try makeSandboxDirectory("KindleOnlyPageFile").appendingPathComponent("OnlyPage.tmb", isDirectory: true)
+            try FileManager.default.createDirectory(at: package, withIntermediateDirectories: true)
+            try pageBytes.write(to: package.appendingPathComponent(pageName))
+            let marker = RemovedFromLibraryMarker(
+                book: Book(
+                    title: "Harbour",
+                    author: "Test Fixture",
+                    format: .mobi,
+                    filePath: package.appendingPathComponent("Harbour.mobi").path,
+                    md5Hash: "00000000000000000000000000000000",
+                    tmbDirectoryName: package.lastPathComponent
+                )
+            )
+            try marker.write(into: package)
+
+            XCTAssertThrowsError(try FileImportService.retainedContentURL(in: package), pageName) { error in
+                assertNoBookFileRefusal(error)
+            }
+            XCTAssertThrowsError(try FileImportService.identifyTMBPackage(at: package), pageName) { error in
+                guard let failure = error as? ImportFailure else {
+                    XCTFail("expected ImportFailure for \(pageName), got \(error)")
+                    return
+                }
+                XCTAssertEqual(failure.step, .checkingPackage, pageName)
+                assertNoBookFileRefusal(failure.underlying)
+            }
+        }
+    }
+
+    /// Orphan package adoption passes over `.apnx` files when a record's file name is missing,
+    /// picking the book file beside it and adopting nothing from a package holding only a page file (B74).
+    func testOrphanAdoptionSkipsPageFilesWhenRecordedNameIsMissing() throws {
+        let libraryRoot = try makeSandboxDirectory("KindleOrphanAdoption")
+        let pageBytes = Data(Self.pageFile(pageMap: "(1,a,1)", positions: [10, 20]))
+
+        let withBook = libraryRoot.appendingPathComponent("WithBook.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: withBook, withIntermediateDirectories: true)
+        try Data(harbourBook().data()).write(to: withBook.appendingPathComponent("Harbour.mobi"))
+        try pageBytes.write(to: withBook.appendingPathComponent("Harbour.apnx"))
+        let bookRecord = Book(
+            title: "Harbour", author: "Test Fixture", format: .mobi,
+            filePath: withBook.appendingPathComponent("Missing.mobi").path,
+            md5Hash: "11111111111111111111111111111111", tmbDirectoryName: withBook.lastPathComponent
+        )
+        try bookRecord.makeBookInfo().save(to: withBook)
+
+        let onlyPage = libraryRoot.appendingPathComponent("OnlyPage.tmb", isDirectory: true)
+        try FileManager.default.createDirectory(at: onlyPage, withIntermediateDirectories: true)
+        try pageBytes.write(to: onlyPage.appendingPathComponent("HARBOUR.APNX"))
+        let orphanRecord = Book(
+            title: "Only Page", author: "Test Fixture", format: .mobi,
+            filePath: onlyPage.appendingPathComponent("Missing.mobi").path,
+            md5Hash: "22222222222222222222222222222222", tmbDirectoryName: onlyPage.lastPathComponent
+        )
+        try orphanRecord.makeBookInfo().save(to: onlyPage)
+
+        var adopted = Library()
+        let count = FileImportService.adoptOrphanedTMBPackages(library: &adopted, libraryDirectory: libraryRoot)
+        XCTAssertEqual(count, 1)
+        XCTAssertEqual(adopted.books.map(\.id), [bookRecord.id])
+        XCTAssertEqual(adopted.books.first?.bookFileURL.lastPathComponent, "Harbour.mobi")
+    }
 }
