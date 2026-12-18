@@ -8,12 +8,12 @@ import XCTest
 /// speaks, or reaches the network.
 final class PhoneAddToLibraryRequestTests: XCTestCase {
     /// Made over the Reading List, the request asks for the reading list, and
-    /// names the folder the location holds, the one last shown in Folders.
+    /// keeps the location's folder. The phone opens this view at the root.
     func testTheReadingListsRequestAsksForTheReadingList() {
-        let request = PhoneAddToLibraryRequest(location: LibraryLocation(category: .readingList, folderPath: "Podcasts"))
+        let request = PhoneAddToLibraryRequest(location: LibraryLocation(category: .readingList, folderPath: ""))
 
         XCTAssertTrue(request.addsToReadingList)
-        XCTAssertEqual(request.folderPath, "Podcasts")
+        XCTAssertEqual(request.folderPath, "")
     }
 
     /// Made over any other view, it does not, and its folder is the location's.
@@ -23,6 +23,84 @@ final class PhoneAddToLibraryRequestTests: XCTestCase {
             XCTAssertFalse(request.addsToReadingList, "\(category.rawValue) asked for the reading list")
             XCTAssertEqual(request.folderPath, "Fiction")
         }
+    }
+
+    /// Stand in for Files with a copy of a real text package outside the
+    /// library. Remove the source package before the picker hands it back.
+    @MainActor
+    private func makePackage(in sources: URL) throws -> URL {
+        let book = try FileImportService.importText(
+            "Fitting a replacement hinge.", title: "Hinges", author: "", fileName: "Hinges.txt"
+        ).book
+        defer { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        let copy = sources.appendingPathComponent("Hinges.tmb", isDirectory: true)
+        try FileManager.default.copyItem(at: book.tmbDirectory, to: copy)
+        return copy
+    }
+
+    /// Wait for the serial import queue, including a skipped package for
+    /// which no book, progress report or question need be published.
+    @MainActor
+    private func deliver(_ copies: [URL], to model: LibraryViewModel, at category: LibraryCategory) {
+        let request = PhoneAddToLibraryRequest(location: LibraryLocation(category: category, folderPath: ""))
+        PhoneImportCopier.importWithoutOpening(copies, into: model, for: request)
+        let done = expectation(description: "Picker copies processed")
+        done.assertForOverFulfill = false
+        model.importOperationQueue.enqueue { done.fulfill() }
+        wait(for: [done], timeout: 60)
+        waitForMainQueueTurn()
+    }
+
+    /// Exercise both branches after copying, without the system picker.
+    /// A package picked again after it left the list is a silent skip.
+    @MainActor
+    func testPickerAddsFilesPackagesAndFoldersOnlyAtTheReadingList() throws {
+        let sandbox = try LibraryIndexSandbox.capture()
+        let model = LibraryViewModel(initializeServices: false)
+        model.library = Library()
+        defer {
+            sandbox.restore()
+            for book in model.library.books { try? FileManager.default.removeItem(at: book.tmbDirectory) }
+        }
+        useAfterImportingBehavior(.keepOriginal)
+        let opened = OpenedBooks(recordingFor: model)
+        let sources = try makeSandboxDirectory("picker")
+        let package = try makePackage(in: sources)
+        let file = sources.appendingPathComponent("Tools.txt")
+        try Data("Use a number two screwdriver.".utf8).write(to: file)
+        let folder = try DAISYPackageFixtures.writeFolder(DAISYPackageFixtures.navigationBook, named: "Notes", in: sources)
+        let other = sources.appendingPathComponent("Parts.txt")
+        try Data("Two countersunk screws.".utf8).write(to: other)
+
+        let start = VoiceOverAnnouncer.recordedAnnouncements.count
+        deliver([other], to: model, at: .allItems)
+        XCTAssertTrue(model.readingList.bookIDs.isEmpty)
+        deliver([package, file], to: model, at: .readingList)
+        deliver([folder], to: model, at: .readingList)
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+        XCTAssertEqual(model.library.books.count, 4)
+        let titles = ["Hinges", "Tools", "Notes on Rope Splicing"]
+        XCTAssertEqual(model.readingListBooks.map(\.title), titles)
+        XCTAssertTrue(model.readingListBooks.allSatisfy { $0.folderPath.isEmpty })
+
+        let first = try XCTUnwrap(model.readingListBooks.first)
+        model.removeFromReadingList([first.id])
+        deliver([package], to: model, at: .readingList)
+        XCTAssertEqual(model.library.books.count, 4)
+        XCTAssertEqual(model.readingListBooks.map(\.title), Array(titles.dropFirst()))
+        XCTAssertFalse(model.showError, model.errorMessage ?? "")
+
+        // A readable file with no text fails during import, after copying.
+        let blank = sources.appendingPathComponent("Blank.txt")
+        try Data("   ".utf8).write(to: blank)
+        deliver([blank], to: model, at: .readingList)
+        XCTAssertTrue(model.showError, "The empty document was not refused")
+        XCTAssertEqual(model.library.books.count, 4)
+        XCTAssertEqual(model.readingListBooks.map(\.title), Array(titles.dropFirst()))
+        XCTAssertTrue(opened.ids.isEmpty)
+        let messages = VoiceOverAnnouncer.recordedAnnouncements.dropFirst(start).map(\.message)
+        XCTAssertEqual(messages.filter { $0.contains("reading list") },
+                       titles.map { "Added to reading list: \($0). The book is in Library Root." })
     }
 
     /// Two requests over the same location are two requests, so the sheet
