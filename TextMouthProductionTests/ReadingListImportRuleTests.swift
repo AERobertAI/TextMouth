@@ -16,36 +16,24 @@ import XCTest
 /// covers for them. One file serves the Mac's hosted bundle and the iPhone's
 /// unit bundle. Nothing here plays, speaks aloud, or reaches the network.
 final class ReadingListImportRuleTests: XCTestCase {
-    /// The library index of the test root, put back after each test.
-    private var sandbox: LibraryIndexSandbox!
-    /// The library folder this test's books go in.
-    private var folderPath: String!
-
-    /// Keep the index and each test's books separate from other tests.
-    override func setUpWithError() throws {
-        sandbox = try LibraryIndexSandbox.capture()
-        folderPath = "Reading List Adds \(UUID().uuidString.prefix(8))"
-    }
-
-    /// Restore the index and remove only the folder made for this test.
-    override func tearDownWithError() throws {
-        // Optional: tear-down also runs when set-up failed partway.
-        sandbox?.restore()
-        if let folderPath {
-            try? FileManager.default.removeItem(
-                at: TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
-            )
-        }
-    }
+    /// XCTest creates a fresh test case, and thus a new folder, per import test.
+    private let folderPath = "Reading List Adds \(UUID().uuidString.prefix(8))"
 
     // MARK: - Fixtures
 
     /// How long a text's import may take before its test fails, in seconds.
     private static let patience: TimeInterval = 20
 
-    /// A library with no services running and no book.
+    /// Only tests importing books need to preserve the index. Register
+    /// cleanup before returning the empty library so a thrown test is safe.
     @MainActor
-    private func emptyLibrary() -> LibraryViewModel {
+    private func emptyLibrary() throws -> LibraryViewModel {
+        let sandbox = try LibraryIndexSandbox.capture()
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderPath, isDirectory: true)
+        addTeardownBlock {
+            sandbox.restore()
+            try? FileManager.default.removeItem(at: folder)
+        }
         let model = LibraryViewModel(initializeServices: false)
         model.library = Library()
         return model
@@ -151,7 +139,7 @@ final class ReadingListImportRuleTests: XCTestCase {
     /// end, after the book that was there; one added elsewhere is not.
     @MainActor
     func testABookAddedAtTheReadingListJoinsItAndOneAddedElsewhereDoesNot() throws {
-        let library = emptyLibrary()
+        let library = try emptyLibrary()
         let atList = LibraryLocation(category: .readingList, folderPath: "")
         let inFolders = LibraryLocation(category: .folders, folderPath: folderPath)
 
@@ -164,10 +152,9 @@ final class ReadingListImportRuleTests: XCTestCase {
         XCTAssertTrue(eventually(within: Self.patience) { library.library.books.count == 3 }, "The third book was never added")
 
         XCTAssertEqual(library.readingListBooks.map(\.title), ["North Tides", "Shoal Charts"])
-        let folder = try XCTUnwrap(folderPath)
         XCTAssertEqual(listMessages(since: start), [
-            "Added to reading list: North Tides. The book is in \(folder).",
-            "Added to reading list: Shoal Charts. The book is in \(folder)."
+            "Added to reading list: North Tides. The book is in \(folderPath).",
+            "Added to reading list: Shoal Charts. The book is in \(folderPath)."
         ])
     }
 
@@ -176,7 +163,7 @@ final class ReadingListImportRuleTests: XCTestCase {
     @MainActor
     func testADuplicateSkippedAtTheReadingListJoinsNothing() throws {
         keepDeletionsOutOfTheTrash()
-        let library = emptyLibrary()
+        let library = try emptyLibrary()
         let atList = LibraryLocation(category: .readingList, folderPath: "")
         let text = "The same words, added twice."
 
