@@ -135,7 +135,7 @@ The iPhone finds pages and tables, and holds to the limits, as the Mac does, sin
 - A Kindle book in the MOBI format has no pages of its own: the Kindle keeps its printed page numbers in a separate .apnx file with the book's name, beside it.
 - A .mobi, .prc, .azw, or .azw3 book imported with its .apnx file has those page numbers, and Go to Page uses them.
   A KF8 book's own page breaks are then not pages, since the .apnx file is its page list.
-- In a book with several pages, choose Go to Page… in the Mac's Navigate menu or open Go To in the iPhone reader and use Jump to page below Page.
+- [Go to Page](reader-pages.md#go-to-page) takes you to where a page of the .apnx file begins.
   If the page falls inside a word, the jump takes you to the word's start.
   In a Chinese or Japanese paragraph without spaces it takes you to the paragraph's start, even when the paragraph has several page numbers.
   In Thai it goes back to the start of the phrase between spaces.

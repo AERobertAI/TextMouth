@@ -253,13 +253,14 @@ The duplicate question, Replace Existing, and the questions that wait their turn
   You can assign a key in Shortcuts on the Mac.
 - The sheet has a Web address field, Add, and Cancel.
   Type or paste the address of a book, an audio file, or a web page.
+  Any format TextMouth reads from a file, it reads from an address too.
   An address with no http or https in front is read as https.
 - Once you pause typing, TextMouth warns about two kinds of address.
   For plain http it says "This address isn't private (http): others on the network can see what you fetch."
   For one on your home or office network it says "This address is on your own network.
   The system may ask for permission to reach it."
 - Add says "Checking the address…" while it fetches.
-  The sheet closes when import begins.
+  The sheet closes when import begins, and the import shows its progress and asks its questions as for any book.
   On failure it keeps the address and VoiceOver says why.
 - An unsupported file brings "TextMouth can't read the kind of file at that address."
   Over 2 GB for a file or 25 MB for a page, the message is "The file at example.com is larger than TextMouth reads." or "The page at example.com is larger than TextMouth reads."
