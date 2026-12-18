@@ -41,9 +41,8 @@ On the iPhone, its EDITOR_DRAFT_NOT_KEPT line tells of unsaved changes in the ed
 <!-- id: playback-events-debug-log; keys: stalled player, memory guard, sound effects, pitch; src: TextMouth/Services/StoppableSynthesizer.swift, TextMouth/Services/AudioPlaybackService.swift, TextMouth/Services/AudioPitchTap.swift, TextMouth/Services/PlaybackMemoryGuard.swift, TextMouth/Services/SoundEffectService.swift -->
 
 The debug log names these playback events:
-- LET_GO_START_STOPPED means a voice began after you stopped Where Am I?, Speak Info or a preview, or closed a speaking book.
-  TextMouth tried to stop it again.
-  The line gives the text length and delay in milliseconds, omits the words and ends "synthesizer stopped" or "synthesizer said it stopped nothing".
+- LET_GO_START_STOPPED, a voice that began after you stopped Where Am I?, Speak Info or a preview, or closed a speaking book, and that TextMouth stopped again;
+  its line gives the text's length and the delay in milliseconds, never the words, and ends "synthesizer stopped" or "synthesizer said it stopped nothing";
 - AUDIO_PLAYBACK_STALLED, a player whose time stopped moving;
 - AUDIO_MEMORY_RUNAWAY, the memory guard stopping playback or quitting;
 - SOUND_EFFECT_STUCK, sounds dropped behind one that didn't start;

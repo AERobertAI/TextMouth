@@ -231,7 +231,7 @@ What each format keeps and leaves out is in [Exporting books](../../user/exporti
     - ExportContentsListTests (the structure of skipped levels, and 300 seeded random sequences),
     - ExportDocumentWalkerStructureTests,
     - ExportDocumentWalkerNestingTests, MarkdownDepthLimitTests, and BookExportNestingTests (the nesting limit, each walk at its edge, and the refusal's sentence; the two that measure a walk's stack run on GitHub only, see [A test that may crash the host](../../developer/testing.md)),
-    - EPUBExportRoundTripTests and EPUBExportRealBooksTests (17 books read back with each book's table reading, comparing words, the word before each page and headings), and
+    - EPUBExportRoundTripTests and EPUBExportRealBooksTests (17 real books exported and imported again with EPUBParser.prepareBook, each with its table reading, comparing words, the word before each page and headings), and
     - EPUBCheckTests, which runs `epubcheck` where /opt/homebrew/bin/epubcheck exists, skips where it does not, and fails when it ran and gave no summary.
   - MarkdownMinimalEscapingTests reads every string of one or two characters over a, 1, é, a space, and the 32 ASCII punctuation characters, and every three-character string over the punctuation, a, and a space.
     It reads them back through MarkdownTree as a paragraph, a heading, and a list item, in the plain form and with smart punctuation.
