@@ -207,9 +207,13 @@ package enum MOBIParser {
             } else if converted.isEmpty {
                 continue
             } else if piece.joinsParagraph {
-                // The cut fell inside a paragraph: its two halves are one paragraph.
-                markdown = markdown.trimmingCharacters(in: .whitespacesAndNewlines) + " "
-                    + converted.trimmingCharacters(in: .whitespacesAndNewlines)
+                // The cut fell inside a paragraph: its two halves are one paragraph. A page that
+                // begins at the cut, whose marker ends the first half or opens the second (a line
+                // of its own when its anchor fell between the halves' blocks), goes inside the
+                // paragraph, before the second half's first word, and so does not break it (B73).
+                let first = splittingPageMarkers(atEndOf: markdown.trimmingCharacters(in: .whitespacesAndNewlines))
+                let second = splittingPageMarkers(atStartOf: converted.trimmingCharacters(in: .whitespacesAndNewlines))
+                markdown = first.text + " " + first.markers + second.markers + second.text
             } else {
                 markdown += "\n\n" + converted
             }
@@ -230,5 +234,39 @@ package enum MOBIParser {
         }
         chapter.title = chapter.headings.first?.text ?? fallbackTitle
         return EPUBParser.PreparedChapter(markdown: markdown, chapter: chapter)
+    }
+
+    // MARK: Pages at a Cut
+
+    /// `markdown` without the page markers (`MarkdownPageMarker`) it ends
+    /// with, and those markers in their order, with nothing between them. The
+    /// white space before each marker goes with it.
+    private static func splittingPageMarkers(atEndOf markdown: String) -> (text: String, markers: String) {
+        var text = markdown
+        var markers = ""
+        // A page marker's label holds no "<" (`MarkdownPageMarker.decode`), so
+        // the last comment opening is the marker's own.
+        while text.hasSuffix("-->"), let open = text.range(of: "<!--", options: .backwards),
+              MarkdownPageMarker.decode(String(text[open.lowerBound...])) != nil {
+            markers = String(text[open.lowerBound...]) + markers
+            text = text[..<open.lowerBound].trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return (text, markers)
+    }
+
+    /// `markdown` without the page markers it begins with, and those markers
+    /// in their order, with nothing between them. The white space after each
+    /// marker goes with it.
+    private static func splittingPageMarkers(atStartOf markdown: String) -> (markers: String, text: String) {
+        var text = markdown
+        var markers = ""
+        // A page marker's label holds no "--", so the first comment closing
+        // is the marker's own.
+        while text.hasPrefix("<!--"), let close = text.range(of: "-->"),
+              MarkdownPageMarker.decode(String(text[..<close.upperBound])) != nil {
+            markers += text[..<close.upperBound]
+            text = text[close.upperBound...].trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return (markers, text)
     }
 }

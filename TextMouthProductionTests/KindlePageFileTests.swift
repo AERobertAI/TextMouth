@@ -297,6 +297,34 @@ final class KindlePageFileTests: XCTestCase {
         }
     }
 
+    /// A paragraph calibre cut across two KF8 documents (the first half ends with a space before its `</p>`,
+    /// and the second opens with calibre's `calibre_pb_` marker) is read whole, with a page at any byte of
+    /// either document. A page from the first half's `</p>` to the second half's first word, the documents'
+    /// ends and heads between them included, begins with that word.
+    func testAPageAtEveryByteOfAParagraphCalibreCutKeepsItWhole() throws {
+        let firstHalf = "<p>Der Fährmann wartete </p>"
+        let secondHalf = #"<p id="calibre_pb_1" class="calibre">am Ufer.</p>"#
+        let first = "<html><head><title>Ein Kapitel</title></head><body><h2>Ein Kapitel</h2>\(firstHalf)</body></html>"
+        let second = "<html><head><title>Ein Kapitel</title></head><body>\(secondHalf)</body></html>"
+        var fixture = KF8Fixture(documents: [.init(html: first, cutting: [firstHalf]), .init(html: second, cutting: [secondHalf])])
+        fixture.entries = [.init(label: "Ein Kapitel", document: 0)]
+        let bytes = fixture.data()
+        let alone = try chapters(of: bytes, format: "MOBI_8")
+        XCTAssertEqual(alone.count, 1)
+        XCTAssertTrue(try XCTUnwrap(alone.first).text.hasSuffix("Der Fährmann wartete am Ufer."), "\(alone.map(\.text))")
+        for position in 0..<(first + second).utf8.count {
+            let context = "byte \(position) of \((first + second).utf8.count)"
+            let paged = try chapters(of: bytes, format: "MOBI_8", pagesAt: [position])
+            XCTAssertEqual(paged.map(\.text), alone.map(\.text), context)
+            XCTAssertEqual(paged.flatMap { $0.pages.map(\.label) }, ["7"], context)
+        }
+        let cut = try offset(of: "</p>", in: first)
+        for position in try cut..<offset(of: "am Ufer", in: first + second) {
+            let chapter = try XCTUnwrap(chapters(of: bytes, format: "MOBI_8", pagesAt: [position]).first)
+            XCTAssertEqual(words(from: 0, of: chapter), "am Ufer.", "byte \(position) of \((first + second).utf8.count)")
+        }
+    }
+
     /// Where a page at each byte of a stretch is placed (`MOBIMarkup.anchors(for:in:atWordStarts:)`): at the
     /// start of its word, never inside a character or a reference. Chinese and Japanese put no spaces between
     /// their words, so each of their characters is a word of its own; a Latin word among them begins at its first

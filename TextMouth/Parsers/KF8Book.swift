@@ -703,17 +703,24 @@ package enum KF8Book {
     }
 
     /// Whether a document ends in the middle of a paragraph that calibre cut: its last text ends
-    /// with a space inside a `</p>`, with only tags after.
+    /// with a space inside a `</p>`, with only tags after. The anchors the reader wrote right
+    /// before the `</p>` are not the book's: a page inside that tag takes the tag's start (B73),
+    /// and the paragraph is still cut.
     private static func endsMidParagraph(_ markup: [UInt8]) -> Bool {
         let tailStart = max(0, markup.count - 600)
         let closing = paragraphClosing
         guard let end = (tailStart..<markup.count).last(where: { index in
             markup[index] == UInt8(ascii: "<") && markup[index...].prefix(closing.count).elementsEqual(closing, by: { lower($0) == $1 })
         }), end > tailStart else { return false }
-        // The text before it ends with a space (or a no-break space).
-        let before = markup[end - 1]
+        // Where the book's text before it ends, before any anchors the reader wrote there.
+        var textEnd = end
+        while let anchor = MOBIMarkup.placeAnchorStart(endingAt: textEnd, in: markup), anchor > tailStart {
+            textEnd = anchor
+        }
+        // That text ends with a space (or a no-break space).
+        let before = markup[textEnd - 1]
         let space = before == 0x20 || before == 0x0A || before == 0x09 || before == 0x0D
-            || (end >= 2 && markup[end - 2] == 0xC2 && before == 0xA0)
+            || (textEnd >= 2 && markup[textEnd - 2] == 0xC2 && before == 0xA0)
         guard space else { return false }
         // Only tags and white space follow.
         var inTag = false

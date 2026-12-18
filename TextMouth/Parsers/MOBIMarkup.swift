@@ -76,7 +76,32 @@ package enum MOBIMarkup {
     }
 
     /// The id of the anchor at byte `offset` of the text.
-    package static func anchorID(forOffset offset: Int) -> String { "filepos-\(offset)" }
+    package static func anchorID(forOffset offset: Int) -> String { anchorIDPrefix + String(offset) }
+
+    /// What an anchor's id holds before its offset.
+    private static let anchorIDPrefix = "filepos-"
+
+    /// Where an anchor the reader wrote at a place begins, when one ends at
+    /// byte `end` of `markup`; nil when none does. Such an anchor is the empty
+    /// link `<a id="filepos-N"></a>` (the id `anchorID(forOffset:)` gives) that
+    /// `html(of:range:anchors:)` and KF8Layout's `bytes(of:in:anchors:)` write.
+    /// A rule that reads the book's own markup around a place passes over it.
+    package static func placeAnchorStart(endingAt end: Int, in markup: [UInt8]) -> Int? {
+        let opening = placeAnchorOpening, closing = placeAnchorClosing
+        // At least one digit between the two.
+        guard end <= markup.count, end - closing.count > opening.count,
+              markup[(end - closing.count)..<end].elementsEqual(closing) else { return nil }
+        let digitsEnd = end - closing.count
+        var digitsStart = digitsEnd
+        while digitsStart > opening.count, isDigit(markup[digitsStart - 1]) { digitsStart -= 1 }
+        let start = digitsStart - opening.count
+        guard digitsStart < digitsEnd, markup[start..<digitsStart].elementsEqual(opening) else { return nil }
+        return start
+    }
+
+    /// A place's anchor before and after its offset, as bytes made once.
+    private static let placeAnchorOpening = Array("<a id=\"\(anchorIDPrefix)".utf8)
+    private static let placeAnchorClosing = Array("\"></a>".utf8)
 
     // MARK: Tags
 
