@@ -229,16 +229,14 @@ def build_errors(lines):
 
 
 def cache_retry_reason(log):
-    """Name the cache failure only when it accounts for every error of this failed build (TL83)."""
+    """Name the first module cache error in a failed build, even alongside other diagnostics (TL84)."""
     text = without_terminal_escapes(log)
     if FINISHED_BUILD.search(text):
         return None
-    lines = text.splitlines()
-    if any(LINK_FAILURE.search(line) for line in lines):
-        return None
-    errors = list(build_errors(lines))
-    if runner_module_cache.stale_cache_only(errors):
-        return runner_module_cache.cache_failure(errors[0])
+    # A stale module can hide a newly declared function. Only the retry can tell which errors remain.
+    for line in build_errors(text.splitlines()):
+        if failure := runner_module_cache.cache_failure(line):
+            return failure
     return None
 
 
@@ -1486,7 +1484,7 @@ def main(argv):
             say("building (about two minutes for the app alone)")
             logs = []
             for one in commands:
-                # A newer ref's precompiled module can survive a switch to an older header in the shared scratch folder.
+                # The shared scratch folder can hold a module built from another ref's header.
                 # Retry just this target under the same lock. Only its final log counts, including in a census.
                 for attempt in range(2):
                     log, reason = build_once(one, src)
