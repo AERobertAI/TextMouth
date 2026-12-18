@@ -28,9 +28,8 @@ project.yml defines two apps over one source folder.
 ## The type-check and projection targets
 <!-- id: type-check-projection-targets; keys: typecheck-ios, typecheck-mac, typecheck-tests, mac-projection, CENSUS, SwiftPM probe package, build/typecheck; src: Scripts/ios/typecheck.py, Scripts/ios/mac-projection.py, Makefile, Scripts/agents/heavy_lock.py, Scripts/agents/project_sources.py -->
 
-The three make targets run the scripts in `Scripts/ios`.
-They read a commit, so run them on committed work.
-Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` takes a `git archive` of it), not the working tree: commit first, and start the check again after a later commit.
+These `make` targets run scripts in `Scripts/ios` on committed work.
+Commit first and rerun after a later commit because `typecheck.py` takes a `git archive` of the commit it sees at the start.
 
 - **`make typecheck-ios`** copies the committed sources of HEAD into a work folder of its own, writes a Swift package around them, and builds it with SwiftPM and the iOS SDK, for iOS 26.0, compiling the sources the iOS app compiles and linking its four C libraries.
   It never changes the repository.
@@ -42,7 +41,7 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
   It takes about two minutes once it has the lock.
   `CENSUS=1` reads each `import AppKit` as `import UIKit` in the copy, so that a file does not stop at "no such module 'AppKit'" and every AppKit name left in it is reported; it counts what is left, and is not what the app must pass.
   The run without it is the strict one.
-  With `--emit-strings` (`Scripts/ios/typecheck.py`) the compiler also writes the strings it finds, with no debug information; nothing runs it since `make l10n-sync` reads the code itself (see [Localizing TextMouth's code](localization.md#how-the-sync-reads-the-code)).
+  [`make l10n-sync`](localization.md#how-the-sync-reads-the-code) reads the code directly and needs no type-check.
 - **`make typecheck-mac`** does the same for the Mac: the sources the Mac app compiles, built and linked in about two minutes, without xcodebuild or the hosted tests.
   It ends BUILD SUCCEEDED when the Mac app's code compiles and links.
 - **`make typecheck-tests`** is `make typecheck-mac` with the Mac's hosted test target in the package, and the host-free one, `TextMouthModuleTests`, after it.
@@ -51,7 +50,8 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
   It compiles the app and the tests, links no test bundle, and runs no test (SwiftPM link step for a test bundle fails with this Xcode toolchain, with unexpected input file plugins/testing, after every file has compiled, and that is not a test file error).
   An error in a listed file is reported under the file's repository path.
   `REF=<commit>` checks that commit (default HEAD) from any worktree, so an agent can check its branch before asking for a train.
-  It has its own work folder (`build/typecheck/macos-tests/`), takes the heavy-work lock itself (never wrap it in `run_locked.py`), and takes about four minutes when most test files compile again, six from a cold start, and seconds when nothing changed, after the wait.
+  It uses `build/typecheck/macos-tests/` and takes the heavy-work lock itself, so never wrap it in `run_locked.py`.
+  After the wait, allow about four minutes when most tests recompile, six from a cold start and seconds when nothing changed.
 - **`make typecheck-ios-tests`** is the same for the iPhone's unit bundle: it compiles `TextMouthiOSTests` and the Mac test files it shares for iOS (read through `project_sources.py`, as the no-sound check reads them), and its interface bundle `TextMouthiOSUITests`, and takes the lock itself.
   **`make typecheck-tests-census`** counts which of the Mac's tests compile for the iPhone (slow; it writes `census.md`).
   Both are described in [Testing the iPhone app](testing-iphone.md).
@@ -61,7 +61,7 @@ Each reads the commit as it was when it started (`Scripts/ios/typecheck.py` take
   It changes nothing and writes no file.
   It is for a change that must leave the Mac's behavior as it was: the aim is no real change, or only lines a reviewer can defend one by one.
 
-The two type-checks print their result and write it to `build/typecheck/results/` in the main checkout, which git ignores, in a folder for each run, named by who ran it, the platform, the mode, the commit, and the time.
+Each completed type-check prints its result and writes it under `build/typecheck/results/` in the main checkout, which git ignores, in a folder named for the agent, platform, mode, commit and time.
 The folder holds `summary.md` (the result, the errors and warnings in the app, the link, the errors by file, and the kinds of error), `errors.txt`, `warnings.txt`, and `build.log`, and the last line of the output names it.
 While waiting for disk under [the heavy-work lock](heavy-work-lock.md), `typecheck.py` can remove unused work folders, including those it will have to rebuild, but always keeps `results/`.
 A run exits with status 0 when the build succeeded, 1 when it found errors, 2 when it could not set up, 3 when the lock stayed busy or the Mac stayed short of disk or memory for the whole wait, and 4 when it was stopped to protect the Mac (see [the heavy-work lock](heavy-work-lock.md)).
