@@ -24,10 +24,4 @@ enum PhoneBookInfoKind: Equatable, Sendable {
     init(of book: Book) {
         self = book.hasReadOnlyBookInfo ? .readOnly : .editable
     }
-
-    /// Whether the sheet offers anything to change, and so a Save and, for an
-    /// EPUB, the switch that writes the library's copy of the file.
-    var offersEditing: Bool {
-        self == .editable
-    }
 }

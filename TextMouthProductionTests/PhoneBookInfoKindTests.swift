@@ -27,12 +27,11 @@ final class PhoneBookInfoKindTests: XCTestCase {
     // MARK: - The Choice
 
     /// An episode or article in its feed gets the read-only details, whatever
-    /// its format, and nothing in them is editable.
+    /// its format. That they offer nothing to edit is the sheet's, which the
+    /// hosted tests read (`PhoneTextFieldScalingTests`, `FeedInfoUITests`).
     func testAFeedItemGetsTheReadOnlyDetails() {
         for book in [episode, epubArticle] {
-            let kind = PhoneBookInfoKind(of: book)
-            XCTAssertEqual(kind, .readOnly, book.title)
-            XCTAssertFalse(kind.offersEditing, "\(book.title) offers a change, and so a Save and the switch that writes its file")
+            XCTAssertEqual(PhoneBookInfoKind(of: book), .readOnly, book.title)
         }
     }
 
@@ -44,9 +43,7 @@ final class PhoneBookInfoKindTests: XCTestCase {
             Book(title: "Breakwater Soundings", format: .audio, filePath: "/Breakwater.m4a", md5Hash: "", tmbDirectoryName: "Breakwater.tmb"),
         ]
         for book in own {
-            let kind = PhoneBookInfoKind(of: book)
-            XCTAssertEqual(kind, .editable, book.title)
-            XCTAssertTrue(kind.offersEditing, book.title)
+            XCTAssertEqual(PhoneBookInfoKind(of: book), .editable, book.title)
         }
     }
 
