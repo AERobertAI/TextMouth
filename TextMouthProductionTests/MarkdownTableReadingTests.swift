@@ -6,16 +6,20 @@ import XCTest
 /// HTML table is read (`HTMLReadingText`, TODO T03). Each row, the header row
 /// included, is a paragraph of its own, which speech pauses after; within a
 /// row, each cell's words are kept apart from the words of the cell before
-/// them by a space; and the table stands apart from the paragraphs before and
-/// after it. The reader used to write no boundary anywhere in a table or
-/// before it, so the DOCX fixture's table was heard as "Reading
-/// (hPa)TrendExpected Conditions1013-1023Steady…".
+/// them, by a comma and a space in a book imported since B26 or read again
+/// by Redo Text Extraction, and by one space in a book read before; and the
+/// table stands apart from the paragraphs before and after it. The reader
+/// used to write no boundary anywhere in a table or before it, so the DOCX
+/// fixture's table was heard as "Reading (hPa)TrendExpected
+/// Conditions1013-1023Steady…".
 ///
 /// DOCX books keep their tables as Markdown tables in content.md, and
-/// Markdown books are cached as written, so the fix is in the reading text
-/// derived from content.md, not in content.md itself: no cache rebuild is
-/// needed. An index saved from the old reading no longer matches the text,
-/// so the next load replaces it.
+/// Markdown books are cached as written, so the reading is decided where
+/// content.md is read: a content.md that begins with the table marker
+/// (`ContentMarkdown.tableMarker`) reads its tables with commas, and the
+/// book records that reading (`Book.tableReading`), so a content.md written
+/// again reads them alike. An index saved from an older reading no longer
+/// matches the text, so the next load replaces it.
 ///
 /// A DAISY 3 (DTBook) table reaches the reader as the same paragraphs, but
 /// through its content.md: the DTBook converter writes each row as a
