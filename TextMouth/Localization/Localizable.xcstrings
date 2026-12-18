@@ -734065,158 +734065,158 @@
         }
       }
     },
-    "speechService.pitchLabel.normal" : {
-      "comment" : "The voice pitch when it is the normal one, as the pitch sliders say it. 1.0x means the voice's own pitch, unchanged.",
+    "speechService.pitchLabel.normalValue" : {
+      "comment" : "The voice pitch slider at normal pitch. %@ is the localized number 1.0, meaning the voice's own pitch.",
       "extractionState" : "manual",
       "localizations" : {
         "ar" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "عادي (1.0×)"
+            "value" : "عادي (%@×)"
           }
         },
         "bn" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "স্বাভাবিক (1.0x)"
+            "value" : "স্বাভাবিক (%@x)"
           }
         },
         "de" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normal (1,0-fach)"
+            "value" : "Normal (%@-fach)"
           }
         },
         "en" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Normal (1.0x)"
+            "value" : "Normal (%@x)"
           }
         },
         "es" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normal (1.0x)"
+            "value" : "Normal (%@x)"
           }
         },
         "fa" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "عادی (1.0 برابر)"
+            "value" : "عادی (%@ برابر)"
           }
         },
         "fr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normale (1,0×)"
+            "value" : "Normale (%@×)"
           }
         },
         "he" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "רגיל (פי 1.0)"
+            "value" : "רגיל (פי %@)"
           }
         },
         "hi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "सामान्य (1.0 गुना)"
+            "value" : "सामान्य (%@ गुना)"
           }
         },
         "id" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normal (1.0x)"
+            "value" : "Normal (%@x)"
           }
         },
         "it" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normale (1,0x)"
+            "value" : "Normale (%@x)"
           }
         },
         "ja" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "標準（1.0倍）"
+            "value" : "標準（%@倍）"
           }
         },
         "ko" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "보통 (1.0배)"
+            "value" : "보통 (%@배)"
           }
         },
         "nl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normaal (1,0x)"
+            "value" : "Normaal (%@x)"
           }
         },
         "pl" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normalna (1,0x)"
+            "value" : "Normalna (%@x)"
           }
         },
         "pt-BR" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normal (1,0x)"
+            "value" : "Normal (%@x)"
           }
         },
         "ru" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Обычная (1,0×)"
+            "value" : "Обычная (%@×)"
           }
         },
         "sv" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normal (1.0x)"
+            "value" : "Normal (%@x)"
           }
         },
         "th" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "ปกติ (1.0 เท่า)"
+            "value" : "ปกติ (%@ เท่า)"
           }
         },
         "tr" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Normal (1.0x)"
+            "value" : "Normal (%@x)"
           }
         },
         "uk" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Звичайна (1,0×)"
+            "value" : "Звичайна (%@×)"
           }
         },
         "ur" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "نارمل (1.0x)"
+            "value" : "نارمل (%@x)"
           }
         },
         "vi" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "Bình thường (1.0x)"
+            "value" : "Bình thường (%@x)"
           }
         },
         "zh-Hans" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "正常（1.0 倍）"
+            "value" : "正常（%@ 倍）"
           }
         },
         "zh-Hant" : {
           "stringUnit" : {
             "state" : "machine_translated",
-            "value" : "正常（1.0 倍）"
+            "value" : "正常（%@ 倍）"
           }
         }
       }

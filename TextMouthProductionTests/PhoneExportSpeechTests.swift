@@ -1,5 +1,6 @@
 import XCTest
 @testable import TextMouth
+@testable import TextMouthBase
 @testable import TextMouthExport
 @testable import TextMouthParsers
 
@@ -125,6 +126,27 @@ final class PhoneExportSpeechTests: XCTestCase {
             notes(in: rows).first?.label,
             SpeechExportError.personalVoice(name: "Ottilie").description(onPhone: SpeechRefusalWording.runsOnPhone)
         )
+    }
+
+    /// Pitch in the reader, Settings and export follows a language switch even with the test host's US region.
+    func testPitchUsesTheInterfaceLanguagesDecimalMark() {
+        // Foundation may isolate an interpolated number in right-to-left text differently on each platform.
+        func withoutIsolates(_ label: String) -> String {
+            String(label.unicodeScalars.filter { !(0x2066...0x2069).contains($0.value) })
+        }
+
+        for (language, normal, raised) in [
+            ("fr", "Normale (1,0×)", "1,2×"),
+            ("de", "Normal (1,0-fach)", "1,2-fach"),
+            ("pt-BR", "Normal (1,0x)", "1,2x"),
+            ("ar", "عادي (١٫٠×)", "١٫٢×")
+        ] {
+            InterfaceLanguage.$scopedLanguage.withValue(language) {
+                XCTAssertEqual(withoutIsolates(SpeechService.pitchLabel(1.04)), normal, language)
+                let rows = PhoneExportOffer.speechRows(makeState(pitch: 1.2))
+                XCTAssertEqual(withoutIsolates(row(.pitch, in: rows)?.value ?? ""), raised, language)
+            }
+        }
     }
 
     /// The pitch steps as the reader's and Settings' pitch sliders do.

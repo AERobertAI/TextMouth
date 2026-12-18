@@ -11,6 +11,21 @@ extension BinaryInteger {
     }
 }
 
+extension InterfaceLanguage {
+    /// A decimal in the selected language, even when the device's region supplies another mark.
+    /// Expand the language tag to its usual region so, for example, Arabic uses Arabic digits and U+066B.
+    package static var decimalLocale: Locale {
+        Locale(identifier: Locale.Language(identifier: current.language).maximalIdentifier)
+    }
+}
+
+extension Double {
+    /// One decimal place for a pitch multiplier or a percent through the book.
+    package func interfaceTenths() -> String {
+        formatted(.number.precision(.fractionLength(1)).locale(InterfaceLanguage.decimalLocale))
+    }
+}
+
 extension Date {
     /// This date, and time of day when `time` asks for one, as the interface language writes them, in the system's time
     /// zone and calendar: what `formatted(date:time:)` gives, in the interface language's locale.

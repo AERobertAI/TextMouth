@@ -33,3 +33,4 @@ feed.unsubscribed.episodes
 feed.unsubscribed.items
 feed.unsubscribed.stay
 feed.unsubscribed.stays
+speechService.pitchLabel.normal

@@ -3019,12 +3019,13 @@ final class SpeechService: NSObject, ObservableObject, @unchecked Sendable {
 
     /// User-facing pitch label shared by reader and global settings screens.
     nonisolated static func pitchLabel(_ pitch: Double) -> String {
-        if abs(pitch - 1.0) < 0.05 {
-            // Translators: The voice pitch when it is the normal one, as the pitch sliders say it. 1.0x means the voice's own pitch, unchanged.
-            return InterfaceText.line("speechService.pitchLabel.normal", "Normal (1.0x)")
+        // Keep the normal range at exactly 1.0, using the same digits and decimal mark as other pitches.
+        let normal = abs(pitch - 1.0) < 0.05
+        let multiplier = (normal ? 1.0 : pitch).interfaceTenths()
+        if normal {
+            // Translators: The voice pitch slider at normal pitch. %@ is the localized number 1.0, meaning the voice's own pitch.
+            return InterfaceText.line("speechService.pitchLabel.normalValue", "Normal (\(multiplier)x)")
         }
-        // The multiplier with one decimal, then its "x": a pitch that is not the normal one.
-        let multiplier = String(format: "%.1f", pitch)
         // Translators: The voice pitch as a multiplier of the voice's own, as the pitch sliders say it, such as "1.2x". %@ is the multiplier with one decimal.
         return InterfaceText.line("speechService.pitchLabel.value", "\(multiplier)x")
     }
