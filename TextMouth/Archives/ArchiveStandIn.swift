@@ -213,7 +213,10 @@ package enum ArchiveStandIn {
             let descriptor = open(path, O_RDONLY | O_NOFOLLOW | O_EXLOCK | O_NONBLOCK | O_CLOEXEC)
             guard descriptor >= 0 else { continue }
             defer { close(descriptor) }
-            unlink(path)
+            guard unlink(path) == 0 else { continue }
+            // Logged as the extraction directories' sweep logs its own: by
+            // TextMouth's own name for the file, and the space it gave back.
+            DiagnosticLog.event(.import, "ARCHIVE_STAND_IN_REMOVED: \(name): \(info.st_size) bytes left by an earlier launch")
         }
     }
 

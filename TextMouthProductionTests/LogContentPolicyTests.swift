@@ -392,6 +392,9 @@ final class LogContentPolicyTests: XCTestCase {
         // Faults a pitch tap met while rendering (FR81), each a bug, logged once as the tap goes: the
         // counts of failed fetches and renders and of pulls unlike their calls, never a file.
         "AUDIO_PITCH_FAULTS",
+        // A temporary ZIP standing in for a RAR, 7z or tar archive that a launch left behind, removed at the
+        // next (B46): TextMouth's own name for the file and its size, never the archive's.
+        "ARCHIVE_STAND_IN_REMOVED",
         // Every other tag the debug log's events begin with.
         "ARCHIVE_EXTRACTION_LEFT", "ARCHIVE_EXTRACTION_REMOVED",
         "AUDIO_PLAYBACK_FAILED", "BOOK_FINISHED", "BUILD_IDENTITY", "CACHE_STALE", "CONFIG_FILE", "DAISY_INCOMPLETE_CONTENT",

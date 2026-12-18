@@ -61,6 +61,27 @@ final class ArchiveBudgetTests: XCTestCase {
                       "The startup sweep left \(file.lastPathComponent) behind")
     }
 
+    /// Each stand-in the sweep removes is logged once, by TextMouth's own
+    /// name for it and its size, as the extraction directories' sweep logs
+    /// each of its own; one it keeps is not logged.
+    func testStandInSweepLogsWhatItRemoves() throws {
+        let folder = try makeSandboxDirectory("stand-in-log")
+        let abandoned = standInFile(in: folder)
+        try Data(count: 3).write(to: abandoned)
+        let writing = standInFile(in: folder)
+        let output = try FileArchiveOutput(creatingLockedFileAt: writing)
+        defer { output.close() }
+
+        ArchiveStandIn.removeLeftovers(in: folder)
+
+        XCTAssertEqual(
+            debugLogLines(containing: "ARCHIVE_STAND_IN_REMOVED: \(abandoned.lastPathComponent): 3 bytes left by an earlier launch").count,
+            1
+        )
+        XCTAssertEqual(debugLogLines(containing: writing.lastPathComponent), [], "a stand-in being written was logged")
+        XCTAssertEqual(debugLogLines(containing: folder.path), [], "the log named the temporary folder by its absolute path")
+    }
+
     /// A ZIP of another name, a lookalike folder and a link are never
     /// stand-ins. A matching file inside the folder is outside the sweep.
     func testStandInSweepKeepsOtherTemporaryItems() throws {
