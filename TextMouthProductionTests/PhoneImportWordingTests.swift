@@ -88,10 +88,13 @@ final class PhoneImportWordingTests: XCTestCase {
         )
         XCTAssertEqual(undecoded.errorDescription, undecoded.sentence(naming: "Radio Drama"))
         XCTAssertFalse(undecoded.sentence(naming: nil).contains("yet"))
+        let olderWord = PhoneImportRefusal.wordOlderThanSix.sentence(naming: "Notes")
         XCTAssertEqual(
-            PhoneImportRefusal.wordSixOrNinetyFive.sentence(naming: "Notes"),
-            "“Notes” is a Word 6 or Word 95 document, which TextMouth on iPhone can't read yet. Add it on your Mac, then send the book here."
+            olderWord,
+            "“Notes” is a Word document older than Word 6, which TextMouth on iPhone can't read. Add it on your Mac, then send the book here."
         )
+        XCTAssertFalse(olderWord.contains("Word 6 or Word 95"))
+        XCTAssertFalse(olderWord.contains("yet"))
         XCTAssertEqual(
             PhoneImportRefusal.macBrailleTable("fr-bfu-g2.ctb").sentence(naming: "Manuel"),
             "“Manuel” needs “fr-bfu-g2.ctb”, one of a Mac's own braille tables, which TextMouth on iPhone doesn't have. "
@@ -120,8 +123,8 @@ final class PhoneImportWordingTests: XCTestCase {
     /// description is.
     func testRefusalWithoutANameSaysThisFile() {
         XCTAssertEqual(
-            PhoneImportRefusal.wordSixOrNinetyFive.errorDescription,
-            "This file is a Word 6 or Word 95 document, which TextMouth on iPhone can't read yet. Add it on your Mac, then send the book here."
+            PhoneImportRefusal.wordOlderThanSix.errorDescription,
+            "This file is a Word document older than Word 6, which TextMouth on iPhone can't read. Add it on your Mac, then send the book here."
         )
     }
 

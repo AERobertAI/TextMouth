@@ -115,12 +115,12 @@ enum PhoneImportWording {
         SentenceWording.joined([FFmpegImportWording.soundNotDecoded(fileName: fileName), refusalNextStep])
     }
 
-    /// The refusal of a Word 6 or Word 95 document, which only textutil
-    /// reads: "“Notes” is a Word 6 or Word 95 document, which TextMouth on
-    /// iPhone can't read yet. Add it on your Mac, then send the book here."
-    static func wordSixOrNinetyFiveRefusal(_ name: String?) -> String {
-        // Translators: First sentence of the refusal of a Word 6 or Word 95 document, which the iPhone can't read. %@ is the file's quoted name, or "This file".
-        let refusal = InterfaceText.line("phoneImport.wordSixOrNinetyFiveRefusal", "\(subject(name)) is a Word 6 or Word 95 document, which TextMouth on iPhone can't read yet.")
+    /// The refusal of a Word document older than Word 6, which only textutil
+    /// reads: "“Notes” is a Word document older than Word 6, which TextMouth
+    /// on iPhone can't read. Add it on your Mac, then send the book here."
+    static func wordOlderThanSixRefusal(_ name: String?) -> String {
+        // Translators: First sentence of the refusal of a Word document older than Word 6, which the iPhone can't read. %@ is the file's quoted name, or "This file".
+        let refusal = InterfaceText.line("phoneImport.wordOlderThanSixRefusal", "\(subject(name)) is a Word document older than Word 6, which TextMouth on iPhone can't read.")
         return SentenceWording.joined([refusal, refusalNextStep])
     }
 
