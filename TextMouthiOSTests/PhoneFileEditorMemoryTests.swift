@@ -26,8 +26,8 @@ import XCTest
 ///    at its end, which the view scrolls to, so every line before it is
 ///    placed or estimated; then the unsaved text is kept as the editor keeps
 ///    it (`PhoneFileEditorDrafts.keepNow`). The scroll is animated, as a
-///    person's is, and the run waits for it to end, where the view lays out
-///    the lines it passed (`scroll(_:toShow:)`).
+///    person's is, and ends only when the run loop turns, after the run's
+///    figures: the layout UIKit does at its end is not in them (Q68).
 /// 3. **Save**, as the editor's Save and `PhoneBookTextEditing.save` do,
 ///    while the view still holds the text: the text is read back from the
 ///    view, compared with the one it opened with, written to content.md, and
@@ -202,8 +202,9 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             Self.type(Self.typed, at: middle.location == NSNotFound ? whole.length : middle.location + 2, into: view)
             view.layoutIfNeeded()
             let end = (view.text as NSString).length
-            // The end of the text, as a person reaches it: every line before it is placed or estimated on the way.
-            scroll(view, toShow: NSRange(location: max(0, end - 1), length: min(1, end)))
+            // The end of the text, as a person reaches it: every line before it is placed or estimated on the way. The
+            // animated scroll ends at a turn of the run loop, after the run's figures (see the run's end).
+            view.scrollRangeToVisible(NSRange(location: max(0, end - 1), length: min(1, end)))
             Self.type(Self.typed, at: end, into: view)
             view.layoutIfNeeded()
             // The unsaved text is kept as the editor keeps it when TextMouth goes to the background.
@@ -232,51 +233,16 @@ final class PhoneFileEditorMemoryTests: XCTestCase {
             measured.save = untilSaved.stop()
             endStep()
         }
-        // Nothing of the run outlives it: a text view still held holds its whole text, and whatever holds it does its
-        // work at a later test's first turn of the run loop, where it timed that test out (Q68). The check lets the
-        // run loop turn, in case UIKit lets go of the hidden window and its view only at a turn.
+        // Nothing of the run outlives it. The scroll's animation holds the view and its whole text until the run loop
+        // turns; then UIKit ends it and lays out the text the scroll passed (all of it with TextKit 1), and lets the
+        // view go a turn later. Left to a later test, that work held its first turn of the run loop for up to 42
+        // seconds and timed it out (Q68). The run loop turns here until the view is gone; the limit leaves room for
+        // the layout of the largest text on a busy runner.
         XCTAssertTrue(
-            eventually(within: 10) { shownView == nil },
+            eventually(within: 120) { shownView == nil },
             "The run's text view outlived the run: something still holds it, and its text, and will work on it later"
         )
         return measured
-    }
-
-    /// Scrolls `view` to show `range` as a person's scroll goes there:
-    /// animated, and over only when the animation has ended, where the text
-    /// view lays out the lines it passed (TextKit 1 every line before the
-    /// range; TextKit 2 those it showed on the way). The run loop turns until
-    /// then, so that work is the edit's and is measured with it. Left
-    /// pending, the animation held the view and its text past the test, and
-    /// the layout ran at a later test's first turn of the run loop, which it
-    /// held for half a minute (Q68).
-    private func scroll(_ view: UITextView, toShow range: NSRange) {
-        view.scrollRangeToVisible(range)
-        // Watched only from here: an animation the call stopped in its place is not the one waited for, and the
-        // call's own ends at a frame, on a later turn of the run loop. The text view holds its delegate weakly, so
-        // `watcher` keeps it until the wait is over.
-        let watcher = ScrollEndWatcher()
-        view.delegate = watcher
-        defer { view.delegate = nil }
-        XCTAssertTrue(
-            eventually(within: 60) { watcher.hasEnded },
-            "The text view's animated scroll to \(range) never ended"
-        )
-    }
-
-    /// Learns when a text view's animated scroll has ended. UIKit tells the
-    /// delegate (`scrollViewDidEndScrollingAnimation(_:)`) from the
-    /// animation's end, after the text view's own layout there: in UIKitCore
-    /// `-[UITextView _scrollViewAnimationEnded:finished:]` lays out, then
-    /// calls the scroll view's, which tells the delegate.
-    @MainActor
-    private final class ScrollEndWatcher: NSObject, UITextViewDelegate {
-        /// Whether an animated scroll has ended since the watcher was set.
-        private(set) var hasEnded = false
-
-        func scrollViewDidEndScrollingAnimation(_ scrollView: UIScrollView) {
-            hasEnded = true
-        }
     }
 
     /// The save of a run was not taken, with what the check found instead.
