@@ -191,8 +191,8 @@ ZIPFoundation 0.9.21 checks where links resolve, including through earlier links
   `KFXPackage` skips the entry.
   `ZipDecryptor.admit` adds the offset, 30-byte header and compressed size with `clampedPlus` and refuses an end at or past 2^64.
 - ZIPFoundation stops listing at the first unreadable entry.
-  Since `Archive.remove` keeps only listed entries, `EPUBParser.writeMetadata` checks the listing against the end record's count first (`ArchiveListing`).
-  Imports can still miss the rest of a damaged ZIP.
+  Since `Archive.remove` keeps only listed entries, `EPUBParser.writeMetadata` refuses a short listing first (see [EPUBPackageEditor](shared-helpers-parsers.md#epubpackageeditor)).
+  An import may miss the rest of a damaged ZIP.
 - DAISY and BARD ZIPs lack the package guard, and unpacked folders meet it only after packing (FU48).
 
 ## FileNameLength
