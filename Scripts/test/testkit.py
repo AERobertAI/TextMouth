@@ -27,9 +27,11 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 # Importing a sibling module must leave no __pycache__ folder in the repository (set before the import below).
 sys.dont_write_bytecode = True
-# The reader of a retried test's tries, and make check's rule for Swift warnings, live beside the agents' scripts; this
-# folder's scripts run with `python3 -I`, which leaves their own folder out of the path, so it is added by location.
+# The reader of a retried test's tries, the mender of the lines the app's log lines cut in two, and make check's rule for
+# Swift warnings live beside the agents' scripts; this folder's scripts run with `python3 -I`, which leaves their own
+# folder out of the path, so it is added by location.
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "agents"))
+import app_log_lines  # noqa: E402
 import swift_warnings  # noqa: E402
 import test_bundles  # noqa: E402
 import test_tries  # noqa: E402
@@ -443,7 +445,7 @@ class Summary:
     errors: Tuple[Tuple[str, str, str], ...] = ()   # (file, line, message); file may be ""
     warnings: Tuple[Tuple[str, str, str], ...] = ()  # (path from the checkout's top, line, message): make check's
     crash: Optional[str] = None
-    retried: Tuple[str, ...] = ()              # "RETRIED Class.test passed on try 2 of 3", one per test
+    retried: Tuple[str, ...] = ()              # "RETRIED Class.test passed on try 2 of 3" (or skipped), one per test
     succeeded: bool = False                    # "** TEST SUCCEEDED **" (or "TEST EXECUTE SUCCEEDED") seen
     tail: Tuple[str, ...] = ()                 # last log lines, shown when nothing else explains a failure
     log_path: Optional[str] = None             # set by the caller
@@ -526,17 +528,24 @@ def summarize_log(text: str, root: Path) -> Summary:
     The last "Executed" line wins (several print, one per suite, the total
     last). A run of several test bundles prints one total for each bundle and
     none for the run, so there the bundles' totals are added up
-    (test_bundles.py). A failed test is named by its "Test Case ... failed"
-    line and gets the file, line and message of its first error line. Compile
+    (test_bundles.py). A failed test is named by its failure or timeout
+    line and gets the file, line and message of its first error line, or,
+    when its time allowance came first, no file and the allowance's words
+    (TL41). Compile
     errors are de-duplicated (xcodebuild prints errors twice). The Swift
-    warnings are make check's, by its rule (_swift_warnings).
+    warnings are make check's, by its rule (_swift_warnings), read from the
+    log as written. Everything else is read once the lines the app's own log
+    lines cut in two are put back together (app_log_lines.rejoin, TL71): a
+    passed try cut in two read as a failed one.
     """
     executed_line, executed, failures = None, 0, 0
-    test_errors: Dict[str, Tuple[str, str, str]] = {}   # "Class.test" -> first (file, line, message)
+    test_errors: Dict[str, Tuple[str, str, str]] = {}   # "Class.test" -> first (file, line, message); file "" for a timeout
     failed_order: List[str] = []
     errors: Dict[Tuple[str, str, str], None] = {}
     crash = None
     succeeded = False
+    # make check's rule reads the warnings from the log as it was written.
+    written, text = text, app_log_lines.rejoin(text)
     lines = text.splitlines()
     # A board message the wrapper copied into the log is no xcodebuild output, however it speaks of crashes or results.
     for line in _without_board_messages(lines):
@@ -556,9 +565,16 @@ def summarize_log(text: str, root: Path) -> Summary:
             if key not in failed_order:
                 failed_order.append(key)
             continue
-        match = _TEST_FAILED.search(line)
+        timed_out = test_tries.TIMED_OUT.search(line)
+        match = _TEST_FAILED.search(line) or timed_out
         if match:
             key = f"{match.group(1)}.{match.group(2)}"
+            # On a line that two processes' output glued together, the allowance may name another test than the result.
+            if timed_out and timed_out.group(1, 2) == match.group(1, 2):
+                # A time allowance prints no error line, so its words are the test's message, in place of a location,
+                # as the iPhone's summary gives them; an error line that came first stays the message (setdefault).
+                why = ("exceeded execution time allowance of " + timed_out.group(3)).strip()
+                test_errors.setdefault(key, ("", "", why))
             if key not in failed_order:
                 failed_order.append(key)
             continue
@@ -596,7 +612,7 @@ def summarize_log(text: str, root: Path) -> Summary:
     failed_tests = tuple((key,) + test_errors.get(key, ("", "", "")) for key in failed_order)
     return Summary(
         executed_line=executed_line, executed=executed, failures=failures, retried=retried,
-        failed_tests=failed_tests, errors=tuple(errors), warnings=_swift_warnings(text, root),
+        failed_tests=failed_tests, errors=tuple(errors), warnings=_swift_warnings(written, root),
         crash=crash, succeeded=succeeded,
         tail=tuple(l.strip() for l in lines if l.strip())[-3:])
 
@@ -612,9 +628,10 @@ def format_summary(summary: Summary) -> List[str]:
     """The lines to print: Executed line, failed tests, errors, warnings, crash, log, verdict."""
     out = [summary.executed_line or "no tests ran"]
     for test, file, number, message in summary.failed_tests:
-        where = f" at {file}:{number}: {message}" if file else ""
+        # A message with no file is a time allowance's, worded as the iPhone's summary words one (TL41).
+        where = f" at {file}:{number}: {message}" if file else f" at (no location): {message}" if message else ""
         out.append(f"FAILED {test}{where}")
-    # A test that passed on a later try stays visible, though it does not fail the run.
+    # A test that passed (or skipped) on a later try stays visible, though it does not fail the run.
     out.extend(summary.retried)
     for file, number, message in summary.errors[:MAX_ERRORS_SHOWN]:
         out.append(f"ERROR {file}:{number}: {message}" if file else f"ERROR {message}")

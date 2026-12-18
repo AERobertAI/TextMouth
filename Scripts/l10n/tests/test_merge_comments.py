@@ -22,7 +22,7 @@ sys.path.insert(0, str(HERE.parent))
 import catalog  # noqa: E402  (imported by path, after sys.path is set)
 import merge  # noqa: E402
 from git_case import HAS_GIT, GitCase  # noqa: E402
-from test_merge import CATALOG_FILE, L10N, entry, make, unit  # noqa: E402
+from test_merge import CATALOG_FILE, entry, make, unit  # noqa: E402
 
 HAS_TOOL = bool(shutil.which("xcrun")) and subprocess.run(["xcrun", "--find", "xcstringstool"], capture_output=True).returncode == 0
 
@@ -161,9 +161,7 @@ class GitCommentMergeTests(GitCase):
 
     def setUp(self):
         super().setUp()
-        self.put(".gitattributes", "*.xcstrings merge=xcstrings\n")
-        self.git("config", "merge.xcstrings.name", "a String Catalog")
-        self.git("config", "merge.xcstrings.driver", f"{sys.executable} -I -B {L10N} merge-driver %O %A %B %P")
+        self.define_catalog_driver()
         self.write(make({"Play": entry("The play button"), "Close": entry("Closes it")}))
         self.commit_all("base")
 
