@@ -14,6 +14,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 # The script under test, beside this tests folder.
 SCRIPT = Path(__file__).resolve().parent.parent / "record-merge.py"
@@ -407,8 +408,10 @@ class ReorderNotesTests(RecordMergeCase):
         self.assertEqual(result.stdout, expected_with_local + "\n")
 
     def test_reorder_fails_without_writing_on_invalid_usage_or_missing_history(self):
-        # Not a git repository at all.
-        no_git = self.run_script("--reorder-notes")
+        # Not a git repository at all, even when the temporary folder is inside a checkout (a TMPDIR under a worktree):
+        # GIT_CEILING_DIRECTORIES keeps git from looking in the folders above it, as test_repo_paths.py does.
+        with mock.patch.dict(os.environ, {"GIT_CEILING_DIRECTORIES": str(self.root.parent)}):
+            no_git = self.run_script("--reorder-notes")
         self.assert_nothing_written(no_git)
         self.assertIn("git log failed", no_git.stderr)
 

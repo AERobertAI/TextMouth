@@ -11,18 +11,21 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 <!-- id: what-runs-where; keys: CI, concurrency group, cancel-in-progress, queue, serialize pushes, typecheck; src: Scripts/agents/github_run.py, Scripts/agents/run_suite.py, .github/workflows/test-build.yml, .github/workflows/tests.yml, Scripts/agents/build-train.py, Makefile -->
 
 - **On this Mac:** merging the requests, pushing, waiting, reading the result.
-  A remote train takes no heavy-work lock and runs no iOS census (the run builds the iPhone app on GitHub instead).
-  A push waits first for any run already on `TestBuild` to end (`github_run.py`, up to 140 minutes), because a newer push cancels the run before it; so a train, `run_suite.py --remote`, and a run sent by hand take turns, and none cuts off another's.
-  Each push also holds one exclusive lock (`flock` on `textmouth-testbuild-push.lock` in the repository's git common folder, so every worktree shares it) from before its idle check until GitHub lists the run of its own commit, about 90 seconds at most.
-  GitHub takes a few seconds to register a run, and a push whose idle check came in that gap found nothing, pushed, and cancelled the first.
-  The train loop runs its own copy of the script until it is restarted, so a copy that was started before the lock was merged does not take it.
-  A train leaves 5 minutes after the first waiting request.
+  A remote train skips the heavy-work lock and iOS census because GitHub builds the iPhone app.
+  Trains, `run_suite.py --remote` and hand-sent runs queue for `TestBuild` in arrival order.
+  All worktrees share the exclusive `flock` on `textmouth-testbuild-push.lock` in the git common folder.
+  Senders take numbered tickets in `textmouth-testbuild-push.lock-line/` beside it and clear abandoned tickets.
+  Only the first live sender tries the lock.
+  `github_run.py` holds the lock while it waits for earlier runs to end (140-minute limit), pushes and waits for GitHub to list that commit's run (90-second limit, checked after each poll).
+  Registration usually takes seconds, but if the lookup fails or times out, the lock is released and a push can cancel the unseen run.
+  Restart the train loop to load script changes, since a copy without tickets or locking can go first.
+  With `--soon 5`, a train is due 5 minutes after the first waiting request.
 - **On GitHub:** generating the project, building, and running the tests, in up to four jobs at once ("shards"), and, beside them, building the iPhone app and its two test bundles for the iOS Simulator and running them there:
   - the unit tests (`TextMouthiOSTests`) and
   - the interface tests (`TextMouthiOSUITests`, pressing Play and typing).
 
   Each bundle has an `xcodebuild` run of its own.
-- **Still on this Mac:** the type-checks (`make typecheck-mac`, `make typecheck-ios`), the lints, `make check`, anything that needs the development Mac's voices, accessibility session, or signing identity, and the tests the runner leaves out (below).
+- **Still on this Mac:** type-checks (`make typecheck-mac`, `make typecheck-ios`), lints, `make check`, anything needing this Mac's voices, accessibility session, or signing identity, and tests the runner leaves out (below).
 
 ## How a run goes
 <!-- id: how-run-goes; keys: CI, matrix, workflow_call, build-for-testing, simulator, artifact, xcresult, xcodegen; src: Scripts/agents/run_suite.py, .github/workflows/tests.yml, .github/workflows/test-build.yml, .github/workflows/check.yml, Scripts/agents/class-times.json, Scripts/agents/plan_shards.py, Scripts/agents/run-on-runner.py, Scripts/agents/test_command.py, Scripts/test/run-area.py -->
@@ -46,17 +49,17 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
    It takes a macOS job from the Mac's shards, and is a full suite's sixth, which waits for a runner.
 
 ### The iPhone job
-<!-- id: run-iphone-job; keys: build-for-testing, simulator, iPhone 17, iOS 27.2, xcodebuild, downloadPlatform, ios-ui-summary; src: Scripts/agents/run-ios-build.py, project.yml; status: incomplete; issues: TL08 -->
+<!-- id: run-iphone-job; keys: build-for-testing, simulator, iPhone 17, iOS 27.2, xcodebuild, downloadPlatform, ios-ui-summary; src: Scripts/agents/run-ios-build.py, project.yml -->
 
 5. **The iPhone app** (macOS, beside the shards).
    `Scripts/agents/run-ios-build.py` runs `xcodebuild build-for-testing` on the `TextMouthiOS` scheme for a generic iOS Simulator destination, naming the runner's own architecture (`ARCHS=arm64`).
    It compiles the app and its two test bundles, `TextMouthiOSTests` and `TextMouthiOSUITests`, without signing (the scheme's test action builds Debug, which is why the two unit tests inside `#if DEBUG` are there).
    The `xcode-27` image has the iOS 27.2 runtime, so the platform download (`xcodebuild -downloadPlatform iOS`) should fetch nothing; it stays as a safety net.
-   It uploads `ios-summary.txt`, `ios-errors.txt` (each error as `path:line:col: error: message`, repository-relative), and `ios.log`.
+   It uploads `ios-summary.txt`, `ios-errors.txt` (repository-relative `path:line:col: error: message` or `error: message`) and `ios.log`.
    A build that does not compile is a result, not a failure of the job.
    Before the build a stamp of the toolchain empties a restored module cache made on another runner image.
    A build that still fails with a cache error (a stale module, a missing module, or a missing dependency scan) is tried once more ([A cache made on another runner image](building-ios.md#a-cache-made-on-another-runner-image)).
-   A "fatal error:" line with a file and line in front is not counted, so a missing header ends "no error line" (TL08).
+   A `fatal error:` after an absolute path, line and column counts against that file (for example, a missing header) unless it matches one of those cache errors.
 
 ### The iPhone tests
 <!-- id: run-iphone-tests; keys: ios-ui-summary, ios_ui_tests, counts_by_bundle, PARALLEL_WORKERS, result bundle, keyboard preferences, NOT ASKED; src: Scripts/agents/run-ios-ui-tests.py, Scripts/agents/ios_ui_tests.py, TextMouthiOSUITests/ReaderUITests.swift, TextMouthiOSUITests/SearchUITests.swift, TextMouthiOSTests/PhoneValueRowTests.swift, TextMouthiOSUITests/TextMouthUITestCase.swift, project.yml -->
@@ -125,15 +128,15 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 ## Reading a run
 <!-- id: reading-run; keys: troubleshooting, failed run, cancelled run, artifact, retry, gh CLI; src: Scripts/agents/run_suite.py, Scripts/agents/build-train.py, .github/workflows/tests.yml -->
 
-- **From the Mac:** the train's folder, `build/orchestrator/train/trains/<id>/`, holds `run.log`, `run-summary.txt`, `summary.md`, and `remote.json` (the run's link and minutes); a retry without a broken branch keeps each run's download in `remote-1`, `remote-2`.
+- **From the Mac:** `build/orchestrator/train/trains/<id>/` holds `run.log`, `run-summary.txt`, `summary.md`, and `remote.json` (link and minutes); retries without a broken branch keep each download in `remote-1`, `remote-2`.
   `run_suite.py --remote` writes the log to the LOG it was given.
 - **By hand:** `gh run list -R AERobertAI/TextMouth --branch TestBuild`, then `gh run view <id>` for the jobs and `gh run download <id> -n test-build-results -D <new empty folder>` for the files.
   A shard's own files are the artifacts `shard-results-1` to `-4`, kept for two days; the joined one is kept five.
   The run's page also shows `summary.md`.
 - **Counts:** a run's tests are counted from the log's own `Test Case` lines.
-  The `Executed` line that xcodebuild closes with counts only the test host's last launch, so after a restart it understates (a shard that restarted 14 times said 967 tests with 2,882 results in its log).
-- **The three kinds of failed run:** the tests failed (the files come back, and the verdict is FAILED); the run was cancelled, timed out, or never started (nothing is trusted, and a train puts its requests back in the queue); the push failed.
-  Only the first is a result.
+  xcodebuild's closing `Executed` line counts only the test host's last launch, so restarts understate it (a shard that restarted 14 times said 967 tests for 2,882 results).
+- **Of three kinds of failure**, only a test failure returns a result with files and a FAILED verdict.
+  If the push fails or the run is cancelled, times out or never starts, the train trusts no results and requeues all requests except those left out for compile errors.
 
 ## What differs from this Mac
 <!-- id: what-differs-from-this-mac; keys: coreaudiod, virtual machine, spindump, thread pool starvation, skip list, test timeout, no_skips; src: TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/EndBehaviorMatrixTests.swift, TextMouth/Parsers/ParserUtilities.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouthProductionTests/ImportProgressTests.swift, TextMouthProductionTests/RetainedPackageImportTests.swift, TextMouthProductionTests/PodcastChaptersHeadingsTests.swift, TextMouthProductionTests/PublishedFileProgressTests.swift, TextMouthProductionTests/ReaderAudioFailureTests.swift, Scripts/agents/run-on-runner.py, Scripts/agents/runner_settings.py, Scripts/agents/runner_diagnose.py, Scripts/agents/runner_audio_probe.py, Scripts/agents/runner_ax_probe.py, Scripts/agents/runner_goldens.py, .github/workflows/tests.yml -->
@@ -143,7 +146,8 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 
 - **Audio.**
   AudioQueue cannot start there ("_Start: Error (-4) getting reporterIDs"), though the machine lists an Apple Virtual Sound Device.
-  Restarting `coreaudiod` before the tests (the workflow's "Restart the audio service" step) made the tests that read silent audio files run in a minute instead of waiting out their 5-minute limits.
+  The workflow's "Restart the audio service" step restarts `coreaudiod` before tests.
+  Tests reading silent audio files took a minute with that step instead of reaching their 5-minute limits.
   In the reading-list area, 101 tests took 63 seconds, and without the restart each of its tests waited 300 seconds.
   A virtual device installed from Homebrew did no better than the restart alone.
   Tests that decode audio hung once: the spindump of one (run 42856695469) shows `AudioMediaProbe.decodesSamples` in `-[AVAssetReaderTrackOutput copyNextSampleBuffer]`.
@@ -159,7 +163,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   The listing runs on one dispatch queue (`VoiceCatalogTests.testListingsThatNeverComeBackLeaveTheConcurrencyPoolFree`).
   `ReadingListReaderTests`, `EpisodeDownloadContinuationTests`, `PreRenderedSpeechInvalidationTests`, `EndBehaviorMatrixTests`, `ImportProgressTests` and `RetainedPackageImportTests` all pass with no skips.
 - **Keyboard navigation** is off on a runner, so the tests that press Tab through a hosted window skipped.
-  `Scripts/agents/runner_settings.py` runs `defaults write NSGlobalDomain AppleKeyboardUIMode -int 2` (what turning the setting on does) on a runner only, and 3 of the 4 `BookmarkKeyboardAccessTests` that skipped now run.
+  On runners only, `Scripts/agents/runner_settings.py` turns it on with `defaults write NSGlobalDomain AppleKeyboardUIMode -int 2`, so 3 of the 4 skipped `BookmarkKeyboardAccessTests` run.
 - **Probes** are request keys sent by hand with `github_run.py`; no train or suite sets them, and nothing they print is a verdict.
   `diagnose` times the machine, package resolution, a build with no change, and a leaf and a hub edit, and names the files recompiled (`runner_diagnose.py`).
   `audio_probe` asks whether audio decodes (`runner_audio_probe.py`), `ax_probe` whether a process can be an accessibility client (`runner_ax_probe.py`), and `parallel_workers` (2 or 3) runs the tests in clones of the test host.
@@ -168,8 +172,10 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   It records, answers no question, and writes only into the runner's checkout.
   Parallel hosts ran 22 classes (553 tests) in 224 s against about 406 s in one, but their log is in Swift's "Test case 'X.y()' passed on 'My Mac (pid)'" form, which the readers of the train, the merge, and `run-area.py` do not count ("Executed 0 tests"), so they are not used.
 - **The 2-minute limit.**
-  `-test-timeouts-enabled` fails a test that passes its allowance; xcodebuild rounds the allowance up to a whole minute (its logs say "exceeded execution time allowance of 2 minutes"), so the runner sets 120 seconds, and then restarts the test host and goes on.
-  One hung test costs about 2 minutes and not 5 (or all night: the first full run spent 80 minutes on 214 tests).
+  With `-test-timeouts-enabled`, xcodebuild rounds the allowance up to a whole minute, so the runner sets 120 seconds.
+  A timeout fails the test and restarts the host so testing can continue.
+  Unless the test logged an error first, the summary adds `at (no location):` and the log's `exceeded execution time allowance of 2 minutes` to `FAILED Class.test`.
+  A hang costs about 2 minutes instead of 5 or more (the first full run spent 80 minutes on 214 tests).
   The slowest test on this Mac takes 21 seconds.
 
 ### Tests left out
@@ -245,13 +251,11 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
 ## Rules the runner's failures led to
 <!-- id: runner-failure-rules; keys: cancellation, hang, timeScale, time scale, deadline, flaky, race; src: TextMouth/Services/VoiceCatalog.swift, TextMouthProductionTests/HostedTestIsolationSupport.swift, TextMouthProductionTests/EpisodeDownloadContinuationTests.swift, TextMouthProductionTests/PreRenderedSpeechInvalidationTests.swift, TextMouthProductionTests/ReadingListReaderTests.swift, TextMouth/Parsers/AudioMediaProbe.swift, TextMouth/Parsers/XMLInputGuard.swift, TextMouth/Parsers/PackageSAXParser.swift, TextMouthProductionTests/VoiceCatalogTests.swift, TextMouthProductionTests/OfficeXMLGuardTests.swift, TextMouthProductionTests/OwnReaderCancellationTests.swift, TextMouthProductionTests/XMLInputGuardTests.swift, TextMouthModuleTests/KF8HostileFileTests.swift, TextMouthModuleTests/MOBIHostileFileTests.swift, TextMouthProductionTests/SpeechBufferSynthesizerTests.swift, TextMouthProductionTests/AudioEngineBehaviorTests.swift, Scripts/agents/run-on-runner.py -->
 
-- **The voice listing never holds the concurrency pool:** `VoiceCatalog` lists voices on a queue of its own and on a thread of its own, so the pool is never held.
-  Each catalog has its own queue, one listing at a time:
-  - a listing replaced while it waits is skipped there,
-  - a listing that has not returned after `listingDeadline` (10 seconds) is given up on and the queue goes on (so one hung listing cannot stop `VoiceCatalog.shared` from refreshing for the rest of the session), and
-  - `waitUntilListed(limit: 15)` says whether it waited the listing out; the phone's voice sheet goes on with no voices when it did not.
-  Proven by `VoiceCatalogTests.testListingsThatNeverComeBackLeaveTheConcurrencyPoolFree`.
-  On this Mac's own code paths it is proven by `testAListingCancelledWhileItWaitsOnTheQueueIsSkipped`, `testAListingThatNeverReturnsIsGivenUpOnAndTheNextOneIsListed`, and `testWaitingForAListingThatDoesNotEndGivesUpAtItsLimit`.
+- **Voice listings leave the concurrency pool free** (`VoiceCatalogTests.testListingsThatNeverComeBackLeaveTheConcurrencyPoolFree`).
+  Each `VoiceCatalog` has a serial queue that skips replaced requests and starts each listing on a separate thread.
+  After `listingDeadline` (10 seconds) the queue moves on even if that thread stays stuck, so `VoiceCatalog.shared` can refresh.
+  `waitUntilListed(limit: 15)` returns false if its wait expires, and the iPhone voice sheet can open without voices.
+  The Mac tests these paths in `testAListingCancelledWhileItWaitsOnTheQueueIsSkipped`, `testAListingThatNeverReturnsIsGivenUpOnAndTheNextOneIsListed` and `testWaitingForAListingThatDoesNotEndGivesUpAtItsLimit`.
 - **A cancel is heard at once** (`OfficeXMLGuardTests.testCancelLandsInTheMiddleOfARead`, `OwnReaderCancellationTests.testCancelPartwayThroughALargeWordDocumentIsHeardAtOnce`).
   `XMLInputGuard`'s attribute-count scan of the whole part, which runs before the parser, asks every 4,096 start tags whether the import was cancelled.
   `XMLInputGuard.problem(throwingWhenCancelled:)`, which `PackageSAXParser.parseDocument()` uses, throws `ImportCancelled` for a scan it did not finish (it never answers nil for one, so a caller cannot forget to ask before it hands the part to a parser).
@@ -260,30 +264,34 @@ The runs are listed in the report of the `cisuite` branch (`ci/suite-clean`).
   The development Mac sets nothing, so its limits are as written, and a value below 1 is read as 1.
   A request may carry `time_scale` to try another, from 1 to 10; anything else (a word, a truth value, 0.5, 1000) makes the run fail with its results written and no test run ("FAILED: the request's time_scale ...").
   A new timing test that has no uncancelled run of its own to compare with uses `TestMachine.allowed(seconds)`.
-- **The audio-decoding hang** is contained, and the runner no longer shows it.
-  `AudioMediaProbe`'s decode check (`AVAssetReader`'s `copyNextSampleBuffer`, which never returns on the runner's audio) runs on a dispatch queue and not in the pool, so a hung read takes one thread and not the tests after it.
-  The probe waits for it at most `decodeDeadline` (60 seconds).
-  `AudioMediaProbe.duration(of:decoding:deadline:)` takes the check and the deadline, so a test can hold it.
-  Past the deadline the probe marks the job abandoned and calls none of its readers (B55: a `cancelReading()` from the deadline's thread, which Apple's header forbids beside `copyNextSampleBuffer`, is the likely cause, unproven, of two `EXC_BAD_ACCESS` ends of the iPhone host in `startReading()`).
-  The check cancels its own reader at its next step.
-  The file passes on its header's length rather than being refused as damaged, since a read that is only slow must not make a book "damaged".
-  A check that still does not return keeps one dispatch thread and its reader.
-  Tests with a held check prove it: the passed-in check decides, a hung check is given up on, more held checks than cores leave the pool free, and one held in `startReading()` cancels its reader itself.
-  The tests that read audio now run on the runner.
+- **The audio-decoding hang** in `AVAssetReaderOutput.copyNextSampleBuffer()` has not recurred on the runner, where audio-reading tests run.
+  `AudioMediaProbe.duration(of:decoding:deadline:)` lets tests supply the decode check and its deadline (`decodeDeadline`, normally 60 seconds).
+  The check runs on a dispatch queue outside the concurrency pool, so a hung call holds one dispatch thread and its reader without blocking later tests.
+  At the deadline the probe marks the job abandoned without touching its readers and accepts the header's duration, since a slow read alone cannot prove damage.
+  The check cancels its reader at its next step.
+  Apple's header forbids calling `cancelReading()` while the sample read is in progress.
+  Calling it from the deadline thread is a likely but unproven cause of two iPhone test host crashes in `startReading()` (`EXC_BAD_ACCESS`, B55).
+  Tests show the supplied check decides, hung checks time out, more held checks than cores leave the pool free and a check held in `startReading()` cancels its own reader.
 - **`SpeechBufferSynthesizerTests.testStopEndsAWriteAtOnce`** looks up a stand-in voice first, which takes longer on a cold runner, so it presses Stop only after the write has started.
   `testStopPressedBeforeTheWriteStartsEndsItWithNothingToStop` pins the other outcome.
 - **A run that failed with no failed test** says why on its page: the function `unexplained_failure` in `Scripts/agents/run-on-runner.py`, which that script's `judge` calls, names the first ERROR line, else the first CRASH line, else that the log lacks `** TEST SUCCEEDED **`.
 
 ## Flaky or unexplained on the runner
-<!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py -->
+<!-- id: flaky-unexplained-runner; keys: intermittent, flake, not retried, 503, rate limit, egress, network error; src: TextMouthProductionTests/IntegrationPersistenceTests.swift, TextMouthProductionTests/MenuKeyShortcutTests.swift, TextMouthProductionTests/LibraryLaunchFilesTests.swift, TextMouthProductionTests/RecordingSaveTests.swift, TextMouthProductionTests/IntegrationWindowRoutingTests.swift, TextMouthProductionTests/ContinueToNextBookTests.swift, TextMouthProductionTests/PreferenceStoreTests.swift, TextMouthProductionTests/MigrationStagingLeftoversTests.swift, TextMouthProductionTests/ReaderLifecycleAuditTests.swift, TextMouthProductionTests/NowPlayingOwnershipTests.swift, TextMouthProductionTests/HostedTestIsolationTests.swift, Scripts/agents/runner-skips.conf, Scripts/agents/github_run.py, Scripts/agents/merge_shards.py, Scripts/agents/test_tries.py, Scripts/agents/app_log_lines.py, Scripts/agents/run-ios-ui-tests.py -->
 
-These failed on the runner in some runs and not others.
-Xcode runs a failing Mac test again, up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`, for the suite and the trains), and the run passes when one try does.
-The result lists each test that needed a second try as RETRIED (`test_tries.py`), so a flaky one stays visible.
-A try counts by its STARTED line's Iteration number, so a cut line hides no try; one with no result counts as failed, and says so.
-The skip list's tests are left out there; others are expected now and then; one twice in a row on a quiet change merits a look on this Mac.
-To prove a flaky test fixed, a request's `test_iterations` (2 to 100) runs every test that many times, on the Mac and iPhone, with no retry to hide a failure (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
-A `test_iterations` run is told from a retry run (a try 2 or later right after a pass): no RETRIED lines, one ITERATIONS line that a shard merge keeps, every try counted, and any failed try fails its test.
+Mac suites and trains give a failing test up to three tries (`RETRY_ARGUMENTS` in `Scripts/agents/test_command.py`).
+The last result counts, and `RETRIED` names tests that failed then passed or skipped, both under "Passed on a later try".
+Before judging tests, `testkit`, the shard merge, the train, `run_suite` and the iPhone runner use `app_log_lines.py` to rejoin lines split by timestamped app logs.
+`test_tries.py` uses the iteration number on each start to count earlier tries without results as failures.
+The `RETRIED` and `ITERATIONS` lines say how many failed tries had unreadable results.
+A final try missing its result fails if an assertion failed.
+Otherwise the Mac omits it (a lost pass or a crash reported under `CRASH`), and the iPhone counts a failure and says "started and never finished" unless it has an earlier error.
+The runner omits tests on its skip list, but investigate other intermittent failures on this Mac if they occur twice in a row on a quiet change.
+To check a fix, set `test_iterations` to 2 through 100 to repeat the selected Mac and iPhone tests without retries (`test_command.py`, `run-on-runner.py`, `run-ios-ui-tests.py`).
+The iPhone reads the request and the Mac looks under `Command line invocation:` in the log for `-test-iterations` above 1 without `-retry-tests-on-failure`.
+Only absent or conflicting commands make the Mac infer repetition from a pass immediately followed by try 2 or later.
+Each try counts in the `Executed` and bundle totals, and any failure fails the test.
+Each reporting shard or iPhone job gives one `ITERATIONS` line and no `RETRIED` lines, and the merged page keeps each job's line.
 
 - Rebalanced shards change which classes share a test host, bringing out order dependencies a fixed order hid.
 - **Left out, cause not found:**
@@ -293,22 +301,18 @@ A `test_iterations` run is told from a retry run (a try 2 or later right after a
   - `RecordingSaveTests.testSavingARecordingAddsItsBookToTheLibrary`: a file missing at the end, 2 of 6 runs.
   - `IntegrationWindowRoutingTests.testFinishedBookOpensOneReaderForTheNextBookWithNoLibraryWindow` and two ContinueToNextBookTests: an audio book did not finish loading.
 - **Explained and fixed:**
-  - `LibraryFeedMoveToFolderTests` failed on another test's record save: a Delete Download test stopped its feed engine only at teardown, so its last writes landed after the folders were gone, into the next test.
-    Every extra engine now comes from `FeedTestWorld.engine(_:on:)` (see [the hosted-test sandbox](../architecture/state/hosted-test-sandbox.md)).
-  - `ReaderCloudDownloadTests` heard "Settings could not be saved: The folder config.json doesn't exist.": an earlier test's save waited 250 ms, and its folders were deleted before it fired.
-    Every test's settings service comes from `makeConfigService(fileURL:)` now, whose teardown drops the waiting save; `ConfigTestWorldTeardownTests` fails for one made another way.
-    The flake was never reproduced: a test shows the mechanism, and the train after the fix passed (see [the hosted-test sandbox](../architecture/state/hosted-test-sandbox.md)).
-  - `LibrarySessionLeaseTests`: a lease ended during a refresh did not wait for the refresh's events; it waits for them now, up to 30 seconds, since the end needs a task-pool thread and the runner has three.
-  - `BookManifestEditTests`' hand-edit test (Q16): a taken edit queued a write-back of the title it read, which could land on the test's next save; a take writes nothing back now (20 of 20 failed unfixed, run 44841797810; 2,450 of 2,450 passed, run 44843120549).
+  - `LibraryFeedMoveToFolderTests` heard a Delete Download test's late record save fail after its folders were gone because teardown stopped the engine without waiting for writes.
+    Every extra engine comes from [`FeedTestWorld.engine(_:on:)`](../architecture/state/hosted-test-sandbox.md), which waits for writes at teardown.
+  - `ReaderCloudDownloadTests` heard "Settings could not be saved: The folder config.json doesn't exist." when an earlier test's 250 ms save outlived its folder.
+    `ConfigTestWorldTeardownTests` tests the mechanism and requires [`makeConfigService(fileURL:)`](../architecture/state/hosted-test-sandbox.md), which drops waiting saves at teardown (failure never reproduced, next train passed).
+  - `LibrarySessionLeaseTests` waits up to 30 seconds per refresh event when a lease ends mid-refresh, since finishing needs a pool thread and the runner had three.
+  - Taking a hand edit in `BookManifestEditTests` writes nothing back because a queued title write could overwrite the next save (Q16, 20 of 20 failed in run 44841797810, 2,450 of 2,450 passed in run 44843120549).
   - `testAPitchFirstSetJustAfterAPlayReachesTheFile` (B63): a starting player left its tap uncalled ([fixed](../architecture/state/media-playback-audio-pitch.md)).
 - **Not the tests:**
-  - GitHub did not give one of the four shards a machine for 15 minutes in run 42867725014 ("The job was not acquired by Runner of type hosted even after multiple attempts": the join named the shard as silent, and the run failed with no test failed);
-  - `xcodebuild -downloadPlatform iOS` failed once with "Unable to connect to simulator."
-    (run 42887766443; it is now tried three times); and
-  - a dropped connection to api.github.com ended a wait on the Mac (`github_run.py` now tries a failed call four times).
-
-  A run that fails this way is no verdict on the tests: send it again.
-  After many downloads of the result bundles (130 MB for each failed shard), GitHub answered "503 Egress is over the account limit" to `gh run download` for a while; the job logs stayed readable (`gh api repos/AERobertAI/TextMouth/actions/jobs/ID/logs`).
-  Download a bundle only to look into a failure.
+  - GitHub gave one of four shards no machine for 15 minutes in run 42867725014 ("The job was not acquired by Runner of type hosted even after multiple attempts"), so the join named the silent shard and the run failed without a test failing.
+  - `xcodebuild -downloadPlatform iOS` failed with "Unable to connect to simulator." in run 42887766443 (up to three attempts in all).
+  - A dropped connection to `api.github.com` ended a Mac wait (`github_run.py` allows four attempts per call).
+  Rerun after such a failure because it gives no test verdict.
+  After many result-bundle downloads (130 MB per failed shard), `gh run download` briefly returned "503 Egress is over the account limit" while job logs stayed readable (`gh api repos/AERobertAI/TextMouth/actions/jobs/ID/logs`), so download bundles only to inspect failures.
 
 The workflow's safety rules (token, secrets, pinned actions, the trigger) are in [Tests on GitHub Actions: safety](testing-github-safety.md).

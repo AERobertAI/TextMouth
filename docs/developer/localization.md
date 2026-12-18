@@ -141,7 +141,7 @@ Three checks hold it:
 A new language needs its plural rule in `PluralRules`, which `InterfaceTextTests` checks against Apple's own rule.
 
 ## The commands
-<!-- id: localization-commands; keys: make l10n-sync, l10n-status, l10n-check, lint-l10n, plural, prune, reach, todo; src: Makefile, Scripts/l10n/l10n.py, Scripts/l10n/scan.py, Scripts/l10n/reach.py -->
+<!-- id: localization-commands; keys: make l10n-sync, l10n-status, l10n-check, lint-l10n, plural, prune, reach, todo; src: Makefile, Scripts/l10n/l10n.py, Scripts/l10n/scan.py, Scripts/l10n/reach.py, Scripts/l10n/wave.py -->
 
 Run `l10n.py` as `python3 -I -B Scripts/l10n/l10n.py COMMAND`; `--help` lists each command's options.
 
@@ -157,7 +157,7 @@ Run `l10n.py` as `python3 -I -B Scripts/l10n/l10n.py COMMAND`; `--help` lists ea
 - `l10n.py reach` lists the test classes the branch's localization could break, for `build-train.py request --classes`, and the iPhone unit classes on a line of their own.
 - `make lint-l10n` runs `scan.py lint` (below).
   `scan.py show FILE` lists a file's interface literals that are no call yet, and its notes that are missing or misplaced.
-- `todo` and `apply` are the translators' commands; see [Translating TextMouth](translation.md).
+- `todo` and `apply` are the translators' commands, and `wave.py` coordinates language waves and reviews; see [Translating TextMouth](translation.md).
 - The l10n tools' speed tests (`Scripts/l10n/tests`) time their own CPU (`time.process_time`), not the clock, so a busy Mac cannot fail them.
 
 ## How the sync reads the code
