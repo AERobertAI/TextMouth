@@ -328,6 +328,23 @@ final class KindlePageFileTests: XCTestCase {
 
     // MARK: - Packages
 
+    /// Redo Text Extraction must wait when only the matching page file is in
+    /// the cloud. A different book's page file does not hold up this one.
+    func testExtractionWaitsForTheBooksOwnPageFileInTheCloud() throws {
+        let (book, _) = try importHarbourWithPages(named: "Harbour.mobi")
+        let page = try XCTUnwrap(KindlePageFile.companion(of: book.bookFileURL))
+        let other = book.tmbDirectory.appendingPathComponent("Elsewhere.Apnx")
+        try FileManager.default.copyItem(at: page, to: other)
+        let away = MaintenanceFileAccess(isDataless: { $0.lastPathComponent == page.lastPathComponent })
+        XCTAssertEqual(away.fileInCloud(of: book, reading: .content)?.lastPathComponent, page.lastPathComponent)
+        XCTAssertThrowsError(try away.requireOnThisMac(book, reading: [.content, .record])) { error in
+            XCTAssertTrue(DatalessFiles.isDownloadRefusal(error))
+        }
+        XCTAssertNil(away.fileInCloud(of: book, reading: .textCache))
+        let unrelated = MaintenanceFileAccess(isDataless: { $0.lastPathComponent == other.lastPathComponent })
+        XCTAssertNil(unrelated.fileInCloud(of: book, reading: .all))
+    }
+
     /// A top-level page file in any capitals is never the book's own content
     /// (`PackageFileNames.isPackageContentName`, B74), while sync and backup still carry it beside
     /// the book and still name the book itself as the manifest's content.
