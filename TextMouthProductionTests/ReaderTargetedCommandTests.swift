@@ -26,19 +26,29 @@ final class ReaderTargetedCommandTests: XCTestCase {
     // MARK: - Routing
 
     /// A command whose window is no reader's reaches neither reader: nothing
-    /// moves, nothing is said, nothing plays, no bookmark is made, and the
-    /// speed stays. Sent for every window command, Where Am I? and Speak Info
-    /// each under both of their names, and checked after each one, so a
-    /// command one reader took is named, and two opposite commands taken
-    /// (Next and Previous Heading, Faster and Slower) cannot undo each other
-    /// before the check.
+    /// moves, nothing is said, nothing plays, Where Am I? does not begin, no
+    /// bookmark is made, and the speed stays. Sent for every window command,
+    /// Where Am I? and Speak Info each under both of their names, and checked
+    /// after each one, so a command one reader took is named, and two
+    /// opposite commands taken (Next and Previous Heading, Faster and Slower)
+    /// cannot undo each other before the check.
+    ///
+    /// Each reader waits where every one of these commands, taken, changes
+    /// what is compared (`putEveryCommandInReach(of:)`). From the start of a
+    /// book with no bookmarks, Skip Back, Previous Heading, and the bookmark
+    /// jumps had nowhere to go, and Play / Pause and Where Am I? changed
+    /// nothing compared, so a reader that took one of them passed unseen.
     func testACommandForAnotherWindowDoesNothingInEitherReader() throws {
         let world = try makeIntegrationWorld("Targeted Command Stranger")
-        let first = try addReader(to: world, named: "First Book")
-        let second = try addReader(to: world, named: "Second Book")
-        let stranger = makeShortcutWindow(.library)
+        // Captured from the start, so that the bookmarks the readers are
+        // given below are not announced to VoiceOver.
         let announcements = AnnouncementCapture()
         defer { announcements.stop() }
+        let first = try addReader(to: world, named: "First Book")
+        let second = try addReader(to: world, named: "Second Book")
+        try putEveryCommandInReach(of: first.reader)
+        try putEveryCommandInReach(of: second.reader)
+        let stranger = makeShortcutWindow(.library)
 
         for name in Self.windowCommands {
             let before = [State(of: first.reader), State(of: second.reader)]
@@ -86,12 +96,17 @@ final class ReaderTargetedCommandTests: XCTestCase {
     // MARK: - Fixtures
 
     /// What a command could change in a reader, for comparing before and
-    /// after.
+    /// after. Each is read where the command changes it at once: playback
+    /// from the speech service (`isPlaybackUnderWay`), as
+    /// `isCurrentlyPlaying` follows it only on the main queue's next turn,
+    /// and the bookmarks from the reader's own list, as the book's copy
+    /// (`book.bookmarks`) does not change when the reader adds one.
     private struct State: Equatable {
         /// Where the reader is, as "chapter:offset".
         let place: String
         let lastAnnouncement: String?
-        let isPlaying: Bool
+        let isPlaybackUnderWay: Bool
+        let isWhereAmISpeaking: Bool
         let bookmarkCount: Int
         let wordsPerMinute: Double
 
@@ -99,8 +114,9 @@ final class ReaderTargetedCommandTests: XCTestCase {
         init(of reader: ReaderViewModel) {
             place = "\(reader.currentChapterIndex):\(reader.currentCharacterOffset)"
             lastAnnouncement = reader.lastAnnouncement
-            isPlaying = reader.isCurrentlyPlaying
-            bookmarkCount = reader.book.bookmarks.count
+            isPlaybackUnderWay = reader.isPlaybackUnderWay
+            isWhereAmISpeaking = reader.isWhereAmISpeaking
+            bookmarkCount = reader.bookmarks.count
             wordsPerMinute = reader.speechService.wordsPerMinute
         }
     }
@@ -123,5 +139,26 @@ final class ReaderTargetedCommandTests: XCTestCase {
         let window = makeShortcutWindow(.reader)
         reader.hostWindow = window
         return Fixture(reader: reader, window: window)
+    }
+
+    /// Leaves `reader` on "three", in its first heading's part, with a
+    /// bookmark before it, on "One", and one after it, on "Six": from there
+    /// both skips, both heading jumps, and both bookmark jumps have somewhere
+    /// to go, so every window command, taken, changes its `State`.
+    private func putEveryCommandInReach(of reader: ReaderViewModel) throws {
+        let text = try XCTUnwrap(reader.content?.chapters.first?.text) as NSString
+        // Where `word` begins in the book's text, in UTF-16 units, as the
+        // reader counts its place.
+        func place(of word: String) throws -> Int {
+            let location = text.range(of: word).location
+            return try XCTUnwrap(location == NSNotFound ? nil : location, "the book has no \"\(word)\"")
+        }
+        for word in ["One", "Six"] {
+            reader.navigateTo(chapterIndex: 0, characterOffset: try place(of: word))
+            reader.addBookmarkAtCurrentPosition()
+        }
+        reader.navigateTo(chapterIndex: 0, characterOffset: try place(of: "three"))
+        XCTAssertEqual(reader.bookmarks.count, 2, "the reader was not given its two bookmarks")
+        XCTAssertEqual(reader.currentCharacterOffset, try place(of: "three"), "the reader is not on \"three\"")
     }
 }
