@@ -177,7 +177,7 @@ ZIPFoundation 0.9.21 checks where links resolve, including through earlier links
 
 `PackageGuard` checks a ZIP book read in place (FU44).
 - `PackageGuard.admit(_:limits:)` walks the directory without inflating entries.
-  It throws `PackageGuardRefusal` past 20,000 entries or 2,000,000,000 declared bytes (`PackageLimits.standard`, also the source of `ArchiveLimits.otherArchiveExpansion`).
+  It throws `PackageGuardRefusal` past 20,000 entries or 2,000,000,000 declared bytes (`PackageLimits.standard`, whose 2 GB is taken from `ArchiveLimits.otherArchiveExpansion`, the limit of an archive of books without audio).
   Tests lower the limits with `PackageLimits.$current`.
 - `EPUBParser.openArchive(at:)` checks EPUB and eBraille, and `PublicationFolder.contentHash(ofPackedFileAt:)` checks a packed folder.
 - A file claiming 10 bytes could inflate to the reader's 64 MB limit.

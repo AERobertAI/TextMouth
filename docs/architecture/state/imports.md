@@ -277,9 +277,9 @@ Versions before 0.5.0 keep those rows but hide the books.
   A page is decoded to at most 16 megapixels (4 on the iPhone, which reads a larger one at a fraction of its sides), and flattened onto white (onto black when nothing is found and it has transparency).
   EXIF orientation is applied.
   If a hang is ever seen, the fallback is to decode through sips under WatchedProcess.
-- `PageImageArchive` lists up to 2,000 pictures in natural path order and reads each in memory with a checksum and a 64 MB limit.
+- `PageImageArchive` lists the pictures in natural path order, refusing an archive of more than 2,000 (`PageImageError.tooManyPictures`), and reads each in memory with a checksum and a 64 MB limit.
   Cancel stops the stand-in writer, the listing every 1,024 entries and the guarded ComicInfo parse.
-  `PageImageComicInfo` reads up to 1 MB of ComicInfo.xml for title or series and number, writer, deleted pages (Deleted in the whitespace-separated Type list), cover titles and bookmarks.
+  `PageImageComicInfo` reads a ComicInfo.xml of at most 1 MB (a larger one is passed over) for title or series and number, writer, deleted pages (Deleted in the whitespace-separated Type list), cover titles and bookmarks.
 - `ImportPageProgress.pagesRead(_:of:)` reports each page and Cancel stops before the next.
   A page that can't be read leaves the others to be read, and the report names it (PageImageWording.pagesNotRead).
 - A picture among other files is no book: Book.isBookAmongOtherFiles is false for BookFormat.picture, so a ZIP of books, an audiobook's tracks, or a DAISY archive passes it over, and a ZIP of only pictures imports nothing.
