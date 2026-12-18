@@ -45,11 +45,15 @@ After an agent reports:
 - note the agent's unverified items and its documentation wording where the next documentation pass will find them (`AGENT-NOTES-2026-10-04.md` is the current such file);
 - then run `Scripts/agents/merge-chain.sh <branch>:<message-file>` in the background;
 - on a green suite, record the merge in the TODO with `Scripts/agents/record-merge.py`:
-  - it puts the `- [x]` entry before `**Open follow-ups noted by the September 28 agents**`;
-  - it puts `--counts` or `--note` (one line, one sentence ending in a period) on the verification paragraph's counts line, after its last record sentence;
-  - it appends open items to `**Open follow-ups noted on October 3 afternoon and evening**`;
-  - `--note` (for a merge with no suite) must start "After the … merge …:" (such as `(hash):`), `--tick FR09 --hash <merge>` ticks an entry, and `--reorder-notes [--dry-run]` repairs note order once;
-  - `--close B16 --hash <merge>` closes issue B16 in `Issues/` at the merge and ticks its TODO pointer;
+  - `--entry` puts the `- [x]` entry before `**Open follow-ups noted by the September 28 agents**`.
+  - Each record follows the last on the verification paragraph's counts line.
+  - Give exact `--counts` (`After the … merge: **N tests, S skipped, 0 failures**.`).
+  - Without a suite use `--note` starting with `After the … merge …:`.
+  - Either takes one sentence on one line ending in a period.
+  - `--followups` appends to `**Open follow-ups noted on October 3 afternoon and evening**`.
+  - `--tick FR09 --hash <merge>` ticks an entry.
+  - `--close B16 --hash <merge>` closes B16 in `Issues/` at the merge and ticks its TODO pointer.
+  - Run `--reorder-notes` alone to restore merge order once (`--dry-run` previews it).
 - commit the TODO, with the issue files `--close` changed in `Issues/`;
 - remove the agent's worktree (`git worktree remove --force --force` and `git worktree prune`);
 - unregister and delete `build/DerivedData-main` when the disk is tight;
