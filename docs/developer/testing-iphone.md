@@ -114,8 +114,8 @@ Feeds on the iPhone (FR53, see [Feeds on the iPhone](../architecture/platforms-p
 - No unit test runs the SwiftUI views themselves: the pickers' bindings in `PhoneFeedCommandRows`, `PhoneOPMLImportSheet`, `PhoneFeedInfoSheet`, and `PhoneSettingRows` are read only by the interface tests.
 - `FeedUITests` (2 tests, `TextMouthiOSUITests`): the Add Feed sheet's order and audit, and a subscription to the stand-in feed that lists its two episodes, downloads one, opens it in the reader, and plays.
 - `FeedInfoUITests` (4 tests, `TextMouthiOSUITests`), each after a subscription to the stand-in feed where it needs one:
-  - Feed Info's order, values, audit, and list of folders;
   - Feed Info's order, audit, folders and each detail's static text role with the value spoken once,
+  - Move to Library… from a downloaded episode's row, which then says In Library,
   - a downloaded episode's read-only Book Information, opened from the reader.
   - the three commands that end Settings' Feeds section, with Export OPML…'s alert while there is nothing to export.
   - Feed Info's audit accepts only the bar's title and Done, and its order is read by drags of a quarter of the screen, which carry no momentum.
