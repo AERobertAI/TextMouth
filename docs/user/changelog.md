@@ -89,8 +89,11 @@ Every version of TextMouth, newest first, and what changed for you in each.
 - See [Importing at the Reading List](library-window.md#importing-at-the-reading-list).
 
 ### Stopping a voice just as it starts
-- On the Mac and the iPhone, stopping Where Am I?, Speak Info or Preview Voice works even if you stop it just before the voice begins.
+- On the Mac and the iPhone, Where Am I? stops even if you stop it just before the voice begins.
+  So does Speak Info in the Mac's Library, and on the iPhone while VoiceOver is off.
+  With VoiceOver on, the iPhone's Speak Info is a VoiceOver announcement, which TextMouth can't stop.
   Closing a book as it starts speaking stops the voice too.
+- On the Mac, a second Preview Voice replaces the first at once, even before the first begins.
 - On the iPhone, leaving Settings or the book's Voice sheet stops a preview even as it begins.
 - See [Playback events in the debug log](library-logs.md#playback-events-in-the-debug-log).
 
