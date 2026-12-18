@@ -7,7 +7,7 @@ Part of [TextMouth's architecture](../../../ARCHITECTURE.md).
 <!-- id: unanswered-duplicates; keys: duplicate dialog, pending question, hidden marker file, orphaned package, grace period, abandoned import, iCloud; src: TextMouth/Services/DuplicateReplacement.swift, TextMouth/ViewModels/LibraryViewModel+Duplicates.swift, TextMouth/Services/FileImportService+Packages.swift, TextMouth/Services/FileImportService.swift, TextMouth/Models/ImportDecision.swift, TextMouthProductionTests/ImportDecisionFlowTests.swift, TextMouthProductionTests/TMBPackageImportTests.swift -->
 
 Unanswered duplicates: a duplicate's question lives only in memory, and the new copy's package is published before it is asked.
-`endHoldingAnnouncement` saves the finish and chapter naming in the pending duplicate's `finishedWords`.
+`ImportProgress.endHoldingAnnouncement(_:chapterNaming:)` returns the finish and chapter naming, and `addBookCheckingDuplicate(_:originalURL:warning:request:finishedWords:)` keeps them in the pending duplicate's `finishedWords`.
 After the answer's own announcements, `finishKeeping` calls `ImportProgress.announceHeldEnd` at medium priority on the Mac and low on the iPhone.
 Discarding the copy drops the words.
 
