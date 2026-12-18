@@ -210,6 +210,106 @@ final class WebReloadTests: CloudMaintenanceTestCase {
         XCTAssertEqual(said.count, 1, "the same warnings were said again: \(said)")
     }
 
+    /// An archive downloaded by Add from URL skips "After Importing a Book"
+    /// when the setting is Ask Each Time: no original-file question is queued
+    /// for TextMouth's own working copy (only the folder question for several
+    /// books), while a chosen file imported through `importFiles` still asks (B43).
+    func testAnArchiveFromAddFromURLSkipsAfterImportingWithAsk() async throws {
+        useAfterImportingBehavior(.askEachTime)
+        let model = makeLibrary()
+        let zip = try makeTemporaryZip(prefix: "WebArchiveAsk", entries: [
+            "Harbour Notes.txt": Data("High water at noon on Friday.".utf8),
+            "Lightship Log.txt": Data("Clear visibility across the channel.".utf8),
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        server.serve("/shelf-ask.zip", StubResponse(headers: ["Content-Type": "application/zip"], body: try Data(contentsOf: zip)))
+
+        guard case .download(let download) = try await WebFetcher.fetch(
+            WebSource(address: server.url("/shelf-ask.zip")), conditional: false, network: network
+        ) else {
+            return XCTFail("no archive download")
+        }
+        defer { WebFetcher.discard(download) }
+        XCTAssertTrue(download.isArchive)
+
+        model.importWebDownload(download, toFolder: folderPath)
+        await waitFor("the archive's books are imported", timeout: 60) {
+            model.library.books.count == 2 && !model.isImporting
+        }
+
+        XCTAssertFalse(
+            model.importDecisions.waiting.contains { $0.originalFile != nil },
+            "Add from URL's working archive raised an After Importing a Book question"
+        )
+        XCTAssertEqual(model.importDecisions.waiting.count, 1, "only the multi-book folder question should wait")
+        XCTAssertNotNil(model.importDecisions.current?.zipBatch)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: download.file.path))
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+
+        // A file chosen by the listener still asks under Ask Each Time.
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("WebReloadChosenAsk-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let chosen = scratch.appendingPathComponent("Pilot Almanac.txt")
+        try Data("Soundings for the outer bar.".utf8).write(to: chosen)
+
+        model.importFiles(urls: [chosen], toFolder: folderPath)
+        await waitFor("the chosen file is imported", timeout: 60) {
+            model.library.books.count == 3 && !model.isImporting
+        }
+        XCTAssertEqual(model.importDecisions.current?.originalFile?.url, chosen)
+        XCTAssertTrue(model.answerCurrentImportDecision(.cancel).succeeded)
+    }
+
+    /// An archive downloaded by Add from URL skips "After Importing a Book"
+    /// when the setting is Delete After Import: TextMouth's working copy is
+    /// not deleted by the setting (it waits for Add from URL's own cleanup),
+    /// while a chosen file imported through `importFiles` is still deleted (B43).
+    func testAnArchiveFromAddFromURLSkipsAfterImportingWithDelete() async throws {
+        useAfterImportingBehavior(.deleteAfterImport)
+        let model = makeLibrary()
+        let zip = try makeTemporaryZip(prefix: "WebArchiveDelete", entries: [
+            "Tide Register.txt": Data("Low water at dusk in the basin.".utf8),
+        ])
+        defer { try? FileManager.default.removeItem(at: zip) }
+        server.serve("/shelf-delete.zip", StubResponse(headers: ["Content-Type": "application/zip"], body: try Data(contentsOf: zip)))
+
+        guard case .download(let download) = try await WebFetcher.fetch(
+            WebSource(address: server.url("/shelf-delete.zip")), conditional: false, network: network
+        ) else {
+            return XCTFail("no archive download")
+        }
+        defer { WebFetcher.discard(download) }
+        XCTAssertTrue(download.isArchive)
+
+        model.importWebDownload(download, toFolder: folderPath)
+        await waitFor("the archive's book is imported", timeout: 60) {
+            model.library.books.count == 1 && !model.isImporting
+        }
+
+        XCTAssertTrue(model.importDecisions.isEmpty, "Delete After Import should ask nothing")
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: download.file.path),
+            "After Importing a Book deleted Add from URL's working archive"
+        )
+
+        // A file chosen by the listener is still deleted under Delete After Import.
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("WebReloadChosenDelete-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let chosen = scratch.appendingPathComponent("Buoyage Notes.txt")
+        try Data("Red buoys to starboard returning from sea.".utf8).write(to: chosen)
+
+        model.importFiles(urls: [chosen], toFolder: folderPath)
+        await waitFor("the chosen file is imported", timeout: 60) {
+            model.library.books.count == 2 && !model.isImporting
+        }
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: chosen.path),
+            "Delete After Import did not delete a chosen file"
+        )
+    }
+
     // MARK: - Reload: Unchanged
 
     /// A reload sends the copy's validators; a 304 leaves the book as it is

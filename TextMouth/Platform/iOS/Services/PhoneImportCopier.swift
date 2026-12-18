@@ -281,6 +281,8 @@ final class PhoneImportCopier: ObservableObject {
     }
 
     /// Imports `copies` into the folder at `folderPath`, opening none.
+    /// `copies` are scratch copies this copier made itself, swept once the
+    /// import is over, so they skip "After Importing a Book" (B43).
     private func importWithoutOpening(_ copies: [URL], toFolder folderPath: String) {
         let packages = copies.filter(FileImportService.isBookPackage)
         for package in packages {
@@ -288,7 +290,7 @@ final class PhoneImportCopier: ObservableObject {
         }
         let others = copies.filter { !FileImportService.isBookPackage($0) }
         if !others.isEmpty {
-            library.importFiles(urls: others, toFolder: folderPath)
+            library.importFiles(urls: others, toFolder: folderPath, applyingAfterImportingBehavior: false)
         }
     }
 

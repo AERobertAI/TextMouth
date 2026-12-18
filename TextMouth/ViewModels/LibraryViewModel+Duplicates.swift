@@ -146,9 +146,10 @@ extension LibraryViewModel {
     /// The question "After Importing a Book" raises about `url`, the original
     /// file of the book `bookID` (nil for a ZIP archive's books) just added
     /// to the library, carrying `request`. Nil when there is no file, when
+    /// `request` is for a working copy TextMouth made itself (B43), when
     /// the preference keeps it, or when it deletes it now, which this does.
     func originalFileQuestion(for url: URL?, of bookID: UUID?, request: ImportRequest) -> ImportDecision? {
-        guard let url else { return nil }
+        guard let url, request.appliesAfterImportingBehavior else { return nil }
         switch configService.config.importDeleteBehavior {
         case .keepOriginal:
             return nil

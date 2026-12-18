@@ -398,6 +398,47 @@ final class ImportDecisionQueueTests: XCTestCase {
         XCTAssertFalse(ImportDecisionWording(for: Self.originalFileQuestion(), position: 1, total: 1, movesToTrash: true).replacesAcrossKinds)
     }
 
+    /// A request for a working copy TextMouth made itself skips "After
+    /// Importing a Book" under both Ask Each Time and Delete After Import,
+    /// while a default request for a chosen file keeps both (B43). Runs on
+    /// both Mac and iPhone unit bundles.
+    @MainActor
+    func testWorkingCopyRequestSkipsAfterImportingBehavior() throws {
+        keepDeletionsOutOfTheTrash()
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent("WorkingCopyB43-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: scratch, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let file = scratch.appendingPathComponent("Download.zip")
+        try Data("archive".utf8).write(to: file)
+
+        let model = LibraryViewModel(initializeServices: false)
+        let workingCopy = ImportRequest(appliesAfterImportingBehavior: false)
+        XCTAssertTrue(ImportRequest().appliesAfterImportingBehavior)
+
+        useAfterImportingBehavior(.askEachTime)
+        XCTAssertNil(
+            model.originalFileQuestion(for: file, of: nil, request: workingCopy),
+            "working copy should not raise an original-file question under Ask Each Time"
+        )
+        XCTAssertEqual(
+            model.originalFileQuestion(for: file, of: nil, request: ImportRequest())?.originalFile?.url,
+            file,
+            "chosen file should still raise an original-file question under Ask Each Time"
+        )
+
+        useAfterImportingBehavior(.deleteAfterImport)
+        XCTAssertNil(model.originalFileQuestion(for: file, of: nil, request: workingCopy))
+        XCTAssertTrue(
+            FileManager.default.fileExists(atPath: file.path),
+            "working copy must not be deleted by Delete After Import"
+        )
+        XCTAssertNil(model.originalFileQuestion(for: file, of: nil, request: ImportRequest()))
+        XCTAssertFalse(
+            FileManager.default.fileExists(atPath: file.path),
+            "chosen file should still be deleted by Delete After Import"
+        )
+    }
+
     // MARK: - What Replacing Keeps, as VoiceOver Reads It
 
     /// What Replace Existing keeps of a text book, and what it does not.

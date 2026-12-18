@@ -32,6 +32,11 @@ struct ImportRequest: Sendable {
     /// shows it. The books themselves go to the folder the window showed
     /// last, as they would anywhere.
     var addsToReadingList = false
+    /// Whether the "After Importing a Book" setting acts on the imported
+    /// files once their books are in the library: true for files the
+    /// listener chose, false for working copies TextMouth made itself, such
+    /// as Add from URL's downloads or the iPhone's scratch copies (B43).
+    var appliesAfterImportingBehavior = true
     /// The cancellation the import shares with every import queued with it
     /// (`SerialImportQueue.currentCancellation`). The progress overlay's
     /// Cancel sets it, which withdraws the questions of the whole batch too
