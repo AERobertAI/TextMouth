@@ -115,7 +115,10 @@ Not yet checked:
   - Sound of more than two channels is mixed to stereo by TextMouth's own mix, not Apple's, so its loudness can differ from the Mac's.
     A file of more than two channels that does not say which is which is refused on the Mac, and on the iPhone is mixed as the usual layout for that many channels.
   - An AC-3, MP2, or AMR file does not state its length, so the iPhone estimates it before converting, and the AAC bit rate can be one step from the Mac's.
-- An .m4a, .mp4, or .mov file whose sound is AC-3, Opus, or another kind the Mac converts is not converted on the iPhone, which cannot yet tell what such a file holds.
+- When you add an .m4a, .m4b, .mp4 or .mov file, the iPhone checks its sound before reading the tags.
+  If any sound track holds Opus, AC-3 or Vorbis, TextMouth converts the file to AAC.
+  Other sound in these files, including E-AC-3, stays as it is on the iPhone.
+  This check leaves books already in the library alone.
 
 ## True Audio, WavPack, and Monkey's Audio
 <!-- id: true-audio-wavpack-monkeys-audio; keys: TTA, .tta, WavPack, .wv, .wvc, Monkey's Audio, .ape, hybrid; src: TextMouth/Services/OwnAudioConverter.swift, TextMouth/Parsers/OwnAudio/OwnAudioFormat.swift, TextMouth/Parsers/OwnAudio/OwnAudioSource.swift, TextMouth/Parsers/OwnAudio/OwnAudioTags.swift; status: incomplete; issues: DR31, B21 -->
