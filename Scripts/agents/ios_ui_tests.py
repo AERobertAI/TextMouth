@@ -403,15 +403,10 @@ def _counts_in(folder, base):
     return _counts_of(swift_files(folder), base)
 
 
-def _classes_in(folder, base):
-    """The test classes of `folder` (those that inherit `base`), sorted; none when the folder is absent."""
-    return sorted(_counts_in(folder, base))
-
-
 def ui_classes(root=ROOT):
     """The interface test classes in `root`'s TextMouthiOSUITests folder, sorted: every class that inherits
     `TextMouthUITestCase`. An absent folder (a tree from before the interface tests) has none."""
-    return _classes_in(Path(root) / UI_FOLDER, UI_BASE)
+    return sorted(test_counts(root))
 
 
 def unit_classes(root=ROOT):
@@ -436,9 +431,11 @@ def voice_classes(root=ROOT):
     return sorted(_counts_of(files, UNIT_BASE))
 
 
-def all_classes(root=ROOT):
-    """Every iPhone test class, the unit tests' first (the scheme lists that bundle first), each bundle's sorted."""
-    return unit_classes(root) + ui_classes(root)
+def all_classes(root=ROOT, *, counts=None):
+    """Every iPhone test class, the unit tests' first (the scheme lists that bundle first), each bundle's sorted: from
+    `counts` (bundle_counts' reading) when the caller has it already, else from a reading of its own."""
+    held = bundle_counts(root) if counts is None else counts
+    return sorted(held[UNIT_BUNDLE]) + sorted(held[UI_BUNDLE])
 
 
 def bundles_of(names, root=ROOT):
@@ -488,10 +485,17 @@ def unit_counts(root=ROOT):
     return _counts_of(unit_source_files(root), UNIT_BASE)
 
 
+def bundle_counts(root=ROOT):
+    """How many test methods each class of each bundle holds, as {bundle: {class: count}} (unit_counts and test_counts):
+    one reading of both bundles' sources. A plan reads it once and hands it on (plan_shards.ios_shard_total), so it
+    parses each bundle once; nothing keeps it after, since a later call may find other Swift files in the tree."""
+    return {UNIT_BUNDLE: unit_counts(root), UI_BUNDLE: test_counts(root)}
+
+
 def counts_by_bundle(names, root=ROOT):
     """How many tests the classes `names` hold, as {bundle: count}, for the bundles they are in (a name in neither bundle
     counts nowhere; a `Class/testMethod` counts one). The runner expects at least this many results back from each bundle."""
-    held = {UNIT_BUNDLE: unit_counts(root), UI_BUNDLE: test_counts(root)}
+    held = bundle_counts(root)
     totals = {}
     whole = {name for name in names if "/" not in name}
     for name in names:
@@ -529,29 +533,42 @@ def split_classes(request, root=ROOT):
 def _named_in_order(every, names):
     """The `names` that name a class or a method of a class in `every`, in the order of `every`: a class named whole stands
     for itself (a method of it in `names` is dropped), and a class's methods follow in the order they were named."""
-    asked = [name for name in names if isinstance(name, str)]
-    whole = {name for name in asked if "/" not in name}
+    # Both request lists can include Mac-only names. Group the methods once instead of scanning both lists per class.
+    whole, methods = set(), {}
+    for name in dict.fromkeys(name for name in names if isinstance(name, str)):
+        if "/" in name:
+            methods.setdefault(shard.class_of(name), []).append(name)
+        else:
+            whole.add(name)
     ordered = []
     for cls in every:
         if cls in whole:
             ordered.append(cls)
         else:
-            ordered += [name for name in dict.fromkeys(asked) if "/" in name and shard.class_of(name) == cls]
+            ordered.extend(methods.get(cls, ()))
     return ordered
 
 
-def wanted(request, root=ROOT):
+def wanted(request, root=ROOT, *, counts=None):
     """The iPhone test classes (unit and interface) `request` asks to run, in the order of `all_classes`: none when the
     iPhone job is left out or the request does not ask for them (see the module's comment). Names the folders do not
-    hold are ignored."""
+    hold are ignored; a name in "classes" that is not a string raises TypeError. `counts` is bundle_counts' reading,
+    when the caller has it already."""
     if request.get("ios") is False:
         return []
-    every = all_classes(root)
     explicit = request.get("ios_ui")
     if explicit is False:
         return []
-    request = split_classes(request, root)
-    named = _named_in_order(every, request.get("ios_ui_classes", []))
+    every = all_classes(root, counts=counts)
+    classes = list(request.get("classes", []))
+    # The Mac's runner (run-on-runner.py) reads "classes" with split_classes, which fails on a name that is not a
+    # string, so this reading fails on it too: the plan job stops such a request before any job builds.
+    for name in classes:
+        if not isinstance(name, str):
+            raise TypeError(f'the request\'s "classes" holds {name!r}, which is not a test class\'s name')
+    # The iPhone takes names from both lists, explicit iPhone names first. Only the Mac needs split_classes to
+    # read the shared files separately and decide which of those names also stay on its list.
+    named = _named_in_order(every, [*request.get("ios_ui_classes", []), *classes])
     # "ios_ui": true with classes named runs those alone, as a request for classes does; with none it runs them all.
     if explicit is True:
         return named or every
@@ -629,11 +646,12 @@ def load_times(path=TIMES_FILE):
     return shard.load_times(path)
 
 
-def estimated_seconds(classes, root=ROOT, times=None):
+def estimated_seconds(classes, root=ROOT, times=None, *, counts=None):
     """{class: seconds} for `classes`: the time the file holds, else the number of tests the class holds times the
-    SECONDS_PER_TEST of its bundle (a class in neither bundle counts as shard.DEFAULT_SECONDS)."""
+    SECONDS_PER_TEST of its bundle (a class in neither bundle counts as shard.DEFAULT_SECONDS). `counts` is bundle_counts'
+    reading, when the caller has it already."""
     times = load_times() if times is None else times
-    held = {UNIT_BUNDLE: unit_counts(root), UI_BUNDLE: test_counts(root)}
+    held = bundle_counts(root) if counts is None else counts
     seconds = {}
     for name in classes:
         if name in times:
@@ -641,14 +659,15 @@ def estimated_seconds(classes, root=ROOT, times=None):
             continue
         # A `Class/testMethod` is one test of its class.
         cls = shard.class_of(name)
-        counts = [(bundle, counted[cls] if name == cls else 1) for bundle, counted in held.items() if cls in counted]
-        seconds[name] = counts[0][1] * SECONDS_PER_TEST[counts[0][0]] if counts else shard.DEFAULT_SECONDS
+        matches = [(bundle, counted[cls] if name == cls else 1) for bundle, counted in held.items() if cls in counted]
+        seconds[name] = matches[0][1] * SECONDS_PER_TEST[matches[0][0]] if matches else shard.DEFAULT_SECONDS
     return seconds
 
 
-def shard_count(classes, root=ROOT, times=None, target=TARGET_SHARD_SECONDS, most=MAX_SHARDS):
-    """How many iPhone jobs `classes` need: one for each `target` seconds of tests, at least 1, at most `most`."""
-    return shard.shard_count(list(classes), estimated_seconds(classes, root, times), target, most)
+def shard_count(classes, root=ROOT, times=None, target=TARGET_SHARD_SECONDS, most=MAX_SHARDS, *, counts=None):
+    """How many iPhone jobs `classes` need: one for each `target` seconds of tests, at least 1, at most `most` (`counts`
+    as estimated_seconds takes it)."""
+    return shard.shard_count(list(classes), estimated_seconds(classes, root, times, counts=counts), target, most)
 
 
 def slice_for(classes, number, count, root=ROOT, times=None):
