@@ -675,7 +675,8 @@ package enum DAISYAudioConverter {
         cache: inout [String: DAISYAudioSMILParser]
     ) throws -> DAISYAudioSMILParser? {
         if let cached = cache[smilPath] { return cached }
-        guard let parser = try? DAISYAudioSMILParser(path: smilPath, in: provider) else { return nil }
+        guard let data = try provider.readFileIfPresent(at: smilPath) else { return nil }
+        let parser = DAISYAudioSMILParser(data: data, file: smilPath)
         _ = try parser.parse()
         cache[smilPath] = parser
         return parser

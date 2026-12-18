@@ -122,6 +122,19 @@ extension DAISYFileProvider {
     package func copyFile(at path: String, to destination: URL) throws {
         try readFile(at: path).write(to: destination)
     }
+
+    /// Read the file at `path` if the package holds it, returning nil only
+    /// when the provider reports it missing (`DAISYParserError.missingContent`)
+    /// and rethrowing every other error, such as archive damage or a file past
+    /// its size limit. Callers that fall back on a missing file use this
+    /// instead of `try?`, so a damaged member is never taken for a missing one.
+    package func readFileIfPresent(at path: String) throws -> Data? {
+        do {
+            return try readFile(at: path)
+        } catch DAISYParserError.missingContent {
+            return nil
+        }
+    }
 }
 
 /// Wraps a DAISYFileProvider to cache the listFiles() result. DAISY parsing
@@ -906,7 +919,8 @@ package enum DAISYParser {
     ///     where the reference stood. If its element holds only the page
     ///     number it is not read and counts as read, so a fragment enclosing
     ///     it leaves its number out too; otherwise it is read as any
-    ///     fragment is. A page whose content file cannot be read is dropped.
+    ///     fragment is. A page whose content file is missing is dropped; a
+    ///     damaged content file throws.
     package static func extractDAISY202Fragments(
         from references: [String],
         provider: DAISYFileProvider,
@@ -928,7 +942,7 @@ package enum DAISYParser {
                 doc = cachedDoc
                 html = cachedHTML
             } else {
-                guard let data = try? provider.readFile(at: split.path),
+                guard let data = try provider.readFileIfPresent(at: split.path),
                       let decodedHTML = String(data: data, encoding: .utf8)
                         ?? String(data: data, encoding: .isoLatin1),
                       !decodedHTML.isEmpty else {
@@ -1139,13 +1153,19 @@ private struct DAISY202SMILCache {
         self.provider = provider
     }
 
-    /// What the SMIL file at `path` points at; nil when it cannot be read
+    /// What the SMIL file at `path` points at; nil when the package lacks it
     /// (the book then goes on without it, as it always has).
     /// - Throws: `DAISYParserError.malformedXML` naming the file when it is
-    ///   damaged; a file is never half-read.
+    ///   damaged, whether the provider refused it or its XML breaks off; a
+    ///   file is never half-read.
     mutating func references(at path: String) throws -> DAISYSMILReferences? {
         if let known = filesByPath[path] { return known }
-        let references = try (try? DAISYSMILParser(path: path, in: provider))?.parseReferences()
+        let references: DAISYSMILReferences?
+        if let data = try provider.readFileIfPresent(at: path) {
+            references = try DAISYSMILParser(data: data, file: path).parseReferences()
+        } else {
+            references = nil
+        }
         filesByPath[path] = .some(references)
         return references
     }

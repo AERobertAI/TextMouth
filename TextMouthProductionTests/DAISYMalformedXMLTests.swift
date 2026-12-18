@@ -330,6 +330,33 @@ final class DAISYMalformedXMLTests: XCTestCase {
         XCTAssertEqual(try provider.readFile(at: "ncc.html"), Data(Self.ncc.utf8), "a file beside it")
     }
 
+    /// `readFileIfPresent(at:)` returns nil only when the provider reports a
+    /// missing file; any other error (such as compressed data that cannot be
+    /// decoded) is rethrown so callers never mistake archive damage for an
+    /// absent member.
+    func testReadFileIfPresentReturnsNilOnlyForMissingFileAndRethrowsDamage() throws {
+        let zip = try makeTemporaryZip(
+            prefix: "TextMouthDAISYTest",
+            entries: Self.daisy202Package().mapValues { Data($0.utf8) },
+            compressionMethod: .deflate
+        )
+        defer { try? FileManager.default.removeItem(at: zip) }
+        try damageData(of: "text.html", in: zip)
+        let provider = ArchiveFileProvider(archive: try Archive(url: zip, accessMode: .read))
+
+        XCTAssertEqual(try provider.readFileIfPresent(at: "ncc.html"), Data(Self.ncc.utf8), "an intact file reads")
+        XCTAssertNil(try provider.readFileIfPresent(at: "absent.html"), "a missing archive entry returns nil")
+        let reason = malformedXMLReason(naming: "text.html") {
+            try provider.readFileIfPresent(at: "text.html")
+        }
+        XCTAssertEqual(reason, "its compressed data could not be decoded")
+
+        let folder = try Self.makeTemporaryDirectory()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let directoryProvider = DirectoryFileProvider(baseURL: folder)
+        XCTAssertNil(try directoryProvider.readFileIfPresent(at: "absent.html"), "a missing folder file returns nil")
+    }
+
     /// What `withinBounds` makes of each thing that can go wrong while a file
     /// is read or copied: a failed write (a full disk) is the error it was and
     /// never called damage in the book; an error of ZIPFoundation's is the
