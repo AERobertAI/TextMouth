@@ -31,13 +31,14 @@ Every version of TextMouth, newest first, and what changed for you in each.
 
 ### Text rules on the iPhone
 - In Settings, the Text row after Punctuation Pauses says how many rules you have and how many are on.
-  Open it for Enable text substitutions and the button VoiceOver calls "Add a new substitution rule".
-- Under Rules, double tap a rule to edit it, or use its actions to turn it on or off, move it up or down, or delete it.
-  Under Repeated Symbols, choose how the voice reads a run of the same symbol.
-- Import Rules… and Export Rules… open Files.
+  It opens a screen that starts with Enable text substitutions and the button VoiceOver calls "Add a new substitution rule".
+- Import Rules… and Export Rules… come next, and open Files.
   VoiceOver calls them "Import rules from a pronunciation lexicon file" and "Export rules as a pronunciation lexicon file".
   As on the Mac, only plain text rules that are on go into the file.
-- Reset to Defaults, which VoiceOver calls "Reset all rules to factory defaults", asks before replacing your rules.
+- Reset to Defaults follows; VoiceOver calls it "Reset all rules to factory defaults", and it asks before replacing your rules.
+- Under Rules, double tap a rule to edit it, or use its actions: Disable or Enable, Move Up, Move Down and Delete.
+  Under Repeated Symbols, choose how the voice reads a run of the same symbol.
+- If you add a .pls lexicon as a book, the iPhone's refusal now says to choose Import Rules… in Settings, under Text.
 - See [Repeated Symbols](settings.md#repeated-symbols) and [Import and export rules as a pronunciation lexicon](settings.md#import-and-export-rules-as-a-pronunciation-lexicon).
 
 ### Checking feeds and downloading episodes on the iPhone
