@@ -4,6 +4,29 @@ import XCTest
 @testable import TextMouth
 @testable import TextMouthParsers
 
+extension XCTestCase {
+    /// One of the repository's mono packets and its rate, as the app's
+    /// FFmpeg reads the sample: an Opus packet of the Ogg Opus tone, or a
+    /// frame of the AC-3 tones. The packet offsets and sizes are from
+    /// remuxing the two fixtures with ffmpeg -c copy -f mp4. The B66 tests
+    /// put them in MPEG-4 movies built by hand
+    /// (`AppleConvertedInAppTests`' MPEG-4 Boxes).
+    func mpeg4Sound(opus: Bool) throws -> (rate: UInt32, packet: [UInt8]) {
+        let source = try requireFile(opus ? "audio/ogg-opus-tone.opus" : "format-samples/ac3/tones.ac3")
+        let tool = try bundledFFmpegTool()
+        let report = try AsyncBridge.waitForResult {
+            try await FFmpegAudioConverter.probe(source, as: opus ? .ogg : .ac3, kind: opus ? "Opus" : "AC-3", using: tool)
+        }
+        XCTAssertEqual(report.codecName, opus ? "opus" : "ac3")
+        XCTAssertEqual(report.channels, 1)
+        let rate = try XCTUnwrap(report.sampleRate.flatMap { UInt32(exactly: $0) })
+        let size = opus ? 69 : 288
+        let packet = Array(try Data(contentsOf: source).dropFirst(opus ? 213 : 0).prefix(size))
+        XCTAssertEqual(packet.count, size)
+        return (rate, packet)
+    }
+}
+
 /// The audio the Mac hands to Apple's converter, converted in the iPhone app
 /// by the FFmpeg it links (FMT55): what only the iPhone does, since the Mac
 /// still runs afconvert. That the import's own converter sends each sample
@@ -86,25 +109,6 @@ final class AppleConvertedInAppTests: XCTestCase {
     }
 
     // MARK: - MPEG-4 sound tracks (B66)
-
-    /// One of the repository's mono packets and its rate, as the app's
-    /// FFmpeg reads the sample: an Opus packet of the Ogg Opus tone, or a
-    /// frame of the AC-3 tones. The packet offsets and sizes are from
-    /// remuxing the two fixtures with ffmpeg -c copy -f mp4.
-    private func mpeg4Sound(opus: Bool) throws -> (rate: UInt32, packet: [UInt8]) {
-        let source = try requireFile(opus ? "audio/ogg-opus-tone.opus" : "format-samples/ac3/tones.ac3")
-        let tool = try bundledFFmpegTool()
-        let report = try AsyncBridge.waitForResult {
-            try await FFmpegAudioConverter.probe(source, as: opus ? .ogg : .ac3, kind: opus ? "Opus" : "AC-3", using: tool)
-        }
-        XCTAssertEqual(report.codecName, opus ? "opus" : "ac3")
-        XCTAssertEqual(report.channels, 1)
-        let rate = try XCTUnwrap(report.sampleRate.flatMap { UInt32(exactly: $0) })
-        let size = opus ? 69 : 288
-        let packet = Array(try Data(contentsOf: source).dropFirst(opus ? 213 : 0).prefix(size))
-        XCTAssertEqual(packet.count, size)
-        return (rate, packet)
-    }
 
     /// Put one of the repository's mono packets in an MPEG-4 audio track.
     /// The app's FFmpeg reads the source format and rate but ships no muxer.
@@ -327,10 +331,15 @@ final class AppleConvertedInAppTests: XCTestCase {
 
     /// The sample table's boxes after its sample entry, for one chunk at
     /// `offset` in the file of `count` samples of `size` bytes, each `frames`
-    /// long.
-    private static func oneChunk(of count: UInt32, lasting frames: UInt32, sized size: UInt32, at offset: UInt32) -> [UInt8] {
-        box("stts", words(0, 1, count, frames)) + box("stsc", words(0, 1, 1, count, 1))
-            + box("stsz", words(0, size, count)) + box("stco", words(0, 1, offset))
+    /// long. With `listingEach`, the size table lists every sample's size, 4
+    /// bytes a sample, as a recorder's table of samples of different sizes
+    /// does, rather than giving the one size for all.
+    private static func oneChunk(
+        of count: UInt32, lasting frames: UInt32, sized size: UInt32, at offset: UInt32, listingEach: Bool = false
+    ) -> [UInt8] {
+        let sizes = listingEach ? words(0, 0, count) + Array(Array(repeating: words(size), count: Int(count)).joined()) : words(0, size, count)
+        return box("stts", words(0, 1, count, frames)) + box("stsc", words(0, 1, 1, count, 1))
+            + box("stsz", sizes) + box("stco", words(0, 1, offset))
     }
 
     /// A sound track's media box: its header, with `rate` as its time scale
@@ -393,6 +402,29 @@ final class AppleConvertedInAppTests: XCTestCase {
         let opusMedia = soundMedia(entry: codedEntry(opus: true, rate: rate), rate: rate, duration: 100 * 960, table: opusTable)
         let tracks = track(id: 1, references: box("chap", words(2)), media: pcm) + track(id: 2, media: opusMedia)
         return fileType + data + box("moov", movieHeader(nextTrack: 3) + tracks)
+    }
+
+    /// A movie whose header comes first and fills several of the session's
+    /// 64 KB reads: a track of `frames` frames of 16-bit PCM silence
+    /// ('sowt'), whose size table lists each frame (`oneChunk`'s
+    /// `listingEach`), then a track of 100 Opus packets `opus`, and the
+    /// media data box after the header. A read refused within the PCM
+    /// track's tables leaves the Opus track unread
+    /// (`FFmpegInAppTests.testAStopAtAnyAskOfTheMPEG4CheckEndsItStopped`).
+    static func pcmThenOpusMovie(rate: UInt32, frames: UInt32, opus: [UInt8]) -> [UInt8] {
+        /// The movie box, for sound that starts `start` bytes into the file.
+        func header(soundAt start: UInt32) -> [UInt8] {
+            let pcmTable = oneChunk(of: frames, lasting: 1, sized: 2, at: start, listingEach: true)
+            let pcm = soundMedia(entry: soundEntry("sowt", rate: rate), rate: rate, duration: frames, table: pcmTable)
+            let opusTable = oneChunk(of: 100, lasting: 960, sized: UInt32(clamping: opus.count), at: start + frames * 2)
+            let opusMedia = soundMedia(entry: codedEntry(opus: true, rate: rate), rate: rate, duration: 100 * 960, table: opusTable)
+            return box("moov", movieHeader(nextTrack: 3) + track(id: 1, media: pcm) + track(id: 2, media: opusMedia))
+        }
+        // The header's size does not depend on where the sound starts; the
+        // sound starts past it and the media data box's own eight bytes.
+        let start = UInt32(clamping: fileType.count + header(soundAt: 0).count + 8)
+        let sound = [UInt8](repeating: 0, count: Int(frames) * 2) + Array(Array(repeating: opus, count: 100).joined())
+        return fileType + header(soundAt: start) + box("mdat", sound)
     }
 
     // MARK: - Damage
