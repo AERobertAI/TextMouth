@@ -950,6 +950,29 @@ class PushLockTests(RemoteTestCase):
         github_run.push(self.repo, "b" * 40)
         self.assertEqual([event[0] for event in self.events], ["idle", "push", "seen", "idle", "push", "seen"])
 
+    def test_a_sender_waits_through_the_whole_turn_of_a_train_whose_lost_job_is_re_run(self):
+        """TL85: the sender ahead keeps its place in line through its watch, re-run included, so a sender behind it waits
+        that long for its turn. Gate B's train (December 18, 2026) held TestBuild 111 minutes in its first attempt, then
+        re-ran a lost iPhone job: here the train's watch ends after 170 minutes, and the sender behind it then pushes,
+        rather than giving up at the 142 minutes a sender waited in line before the watch was part of the turn."""
+        self.shown.update({"a" * 40, "b" * 40})
+        train = contextlib.ExitStack()
+        self.addCleanup(train.close)
+        train.enter_context(github_run._send(self.repo, "a" * 40, github_run.IDLE_WAIT_MINUTES, None, "Test build: train",
+                                             limit_minutes=github_run.RUN_LIMIT_MINUTES))
+        watch_ends = self.now + 170 * 60
+
+        def pause(seconds):
+            """The pretend clock moves on, and the train's watch ends at its time."""
+            self.pause(seconds)
+            if self.now >= watch_ends:
+                train.close()
+
+        self.patch_github(SLEEP=pause)
+        github_run.push(self.repo, "b" * 40)
+        self.assertGreaterEqual(self.now, watch_ends, "the sender pushed while the train still watched its run")
+        self.assertEqual([event[0] for event in self.events], ["idle", "push", "seen"] * 2)
+
     def test_a_run_that_never_shows_is_given_about_ninety_seconds_then_said_plainly_and_the_lock_is_let_go(self):
         messages = []
         github_run.push(self.repo, "a" * 40, progress=messages.append)

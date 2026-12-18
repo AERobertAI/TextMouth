@@ -401,6 +401,12 @@ def _attempt_seconds(limit_minutes):
     return limit_minutes * 60 + POLL_SECONDS + 2 * call_seconds
 
 
+def _watch_seconds(limit_minutes):
+    """The longest a sender keeps its place in line after its push (_send): GitHub's start of its run, then two attempts,
+    the first and one re-run of lost jobs (rerun_lost_jobs), each watched to its limit (_attempt_seconds)."""
+    return RUN_APPEARS_SECONDS + 2 * _attempt_seconds(limit_minutes)
+
+
 def _can_rerun(state):
     """Never restart a cancelled run over the push that replaced it, even if it also lost a job."""
     return (state.get("conclusion") not in ("success", "cancelled")
@@ -424,7 +430,12 @@ def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, 
         check_public_tree(cwd, commit)
         check_workflows(cwd, commit)
         check_remote(cwd)
-    wait = idle_minutes * 60 + REGISTER_SECONDS + 60
+    # A sender waits in line for the whole turn of the one ahead: that one's wait for an idle branch, its push and
+    # registration, and its watch through a re-run (_watch_seconds, at the run limit every caller uses). Before TL85 the
+    # watch was waited for after the turn, in wait_until_idle on a limit of its own; without it here, a sender behind a
+    # train whose lost job was re-run (gate B's first attempt took 111 minutes), or behind a train and a hand-sent run,
+    # gave up while the line was held as it should be. The limit is also this sender's ticket's deadline (push_lock).
+    wait = idle_minutes * 60 + REGISTER_SECONDS + 60 + _watch_seconds(RUN_LIMIT_MINUTES)
     with contextlib.ExitStack() as watching:
         with push_lock(cwd, wait, progress, commit, description) as ticket:
             if not recorded:
@@ -440,7 +451,7 @@ def _send(cwd, commit, idle_minutes, progress, description, limit_minutes=None, 
             deadline = None
             if limit_minutes is not None:
                 # The waiter's original deadline still applies until it wins the turn.
-                deadline = CLOCK() + RUN_APPEARS_SECONDS + 2 * _attempt_seconds(limit_minutes)
+                deadline = CLOCK() + _watch_seconds(limit_minutes)
                 watching.enter_context(lock_tickets.ticket(ticket.parent, description or commit, deadline, position=ticket))
         yield began, deadline
 
