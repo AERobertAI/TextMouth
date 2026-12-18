@@ -142,7 +142,7 @@ Every version of TextMouth, newest first, and what changed for you in each.
   In Germany, for example, type 47,5 or 47.5.
   A percent sign can come first or last in Go to Percent.
   The percent hint, pitch slider and pitch announcement use the same decimal mark.
-- On the iPhone, the same rules apply in the reader's Go To sheet and to pitch in Voice and Export.
+- On the iPhone, the same rules apply in the reader's Go To sheet, and pitch uses the same mark in Settings' Default pitch, the reader's Voice sheet and Export.
 - After Unsubscribe, the sentence about downloads that stay uses the punctuation of your interface language, including the space before a French semicolon.
 - See [Go to Percent and Go to Time](reader-windows.md#go-to-percent-and-go-to-time), [Go To on the iPhone](reader-on-iphone.md#go-tos-value) and [A feed's commands](feed-commands.md#a-feeds-commands).
 

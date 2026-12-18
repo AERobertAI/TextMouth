@@ -148,7 +148,7 @@ The words are the same as in Plain text, and so are the speech and the highlight
 
 - A list is shown as a list, and a list inside a list inside it.
   A numbered list keeps its own numbers, even in a part of a long chapter that begins partway through the list.
-- A table shows its cells without the commas you hear between them in Plain text in [new books](reads-pages-and-limits.md#tables).
+- A table shows its cells without the commas that [new books](reads-pages-and-limits.md#tables) speak between them.
   Its first row is the headers of its columns, which each cell below belongs to.
   A cell that takes more than one column or row covers them, and a cell with no words is empty.
   The speech and the highlight go from cell to cell, one at a time, and the highlight stops at a cell's edge.
@@ -287,9 +287,9 @@ This iPhone keeps Move VoiceOver to the spoken paragraph for itself; Highlight e
 Go To reads the place it would start from, as the sheet's fields do: the page and then the time, as in "Page 112 of 300, 1:02:03".
 A book of fewer than two pages leaves the page out, and a book still loading has no value.
 VoiceOver reads it when you reach Go To and doesn't announce it as the place moves.
-In Go To, Time and Percent take your region's decimal mark or a point.
-Percent also accepts a percent sign before or after the number.
-Pitch in the voice and export sheets uses the same regional decimal mark.
+In the Go To sheet, Percent through the book and the time field take your region's decimal mark or a point.
+Percent through the book also accepts a percent sign before or after the number.
+Pitch uses the same mark in Settings' Default pitch, the reader's Voice sheet and Export.
 
 ## Changing the voice
 <!-- id: iphone-reader-voice-change; keys: voice, Voice sheet, speech restarts; src: TextMouth/Services/SpeechService.swift -->
