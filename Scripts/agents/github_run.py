@@ -42,6 +42,9 @@ from pathlib import Path
 
 # Importing this module must leave no __pycache__ folder in the repository.
 sys.dont_write_bytecode = True
+# python3 -I leaves the script's folder out of the search path.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import lock_tickets  # noqa: E402
 
 # The public repository, and the one branch anything is ever pushed to.
 REPO = "AERobertAI/TextMouth"
@@ -125,7 +128,7 @@ JOIN_JOB_NAME = "join the results"
 # The step of the workflow's last job that must say `overwrite: true` for a re-run to be safe (see rerun_supported).
 RERUN_UPLOAD_STEP = "name: Upload the results"
 # The clock and the pause, which tests replace so that no test really waits.
-CLOCK = time.monotonic
+CLOCK = lock_tickets.clock
 SLEEP = time.sleep
 
 
@@ -282,53 +285,16 @@ def push_lock_path(cwd):
     return (common if common.is_absolute() else Path(cwd) / common) / PUSH_LOCK_NAME
 
 
-# heavy_lock.line() and first_in_line() always use the main checkout's heavy-work
-# queue and priority mark. A push needs its own line in the caller's git common
-# folder, with no priority and with the holder still in line until registration.
-@contextlib.contextmanager
-def _push_ticket(lock, commit):
-    """Publish a numbered ticket and remove it on every exit, including interruption."""
-    folder = lock.with_name(lock.name + "-line")
-    folder.mkdir(exist_ok=True)
-    # Lock this ticket before publishing it. The kernel lets go on process
-    # death, even if the PID has since been reused. Only the separate push
-    # lock below decides who may check TestBuild and push.
-    with tempfile.NamedTemporaryFile(mode="w", dir=folder, delete=False) as handle:
-        pending = Path(handle.name)
-        ticket = None
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            handle.write(f"process {os.getpid()}" + (f" pushing {commit[:8]}" if commit else ""))
-            handle.flush()
-            # The arrival number, on CLOCK_MONOTONIC: one clock for every process on the Mac (POSIX). Not
-            # time.monotonic_ns(), whose reference point Python leaves undefined: Apple's Python 3.9 counts it from
-            # each process's own start, so a sender started later got a smaller number and went ahead of every
-            # older one (measured December 17, 2026). The unique suffix breaks a tie.
-            ticket = folder / f"{time.clock_gettime_ns(time.CLOCK_MONOTONIC):020d}-{pending.name}.ticket"
-            pending.rename(ticket)
-            yield ticket
-        finally:
-            if ticket is not None:
-                ticket.unlink(missing_ok=True)
-            pending.unlink(missing_ok=True)
+def _push_ticket(lock, commit, deadline):
+    """Join the line shared by all worktrees of the caller's repository."""
+    name = f"process {os.getpid()}" + (f" pushing {commit[:8]}" if commit else "")
+    return lock_tickets.ticket(lock.with_name(lock.name + "-line"), name, deadline)
 
 
 def _push_ahead(ticket):
-    """Name the oldest live push ahead of this one, clearing abandoned tickets on the way."""
-    for older in sorted(ticket.parent.glob("*.ticket")):
-        if older.name >= ticket.name:
-            break
-        try:
-            with older.open() as handle:
-                try:
-                    # Shared probes cannot mistake each other for a live owner.
-                    fcntl.flock(handle, fcntl.LOCK_SH | fcntl.LOCK_NB)
-                except BlockingIOError:
-                    return handle.read()
-                older.unlink(missing_ok=True)
-        except FileNotFoundError:
-            continue  # Released since we listed the directory.
-    return None
+    """Name the oldest live sender ahead of this one, if any."""
+    ahead = lock_tickets.line(ticket.parent, CLOCK(), before=ticket)
+    return next((record["name"] for _, record in ahead), None)
 
 
 @contextlib.contextmanager
@@ -344,8 +310,8 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None):
     behind. The lock and the ticket go when the block ends (a timeout, an interruption, or a failed push included).
     A process that ends any other way loses both locks with it, and the next sender removes the ticket it left."""
     lock = push_lock_path(cwd)
-    with _push_ticket(lock, commit) as ticket, lock.open("a") as handle:
-        deadline = CLOCK() + limit_seconds
+    deadline = CLOCK() + limit_seconds
+    with _push_ticket(lock, commit, deadline) as ticket, lock.open("a") as handle:
         told = False
         while True:
             ahead = _push_ahead(ticket)

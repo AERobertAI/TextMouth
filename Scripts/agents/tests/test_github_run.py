@@ -668,7 +668,7 @@ class PushTicketTests(RemoteTestCase):
         """A later poll cannot steal an older waiter's turn or remove its ticket."""
         messages = []
         lock = github_run.push_lock_path(self.repo)
-        with github_run._push_ticket(lock, "a" * 40) as first:
+        with github_run._push_ticket(lock, "a" * 40, self.now + 60) as first:
             with self.assertRaises(github_run.RemoteFailure):
                 with github_run.push_lock(self.repo, 5, messages.append):
                     self.fail("the older ticket was skipped")
@@ -699,9 +699,9 @@ class PushTicketTests(RemoteTestCase):
     def test_only_older_live_pushes_count_and_the_oldest_is_named(self):
         """A holder and two waiting pushes may even come from the same process."""
         lock = github_run.push_lock_path(self.repo)
-        with github_run._push_ticket(lock, "a" * 40) as first, \
-                github_run._push_ticket(lock, "b" * 40) as second, \
-                github_run._push_ticket(lock, "c" * 40) as third:
+        with github_run._push_ticket(lock, "a" * 40, self.now + 60) as first, \
+                github_run._push_ticket(lock, "b" * 40, self.now + 60) as second, \
+                github_run._push_ticket(lock, "c" * 40, self.now + 60) as third:
             self.assertEqual(first.parent.parent, self.repo / ".git")
             self.assertIsNone(github_run._push_ahead(first))
             self.assertIn(str(os.getpid()), github_run._push_ahead(second))
@@ -711,7 +711,7 @@ class PushTicketTests(RemoteTestCase):
     def test_an_ended_process_leaves_no_turn_to_wait_for(self):
         """An unlocked ticket is dead even when the PID on it has been reused."""
         lock = github_run.push_lock_path(self.repo)
-        with github_run._push_ticket(lock, "a" * 40) as ticket:
+        with github_run._push_ticket(lock, "a" * 40, self.now + 60) as ticket:
             dead = ticket.parent / f"{1:020d}-gone.ticket"
             dead.write_text(f"process {os.getpid()}")
             self.assertIsNone(github_run._push_ahead(ticket))
@@ -739,9 +739,9 @@ class PushTicketTests(RemoteTestCase):
         will have when it takes its ticket, so a clock counted from each process's start (Apple's Python 3.9's
         time.monotonic_ns) would put the newer process's ticket first."""
         lock = github_run.push_lock_path(self.repo)
-        with github_run._push_ticket(lock, "a" * 40):
+        with github_run._push_ticket(lock, "a" * 40, github_run.lock_tickets.clock() + 60):
             ahead = self.in_another_process("lock = github_run.push_lock_path(repo)\n"
-                                            "with github_run._push_ticket(lock, 'b' * 40) as ticket:\n"
+                                            "with github_run._push_ticket(lock, 'b' * 40, github_run.CLOCK() + 60) as ticket:\n"
                                             "    print(github_run._push_ahead(ticket))\n")
         self.assertIn("aaaaaaaa", ahead)
 
