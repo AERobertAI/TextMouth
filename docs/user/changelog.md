@@ -146,13 +146,12 @@ Every version of TextMouth, newest first, and what changed for you in each.
 ### Where Kindle pages begin
 - On the Mac and the iPhone, a Kindle page file (.apnx) no longer splits words or makes TextMouth read a hidden title or a generated table of contents.
   A page where calibre cut a paragraph leaves it whole.
-- Pages in a Chinese or Japanese paragraph keep their labels even when a jump takes you to the start of the same paragraph.
-  On the Mac, choose Go to Page… in the Navigate menu.
-  On the iPhone, open Go To in the reader and use Jump to page below the Page field.
-- The first time you open 0.6.9, TextMouth reads your .mobi, .prc, .azw and .azw3 books again and keeps your edits.
+- The first time you open 0.6.9, TextMouth reads your .mobi, .prc, .azw and .azw3 books again.
+  A book whose text you changed with Edit Text keeps that text, and its pages stay where they were.
   Books in the cloud wait until they're on the device.
-- On both devices, a Kindle book added back after Remove from Library Only keeps its printed pages.
-  Sync updates the page file even when the book stays the same, and you can download the book with its pages from an older backup.
+- On the Mac, a Kindle book imported with its page file can be added back after Remove from Library Only, with its printed pages, where TextMouth refused it before.
+  The iPhone has no Remove from Library Only: removing a book there deletes it.
+- On both, a Kindle book that an older version backed up with its page file now downloads from the sync folder as the book, with its pages.
 - See [Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books) and [Kindle books read again](book-packages.md#kindle-books-read-again).
 
 ### When a duplicate finishes importing

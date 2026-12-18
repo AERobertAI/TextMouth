@@ -171,8 +171,9 @@ The first launch of version 0.4.7 reads every DAISY book again, once, in the way
 
 When you first open version 0.6.9 on the Mac or the iPhone, TextMouth reads your .mobi, .prc, .azw and .azw3 books again once, even those without a page file.
 This corrects [where Kindle pages begin](reads-pages-and-limits.md#pages-in-mobi-books).
-TextMouth keeps your edits and waits for books stored only in the cloud to be on the device.
-KFX books keep their own page list and need no new reading for this change.
+A book whose text you changed with Edit Text keeps that text, and its pages stay where they were.
+TextMouth waits for books stored only in the cloud to be on the device.
+A KFX book (.kfx, .kfx-zip or .azw8) keeps its own page list and isn't read again for this change.
 
 ## content.md.edited- copies of text
 <!-- id: content-md-edited-copies-text; keys: kept copy, backup of text, edited text, Edit Text; src: TextMouth/Services/BookTextEditing.swift, TextMouth/Models/BookTextEditWording.swift, TextMouth/Services/TextMouthPaths.swift -->
