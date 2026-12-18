@@ -77,6 +77,15 @@ final class FeedInfoUITests: TextMouthUITestCase {
         return all
     }
 
+    /// The details among `elements` read as a detail is read once, their label its name in `names`, a comma, and its
+    /// value ("Address, https://…"), that carry a value of their own as well, which VoiceOver would read again after the
+    /// label: each as its label and that value, so one failure names them all.
+    private func detailsSaidTwice(in elements: [Element], named names: [String]) -> [String] {
+        elements
+            .filter { element in names.contains { element.label.hasPrefix("\($0), ") } && !(element.value ?? "").isEmpty }
+            .map { "\($0.label) [then \($0.value ?? "")]" }
+    }
+
     /// Subscribes to the stand-in feed and opens Feed Info… from its row's menu, as a person holding the row down does;
     /// VoiceOver finds the same command on the row's Actions rotor.
     private func openFeedInfo(in app: XCUIApplication) throws {
@@ -143,6 +152,12 @@ final class FeedInfoUITests: TextMouthUITestCase {
             let control = elements.first { $0.label == label }
             XCTAssertEqual(control?.value, value, "\(label) does not say its value: \(Self.describe(elements))")
         }
+        // What the feed says of itself is said once a row, the label saying the detail and its value (`PhoneDetailRow`).
+        let feedDetails = ["Address", "Web site", "Episodes", "Last check", "Subscribed"]
+        XCTAssertEqual(
+            detailsSaidTwice(in: elements, named: feedDetails), [],
+            "These details carry a value VoiceOver reads after their label. Order: \(Self.describe(elements))"
+        )
         keepScreenshot(of: app, named: "Feed Info, its end")
 
         // The folder row opens the list of folders, a sheet of the app's own, under the row's own title.
@@ -258,11 +273,11 @@ final class FeedInfoUITests: TextMouthUITestCase {
         )
         keepScreenshot(of: app, named: "An episode's Book Information")
 
-        // Each detail is said once: its label says the detail and its value, and a value of its own would be read again
-        // after it. Every one is listed, with what it carries, so one failure names them all.
-        let details = elements.filter { element in Self.detailNames.contains { element.label.hasPrefix("\($0), ") } }
-        let saidTwice = details.filter { !($0.value ?? "").isEmpty }.map { "\($0.label) [then \($0.value ?? "")]" }
-        XCTAssertEqual(saidTwice, [], "These details carry a value VoiceOver reads after their label. Order: \(Self.describe(elements))")
+        // Each detail is said once: its label says the detail and its value.
+        XCTAssertEqual(
+            detailsSaidTwice(in: elements, named: Self.detailNames), [],
+            "These details carry a value VoiceOver reads after their label. Order: \(Self.describe(elements))"
+        )
 
         // Nothing to change: no Cancel or Save, and no field takes typing.
         let editing = elements.filter { element in
