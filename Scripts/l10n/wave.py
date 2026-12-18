@@ -133,13 +133,16 @@ def git(root, *args):
 
 
 def integration_tree(args, target=None):
-    """Refuse a mistaken subdirectory, main, detached HEAD or outstanding edits."""
+    """Refuse a mistaken subdirectory, main, detached HEAD, a branch other than --into, or outstanding edits."""
     root = args.root
     if Path(git(root, "rev-parse", "--show-toplevel").strip()).resolve() != root:
         raise l10n.Refused("--worktree must name the root of the integration checkout")
     branch = git(root, "branch", "--show-current").strip()
     if not branch or branch == "main":
         raise l10n.Refused("switch to an integration branch before committing")
+    # A mistyped --worktree can name another clean checkout: commit only on the branch the caller named.
+    if branch != args.into:
+        raise l10n.Refused(f"{root} has {branch} checked out, not {args.into}")
     if git(root, "status", "--porcelain", "--untracked-files=no"):
         raise l10n.Refused("commit or set aside tracked edits in the integration worktree first")
     # Scratch files elsewhere are fine. Never adopt an untracked output as
@@ -538,12 +541,14 @@ def parser():
     commands = cli.add_subparsers(required=True, dest="command")
 
     def add(name, summary, handler, writes=False):
-        """Only a command with an explicit integration checkout and trailer can commit."""
+        """Only a command with an explicit integration checkout, branch and trailer can commit."""
         sub = commands.add_parser(name, help=summary, description=summary)
         sub.set_defaults(handler=handler, base="HEAD")
         sub.add_argument("--worktree", required=writes, help="integration checkout root" if writes
                          else "checkout root (default: this script's checkout)")
         if writes:
+            sub.add_argument("--into", required=True, metavar="BRANCH",
+                             help="the integration branch, which the worktree must have checked out")
             sub.add_argument("--trailer", required=True, help="attribution line for every commit")
         return sub
 

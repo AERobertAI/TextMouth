@@ -78,7 +78,7 @@ class WaveCase(GitCase):
         """Use the isolated interpreter, with an explicit target and caller-chosen trailer."""
         argv = [sys.executable, "-I", "-B", str(WAVE), command, "--worktree", str(self.repo)]
         if command.startswith("merge-") or command == "fit-glossary":
-            argv += ["--trailer", TRAILER]
+            argv += ["--into", "integration", "--trailer", TRAILER]
         result = subprocess.run(argv + list(map(str, args)), env=self.env, cwd=self.repo,
                                 capture_output=True, text=True, timeout=30)
         self.assertEqual(result.returncode, status, result.stdout + result.stderr)
@@ -97,11 +97,15 @@ class BranchTests(WaveCase):
         spec = ["--branch", "ready", "de", self.keys]
         self.git("switch", "-q", "main")
         self.assertIn("integration branch", self.wave("merge-wave", *spec, status=1))
+        # A clean checkout of another branch, such as another agent's worktree named by mistake.
+        self.git("switch", "-q", "-c", "feature")
+        self.assertIn("has feature checked out, not integration", self.wave("merge-wave", *spec, status=1))
         self.git("switch", "-q", "integration")
         self.put(GLOSSARY, "uncommitted work")
         self.assertIn("tracked edits", self.wave("merge-wave", *spec, status=1))
         self.assertEqual(self.glossary.read_text(encoding="utf-8"), "uncommitted work")
         self.assertEqual(self.git("rev-parse", "HEAD").stdout, self.git("rev-parse", "main").stdout)
+        self.assertEqual(self.git("rev-parse", "feature").stdout, self.git("rev-parse", "main").stdout)
 
     def test_merge_checked_tip_with_caller_trailer(self):
         """A branch may start before the integration branch advances."""
