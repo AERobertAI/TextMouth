@@ -226,9 +226,16 @@ def commit_file(args, path, title):
 
 
 def merge_tip(args, tip, branch, code):
-    """Merge the exact snapshot that passed the branch check."""
+    """Merge the exact snapshot that passed the branch check, or undo a merge git could not finish."""
     message = f"Merge {branch} for {code}\n\n{args.trailer}"
-    git(args.root, "merge", "--no-ff", "-m", message, tip)
+    try:
+        git(args.root, "merge", "--no-ff", "-m", message, tip)
+    except l10n.Refused as error:
+        # Where both sides changed one piece, the catalog's driver leaves our side in the file, with no conflict
+        # markers, and git stops: committing that by mistake would drop the translator's text. So undo the merge.
+        if (args.root / git(args.root, "rev-parse", "--git-path", "MERGE_HEAD").strip()).exists():
+            git(args.root, "merge", "--abort")
+        raise l10n.Refused(f"{error}\n{branch} is not merged; the merges before it stand")
     print(f"Merged {branch} at {tip[:9]}")
 
 

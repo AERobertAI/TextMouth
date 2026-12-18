@@ -128,6 +128,17 @@ class BranchTests(WaveCase):
         self.assertEqual([self.git("rev-parse", "HEAD^2", "HEAD^1^2").stdout],
                          [self.git("rev-parse", "de-2", "de-1").stdout])
 
+    def test_a_merge_git_cannot_finish_is_undone(self):
+        """A later branch that changed a merged ID differently stops, leaving nothing half merged to commit."""
+        self.translator("first", {"book.open": {"de": plain("Aufmachen")}})
+        self.translator("second", {"book.open": {"de": plain("Öffne")}})
+        self.wave("merge-wave", "--branch", "first", "de", self.keys)
+        head = self.git("rev-parse", "HEAD").stdout
+        self.assertIn("second is not merged", self.wave("merge-wave", "--branch", "second", "de", self.keys, status=1))
+        self.assertEqual(self.git("rev-parse", "HEAD").stdout, head)
+        self.assertEqual(self.git("status", "--porcelain", "--untracked-files=no").stdout, "")
+        self.assertEqual(translate.translation_of(catalog.Catalog.load(self.path), "book.open", "de"), "Aufmachen")
+
     def test_later_refusal_prevents_every_merge(self):
         """An unrelated file or overlapping assignment fails before the valid branch moves HEAD."""
         for name, extra in (("good", None), ("wrong", "extra"), ("again", None)):
