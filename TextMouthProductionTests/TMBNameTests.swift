@@ -55,7 +55,13 @@ final class TMBNameTests: XCTestCase {
 
     /// The ending every name below has: its timestamp, from `date`, and its
     /// ID, from `bookID()`.
-    private static let ending = "-1700000000-20000000-0000-0000-0000-000000000044.tmb"
+    private static let ending = TMBNameTests.ending(timestamp: "1700000000")
+
+    /// The ending of a name made for `bookID()` whose timestamp reads
+    /// `timestamp`.
+    private static func ending(timestamp: String) -> String {
+        "-\(timestamp)-20000000-0000-0000-0000-000000000044.tmb"
+    }
 
     /// The date added the names below are made with.
     private static let date = Date(timeIntervalSince1970: 1_700_000_000)
@@ -230,10 +236,30 @@ final class TMBNameTests: XCTestCase {
         ]
         for (date, timestamp, title, author) in cases {
             let made = try name(String(repeating: "\u{4E00}", count: 60), String(repeating: "\u{4E8C}", count: 60), dateAdded: date)
-            let ending = "-\(timestamp)-20000000-0000-0000-0000-000000000044.tmb"
+            let ending = Self.ending(timestamp: timestamp)
             assertScalars(made, String(repeating: "\u{4E00}", count: title) + "-" + String(repeating: "\u{4E8C}", count: author) + ending)
             XCTAssertTrue(FileNameLength(of: made).fits(in: .limit), "\(timestamp): \(FileNameLength(of: made))")
             try assertFileNameCanBeMade(made)
         }
+    }
+
+    /// A name of exactly 255 bytes comes out whole: 60 ideographs (180
+    /// bytes) and 22 letters fill the 202 the title and author share, either
+    /// way round. Before 1970 the timestamp's minus sign takes one byte more,
+    /// and the ideographs give up one whole letter.
+    func testANameOfExactly255BytesComesOutWhole() throws {
+        let ideographs = String(repeating: "\u{672C}", count: 60)
+        let letters = String(repeating: "b", count: 22)
+        for (title, author) in [(ideographs, letters), (letters, ideographs)] {
+            let made = try name(title, author)
+            assertScalars(made, title + "-" + author + Self.ending)
+            XCTAssertEqual(made.utf8.count, 255)
+            try assertFileNameCanBeMade(made)
+        }
+        let before1970 = Date(timeIntervalSince1970: -1_700_000_000)
+        let ending = Self.ending(timestamp: "-1700000000")
+        let fiftyNine = String(ideographs.dropLast())
+        assertScalars(try name(ideographs, letters, dateAdded: before1970), fiftyNine + "-" + letters + ending)
+        assertScalars(try name(letters, ideographs, dateAdded: before1970), letters + "-" + fiftyNine + ending)
     }
 }
