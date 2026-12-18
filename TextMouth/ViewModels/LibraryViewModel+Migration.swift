@@ -1218,7 +1218,10 @@ extension LibraryViewModel {
                 cacheFormatVersion: currentVersion,
                 movedPlaces: generated.movedPlaces,
                 // The content.md just written has its format's pages (PG09).
-                pageReaderVersion: .some(generated.pageReaderVersion)
+                pageReaderVersion: .some(generated.pageReaderVersion),
+                // How it read its tables (B26), which Redo Text Extraction
+                // decides for every book whose text holds one.
+                tableReading: generated.tableReading
             ) else { return .summaryOnly(nil) }
             if let replacedTextCopy {
                 // The text read over is beside the new one, under this name.

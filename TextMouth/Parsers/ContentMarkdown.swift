@@ -30,6 +30,28 @@ package final class TableExtraction: Sendable {
     }
 }
 
+/// How a book's tables are read (B26), as the book records it: in its
+/// library row and its package record (`Book.tableReading`), and on the
+/// listener's other devices as a shared value, so that every later reading
+/// of the book reads its tables alike, one that rebuilds a lost, emptied, or
+/// cloud-only content.md included, as a text book's recorded encoding is
+/// read again (FMT16). A book that records none reads each row's cells
+/// joined by one space, as every book was read before B26, unless its
+/// content.md begins with the marker (`ContentMarkdown.tableMarker`), which
+/// records the same reading for the one copy it begins.
+package enum TableReading: String, Codable, Hashable, Sendable, CaseIterable {
+    /// Each row's cells joined by a comma and a space, as the spreadsheet
+    /// readers join them (`SheetBookWriter.cellSeparator`).
+    case commas
+
+    /// The reading the content.md text `markdown` records for itself: commas
+    /// when it begins with the marker (`ContentMarkdown.tableMarker`), as an
+    /// extraction that read a table with commas writes it; nil otherwise.
+    package static func recorded(in markdown: String) -> TableReading? {
+        markdown.hasPrefix(ContentMarkdown.tableMarker) ? .commas : nil
+    }
+}
+
 /// TextMouth's content.md, the reading text a book keeps in its package: the
 /// line that begins each chapter, splitting the file at those lines, decoding
 /// its bytes, and parsing its chapters into a `DocumentContent`. It names
@@ -38,8 +60,12 @@ package final class TableExtraction: Sendable {
 /// each of these names for the app's callers.
 package enum ContentMarkdown {
     /// A leading comment opts only this copy of content.md into comma-separated
-    /// tables (B26). It travels with snapshots and sync, changes the digest
-    /// used by both caches, and adds no words when an older app reads it.
+    /// tables (B26). A place snapshot copies it with its text, so each copy
+    /// is read by its own rule; a first fetch brings it with the content.md
+    /// of the device a book came from, though no later rewrite of content.md
+    /// travels (`BookDataTravel`), which is why the book also records its
+    /// reading (`TableReading`). It changes the digest used by both caches,
+    /// and adds no words when an older app reads it.
     package static let tableMarker = "<!-- TextMouth: table commas -->\n\n" // l10n: no (cache marker)
 
     /// The comment prefix used to separate chapters in the cached Markdown file.

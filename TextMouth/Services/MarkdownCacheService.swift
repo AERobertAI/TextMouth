@@ -84,6 +84,11 @@ enum MarkdownCacheService {
         /// nothing: any rebuild of an existing book, any other format, and
         /// bytes that named their encoding or that Windows-1252 reads well.
         var guessedEncoding: String? = nil
+        /// How the content.md just written read its tables (B26): `.commas`
+        /// when it begins with the marker, as a generation that read a table
+        /// with commas writes it, for the book to record
+        /// (`Book.tableReading`); nil when it read none so.
+        var tableReading: TableReading? = nil
     }
 
     // MARK: - Cache Generation
@@ -320,19 +325,28 @@ enum MarkdownCacheService {
         return GeneratedCache(
             content: content, report: extracted.report, movedPlaces: movedPlaces,
             title: extracted.title, author: extracted.author,
-            pageReaderVersion: pageReaderVersion, guessedEncoding: extracted.guessedEncoding
+            pageReaderVersion: pageReaderVersion, guessedEncoding: extracted.guessedEncoding,
+            tableReading: TableReading.recorded(in: extracted.markdown)
         )
     }
 
-    /// Read the same table rule for both a rebuild and the launch comparison.
-    /// Only a fresh import and Storage's Redo opt in. An automatic repair,
-    /// picture rewrite, or encoding change follows the existing file. Reads
-    /// without pages reproduce the historical cache for the upgrade check.
+    /// Read the same table rule for both a rebuild and the launch comparison
+    /// (B26). Only a fresh import and Storage's Redo opt in
+    /// (`adoptingTableCommas`). Every other reading (an automatic repair, a
+    /// picture rewrite, an encoding change) reads a book's tables as the book
+    /// records (`Book.tableReading`), or as its content.md's marker says,
+    /// and a book that records neither as before B26. Reads without pages
+    /// reproduce the historical cache for the upgrade check.
     private static func extractCache(
         for book: Book, includesPages: Bool, decidingEncoding: Bool = false,
         adoptingTableCommas: Bool = false, kindleHalf: MOBIBook.HybridChoice? = nil
     ) throws -> ExtractedCache {
-        let commas = includesPages && (adoptingTableCommas || hasTableMarker(for: book))
+        // The book's own reading (B26) decides first: its row and record
+        // keep it when content.md is lost, emptied, or only in the cloud,
+        // where the marker cannot be read. The marker still counts, for a
+        // row that lost the reading its text was written in.
+        let commas = includesPages
+            && (adoptingTableCommas || book.tableReading == .commas || hasTableMarker(for: book))
         let tables = commas ? TableExtraction() : nil
         var result = try TableExtraction.$current.withValue(tables) {
             try extractCache(
@@ -353,7 +367,8 @@ enum MarkdownCacheService {
     }
 
     /// Read just the leading comment without fetching a cloud file. A
-    /// missing cache supplies no evidence that a book opted into commas.
+    /// missing cache supplies no evidence that a book opted into commas; the
+    /// book's own record of its reading does (`Book.tableReading`).
     private static func hasTableMarker(for book: Book) -> Bool {
         DatalessFiles.withoutDownloading {
             let url = cacheURL(for: book)
@@ -506,6 +521,10 @@ enum MarkdownCacheService {
     /// that code. Without it, the file is read in the code that stands
     /// between the row and the record (`Book.recordedBrailleFileCode()`),
     /// which `book` takes, as it takes the encoding.
+    /// A generation that read a table with commas, as an import, Redo Text
+    /// Extraction, or a book that records them reads one, records them on
+    /// `book` (`Book.tableReading`, B26), so every later reading of it reads
+    /// its tables alike; one that read none leaves the book's own.
     /// - Returns: nil for a book with no text cache.
     /// - Throws: why no cache could be written; `book` is then unchanged.
     ///   `EditedTextKept` when content.md holds the user's edit and
@@ -543,6 +562,10 @@ enum MarkdownCacheService {
             // finding 1), which its next save records. Another format's row
             // keeps its own.
             book.brailleFileCode = book.brailleFileCodeForReading()
+        }
+        // Tables read with commas are the book's reading from now on (B26).
+        if let tableReading = generated.tableReading {
+            book.tableReading = tableReading
         }
         return generated
     }

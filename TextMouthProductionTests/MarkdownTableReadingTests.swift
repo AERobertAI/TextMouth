@@ -260,6 +260,72 @@ final class MarkdownTableReadingTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: MarkdownCacheService.cacheURL(for: book)), bytes)
     }
 
+    /// A new import's tables read with commas whatever becomes of its
+    /// content.md (B26): lost or emptied, the text is read again from the
+    /// book's file with commas, byte for byte as before, since the book
+    /// records its reading, as a lost cache of a text file is read again in
+    /// its recorded encoding (FMT16). A Markdown book keeps its pipe table,
+    /// and an HTML book's rows are flattened; both read alike.
+    func testANewImportsCommasOutliveItsContentMarkdown() throws {
+        let markdown = try importBook(writingMarkdown: "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n")
+        let html = try importBookFile(
+            Data("<table><tr><td>Port</td><td>Fee</td></tr><tr><td>Alder Quay</td><td>4.2</td></tr></table>".utf8),
+            named: "Quays \(UUID().uuidString.prefix(8)).html"
+        )
+        for book in [markdown, html] {
+            let cacheURL = MarkdownCacheService.cacheURL(for: book)
+            let written = try Data(contentsOf: cacheURL)
+            XCTAssertTrue(written.starts(with: Data(ContentMarkdown.tableMarker.utf8)), "\(book.format)")
+            // Lost, as a content.md deleted, or never brought, is.
+            MarkdownCacheService.deleteCache(for: book)
+            let rebuilt = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book))
+            XCTAssertEqual(rebuilt.content.chapters.first?.text, "Port, Fee\n\nAlder Quay, 4.2", "\(book.format)")
+            XCTAssertEqual(try Data(contentsOf: cacheURL), written, "\(book.format)")
+            // Emptied, as a failed write can leave it.
+            try Data().write(to: cacheURL)
+            let refilled = try XCTUnwrap(MarkdownCacheService.generateReportedCacheContent(for: book))
+            XCTAssertEqual(refilled.content.chapters.first?.text, "Port, Fee\n\nAlder Quay, 4.2", "\(book.format)")
+            XCTAssertEqual(try Data(contentsOf: cacheURL), written, "\(book.format)")
+        }
+    }
+
+    /// The reading a new import records (B26): in its row and its record,
+    /// written only for a book whose text held a table, so every other row
+    /// and record is exactly as before. A row that lost it takes the
+    /// record's back, a row made from the record has it, and a value a later
+    /// TextMouth wrote reads as none without failing the row.
+    func testANewImportRecordsItsTableReadingInItsRowAndRecord() throws {
+        let book = try importBook(writingMarkdown: "| Port | Fee |\n| --- | --- |\n| Alder Quay | 4.2 |\n")
+        let plain = try importBook(writingMarkdown: "Ferries leave the north pier at dawn.\n")
+        XCTAssertEqual(book.tableReading, .commas)
+        XCTAssertNil(plain.tableReading, "a book with no table records a reading")
+        let info = try BookInfo.load(from: book.tmbDirectory)
+        XCTAssertEqual(info.metadata.tableReading, .commas)
+        XCTAssertNil(try BookInfo.load(from: plain.tmbDirectory).metadata.tableReading)
+
+        var lost = book
+        lost.tableReading = nil
+        let stored = StoredBookRecord(info: info, keepsContentIndex: true)
+        XCTAssertEqual(lost.bookInfo(replacing: stored, contentIndex: nil).metadata.tableReading, .commas)
+        let fromRecord = Book(record: info, filePath: book.filePath, folderPath: "", tmbDirectoryName: book.tmbDirectoryName)
+        XCTAssertEqual(fromRecord.tableReading, .commas)
+        var caughtUp = lost
+        ContentAnalysisSummary(recovered: lost, record: fromRecord).apply(to: &caughtUp)
+        XCTAssertEqual(caughtUp.tableReading, .commas)
+
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        var row = try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(book)) as? [String: Any])
+        XCTAssertEqual(row["tableReading"] as? String, "commas")
+        XCTAssertNil(try XCTUnwrap(JSONSerialization.jsonObject(with: encoder.encode(plain)) as? [String: Any])["tableReading"])
+        row["tableReading"] = "tabs"
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        let later = try decoder.decode(Book.self, from: JSONSerialization.data(withJSONObject: row))
+        XCTAssertNil(later.tableReading)
+        XCTAssertEqual(later.title, book.title)
+    }
+
     /// A new HTML import flattens cells once. Empty cells and the
     /// paragraph wrappers used by rich text do not add separators.
     func testNewHTMLImportSeparatesOnlyCellsThatHaveWords() throws {

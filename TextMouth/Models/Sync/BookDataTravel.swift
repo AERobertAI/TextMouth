@@ -102,6 +102,8 @@ enum BookDataTravel {
         "textEncoding": .travels(.sharedValue("textEncoding")),
         "textEncodingSource": .travels(.sharedValue("textEncoding")),
         "htmlReading": .travels(.sharedValue("htmlReading")),
+        // B26: how a book's tables are read, which each device records as its own extraction read them.
+        "tableReading": .stays("Each device records how its own extraction read the book's tables."), // l10n: no (a reason for developers)
         // Until Add from URL phase 2 brings its `source` register (FR69), whose address and reload travel.
         // The address and the reload schedule travel by the source register (FR69); what a server said of
         // a web copy (validators, digests, check times) stays each device's own (`SyncBookField.source`).

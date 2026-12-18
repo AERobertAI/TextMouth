@@ -341,6 +341,11 @@ final class OnDiskContractTests: XCTestCase {
             // only until that TextMouth writes it: the book then reads the whole page and has no address
             // to reload.
             "htmlReading", "webSource",
+            // B26: how a book's tables are read ("commas"), written only for a book whose text held a
+            // table when it was read with commas, so every other row is exactly as it was. An optional
+            // key, read leniently; an older TextMouth keeps it among a row's unknown keys (V04), and
+            // reads the book's tables with spaces whenever it reads the book's file again.
+            "tableReading",
         ]
         XCTAssertEqual(Set(row.keys), expected, Self.because("a library row's key", Self.keyForces))
         // Every property but the feed link is a key; the feed link is the
@@ -379,6 +384,8 @@ final class OnDiskContractTests: XCTestCase {
             "textEncoding", "textEncodingSource",
             // FR67: the HTML reading and the web address, as in a library row.
             "htmlReading", "webSource",
+            // B26: how the book's tables are read, as in a library row.
+            "tableReading",
             // Risk 4 of the local-first research: Move to Library's note,
             // in the record alone; an older TextMouth drops it.
             "movedToLibrary",
@@ -467,6 +474,9 @@ final class OnDiskContractTests: XCTestCase {
             // reads as it did and can be reloaded. Optional keys, read leniently; an older TextMouth ignores
             // them, and reads the page whole with no address, as it always did.
             "htmlReading", "webSource",
+            // B26: how a book's tables were read, so that a book added back reads them as it did, though
+            // its content.md were gone. An optional key, read leniently; an older TextMouth ignores it.
+            "tableReading",
         ]
         XCTAssertEqual(
             Set(written.keys),
@@ -863,6 +873,7 @@ final class OnDiskContractTests: XCTestCase {
             textEncodingSource: .chosen,
             brailleTableOrigin: .guessed,
             htmlReading: .article,
+            tableReading: .commas,
             webSource: WebSource(address: URL(fileURLWithPath: "/Users/reader/web/book.html"))
         )
     }
