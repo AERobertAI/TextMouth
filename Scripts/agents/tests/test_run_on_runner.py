@@ -119,6 +119,14 @@ class AreaRunTests(RunnerTestCase):
         verdict, _, failures, _, _ = train.summarize((self.out / "run-summary.txt").read_text())
         self.assertEqual((verdict, len(failures)), ("FAILED", 1))
 
+    def test_a_run_of_iterations_says_so_on_its_page(self):
+        # TL71: a shard's own summary.md showed no ITERATIONS line, though the merged page does.
+        line = "ITERATIONS 1 tests ran up to 3 times each (3 tries, 1 failed); not retries"
+        printed = f"Executed 3 tests, with 1 failures\nFAILED FooTests.testBar at Foo.swift:9: wrong\n{line}\nFAILED in 5 seconds\n"
+        with mock.patch.object(test_command, "area_command", self.child(printed, None, status=1)):
+            self.run_main()
+        self.assertIn(f"- Passed on a later try: 0\n- {line}\n", (self.out / "summary.md").read_text())
+
     def test_a_timeout_without_a_location_counts_once_on_the_page(self):
         """The closing elapsed time must neither add a failure nor stand in for the missing name."""
         printed = "Executed 1 test, with 1 failure\nFAILED ReaderTests.testWait\nFAILED in 2 minutes 1 seconds\n"

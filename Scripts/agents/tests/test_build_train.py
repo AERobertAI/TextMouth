@@ -19,6 +19,11 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from types import SimpleNamespace
 
+# Importing heavy_lock_case turns the resource guard's lines off (it sets TEXTMOUTH_GUARD_* before any test runs), so the
+# lock tests below never meet this Mac's real disk or memory; without it this file passes only when another file has
+# imported it first (TL37).
+from heavy_lock_case import HeavyLockTestCase  # noqa: E402,F401  (imported for that effect)
+
 AGENTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(AGENTS))
 import heavy_lock  # noqa: E402  (imported by path, after sys.path is set)

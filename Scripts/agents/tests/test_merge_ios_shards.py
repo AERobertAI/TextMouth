@@ -96,6 +96,16 @@ class JoiningTests(JoinCase):
         self.assertTrue(tests.startswith("iOS UI tests: PASSED\n"), tests)
         self.assertIn(retried + "\n", tests)
 
+    def test_each_jobs_iterations_line_is_kept(self):
+        # TL71: a run of iterations writes one ITERATIONS line in each job's summary, with the job's own counts.
+        lines = ["ITERATIONS 4 tests ran up to 3 times each (12 tries, 0 failed); not retries",
+                 "ITERATIONS 2 tests ran up to 3 times each (6 tries, 1 failed); not retries"]
+        self.job(1, build_summary(), test_summary(extra=[lines[0]]))
+        self.job(2, build_summary(), test_summary(extra=[lines[1]]))
+        merge_ios_shards.join(self.ios, self.out, 2)
+        tests = self.joined("ios-ui-summary.txt")
+        self.assertIn(f"{lines[0]}\n{lines[1]}\n", tests)
+
     def test_a_job_that_reported_nothing_is_named_and_the_others_passing_is_not_a_pass(self):
         self.job(1, build_summary(), test_summary())
         merge_ios_shards.join(self.ios, self.out, 2)

@@ -185,7 +185,8 @@ class MergeShardsTests(unittest.TestCase):
         cases += ("Test Case '-[FooTests testNameSpl" + log_line + log_line
                   + "2026-12-05 08:45:43.831769+0000 TextMouth[41832:222024] [crashhandler] Error Dom" + log_line
                   + "itAndFailed]' failed (0.091 seconds).\n" + "ain=NSCocoaErrorDomain Code=4099\n")
-        # A split "started" line is no result; a result at the end of a log line is kept (only lines with none are cut).
+        # A split "started" line is no result; a result at the end of a log line is read where it stands (only an app line
+        # that begins inside another line is moved, app_log_lines.rejoin).
         cases += "Test Case '-[FooTests testStartedOnly]' sta" + log_line + "rted (Iteration 1 of 3).\n"
         cases += "2026-12-05 08:45:44.1+0000 TextMouth[41832:1] logTest Case '-[FooTests testAtLogEnd]' passed (0.1 seconds).\n"
         self.shard(1, PASSING.format(n=3, s=0, t=1.0), log=cases + LOG_PASSED)
@@ -299,6 +300,16 @@ class MergeShardsTests(unittest.TestCase):
         merge_shards.merge(self.shards, self.out, 1, ios)
         summary = (self.out / "summary.md").read_text()
         self.assertIn(f"- iOS UI test failures: 0\n- iOS UI tests passed on a later try: 1\n  - {retried}\n", summary)
+
+    def test_an_iphone_run_of_iterations_says_so_on_the_runs_page(self):
+        # TL71: the iPhone's ITERATIONS line reaches summary.md beside the Mac's.
+        line = "ITERATIONS 2 tests ran up to 3 times each (6 tries, 1 failed); not retries"
+        self.shard(1, PASSING.format(n=5, s=0, t=1.0))
+        ios = self.ios_results("iOS build: PASSED\nErrors in the app: 0 in 0 files\n")
+        self.ui_results(ios, "iOS UI tests: FAILED\nExecuted 6 tests, with 0 tests skipped and 1 failures (0 unexpected) "
+                             f"in 200.000 (200.000) seconds\n{line}\n")
+        merge_shards.merge(self.shards, self.out, 1, ios)
+        self.assertIn(f"- iOS UI tests passed on a later try: 0\n- iOS UI tests: {line}\n", (self.out / "summary.md").read_text())
 
     UI_BOTH = ("iOS UI tests: FAILED\nExecuted 52 tests, with 0 tests skipped and 1 failures (0 unexpected) in 200.000 (200.000) seconds\n"
                "Unit tests (TextMouthiOSTests): 19 ran, 0 skipped, 1 failed\n"

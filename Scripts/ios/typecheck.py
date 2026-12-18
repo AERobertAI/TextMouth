@@ -39,7 +39,9 @@ drift apart); errors in those files are reported under their repository paths.
 Once the tree has the Mac's host-free test bundle, TextMouthModuleTests (TL43),
 its folder is a test target too, on the modules alone, built after the hosted one,
 with the hosted support files project.yml lists for it by path.
-It compiles the tests and the app, but links no test bundle and runs nothing.
+It compiles the tests and the app, links each test bundle, and runs nothing. Each build's log is read on its own (TL52):
+a build that fails to link, or that does not finish, fails the run, and the summary names the build, with its first
+undefined symbols or its last lines.
 On iOS, `--tests` also compiles the iPhone's interface-test bundle,
 TextMouthiOSUITests (XCUITest code that drives the app from outside, so it needs
 XCTest and nothing of the app), in a second build of the same package: a compile
@@ -141,6 +143,10 @@ IOS_TEST_TARGET = "TextMouthiOSTests"
 SHARED_TESTS_FOLDER = f"{IOS_TEST_TARGET}/_SharedWithTheMac"
 # The iPhone app's interface-test target (XCUITest): its own folder, built with the unit target by `--tests` on iOS.
 IOS_UI_TEST_TARGET = "TextMouthiOSUITests"
+# The folders whose warnings the summary counts, by their repository paths: the app's, and each test bundle's own, the
+# host-free one's too, since make check fails on any Swift warning in the tests (TL56). The vendored code's are hidden.
+WARNED_FOLDERS = tuple(f"{folder}/" for folder in ("TextMouth", TEST_TARGET, MODULE_TEST_TARGET, IOS_TEST_TARGET,
+                                                   IOS_UI_TEST_TARGET, LISTED_TESTS_ORIGIN))
 
 # Each package: its identity in Package.resolved, its checkout's folder name,
 # and the folder name the probe gives it. (swift-cmark is no package since December 6, 2026:
@@ -163,8 +169,112 @@ def without_terminal_escapes(text):
     return TERMINAL_ESCAPE.sub("", text)
 
 
+# A diagnostic in the form Xcode 27.2's SwiftPM (its Swift Build system) writes for what it finds itself, before any compile:
+# the kind first, then the file, line and column, then the message ("error: /x/A.swift:3:8 unable to resolve module
+# dependency: 'AppKit'", an import no target of the build provides).
+BUILD_SYSTEM_DIAGNOSTIC = re.compile(r"^(error|warning): (/\S+\.(?:swift|c|h|m)):(\d+):(\d+) (.*)$", re.MULTILINE)
+
+
+def readable_log(text):
+    """`text` without terminal escapes, and with each diagnostic of the build system's form written as the compiler writes
+    one, so that DIAGNOSTIC reads both: an import that no target provides counts as an error in its file."""
+    return BUILD_SYSTEM_DIAGNOSTIC.sub(r"\2:\3:\4: \1: \5", without_terminal_escapes(text))
+
+
+# The line a build that finished ends with: "Build complete!" (on Xcode 27.2's SwiftPM, whose Swift Build system builds
+# and links each `--target` too, every build's), or "Build of target: 'X' complete!" (a target, on SwiftPM's older
+# native build system). A build that failed ends "error: Build failed" instead.
+FINISHED_BUILD = re.compile(r"Build complete!|Build of target: '[^']*' complete!")
 # The linker's own failures, which name no source line.
 LINK_FAILURE = re.compile(r"(^ld: |Undefined symbols|linker command failed|error: link command failed)")
+# One undefined symbol in the linker's list ("Undefined symbols for architecture arm64:"), as it names the symbol and its first user.
+UNDEFINED_SYMBOL = re.compile(r'^\s+"(.+)", referenced from:')
+# How many undefined symbols, and how many of the linker's own lines, the summary shows for each build that failed to link,
+# and how many of its last lines for each build that stopped with no error recognized, each cut to LAST_LINE_CHARACTERS:
+# Swift Build follows a failed step with the step's whole command, one line of thousands of characters.
+SYMBOLS_SHOWN = 5
+LINK_LINES_SHOWN = 10
+LAST_LINES_SHOWN = 30
+LAST_LINE_CHARACTERS = 300
+# The line main() writes above each build's log, so that the summary can say which build a failure belongs to (TL52).
+BUILD_MARK = "typecheck: the log of the build of "
+BUILD_MARKED = re.compile("^" + re.escape(BUILD_MARK) + "(.+)$")
+# What a log without marks (one build, or a caller that wrote none) calls its one build.
+UNNAMED_BUILD = "the build"
+
+
+def marked_log(command, log):
+    """`log`, the text of the `swift build` run by `command`, under a mark naming what it built: its `--target`, or the whole package."""
+    name = command[command.index("--target") + 1] if "--target" in command else "the app's package"
+    return f"{BUILD_MARK}{name}\n{log}"
+
+
+def split_builds(log_text):
+    """The log of a run as [(the build's name, its text)], one for each mark main() wrote; a log with no mark is one build."""
+    builds = []
+    for line in log_text.splitlines():
+        if marked := BUILD_MARKED.match(line):
+            builds.append((marked.group(1), []))
+        else:
+            if not builds:
+                builds.append((UNNAMED_BUILD, []))
+            builds[-1][1].append(line)
+    return [(name, "\n".join(lines)) for name, lines in builds] or [(UNNAMED_BUILD, "")]
+
+
+class BuildLink:
+    """How one build of the log ended, and how its linker did: `finished` says the build printed its line of success
+    (FINISHED_BUILD), and `state` is "failed" (the linker's lines are in the log), "not reached" (a compile error stopped
+    the build first), "ok" (the build finished and the log has no linker error), or "unknown" (it did not finish, and no
+    error in its log is one this script recognizes: two files of one name in a target, a crash of the compiler)."""
+
+    def __init__(self, name, text, builds=1):
+        """`text` is the log of the build `name`; `builds` is how many builds it holds, each of which must have finished
+        (more than one only in a log written without marks, which summarize reads as one text)."""
+        self.name = name
+        self.text = text
+        lines = text.splitlines()
+        self.link_lines = [line for line in lines if LINK_FAILURE.search(line)]
+        self.symbols = [match.group(1) for line in lines if (match := UNDEFINED_SYMBOL.match(line))]
+        compile_error = any((match := DIAGNOSTIC.match(line)) and match.group(4) == "error" for line in lines)
+        self.finished = len(FINISHED_BUILD.findall(text)) >= builds
+        self.state = ("failed" if self.link_lines else "not reached" if compile_error
+                      else "ok" if self.finished else "unknown")
+
+    def describe(self):
+        """One line for the summary's list of builds."""
+        if self.state == "failed":
+            count = len(self.symbols)
+            return f"link FAILED ({count} undefined symbol{'s' if count != 1 else ''})" if count else "link FAILED"
+        return {"not reached": "link not reached (a compile error stopped the build first)",
+                "ok": "no linker error",
+                "unknown": "did not finish, and no error in its log was recognized (its last lines are below)"}[self.state]
+
+    def failure_lines(self):
+        """The summary's lines about a build that failed to link: its first undefined symbols, then the linker's own lines."""
+        lines = [f"### {self.name}", ""]
+        if self.symbols:
+            lines += [f"The first {min(len(self.symbols), SYMBOLS_SHOWN)} of {len(self.symbols)} undefined symbols:", "",
+                      *[f"- `{symbol}`" for symbol in self.symbols[:SYMBOLS_SHOWN]], ""]
+        return lines + [f"    {line}" for line in self.link_lines[:LINK_LINES_SHOWN]] + [""]
+
+    def last_lines(self):
+        """The summary's lines about a build that stopped with no error recognized: the last lines of its own log, which
+        say why (another build's lines would not), each cut short with "…" where it is longer than LAST_LINE_CHARACTERS."""
+        tail = [line if len(line) <= LAST_LINE_CHARACTERS else f"{line[:LAST_LINE_CHARACTERS]} …"
+                for line in self.text.splitlines()[-LAST_LINES_SHOWN:]]
+        return [f"### {self.name}", "", *[f"    {line}" for line in tail], ""]
+
+
+def link_overview(links):
+    """The summary's Link line for the builds' `BuildLink`s: the worst state, with the builds in it."""
+    for state, say in (("failed", "FAILED in"), ("not reached", "not reached in"), ("unknown", "unknown in")):
+        names = [link.name for link in links if link.state == state]
+        if names:
+            return f"{say} {', '.join(names)}"
+    return "ok" if len(links) == 1 else f"ok in {', '.join(link.name for link in links)}"
+
+
 # A quoted name inside a message, folded to 'X' to group messages by kind.
 QUOTED = re.compile(r"'[^']*'")
 # Where a tests census lists the test files that import AppKit (inside the copy, beside the target's folder).
@@ -775,13 +885,15 @@ MAC_WARNINGS_FAIL = ("Any Swift warning fails make check and the build train (TL
 
 def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, platform="ios"):
     """Writes errors.txt and summary.md into `out` from the build's log, and
-    returns (summary text, error count, link failed, build succeeded). `origins`
+    returns (summary text, error count, link failed, build succeeded: every build finished, with no compile error and no
+    link failure). A log whose builds are marked (marked_log) is read build by build: each must have finished in its own
+    text, and the summary says which of them failed to link or stopped. `origins`
     maps a listed test file's place in the copy (inside the test target's folder)
     to its repository path, which the diagnostics are shown under. `builds` is how many builds the log holds (one per test
     target): each must have finished for the run to succeed. `platform` is the check's ("ios" or "macos"): a Mac check
     that lists a warning says MAC_WARNINGS_FAIL above it."""
     origins = origins or {}
-    log_text = without_terminal_escapes(log_text)
+    log_text = readable_log(log_text)
     errors, warnings, package_problems = set(), set(), 0
     for line in log_text.splitlines():
         match = DIAGNOSTIC.match(line)
@@ -799,17 +911,22 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, p
             relative = origins[relative]
         elif relative.startswith(LISTED_TESTS_FOLDER + "/"):
             relative = f"{LISTED_TESTS_ORIGIN}/{relative[len(LISTED_TESTS_FOLDER) + 1:]}"
-        if not relative.startswith(("TextMouth/", TEST_TARGET + "/", IOS_TEST_TARGET + "/", IOS_UI_TEST_TARGET + "/", LISTED_TESTS_ORIGIN + "/")):
+        if not relative.startswith(WARNED_FOLDERS):
             # The vendored C code builds with its warnings hidden; only its
             # errors would matter, and they count as the app's.
             if match.group(4) == "warning":
                 continue
         entry = (relative, int(match.group(2)), int(match.group(3)), match.group(5))
         (errors if match.group(4) == "error" else warnings).add(entry)
-    link_lines = [l for l in log_text.splitlines() if LINK_FAILURE.search(l)]
-    # "Build complete!" ends a whole-package build; a build of one target (--tests) ends "Build of target: 'X' complete!".
-    finished = "Build complete!" in log_text or len(re.findall(r"Build of target: '[^']*' complete!", log_text)) >= builds
-    succeeded = bool(finished) and not errors
+    named = split_builds(log_text)
+    # A log without marks is one text for all of its `builds`, which must then hold a line of success for each of them.
+    links = [BuildLink(name, text, builds if len(named) == 1 else 1) for name, text in named]
+    link_failed = any(link.state == "failed" for link in links)
+    # Each build must have finished on its own (TL52): on Xcode 27.2's SwiftPM every build ends "Build complete!", so one
+    # build's line says nothing of another's, and a build that stopped on an error not recognized here (two files of
+    # one name in a target) would otherwise pass beside one that finished. A build that failed to link has not succeeded,
+    # whatever else its log says.
+    succeeded = all(link.finished for link in links) and not errors and not link_failed
     ordered = sorted(errors)
     per_file = {}
     for entry in ordered:
@@ -827,22 +944,25 @@ def summarize(log_text, src, header, out, tests=False, origins=None, builds=1, p
              f"- Errors in the app{' and its tests' if tests else ''}: **{len(ordered)}** in **{len(per_file)}** files",
              f"- Warnings in the app{' and its tests' if tests else ''}: {len(warnings)}",
              f"- Errors inside the Swift packages: {package_problems}",
-             f"- Link: {'not attempted (the tests are compiled, not linked)' if tests else 'failed' if link_lines and not ordered else 'not reached' if ordered else 'ok' if succeeded else 'unknown'}",
+             f"- Link: {link_overview(links)}",
              ""]
-    if link_lines and not ordered:
-        lines += ["## Linker", "", *[f"    {l}" for l in link_lines[:20]], ""]
+    # One line for each build the run made (the hosted bundle and the host-free one on the Mac, the iPhone's two bundles).
+    lines += ["## Builds", "", *[f"- {link.name}: {link.describe()}" for link in links], ""]
+    if link_failed:
+        lines += ["## Linker", "", *[line for link in links if link.state == "failed" for line in link.failure_lines()]]
     if per_file:
         lines += ["## Errors by file", "", *[f"- {f}: {n}" for f, n in sorted(per_file.items(), key=lambda i: (-i[1], i[0]))], ""]
         lines += ["## Kinds of error", "", *[f"- {n}: {k}" for k, n in sorted(kinds.items(), key=lambda i: -i[1])[:25]], ""]
     if warnings:
         gates = [MAC_WARNINGS_FAIL, ""] if platform == "macos" else []
         lines += ["## Warnings", "", *gates, *[f"- {f}:{l}: {m}" for f, l, c, m in sorted(warnings)[:40]], ""]
-    if not succeeded and not ordered and not link_lines:
-        tail = log_text.splitlines()[-30:]
-        lines += ["## The build's last lines (no error was recognized)", "", *[f"    {l}" for l in tail], ""]
+    # Each build that stopped with no error recognized shows its own last lines, which say why it failed the run.
+    if unrecognized := [link for link in links if link.state == "unknown"]:
+        lines += ["## The last lines of each build that did not finish (no error was recognized)", "",
+                  *[line for link in unrecognized for line in link.last_lines()]]
     summary = "\n".join(lines)
     (out / "summary.md").write_text(summary + "\n")
-    return summary, len(ordered), bool(link_lines), succeeded
+    return summary, len(ordered), link_failed, succeeded
 
 
 # The most builds a tests census makes: each leaves out the files that did not compile in the one before, until a build is clean.
@@ -862,7 +982,7 @@ def errors_by_test_file(log_text, src, target):
     messages in order and without repeats; and how many errors there are in other files (the app's own, which make a
     census meaningless). A listed file is named by its copied name, in the folder of the files listed by path."""
     found, elsewhere = {}, 0
-    for line in without_terminal_escapes(log_text).splitlines():
+    for line in readable_log(log_text).splitlines():
         match = DIAGNOSTIC.match(line)
         if not match or match.group(4) != "error":
             continue
@@ -1053,7 +1173,7 @@ def run_census(build, src, say, out=None, unavailable=None):
         if elsewhere or not found:
             # Errors in the app itself make the counts meaningless; no error at all means the build is clean (or stopped
             # for a reason the log shows).
-            ok = not elsewhere and bool(re.search(r"Build of target: '[^']*' complete!|Build complete!", log_text))
+            ok = not elsewhere and bool(FINISHED_BUILD.search(log_text))
             break
         for name, messages in found.items():
             skipped[name] = {"round": number, "messages": messages[:MESSAGES_KEPT]}
@@ -1303,11 +1423,12 @@ def main(argv):
         # One build command for each test target (see test_targets), or the one plain build.
         commands = [command]
         if tests:
-            # Only a test target's module (and the app it needs) is built: SwiftPM's last step for
-            # --build-tests (which cannot be combined with --target), the synthesized test-runner module, stops on "unexpected input file:
-            # .../plugins/testing" with this Xcode's toolchain after every file has compiled, so
-            # nothing is linked. The iPhone's two bundles are two builds, one after the other, so that an error in the
-            # first does not hide the second's.
+            # Each test target is a `swift build --target` of its own, never --build-tests, which cannot be combined with
+            # --target and whose synthesized test-runner module stopped on "unexpected input file: .../plugins/testing"
+            # with the toolchain of November 9, 2026. On Xcode 27.2's SwiftPM (its Swift Build system) a target's build
+            # compiles it and the app it needs and links its test bundle (the "<target>-product" step), so a bundle that
+            # does not link fails its build (TL52). The iPhone's two bundles are two builds, one after the other, so that
+            # an error in the first does not hide the second's.
             # A census adds --disable-index-store: indexing fails with one whole-module job ("index output filenames do not
             # match input source files").
             extra = ["--disable-index-store"] if tests == "census" else []
@@ -1320,7 +1441,7 @@ def main(argv):
             logs = []
             for one in commands:
                 log, reason = build_once(one, src)
-                logs.append(log)
+                logs.append(marked_log(one, log))
                 if reason:
                     raise BuildStopped(reason)
             return "\n".join(logs)
