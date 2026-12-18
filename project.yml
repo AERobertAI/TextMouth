@@ -1746,6 +1746,7 @@ targets:
       - TextMouthModuleTests/PPTXDeckReaderTests.swift
       - TextMouthModuleTests/PDFExtractionDiagnosticsTests.swift
       - TextMouthProductionTests/PackContainerTests.swift
+      - TextMouthProductionTests/PackageImportCancellationTests.swift
       - TextMouthProductionTests/PackageNavigationAuditTests.swift
       - TextMouthProductionTests/PageModelTests.swift
       - TextMouthProductionTests/ParserContentFidelityTests.swift

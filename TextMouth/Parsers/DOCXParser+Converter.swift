@@ -324,9 +324,6 @@ package class DOCXToMarkdownConverter: DOCXSAXParser {
         do {
             try parseDocument()
             return DOCXConversion(references: references, markdown: normalizeWhitespace(markdown), diagnostic: nil)
-        } catch where wasCancelled {
-            // The import was cancelled and the parse stopped for it
-            throw ImportCancelled()
         } catch let damage as DOCXParserError where producedText {
             closeOpenElements()
             return DOCXConversion(references: references, markdown: normalizeWhitespace(markdown), diagnostic: damage)
