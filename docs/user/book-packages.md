@@ -4,11 +4,13 @@
 Part of [TextMouth's documentation](../../README.md).
 
 ## The Library folder and its packages
-<!-- id: library-folder-packages; keys: .tmb, package, book folder, library folders; src: TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/FileImportService+Packages.swift -->
+<!-- id: library-folder-packages; keys: .tmb, package, book folder, library folders; src: TextMouth/Services/FileNameLength.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/FileImportService+Packages.swift -->
 
 Library: your books.
 The iPhone keeps its books in the same packages, in its own data folder (see [Where TextMouth keeps your library](where-your-library-lives.md)).
 Its folders are the library's folders, and each book is a package: a folder named after the book's title, author, date added, and identifier, ending in .tmb.
+In the folder name, TextMouth shortens a long title or author to fit and keeps at most 31 accents on one letter.
+The title and author you read in the Library stay as they are.
 A package holds:
 
 ## The book's own file

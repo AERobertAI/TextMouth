@@ -103,6 +103,12 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Both apps refuse to rewrite a damaged EPUB that lists one of its files as taking up more space in the EPUB than the whole book.
 - See [Book Information on the iPhone](book-information.md#on-the-iphone) and [A book package that is too large](import-progress-and-errors.md#a-book-package-that-is-too-large).
 
+### Long file names
+- On the Mac and the iPhone, TextMouth shortens book folder names and the names of files downloaded from the web to fit the disk's limits.
+  This helps with long Chinese, Japanese and Korean names and letters with many accents.
+  The whole name fits in 255 bytes, and a letter keeps at most 31 accents.
+- See [How TextMouth names book folders](book-packages.md#the-library-folder-and-its-packages).
+
 ### Damaged ZIP files and EPUBs
 - On the Mac and the iPhone, a ZIP that gives a file an impossibly large size or starting position no longer crashes TextMouth during import or when saving Book Information into an EPUB.
 - If TextMouth can't list every file in an EPUB, it refuses to rewrite the book and names the first missing file when it can.

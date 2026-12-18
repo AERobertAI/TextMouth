@@ -15,7 +15,8 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   A folder an interrupted import left is swept when the next fetch begins, after 24 hours (`staleAfter`).
 - The answer's kind is decided by `WebContentType`, the first of these that names a file TextMouth imports: the Content-Type, the Content-Disposition's name, the address's extension (not .php and its like), then the first 64 KB sniffed.
   `application/octet-stream` and `text/plain` say nothing and are passed over.
-  The file is named for its book from the suggested name or the host, cut to 80 characters and 200 bytes, with no path, control character, or leading dot.
+  The file name comes from the suggested name or host, without paths, control characters or leading dots.
+  The stem takes at most 80 characters and 200 UTF-8 bytes, and the name with its extension at most 255 UTF-16 units as Foundation passes it, with at most 31 consecutive combining marks (see [FileNameLength](../shared-helpers.md#filenamelength)).
 - Refused before the body comes where the headers say so, and while it comes otherwise (`admission(of:savingIn:limits:)`): an unread kind (`unreadableKind`), a page over a feed's size limit, a file over 2 GB (`maximumFileBytes`), and a disk without room (`noRoom`, the import's reserve kept free).
   A body of unknown length is held to the room left, so it cannot fill the disk, and an error page is never saved.
 - A file's transfer uses the feed network's download session, which ends only after 24 hours or 30 seconds without data, not the feed session's two minutes.

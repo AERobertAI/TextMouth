@@ -195,6 +195,14 @@ ZIPFoundation 0.9.21 checks where links resolve, including through earlier links
   Imports can still miss the rest of a damaged ZIP.
 - DAISY and BARD ZIPs lack the package guard, and unpacked folders meet it only after packing (FU48).
 
+## FileNameLength
+<!-- id: file-name-length; keys: APFS, HFS+, combining marks, UTF-16, package names; src: TextMouth/Services/FileNameLength.swift, TextMouth/Services/TextMouthPaths.swift, TextMouth/Services/Web/WebFetcher.swift, TextMouthProductionTests/FileNameLengthTests.swift, TextMouthProductionTests/TMBNameTests.swift, TextMouthProductionTests/WebContentTypeTests.swift -->
+
+`TextMouthPaths.tmbName` and `WebFetcher.fileName` use `FileNameLength` to keep the whole name within 255 UTF-8 bytes as written and 255 UTF-16 units as Foundation passes it to the file system.
+Foundation decomposes as HFS+ did, leaving U+2000–U+2FFF, U+F900–U+FAFF and U+2F800–U+2FAFF whole.
+`fileNamePrefix(within:)` cuts at whole characters.
+`droppingMarksAFileNameRefuses()` keeps at most 31 consecutive combining marks, counted after full decomposition as on APFS.
+
 ## ImportScratchSpace
 <!-- id: importscratchspace; keys: temporary folder, staging, import temp, caches; src: TextMouth/Services/ImportScratchSpace.swift -->
 
