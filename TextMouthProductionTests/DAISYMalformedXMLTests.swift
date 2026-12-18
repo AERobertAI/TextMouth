@@ -126,6 +126,19 @@ final class DAISYMalformedXMLTests: XCTestCase {
         return files.merging(changes) { _, change in change }
     }
 
+    /// A complete DAISY 3 talking book: package, navigation map, SMIL files
+    /// and audio; each entry of `changes` adds a file or replaces the
+    /// standard one at that path.
+    private static func daisy3AudioPackage(_ changes: [String: String] = [:]) -> [String: String] {
+        let files = audioFiles.merging([
+            "package.opf": opf,
+            "book.ncx": ncx,
+            "part1.smil": part1SMIL,
+            "part2.smil": part2SMIL
+        ]) { _, structure in structure }
+        return files.merging(changes) { _, change in change }
+    }
+
     /// Run `body`, which must throw `DAISYParserError.malformedXML` naming
     /// `expectedFile`, and return the error's reason ("" after a failure).
     @discardableResult
@@ -405,23 +418,18 @@ final class DAISYMalformedXMLTests: XCTestCase {
         }
 
         // Audio conversion also refuses an uninflatable SMIL file before copying any audio.
-        let audioZip = try makeTemporaryZip(
-            prefix: "TextMouthDAISYTest",
-            entries: Self.daisy202Package(Self.audioFiles).mapValues { Data($0.utf8) },
-            compressionMethod: .deflate
+        try assertAudioConversionRefusesUninflatable(
+            "part2.smil", in: Self.daisy202Package(Self.audioFiles), version: .daisy202
         )
-        let audioDirectory = try Self.makeTemporaryDirectory()
-        defer {
-            try? FileManager.default.removeItem(at: audioZip)
-            try? FileManager.default.removeItem(at: audioDirectory)
-        }
-        try damageData(of: "part2.smil", in: audioZip)
-        let provider = ArchiveFileProvider(archive: try Archive(url: audioZip, accessMode: .read))
-        let reason = malformedXMLReason(naming: "part2.smil") {
-            try DAISYAudioConverter.convertToAudioBook(from: provider, version: .daisy202, toDirectory: audioDirectory)
-        }
-        XCTAssertEqual(reason, "its compressed data could not be decoded")
-        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: audioDirectory.path), [])
+    }
+
+    /// A DAISY 3 talking book whose SMIL file cannot be inflated is refused
+    /// the same way, naming that file before any audio is copied. Both
+    /// versions' audio converters read their SMIL files through one helper,
+    /// so B71's refusal reaches DAISY 3 too, where such a file used to be
+    /// passed over and its sections' audio left out of the book unannounced.
+    func testDAISY3AudioImportWithSMILFileThatWillNotInflateIsRefused() throws {
+        try assertAudioConversionRefusesUninflatable("part2.smil", in: Self.daisy3AudioPackage(), version: .daisy3)
     }
 
     /// A DAISY 2.02 book whose text file is simply absent still falls back to
@@ -585,6 +593,40 @@ final class DAISYMalformedXMLTests: XCTestCase {
         XCTAssertEqual(entries, [], "refused import must leave nothing in the library (\(label))", file: file, line: line)
     }
 
+    /// Checks that converting the audio of a `version` book holding `files`,
+    /// zipped with the compressed data of `damagedMember` spoiled, is refused
+    /// with the damaged-book sentence naming that member before any audio is
+    /// copied, rather than passing the file over and leaving its sections'
+    /// audio out of the book (B71).
+    private func assertAudioConversionRefusesUninflatable(
+        _ damagedMember: String,
+        in files: [String: String],
+        version: DAISYVersion,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let zip = try makeTemporaryZip(
+            prefix: "TextMouthDAISYTest",
+            entries: files.mapValues { Data($0.utf8) },
+            compressionMethod: .deflate
+        )
+        let audioDirectory = try Self.makeTemporaryDirectory()
+        defer {
+            try? FileManager.default.removeItem(at: zip)
+            try? FileManager.default.removeItem(at: audioDirectory)
+        }
+        try damageData(of: damagedMember, in: zip)
+        let provider = ArchiveFileProvider(archive: try Archive(url: zip, accessMode: .read))
+        let reason = malformedXMLReason(naming: damagedMember, file: file, line: line) {
+            try DAISYAudioConverter.convertToAudioBook(from: provider, version: version, toDirectory: audioDirectory)
+        }
+        XCTAssertEqual(reason, "its compressed data could not be decoded", file: file, line: line)
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: audioDirectory.path), [],
+            "audio copied before the refusal", file: file, line: line
+        )
+    }
+
     /// What `withinBounds` makes of each thing that can go wrong while a file
     /// is read or copied: a failed write (a full disk) is the error it was and
     /// never called damage in the book; an error of ZIPFoundation's is the
@@ -737,12 +779,9 @@ final class DAISYMalformedXMLTests: XCTestCase {
 
     /// DAISY 3 audio import stops on a damaged SMIL file before copying.
     func testDAISY3AudioImportWithTruncatedSMILReportsTheSynchronizationFile() throws {
-        let package = InMemoryDAISYPackage(Self.audioFiles.merging([
-            "package.opf": Self.opf,
-            "book.ncx": Self.ncx,
-            "part1.smil": Self.part1SMIL,
+        let package = InMemoryDAISYPackage(Self.daisy3AudioPackage([
             "part2.smil": Self.truncated(Self.part2SMIL, before: "</seq>")
-        ]) { _, override in override })
+        ]))
         let audioDirectory = try Self.makeTemporaryDirectory()
         defer { try? FileManager.default.removeItem(at: audioDirectory) }
 
