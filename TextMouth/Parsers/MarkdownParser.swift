@@ -385,6 +385,13 @@ private struct PlainTextExtractor {
     ///   which belongs to no element.
     private mutating func append(_ text: UnsafeRawBufferPointer, isBookText: Bool = false) {
         if cellBoundaryIsPending, !text.isEmpty {
+            // Whitespace before a cell's first word is no word of the cell:
+            // with commas it is left out, so a cell holding only a no-break
+            // space adds no second comma, as in an HTML book's table (B26,
+            // `TableRowMarkdown`).
+            if usesTableCommas, isBookText, !Self.holdsWords(text) {
+                return
+            }
             cellBoundaryIsPending = false
             if usesTableCommas {
                 if isBookText {
@@ -410,6 +417,16 @@ private struct PlainTextExtractor {
 
     /// Encode the shared separator once for the byte walk.
     private static let cellSeparator = Array(SheetBookWriter.cellSeparator.utf8)
+
+    /// Whether the UTF-8 `text` holds a scalar that is not whitespace
+    /// (Unicode White_Space): any ASCII byte but a space or a control
+    /// whitespace says so at once; other text is decoded.
+    private static func holdsWords(_ text: UnsafeRawBufferPointer) -> Bool {
+        if text.contains(where: { $0 < 0x80 && !(0x09...0x0D).contains($0) && $0 != 0x20 }) {
+            return true
+        }
+        return String(decoding: text, as: UTF8.self).unicodeScalars.contains { !$0.properties.isWhitespace }
+    }
 
     /// Writes `text` with no regard to a cell's boundary.
     private mutating func write(_ text: StaticString) {

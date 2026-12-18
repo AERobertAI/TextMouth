@@ -478,6 +478,17 @@ final class MarkdownTableReadingTests: XCTestCase {
         XCTAssertEqual(try commaDirectReading(html).text, "Alder Quay, 4.2")
     }
 
+    /// A cell of a Markdown book's table that holds only a no-break space
+    /// is no cell when the table is read with commas (B26), as in an HTML
+    /// book's table: it added a second comma ("Alder Quay, , 4.2").
+    func testAPipeTableCellOfOnlyANoBreakSpaceAddsNoComma() throws {
+        let pipes = "| Port | Space | Fee |\n| --- | --- | --- |\n| Alder Quay | &nbsp; | 4.2 |"
+
+        let chapter = try MarkdownDocParser.parseChapter(markdown: pipes, usesTableCommas: true)
+
+        XCTAssertEqual(chapter.text, "Port, Space, Fee\n\nAlder Quay, 4.2")
+    }
+
     /// A DTBook table read with commas joins its cells as an HTML table's
     /// are (B26, `TableRowMarkdown`): a page number at a cell's first word
     /// keeps its row one paragraph, and a list or a table in a cell stands
