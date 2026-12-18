@@ -89,6 +89,7 @@ A first copy of a package holding this store's pointer, as a restored library ha
 <!-- id: library-sync-folder-access; keys: SyncFolderAccess, PlainSyncFolderAccess, PhoneSyncFolderAccess, NSFileCoordinator, bookmark, security scope, staged write; src: TextMouth/Services/Sync/SyncFolderIO.swift, TextMouth/Services/Sync/PlainSyncFolderAccess.swift, TextMouth/Platform/iOS/Services/PhoneSyncFolderAccess.swift, TextMouth/Services/Sync/SyncSeams.swift -->
 
 The engine reaches the folder only through the `SyncFolderAccess` protocol (`withFolder`, `list`, `read`, `fetch`, `write`, `copyIn`, `uploadState`, `evictLocalCopy`, `sweepPartialFiles`).
+  Compare Libraries also starts each fetch with `runDetached` at the caller's priority.
 `SyncFolderIO` is the work both platforms share, so the two never differ:
 - a staged write: the file is made whole under a hidden `.partial-<uuid>` name and moved in, so a crash never leaves a half file under a final name, and `moveItem` never goes over a file;
 - reads and copies through `NSFileCoordinator`, each call on a serial queue of its own at its caller's QoS (`runDetached`, `awaitDetached`), so a call stuck on iCloud Drive holds neither the engine nor a cooperative thread, and a busy process never starts one late (B39, B54);

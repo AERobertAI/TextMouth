@@ -249,6 +249,7 @@ The script, Scripts/set-version.sh:
 <!-- id: make-check-gate; keys: check.sh, reproducible build, APP_SIZE_LIMIT_MB, APP_SIZE_WARNING_MB, SIGN_APP, check-selftest, --without-tests, dry run; src: Scripts/check.sh, Scripts/check-selftest.sh, Scripts/make-signing-identity.sh, Scripts/agents/run-on-runner.py, Scripts/agents/swift_warnings.py, Scripts/test/testkit.py, .github/workflows/check.yml, .github/workflows/tests.yml, project.yml, Makefile, Scripts/ios/app-size.py -->
 
 **Reproducible builds and `make check`.**
+Tests start a thread at the caller's priority (`startOnMainSizedStack`) or poll with `eventually` to avoid waiting on a semaphore signalled by a lower-priority thread.
 TextMouth locks its Swift package deliberately: `project.yml` requires an exact version of ZIPFoundation, the one package, and the committed `TextMouth.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved` pins its exact revision.
 SwiftSoup and cmark-gfm are vendored and have no pin (see Make targets, above).
 Run `make check` before merging.

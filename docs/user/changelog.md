@@ -167,6 +167,13 @@ Every version of TextMouth, newest first, and what changed for you in each.
   EPUBs that scramble only their fonts still import.
 - See [Ebooks](formats-list.md#ebooks) and [When an import fails](import-progress-and-errors.md#when-an-import-fails).
 
+### Comparing libraries and quitting on the Mac
+- In Storage settings, Compare Libraries now requests each cloud-only file right away, even when the Mac is busy.
+  A file that misses its 30 seconds appears under Files not read.
+- When you quit, TextMouth gives removing this Mac's session file the priority of the waiting app.
+  The iPhone uses neither Compare Libraries nor a session file for its private library.
+- See [Compare Libraries](where-your-library-lives.md#compare-libraries).
+
 ### Temporary copies of archives
 - On the Mac and the iPhone, the next launch removes temporary ZIPs left behind if TextMouth quit soon after opening a RAR, 7z or tar archive or comic.
 - See [RAR archives](reads-text-files.md#rar-archives).
