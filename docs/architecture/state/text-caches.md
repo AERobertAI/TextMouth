@@ -39,6 +39,7 @@ Every build of it reads the file in the encoding the book recorded when it was i
   The two places that read a text file for a book both ask it: writeCache, which every generation passes through (the import, startup maintenance, Redo Text Extraction, the legacy migration, and the reader's regeneration), and extractedText(for:includesPages:).
   The launch's re-read for pages compares content.md with the text extractedText(for:includesPages:) reads, so the compare reads the file as the generation that wrote content.md did.
   When BookContentAnalysisService.load cannot write a cache for a book that has none, it parses the file straight (BookParser.parse(url:format:...encodingPolicy:)) with the same recorded policy, so the direct parse and the cache never start from different text.
+  The direct Markdown read passes the book's table choice to `MarkdownDocParser.parse` through `usesTableCommas`.
   A book with no recorded encoding is read by the fallback, as every book was before guesses, so no rebuild changes a book already in the library.
   A recorded encoding that the bytes are not valid in, as a file changed since is, leaves them to the fallback too, and so does a book that lost the encoding from its row and its record both, as an older TextMouth's saves leave it: its next rebuild reads Windows-1252.
   A chosen encoding that the bytes are not valid in, as a file changed since is, is refused instead (TextEncodingError.invalidForChosenEncoding), never read by the fallback.
@@ -208,13 +209,28 @@ A segmented audiobook's sections restored from the index (restoredAudioSegments(
   The reader takes headings, chapter offsets, and totals from the index inside its DocumentContent.
 - Which version to change: a change to source extraction changes MarkdownCacheService.currentCacheVersion.
   A change only to how the reading text or the index is derived changes BookContentIndex.currentVersion instead, so existing Markdown is indexed again without converting every source.
-  Reading Markdown tables a row at a time (each row a paragraph, its cells one space apart, the table set apart from the text around it, as HTMLReadingText reads an HTML table) changed neither version.
+  Before B26, Markdown table rows became paragraphs with one space between cells, without a version change.
   The content.md is unchanged, and the change only adds breaks and spaces, so the saved index of every book it affects, a DOCX or Markdown book holding a Markdown table, no longer lines up with its reading text, fails the alignment check once (CONTENT_INDEX_REJECTED), and is rebuilt from the cache.
 - What guards the output: TextPipelineGoldenTests hold the digests of what the text pipeline produced on main before the performance work, for TestData's books (its two untracked DAISY audio ZIPs only where a checkout has them), synthetic books, and generated EPUBs.
   The digests cover every content.md an import writes, the reading each book opens to (titles, text, headings, and word counts), and the converters' own output.
   A change meant to keep the output must leave them passing.
   A deliberate change of output, which changes one of the versions above, records the new digests, which each failure names, once the new output has been checked.
   TextPipelineBefore (TextMouthProductionTests/TextPipelineFixtures.swift) keeps the code each change replaced, for these tests and the benchmarks to compare with.
+
+## How a book reads table cells
+<!-- id: table-reading-commas; keys: B26, tableReading, table commas, TableExtraction, cellSeparator, TableRowMarkdown; src: TextMouth/Parsers/ContentMarkdown.swift, TextMouth/Parsers/MarkdownParser.swift, TextMouth/Parsers/HTMLToMarkdownConverter.swift, TextMouth/Models/Book.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/Services/Feeds/FeedEpisodeImporter.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouthProductionTests/MarkdownTableReadingTests.swift -->
+
+- New imports, new feed articles and Storage's Redo Text Extraction opt into `TableExtraction`.
+  Automatic rebuilds follow `Book.tableReading` or the marker in content.md.
+  Replace Existing takes the new copy's reading.
+- `TableExtraction.marked` prefixes `ContentMarkdown.tableMarker` when conversion encountered a table or a source supporting pipe tables contains a pipe.
+  The marker travels with the text in a place snapshot and changes the cache digest.
+  `TableReading.recorded(in:)` recovers the choice from that prefix.
+- `TableRowMarkdown` joins cells with words using `SheetBookWriter.cellSeparator`, a comma and a space.
+  A page or destination at the start of a cell follows the separator.
+  Blocks needing their own lines stand apart except in a heading label.
+  Markdown pipe tables also skip blank cells.
+- When Redo must move places it requires the previous content.md locally, so a cloud-only copy defers that book.
 
 ## Text cache fingerprints
 <!-- id: text-cache-fingerprints; keys: change detection, mtime, iCloud placeholder, evicted file, file size; src: TextMouth/Parsers/TextCacheFingerprint.swift, TextMouth/Services/BookContentAnalysisService.swift, TextMouth/Services/MarkdownCacheService.swift, TextMouth/ViewModels/LibraryViewModel+Migration.swift, TextMouth/Services/FileImportService.swift, TextMouth/Services/BookTextEditing.swift -->
