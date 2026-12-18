@@ -74,6 +74,7 @@ A remote train keeps its run when the Mac loses GitHub (a closed lid on battery 
   Once GitHub shows the run, the train writes its ID, commit, merged tree, and whole request to `pending-run.json` in its folder (`build/orchestrator/train/`), and empties the record when the results are in hand.
   The next train that sends the same tree and the same request collects that run's results instead of pushing again, at most 3 times.
   A record is ignored when its run was cancelled or is gone, and the result says the results are those of an earlier train's run.
+- A retry that loses GitHub after a compile failure leaves the branches it left out archived, so a next train with the remaining requests collects the retry's run instead of pushing again.
 - `run_suite.py --remote` has no record file, so a suite pushes again.
 - A train that loses GitHub while it finds the run it pushed leaves no record: the next train waits for that run, then pushes again, which costs one run.
 - **A job GitHub gave no runner is re-run once** (`rerun_lost_jobs`), by `gh run rerun --failed`, for trains and suites alike.

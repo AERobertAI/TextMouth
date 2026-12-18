@@ -125,14 +125,14 @@ The repository is public (`github.com/AERobertAI/TextMouth`), the runners are fr
 ## Reading a run
 <!-- id: reading-run; keys: troubleshooting, failed run, cancelled run, artifact, retry, gh CLI; src: Scripts/agents/run_suite.py, Scripts/agents/build-train.py, .github/workflows/tests.yml -->
 
-- **From the Mac:** the train's folder, `build/orchestrator/train/trains/<id>/`, holds `run.log`, `run-summary.txt`, `summary.md`, and `remote.json` (the run's link and minutes); a retry without a broken branch keeps each run's download in `remote-1`, `remote-2`.
+- **From the Mac:** `build/orchestrator/train/trains/<id>/` holds `run.log`, `run-summary.txt`, `summary.md`, and `remote.json` (link and minutes); retries without a broken branch keep each download in `remote-1`, `remote-2`.
   `run_suite.py --remote` writes the log to the LOG it was given.
 - **By hand:** `gh run list -R AERobertAI/TextMouth --branch TestBuild`, then `gh run view <id>` for the jobs and `gh run download <id> -n test-build-results -D <new empty folder>` for the files.
   A shard's own files are the artifacts `shard-results-1` to `-4`, kept for two days; the joined one is kept five.
   The run's page also shows `summary.md`.
 - **Counts:** a run's tests are counted from the log's own `Test Case` lines.
-  The `Executed` line that xcodebuild closes with counts only the test host's last launch, so after a restart it understates (a shard that restarted 14 times said 967 tests with 2,882 results in its log).
-- **The three kinds of failed run:** the tests failed (the files come back, and the verdict is FAILED); the run was cancelled, timed out, or never started (nothing is trusted, and a train puts its requests back in the queue); the push failed.
+  xcodebuild's closing `Executed` line counts only the test host's last launch, so restarts understate it (a shard that restarted 14 times said 967 tests for 2,882 results).
+- **The three kinds of failed run:** the tests failed (the files come back, and the verdict is FAILED); the run was cancelled, timed out, or never started (nothing is trusted, and a train queues its requests again, less those left out for compile errors); the push failed.
   Only the first is a result.
 
 ## What differs from this Mac
@@ -143,7 +143,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
 
 - **Audio.**
   AudioQueue cannot start there ("_Start: Error (-4) getting reporterIDs"), though the machine lists an Apple Virtual Sound Device.
-  Restarting `coreaudiod` before the tests (the workflow's "Restart the audio service" step) made the tests that read silent audio files run in a minute instead of waiting out their 5-minute limits.
+  Restarting `coreaudiod` before tests ("Restart the audio service" step) cut tests reading silent audio files from their 5-minute limits to a minute.
   In the reading-list area, 101 tests took 63 seconds, and without the restart each of its tests waited 300 seconds.
   A virtual device installed from Homebrew did no better than the restart alone.
   Tests that decode audio hung once: the spindump of one (run 42856695469) shows `AudioMediaProbe.decodesSamples` in `-[AVAssetReaderTrackOutput copyNextSampleBuffer]`.
@@ -159,7 +159,7 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   The listing runs on one dispatch queue (`VoiceCatalogTests.testListingsThatNeverComeBackLeaveTheConcurrencyPoolFree`).
   `ReadingListReaderTests`, `EpisodeDownloadContinuationTests`, `PreRenderedSpeechInvalidationTests`, `EndBehaviorMatrixTests`, `ImportProgressTests` and `RetainedPackageImportTests` all pass with no skips.
 - **Keyboard navigation** is off on a runner, so the tests that press Tab through a hosted window skipped.
-  `Scripts/agents/runner_settings.py` runs `defaults write NSGlobalDomain AppleKeyboardUIMode -int 2` (what turning the setting on does) on a runner only, and 3 of the 4 `BookmarkKeyboardAccessTests` that skipped now run.
+  `Scripts/agents/runner_settings.py` runs `defaults write NSGlobalDomain AppleKeyboardUIMode -int 2` on runners only, so 3 of the 4 skipped `BookmarkKeyboardAccessTests` run.
 - **Probes** are request keys sent by hand with `github_run.py`; no train or suite sets them, and nothing they print is a verdict.
   `diagnose` times the machine, package resolution, a build with no change, and a leaf and a hub edit, and names the files recompiled (`runner_diagnose.py`).
   `audio_probe` asks whether audio decodes (`runner_audio_probe.py`), `ax_probe` whether a process can be an accessibility client (`runner_ax_probe.py`), and `parallel_workers` (2 or 3) runs the tests in clones of the test host.
@@ -168,8 +168,9 @@ These limits and what follows were seen on the `macos-26` image (macOS 26.7.2), 
   It records, answers no question, and writes only into the runner's checkout.
   Parallel hosts ran 22 classes (553 tests) in 224 s against about 406 s in one, but their log is in Swift's "Test case 'X.y()' passed on 'My Mac (pid)'" form, which the readers of the train, the merge, and `run-area.py` do not count ("Executed 0 tests"), so they are not used.
 - **The 2-minute limit.**
-  `-test-timeouts-enabled` fails a test that passes its allowance; xcodebuild rounds the allowance up to a whole minute (its logs say "exceeded execution time allowance of 2 minutes"), so the runner sets 120 seconds, and then restarts the test host and goes on.
-  One hung test costs about 2 minutes and not 5 (or all night: the first full run spent 80 minutes on 214 tests).
+  `-test-timeouts-enabled` fails a test that passes its allowance; xcodebuild rounds up to a whole minute, so the runner sets 120 seconds, then restarts the test host and goes on.
+  The summary's FAILED line reads "at (no location): exceeded execution time allowance of 2 minutes" unless an error came first.
+  One hung test costs about 2 minutes, not 5 (or all night: the first full run spent 80 minutes on 214 tests).
   The slowest test on this Mac takes 21 seconds.
 
 ### Tests left out

@@ -222,7 +222,7 @@ Nothing else is ever pushed (`Scripts/agents/github_run.py` builds the refspec i
 It waits for that commit's run, found by its SHA, for up to 140 minutes, downloads the run's artifact into the train's folder (`run.log`, `run-summary.txt`, `remote-N/`), and reports from it exactly as a local train does.
 The test command is made in one place, `Scripts/agents/test_command.py`, which the local train, `run_suite.py`, and the runner script (`Scripts/agents/run-on-runner.py`) all call.
 A remote train takes no heavy-work lock, skips the disk check and the iOS census, and shares the train's own lock with a remote suite, since a newer push to `TestBuild` cancels the older run.
-If its push or run fails, it puts every request back in the queue, tells each agent and the orchestrator, and the loop waits 15 minutes before the next try.
+If its push or run fails, it queues again every request but those it left out for compile errors, tells each agent and the orchestrator, and waits 15 minutes.
 A lost connection is only a missed poll, and the next train collects a run this one could not (see [A remote train and a lost connection](../developer/testing-tools.md#a-remote-train-and-a-lost-connection)).
 Restart the loop between trains (`status` says "running now: no"): killed while a train is on GitHub, its requests are stranded in its folder with no record.
 A long request runs as up to four parallel jobs (`Scripts/agents/shard.py` deals the classes out; `merge_shards.py` joins the results into the one artifact the Mac reads), and build products are cached between runs (`restore_mtimes.py`).

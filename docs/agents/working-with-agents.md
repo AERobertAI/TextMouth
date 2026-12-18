@@ -180,6 +180,7 @@ When the run was asked for the iPhone tests, they are a part of the train's verd
 The board post says "yours: 0 Mac failures, 1 iPhone failure, 0 compile errors" for a run with iPhone tests, counting the iPhone failures in the classes you asked for.
 A train leaves 5 minutes after the first waiting request, and a push waits for any run already on `TestBuild`, so a train's run is never cut off by another sender's.
 If the push or the run fails, the board says "the run on GitHub failed, so your request waits for the next train": the request is already back in the queue, so the agent does not ask again.
+A branch the train left out for compile errors is not queued again: its post says "<branch> LEFT OUT", and its result gives the errors and the build log.
 A remote train's tests skip the entries of `Scripts/agents/runner-skips.conf` (the audio engine's, the Ogg decoders', and Vision's tests among them; the other audio tests run), and your result has a "Not run on GitHub, no verdict: X (reason)" line for each one you asked for.
 They have no verdict, so say so in your report and ask the orchestrator to run them in a local train.
 A timing failure on the runner that passes on the Mac is flaky there; do not raise the test's limit.
