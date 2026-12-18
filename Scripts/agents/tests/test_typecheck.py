@@ -1094,6 +1094,29 @@ class MainTests(TypecheckTestsCase):
         self.assertEqual((out / "errors.txt").read_text(), "")
         self.assertEqual(json.loads((out / "census.json").read_text())["skipped"], {})
 
+    def check_compile_error(self, *before, extra=""):
+        """A real error ends this target's build. An unwanted extra attempt would return a false success."""
+        error = "TextMouth/Reader.swift:9:5: error: cannot find 'book' in scope"
+        log = f"{extra}{typecheck.WORK_ROOT}/ios/src/{error}\n{FAILED_STEP}"
+        with self.canned_builds(*before, log, SWIFT_BUILD_CLEAN):
+            self.assertEqual(self.main("--platform", "ios"), 1)
+        self.assertEqual(len(self.commands), len(before) + 1)
+        out = next(typecheck.RESULTS.iterdir())
+        self.assertEqual((out / "errors.txt").read_text(), error + "\n")
+        self.assertEqual("Retried" in (out / "summary.md").read_text(), bool(before))
+
+    def test_a_real_compile_error_is_never_retried(self):
+        """A failed compiler step alone gives no reason to clear the cache."""
+        self.check_compile_error()
+
+    def test_a_cache_error_beside_a_real_compile_error_is_never_retried(self):
+        """A cache error first must not hide a source error later in the same build."""
+        self.check_compile_error(extra=STALE_MODULE + "\n")
+
+    def test_a_retry_that_finds_a_real_compile_error_reports_it_and_stops(self):
+        """Only the second attempt diagnoses the missing name."""
+        self.check_compile_error(MISSING_SCAN)
+
     def test_an_interface_test_that_does_not_compile_fails_the_run_even_when_the_unit_tests_do(self):
         """The unit tests' build is clean and the interface tests' is not: the run fails and names the file, as GitHub would."""
         bad = typecheck.WORK_ROOT / "ios-tests" / "src" / "TextMouthiOSUITests" / "LibraryUITests.swift"
