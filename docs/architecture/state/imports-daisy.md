@@ -56,7 +56,7 @@ A talking book's placeholder chapter names are named from its audio on the Mac (
 - Left (FMT63): no command names a book again, and `BookManifestEditing.renameTrack` leaves `nameClip.file` on the old file after a conversion, which D3 must mend.
   The book's language is not kept in `manifest.json`, a language written as a word ("English") gives no locale, and a book marked only "en" is heard in whichever English the system picks.
 - The overlay says "Cancelling now..." for a DAISY book, since it is told by the file's name that Cancel stops it (see [Imports](imports.md#import-progress)).
-  A duplicate's naming is not said: its new copy may be discarded, and the old one stays.
+  The duplicate question holds the chapter naming report until the copy is kept and drops it if discarded.
 
 ## The rules of a placeholder chapter name
 <!-- id: chapter-name-rules; keys: ChapterNameRules, generic name, Roman numeral, label word, Section 3, window, heardName, ChapterNameRulesTests; src: TextMouth/Parsers/ChapterNameRules.swift, TextMouthProductionTests/ChapterNameRulesTests.swift -->

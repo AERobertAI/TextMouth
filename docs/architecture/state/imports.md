@@ -76,7 +76,7 @@ Import progress (FR10): what the import overlay shows, and what VoiceOver hears 
   `cancelStopsIt` covers archive extraction, audio conversion and reading pages.
   Earlier steps use `BookFormat.readingStopsAtCancel(fileNamed:)` and `stopsAtCancelWhileReadingText`.
   The name can mislead for eBraille named .epub, early scanned PDFs, DAISY in its first 256 events, EPUB folders opened by .opf, x.rtf.gz and package checks (FU48).
-  `completeSingleImportedBook` omits chapter naming for duplicates even after Keep Both or Replace, since the new copy may be discarded.
+  `completeSingleImportedBook` holds the finish and chapter naming for a duplicate until the user keeps the copy.
   Cancel stops audio ZIP extraction (`importAudioZipWithReport`) and checks of taken-back packages.
   For comics and DOCX, `ImportedFileMetadata.readForImport` passes cancellation on and the import checks again before copying.
   A cancelled read discards the staged book.

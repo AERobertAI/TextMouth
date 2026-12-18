@@ -36,6 +36,8 @@ How books are added is in [Adding books](adding-books.md).
 
 - For an import that runs 10 seconds or more, VoiceOver also hears, wherever you are, each quarter of a ZIP's books, as in "Importing “Library Export.zip”: 25 of 100 books processed, about 4 minutes left."
   And how it ended, as in "Finished importing “Library Export.zip”: 97 books imported, 2 skipped as duplicates, 1 failed."
+- For a duplicate, the finish and chapter naming wait for Keep Both or Replace Existing.
+  Skip drops both.
 - A talking book named from its audio adds a line as its import ends, however short, as in "Named 15 of 17 chapters from the audio."
   After a Cancel that stopped the naming, it says that the naming was cancelled and the book keeps its own chapter names, which Cancel does not silence.
 - On the iPhone, a naming stopped because TextMouth left the screen adds, after "Finished importing" and the book's name, that the naming stopped when TextMouth left the screen and the book keeps its own chapter names.
@@ -81,8 +83,6 @@ How books are added is in [Adding books](adding-books.md).
 - The alert of a cancelled import says where it stopped.
 - Cancel while a talking book's chapters are named stops only the naming: the book is imported with its own names, and the books after it are not.
   Cancel during a DAISY ZIP's conversion stops the import once the conversion ends.
-- A book that turns out to be a duplicate says nothing of how its chapters were named, since its new copy may be discarded and the old one stays.
-  This holds after Keep Both or Replace too, which hear no naming line.
 - Known wrong (FU48): the name is only a guide.
   "Cancelling now..." or "Cancelling after this book..." is the wrong one for an eBraille book named .epub, an early scanned PDF, a DAISY book in its first 256 events, an EPUB folder chosen by its .opf file, a file named like x.rtf.gz, and a TextMouth package at its check.
 - Library menu, Speak Import Progress has VoiceOver speak the overlay's lines on request, or say "No import is under way."

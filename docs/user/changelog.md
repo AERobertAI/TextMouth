@@ -113,6 +113,13 @@ Every version of TextMouth, newest first, and what changed for you in each.
   Books in the cloud wait until they're on the device.
 - See [Pages in MOBI books](reads-pages-and-limits.md#pages-in-mobi-books) and [Kindle books read again](book-packages.md#kindle-books-read-again).
 
+### When a duplicate finishes importing
+- On both devices VoiceOver waits to say "Finished importing" until Keep Both or Replace Existing has kept the new copy.
+  Skip brings no such announcement.
+- On the Mac, imports lasting ten seconds or more get this announcement, after any message about where TextMouth kept your earlier text.
+  The iPhone announces even short imports.
+- See [A book that is already in the library](duplicate-books.md#a-book-that-is-already-in-the-library).
+
 ### Cancelling a comic book or Word import
 - On both the Mac and the iPhone, Cancel Import stops a comic book archive or a Word document (.docx) even while TextMouth reads the list of files or the book's details.
   The cancelled book stays out of the library and brings no failure alert.
