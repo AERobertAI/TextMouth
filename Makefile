@@ -1,6 +1,10 @@
 # TextMouth Makefile
 # Build and package the app for testing
 
+# TL65: The user chose to list targets when no target is given. An empty
+# target name in a script must never start a local Release build.
+.DEFAULT_GOAL := help
+
 APP_NAME = TextMouth
 SCHEME = TextMouth
 PROJECT = TextMouth.xcodeproj
@@ -137,7 +141,7 @@ RESOLVE_PACKAGES = xcodebuild -resolvePackageDependencies \
 
 .PHONY: all clean build debug run install release full-build-note uninstall generate set-version bump-patch bump-minor resolve-packages update-packages test check release-goldens check-selftest issues-merge-driver test-area lint-tests lint-a11y lint-ogg lint-layers lint-error-text lint-docs lint-l10n check-ios-plist check-ios-licenses typecheck-ios typecheck-mac typecheck-tests typecheck-ios-tests typecheck-tests-census mac-projection perf-baselines open xcode help signing-identity ios-size install-ios
 
-## Default: build the app
+## Build the app when all is requested explicitly
 all: build
 
 ## Show available targets
@@ -145,6 +149,7 @@ help:
 	@echo "TextMouth Build System"
 	@echo "====================="
 	@echo ""
+	@echo "  make            - List the targets without building anything"
 	@echo "  make build      - Build the app (Release)"
 	@echo "  make debug      - Build the app (Debug)"
 	@echo "  make run        - Build and run the app"
