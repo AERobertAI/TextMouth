@@ -76,7 +76,7 @@ package struct HTMLReadingText {
     private let recordsHeadings: Bool
     /// The elements whose words this reading leaves out (`leavingOut`),
     /// compared by identity: two elements with the same markup are two.
-    private let leftOut: Set<ObjectIdentifier>
+    private var leftOut: Set<ObjectIdentifier>
     /// How many enclosing elements preserve the whitespace of their text.
     private var preservedWhitespaceDepth = 0
     /// How many enclosing elements the Markdown converter writes as plain
@@ -231,10 +231,42 @@ package struct HTMLReadingText {
         let flattens = headingLevel != nil || Self.flattenedTags.contains(tag)
         preservedWhitespaceDepth += preservesWhitespace ? 1 : 0
         flattenedDepth += flattens ? 1 : 0
-        appendChildren(of: element)
+        if tag == "tr", TableExtraction.current != nil, layout == .flowing {
+            appendRow(element)
+        } else {
+            appendChildren(of: element)
+        }
         preservedWhitespaceDepth -= preservesWhitespace ? 1 : 0
         flattenedDepth -= flattens ? 1 : 0
         separate(at: boundary)
+    }
+
+    /// Apply the same cell boundaries to direct HTML text as to its
+    /// Markdown. Measure headings after adding each cell's separator.
+    private mutating func appendRow(_ element: Element) {
+        var hasWords = false
+        for child in element.getChildNodes() {
+            var cell = HTMLReadingText(recordsHeadings: recordsHeadings)
+            cell.leftOut = leftOut
+            cell.flattenedDepth = flattenedDepth
+            cell.append(child)
+            let words = cell.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !words.isEmpty else { continue }
+            if hasWords { write(SheetBookWriter.cellSeparator) }
+            if !cell.headings.isEmpty {
+                let first = cell.text.rangeOfCharacter(from: .whitespacesAndNewlines.inverted)?.lowerBound
+                    ?? cell.text.startIndex
+                let prefix = cell.text.utf16Offset(of: first)
+                for heading in cell.headings {
+                    headings.append(Heading(
+                        level: heading.level, text: heading.text,
+                        characterOffset: utf16Length + max(0, heading.characterOffset - prefix)
+                    ))
+                }
+            }
+            write(words)
+            hasWords = true
+        }
     }
 
     // MARK: - Writing Text

@@ -380,6 +380,12 @@ package enum HTMLToMarkdownConverter {
             }
             appendSpaced(HTMLReadingText.inlineText(of: element), to: &result, context: context, codeSpan(_:after:))
 
+        // Convert a cell on its own so the paragraph wrappers Word and
+        // rich text put inside it do not put every cell on another line.
+        case "tr" where TableExtraction.current != nil:
+            TableExtraction.current?.noteTable()
+            convertRow(element, into: &result, context: context)
+
         // Horizontal rules
         case "hr":
             result += "---\n\n"
@@ -393,6 +399,24 @@ package enum HTMLToMarkdownConverter {
         }
 
         separate(at: boundary, in: &result, context: context)
+    }
+
+    /// Write the nonempty cells of one row. A marker alone keeps its
+    /// place but counts as no cell. Each buffer has its own marker offsets.
+    private static func convertRow(_ row: Element, into result: inout String, context: Context) {
+        var hasWords = false
+        for child in row.getChildNodes() {
+            var cell = ""
+            var local = context
+            local.trailing = TrailingMarkers()
+            convertChild(child, into: &cell, context: local)
+            cell = cell.trimmingCharacters(in: writtenWhitespace)
+            guard !cell.isEmpty else { continue }
+            let hasText = !beforeTrailingPageMarkers(of: cell, context: local).isEmpty
+            if hasWords && hasText { result += SheetBookWriter.cellSeparator }
+            result += cell
+            hasWords = hasWords || hasText
+        }
     }
 
     // MARK: - Navigation Annotations

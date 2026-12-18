@@ -1,5 +1,34 @@
 import Foundation
+import os
 import TextMouthBase
+
+/// One synchronous extraction that opts into the new table reading. Every
+/// HTML-based reader (including chapters of EPUBs) passes through the same
+/// converter. Scope the choice to that extraction, leaving concurrent legacy
+/// rebuilds, comparisons, and direct reads of protected books alone.
+package final class TableExtraction: Sendable {
+    @TaskLocal package static var current: TableExtraction?
+
+    /// Only mark a file whose converter encountered a table or whose source
+    /// can hold a Markdown table. Keep every other cache byte for byte.
+    private let flattened = OSAllocatedUnfairLock(initialState: false)
+
+    /// Begin an extraction without any flattened rows.
+    package init() {}
+
+    /// Remember the rule even if conversion removes every trace of the table.
+    func noteTable() {
+        flattened.withLock { $0 = true }
+    }
+
+    /// The marker is part of the bytes, so Redo takes a snapshot even when
+    /// everything else (notably the pipes of a Markdown table) is identical.
+    package func marked(_ markdown: String, mayContainPipeTables: Bool) -> String {
+        guard flattened.withLock({ $0 }) || (mayContainPipeTables && markdown.utf8.contains(UInt8(ascii: "|"))),
+              !markdown.hasPrefix(ContentMarkdown.tableMarker) else { return markdown }
+        return ContentMarkdown.tableMarker + markdown
+    }
+}
 
 /// TextMouth's content.md, the reading text a book keeps in its package: the
 /// line that begins each chapter, splitting the file at those lines, decoding

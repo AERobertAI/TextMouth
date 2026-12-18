@@ -45,6 +45,9 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
     /// How many tables enclose the text being read. Text inside a table is
     /// written as the table's paragraphs hold it (see `tableText(_:)`).
     private var tableDepth = 0
+    /// Parent buffers while writing a cell. Nested tables can open a
+    /// second cell before the enclosing cell is finished.
+    private var cellParents: [String] = []
 
     /// Whether any readable character data has been written. Damage after
     /// this point leaves text worth keeping; damage before it leaves none.
@@ -256,7 +259,14 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
         case "tr":
             ensureBlankLine()
         case "th", "td":
-            separateWords()
+            if let extraction = TableExtraction.current {
+                extraction.noteTable()
+                cellParents.append(markdown)
+                markdown = ""
+                markerRun = MarkdownMarkerWriter.RunMemo()
+            } else {
+                separateWords()
+            }
 
         // Structural containers — just pass through
         case "dtbook", "book", "frontmatter", "bodymatter", "rearmatter",
@@ -404,7 +414,20 @@ package class DTBookToMarkdownConverter: DAISYSAXParser {
             ensureBlankLine()
 
         case "th", "td":
-            separateWords()
+            if let parent = cellParents.popLast() {
+                let cell = markdown.trimmingCharacters(in: .whitespacesAndNewlines)
+                markdown = parent
+                markerRun = MarkdownMarkerWriter.RunMemo()
+                // Ignore indentation between cells and the paragraph
+                // wrappers of a cell. A row break starts a fresh row.
+                if !cell.isEmpty {
+                    if markdown.hasSuffix(" ") { markdown.removeLast() }
+                    if !isAtWordStart { markdown += SheetBookWriter.cellSeparator }
+                    markdown += cell
+                }
+            } else {
+                separateWords()
+            }
 
         case "line":
             markdown += "\n"

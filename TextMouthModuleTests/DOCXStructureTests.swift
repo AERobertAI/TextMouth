@@ -862,6 +862,24 @@ final class DOCXStructureTests: XCTestCase {
         }
     }
 
+    /// The HTML readers and nested Word tables write paragraphs. Only
+    /// a new extraction joins their nonempty cells with commas.
+    func testFlattenedRowsKeepParagraphsWithinTheirCells() throws {
+        let html = "<table><tr><td><p>Alder Quay</p></td><td> </td><td><p>4.2!</p></td><td></td></tr>"
+            + "<tr><td>One berth</td></tr></table>"
+        let table = Self.table(Self.row(
+            Self.cell(Self.paragraph("Alder"), Self.paragraph("Quay")),
+            Self.textCell(""), Self.textCell("4.2!"), Self.cell(Self.table(Self.row(Self.textCell("One berth"))))
+        ))
+        try TableExtraction.$current.withValue(TableExtraction()) {
+            let markdown = try HTMLToMarkdownConverter.convert(html)
+            XCTAssertEqual(try MarkdownDocParser.parseChapter(markdown: markdown).text, "Alder Quay, 4.2!\n\nOne berth")
+            XCTAssertEqual(try HTMLParser.parse(html: html).chapters.first?.text, "Alder Quay, 4.2! One berth")
+            XCTAssertEqual(try read(body: [table]).spoken, "Alder Quay, 4.2!\n\nOne berth")
+        }
+        XCTAssertEqual(try read(body: [table]).spoken, "Alder Quay 4.2!\n\nOne berth")
+    }
+
     // MARK: - Nested Tables
 
     /// A table nested in a cell keeps its rows apart from the row holding
