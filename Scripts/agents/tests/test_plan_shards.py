@@ -21,14 +21,27 @@ class PlanShardsTests(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        """Read the real Swift files once for all requests, including the runner's checks of each job's share."""
+        """Parses the real Swift files once for the class: every plan, and the runner's checks of each job's share, read
+        them through unit_counts and test_counts, so those two stand in for the parse from then on. Each reading gets its
+        own copy, as each real parse makes a new one, so what one test does to the counts it read reaches no other."""
         cls.units = ios_ui_tests.unit_counts()
         cls.interface = ios_ui_tests.test_counts()
-        sources = mock.patch.multiple(ios_ui_tests,
-                                      unit_counts=mock.Mock(return_value=cls.units),
-                                      test_counts=mock.Mock(return_value=cls.interface))
+
+        def copies_of(counts):
+            """A stand-in for a parse that found `counts`: a new copy of them at each call, whatever the arguments."""
+            return mock.Mock(side_effect=lambda *args, **kwargs: dict(counts))
+
+        sources = mock.patch.multiple(ios_ui_tests, unit_counts=copies_of(cls.units), test_counts=copies_of(cls.interface))
         sources.start()
         cls.addClassCleanup(sources.stop)
+
+    def test_each_reading_of_the_counts_is_its_own_copy_so_no_test_changes_what_another_reads(self):
+        # A class taken out of one reading is still in the next, as with a real parse.
+        for reader in ("unit_counts", "test_counts"):
+            with self.subTest(reader=reader):
+                read = getattr(ios_ui_tests, reader)
+                name, count = read().popitem()
+                self.assertEqual(read().get(name), count, "a change to one reading reached the next")
 
     def plan(self, request):
         """Runs main() on a request file holding `request`; returns (status, the lines it printed)."""
