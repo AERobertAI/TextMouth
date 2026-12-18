@@ -171,11 +171,10 @@ Commands that commit (`merge-wave`, `merge-consistency`, `fit-glossary`, `merge-
    Put glossary proposals in a separate `CHANGES` file, a JSON list of objects with `term` and `text` and optional `match`, `note` and `check`.
    `merge-consistency --branch NAME LANG CHANGES` checks every pass and tests the proposed glossaries before merging any branch.
    It commits glossary changes only after all merges succeed, so if a later merge fails, use `fit-glossary` for the passes already merged.
-9. A consistency pass writes its own batch (`{"language": ..., "items": [{"key": <an ID>, "english": ..., "translation": ...}]}`) for `apply`, since `todo` lists only missing strings.
-   A review uses `review-dump --lang LANG --out DIR IDS ...`, `review-batch --lang LANG --out DIR FIXES` (then `l10n.py apply`), and `merge-review --branch NAME LANG [IDS ...] --part N --record DIR/record.json --reviewer NAME`.
-   With no `IDS`, `merge-review` takes the whole language (part 4); `record.json` names its language, and another language's record is refused.
+9. A consistency pass writes its own batch (`{"language": ..., "items": [{"key": <an ID>, "english": ..., "translation": ...}]}`) for `apply`, since `todo` offers only pending strings.
+   Use the [review commands](#reviewing-a-language) to record a review.
 10. `fit-glossary --lang LANG CHANGES` fits, runs `test_glossary*.py`, and commits a standalone glossary pass (`--out FILE` writes the accepted list to a new file).
-    Both commands name the proposals they drop for duplicate translations, missing translations of shorter terms or changes to settled wording.
+    Both `fit-glossary` and `merge-consistency` name proposals dropped for duplicate translations, missing translations of shorter terms or changes to settled wording.
     If `check` is absent or false, propose a new word in the report so a person can edit `Scripts/l10n/glossary.json` by hand.
     Restating a word preserves its `match`, `note` and `check` unless the proposal supplies replacements.
 
@@ -219,8 +218,10 @@ No test yet looks at a window mirrored for a right-to-left language (Arabic and 
 A heavier model (Opus) reads each language's wording after its consistency pass, and a native speaker reviews it after that.
 Nobody has read the machine translation for bad wording until then, and the user hears every string through VoiceOver and braille.
 
-1. One reviewer reads one third of one language: two of the six areas, in numbered chunks of 150 strings written by `wave.py review-dump`.
-   A plural string shows its forms on one line, and a short string carries the start of its note.
+1. Split the assignment files among three reviewers, two files each for a wave of six.
+   For each part, run `review-dump --lang LANG --out DIR IDS ...` with the part's ID files and a separate empty directory.
+   It numbers translated, active strings once in file order and writes `index.json` and chunks of up to 150 strings.
+   A plural shows all forms on one line, and English of at most 40 characters gets the start of its note if present.
 2. Fix a string when it is wrong or plainly unnatural, not when it merely differs from what the reviewer would write.
    Each fix has one category:
    - `meaning`: another sense of the word (Play, Sheet, Index, Track, Book, Return), swapped subject and object, a lost negation;
@@ -232,10 +233,18 @@ Nobody has read the machine translation for bad wording until then, and the user
    - `voiceover`: a label that names its control type, a hint that names a gesture or a key, or a hint that is not a sentence.
 3. Leave alone a glossary word, even one the reviewer would choose differently: propose it in the report, unless it is wrong in the sense one string needs.
    Leave alone placeholders and their order, plural categories, names never translated, and `keepEnglish` strings.
-4. Turn each chunk's fixes into an `l10n.py apply` batch and `record.json` with `wave.py review-batch`, apply with its refusal loop, and merge and record the kept fixes with `wave.py merge-review`.
-   Check the catalog once at the end.
-5. The records go to `Scripts/l10n/reviews/<code>.json`, one file a language, for the native speaker who reviews next.
-   A fix names its string by `id`, or by `ids` where one fix covers several; its `key` is the English text (or, for a string older than IDs, its old key).
+4. For each chunk write `FIXES`, a JSON list of objects with `n` (the number in the dump), `translation` and `why` (category and short reason).
+   Run `review-batch --lang LANG --out DIR FIXES` in the reviewer's checkout, using the same dump directory for the whole part.
+   It appends attempts to `DIR/record.json` and writes a batch named after the fixes file, such as `DIR/batch-fixes.json` for `fixes.json`.
+   Run `l10n.py apply DIR/batch-fixes.json` and fix refusals as above.
+   If you change a proposal, record the correction with `review-batch` too.
+   Check the catalog once at the end and commit only the catalog.
+5. From the integration checkout, use the [commit options](#translating-at-scale) and run `merge-review --branch NAME LANG [IDS ...] --part N --record DIR/record.json --reviewer NAME` once per part.
+   Supply that part's ID files, or omit them for the whole language (part 4).
+   The command refuses another language's record or an unassigned ID.
+   It replaces part N in `Scripts/l10n/reviews/<code>.json`, keeping the first original text and the last proposal and reason per ID only where the proposal changed the text and matches the merged catalog.
+   Each fix names its string by `id` and gives the English as `key` (a plural's reference form, usually `other`).
+   Older records can use `ids` for a group and retain the original English key.
    Every language but English has a file there, so each has had this one review; what is still open is a native speaker's.
 6. A file may hold a part 4: the words carried across the three parts after they merged (Apple's own names read from this Mac's tables, the settings paths, and a few words the parts disagreed on).
 
