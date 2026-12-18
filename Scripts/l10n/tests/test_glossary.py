@@ -477,6 +477,19 @@ class NameEndingTests(unittest.TestCase):
                 self.assertEqual(gl.missing_names(name, form, "sv"), [])
                 self.assertEqual(gl.missing_names(name, form, "en"), [name])
 
+    def test_turkish_writes_a_case_ending_after_an_apostrophe_and_the_plural_straight_on(self):
+        """TDK's rule: a case or possessive ending on a name follows an apostrophe ("Mac'te", "TextMouth'u"), and the
+        plural and what follows it are written straight on ("Macler", "Maclerde"). A case ending written straight on
+        ("Macte", "TextMouthu") stays refused, and so does the Turkish word "Macun"."""
+        gl = self.make_glossary()
+        for name, form in (("Mac", "Mac'te"), ("Mac", "Mac’te"), ("TextMouth", "TextMouth'u"), ("Mac", "Macler"),
+                           ("Mac", "Maclerde")):
+            with self.subTest(accepted=form):
+                self.assertEqual(gl.missing_names(name, form, "tr"), [])
+        for name, form in (("Mac", "Macte"), ("TextMouth", "TextMouthu"), ("Mac", "Macun"), ("iPhone", "iPhoneda")):
+            with self.subTest(refused=form):
+                self.assertEqual(gl.missing_names(name, form, "tr"), [name])
+
     def test_macintosh_and_other_prefix_sharing_words_are_refused_in_every_language(self):
         gl = self.make_glossary()
         languages = [None] + sorted(catalog.PLURAL_CATEGORIES)

@@ -558,14 +558,6 @@ _HU_STEMS = (
 # Estonian's 14 cases, directly attached, after an `i` stem vowel, or after a plural `de`/`te`/`ide` stem.
 _ET_CASES = ("sse", "st", "lt", "le", "ga", "ta", "ni", "na", "ks", "s", "l", "t", "d")
 
-# Turkish case endings when written without an apostrophe; apostrophe suffixes and plural `-lar`/`-ler` chains are
-# matched by script so stacked agglutinative forms ("Mac'inizde", "Maclerde") pass without matching "Macintosh".
-_TR_DIRECT = (
-    "deki", "daki", "teki", "taki", "nin", "nın", "nun", "nün", "den", "dan", "ten", "tan",
-    "yle", "yla", "in", "ın", "un", "ün", "yi", "yı", "yu", "yü", "ye", "ya", "de", "da",
-    "te", "ta", "le", "la", "i", "ı", "u", "ü", "e", "a",
-)
-
 # Czech case endings, for a name as it is written and for one whose silent final "e" drops (see NAME_STEM_ENDINGS).
 _CS_ENDINGS = ("u", "a", "e", "ě", "i", "y", "em", "ovi", "ů", "ům", "ech", "ích", "ami", "mi", "ou")
 
@@ -610,7 +602,9 @@ NAME_ENDINGS = {
          "na", "nas", "arna", "erna", "orna", "arnas", "ernas", "ornas", "r", "rs", "rna", "rnas"),
         ("", ":"),
     ),
-    "tr": r"(?:'|’)[a-zçğıöşü]+|(?:lar|ler)[a-zçğıöşü]*|" + _choice(_TR_DIRECT),
+    # Turkish (TDK's spelling rules, "Kesme işareti"): a case or possessive ending on a name follows an apostrophe
+    # ("Mac'te", "TextMouth'u"), while the plural and whatever follows it are written straight on ("Macler", "Maclerde").
+    "tr": r"(?:'|’)[a-zçğıöşü]+|(?:lar|ler)[a-zçğıöşü]*",
     "uk": _ending_pattern(("а", "я", "у", "ю", "ові", "еві", "єві", "ом", "ем", "єм", "ою", "ею", "єю", "і", "ї", "и", "е", "є",
                            "ів", "їв", "ей", "ам", "ям", "ами", "ями", "ах", "ях"), ("", "-", "'", "’")),
 }
