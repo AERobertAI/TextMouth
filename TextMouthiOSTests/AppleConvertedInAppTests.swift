@@ -263,6 +263,20 @@ final class AppleConvertedInAppTests: XCTestCase {
         XCTAssertFalse(try check(alone, as: "Silence.m4a"), "PCM is converted too, so this file no longer shows that the Opus track is found")
     }
 
+    /// A 3GPP file's tags are read by FFmpeg under any name (the B66 check):
+    /// the import converts every 3GPP file, whatever its track, so a 3GPP
+    /// file named .m4a whose track is Opus, Vorbis, or AC-3 must not reach
+    /// AVFoundation's tag reader before it is converted. The sample's track
+    /// is AMR, which AVFoundation may read, so even a failing run hands it
+    /// nothing it must not have.
+    func testA3GPPFileNamedM4AHasItsTagsReadByFFmpeg() throws {
+        let source = try copy(of: "format-samples/3gp/tones-amr.3gp", named: "Memo.m4a")
+        let (helper, log) = try ffmpegHelperStandIn()
+        let tool = ffmpegTool(helper: helper)
+        _ = try AsyncBridge.waitForResult { await AudioPlaybackService.extractFullMetadata(from: source, ffmpeg: tool) }
+        XCTAssertEqual(try standInCalls(log), ["probe mov"], "AVFoundation read the 3GPP file's tags")
+    }
+
     // MARK: - MPEG-4 Boxes
 
     /// Four-byte fields in file order.

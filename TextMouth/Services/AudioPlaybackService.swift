@@ -1991,12 +1991,21 @@ final class AudioPlaybackService: NSObject, ObservableObject, @unchecked Sendabl
         #if os(iOS)
         // A single-file import reads tags before staging (B66). Only a
         // successful container check can clear MPEG-4 for AVFoundation.
-        // For a source we will convert, read its tags with FFmpeg too.
+        // For a source we will convert, read its tags with FFmpeg too, as
+        // for 3GPP under any name, which the import always converts, Opus,
+        // Vorbis, or AC-3 as much as AMR (the B66 check).
         // The opening box type and brand fit in the first twelve bytes.
-        if let head = AudioContentSniffer.firstBytes(of: url, upTo: 12), AudioContentSniffer.kind(of: head) == .mpeg4 {
-            guard let convert = try? await FFmpegAudioConverter.mpeg4NeedsConversion(url, using: ffmpeg) else { return result }
-            if convert {
+        if let head = AudioContentSniffer.firstBytes(of: url, upTo: 12) {
+            switch AudioContentSniffer.kind(of: head) {
+            case .mpeg4:
+                guard let convert = try? await FFmpegAudioConverter.mpeg4NeedsConversion(url, using: ffmpeg) else { return result }
+                if convert {
+                    return await ffmpegMetadata(of: url, container: .mpeg4, using: ffmpeg, fallback: result)
+                }
+            case .threeGPP:
                 return await ffmpegMetadata(of: url, container: .mpeg4, using: ffmpeg, fallback: result)
+            default:
+                break
             }
         }
         #endif
