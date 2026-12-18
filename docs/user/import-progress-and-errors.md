@@ -131,7 +131,7 @@ How books are added is in [Adding books](adding-books.md).
   It converts a CAF file with TextMouth's own FFmpeg, and what an 8-bit or a 128-bit floating-point CAF file does there isn't measured yet (FU58).
 
 ### A book package that is too large
-<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: B65, FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
+<!-- id: book-package-too-large; keys: too many files, once unpacked, zip bomb, EPUB, eBraille, packed folder, FU44, PackageGuard; status: incomplete; issues: FU48; src: TextMouth/Archives/PackageGuard.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Parsers/PublicationFolder.swift, TextMouth/Parsers/DAISYParser.swift, TextMouth/Parsers/ArchiveEntryReader.swift -->
 
 - An EPUB, an eBraille book, or a book kept unpacked in a folder, which TextMouth packs to know its checksum, is refused before any of it is read when its package holds too much; a DAISY or BARD book in a ZIP has no such check, and each file it reads is held to its own limit.
   Each refusal names no format and ends "Get a fresh copy of the book, then import it again.":
@@ -141,8 +141,11 @@ How books are added is in [Adding books](adding-books.md).
 - Each file in such a package may unpack only to the size its ZIP records; one that holds more is refused as damaged, as in "The file “OEBPS/ch1.xhtml” in this book is damaged or incomplete: it holds more than the 10 bytes the archive records for it.
   Get a fresh copy of the book, then import it again."
 - A file whose ZIP records 2^63 bytes or more is refused as [past a limit](reads-pages-and-limits.md#the-64-mb-limit), or as [damaged](#xml-parts-textmouth-cant-safely-read) if only its compressed size is that large, never a crash (B61).
-- Left (B65): until TextMouth takes in ZIPFoundation 0.9.21, a ZIP recording a file's start as 2^63 bytes or more can crash an import.
-  A Book Information save with "Also write to the library's copy of the EPUB file" on, for an EPUB that records one of its files as larger than the whole book, is refused as damaged and changes nothing: copying such a file could stop TextMouth for minutes or for good, or crash it.
+- A ZIP that puts a file's start at 2^63 bytes or more no longer crashes an import.
+  A damaged ZIP may still leave out files after the damage.
+- If you turn on "Also write to the library's copy of the EPUB file" in Book Information, Save refuses to rewrite an EPUB whose list of files ends early or gives a file a size larger than the whole book.
+  Nothing changes, and the message names the file when it can, as in "The file “OPS/notes.xhtml” in this book is damaged or incomplete: the archive records it, but it could not be read."
+- A ZIP link that leads outside its folder is refused even when it goes through another link.
 - Left (FU48): a book kept unpacked in a folder meets the check only after it is packed, which a folder cannot make larger.
 
 ### Documents TextMouth's own readers can't read

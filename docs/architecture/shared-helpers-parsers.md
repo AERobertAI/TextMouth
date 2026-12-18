@@ -202,7 +202,7 @@ An index is a picture of the tree when it was made, so it is made again after an
 `EPUBXMLIndexTests` keeps the old XPath as the reference and compares the two on 1,000 random packages, the container, an NCX, and a 2,000-deep document.
 
 ## EPUBPackageEditor
-<!-- id: epubpackageeditor; keys: EPUB metadata save, write-back, package document, OPF, byte-identical, PackageMarkup, EPUBPackageWriter, FR90; src: TextMouth/Parsers/EPUBPackageEditor.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Phone/PhoneEPUBDetailsSave.swift, TextMouthProductionTests/EPUBPackageEditorTests.swift, TextMouthProductionTests/EPUBMetadataKeptBytesTests.swift -->
+<!-- id: epubpackageeditor; keys: EPUB metadata save, write-back, package document, OPF, byte-identical, PackageMarkup, EPUBPackageWriter, FR90; src: TextMouth/Parsers/ArchiveEntryReader.swift, TextMouth/Parsers/EPUBPackageEditor.swift, TextMouth/Parsers/EPUBParser.swift, TextMouth/Phone/PhoneEPUBDetailsSave.swift, TextMouthProductionTests/EPUBPackageEditorTests.swift, TextMouthProductionTests/EPUBMetadataKeptBytesTests.swift -->
 
 Book Info's "Also write to the library's copy of the EPUB file" ends in `EPUBParser.writeMetadata`, whose `packageWriter` says how the package document is rewritten (`EPUBPackageWriter`).
 The Mac's is `.rebuildingTree`: Foundation's tree is changed and its pretty printer writes the whole document.
@@ -219,8 +219,8 @@ The iPhone's is `.keepingBytes`, `EPUBPackageEditor`, since iOS has no tree that
 
 A save that changes nothing returns the document itself, and `writeMetadata` then leaves the file untouched.
 Both writers share the ZIP step: the package entry is removed and added again at the end, deflated if it was, in a copy beside the file that then replaces it, so `mimetype` stays first and stored and every other entry keeps its bytes.
-An archive recording more for an entry than its whole file holds is refused before the copy (`recordsMoreThanFits`).
-ZIPFoundation 0.9.20 would copy such an entry past the file's end for minutes or for good, with the interface stopped, and trap near 2^63 ([B65's case](shared-helpers.md)).
+Before copying, `writeMetadata` refuses a listing shorter than the end record's count (`ArchiveListing`) or a compressed size or stored entry's own size larger than the whole file (`recordsMoreThanFits`).
+It names the first missing or oversized entry when the directory can identify it.
 The iPhone's sheet saves through `PhoneEPUBDetailsSave`, which the Mac's tests run.
 `EPUBPackageEditorTests` names the exact text each edit may change and compares whole documents, and `EPUBMetadataKeptBytesTests` compares every entry of a real EPUB; both run on the Mac and in the iPhone's unit bundle.
 `PackageShapes` crosses six ways of naming elements with the ways a package holds each field, about 3,000 cases with its eight edits; on the Mac each result is compared with `updateOPFMetadata`'s, as the app reads it and node for node.
