@@ -19,6 +19,20 @@ import shard  # noqa: E402
 class PlanShardsTests(unittest.TestCase):
     """The two output lines for a request file."""
 
+    @classmethod
+    def setUpClass(cls):
+        """Read the real Swift files once for all requests, including the runner's checks of each job's share."""
+        cls.units = ios_ui_tests.unit_counts()
+        cls.interface = ios_ui_tests.test_counts()
+        # Only the Mac's class list depends on which unit tests are shared. The plan uses the iPhone list alone.
+        sources = mock.patch.multiple(ios_ui_tests,
+                                      unit_counts=mock.Mock(return_value=cls.units),
+                                      test_counts=mock.Mock(return_value=cls.interface),
+                                      ui_classes=mock.Mock(return_value=sorted(cls.interface)),
+                                      shared_classes=mock.Mock(return_value=[]))
+        sources.start()
+        cls.addClassCleanup(sources.stop)
+
     def plan(self, request):
         """Runs main() on a request file holding `request`; returns (status, the lines it printed)."""
         with tempfile.TemporaryDirectory() as folder:
@@ -94,7 +108,11 @@ class PlanShardsTests(unittest.TestCase):
         self.assertEqual(self.output({"cold": "yes"})["cold"], "false", "only a real true makes it cold")
 
     def test_a_full_suite_asks_for_several_iphone_jobs_and_a_request_without_iphone_tests_for_one(self):
-        full = self.output({"areas": ["all"], "full": True, "shards": 4})
+        # Check the plan estimates every class found in the real files, including the Mac tests the iPhone shares.
+        with mock.patch.object(ios_ui_tests, "estimated_seconds", wraps=ios_ui_tests.estimated_seconds) as estimate:
+            full = self.output({"areas": ["all"], "full": True, "shards": 4})
+        self.assertIn(self.UNIT_CLASS, self.units)
+        self.assertEqual(estimate.call_args.args[0], sorted(self.units) + sorted(self.interface))
         self.assertGreater(int(full["ios_shards"]), 1, "the interface tests are the longest path of a full suite")
         self.assertEqual(json.loads(full["ios_matrix"]), {"shard": list(range(1, int(full["ios_shards"]) + 1))})
         self.assertEqual(self.output({"classes": ["ChatterTests"]})["ios_shards"], "1")
@@ -131,52 +149,41 @@ class PlanShardsTests(unittest.TestCase):
                     self.assertLessEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
                 self.assertGreaterEqual(int(out["shards"]), 1)
 
-    @contextlib.contextmanager
-    def no_iphone_tests_read(self):
-        """Plans without reading the tree's iPhone tests, as if it had none, which spares each plan about 3 seconds. Only for
-        requests that ask for no iPhone test (no areas, no "full", no iPhone class), whose plan is the same either way."""
-        with mock.patch.object(ios_ui_tests, "wanted", lambda request: []), \
-                mock.patch.object(ios_ui_tests, "ui_classes", lambda: []):
-            yield
-
     def test_the_size_job_runs_when_either_size_is_asked_and_the_iphones_only_beside_an_iphone_build(self):
         sizes = lambda request: tuple(self.output(request)[key] for key in ("ios_size", "mac_size", "size"))  # noqa: E731
-        with self.no_iphone_tests_read():
-            self.assertEqual(sizes({}), ("false", "false", "false"))
-            self.assertEqual(sizes({"ios_size": True}), ("true", "false", "true"))
-            self.assertEqual(sizes({"mac_size": True}), ("false", "true", "true"))
-            self.assertEqual(sizes({"ios_size": True, "mac_size": True}), ("true", "true", "true"))
-            # The join adds the iPhone's lines to the iPhone build's summary, which a request without the iPhone build lacks.
-            self.assertEqual(sizes({"ios_size": True, "ios": False}), ("false", "false", "false"))
-            self.assertEqual(sizes({"ios_size": True, "mac_size": True, "ios": False}), ("false", "true", "true"))
-            for odd in ("yes", 1, None, [True]):
-                with self.subTest(odd=odd):
-                    self.assertEqual(sizes({"ios_size": odd, "mac_size": odd}), ("false", "false", "false"),
-                                     "only a real true asks")
+        self.assertEqual(sizes({}), ("false", "false", "false"))
+        self.assertEqual(sizes({"ios_size": True}), ("true", "false", "true"))
+        self.assertEqual(sizes({"mac_size": True}), ("false", "true", "true"))
+        self.assertEqual(sizes({"ios_size": True, "mac_size": True}), ("true", "true", "true"))
+        # The join adds the iPhone's lines to the iPhone build's summary, which a request without the iPhone build lacks.
+        self.assertEqual(sizes({"ios_size": True, "ios": False}), ("false", "false", "false"))
+        self.assertEqual(sizes({"ios_size": True, "mac_size": True, "ios": False}), ("false", "true", "true"))
+        for odd in ("yes", 1, None, [True]):
+            with self.subTest(odd=odd):
+                self.assertEqual(sizes({"ios_size": odd, "mac_size": odd}), ("false", "false", "false"),
+                                 "only a real true asks")
 
     def test_the_size_job_takes_one_of_the_five_macos_jobs_from_the_mac_shards(self):
         # The request, and the (Mac shards, iPhone jobs) planned beside the size job.
         no_iphone_tests = {"classes": ["ChatterTests"]}
-        with self.no_iphone_tests_read():
-            for request, expected in (({**no_iphone_tests, "shards": 4, "mac_size": True}, ("3", "1")),
-                                      ({**no_iphone_tests, "shards": 4, "ios_size": True}, ("3", "1")),
-                                      ({"shards": 4, "ios": False, "mac_size": True}, ("4", "1")),
-                                      ({"shards": 2, "ios_shards": 99, "mac_size": True}, ("1", "3"))):
-                with self.subTest(request=request):
-                    out = self.output(request)
-                    self.assertEqual((out["shards"], out["ios_shards"]), expected)
-                    self.assertLessEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
+        for request, expected in (({**no_iphone_tests, "shards": 4, "mac_size": True}, ("3", "1")),
+                                  ({**no_iphone_tests, "shards": 4, "ios_size": True}, ("3", "1")),
+                                  ({"shards": 4, "ios": False, "mac_size": True}, ("4", "1")),
+                                  ({"shards": 2, "ios_shards": 99, "mac_size": True}, ("1", "3"))):
+            with self.subTest(request=request):
+                out = self.output(request)
+                self.assertEqual((out["shards"], out["ios_shards"]), expected)
+                self.assertLessEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
 
     def test_beside_a_size_job_one_mac_shard_leaves_no_room_for_a_fourth_iphone_job(self):
         # Without interface tests to fit, the fourth iPhone job was only for room, which the size job now takes.
-        with self.no_iphone_tests_read():
-            self.assertEqual(self.output({"shards": 1, "ios_shards": 99})["ios_shards"],
-                             str(ios_ui_tests.MAX_SHARDS_WITH_ROOM))
-            for size in ("ios_size", "mac_size"):
-                with self.subTest(size=size):
-                    out = self.output({"shards": 1, "ios_shards": 99, size: True})
-                    self.assertEqual((out["shards"], out["ios_shards"]), ("1", str(ios_ui_tests.MAX_SHARDS)))
-                    self.assertEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
+        self.assertEqual(self.output({"shards": 1, "ios_shards": 99})["ios_shards"],
+                         str(ios_ui_tests.MAX_SHARDS_WITH_ROOM))
+        for size in ("ios_size", "mac_size"):
+            with self.subTest(size=size):
+                out = self.output({"shards": 1, "ios_shards": 99, size: True})
+                self.assertEqual((out["shards"], out["ios_shards"]), ("1", str(ios_ui_tests.MAX_SHARDS)))
+                self.assertEqual(self.macos_jobs(out), plan_shards.MACOS_JOBS_AT_ONCE)
         self.assertFalse(plan_shards.has_room(1, size=True))
         self.assertTrue(plan_shards.has_room(1))
 
