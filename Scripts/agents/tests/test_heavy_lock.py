@@ -210,6 +210,21 @@ heavy_lock._wait_for_resources = lambda *args: True
         self.assertFalse(heavy_lock.LOCK.exists(), "the lock was kept out of turn")
         self.assertEqual(self.tickets(), [])
 
+    def test_a_waiter_whose_ticket_went_before_its_deadline_still_takes_the_lock(self):
+        """Only a waiter behind drops a ticket, and only one past its deadline: a ticket removed before (by hand, say)
+        costs its waiter nothing."""
+        look = heavy_lock.line
+
+        def lose_the_ticket_then_look(before=None, clean=True):
+            """The waiter's own ticket is removed just before its look."""
+            if before is not None:
+                before.unlink(missing_ok=True)
+            return look(before, clean)
+
+        self.stub(heavy_lock, "line", lose_the_ticket_then_look)
+        self.assertTrue(heavy_lock.acquire("waiter", 1))
+        self.assertEqual(heavy_lock.owner()["name"], "waiter")
+
     def test_a_lock_let_go_during_the_last_pause_is_taken_not_given_up(self):
         """The look after the last pause still counts, as before tickets, although a real pause ends a little past the
         deadline: a lock let go during it is taken."""

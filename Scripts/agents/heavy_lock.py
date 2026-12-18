@@ -406,12 +406,12 @@ def acquire(name, wait_seconds, on_wait=None, first=False, make_room=None):
                     stale_seen = None
                 else:
                     taken, stale_seen = _try_acquire(name, stale_seen)
-                    if taken and (ticket is None or ticket.exists()):
-                        break
-                    if taken:
+                    if taken and ticket is not None and not ticket.exists() and CLOCK() > deadline:
                         # Frozen past its deadline (stopped, say) wherever it was, this waiter's ticket was dropped by
                         # a waiter behind it, whose turn it then was: the lock goes back (finally) and the wait ends.
                         return False
+                    if taken:
+                        break
                 if on_wait and not stale_seen:
                     holder = owner()
                     if priority:

@@ -741,6 +741,20 @@ class PushTicketTests(RemoteTestCase):
         with open(github_run.push_lock_path(self.repo), "a") as handle:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)  # It was let go: the next sender takes it at once.
 
+    def test_a_sender_whose_ticket_went_before_its_limit_still_pushes(self):
+        """Only a sender behind drops a ticket, and only one past its limit: a ticket removed before (by hand, say)
+        costs its sender nothing."""
+        look = github_run._push_ahead
+
+        def lose_the_ticket_then_look(ticket):
+            """The sender's own ticket is removed just before its look."""
+            ticket.unlink(missing_ok=True)
+            return look(ticket)
+
+        self.patch_github(_push_ahead=lose_the_ticket_then_look)
+        with github_run.push_lock(self.repo, 5):
+            self.assertEqual(self.now, 0, "the sender waited")
+
     def test_interrupted_waiter_removes_only_its_own_ticket(self):
         """Ctrl-C while waiting leaves the holder alone and no stale turn behind."""
         def interrupt(seconds):

@@ -303,17 +303,17 @@ def _push_ahead(ticket):
     return next((record["name"] for _, record in ahead), None)
 
 
-def _take_turn(handle, ticket):
+def _take_turn(handle, ticket, deadline):
     """Takes the push lock (the flock on `handle`) for the sender at the head of the line; True when taken.
 
     A sender frozen past its deadline (stopped, say), wherever it was in its wait, may find on waking that a sender
     behind it dropped its ticket and had the turn: then it lets the lock go again, and its wait ends (the deadline has
-    passed)."""
+    passed). Only such a sender drops a ticket, so one gone before the deadline (removed by hand) costs nothing."""
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         return False  # A sender without a ticket still holds the lock.
-    if ticket.exists():
+    if ticket.exists() or CLOCK() <= deadline:
         return True
     fcntl.flock(handle, fcntl.LOCK_UN)
     return False
@@ -339,7 +339,7 @@ def push_lock(cwd, limit_seconds, progress=None, commit=None, description=None):
         told = False
         while True:
             ahead = _push_ahead(ticket)
-            if ahead is None and _take_turn(handle, ticket):
+            if ahead is None and _take_turn(handle, ticket, deadline):
                 break
             if not told and progress:
                 if ahead:
