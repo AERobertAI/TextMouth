@@ -40,12 +40,12 @@ EXECUTED = re.compile(r"Executed (\d+) tests?, with (?:(\d+) tests? skipped and 
 
 
 def is_kept(line):
-    """Whether a summary line is a failed test (which names where, with " at "), a compile error, a
+    """Whether a summary line is a failed test (with or without a location), a compile error, a
     crash, a test that passed on a later try (RETRIED, kept so that it stays visible), or a shard's word that
     its run was a deliberate iteration run (ITERATIONS, test_tries.py). A closing "FAILED in 41 seconds" or
     "FAILED: reason" line is not: the merge writes its own."""
     if line.startswith("FAILED "):
-        return " at " in line
+        return test_tries.FAILED_TEST.fullmatch(line) is not None
     return line.startswith(("ERROR ", "CRASH", *NOT_FAILURES))
 
 
@@ -74,9 +74,9 @@ def case_counts(log):
     and another said 967 of 2,882), and every retry of a test counts again there. Each test counts once, by its
     name, with its last result, read once the app's log lines that can split a result are cut out (APP_LOG_LINE)."""
     cleaned = APP_LOG_LINE.sub("", log)
-    # A deliberate iteration run (-test-iterations N, no retry) counts every try, so a failed iteration is a failure.
+    # Use the try reader when every iteration counts or a timeout may have replaced a result.
     found = test_tries.outcomes(cleaned)
-    if test_tries.is_iteration_run(found):
+    if test_tries.is_iteration_run(found) or test_tries.TIMED_OUT.search(cleaned):
         return test_tries.counts(found)
     results = dict(TEST_CASE.findall(cleaned))
     if not results:
