@@ -18,7 +18,7 @@ ImportAudioConverter.tracksNeedingConversion(in:) (a folder) and needsConversion
 Their verdict(for:) takes the extension (convertedExtensions: oggExtensions and coreAudioExtensions) and then AudioContentSniffer.kind(of:), which reads a file's first 64 KB by hand with no Apple audio API.
 Ogg, AC-3 and E-AC-3, CAF, AIFC, AU, Wave64, AMR, 3GPP audio, and MPEG layers I and II convert.
 WAVE (RIFF, RF64, BW64), AIFF, FLAC, MP3, and ADTS AAC are left.
-On the Mac, afinfo decides for MPEG-4, QuickTime and unknown files (`playsAsIs(formatID:fileType:)`).
+On the Mac, afinfo decides for MPEG-4, QuickTime and unknown files (`playsAsIs(formatID:fileType:bitsPerSample:)`): AAC, Apple Lossless and MP3 in them stay.
 The iPhone checks MPEG-4 and QuickTime tracks with FFmpeg before tags and converts Opus, AC-3 and Vorbis to AAC.
 So an Ogg file named .m4a, or an MP2 feed episode named .mp3, is converted.
 A DAISY talking book's chapters are named from their audio before this conversion (see [Imports: DAISY 3 books](imports-daisy.md#naming-a-talking-books-chapters-at-import)).

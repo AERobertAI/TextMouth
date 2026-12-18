@@ -19,8 +19,7 @@ Phases 1 and 2 of FR67 are built (FR69); rendering with scripts is not.
   The stem takes at most 80 characters and 200 UTF-8 bytes, and the name with its extension at most 255 UTF-16 units as Foundation passes it, with at most 31 consecutive combining marks (see [FileNameLength](../shared-helpers.md#filenamelength)).
 - `admission(of:savingIn:limits:)` checks the headers and the incoming body for unreadable kinds, pages over the feed limit, files over 2 GB (`maximumFileBytes`) and disks without room above the reserve (`noRoom`).
   `fileTooLarge` names the final host.
-  With no declared length the body must fit in the space above the reserve.
-  A disk already at the reserve stops it before the body arrives, and the refusal gives no size.
+  A disk already at the reserve stops it before the body arrives, and the refusal of a body of unknown length never names a size.
   A body of unknown length is held to the room left, so it cannot fill the disk, and an error page is never saved.
 - A file's transfer uses the feed network's download session, which ends only after 24 hours or 30 seconds without data, not the feed session's two minutes.
   A server that keeps trickling bytes holds the fetch until Cancel (FU30).
