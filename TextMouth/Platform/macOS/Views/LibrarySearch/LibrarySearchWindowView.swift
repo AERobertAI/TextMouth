@@ -31,11 +31,11 @@ struct LibrarySearchWindowView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            TextField(LibrarySearchWording.fieldPrompt, text: $model.query)
+            TextField(model.fieldPrompt, text: $model.query)
                 .textFieldStyle(.roundedBorder)
                 .focused($isFieldFocused)
                 .accessibilityLabel(LibrarySearchWording.fieldLabel)
-                .accessibilityHint(LibrarySearchWording.fieldHint)
+                .accessibilityHint(model.fieldHint)
                 .accessibilityIdentifier(voiceOverFocusID)
                 .background(VoiceOverFocus(delay: 1.2))
                 // Return takes the keyboard to the first result, ready for
@@ -44,7 +44,7 @@ struct LibrarySearchWindowView: View {
 
             // Plain text right after the field, which VoiceOver reads in
             // place; each finished search also announces it once.
-            Text(model.status.text)
+            Text(model.statusLine)
                 .font(.callout)
                 .foregroundColor(model.status.isError ? .red : .secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -59,8 +59,9 @@ struct LibrarySearchWindowView: View {
                         Text(scope.title(showing: model.shownPlace)).tag(scope)
                     }
                 }
+                // Keep the checkbox reachable beside a long folder name.
                 .accessibilityHint(LibrarySearchWording.searchInHint)
-                .fixedSize()
+                .lineLimit(1)
                 Toggle(LibrarySearchWording.includeFeeds, isOn: $model.includesFeeds)
                     .checkboxToggleStyle()
                     .accessibilityLabel(LibrarySearchWording.includeFeeds)

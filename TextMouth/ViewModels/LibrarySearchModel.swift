@@ -282,6 +282,31 @@ final class LibrarySearchModel: ObservableObject {
     /// What the status line says.
     @Published private(set) var status: Status = .idle
 
+    /// A scoped field must not promise to search every book. The
+    /// whole-library field keeps its familiar prompt and hint.
+    var fieldPrompt: String {
+        scope == .shownPlace && shownPlace != nil ? BookSearchWording.fieldLabel : LibrarySearchWording.fieldPrompt
+    }
+
+    /// VoiceOver names the selected folder or view before typing begins.
+    var fieldHint: String {
+        scope == .shownPlace && shownPlace != nil ? scope.title(showing: shownPlace) : LibrarySearchWording.fieldHint
+    }
+
+    /// Name the place even before results arrive. Finished and stopped
+    /// searches already include it in the one announcement.
+    var statusLine: String {
+        guard scope == .shownPlace, let shownPlace else { return status.text }
+        switch status {
+        case .idle:
+            return LibrarySearchWording.inPlace(shownPlace.name, BookSearchWording.fieldLabel)
+        case .searching:
+            return LibrarySearchWording.inPlace(shownPlace.name, status.text)
+        default:
+            return status.text
+        }
+    }
+
     /// The query `groups` were found with, and its options: the latest
     /// search's once its first results reach the list. A match opens with
     /// them, whatever the field holds by then.

@@ -328,6 +328,24 @@ final class LibrarySearchScopeModelTests: XCTestCase {
         XCTAssertEqual(model.status.text, LibrarySearchWording.found(matches: 0, books: 0, isLowerBound: false))
     }
 
+    /// Before and during a scoped search, neither the field nor the
+    /// status line promises a whole-library search.
+    func testTheFieldAndStatusNameTheChosenScope() async {
+        let model = makeModel(FakeLibrary(place: trees, books: [makeSearchBook("Oak")]))
+        model.refreshShownPlace()
+        XCTAssertEqual(model.fieldPrompt, LibrarySearchWording.fieldPrompt)
+        XCTAssertEqual(model.fieldHint, LibrarySearchWording.fieldHint)
+        XCTAssertEqual(model.statusLine, LibrarySearchWording.idle)
+        model.scope = .shownPlace
+        XCTAssertEqual(model.fieldPrompt, BookSearchWording.fieldLabel)
+        XCTAssertEqual(model.fieldHint, LibrarySearchWording.folderChoice("Trees"))
+        XCTAssertTrue(model.statusLine.hasPrefix("In Trees: "))
+        model.query = "needle"
+        XCTAssertEqual(model.statusLine, LibrarySearchWording.inPlace("Trees", model.status.text))
+        await waitForSearch(model)
+        XCTAssertEqual(model.statusLine, model.status.text)
+    }
+
     /// Choosing the Library's place searches again, kept to that place, and
     /// the status, which is announced, begins with the place's name.
     func testChoosingThePlaceSearchesItAndSaysItsName() async {

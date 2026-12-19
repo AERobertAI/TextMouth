@@ -142,11 +142,11 @@ struct PhoneLibrarySearchView: View {
     @ViewBuilder
     private var searchControls: some View {
         Section {
-            TextField(LibrarySearchWording.fieldPrompt, text: $model.query)
+            TextField(model.fieldPrompt, text: $model.query)
                 .focused($fieldHasKeyboard)
                 .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.field)
                 .accessibilityLabel(LibrarySearchWording.fieldLabel)
-                .accessibilityHint(LibrarySearchWording.fieldHint)
+                .accessibilityHint(model.fieldHint)
                 .submitLabel(.search)
                 // A search is for words as they are written: no capital
                 // letter or correction is put in the listener's text.
@@ -157,7 +157,7 @@ struct PhoneLibrarySearchView: View {
             // place; each finished search also says it (`PhoneAnnouncer`).
             // An invalid pattern says so in words, in the same color: red
             // alone would tell VoiceOver nothing.
-            Text(model.status.text)
+            Text(model.statusLine).phoneWholeWords()
                 .phoneSecondaryText()
                 .accessibilityFocused($focus, equals: PhoneLibrarySearchElement.status)
                 // Named for the scroller, so focus sent here (`endLeftToFocus()`)
@@ -176,9 +176,10 @@ struct PhoneLibrarySearchView: View {
             // does not give VoiceOver's focus back: `PhoneChoiceSheet`), and
             // a switch, each growing with the text size.
             searchInRow
-            Toggle(LibrarySearchWording.includeFeeds, isOn: $model.includesFeeds)
-                .accessibilityHint(LibrarySearchWording.includeFeedsHint)
-                .phonePrimaryText()
+            Toggle(isOn: $model.includesFeeds) {
+                Text(LibrarySearchWording.includeFeeds).phonePrimaryText().phoneWholeWords()
+            }
+            .accessibilityHint(LibrarySearchWording.includeFeedsHint)
             if case .searching(let tally) = model.status, tally.booksGiven > 0 {
                 ProgressView(value: Double(tally.booksDone), total: Double(tally.booksGiven))
                     .accessibilityLabel(LibrarySearchWording.progressLabel)
@@ -201,7 +202,7 @@ struct PhoneLibrarySearchView: View {
             }
             moreRow(of: section)
         } header: {
-            Text(section.group.heading)
+            Text(section.group.heading).phoneWholeWords()
                 .phoneSecondaryText()
                 .accessibilityAddTraits(.isHeader)
         }
@@ -218,7 +219,7 @@ struct PhoneLibrarySearchView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(row.match.contextSnippet).phonePrimaryText()
                 if let location = row.placeLine {
-                    Text(location).phoneSecondaryText()
+                    Text(location).phoneSecondaryText().phoneWholeWords()
                 }
             }
         }
