@@ -193,7 +193,10 @@ package enum ArchiveStandIn {
         if let source, let archive = RecentStandIn.reopen(made: source) { return archive }
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("rar-\(UUID().uuidString).zip")
         do {
-            try writeStandIn(ofFileAt: url, to: file)
+            // Stored members may never invoke a decoder. Ask between their
+            // chunks too, and let the catch below discard any partial file.
+            let cancellation = ImportCancellation.current
+            try writeStandIn(ofFileAt: url, to: file, isCancelled: { cancellation?.isCancelled ?? false })
             let archive = try Archive(url: file, accessMode: .read)
             // A file that cannot be told again (its size or date unread) is
             // not kept: the open archive reads through its own descriptor.

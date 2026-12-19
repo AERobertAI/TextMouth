@@ -1,0 +1,233 @@
+import XCTest
+@testable import TextMouth
+@testable import TextMouthArchives
+@testable import TextMouthBase
+@testable import TextMouthParsers
+
+/// Cancel must reach the import as ImportCancelled, the one error the library
+/// dismisses quietly. Exercise each reader before a later check can hide a miss.
+final class PackageImportCancellationTests: XCTestCase {
+    /// Run a fresh read with Cancel already pressed. Report both a swallowed
+    /// cancellation and a cancellation mistaken for damage at the calling line.
+    private func assertCancelled<Value>(
+        _ read: () throws -> Value, file: StaticString = #filePath, line: UInt = #line
+    ) throws {
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        try ImportCancellation.$current.withValue(cancellation) {
+            XCTAssertThrowsError(try read(), file: file, line: line) { error in
+                XCTAssertTrue(error is ImportCancelled, "Expected ImportCancelled, got \(error)", file: file, line: line)
+            }
+        }
+    }
+
+    /// A part that crosses the parser's 1,024 starts but stays below the
+    /// guard's 4,096. Even elements a reader ignores have to count.
+    private func parserPart(root: String) throws -> Data {
+        let children = String(repeating: "<extra/>", count: 1_024)
+        let part = Data("<\(root)>\(children)</\(root)>".utf8)
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        try ImportCancellation.$current.withValue(cancellation) {
+            XCTAssertNil(try XMLInputGuard.problem(throwingWhenCancelled: part), "The guard must let the parser run")
+        }
+        return part
+    }
+
+    /// Each Word part gets its own parser. Calling each directly avoids the
+    /// checks between parts in the full conversion.
+    func testEveryWordPartHearsCancelDuringParsing() throws {
+        let part = try parserPart(root: "part")
+        try assertCancelled { try DOCXStylesParser(data: part, file: DOCXParser.Part.styles).parse() }
+        try assertCancelled { try DOCXFontTableParser(data: part, file: DOCXParser.Part.fontTable).parse() }
+        try assertCancelled { try DOCXNumberingParser(data: part, file: DOCXParser.Part.numbering).parse() }
+        try assertCancelled { try DOCXRelationshipsParser(data: part, file: DOCXParser.Part.documentRelationships).parse() }
+        try assertCancelled { try DOCXMetadataParser(data: part, file: DOCXParser.Part.coreProperties).parse() }
+    }
+
+    /// A damaged description is optional. A cancelled description ends the
+    /// import, whether the guard or the parser is the first to notice.
+    func testComicInfoPreservesCancelFromBothGuardAndParser() throws {
+        let small = try parserPart(root: "ComicInfo")
+        let large = Data(("<ComicInfo>" + String(repeating: "<extra/>", count: 4_096) + "</ComicInfo>").utf8)
+        XCTAssertNotNil(try PageImageComicInfo(data: small))
+        XCTAssertNil(try PageImageComicInfo(data: Data("<ComicInfo>".utf8)))
+        try assertCancelled { try PageImageComicInfo(data: small) }
+        try assertCancelled { try XMLInputGuard.problem(throwingWhenCancelled: large) }
+        try assertCancelled { try PageImageComicInfo(data: large) }
+    }
+
+    /// Only counting both starts and ends reaches DTBook's 256 events here.
+    /// The text before Cancel must not be offered as a partial conversion.
+    func testDTBookStillChecksEvery256Events() throws {
+        let body = String(repeating: "<p>Schedule</p>", count: 128)
+        let data = Data("<dtbook>\(body)</dtbook>".utf8)
+        try assertCancelled { try DTBookToMarkdownConverter(data: data, file: "book.xml").convert() }
+    }
+
+    /// A fresh ZIP archive of `entries`, in order, whose name ends in
+    /// `pathExtension`; removed when the test ends.
+    private func archive(of entries: [TestZIPEntry], pathExtension: String) throws -> URL {
+        let zip = try makeTemporaryZip(prefix: "CancelImport", orderedEntries: entries)
+        let file = zip.deletingPathExtension().appendingPathExtension(pathExtension)
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        try FileManager.default.moveItem(at: zip, to: file)
+        return file
+    }
+
+    /// A fresh comic archive with a placeholder picture. Only the listing
+    /// and optional description are read, so it needs no image decoder.
+    private func comic(adding entries: [TestZIPEntry] = []) throws -> URL {
+        try archive(of: entries + [TestZIPEntry("1.png", Data([1]))], pathExtension: "cbz")
+    }
+
+    /// 300 entries whose long names take a ZIP's central directory past
+    /// 256 KiB, where the password scan first looks at Cancel.
+    private func longDirectory() -> [TestZIPEntry] {
+        let prefix = String(repeating: "a", count: 960)
+        return (0..<300).map { TestZIPEntry("\(prefix)\($0).txt", Data([0])) }
+    }
+
+    /// With fewer than 1,024 entries only the password scan can hear
+    /// Cancel. Long entry names take its directory past 256 KiB.
+    func testCancelStopsTheCentralDirectoryScan() throws {
+        let url = try comic(adding: longDirectory())
+        XCTAssertEqual(ZipCentralDirectory.records(ofFileAt: url)?.count, 301)
+        try assertCancelled { try UnlockedSources.refuseIfLocked(at: url) }
+        try assertCancelled { try DOCXParser.readMetadata(from: url) }
+    }
+
+    /// An EPUB's import finishes its book after Cancel, as the overlay's
+    /// "Cancelling after this book" says (B60). Its directory is long
+    /// enough for the password scan to hear Cancel, yet the EPUB still
+    /// opens, and keeps its own title rather than its file's name.
+    func testAnEPUBIsOpenedAndNamedAfterCancel() throws {
+        let book = PublicationFolderFixtures.epub()
+        let names = ["mimetype"] + book.keys.filter { $0 != "mimetype" }.sorted()
+        let url = try archive(
+            of: names.map { TestZIPEntry($0, Data(book[$0, default: ""].utf8)) } + longDirectory(),
+            pathExtension: "epub"
+        )
+        try assertCancelled { try UnlockedSources.refuseIfLocked(at: url) }
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        try ImportCancellation.$current.withValue(cancellation) {
+            XCTAssertNoThrow(try EPUBParser.openArchive(at: url))
+            let named = try ImportedFileMetadata.readForImport(from: url, format: .epub, fallbackTitle: nil)
+            XCTAssertEqual(named.title, "Tidal Almanac for Small Boats")
+        }
+    }
+
+    /// Fewer bytes than the password scan's interval but enough short
+    /// entries for the comic listing to stop before it can return no names.
+    func testMetadataPreservesCancelFromTheComicListing() throws {
+        let url = try comic(adding: (0..<1_024).map { TestZIPEntry("\($0).txt", Data([0])) })
+        XCTAssertEqual(try PageImageArchive(url: url).pageCount, 1)
+        let cancellation = ImportCancellation()
+        cancellation.cancel()
+        try ImportCancellation.$current.withValue(cancellation) {
+            XCTAssertNoThrow(try UnlockedSources.refuseIfLocked(at: url), "The listing must get its turn")
+        }
+        try assertCancelled { try PageImageArchive.metadata(ofArchiveAt: url) }
+        try assertCancelled { try ImportedFileMetadata.readForImport(from: url, format: .comic, fallbackTitle: nil) }
+    }
+
+    /// A stored RAR member has no decoder that might notice Cancel for
+    /// the writer. A cancelled write must leave no stand-in to reuse.
+    func testStoredRARStandInChecksTheImportFlag() throws {
+        let url = try copyOfFormatSample("rar/stored.rar", named: "Stored.cbr")
+        let before = ArchiveStandIn.RecentStandIn.madeCount
+        try assertCancelled { try ArchiveStandIn.temporaryArchive(ofFileAt: url) }
+        XCTAssertEqual(ArchiveStandIn.RecentStandIn.madeCount, before)
+        XCTAssertNoThrow(try ArchiveStandIn.temporaryArchive(ofFileAt: url))
+    }
+
+    /// Tar stops as it lists the archive. A 7z or packed RAR can also
+    /// stop while opening. None of these stops means an unreadable comic.
+    func testCancelOpeningAComicIsNeverReportedAsDamage() throws {
+        let rar = try copyOfFormatSample("rar/m3_default.rar", named: "Packed.cbr")
+        let tar = try copyOfFormatSample("tar/harbour-notices.cbt")
+        let sevenZip = try copyOfFormatSample("7z/harbour-notices.cb7")
+        for url in [tar, rar, sevenZip] {
+            try assertCancelled { try PageImageArchive(url: url) }
+            try assertCancelled { try PageImageArchive.metadata(ofArchiveAt: url) }
+        }
+    }
+
+    /// Passing the guarded XML through the real package readers checks
+    /// that their optional metadata paths preserve a stopped parse.
+    func testTheImportReadsCancelledNamesAsAStop() throws {
+        let info = try parserPart(root: "ComicInfo")
+        let comicURL = try comic(adding: [TestZIPEntry("ComicInfo.xml", info)])
+        let docx = try makeDOCXPackage(
+            document: docxDocumentXML(docxParagraph(docxRun("Schedule"))),
+            otherParts: [DOCXParser.Part.coreProperties: String(decoding: try parserPart(root: "coreProperties"), as: UTF8.self)]
+        )
+        try assertCancelled { try ImportedFileMetadata.readForImport(from: comicURL, format: .comic, fallbackTitle: nil) }
+        try assertCancelled { try ImportedFileMetadata.readForImport(from: docx, format: .docx, fallbackTitle: nil) }
+    }
+
+    /// Exercise the library's error handler and its actual staging directory.
+    /// A sentinel queued behind the import reaches the main queue after any
+    /// error presentation. The observer stops a regression before it copies.
+    /// A package staged in this Mac's Import Staging folder, outside the
+    /// destination, must be gone too (`stagedImportPackages()`).
+    @MainActor
+    private func assertQuietImport(of url: URL, afterCopy: Bool = false) throws {
+        let folderName = "Cancel Import \(UUID().uuidString)"
+        let folder = TextMouthPaths.libraryDir.appendingPathComponent(folderName, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let stagedBefore = try stagedImportPackages()
+        let model = LibraryViewModel(initializeServices: false)
+        let queue = model.importOperationQueue
+        let cancellation = queue.currentCancellation
+        if !afterCopy { cancellation.cancel() }
+        queue.stepObserver = { step, _ in
+            if !afterCopy && step == .copying {
+                XCTFail("Reached the copy after Cancel for \(url.lastPathComponent)")
+                throw FileImportError.noTextToRead
+            }
+            if afterCopy && step == .readingText { cancellation.cancel() }
+        }
+        defer { queue.stepObserver = nil }
+        model.importSingleFileAsync(from: url, toFolder: folderName)
+        let settled = expectation(description: "finished importing \(url.lastPathComponent)")
+        settled.assertForOverFulfill = false
+        model.enqueueImport { DispatchQueue.main.async { settled.fulfill() } }
+        wait(for: [settled], timeout: 30)
+
+        XCTAssertTrue(cancellation.isCancelled, "Never reached Cancel for \(url.lastPathComponent)")
+        XCTAssertFalse(model.showError, model.errorMessage ?? url.lastPathComponent)
+        XCTAssertTrue(model.library.books.isEmpty, url.lastPathComponent)
+        if FileManager.default.fileExists(atPath: folder.path) {
+            XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: folder.path), [], url.lastPathComponent)
+        }
+        XCTAssertEqual(
+            try stagedImportPackages().subtracting(stagedBefore), [], "Left a staged package for \(url.lastPathComponent)"
+        )
+    }
+
+    /// The tiny files end before the periodic checks. The import must still
+    /// stop before copying. Also cover a stopped decoder and stopped XML.
+    @MainActor
+    func testCancelledImportsShowNoAlertAndNeverReachTheCopy() throws {
+        let docx = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("Schedule"))))
+        let info = try parserPart(root: "ComicInfo")
+        let files = try [
+            comic(), docx, comic(adding: [TestZIPEntry("ComicInfo.xml", info)]),
+            copyOfFormatSample("tar/harbour-notices.cbt"),
+            copyOfFormatSample("rar/stored.rar", named: "Stored.cbr"),
+            copyOfFormatSample("7z/harbour-notices.cb7")
+        ]
+        for file in files { try assertQuietImport(of: file) }
+    }
+
+    /// Once copied, a Cancel while opening the staged book still discards
+    /// the whole package and leaves the alert closed.
+    @MainActor
+    func testCancelDuringReadingDiscardsTheStagedBookQuietly() throws {
+        let docx = try makeDOCXPackage(document: docxDocumentXML(docxParagraph(docxRun("Schedule"))))
+        try assertQuietImport(of: docx, afterCopy: true)
+        try assertQuietImport(of: copyOfFormatSample("tar/harbour-notices.cbt"), afterCopy: true)
+    }
+}

@@ -53,16 +53,25 @@ package enum EncryptedArchiveGuard {
     /// A folder flagged encrypted counts: ZIPFoundation returns no entry for
     /// it either, and ends its listing there.
     package static func encryptedNames(inFileAt url: URL) -> [String] {
-        (ZipCentralDirectory.records(ofFileAt: url) ?? [])
+        encryptedNames(in: ZipCentralDirectory.records(ofFileAt: url))
+    }
+
+    /// Keep the same name order for the password prompt and the refusal.
+    private static func encryptedNames(in records: [ZipDirectoryRecord]?) -> [String] {
+        (records ?? [])
             .filter(\.isEncrypted)
             .map(\.name)
     }
 
     /// Throws `EncryptedArchiveError` when the ZIP archive at `url` holds an
     /// encrypted file, and returns otherwise. Every place TextMouth opens a
-    /// ZIP archive for reading calls this first.
+    /// ZIP archive for reading calls this first. Cancel during the scan
+    /// throws `ImportCancelled` without judging the remaining entries.
     package static func refuseEncrypted(at url: URL) throws {
-        let names = encryptedNames(inFileAt: url)
+        let records = try ZipCentralDirectory.records(
+            ofFileAt: url, checkingCancellation: ImportCancellation.throwIfCancelled
+        )
+        let names = encryptedNames(in: records)
         if !names.isEmpty { throw EncryptedArchiveError(names: names) }
     }
 }

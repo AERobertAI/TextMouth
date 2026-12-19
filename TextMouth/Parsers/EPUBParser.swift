@@ -177,8 +177,13 @@ package enum EPUBParser {
             throw EPUBParserError.fileNotFound(url.path)
         }
         // A password-protected archive is refused in words that say so, since
-        // ZIPFoundation would list it empty or short (B27).
-        try UnlockedSources.refuseIfLocked(at: url)
+        // ZIPFoundation would list it empty or short (B27). The scan stops at
+        // an import's Cancel in a long directory (B72), but an EPUB's import
+        // finishes its book after Cancel, as "Cancelling after this book"
+        // says (`BookFormat.stopsAtCancelWhileReadingText`, B60), so it scans
+        // as if Cancel had not been pressed. An eBraille book, opened here
+        // too, stops at its own checks (`EBraillePackage`).
+        try ImportCancellation.$current.withValue(nil) { try UnlockedSources.refuseIfLocked(at: url) }
         let archive: Archive
         do {
             archive = try UnlockedSources.openArchive(at: url)

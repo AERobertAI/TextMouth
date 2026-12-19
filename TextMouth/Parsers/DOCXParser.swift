@@ -88,7 +88,7 @@ package enum DOCXParser {
         // `MarkdownDocParser.parse`), so none are written (PG07).
         let markdown = try extractMarkdown(from: url, includesPages: false)
         let title = url.deletingPathExtension().lastPathComponent
-        let metadata = try? readMetadata(from: url)
+        let metadata = try readMetadata(from: url)
 
         // Parse the generated Markdown using the shared Markdown parser
         // A title or author the core properties leave empty is not a name:
@@ -241,7 +241,16 @@ package enum DOCXParser {
         from url: URL,
         reportDamagedMetadata: (DOCXParserError) -> Void = DOCXParser.logDamagedMetadata
     ) throws -> DOCXMetadata? {
-        guard let archive = (try? openArchive(at: url)).map(IndexedArchive.init) else { return nil }
+        // Missing or unreadable properties leave the defaults. Cancel while
+        // checking the archive must still stop the import before the copy.
+        let archive: IndexedArchive
+        do {
+            archive = IndexedArchive(try openArchive(at: url))
+        } catch let cancelled as ImportCancelled {
+            throw cancelled
+        } catch {
+            return nil
+        }
 
         // Core properties live in docProps/core.xml
         guard let coreData = try? extractData(from: archive, path: Part.coreProperties) else {
@@ -291,6 +300,8 @@ package enum DOCXParser {
         }
         do {
             return try UnlockedSources.openArchive(at: url)
+        } catch is ImportCancelled, is CancellationError {
+            throw ImportCancelled()
         } catch {
             throw DOCXParserError.invalidArchive
         }

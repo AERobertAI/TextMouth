@@ -287,7 +287,7 @@ final class RARImportTests: XCTestCase {
         let url = try comic(named: "Harbour Notices.cbr")
         let before = ArchiveStandIn.RecentStandIn.madeCount
         // An import reads the comic's names, then its pages.
-        _ = PageImageArchive.metadata(ofArchiveAt: url)
+        _ = try PageImageArchive.metadata(ofArchiveAt: url)
         XCTAssertFalse(try PageImageArchive(url: url).pages.isEmpty)
         XCTAssertEqual(ArchiveStandIn.RecentStandIn.madeCount, before + 1)
         // A file changed since is unpacked again.
